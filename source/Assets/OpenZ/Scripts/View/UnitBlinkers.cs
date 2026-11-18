@@ -162,7 +162,7 @@ namespace OpenZ
                 if (!v || v.Obj == null || rigOf.ContainsKey(v)) continue;
                 var k = v.Obj.Kind;
                 if (!((k == ZKind.Vehicle && vehicles) || (k == ZKind.Cannon && cannons))) continue;
-                if (!specs.TryGetValue(v.Obj.Type, out var spec))
+                if (!specs.TryGetValue(OzV2Units.LightsKey(v, specs.ContainsKey), out var spec))   // 1.2 v2 units: a v2 view takes its own entry ("light@v2")
                 {
                     if (unknown.Add(v.Obj.Type)) Debug.LogWarning($"[OpenZ] UnitBlinkers: no blinkers for '{v.Obj.Type}' (unit_blinkers.json)");
                     rigOf[v] = null; continue;
@@ -338,7 +338,7 @@ namespace OpenZ
             var shownOwner = r.IsBuilding ? (o != null ? o.Owner : Team.Neutral) : CaptureHold.Shown(o);   // boarding_nb_v1 NB17
             bool on = alive && shownOwner != Team.Neutral;
             if (on && (!r.WasOn || shownOwner != r.Owner)) r.StartAt = now;                          // boarded / captured: a start-up flicker
-            r.WasOn = on; if (o != null) r.Owner = shownOwner;
+            r.WasOn = on; if (o != null && (r.IsBuilding || OzVehicleColourFill.LampTeamNow(on, r.Power))) r.Owner = shownOwner;   // 1.5 vehicle_colour_fill: a vehicle's lamp fading out keeps its team colour
             r.Power = Mathf.MoveTowards(r.Power, on ? 1f : 0f, dt / (on ? 0.25f : 0.35f));
             float p = r.Power;
             if (now - r.StartAt < 0.9f) p *= Mathf.PerlinNoise(r.Seed * 17f, now * 22f) > 0.45f ? 1f : 0.1f;

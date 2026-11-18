@@ -59,7 +59,7 @@ namespace OpenZ
         /// <summary>The header parts that never move (names under the select root).</summary>
         static readonly string[] Header = { "Eyebrow", "Title", "Back", "HighScores" };
         /// <summary>The bar's parts that stand in DIFFICULTY's and HEAD START's columns (they slide between levels).</summary>
-        static readonly string[] Slides = { "Line0", "CpuLabel", "CpuKey", "CpuEasy", "CpuMedium", "CpuHard", "CpuHint", "HeadLabel", "HeadKey", "HeadRow", "HeadHint" };
+        static readonly string[] Slides = { "Line0", "CpuLabel", "CpuKey", "CpuEasy", "CpuMedium", "CpuAi2026", "CpuHard", "CpuMayhem", "CpuHint", "HeadLabel", "HeadKey", "HeadRow", "HeadHint" };
 
         [MenuItem("OpenZ/V1.1/Shuttle: K347 Start Box Proof (MainMenu or a level, Play)")]
         public static void Run()
@@ -245,8 +245,9 @@ namespace OpenZ
         /// <summary>A block's column in pixels (the bar's own layout, with the current slide for DIFFICULTY / HEAD START).</summary>
         Rect Column(int i, int slots)
         {
-            float x = slots == 3 || i == 2 ? menu.ProofBlockX(i, 3) : menu.ProofBlockX(i, 2);
-            return UR(x, OzDeployBar.LineTop, menu.ProofBlockW, OzDeployBar.LineBottom - OzDeployBar.LineTop);
+            float x = slots == 3 || i == 2 ? menu.ProofBlockX(i, 3) : menu.ProofBlockX(i, 2), w = menu.ProofBlockW;
+            if (i == 0) { float cw = OzDeployBar.CpuBlockW(w); x -= cw - w; w = cw; }                         // 1.6 kit ai16_2026: the DIFFICULTY block grows to the left for five words
+            return UR(x, OzDeployBar.LineTop, w, OzDeployBar.LineBottom - OzDeployBar.LineTop);
         }
 
         /// <summary>The rectangles that must not change within a level (and the header, the card and DEPLOY in every state).</summary>
@@ -355,7 +356,7 @@ namespace OpenZ
                 for (int i = 0; i < parts.Count; i++) for (int j = i + 1; j < parts.Count; j++) if (Meet(parts[i].r, parts[j].r)) meets.Append(' ').Append(parts[i].n).Append('/').Append(parts[j].n);
             }
             // each block's parts inside its column and apart, at full size
-            var cols = new List<(string label, string key, string[] rows, string hint)> { ("CpuLabel", "CpuKey", new[] { "CpuEasy", "CpuMedium", "CpuHard" }, "CpuHint"), ("HeadLabel", "HeadKey", new[] { "HeadRow" }, "HeadHint") };
+            var cols = new List<(string label, string key, string[] rows, string hint)> { ("CpuLabel", "CpuKey", new[] { "CpuEasy", "CpuMedium", "CpuAi2026", "CpuHard", "CpuMayhem" }, "CpuHint"), ("HeadLabel", "HeadKey", new[] { "HeadRow" }, "HeadHint") };
             if (slots == 3) cols.Add(("ShuttleBlock/Label", "ShuttleBlock/Key", new[] { "ShuttleBlock/ShuttleRow" }, c.d == GameDifficulty.Hard ? "ShuttleBlock/HintLocked" : "ShuttleBlock/Hint"));
             var labelY = new List<float>(); var keyY = new List<float>(); var rowY = new List<(float a, float b)>(); var hintY = new List<float>();
             for (int i = 0; i < cols.Count; i++)
@@ -395,7 +396,7 @@ namespace OpenZ
             bool One(IEnumerable<float> v) { var a = v.ToList(); return a.Count > 0 && a.Max() - a.Min() <= 1f; }
             var tagT = card ? card.Find("Tag") : null; var subT = card ? card.Find("Sub") : null;
             bool cardOn = tagT && subT && labelY.Count > 0 && hintY.Count > 0 && Mathf.Abs(Px((RectTransform)tagT).yMax - labelY[0]) <= 1f && Mathf.Abs(Px((RectTransform)subT).yMax - hintY[0]) <= 1f;
-            var widths = Enumerable.Range(0, slots).Select(i => Column(i, slots).width).ToList();
+            var widths = Enumerable.Range(1, slots - 1).Select(i => Column(i, slots).width).ToList();   /* 1.6 kit ai16_2026: the blocks after DIFFICULTY (it may be wider) */
             Check(One(labelY) && One(keyY) && One(rowY.Select(q => q.a)) && One(rowY.Select(q => q.b)) && One(hintY) && cardOn && widths.Max() - widths.Min() < 0.01f && labelY.Count == slots,
                   tag + " L one line: " + slots + " labels, key caps, rows and hints on the same y, the blocks " + menu.ProofBlockW.ToString("0", Inv) + " u each, the card's tag and small line on the label and hint lines");
             // T the words

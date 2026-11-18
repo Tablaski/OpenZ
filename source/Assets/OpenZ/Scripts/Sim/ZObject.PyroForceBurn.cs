@@ -39,7 +39,12 @@ namespace OpenZ.Sim
             t != null && CanAttack() && !t.Destroyed && Owner != t.Owner && PyroBurnUnit(t) && IsPyroBurnOrder(wp, t);
 
         bool PyroBurnUnit(ZObject o) =>
-            ZWorld.PyroForceBurnDeviation && IsRobot && Type == "pyro" && o != null && o.Kind == ZKind.Building && World != null && World.IsHumanTeam(Owner);
+            ZWorld.PyroForceBurnDeviation && PyroBurnShooter && o != null && World != null && (o.Kind == ZKind.Building || World.IceFordBurnTarget(o)) && World.IsHumanTeam(Owner);   /* 1.6 kit l10_ford_burn: a ford item that can still burn (Sim/ZWorld.IceFordAttack.cs) */
+
+        /// <summary>DV113: this unit flames with a Pyro's weapon: a Pyro robot; with ZWorld.ApcPyroBurnDeviation (1.6 kit player16_reports,
+        /// a player's report "APC pyros cannot burn buildings") also an APC whose crew weapon is the Pyro's (pyro passengers aboard, or a
+        /// pyro driver alone), so the player's Ctrl order burns a building or bridge from the APC as it does on foot. Off = Pyro robots only.</summary>
+        public bool PyroBurnShooter => (IsRobot && Type == "pyro") || (ZWorld.ApcPyroBurnDeviation && IsApc && CrewWeaponType == "pyro");
 
         static bool IsPyroBurnOrder(ZWaypoint w, ZObject o) => w.mode == WpMode.Attack && w.refId == o.Id && w.forceFire && w.playerGiven;
     }
@@ -57,7 +62,7 @@ namespace OpenZ.Sim
         {
             if (!PyroForceBurnDeviation || !ctrl || h == null || h.Destroyed || h.Kind != ZKind.Building || h.Owner == player || selection == null) return false;
             foreach (var u in selection)
-                if (u != null && !u.Destroyed && u.Owner == player && u.IsRobot && u.Type == "pyro" && u.CanAttack()) return true;
+                if (u != null && !u.Destroyed && u.Owner == player && u.PyroBurnShooter && u.CanAttack()) return true;   // 1.6 kit player16_reports: an APC with Pyros aboard too (switch off = Pyro robots only, as before)
             return false;
         }
     }

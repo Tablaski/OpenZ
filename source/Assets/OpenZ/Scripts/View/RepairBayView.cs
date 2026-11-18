@@ -15,7 +15,7 @@ namespace OpenZ
     /// the work stops the frame the vehicle is called off. View only, the sim is not touched. Boots itself in level scenes (ZGame present).
     /// </summary>
     [DefaultExecutionOrder(80)]
-    public class RepairBayView : MonoBehaviour
+    public partial class RepairBayView : MonoBehaviour   // 1.6 kit repair16_station: + the orange hologram stream (View/RepairBayView.Holo.cs)
     {
         public static bool AutoBoot = true;
         /// <summary>Proof counters: weld sparks drawn, weld bursts started, health pulses.</summary>
@@ -60,13 +60,13 @@ namespace OpenZ
                 bool active = ZWorld.RepairInPlaceDeviation && st.RepairingUnit && st.RepairOccupantId >= 0 && !st.Destroyed && st.Owner != Team.Neutral;
                 var u = active ? W.Get(st.RepairOccupantId) : null;
                 UnitView v = null;
-                if (u == null || u.Destroyed || !g.Views.TryGetValue(u.Id, out v) || !v) { bays.Remove(st.Id); continue; }
+                if (u == null || u.Destroyed || !g.Views.TryGetValue(u.Id, out v) || !v) { bays.Remove(st.Id); HoloIdle(st.Id, now); continue; }
                 if (!bays.TryGetValue(st.Id, out var bay) || bay.vehId != u.Id) bays[st.Id] = bay = new Bay { vehId = u.Id, gapUntil = now + 0.35f };
                 // health tick: a pulse every 20 % of the repair
                 int step = Mathf.FloorToInt(Mathf.Max(0f, st.RepairPadProgress) * 5f + 1e-4f);
                 if (step > bay.lastStep)
                 {
-                    bay.lastStep = step; Pulses++;
+                    bay.lastStep = step; Pulses++; HoloHit(st.Id, now);
                     var gp = g.CenterWorld(u);
                     StartCoroutine(Pulse(gp + Vector3.up * 0.08f, HullRadius(v)));
                     fx?.AddLight(gp + Vector3.up * 1.2f, new Color(0.35f, 1f, 0.45f), 1.6f, 5f, 0.35f, 0.1f, true);
@@ -86,6 +86,7 @@ namespace OpenZ
                     bay.nextSpark = now + Random.Range(0.06f, 0.14f); Sparks++;
                     AudioDirector.I?.Play("bld_repair_weld", p, u.Id);
                 }
+                HoloStep(st, u, v, now);                                                                   // 1.6 kit repair16_station: the orange hologram stream into the hull (View/RepairBayView.Holo.cs)
             }
         }
 

@@ -28,6 +28,12 @@ namespace OpenZ
         public static int Exp2Force = -1;
         public static bool Exp2LogConsole;
         public static int Exp2Total, Exp2Fallbacks;
+        /// <summary>1.5 pass 6b (gate note): the L10 vehicle smoke puffs (e2_smoke, born 0.7-0.95 s
+        /// after a Medium / Big hit, 2.5 s) had the reference clip's maroon (#5C1C1D / #381B21) as their colour, so they stayed blood-red over a
+        /// tank that lives on, ~2 s after the fire was gone. The reference's maroon is the fire's light on the smoke: the puffs are now the dark
+        /// grey-brown of the other damage smoke and the channel's own birth heat glow (heatColor .9/.22/.05 for the first 25 % of the life, the
+        /// time they sit in the fireball) gives them the fire's red. false = the old maroon (proof only).</summary>
+        public static bool E2SmokeGrey = true;
         public static readonly int[] Exp2ByKind = new int[6];
         public static readonly List<string> Exp2Log = new List<string>();
         public const int Exp2MaxBig = 3, Exp2MaxMedium = 6, Exp2MaxSalvo = 12;
@@ -281,6 +287,19 @@ namespace OpenZ
 
         int CountExp2Channels() { int n = 0; foreach (var k in channels.Keys) if (k.StartsWith("exp2_")) n++; return n; }
 
+        /// <summary>1.6 kit perf16_exp2_warm (View/OzExp2Warm.cs, switch OzExp2Warm.On): EnsureExp2 run ahead, in the level's first
+        /// frames: the same channels and lights (emitting nothing, lights off), only made before the match instead of in the frame of
+        /// the first big explosion. Returns the ms of work, -1 = nothing built (no effect player yet, or built already).</summary>
+        public static double WarmExp2()
+        {
+            var z = I; if (!z || !z.enabled || z.e2Ready || !z.fxShader) return -1;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            z.EnsureExp2();
+            return sw.Elapsed.TotalMilliseconds;
+        }
+        /// <summary>Checks: the big explosion's channels exist.</summary>
+        public static bool Exp2Built => I && I.e2Ready;
+
         // ------------------------------------------------------------------------------------------------ L11 lights
         sealed class E2Light { public Light l; public float age = 99f, life, peak, refreshAt = -1f; public float[] curve; }
         readonly List<E2Light> e2Lights = new List<E2Light>();
@@ -350,7 +369,7 @@ namespace OpenZ
             z.e2Cells.TryGetValue(key, out var cell);
             bool roll = Exp2Force == 1 || Hash01(id) < chance * Exp2Chance / 0.45f;
             if (!roll) { z.e2Cells[key] = new E2Cell { n = 0, t = now }; return Exp2Kind.None; }
-            if (IsWaterTile(at) && z.WetAt(at)) return Exp2Kind.None;
+            if ((IsWaterTile(at) || OzLava.SurfaceAt(at, out _)) && z.WetAt(at)) return Exp2Kind.None;
             if (Exp2Force != 1 && cell.n >= 2 && now - cell.t < 1f) { z.e2Cells[key] = new E2Cell { n = 0, t = now }; return Exp2Kind.None; }
             if (!z.BudgetOk(want)) { Exp2Fallbacks++; return Exp2Kind.None; }
             z.e2Cells[key] = new E2Cell { n = cell.n + 1, t = now };
@@ -382,6 +401,7 @@ namespace OpenZ
         public bool Exp2(Vector3 at, float U, Exp2Kind k, int id, float s, FxBlastKind kind, bool overlay = false, bool vehicle = false)
         {
             if (!enabled || k == Exp2Kind.None) return false;
+            if (!e2Ready) { var ozSw = System.Diagnostics.Stopwatch.StartNew(); EnsureExp2(); Debug.Log("[OpenZ Perf] exp2 channels built at the first big explosion: " + ozSw.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms in that frame"); }   // 1.6 kit perf16_exp2_warm: log only
             EnsureExp2();
             if (e2Core[2] == null) return false;
             if (id < 0) id = ++serial;
@@ -545,7 +565,7 @@ namespace OpenZ
                 {
                     var o = new Vector3(Rand() - 0.5f, Rand() * 0.4f, Rand() - 0.5f) * (0.5f * pBody * U);
                     EmitP(e2Smoke, b + Vector3.up * (0.3f * U) + o, new Vector3((Rand() - 0.5f) * 0.2f * U, 0.3f * U, (Rand() - 0.5f) * 0.2f * U), 2.5f * tj,
-                        0.6f * U * (0.85f + 0.3f * Rand()), i % 2 == 0 ? Hx("#5C1C1D") : Hx("#381B21"), 0.9f, (0.7f + 0.25f * Rand()) * tj);
+                        0.6f * U * (0.85f + 0.3f * Rand()), E2SmokeGrey ? (i % 2 == 0 ? Hx("#4A443E") : Hx("#38332F")) : (i % 2 == 0 ? Hx("#5C1C1D") : Hx("#381B21")), 0.9f, (0.7f + 0.25f * Rand()) * tj);   // 1.5 pass 6b: dark grey-brown (was maroon)
                 }
             }
             if (k == Exp2Kind.BuildingHit)

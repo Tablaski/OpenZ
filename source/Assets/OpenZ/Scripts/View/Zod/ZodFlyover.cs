@@ -51,11 +51,12 @@ namespace OpenZ
         public bool Begin(string first = "overview")
         {
             if (!rts || !camT || game == null || game.World == null) return false;
-            if (game.level == "L16")
+            if (game.level == "L16" || OzVolcanic.Is(game.level))
             {   // the level sets its start hour when it wakes, the sun turns to it only in the day clock's own Update: the jungle's
                 // sunrise shot takes its heading from the sun, so the sun is put where the start hour has it before the shots are built
                 var dn = UnityEngine.Object.FindFirstObjectByType<DayNight>(); if (dn) dn.Apply(dn.timeOfDay);
             }
+            BlueBeforeBegin();                                                                        // a blue level not yet placed over its fort: placed now (ZodFlyover.Blue.cs)
             rts.Place();                                                                              // the pose the level starts with
             homeFocus = rts.focus; homeHeight = rts.height; homePos = camT.position; homeRot = camT.rotation;
             rts.enabled = false;
@@ -267,9 +268,15 @@ namespace OpenZ
             return s.sqrMagnitude > 1e-4f ? s.normalized : Vector3.right;
         }
 
-        void PlayDip()
+        /// <summary>1.5 round 3 (R3.2): a briefing stage may change the whoosh of a cut: the dip's gain for that shot (1 = as before;
+        /// 0 = no dip: the stage plays its own sound there). Null = every dip as before.</summary>
+        public static System.Func<string, float> DipHook;
+
+        void PlayDip(string shot = null)
         {   // sfx_batch_v1 ter_flyby_dip_whoosh (3 soft wind swells, UI bus at the start-whoosh level), a little lower while Zod speaks
-            float duck = VoiceOn != null && VoiceOn() ? DipDuck : 1f;
+            float g = DipHook != null && shot != null ? DipHook(shot) : 1f;
+            if (g <= 0f) return;
+            float duck = (VoiceOn != null && VoiceOn() ? DipDuck : 1f) * g;
             if (AudioDirector.Has("ter_flyby_dip_whoosh")) { AudioDirector.UI("ter_flyby_dip_whoosh", duck); return; }
             AudioDirector.UI("ui_level_preview", duck);
             if (!dipWarned) { dipWarned = true; Debug.LogWarning("[ZodFlyover] ter_flyby_dip_whoosh is not in the sound table (apply sfx_batch_v1): the dip plays the ui_level_preview cue"); }

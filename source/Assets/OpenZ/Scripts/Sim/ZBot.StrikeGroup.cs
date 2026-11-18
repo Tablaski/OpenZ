@@ -88,6 +88,15 @@ namespace OpenZ.Sim
     /// is released alone with the order it has: nobody slows down for it.</item>
     /// </list>
     /// Deterministic: game time, the object list's order, whole-number positions; no random draw, no frame time, no view state.
+    /// <para>1.6 kit l10_polish_ice (28 Nov, level 10 ice fords, switch ZWorld.IceCpuFordGate): a group with a computer vehicle the ford
+    /// gate holds (ZWorld.IceCpuGated: not the jeep, not the shuttle, not the Bizon) lays its vehicles' way field and its common route on
+    /// GridZodIce, Zod's vehicle graph with every ice crossing closed (ZBot.SgVehicleFieldNow); its forming places are found on that
+    /// graph too. So the group goes ROUND on land when a land way exists; a gated vehicle with no land way to the target does not march: it
+    /// is released alone at the departure (as every member with no way for its kind), or when a new target leaves it without one
+    /// (ZBot.SgFordDrop), and the classic computer's own ford rule decides about it (one vehicle per team at a time, one permit a
+    /// minute, none in the first 4 minutes). The robots of the group march on (they wade). Nobody of a group stands at a bank waiting for a
+    /// permit. Without slabs, with the switch off, or for a group without a gated vehicle, the kind is GridZod and not one line differs from
+    /// today's: the scope is not even entered.</para>
     /// </summary>
     public sealed partial class ZWorld
     {
@@ -680,7 +689,9 @@ namespace OpenZ.Sim
         {
             var feeders = StrikeFeedersNow();
             if (feeders.Count < 2 || !feeders.Contains(b)) return false;                   // the fort and at least one factory; the window opens with a unit of one of them
-            var places = W.StrikePlacesFor(feeders[0], ZWorld.StrikeMaxMembers);
+            List<(int x, int y)> places;
+            if (!SgIceTeam) places = W.StrikePlacesFor(feeders[0], ZWorld.StrikeMaxMembers);
+            else using (W.Path.Kind(ZPathFinder.GridZodIce)) places = W.StrikePlacesFor(feeders[0], ZWorld.StrikeMaxMembers);   // kit l10_polish_ice: no forming place reached only over a ford
             if (places.Count < ZWorld.StrikeMinMembers) return false;
             sgGroup++; StrikeWindows++;
             sgFort = feeders[0];
@@ -894,6 +905,53 @@ namespace OpenZ.Sim
         readonly List<(int x, int y, double way)> sgRoute = new List<(int x, int y, double way)>();
         int sgRouteFromX, sgRouteFromY;
 
+        // ------------------------------------------------------------------ 1.6 kit l10_polish_ice (28 Nov): the level 10 fords
+        /// <summary>The grid kind sgVehicleField was laid on: GridZodIce when the group had a gated computer vehicle then, else GridZod (today's
+        /// graph). Bot state like the fields themselves (the rules fingerprint folds the objects' orders, which carry its effect).</summary>
+        int sgVehicleKind;
+        /// <summary>This bot's team is one the ford gate holds on this map (switch on, slabs, a computer team): level 10 only.</summary>
+        bool SgIceTeam => ZWorld.IceCpuFordGate && ZWorld.IceDeviation && W.IceLive && Team != Team.Neutral && !W.IsHumanTeam(Team);
+        /// <summary>The kind for the group's vehicle graph now: GridZodIce when a member is a gated computer vehicle, else GridZod.</summary>
+        int SgVehicleKindNow()
+        {
+            if (!SgIceTeam) return ZPathFinder.GridZod;
+            foreach (var m in sgMembers) if (W.IceCpuGated(m.o)) return ZPathFinder.GridZodIce;
+            return ZPathFinder.GridZod;
+        }
+        /// <summary>The vehicles' way field to the target point (made when first asked, dropped when the target moves), on the group's
+        /// vehicle graph: with a gated vehicle in the group every ice crossing is closed, so the route never leads over a ford.</summary>
+        double[] SgVehicleFieldNow()
+        {
+            if (sgVehicleField != null) return sgVehicleField;
+            sgVehicleKind = SgVehicleKindNow();
+            if (sgVehicleKind == ZPathFinder.GridZod) return sgVehicleField = W.StrikeWayField(sgTx, sgTy, false);
+            using (W.Path.Kind(sgVehicleKind)) return sgVehicleField = W.StrikeWayField(sgTx, sgTy, false);
+        }
+        /// <summary>The route laid down a field: the vehicle field on the graph it was made on.</summary>
+        bool SgRouteTiles(double[] f, int fx, int fy, bool robot)
+        {
+            if (robot || sgVehicleKind == ZPathFinder.GridZod) return W.StrikeRouteTiles(f, fx, fy, robot, sgRoute);
+            using (W.Path.Kind(sgVehicleKind)) return W.StrikeRouteTiles(f, fx, fy, robot, sgRoute);
+        }
+        /// <summary>A gated computer vehicle of a group whose route lies on the robots' graph (no vehicle way from where it was laid): it never
+        /// follows that line (it leads through water and maybe over a ford); it heads for its own spot on its own grid.</summary>
+        bool SgOffRobotLine(SgMember m) => sgRouteField != null && sgRouteField == sgRobotField && !m.o.IsRobot && sgVehicleKind == ZPathFinder.GridZodIce && W.IceCpuGated(m.o);
+        /// <summary>After a new target (level 10, a group laid on GridZodIce only): a gated vehicle on its way with no way to the new target on
+        /// land leaves the group alone, with an order of the computer's own kind at once (the classic ford rule decides about it).</summary>
+        void SgFordDrop()
+        {
+            if (sgVehicleKind != ZPathFinder.GridZodIce) return;
+            var left = new List<ZObject>();
+            for (int i = sgMembers.Count - 1; i >= 0; i--)
+            {
+                var m = sgMembers[i]; var o = m.o;
+                if (o.IsRobot || !W.IceCpuGated(o) || m.arrivedAt >= 0 || SgFighting(o) || SgWay(o) >= 0) continue;
+                SgFree(o); sgMembers.RemoveAt(i); left.Insert(0, o);
+                SgLog(StrikeEventKind.MemberLeft, o.Id, 0, 0, 0, "no way to the new target without an ice ford");
+            }
+            if (left.Count > 0) StrikeSingles(left, true);
+        }
+
         /// <summary>The route as a line: -1 = its start, 0 .. Count - 1 its points, Count = the target point. Segment j runs from
         /// point j - 1 to point j; a member on segment j heads for point j.</summary>
         (int x, int y) SgRoutePt(int i) => i < 0 ? (sgRouteFromX, sgRouteFromY) : i < sgRoute.Count ? (sgRoute[i].x, sgRoute[i].y) : (sgTx, sgTy);
@@ -943,7 +1001,7 @@ namespace OpenZ.Sim
         /// </summary>
         int SgPlace(SgMember m, out double way)
         {
-            if (sgRouteField == null || ZWorld.StrikeRoundOneForCheck) { way = SgWay(m.o); m.onRoute = false; return sgRoute.Count; }
+            if (sgRouteField == null || ZWorld.StrikeRoundOneForCheck || SgOffRobotLine(m)) { way = SgWay(m.o); m.onRoute = false; return sgRoute.Count; }   // (kit l10_polish_ice: SgOffRobotLine)
             int px = m.o.CenterX, py = m.o.CenterY, cur = Math.Max(0, m.leg);
             int leg = SgNearestSeg(px, py, cur, out double d);
             m.onRoute = d <= ZWorld.StrikeRouteJoinPx;
@@ -969,6 +1027,12 @@ namespace OpenZ.Sim
         /// on). The point it heads for = the end of that segment; its way = its way to there plus the way along the route from there.
         /// false = no footprint of that graph near it, or its way meets the route nowhere before the target area.</summary>
         bool SgJoin(int px, int py, int from, out int leg, out double way)
+        {
+            if (sgRouteField == sgRobotField || sgVehicleKind == ZPathFinder.GridZod) return SgJoinOn(px, py, from, out leg, out way);
+            using (W.Path.Kind(sgVehicleKind)) return SgJoinOn(px, py, from, out leg, out way);   // kit l10_polish_ice: the steps on the graph the vehicle field was laid on
+        }
+
+        bool SgJoinOn(int px, int py, int from, out int leg, out double way)
         {
             leg = sgRoute.Count; way = -1;
             var f = sgRouteField; int w = W.Path.W, h = W.Path.H; bool robot = f == sgRobotField;
@@ -1022,8 +1086,8 @@ namespace OpenZ.Sim
             for (int pass = vehicle ? 0 : 1; pass < 2 && sgRouteField == null; pass++)
             {
                 bool robot = pass == 1;
-                var f = robot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : (sgVehicleField ??= W.StrikeWayField(sgTx, sgTy, false));
-                if (W.StrikeRouteTiles(f, fx, fy, robot, sgRoute)) sgRouteField = f;
+                var f = robot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : SgVehicleFieldNow();   // kit l10_polish_ice: the vehicle graph with the crossings closed when a gated vehicle marches
+                if (SgRouteTiles(f, fx, fy, robot)) sgRouteField = f;
             }
             foreach (var m in sgMembers) { m.leg = -1; m.onRoute = false; }
             SgRouteGeoLay();
@@ -1078,7 +1142,7 @@ namespace OpenZ.Sim
         /// shortest way), -1 = no way.</summary>
         double SgWay(ZObject o)
         {
-            var f = o.IsRobot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : (sgVehicleField ??= W.StrikeWayField(sgTx, sgTy, false));
+            var f = o.IsRobot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : SgVehicleFieldNow();   // kit l10_polish_ice: see SgVehicleFieldNow
             double px = W.StrikeWayOf(f, o);
             return px == double.MaxValue ? -1 : px;
         }
@@ -1096,7 +1160,7 @@ namespace OpenZ.Sim
                 if (sgMembers[i].way < 0)
                 {   // no way for this kind of unit: it does not march, it is released alone
                     var o = sgMembers[i].o; SgFree(o); sgMembers.RemoveAt(i); cannot.Add(o);
-                    SgLog(StrikeEventKind.MemberLeft, o.Id, 0, 0, 0, "no way to the target");
+                    SgLog(StrikeEventKind.MemberLeft, o.Id, 0, 0, 0, sgVehicleKind == ZPathFinder.GridZodIce && !o.IsRobot ? "no way to the target without an ice ford" : "no way to the target");   // (kit l10_polish_ice: the log note only)
                 }
             int fcx = 0, fcy = 0;
             foreach (var m in sgMembers) { fcx += m.px; fcy += m.py; }
@@ -1202,6 +1266,7 @@ namespace OpenZ.Sim
                     foreach (var m in sgMembers) m.best = -1;                                          // a new order: who moves is looked at afresh
                     SgLog(StrikeEventKind.Retargeted, -1, nx, ny, k);
                     StrikeRouteRelay(nx, ny);                                                          // the route again, from the leader on its way; the stretch behind it kept
+                    SgFordDrop();                                                                      // kit l10_polish_ice: a gated vehicle with no land way to the new target leaves alone (GridZod: nothing)
                     foreach (var m in sgMembers) if (m.arrivedAt < 0 && !SgFighting(m.o)) StrikeDepart(m, true);
                 }
             }

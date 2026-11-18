@@ -33,6 +33,17 @@ namespace OpenZ
         public static float FlameDeck = 0.7f, FlameHeight = 0.7f, FlameWidth = 0.7f;
         /// <summary>Proof: wrecks that got flames / wrecks the seeded chance left with puffs only.</summary>
         public static int FlameWrecks, FlameSkips;
+        /// <summary>1.3 item 16: a dead gun of these types on a fort tower is a burnt wreck (its fort cream paint takes the burn, TeamPaint.FortPaletteBurns;
+        /// before it stayed cream: near white) and falls apart on its pad when its turret flies (before: tower guns never broke); every piece of it
+        /// (its parts at the death, its seat kit, its base) meets the fort however small (WreckPieces.MeetStatics; before, the pieces under 1 m fell
+        /// that stand on fort towers). The same guns on the ground as before. Switch: TowerWreckLook (off = as before).</summary>
+        public static bool TowerWreckLook = true;
+        public static readonly HashSet<string> TowerWreckTypes = new HashSet<string> { "howitzer", "gun", "gatling", "missile_cannon" };
+        internal static bool TowerWreck(string type) => TowerWreckLook && type != null && TowerWreckTypes.Contains(type);
+        /// <summary>Proof: tower gun wrecks burnt / broken on their pad by the rule.</summary>
+        public static int TowerWrecksBurnt, TowerWrecksBroken;
+        /// <summary>1.3 item 16: this dead cannon stands on a fort tower and is of a type above.</summary>
+        internal static bool TowerWreck(UnitView v) => v && v.OnTower && v.Obj != null && v.Obj.Kind == ZKind.Cannon && TowerWreck(v.Obj.Type);
 
         static PhysicsMaterial mat;
         /// <summary></summary>
@@ -105,35 +116,45 @@ namespace OpenZ
         void BeginWreck()
         {
             death = Death.Wreck; weight = 0f; smokeT = 0f;
+            if (paint && WreckFx.TowerWreck(this)) { paint.FortPaletteBurns = true; WreckFx.TowerWrecksBurnt++; }   // 1.3 item 16: the tower gun's fort cream burns like every wreck's paint
             charNow = Mathf.Max(WreckFx.CharStart, paint ? paint.Charred : 0f); charStep = 0;   // pyro_fire_v2 review: a hull the fire charred (up to .62) never flashes lighter as it dies
             if (paint) paint.Charred = charNow;
             uint h = RobotDeathRule.Hash(Obj.Id, 0, 11u);
             burnEnd = 5f + h % 3u;                                                                       // Zod: 5 + rand() % 3 s
             bool light = Obj.Kind == ZKind.Vehicle && (Obj.Type == "jeep" || Obj.Type == "apc" || Obj.Type == "crane");
-            flipWreck = WreckFx.Flips && light && WreckFx.Chance(h >> 2, 3u);
+            flipWreck = (WreckFx.Flips && light && WreckFx.Chance(h >> 2, 3u)) || OzUePlatformViews.Fallen(this);   // 1.3 the Unit editor: a vehicle on a destroyed ramp platform takes the rigidbody wreck's way down, every chassis (View/OzUePlatformView.cs)
             if (Obj.Kind == ZKind.Cannon)
             {
-                cannonToss = turret != null;
+                cannonToss = turret != null && !OzBizonCrushView.Crushed(Obj);   /* 1.5 DV183 (kit bizon_crush): a crushed gun's turret stays under the tracks */
                 tossAt = 2f + (h >> 8) % 201u / 100f;                                                    // Zod: 2 + rand() % 3 s
-                if (WreckFx.CannonBreak && !OnTower && WreckFx.Chance(h >> 5, 2u)) breakAt = tossAt;     // tower guns stay on their pad
+                tossAt = GunSpinTossAt(tossAt);                                                          // 1.3 item 17: a gun's / howitzer's spinning flight 30 % shorter, still landing on the rules' debris blast (View/UnitView.GunSpin.cs)
+                if (WreckFx.CannonBreak && (OnTower ? WreckFx.TowerWreck(Obj.Type) : WreckFx.Chance(h >> 5, 2u))) breakAt = tossAt;     // tower guns stay on their pad; 1.3 item 16: a tower gun of TowerWreckTypes falls apart there when its turret flies
+                if (OnTower && breakAt >= 0f) WreckFx.TowerWrecksBroken++;
+                WreckPieces.MeetStatics = WreckFx.TowerWreck(this);                                      // 1.3 item 16: on a tower its parts meet the fort however small
+                try { if (!OzBizonCrushView.Crushed(Obj)) OzGunBreakup.AtDeath(this, turret, Obj); }   /* 1.5 DV183 (kit bizon_crush): crushed: no barrel flight */                                         // k97b, item 176: the gun falls apart at its death: its barrel, collar and outer parts fly (View/OzGunBreakup.cs); what is left is tossed at Zod's time as before
+                finally { WreckPieces.MeetStatics = false; }
             }
             else
             {
-                if (IsTank && turret) TossTurret();
+                if (IsTank && turret && !OzBizonCrushView.Crushed(Obj)) TossTurret();   /* 1.5 DV183 (kit bizon_crush): crushed: the turret is squashed with the hull */
                 if (!flipWreck && WreckFx.BreakAtDeath && WreckFx.Chance(h >> 4, 3u)) breakAt = 0.05f;                              // explodes into parts now
                 else if (!flipWreck && WreckFx.CookOffs && WreckFx.Force != 2) { cookOff = true; breakAt = burnEnd; }   // burns out, then cooks off
+                if (breakAt < 0f && !flipWreck && OzBigTankWreck.Applies(this)) breakAt = 0.05f;              // 1.5 DV180 / DV181: a big tank always falls apart (View/OzBigTankWreck.cs)
             }
-            if (WheeledBreakup.Applies(Obj)) WheeledBreakup.Tear(this, transform.position + Vector3.up * 1f, flipWreck);
+            if (OzMammothRamView.Rammed(Obj) && Obj.Kind == ZKind.Vehicle) { flipWreck = false; cookOff = false; breakAt = 0.05f; OzMammothRamView.NoteWreck(); }   // 1.5 DV182: rammed and flipped: it explodes into its wreck pieces at once, no second flip (View/OzMammothRamView.cs)
+            if (OzBizonCrushView.Crushed(Obj)) { flipWreck = false; cookOff = false; cannonToss = false; tossAt = -1f; breakAt = OzBizonCrushView.CrushedBreakAt(this); OzBizonCrushView.NoteWreck(); }   // 1.5 DV183 (kit bizon_crush); 1.5 kit bizon_crush_v3: a hull the crush dented stays that wreck (no break into pieces; View/OzCrushSquash.cs), else it breaks at once
+            if (WheeledBreakup.Applies(Obj) && !OzBizonCrushView.KeepsDentedWreck(this) /* 1.5 kit bizon_crush_v3 */) WheeledBreakup.Tear(this, transform.position + Vector3.up * 1f, flipWreck);
             if (flipWreck) StartFlip(h);
-            OzTankWreck.Want(this);
+            if (!OzBizonCrushView.KeepsDentedWreck(this)) OzTankWreck.Want(this);   /* 1.5 kit bizon_crush_v3: never for a dented crushed wreck */
             OzWaterLanding.Watch(transform, "wreck hull", wreckBody, true, wreckBody == null);        // b27: a wreck that falls into water (flipped into the river, or its bridge went) splashes and rests partly under the surface
+            RamRestAtDeath();   /* 1.5 N30 / N31 (kit rammed_wreck_rest_n30): its lights off, nothing of them left in the air; a rammed wreck lies on the ground and stays still (View/OzRammedWreckRest.cs) */
         }
 
         /// <summary>A dead tower gun keeps its pad only while the tower stands. When its fort has collapsed (the tower tops are thrown
         /// with the upper model), the gun goes with it at once: its turret flies and its base, the plate with the turret ring, breaks
         /// into parts that fall to the ground. Without this the base stayed in the air over the broken tower until its smoulder ended.</summary>
         bool towerFell;
-        bool TowerCollapsed() => towerState > 0 && towerFort && towerFort.TryGetComponent<BuildingBreaker>(out var bb) && bb.Collapsed;
+        bool TowerCollapsed() => (towerState > 0 && towerFort && towerFort.TryGetComponent<BuildingBreaker>(out var bb) && bb.Collapsed) || OzUePlatformViews.Fallen(this);   // 1.3 the Unit editor: a gun on a destroyed ramp platform goes the fallen tower gun's way (View/OzUePlatformView.cs)
         /// <summary>Play check: dead tower guns thrown down with their collapsed fort.</summary>
         public static int TowerGunsFell;
 
@@ -155,7 +176,10 @@ namespace OpenZ
                     var tp = turret.position;
                     WreckFx.SparkFountain(tp, 24, 3f, RobotDeathRule.Hash(Obj.Id, 1, 12u));
                     AudioDirector.Fire("dst_turret_toss", tp, Obj.Id);
-                    GunChairDebris.BreakOff(turret, Obj.Type, Obj.Id);
+                    WreckPieces.MeetStatics = WreckFx.TowerWreck(this);                                  // 1.3 item 16: on a tower the seat kit meets the fort
+                    try { GunChairDebris.BreakOff(turret, Obj.Type, Obj.Id); }
+                    finally { WreckPieces.MeetStatics = false; }
+                    if (paint && WreckFx.TowerWreck(this)) { charNow = Mathf.Max(charNow, WreckFx.CharEnd); charStep = 3; paint.Charred = charNow; }
                     TossTurret();
                 }
             }
@@ -189,23 +213,27 @@ namespace OpenZ
                 var adf = AudioDirector.I;
                 if (float.IsNaN(burnTop)) burnTop = Mathf.Clamp(LocalBounds().max.y * transform.lossyScale.y, 0.8f, 3.2f);   // the hull top, once
                 var fireAt = transform.position + Vector3.up * (flipWreck ? Mathf.Min(0.9f, burnTop) : burnTop + 0.1f);
+                bool n33 = N33Wreck(ref at, ref fireAt);   /* 1.5 N33 (kit fire_no_source_n33): burnTop was the height of everything under the view measured ONCE (turret, label quads, light cones; never under 0.8 m): a hull dented by a Bizon, without its turret, shoved on or broken had its fire in the air. Now on the top of what is drawn of the hull at this beat; nothing drawn = no fire (View/OzFireSource.cs) */
                 // the burning wreck takes the approved pyro sticky fire (flame licks on its own hull surface, fire light, dark smoke, heat
                 // shimmer, the nearest-burn dst_fire_loop), lit once when the burn starts; it ends after the pyro's BurnSeconds (5 s,
                 // Zod's 5-7 s burn). Without the pyro fire the wreck keeps its own fire loop as before.
-                if (burning && !wreckPyroLit) { wreckPyroLit = true; wreckPyro = OpenZPyroFire.KeepBurning(Obj, this, gameObject, false, fireAt); }
-                if (burning && !fireLoopOn && (!wreckPyro || !OpenZPyroFire.FullBurning(Obj.Id)) && adf && AudioDirector.Has("dst_fire_loop")) { adf.StartLoop("wreck_fire_" + Obj.Id, "dst_fire_loop", at, null, 0.6f); fireLoopOn = true; }   // also the last seconds of a 6-7 s burn, after the pyro fire's own 5 s crackle has ended
+                if (n33 && burning && !wreckPyroLit) { wreckPyroLit = true; wreckPyro = OpenZPyroFire.KeepBurning(Obj, this, gameObject, false, fireAt); }
+                if (n33 && burning && !fireLoopOn && (!wreckPyro || !OpenZPyroFire.FullBurning(Obj.Id)) && adf && AudioDirector.Has("dst_fire_loop")) { adf.StartLoop("wreck_fire_" + Obj.Id, "dst_fire_loop", at, null, 0.6f); fireLoopOn = true; }   // also the last seconds of a 6-7 s burn, after the pyro fire's own 5 s crackle has ended
                 else if (!burning && fireLoopOn) StopWreckFire(1.5f);
-                if (fxp && fxp.isActiveAndEnabled) OzFireDesync.VehicleBurn(fxp, Obj.Id, deathT, ref smokeT, at, k, burning, 0.7f, fireAt);
+                if (!n33) { } /* 1.5 N33: nothing of the hull is drawn: no fire, no smoke, no dust */ else if (fxp && fxp.isActiveAndEnabled) OzFireDesync.VehicleBurn(fxp, Obj.Id, deathT, ref smokeT, at, k, burning, N33Spread(0.7f), fireAt);
                 else if (FxManager.I) FxManager.I.Dust(at, 0.35f * k);
             }
             bool tossDone = !tossed || (tossLanded && tossT > tossDur + 3f);
-            if (breakDone && tossDone && deathT > breakAt + 0.5f) { BeginFade(); return; }              // the pieces live on; a landed turret sinks away
-            if (deathT > WreckFx.SmoulderSeconds && tossDone) BeginFade();
+            if (breakDone && tossDone && deathT > breakAt + 0.5f) { if (!WreckSinkWaits()) BeginFade(); return; }              // the pieces live on; a landed turret sinks away   // k93, item 154: on camera it waits (View/WreckSinkGate.cs)
+            if (deathT > WreckFx.SmoulderSeconds && tossDone && !WreckSinkWaits()) BeginFade();   // k93, item 154: sinks off camera only, inside the cap (View/WreckSinkGate.cs)
         }
 
         /// <summary>
         /// height) over FadeSeconds with a last puff of dust, then hides; a landed turret sinks with it.</summary>
         bool fireLoopOn, wreckPyroLit, wreckPyro; float burnTop = float.NaN;
+        /// <summary>1.6 kit perf16_growth (View/OzGrowth.cs DeadViews): this view was removed by Hide and nothing of it still runs
+        /// (no thrown turret left in the world, no fire loop playing), so taking it out of ZGame.Views and destroying it changes nothing.</summary>
+        public bool GrowthMayDrop => death == Death.Gone && !tossed && !fireLoopOn;
 
         // ---- a few of the burning ground's flame tongues on and beside the burning wreck (WreckFx.GroundFlames)
         struct WreckFlame { public Vector3 p; public bool onHull; public float seed, size, speed; }
@@ -220,7 +248,7 @@ namespace OpenZ
             if (wreckFlameN == 0 || breakDone || !WreckFx.GroundFlames || Obj.Kind != ZKind.Vehicle || !OpenZPyroFire.TonguesReady) return;
             float left = burnEnd - deathT; if (left <= 0f) return;
             bool moving = wreckBody && !wreckBody.isKinematic && !wreckBody.IsSleeping() && (wreckBody.linearVelocity.sqrMagnitude > 0.09f || wreckBody.angularVelocity.sqrMagnitude > 0.25f);
-            if (wreckFlameN > 0 && (moving || (transform.position - wreckFlameAt).sqrMagnitude > 0.25f)) wreckFlameN = -1;   // knocked on: lit again where it comes to rest
+            if (wreckFlameN > 0 && (moving || (!OzFireSource.On /* 1.5 N33: the spots go with the hull now (no new pick every half metre of a shove) */ && (transform.position - wreckFlameAt).sqrMagnitude > 0.25f))) wreckFlameN = -1;   // knocked on: lit again where it comes to rest
             if (wreckFlameN < 0)
             {
                 if (deathT < 0.6f || moving || left < 1.5f) return;
@@ -263,6 +291,7 @@ namespace OpenZ
             {
                 var f = wreckFlames[i];
                 var root = f.onHull ? transform.TransformPoint(f.p) : f.p;
+                if (!N33Tongue(i, f.onHull, ref root)) continue;   /* 1.5 N33 (kit fire_no_source_n33): the deck spot kept the height of the box it was picked in (with the turret and the gun), a ground spot its world place: on a hull that was dented, lost its turret or was shoved on they burnt in the air or on bare ground. Now on the top of what is drawn under it, or right beside the nearest drawn part (View/OzFireSource.cs) */
                 float a2 = f.seed * 40f;
                 OpenZPyroFire.Tongue(root, f.seed, f.size, f.speed, k, WreckFx.FlameHeight, WreckFx.FlameWidth);
                 // its smaller neighbour a hand away: a spot reads as a small fire, not as one blade
@@ -280,6 +309,7 @@ namespace OpenZ
         {
             StopWreckFire(1f);
             fading = true; fadeT = 0f; fadeFrom = transform.position; fadeDepth = RockFadeDepth(Mathf.Max(0.6f, LocalBounds().size.y * 0.8f));   // items 331 + 332: a flipped hull on a rock pops away instead
+            TossFadeBegin();                                                                           // open_fixes_2nov wreck_toss_landing: the landed turret goes its whole height under (UnitView.TossAim.cs)
             if (wreckBody) wreckBody.isKinematic = true;
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             FxManager.I?.Dust(transform.position + Vector3.up * 0.3f, 0.5f);
@@ -289,7 +319,7 @@ namespace OpenZ
         {
             fadeT += dt; float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(fadeT / WreckFx.FadeSeconds));
             transform.position = fadeFrom + Vector3.down * fadeDepth * k;
-            if (tossed) tossed.position += Vector3.down * 0.5f * dt;
+            if (tossed && !TossFadeStep(k)) tossed.position += Vector3.down * 0.5f * dt;                // open_fixes_2nov: under the ground before it is removed (was 1.25 m in all)
             if (fadeT >= WreckFx.FadeSeconds) Hide();
         }
 
@@ -367,7 +397,11 @@ namespace OpenZ
             else OpenZHitSparks.Burst(c, Vector3.down, FxWeapon.MachineGun, FxSurface.Metal, 1.6f, false);
             if (wreckBody) { Destroy(wreckBody); wreckBody = null; }
             ApcDome.BreakOff(this, c, cook ? 0.55f : 1f, Obj.Id); ApcRearDoor.BreakOff(this, c, cook ? 0.55f : 1f, Obj.Id);
-            int n = WreckPieces.Break(this, tossed, c, cook ? 0.55f : 1f, Obj.Id, charNow);
+            int n;
+            WreckPieces.MeetStatics = WreckFx.TowerWreck(this);                                          // 1.3 item 16: a tower gun's base pieces meet the fort however small (they land on the tower top or fall down its side)
+            OzBigTankWreck.Prepare(this, tossed);                                                       // 1.5 DV180 / DV181: the modelled wreck set in place of the hull and tracks, the barrels off the turret (View/OzBigTankWreck.cs)
+            try { n = WreckPieces.Break(this, tossed, c, OzBizonCrushView.Power(Obj, cook ? 0.55f : 1f) /* 1.5 DV183 (kit bizon_crush) */, Obj.Id, charNow); }
+            finally { WreckPieces.MeetStatics = false; }
             if (n == 0) { breakDone = false; breakAt = -1f; }                                          // nothing to break: stays a wreck
             else if (ApcCraneKit.HullStays(this)) { breakDone = false; breakAt = -1f; }
         }
@@ -383,7 +417,8 @@ namespace OpenZ
         /// KnockUntil): the knockdown's fall / lie / get-up are stretched so it stands just before then; &lt;= 0 = the view's own timing.</summary>
         public void React(Vector3 blast, int kind, uint seed, float delay, float hold = -1f, float pushScale = 1f)   // DV65: pushScale (a run-over topples short, in the vehicle's path)
         {
-            if (Obj == null || Obj.Kind != ZKind.Robot || death != Death.None || !isActiveAndEnabled || OpenZEnding.Holds(Obj.Id)) return;
+            if (Obj == null || Obj.Kind != ZKind.Robot || Obj.IsEvilZod || death != Death.None || !isActiveAndEnabled || OpenZEnding.Holds(Obj.Id)) return;   // DV161: he never flinches
+            if (DeathWinsRefuses()) return;                                                            // vehicle_exit_gun 2b: the death wins: no reaction on a robot the rules have dead or whose death is held (View/UnitView.DeathWins.cs)
             if (reactKind == 3 && reactT < upEnd) return;                                              // already down
             if (kind < reactKind && reactT >= 0f && reactT < reactDur) return;                            // a stronger reaction is playing
             if (kind == 3 && hold <= 0f && HitReactions.DownCount() >= HitReactions.MaxDown) kind = 2;   // DV51: the sim caps it (ZWorld.KnockMaxDown)
@@ -560,7 +595,7 @@ namespace OpenZ
         public static float KnockFrac = 0.75f;
         /// <summary>Test aid: blasts without an attacker count as heavy until this Time.time.</summary>
         public static float ForceHeavyUntil = -1f;
-        static readonly HashSet<string> Heavy = new HashSet<string> { "tough", "light", "medium", "heavy", "howitzer", "gun", "missile_cannon", "missile_launcher" };
+        static readonly HashSet<string> Heavy = new HashSet<string> { "tough", "light", "medium", ZMTank.Type, "heavy", "howitzer", "gun", "missile_cannon", "missile_launcher", OzBigTanks.Mammoth, OzBigTanks.Bizon };   // 1.5 DV180 / DV181   // DV145 the medium tank (Sim/ZMTank.cs)
 
         public static int DownCount()
         {
@@ -576,7 +611,7 @@ namespace OpenZ
             string type = attacker == null ? null : attacker.IsFort ? "howitzer" : attacker.Type;
             bool heavy = !debris && !grenade && ((type != null && Heavy.Contains(type)) || (attacker == null && Time.time < ForceHeavyUntil));
             int chips = 0;
-            foreach (var v in game.Views.Values)
+            foreach (var v in game.LiveViewValues)
             {
                 if (!v || !v.isActiveAndEnabled || v.Dying) continue;
                 var o = v.Obj; if (o == null || !o.IsUnit || o.Destroyed || o.KillAt >= 0) continue;
@@ -585,6 +620,7 @@ namespace OpenZ
                 float frac = Mathf.Sqrt(dx * dx + dy * dy) / e.radius;
                 if (frac >= 1f) continue;                                                                 // the sim's splash did not reach it
                 if (OzShuttleAim.AirBurstSkips(e, v)) continue;                                           // DV118: a blast at the flying shuttle does not reach the ground under it
+                if (OzBridgeDeckHits.OwnBlastSkips(e, attacker, o)) continue;                             // 1.5 DV210 (kit bridge_aim_further_r6): a shot at a bridge: no shrapnel / flinch on the shooter's own team, which the sim never hurts (Sim/ZWorld.cs no friendly fire; View/OzBridgeDeckHits.cs)
                 if (Shrapnel && chips < 6 && !debris) { chips++; Chips(v, at, frac); }
                 if (o.Kind != ZKind.Robot) continue;
                 int kind = debris ? 1 : heavy ? (frac < KnockFrac ? 3 : 2) : grenade ? (frac < 0.45f ? 2 : 1) : 2;

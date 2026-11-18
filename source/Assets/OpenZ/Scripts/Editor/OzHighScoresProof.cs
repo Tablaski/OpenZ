@@ -17,9 +17,10 @@ namespace OpenZ.EditorTools
     ///     and another difficulty have their own, empty tables.
     ///  4. A table file written by an earlier build, which holds a name with every entry, is read as it is; the name is not
     ///     kept: the next write of the file holds none.
+    ///  5 .. 9. The difficulty head start on the speed clock (1.6 kit rank16_general): OzHighScoresProof.HeadStart.cs. The
     /// An entry carries no name: the check tells its rows apart by a number in their kills field (shown as E1 .. E13).
     /// </summary>
-    public static class OzHighScoresProof
+    public static partial class OzHighScoresProof
     {
         [MenuItem("OpenZ/QC/High Scores Proof (numbers)")]
         public static void Run() { Debug.Log(Report()); }
@@ -89,10 +90,11 @@ namespace OpenZ.EditorTools
                                          + "{\"name\":\"\",\"score\":13750,\"seconds\":2000,\"kills\":10,\"losses\":30,\"built\":12,\"zones\":14,\"zonesTotal\":14}]}]}");
                 OzHighScores.UseFile(older);
                 var had = OzHighScores.Top("L02", GameDifficulty.Medium); int hadCount = had.Count;
-                bool read = hadCount == 2 && had[0].score == 19901 && had[0].seconds == 754 && had[0].kills == 42 && had[0].losses == 18 && had[0].built == 30 && had[0].zones == 6 && had[0].zonesTotal == 7 && had[1].score == 13750;
+                int olderA = 19901 + OzHighScores.SpeedGain(754, GameDifficulty.Medium);                   // 1.6 kit rank16_general: counted again with MEDIUM's head start
+                bool read = hadCount == 2 && had[0].score == olderA && had[0].seconds == 754 && had[0].kills == 42 && had[0].losses == 18 && had[0].built == 30 && had[0].zones == 6 && had[0].zonesTotal == 7 && had[1].score == 13750;
                 int place = OzHighScores.Submit("L02", GameDifficulty.Medium, new OzScoreEntry { score = 15000, seconds = 900 });   // the next write of the file
                 string written = File.ReadAllText(older);
-                Check("an older file with names is read; the next write holds no name", read && place == 2 && !written.Contains("name") && written.Contains("19901") && written.Contains("15000") && written.Contains("13750"),
+                Check("an older file with names is read; the next write holds no name", read && place == 2 && !written.Contains("name") && written.Contains(olderA.ToString()) && written.Contains("15000") && written.Contains("13750"),
                       $"{hadCount} entries read, the new result at place {place}, the written file {(written.Contains("name") ? "still holds a name" : "holds no name")}");
             }
             finally
@@ -100,6 +102,8 @@ namespace OpenZ.EditorTools
                 OzHighScores.UseFile(null);
                 try { if (File.Exists(older)) File.Delete(older); } catch (System.Exception) { }
             }
+
+            HeadStartChecks(Check);                                                                        // 5 .. 9 (1.6 kit rank16_general)
 
             return $"[OpenZ high scores proof] {ok}/{checks} checks. {(ok == checks ? "PASS" : "FAIL")}{bad}";
         }

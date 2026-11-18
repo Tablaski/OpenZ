@@ -57,7 +57,7 @@ namespace OpenZ
             MakeTouchKey(0, "BACK", "BACK|Closes what is open and cancels a placement or the rally tool. With nothing open: the pause menu.|ESC", c => { if (!TouchHelpClose()) OzTouch.TapKey(Key.Escape); });
             MakeTouchKey(1, "UI", "MINIMAL UI|Hides or shows the permanent panels.|" + OzBindings.Cap(OzAction.MinimalUi), c => { if (!MinimalUiKey()) OzSfx.Ui("ui_disabled"); });
             MakeTouchKey(2, "HELP", "HELP|The touch gestures and the gamepad buttons.|", c => ShowTouchHelp(!touchHelpOn));
-            MakeTouchKey(3, "EXIT", "EXIT CREW|The crew of the selected gun or carrier gets out.|" + OzBindings.Cap(OzAction.ExitCrew), c => ExitSelected());
+            MakeTouchKey(3, "EXIT", "EXIT CREW|The crew of the selected gun or carrier gets out; with no gun or carrier selected, the drivers of the selected " + (OpenZ.Sim.ZWorld.CraneExitDeviation ? "tanks, mechs and cranes" : "tanks and mechs") + " climb out.|" + OzBindings.Cap(OzAction.ExitCrew), c => ExitSelected());   // 1.4 DV171: + the drivers (UI/OpenZHud.VehicleExit.cs); 1.6 kit player16_reports cure 4: + the crane
             MakeTouchKey(4, "REPAIR", "REPAIR|The damaged vehicles of the selection drive to a repair station and come back.|" + OzBindings.Cap(OzAction.RepairVehicles), c => { if (!input.SendToRepair()) AudioDirector.UI("ui_order_invalid"); });
             MakeTouchKey(5, "ZOOM +", "ZOOM IN|One step closer. Two fingers: pinch. Gamepad: the right trigger.|", c => { if (rts) rts.ZoomBy(1f - Mathf.Clamp(rts.wheelStep, 0.01f, 0.9f)); });
             MakeTouchKey(6, "SPEED -", "GAME SPEED|One step slower.|-", c => { if (!OzSpeedKeys.ProofStep(-1)) OzSfx.Ui("ui_disabled"); });
@@ -100,7 +100,7 @@ namespace OpenZ
             ("LB · RB", "Hold: CTRL · SHIFT"),
             ("D-PAD", "Groups 1 to 4 · with LB: store"),
             ("START · SELECT", "Pause menu · minimal UI"),
-            ("L3 · R3", "Exit crew · last message"),
+            (OpenZHud.PadR3Key, OpenZHud.PadR3Text),   // 1.5 kit player_reports_1111 P3: "Exit crew · tactical pause" while the switch has the LAST MESSAGE key (UI/OpenZHud.PadR3Text.cs)
         };
 
         void BuildTouchHelp()
@@ -130,7 +130,7 @@ namespace OpenZ
             {
                 float y = top + i * rowH;
                 Hud.Label(touchHelp, id + "Key" + i, rows[i].key, 11, OzUi.Ink, 0.12f, OzStyle.Plain).At(x, y + rowH * 0.5f, OzH.L, true, keyW);
-                Hud.Label(touchHelp, id + "Text" + i, rows[i].text, 12, OzUi.Ink2, 0.02f, OzStyle.Plain).At(x + keyW + 10f, y + rowH * 0.5f, OzH.L, true, colW - keyW - 10f);
+                PadR3Keep(id, rows[i].key, Hud.Label(touchHelp, id + "Text" + i, rows[i].text, 12, OzUi.Ink2, 0.02f, OzStyle.Plain).At(x + keyW + 10f, y + rowH * 0.5f, OzH.L, true, colW - keyW - 10f));   // 1.5 kit player_reports_1111 P3
             }
         }
 
@@ -139,6 +139,7 @@ namespace OpenZ
             if (!touchHelp || on == touchHelpOn) return;
             touchHelpOn = on;
             touchHelp.gameObject.SetActive(on);
+            if (on) PadR3Refresh();   // 1.5 kit player_reports_1111 P3
             if (on) { touchHelp.SetAsLastSibling(); if (PlayerPrefs.GetInt(OzTouch.HelpPref, 0) == 0) { PlayerPrefs.SetInt(OzTouch.HelpPref, 1); PlayerPrefs.Save(); } }
         }
 
@@ -175,7 +176,7 @@ namespace OpenZ
             foreach (var o in input.Selection)
             {
                 if (o == null || o.Destroyed || o.Owner != Player) continue;
-                if (!canExit && CanExit(o)) canExit = true;
+                if (!canExit && (CanExit(o) || (KeyExitsDrivers && DriverTabOf(o)))) canExit = true;   // 1.4 DV171: a tank's or the mech's driver too (UI/OpenZHud.VehicleExit.cs)
                 if (!canRepair && o.Kind == ZKind.Vehicle && o.CanBeRepaired()) canRepair = true;
             }
             SetTouchKey(3, canExit); SetTouchKey(4, canRepair);

@@ -46,7 +46,7 @@ namespace OpenZ
         [Tooltip("Minimum time the loading screen stays up")] public float minLoadingTime = 1.2f;
         public int sortingOrder = 100;
 
-        enum View { Main, Select, Loading }
+        enum View { Main, Select, Loading, Faction }                                                           // k75a: + Faction, the faction screen between PLAY and the level selection (UI/OpenZMainMenu.Faction.cs)
         enum Side { None, Options, Controls, Credits, Changes, Roadmap, Any = 99 }
 
         // ------------------------------------------------------------------ state
@@ -78,7 +78,7 @@ namespace OpenZ
             public float x, y, w, imgH; public int index;
         }
         readonly Card[] cards = new Card[OzLevelDef.All.Length];
-        HudButton backBtn, deployBtn, cpuNormal, cpuEasy, cpuMedium, optNormal, optEasy, optMedium, headRow; Image deployFocus, headKnob; OzText headState, headText, headHint, cpuHint, optCpuHint, objLine, errorLine;   // K347: the HEAD START chip "L02 ONLY" (headChipText) went with the old deploy bar
+        HudButton backBtn, deployBtn, cpuNormal, cpuEasy, cpuMedium, cpuMayhem, optNormal, optEasy, optMedium, optMayhem, cpuAi2026, optAi2026 /* 1.6 kit ai16_2026 */, headRow; Image deployFocus, headKnob; OzText headState, headText, headHint, cpuHint, optCpuHint, objLine, errorLine;   // K347: the HEAD START chip "L02 ONLY" (headChipText) went with the old deploy bar
         float errorUntil;
 
         // options (same keys and look as OpenZPauseMenu)
@@ -90,19 +90,25 @@ namespace OpenZ
 
         // loading
         AsyncOperation loadOp; float loadStartAt, loadShown; OzText loadStage, loadPct, loadTip; Image loadFill; int loadLevel;
+        float loadHoldAt = -1f, loadReadyAt = -1f, loadLastMoveAt, loadLongestStill; int loadHoldFrames, loadFrames; bool loadLetIn;   // 1.5 loading_bar_real_r8 (TickLoadingHonest)
+        readonly System.Collections.Generic.HashSet<int> loadGone = new System.Collections.Generic.HashSet<int>();   // 1.5 loading_bar_real_r8 (r8b): hidden menu flybys released on this loading screen
+        System.Action<string> loadSfx;                                                                   // 1.5 loading_bar_real_r8: the loading sounds through LoadSfx (recorded for the check)
+        static readonly string[] LevelStages = { "LOADING TERRAIN", "DEPLOYING FORCES", "BRIEFING COMMANDERS" };                  // the bar's step words (as before)
 
         // ------------------------------------------------------------------ input (polled like OpenZHud)
-        sealed class Hot { public RectTransform rt; public View view; public Side side = Side.Any; public HudButton btn; public Action click; public Action<bool> hover; public string sfx = "ui_click"; }
+        sealed class Hot { public RectTransform rt; public View view; public Side side = Side.Any; public HudButton btn; public Action click; public Action<bool> hover; public string sfx = "ui_click"; public Action rclick; }   // rclick: 1.5 issue 8, a right click on the row (RESOLUTION)
         readonly List<Hot> hots = new List<Hot>(); Hot hotOver, hotDown; Vector2 lastMouse; float lastCardClickAt = -10f; int lastCardClick = -1;
 
         // ================================================================== lifecycle
         void Awake()
         {
             Time.timeScale = 1f;                                                                            // the pause menu may have left it at 0
+            OzPlayBlue.Disarm("the main menu");                                                            // 1.2 item 11: back on the menu no level is played as blue (the box stays as it is)
+            OzLevelStats.Disarm("the main menu");                                                          // 1.2 item 60: back on the menu no level plays Custom stats, every rule value a Custom level set is back (the choice stays as it is)
             levels = OzLevelDef.All;
             string last = PlayerPrefs.GetString(PrefLevel, "L02");
-            focusCard = Mathf.Max(0, Array.FindIndex(levels, l => l.Id == last));
             openedWithSelect = PlayerPrefs.GetInt(PrefOpenSelect, 0) == 1;
+            focusCard = openedWithSelect ? Mathf.Max(0, Array.FindIndex(levels, l => l.Id == last)) : 0;   // a fresh menu opens the battlefield row at the left, on its first card; back from a level it stays on that level
             if (openedWithSelect) { PlayerPrefs.DeleteKey(PrefOpenSelect); PlayerPrefs.Save(); }
         }
 
@@ -151,6 +157,7 @@ namespace OpenZ
             selectRoot = Hud.Node("Select", root); selectRoot.Fill(); selectCg = selectRoot.gameObject.AddComponent<CanvasGroup>();
             BuildMain();
             BuildSelect();
+            BuildFaction();                                                                                    // k75a: the faction screen (UI/OpenZMainMenu.Faction.cs)
             blackFade = Hud.Img(root, "FadeFromBlack", OzUi.GM950); blackFade.rectTransform.Fill();
             ApplyView();
         }
@@ -236,7 +243,8 @@ namespace OpenZ
             // Z turns 30 (1996-2026): the anniversary badge under the logo
             badge30 = OzAnniversaryBadge.Build(p, lx, OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16, 12f);
 
-            AddItem("PLAY", "SELECT OPERATION", () => GoSelect());
+            AddItem("PLAY", "SELECT FACTION", () => GoFaction());                                              // k75a: the faction screen first (GENERAL ZOD or GENERAL EVILZOD), then the level selection
+            AddItem("UNIT EDITOR", "PLAYGROUND · ALL UNITS · STATS", () => GoUnitEditor());              // 1.2 item 6: the unit editor's playground (UI/OpenZMainMenu.UnitEditor.cs, View/OzUnitEditor.cs)
             AddItem("OPTIONS", "AUDIO · SCROLL · HUD", () => ToggleSide(Side.Options));
             AddItem("CONTROLS", "THE ZOD KEY MAP", () => ToggleSide(Side.Controls));
             AddItem("CHANGES & UPDATES", "WHAT'S NEW SINCE 1996", () => ToggleSide(Side.Changes));
@@ -249,8 +257,8 @@ namespace OpenZ
 
             footer2 = Hud.Label(p, "Footer2", "A FAITHFUL FAN TRIBUTE REMAKE OF Z BY THE BITMAP BROTHERS (1996), CELEBRATING ITS 30TH ANNIVERSARY", OzMenuLayout.FooterSize, OzUi.Muted, 0.16f, OzStyle.Plain)
                 .At(lx, OzMenuLayout.FooterY - 16, OzH.L, false, 1100);
-            footer = Hud.Label(p, "Footer", "OPENZ 1.1 · OPEN SOURCE GPL-3.0 · FREE, NOT FOR SALE · RULES PORTED FROM THE ZOD ENGINE (GPLv3)", OzMenuLayout.FooterSize, OzUi.Muted, 0.16f, OzStyle.Plain)
-                .At(lx, OzMenuLayout.FooterY, OzH.L, false, 1100);
+            footer = Hud.Label(p, "Footer", "OPENZ " + OzVersion.Number + " · OPEN SOURCE GPL-3.0 · FREE, NOT FOR SALE · RULES PORTED FROM THE ZOD ENGINE (GPLv3)", OzMenuLayout.FooterSize, OzUi.Muted, 0.16f, OzStyle.Plain)
+                .At(lx, OzMenuLayout.FooterY, OzH.L, false, 1100);   // 1.4: the version from OzVersion.Number (1.3 still read "OPENZ 1.2" here)
             // contrast, under the preview caption plate (which ends at y 1020), never over other UI
             versionLabel = Hud.Label(p, "Version", OzVersion.Label, OzMenuLayout.FooterSize, OzUi.Dim, 0.16f, OzStyle.Plain)
                 .At(CW - OzMenuLayout.VersionRX, OzMenuLayout.VersionY, OzH.R, false, 220);
@@ -313,15 +321,18 @@ namespace OpenZ
             Hud.Label(p, "Saved", "SAVED FOR EVERY MATCH", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OptW - x, 18, OzH.R, false, 240);
             var mp = OptMainPage(p);                                                                         // options tabs: MAIN's fixed controls sit on their own page under the tab strip
             Hud.Label(mp, "CpuLabel", "DIFFICULTY", 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, OzMenuLayout.CpuRowLabelY);
-            float bw = (w - 8) / 3f;
+            int nAi26 = OzAi2026.Offered ? 5 : 4, kAi26 = nAi26 - 4; float bw = (w - 4 * (nAi26 - 1)) / (float)nAi26; /* 1.6 kit ai16_2026: EASY | MEDIUM | 2026 AI | HARD | MAYHEM; 1.6 kit l10_owner28b 5c: hidden = the four buttons of 1.5 */
             optEasy = SmallButton(mp, "OptEasy", "EASY", new OzRect(x, OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Easy), OzLayout.OptRowText);
             optMedium = SmallButton(mp, "OptMedium", "MEDIUM", new OzRect(x + bw + 4, OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Medium), OzLayout.OptRowText);
-            optNormal = SmallButton(mp, "OptHard", "HARD", new OzRect(x + 2 * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Hard), OzLayout.OptRowText);
+            if (kAi26 == 1) optAi2026 = SmallButton(mp, "OptAi2026", "2026 AI", new OzRect(x + 2 * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Ai2026), OzLayout.OptRowText);   // 1.6 kit ai16_2026 (DV214): before HARD
+            optNormal = SmallButton(mp, "OptHard", "HARD", new OzRect(x + (2 + kAi26) * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Hard), OzLayout.OptRowText);
+            optMayhem = SmallButton(mp, "OptMayhem", "MAYHEM", new OzRect(x + (3 + kAi26) * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Mayhem), OzLayout.OptRowText);   // 1.4 MAYHEM: HARD + the fog of war
             optCpuHint = Hud.Label(mp, "CpuHint", "", 9, OzUi.Muted, 0.16f, OzStyle.Plain).At(x, OzMenuLayout.CpuRowHintY, OzH.L, false, w);
             AddSlider(mp, 0, 0, "MUSIC", "oz_vol_music", "Music");
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX");
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer");
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots");
+            if (OzUiVolume.On) AddSlider(mp, 2, 0, OzUiVolume.Label, OzUiVolume.Pref, OzUiVolume.Bus);     // 1.6 kit audio16_ui_volume (GitHub issue 14): INTERFACE, oz_vol_ui, default 100 %, live (DragSliders: OzAudio.Set(bus))
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0));
             AddToggle(p, 1, "HEALTH BARS ON EVERY DAMAGED UNIT", () => OpenZUnitOverlay.AlwaysBars, v => OpenZUnitOverlay.AlwaysBars = v);
             AddToggle(p, 2, "CAMERA SHAKE ON EXPLOSIONS", () => PlayerPrefs.GetInt("oz_shake", 1) == 1, v => PlayerPrefs.SetInt("oz_shake", v ? 1 : 0));
@@ -337,17 +348,32 @@ namespace OpenZ
             AddCycle(p, toggles.Count, NightShadows.Label, () => NightShadows.Name, NightShadows.Step);
             AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);
             AddCycle(p, toggles.Count, OzQuality.Label, () => OzQuality.Name, OzQuality.Step);
-            AddCycle(p, toggles.Count, OzFpsCap.Label, () => OzFpsCap.Name, OzFpsCap.Step);                 // FRAME RATE LIMIT: 30 / 60 (oz_fps_cap, default 60, saved and applied at once)
-            AddToggle(p, toggles.Count, OzQuality.FpsLabel, () => OzQuality.FpsOn, v => OzQuality.FpsOn = v);
+            AddCycle(p, toggles.Count, OzFpsCap.Label, () => OzFpsCap.Name, OzFpsCap.Step);                 // FRAME RATE LIMIT: 30 / 40 / 60 / UNLIMITED (VSYNC) (oz_fps_cap, default 60, saved and applied at once; 1.3 item 5)
+            toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);   // 1.3 item 5: "UNLIMITED (VSYNC)" is wider than the 170 u of a cycle row
+            AddCycle(p, toggles.Count, OzQuality.FpsLabel, () => OzQuality.FpsName, OzQuality.FpsStep);
+            AddToggle(p, toggles.Count, OzSmoothFrames.Label, () => OzSmoothFrames.On, v => OzSmoothFrames.On = v);   // v1.3 item 25: oz_smooth_frames, default OFF, live (View/OzWeakPcOptions.cs)
+            AddCycle(p, toggles.Count, OzSunSteps.Label, () => OzSunSteps.Name, OzSunSteps.Step);         // v1.3 item 25: oz_sun_steps 4 (default) / 2, live
+            AddCycle(p, toggles.Count, OzEndingDebris.Label, () => OzEndingDebris.Name, OzEndingDebris.Step);   // v1.3 item 25: oz_ending_debris FULL (default) / LIGHT, live
+            if (OzCapsHonest.HeatShown) AddToggle(p, toggles.Count, OzCapsHonest.HeatLabel, () => OzCapsHonest.HeatGuardOn, v => OzCapsHonest.HeatGuardOn = v);   // 1.6 kit perf16_options: HEAT GUARD 30 FPS (oz_heat_guard, default ON, saved, live; View/OzCapsHonest.cs)
+            if (OzPerfOptions.AaShown) AddCycle(p, toggles.Count, OzPerfOptions.AaLabel, () => OzPerfOptions.AaName, OzPerfOptions.StepAa);       // 1.6 kit perf16_options: ANTI-ALIASING FULL (default) / SMAA ONLY / MSAA ONLY (oz_anti_aliasing, live; View/OzPerfOptions.cs)
+            if (OzPerfOptions.MistShown) AddCycle(p, toggles.Count, OzPerfOptions.MistLabel, () => OzPerfOptions.MistName, OzPerfOptions.StepMist);   // 1.6 kit perf16_options: MIST DETAIL FULL (default) / LIGHT (oz_mist_detail, live)
+            if (OzGfxApi.Available) AddCycle(p, toggles.Count, OzGfxApi.Label, () => OzGfxApi.Name, OzGfxApi.Step);   // v1.3 item 25: oz_gfx_api DX12 (default) / DX11, from the next start, Windows only
             AddToggle(p, toggles.Count, MechWalk.Label, () => MechWalk.On, v => MechWalk.On = v);
             AddCycle(p, toggles.Count, OzTouch.Label, () => OzTouch.ModeName, OzTouch.StepMode);            // touch and gamepad: AUTO / TOUCH ON / OFF (oz_touch, live; OzTouch.cs)
             AddToggle(p, toggles.Count, OzStrikeGroups.Label, () => OzStrikeGroups.On, v => OzStrikeGroups.On = v);   // DV107 enemy strike groups: oz_strike_groups, default ON (ADVANCED tab, first row; OzStrikeGroups.cs)
+            AddToggle(p, toggles.Count, OzLavaOption.Label, () => OzLavaOption.On, v => OzLavaOption.On = v);   // DV152 level 7 lava: oz_lava_burns, default ON, read at the next level start (OzLavaOption.cs)
+            AddToggle(p, toggles.Count, OzHighGroundOption.Label, () => OzHighGroundOption.On, v => OzHighGroundOption.On = v);   // DV162 high ground shoots farther: oz_high_ground, default ON, read at the next level start (OzHighGroundOption.cs)
+            if (OzFogOfWarOption.InOptions)
+            {
+            AddToggle(p, toggles.Count, OzFogOfWarOption.Label, () => OzFogOfWarOption.On, v => OzFogOfWarOption.On = v);   // 1.4 FOG OF WAR: oz_fog_of_war, default OFF, read at the next level start, view only (UI/OzFogOfWarOption.cs, View/OzFogOfWar.cs)
+            AddCycle(p, toggles.Count, OzFogLookOption.Label, () => OzFogLookOption.Name, OzFogLookOption.Step);   // 1.4 FOG LOOK: oz_fog_look CLOUD SEA (default) / CLOUD BANKS / MIST LAYERS, live (UI/OzFogLookOption.cs)
+            }
             if (OzShuttleStart.InOptions)                                                                      // K347: the SHUTTLE switch is the battlefield screen's box now (UI/OpenZMainMenu.ShuttleStart.cs): the old OPTIONS row below is not built
             AddToggle(p, toggles.Count, OzShuttleOption.Label, () => OzShuttleOption.On, v => OzShuttleOption.On = v);   // DV118 the level 16 shuttle: oz_shuttle, default ON, read at the next level start (OzShuttleOption.cs)
             AddCycle(p, toggles.Count, OzShuttleOrdersOption.Label, () => OzShuttleOrdersOption.Name, OzShuttleOrdersOption.Step);   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY (default) / ANYWHERE, oz_shuttle_orders, live (OzShuttleOrdersOption.cs); ADVANCED, under SHUTTLE
             toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);   // its longest value is wider than the 170 u of a cycle row
             ExeOptions(p);                                                                                   // menu_exe_v1: MUSIC + FULLSCREEN rows, the centred modal
-            foreach (var b in new[] { optEasy, optMedium, optNormal }) if (b != null) optTips[b.Rt] = OzSettingTips.Difficulty;
+            foreach (var b in new[] { optEasy, optMedium, optAi2026, optNormal, optMayhem }) if (b != null) optTips[b.Rt] = OzSettingTips.Difficulty;
             BuildOptTip();
         }
 
@@ -373,7 +399,7 @@ namespace OpenZ
         void AddSlider(RectTransform p, int row, int col, string label, string key, string bus)
         {
             float full = OptW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
-            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzLayout.OptSliderY0 + OzLayout.OptSliderStep * row;
+            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);           // 1.6 kit audio16_ui_volume: three rows a little closer (switch off: OptSliderY0 + OptSliderStep * row)
             int j = row * 2 + col;
             var s = new Slider { key = key, bus = bus, v = PlayerPrefs.GetFloat(key, 1f), w = w };                // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
@@ -386,7 +412,7 @@ namespace OpenZ
             s.thumb = Hud.Kit(s.track, "Thumb", "Buttons/slider_thumb", new OzRect(0, -6, 14, 20), OzKit.Available ? (Color?)null : OzUi.Ink, Image.Type.Simple);
             var hot = Hud.Node("SliderHot" + j, p).Place(new OzRect(x - 4, y + 10, w + 8, 30));
             AddHot(hot, View.Main, null, null, null, null, Side.Options);
-            optTips[hot] = bus == "Music" ? OzSettingTips.Music : bus == "SFX" ? OzSettingTips.Effects : bus == "Robots" ? OzSettingTips.Robots : OzSettingTips.Announcer;
+            optTips[hot] = bus == "Music" ? OzSettingTips.Music : bus == "SFX" ? OzSettingTips.EffectsTip : bus == "Robots" ? OzSettingTips.Robots : bus == OzUiVolume.Bus ? OzUiVolume.Tip : OzSettingTips.Announcer;
             sliders.Add(s);
             ShowSlider(s);
         }
@@ -446,11 +472,12 @@ namespace OpenZ
 
         void RefreshOptions()
         {
-            var d = OpenZDifficulty.Level;
-            SetSelected(optNormal, d == GameDifficulty.Hard); SetSelected(optEasy, d == GameDifficulty.Easy); SetSelected(optMedium, d == GameDifficulty.Medium);
+            var d = OpenZDifficulty.Choice;                                                                // 1.4 MAYHEM: the player's choice (MAYHEM is its own button)
+            SetSelected(optNormal, d == GameDifficulty.Hard); SetSelected(optEasy, d == GameDifficulty.Easy); SetSelected(optMedium, d == GameDifficulty.Medium); SetSelected(optMayhem, d == GameDifficulty.Mayhem); SetSelected(optAi2026, d == GameDifficulty.Ai2026);   // 1.6 kit ai16_2026 (DV214)
             optCpuHint.Set(OpenZDifficulty.Hint(d));
             foreach (var t in toggles)
             {
+                if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }
                 bool on = t.get();
@@ -464,8 +491,8 @@ namespace OpenZ
 
         void SetDifficulty(GameDifficulty d)
         {
-            if (OpenZDifficulty.Level == d) return;
-            OpenZDifficulty.Level = d;                                                                    // saves PlayerPrefs oz_difficulty; ZGame reads it at level start
+            if (OpenZDifficulty.Choice == d) return;   // 1.4 MAYHEM: the choice (oz_difficulty, and oz_mayhem for MAYHEM)
+            OpenZDifficulty.Choice = d;                                                                    // saves PlayerPrefs oz_difficulty; ZGame reads it at level start
             Debug.Log($"[OpenZ Menu] difficulty: {OpenZDifficulty.Label(d)}");
         }
 
@@ -528,14 +555,15 @@ namespace OpenZ
         {
             "<b>The Electrobot</b>, a new robot type with a stunning tesla gun",
             "<b>Tech level VII</b>, built only at forts",
-            "<b>The Mechanoid</b>, a walking medium tank",
+            "<b>The Mechanoid</b>, an original walking unit with rocket arms and a hand machine gun",
+            "<b>The Medium Tank</b>, between the light and heavy tanks",            // the new tank of 1.2 (Sim/ZMTank.cs); Sticky fire moves to the right column: 7 + 7 items
             "<b>The fort main defence cannon</b>",
             "<b>The fort roof defender</b>",
             "<b>The nuke finale</b>",
-            "<b>Sticky fire</b>: burning ground, units and wrecks",
         };
         static readonly string[] CreditsOrigB =
         {
+            "<b>Sticky fire</b>: burning ground, units and wrecks",
             "<b>Knockdowns</b> from heavy blasts",
             "<b>Dynamic day and night</b> with searchlights and street lamps",
             "<b>Night rain and thunderstorms</b> on the city map",
@@ -709,19 +737,14 @@ namespace OpenZ
             backBtn = HudButton.Make(p, "Back", "BACK", new Vector2(br.w, br.h), HudButtonKind.Large, 13, 0.16f, HudButtonStyle.Normal, true, OzH.L);
             backBtn.Rt.Place(br);
             Hud.Keycap(backBtn.Content, "Esc", "ESC", br.w - 10, (br.h - 14) * 0.5f);
-            AddHot(backBtn.Rt, View.Select, GoMain, null, backBtn, "ui_menu_back");
-            Hud.Label(p, "Keys", "← →  OPERATION     ENTER  DEPLOY     C  CPU     H  HEAD START     " + OzKeyNames.Name(ShuttleKey) + "  SHUTTLE     " + OzKeyNames.Name(HsKey) + "  HIGH SCORES     ESC  BACK", 9, OzUi.Muted, 0.2f, OzStyle.Plain)
-                .At(XR(OzMenuLayout.SelHintRX), OzMenuLayout.SelHintY, OzH.R, false, 900);
+            AddHot(backBtn.Rt, View.Select, BackFromSelect, null, backBtn, "ui_menu_back");                    // k75a: back to the faction screen (the side is changed there)
+            Hud.Label(p, "Keys", "← →  OPERATION     ENTER  DEPLOY     C  CPU     H  HEAD START     " + OzKeyNames.Name(ShuttleKey) + "  SHUTTLE     " + UnitStatsKeyHint() + OzKeyNames.Name(HsKey) + "  HIGH SCORES     ESC  BACK", 9, OzUi.Muted, 0.2f, OzStyle.Plain)
+                .At(XR(OzMenuLayout.SelHintRX), OzMenuLayout.SelHintY, OzH.R, false, 1200);                // k75a: no B (PLAY AS BLUE) any more: the side is picked on the faction screen, ESC goes back there; 1.2 item 60: N (UNIT STATS) while that selector shows, the box 1200 u
 
-            int n = levels.Length; bool row3 = n > 2;                                                        // three or more: narrower gutters, a 3:2 picture, the row centred in the free band
-            float gap = row3 ? OzMenuLayout.CardGapN : OzMenuLayout.CardGap, gutter = row3 ? OzMenuLayout.CardSideN : OzMenuLayout.CardSide;
-            float aspect = row3 ? OzMenuLayout.CardAspectN : OzMenuLayout.CardImgH / OzMenuLayout.CardImgW;      // picture height / width
-            float maxImgH = row3 ? Mathf.Min(OzMenuLayout.CardMaxImgH, OzMenuLayout.CardRowBottomMax - OzMenuLayout.CardTop - OzMenuLayout.CardMeta) : OzMenuLayout.CardMaxImgH;   // a row of three never reaches under the commander's strip (wider than 16:9: narrower cards, the row stays centred)
-            float w = Mathf.Min((CW - 2 * gutter - gap * (n - 1)) / n, maxImgH / aspect);
-            float ih = w * aspect, x0 = (CW - (n * w + (n - 1) * gap)) * 0.5f;
-            float band = OzLayout.RefH - OzMenuLayout.DeployBarH - OzMenuLayout.CardBandPad - OzMenuLayout.CardBandTop;
-            float top = row3 ? Mathf.Max(OzMenuLayout.CardTop, Mathf.Min(OzMenuLayout.CardBandTop + (band - (ih + OzMenuLayout.CardMeta)) * 0.5f, OzMenuLayout.CardRowBottomMax - (ih + OzMenuLayout.CardMeta))) : OzMenuLayout.CardTop;
-            for (int i = 0; i < n; i++) cards[i] = BuildCard(p, i, x0 + i * (w + gap), top, w, ih);
+            int n = levels.Length;                                                                           // 1.3 item 30: the places come from OzLevelCarousel (UI/OzLevelCarousel.cs): up to three levels the 1.2 row, unchanged; more: today's cards in a carousel
+            var slots = OzLevelCarousel.Place(n, CW); var cardParent = BuildCarousel(p, slots);            // the carousel's window and strip (UI/OpenZMainMenu.Carousel.cs); off: the screen's root, as 1.2
+            for (int i = 0; i < n; i++) cards[i] = BuildCard(cardParent, i, slots[i].x, slots[i].y, slots[i].w, slots[i].ih);
+            BuildCarouselControls(p);                                                                        // 1.3 item 30: the < and > buttons and the page bars (off: nothing)
             BuildDeployBar(p);
             BuildHighScores(p);                                                                              // the HIGH SCORES button and its popup, last: their pointer areas lie over the cards and the bar (OpenZMainMenu.HighScores.cs)
         }
@@ -818,9 +841,9 @@ namespace OpenZ
 
         void RefreshDeployBar()
         {
-            var d = OpenZDifficulty.Level;
-            SetSelected(cpuNormal, d == GameDifficulty.Hard); SetSelected(cpuEasy, d == GameDifficulty.Easy); SetSelected(cpuMedium, d == GameDifficulty.Medium);
-            cpuHint.Set(OzDeployBar.CpuHint(d));                                                              // K347: the bar's own short hint (OpenZDifficulty.Hint stays the OPTIONS row's)
+            var d = OpenZDifficulty.Level; var pick = OpenZDifficulty.Choice;                              // 1.4 MAYHEM: the buttons and the hint show the choice; HEAD START and the SHUTTLE slot read the rules' difficulty (MAYHEM = HARD)
+            SetSelected(cpuNormal, pick == GameDifficulty.Hard); SetSelected(cpuEasy, pick == GameDifficulty.Easy); SetSelected(cpuMedium, pick == GameDifficulty.Medium); SetSelected(cpuMayhem, pick == GameDifficulty.Mayhem); SetSelected(cpuAi2026, pick == GameDifficulty.Ai2026);   // 1.6 kit ai16_2026 (DV214)
+            cpuHint.Set(OzDeployBar.CpuHint(pick));                                                              // K347: the bar's own short hint (OpenZDifficulty.Hint stays the OPTIONS row's)
             RefreshHeadStart(d);                                                                             // menu_exe_v1: its own switch on every difficulty, both maps
             RefreshDeployConsole(d);                                                                         // K347: the deploy bar: the card, the SHUTTLE slot (level 16; locked on HARD), the slide, the tooltips
             if (shownDeployCard != focusCard) { shownDeployCard = focusCard; if (deployBtn.Label != null) deployBtn.Label.Set("DEPLOY · " + levels[focusCard].Name); objLine.Set(TeamColors.Words(levels[focusCard].Objective)); }
@@ -831,6 +854,7 @@ namespace OpenZ
         int shownDeployCard = -1;
         void ToggleHeadStart()
         {
+            if (OpenZDifficulty.Choice == GameDifficulty.Mayhem) { Sfx("ui_disabled"); return; }                // 1.4 mayhem_headstart: locked OFF on MAYHEM (the click and the key H); the saved choice is not changed
             bool on = !OpenZDifficulty.HeadStartToggle;                                                      // menu_exe_v1: its own switch (every difficulty, both maps)
             OpenZDifficulty.HeadStartToggle = on;                                                            // saved at once
             Sfx(on ? "ui_toggle_on" : "ui_toggle_off");
@@ -840,7 +864,7 @@ namespace OpenZ
         // ================================================================== views
         void GoSelect()
         {
-            if (view != View.Main) return;
+            if (view != View.Main && view != View.Faction) return;                                             // k75a: from the faction screen (a pick); the tools and proofs still open it from the main menu
             CloseSide();
             view = View.Select; viewAt = OzMotion.Now; selectFrom = selectK; selectTo = 1f;
             selectRoot.gameObject.SetActive(true);
@@ -849,11 +873,11 @@ namespace OpenZ
 
         void GoMain()
         {
-            if (view != View.Select) return;
+            if (view != View.Select && view != View.Faction) return;                                           // k75a: BACK on the faction screen; the level selection's own BACK goes to the faction screen (BackFromSelect), the tools and proofs still come here
             view = View.Main; viewAt = OzMotion.Now; selectFrom = selectK; selectTo = 0f;
             mainRoot.gameObject.SetActive(true);
             Sfx("ui_menu_back");
-            if (bgLevel >= 0 && !InMenuFlybys(bgLevel)) SwitchBg(MenuFlybyOr(NextFlyby(bgLevel)), 0, !CanAlternate, HardCut);   // a card preview that is not on the main menu's flyby list (OpenZMainMenu.FlybyList.cs)
+            if (bgLevel >= 0 && (!InMenuFlybys(bgLevel) || previews[bgLevel].OnCardClip)) SwitchBg(MenuFlybyOr(NextFlyby(bgLevel)), 0, !CanAlternate, HardCut);   // a card preview that is not on the main menu's flyby list (OpenZMainMenu.FlybyList.cs)
             if (bgLevel >= 0 && previews[bgLevel].VideoOk) previews[bgLevel].Player.isLooping = !CanAlternate;
             bgShownAt = OzMotion.Now;
         }
@@ -864,6 +888,7 @@ namespace OpenZ
             mainRoot.gameObject.SetActive(view == View.Main); selectRoot.gameObject.SetActive(view == View.Select);
             mainCg.alpha = view == View.Main ? 1f : 0f; selectCg.alpha = view == View.Select ? 1f : 0f;
             if (view == View.Select) FocusCard(focusCard, true);
+            ApplyFactionView();                                                                                // k75a: the faction screen (UI/OpenZMainMenu.Faction.cs)
             if (side != Side.None) { var s = side; side = Side.None; OpenSide(s, true); }
         }
 
@@ -898,6 +923,7 @@ namespace OpenZ
             i = Mathf.Clamp(i, 0, levels.Length - 1);
             if (i == focusCard && !force) return;
             bool changed = i != focusCard; focusCard = i;
+            CarouselReveal(i);                                                                               // 1.3 item 30: the carousel slides the selected card into view (UI/OpenZMainMenu.Carousel.cs)
             if (changed && !silent) Sfx("ui_hover");
             if (view == View.Select && (bgLevel != i || force)) SwitchBg(i, OzLevelPreview.PosterTime, true, HardCut, bgLevel == i);
         }
@@ -908,23 +934,24 @@ namespace OpenZ
             lastCardClick = i; lastCardClickAt = OzMotion.Now;
             FocusCard(i, false, true);
             if (!dbl) Sfx("ui_level_select");
-            if (dbl) Deploy();
+            if (dbl) DeployByPlayer();                                                               // 1.2 item 11: the player's own DEPLOY (only it can arm PLAY AS BLUE; UI/OpenZMainMenu.PlayBlue.cs)
         }
 
         // ================================================================== background flybys
         bool CanAlternate { get { if (!alternateFlybys) return false; int have = 0; for (int i = 0; i < previews.Length; i++) if (previewAny(i) && InMenuFlybys(i)) have++; return have > 1; } }
         /// <summary>The level whose flyby opens the main menu: the desert (L02) while both levels alternate, else the last played level.</summary>
-        int FirstFlyby { get { int d = Array.FindIndex(levels, l => l.Id == "L02"); return d >= 0 && CanAlternate ? d : MenuFlybyOr(focusCard); } }
+        int FirstFlyby { get { int d = Array.FindIndex(levels, l => l.Id == "L02"); return WinterFirst(d >= 0 && CanAlternate ? d : MenuFlybyOr(focusCard)); } }   // kit menu16_winter_flybys: 1 Dec - 31 Jan a winter flyby opens the launch's first menu (UI/OpenZMainMenu.WinterFlybys.cs)
         bool bgRotateFrom;                                                                                 // the running cross-fade is a loop-end alternation
 
         /// <summary>Show level `to` in the background: start its clip at `t` and cross-fade from the current one.</summary>
         void SwitchBg(int to, double t, bool loop, float fade, bool keepPlaying = false)
         {
-            if (to == bgLevel && keepPlaying) { if (previews[to].VideoOk) previews[to].Player.isLooping = loop; return; }
-            if (to != bgLevel) { bgFrom = bgLevel; bgLevel = to; }
+            if (to == bgLevel && keepPlaying && previews[to].Holds(view == View.Select)) { if (previews[to].VideoOk) previews[to].Player.isLooping = loop; return; }
+            if (to != bgLevel) { if (bgFrom >= 0 && bgFrom != to) { if (bgRotateFrom) previews[bgFrom].NextClip(); else previews[bgFrom].Pause(); } bgFrom = bgLevel; bgLevel = to; }   // 1.4: a cut still pending (a second switch within its wait for the first frame): the level it was leaving stops now, as that cut would have (TickBackground), never left decoding unseen
             bgRotateFrom = false;
             bgFadeDur = Mathf.Max(0.01f, OzMotion.Dur(fade, true));
             var p = previews[to];
+            p.ForCard(view == View.Select, t);   // kit menu16_winter_flybys: the card's own clip on the level select, never in the main menu (UI/OzLevelPreview.CardOnly.cs)
             if (p.VideoOk) { p.PlayFrom(t, loop); bgWaitFrame = true; }
             else bgWaitFrame = false;
             bgFadeAt = OzMotion.Now; bgShownAt = OzMotion.Now;
@@ -932,8 +959,9 @@ namespace OpenZ
 
         void TickBackground(float dt)
         {
-            if (bgLevel < 0) { SwitchBg(view == View.Select ? focusCard : FirstFlyby, view == View.Select ? OzLevelPreview.PosterTime : 0, view == View.Select || !CanAlternate, 0.01f); bgFrom = -1; }
+            if (bgLevel < 0) { SwitchBg(view == View.Select ? focusCard : TakeFirstFlyby(), view == View.Select ? OzLevelPreview.PosterTime : 0, view == View.Select || !CanAlternate, 0.01f); bgFrom = -1; }
             var cur = previews[bgLevel];
+            if (view != View.Loading) cur.StallGuard();                                                       // 1.4: the flyby on screen (menu background, selected card, its blurred backdrop): a decoder stuck on one frame starts again (UI/OzLevelPreview.cs)
             if (bgWaitFrame)                                                                                  // hold the cross-fade until the new clip shows a frame (or 0.8 s)
             {
                 if (cur.ShowingVideo || !cur.VideoOk || OzMotion.Now - bgFadeAt > 0.8f) { bgWaitFrame = false; bgFadeAt = OzMotion.Now; bgShownAt = OzMotion.Now; }
@@ -947,6 +975,7 @@ namespace OpenZ
                 bgFrom = -1; bgRotateFrom = false;
             }
 
+            if (view == View.Main) MenuClipsBack();   // kit menu16_winter_flybys: a hidden level still holding its card-only clip takes its menu flyby back
             // main menu: at the loop end, cross-fade to the other level (the new clip starts at 0: seamless, no jump)
             if (view == View.Main && CanAlternate && bgFrom < 0 && !bgWaitFrame)
             {
@@ -1015,6 +1044,7 @@ namespace OpenZ
             TickViews(dt);
             if (view == View.Main) { TickItems(dt); TickCaption(); TickSide(); TickCredits(dt); TickChanges(dt); TickRoadmap(dt); TickFeedback(); if (side == Side.Options) RefreshOptions(); TickExe(dt); }
             else if (view == View.Select) { TickCards(dt); RefreshDeployBar(); TickHeadTip(); TickHighScores(dt); }   // menu_exe_v1: head start tooltip
+            else if (view == View.Faction) TickFaction(dt);                                                    // k75a: the faction screen (posters, mood, tips, the pick)
             TickOptTip();
             if (view == View.Select && side != Side.None) side = Side.None;
         }
@@ -1062,9 +1092,11 @@ namespace OpenZ
                     h.click();
                 }
             }
+            if (m.rightButton.wasPressedThisFrame && over != null && over.rclick != null) { if (!string.IsNullOrEmpty(over.sfx)) Sfx(over.sfx); over.rclick(); }   // 1.5 issue 8: a right click on a row that has one (RESOLUTION: one size smaller)
             float wheel = m.scroll.ReadValue().y;
             if (Mathf.Abs(wheel) > 0.01f && side == Side.Credits && view == View.Main) ScrollCredits(-Mathf.Sign(wheel) * 56f);
             if (Mathf.Abs(wheel) > 0.01f && side == Side.Roadmap && view == View.Main) ScrollRoadmap(-Mathf.Sign(wheel) * 56f);
+            if (Mathf.Abs(wheel) > 0.01f && view == View.Select) CarouselWheel(wheel, mp);                 // 1.3 item 30: the wheel over the level row steps the carousel
         }
 
         void AddHot(RectTransform rt, View v, Action click, Action<bool> hover, HudButton btn, string sfx, Side s = Side.Any)
@@ -1096,12 +1128,14 @@ namespace OpenZ
                 if (HighScoresKeys(kb, left, right, up, down, esc)) return;                              // the HIGH SCORES popup: its key opens it; open, it owns the keyboard (OpenZMainMenu.HighScores.cs)
                 if (left) { if (focusCard <= 0) Sfx("ui_disabled"); FocusCard(focusCard - 1, false); }     // sound_v3: the end of the list answers
                 if (right) { if (focusCard >= levels.Length - 1) Sfx("ui_disabled"); FocusCard(focusCard + 1, false); }
-                if (enter) Deploy();
-                if (esc) GoMain();
-                if (kb.cKey.wasPressedThisFrame) { SetDifficulty(OpenZDifficulty.Next(OpenZDifficulty.Level)); Sfx("ui_tab_switch"); }
+                if (enter) DeployByPlayer();                                                       // 1.2 item 11: the player's own DEPLOY (only it can arm PLAY AS BLUE; UI/OpenZMainMenu.PlayBlue.cs)
+                if (esc) BackFromSelect();                                                         // k75a: back to the faction screen (UI/OpenZMainMenu.Faction.cs)
+                if (kb.cKey.wasPressedThisFrame) DifficultyKey();                                         // 1.4 MAYHEM: EASY, MEDIUM, HARD, MAYHEM, EASY (UI/OpenZMainMenu.Mayhem.cs)
                 if (kb.hKey.wasPressedThisFrame) ToggleHeadStart();
                 if (kb[ShuttleKey].wasPressedThisFrame && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) ToggleShuttleStart(true);   // K347: the SHUTTLE box's key (ui_disabled where it is not offered)
+                if (kb[UnitStatsKey].wasPressedThisFrame && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) SetUnitStats(!OzLevelStats.Box, true);   // 1.2 item 60: the UNIT STATS selector's key (ui_disabled where it is not shown; UI/OpenZMainMenu.UnitStats.cs)
             }
+            else if (view == View.Faction) FactionKeys(left, right, enter, esc);                               // k75a: LEFT / RIGHT focus, ENTER picks, ESC back (the gamepad's D-pad / A / B through OzTouch)
         }
 
         // ---------------------------------------------------------------- animation
@@ -1138,6 +1172,7 @@ namespace OpenZ
                 mainCg.alpha = kIn; selectCg.alpha = kOut;
                 if (kOut <= 0f && selectRoot.gameObject.activeSelf) selectRoot.gameObject.SetActive(false);
             }
+            TickFactionView(kIn, kOut);                                                                        // k75a: the faction screen fades in / out (and its posters close once it is out)
         }
 
         void TickItems(float dt)
@@ -1225,6 +1260,7 @@ namespace OpenZ
         void TickCards(float dt)
         {
             float kIn = OzMotion.T(viewAt, OzMotion.Dur(0.26f, true), 0f);
+            TickCarousel(dt);                                                                                // 1.3 item 30: the carousel's slide, arrows and page bars (UI/OpenZMainMenu.Carousel.cs)
             for (int i = 0; i < cards.Length; i++)
             {
                 var c = cards[i]; var p = previews[i];
@@ -1286,12 +1322,15 @@ namespace OpenZ
             PlayerPrefs.Save();
             Sfx("ui_level_start");
             PlayerPrefs.SetInt(OpenZDifficulty.Key, (int)OpenZDifficulty.Level);                              // menu_exe_v1: ZGame reads the key only when it exists (MEDIUM is a default now)
-            Debug.Log($"[OpenZ Menu] DEPLOY {d.Id} ({d.Scene}): difficulty {OpenZDifficulty.Label(OpenZDifficulty.Level)}, head start {(OpenZDifficulty.HeadStartToggle ? "ON (+" + OpenZDifficulty.HeadStartCount(d.Id) + " vehicles)" : "off")}");
+            OzPlayBlue.Arm(d.Id, pbByPlayer);                                                                 // 1.2 item 11: the PLAY AS BLUE box decides the side of this level (before the loading screen's words); only the player's own DEPLOY arms it
+            OzLevelStats.Arm(d.Id, pbByPlayer);                                                               // 1.2 item 60: UNIT STATS CUSTOM plays this level with the Unit editor's Custom stats (the text kept as it is now); only the player's own DEPLOY arms it (View/OzLevelStats.cs)
+            Debug.Log($"[OpenZ Menu] DEPLOY {d.Id} ({d.Scene}): difficulty {OpenZDifficulty.Label(OpenZDifficulty.Choice)}, head start {(OpenZDifficulty.HeadStartFor(OpenZDifficulty.Choice) ? "ON (+" + OpenZDifficulty.HeadStartCount(d.Id) + " vehicles)" : OpenZDifficulty.HeadStartToggle ? "none on MAYHEM (the saved ON kept)" : "off")}");
             view = View.Loading; loadLevel = focusCard; viewAt = OzMotion.Now;
             if (hotOver?.btn != null) { hotOver.btn.Hovered = false; hotOver.btn.Refresh(); }
             BuildLoading(d);
             for (int i = 0; i < previews.Length; i++) if (i != focusCard) previews[i].Pause();
-            loadStartAt = OzMotion.Now; loadShown = 0f;
+            loadStartAt = OzMotion.Now; loadShown = 0f; BeginLoadBar(d.Id);                                // 1.5 loading_bar_real_r8
+            OzLevelWarm.Prepare(d.Id);                                                                        // 6 Nov hang fix: the level's warm list is read BEFORE the held scene load (an async read after it never finished in the exe)
             loadOp = SceneManager.LoadSceneAsync(d.Scene, LoadSceneMode.Single);
             if (loadOp != null) loadOp.allowSceneActivation = false;
             else { Debug.LogWarning("[OpenZ Menu] async load refused: loading " + d.Scene + " directly"); SceneManager.LoadScene(d.Scene); }
@@ -1370,20 +1409,167 @@ namespace OpenZ
             loadingCg.alpha = k; if (mainCg) mainCg.alpha = Mathf.Min(mainCg.alpha, 1f - k); if (selectCg) selectCg.alpha = Mathf.Min(selectCg.alpha, 1f - k);
             if (musicSrc) musicSrc.volume = MusicFallbackVolume * (1f - k);
             if (k >= 1f) foreach (var p in previews) p?.Pause();                                              // the loading screen shows the still: stop decoding
-            float target = loadOp == null ? 1f : Mathf.Clamp01(loadOp.progress / 0.9f);
+            float warm = ueLoading ? 1f : OzLevelWarm.Step(levels[loadLevel].Id);                                 // 1.4: the level's own shader list warms on this screen (View/OzLevelWarm.cs); the Unit editor's loading as before
+            LoadBarWarm = warm;                                                                              // 1.5 loading_bar_real_r8: the per-frame log's warm column
+            if (LoadBarHonest) { TickLoadingHonest(dt, warm); return; }                                      // 1.5 loading_bar_real_r8: the bar below is the one before (LoadBarHonest off)
+            float target = Mathf.Min(loadOp == null ? 1f : Mathf.Clamp01(loadOp.progress / 0.9f), warm);
             float minT = Mathf.Clamp01((OzMotion.Now - loadStartAt) / Mathf.Max(0.1f, minLoadingTime));
             loadShown = Mathf.MoveTowards(loadShown, Mathf.Min(target, 0.25f + 0.75f * minT), dt * 1.6f);
             loadFill.fillAmount = loadShown;
             int pct = Mathf.RoundToInt(loadShown * 100f);
             loadPct.Set(OzText.Tab(pct + "%"));
             loadStage.Set(loadShown < 0.48f ? "LOADING TERRAIN" : loadShown < 0.85f ? "DEPLOYING FORCES" : "BRIEFING COMMANDERS");
-            OzSoundV3.LoadingStage(loadShown < 0.48f ? 0 : loadShown < 0.85f ? 1 : 2, loadShown, Sfx);   // sound_v3
+            OzSoundV3.LoadingStage(loadShown < 0.48f ? 0 : loadShown < 0.85f ? 1 : 2, loadShown, loadSfx ??= LoadSfx);   // sound_v3 (1.5 loading_bar_real_r8: the same sounds, recorded)
             loadTip.Set(Tips[loadShown < 0.48f ? 0 : loadShown < 0.85f ? 1 : 2]);
-            if (loadOp != null && loadShown >= 0.999f && loadOp.progress >= 0.9f && !loadOp.allowSceneActivation)
+            LoadBarShown = loadShown; LoadBarLabel = ueLoading ? UeStages[LoadStepOf(loadShown)] : LevelStages[LoadStepOf(loadShown)];   // the per-frame log's "before"
+            if (loadOp != null && loadShown >= 0.999f && loadOp.progress >= 0.9f && warm >= 1f && !loadOp.allowSceneActivation)   // 1.4: and the level's warm list done (or capped)
             {
                 foreach (var p in previews) p?.Pause();
+                LoadBarLetIn = true; LoadBarLetInFrame = Time.frameCount; OzStartSplit.Begin(LoadBarLevel);   // 1.5 loading_bar_real_r8: the long first frame's split (one log line)
                 loadOp.allowSceneActivation = true;                                                           // ZGame.Awake reads oz_difficulty and oz_headstart
             }
+        }
+
+        // ================================================================== 1.5 kit loading_bar_real_r8 (FAILS A24): the bar tells the truth
+        // Before: the bar showed the scene read (progress / 0.9) and the level's warm list, 0..100 % in about 1.2-1.5 s, and let the level in at
+        // 100 %. The level's first frame (the engine's scene activation and every Awake incl. ZGame.Awake, the sceneLoaded handlers, every
+        // Start, the start work ahead OzStartAhead / OzLevelPerfTune, the first picture) is ONE frame of 5.5-8.4 s on exe 14c, drawn over the
+        // loading screen's last picture: "BRIEFING COMMANDERS 100%", standing still (kit level_start_spread_r7 measured it).
+        // Now the scene read fills 0..45 %, the warm list 45..72 %, and the level is let in at LoadBarHold (78 %) once the bar has stood there
+        // with the last step's words for LoadBarSettleS (and at least two drawn frames): the long first frame stands on that picture, the next
+        // picture is the level's own. The bar never goes back and never shows 100 % before the level's first picture. Every wait as before
+        // (the scene read; the warm list, capped by OzLevelWarm.MaxSeconds) plus the settle; LoadBarReadyCapS lets the level in whatever the
+        // bar says. No branch for the editor. Nothing in the level changes (no Sim file, no scene, no level code): the same first picture,
+        // flyover and sim timing; the loading screen stays up the settle's 0.25 s longer. Per-frame log: View/OzLoadBarLog.cs (-oz-loadbar-log).
+        // Sounds: each step's tick when its words appear; the done sound on the let-in frame only (before: at 100 %, also the let-in frame).
+        // Once ready and past minLoadingTime the last stretch to the hold runs by real time at the old speed: a slow PC waits no longer for it.
+        // NOT fixed here: the long first frame itself is one engine frame, nothing is drawn inside it, so the screen still stands still on this
+        // picture for its length (6-10 s on exe 15d); a bar that moves through it needs the level start split (kit README section 6).
+        /// <summary>Off = the bar as in exe 14c (0..100 %, the level let in at 100 %): the Play check's "before".</summary>
+        public static bool LoadBarHonest = true;
+        /// <summary>The bar's value while the level is let in (its long first frame is drawn over this picture); used within 0.5..0.8.</summary>
+        public static float LoadBarHold = 0.78f;
+        /// <summary>The bar's shares of the scene read and of the level's warm list (together under LoadBarHold).</summary>
+        public static float LoadBarShareScene = 0.45f, LoadBarShareWarm = 0.27f;
+        /// <summary>The hold's picture is on screen this long (s, and at least two frames) before the level is let in.</summary>
+        public static float LoadBarSettleS = 0.25f;
+        /// <summary>The bar's fastest rise (share of the bar per second; before 1.6).</summary>
+        public static float LoadBarSpeed = 0.9f;
+        /// <summary>Once the scene and the warm list are ready and minLoadingTime passed: the rise to the hold, per real second (frames up to 0.25 s,
+        /// not the menu's 0.1 s cap), the old bar's speed, so a slow loading screen adds no wait of its own.</summary>
+        public static float LoadBarSpeedReady = 1.6f;
+        /// <summary>The level goes in at most this long (s) after the scene and the warm list are ready and minLoadingTime passed, whatever the bar says.</summary>
+        public static float LoadBarReadyCapS = 4f;
+        /// <summary>The loading screens started (DEPLOY, UNIT EDITOR) and the bar on the newest one: the Play check and the per-frame log.</summary>
+        public static int LoadBarRun { get; private set; }
+        public static float LoadBarShown { get; private set; }
+        public static string LoadBarLabel { get; private set; } = "";
+        public static string LoadBarLevel { get; private set; } = "";
+        public static bool LoadBarLetIn { get; private set; }
+        public static float LoadBarStartAt { get; private set; } = -1f;
+        /// <summary>The level's warm list on the newest loading screen, 0..1 (1 = done, none, capped, or the Unit editor): the log's warm column.</summary>
+        public static float LoadBarWarm { get; private set; } = 1f;
+        /// <summary>Time.frameCount of the newest loading step tick, of the newest done sound, and of the let-in (-1 = none on this screen).</summary>
+        public static int LoadBarTickFrame { get; private set; } = -1;
+        public static int LoadBarDoneFrame { get; private set; } = -1;
+        public static int LoadBarLetInFrame { get; private set; } = -1;
+        /// <summary>
+        /// says plainly that a wait comes, in the tip's place (the step words stay). Step 2 (the start spread) is the real cure.</summary>
+        public const string LoadHoldTip = "BUILDING THE BATTLEFIELD · A FEW SECONDS", LoadHoldTipUe = "BUILDING THE PLAYGROUND · A FEW SECONDS";
+        /// <summary>The tip on the newest loading screen's picture (the per-frame log's HOLD rule).</summary>
+        public static string LoadBarTip { get; private set; } = "";
+        /// <summary>r8b: the menu's hidden flybys (not the one behind the loading picture, not the one fading) are released one per loading frame
+        /// once the loading picture covers the screen (the same OzLevelPreview.Release the menu's OnDestroy calls, earlier): their decoder stop and
+        /// RenderTextures leave the level's first frame. Off = as before (the Play check's "before").</summary>
+        public static bool LoadBarReleaseHidden = true;
+        /// <summary>Hidden flybys released on the newest loading screen before its let-in.</summary>
+        public static int LoadBarPreviewsReleased { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetLoadBar()
+        {
+            LoadBarHonest = true; LoadBarHold = 0.78f; LoadBarShareScene = 0.45f; LoadBarShareWarm = 0.27f; LoadBarSettleS = 0.25f; LoadBarSpeed = 0.9f; LoadBarSpeedReady = 1.6f; LoadBarReadyCapS = 4f;
+            LoadBarRun = 0; LoadBarShown = 0f; LoadBarLabel = LoadBarLevel = ""; LoadBarLetIn = false; LoadBarStartAt = -1f;
+            LoadBarWarm = 1f; LoadBarTickFrame = LoadBarDoneFrame = LoadBarLetInFrame = -1;
+            LoadBarTip = ""; LoadBarReleaseHidden = true; LoadBarPreviewsReleased = 0;
+        }
+
+        /// <summary>The loading screen's sounds (OzSoundV3.LoadingStage calls it): the menu's own Sfx, with the frame recorded for the check.</summary>
+        void LoadSfx(string id)
+        {
+            if (id == "ui_confirm") LoadBarDoneFrame = Time.frameCount; else if (id == "ui_count_tick") LoadBarTickFrame = Time.frameCount;
+            Sfx(id);
+        }
+
+        /// <summary>The step (0 terrain, 1 forces, 2 commanders) whose words, tip and step sound a bar value shows.</summary>
+        static int LoadStepOf(float shown) => !LoadBarHonest ? (shown < 0.48f ? 0 : shown < 0.85f ? 1 : 2)
+            : shown < 0.40f ? 0 : shown < Mathf.Clamp(LoadBarHold, 0.5f, 0.8f) - 0.0005f ? 1 : 2;
+
+        /// <summary>DEPLOY / UNIT EDITOR, before the scene load: a new loading screen's bar.</summary>
+        void BeginLoadBar(string id)
+        {
+            loadHoldAt = loadReadyAt = -1f; loadLastMoveAt = OzMotion.Now; loadLongestStill = 0f; loadHoldFrames = loadFrames = 0; loadLetIn = false;
+            LoadBarRun++; LoadBarShown = 0f; LoadBarLabel = ""; LoadBarLevel = id ?? ""; LoadBarLetIn = false; LoadBarStartAt = Time.realtimeSinceStartup;
+            LoadBarWarm = 1f; LoadBarTickFrame = LoadBarDoneFrame = LoadBarLetInFrame = -1;
+            LoadBarTip = ""; LoadBarPreviewsReleased = 0; loadGone.Clear();
+        }
+
+        /// <summary>r8b: one hidden menu flyby released this frame (see LoadBarReleaseHidden). Never the focus card's (the loading picture may be its
+        /// frame), never the menu background's or the one fading out (TickBackground still reads them); only once the loading picture is fully up.</summary>
+        void ReleaseHiddenPreview()
+        {
+            if (!LoadBarReleaseHidden || loadLetIn || previews == null || loadingCg == null || loadingCg.alpha < 0.999f) return;
+            for (int i = 0; i < previews.Length; i++)
+            {
+                var p = previews[i];
+                if (p == null || i == focusCard || i == loadLevel || i == bgLevel || i == bgFrom || !loadGone.Add(i)) continue;
+                LoadBarPreviewsReleased++;
+                try { p.Release(); }                                                                          // the menu's OnDestroy calls it again: a no-op then
+                catch (System.Exception e) { Debug.LogWarning("[OpenZ LoadBar] hidden flyby " + i + " not released early (the menu's teardown releases it): " + e.Message); }
+                return;                                                                                       // one a frame: every loading frame stays short
+            }
+        }
+
+        void TickLoadingHonest(float dt, float warm)
+        {
+            loadFrames++;
+            ReleaseHiddenPreview();                                                                         // r8b: the menu's teardown out of the level's first frame
+            float hold = Mathf.Clamp(LoadBarHold, 0.5f, 0.8f);
+            bool ready = (loadOp == null || loadOp.progress >= 0.9f) && warm >= 1f;                          // as before: the scene read and the warm list (capped) done
+            float minT = Mathf.Clamp01((OzMotion.Now - loadStartAt) / Mathf.Max(0.1f, minLoadingTime));
+            if (ready && minT >= 1f && loadReadyAt < 0f) loadReadyAt = OzMotion.Now;                         // the ready cap counts from the minimum time too (a check may hold the screen longer)
+            float sceneK = loadOp == null ? 1f : Mathf.Clamp01(loadOp.progress / 0.9f);
+            float real = Mathf.Min(LoadBarShareScene * sceneK + LoadBarShareWarm * Mathf.Clamp01(warm), hold - 0.02f);
+            float to = Mathf.Min(ready ? hold : real, hold * (0.3f + 0.7f * minT));                            // the minimum time as before: no hold before minLoadingTime
+            float rise = ready && minT >= 1f ? Mathf.Min(Time.unscaledDeltaTime, 0.25f) * Mathf.Max(LoadBarSpeed, LoadBarSpeedReady)   // ready: the last stretch by real time (a slow PC adds no wait)
+                                             : dt * LoadBarSpeed;
+            float was = loadShown;
+            if (!loadLetIn) loadShown = Mathf.Max(loadShown, Mathf.MoveTowards(loadShown, to, rise));        // never back
+            if (loadShown > was + 0.00001f) loadLastMoveAt = OzMotion.Now;
+            else loadLongestStill = Mathf.Max(loadLongestStill, OzMotion.Now - loadLastMoveAt);
+            bool atHold = ready && loadShown >= hold - 0.0005f;
+            if (atHold) { if (loadHoldAt < 0f) loadHoldAt = OzMotion.Now; loadHoldFrames++; }
+            int step = LoadStepOf(loadShown);
+            loadFill.fillAmount = loadShown;
+            loadPct.Set(OzText.Tab(Mathf.RoundToInt(loadShown * 100f) + "%"));
+            loadStage.Set(LevelStages[step]);
+            bool waitWords = loadHoldAt >= 0f;
+            loadTip.Set(waitWords ? LoadHoldTip : Tips[step]);
+            LoadBarShown = loadShown; LoadBarLabel = ueLoading ? UeStages[step] : LevelStages[step];
+            LoadBarTip = ueLoading ? (waitWords ? LoadHoldTipUe : UeTips[step]) : (waitWords ? LoadHoldTip : Tips[step]);
+            bool held = loadOp != null && !loadOp.allowSceneActivation;
+            bool settled = held && atHold && loadHoldFrames >= 2 && OzMotion.Now - loadHoldAt >= LoadBarSettleS;
+            bool capped = held && loadReadyAt >= 0f && OzMotion.Now - loadReadyAt >= LoadBarReadyCapS;      // a wait with a cap: the level goes in whatever the bar says
+            bool letNow = !loadLetIn && (settled || capped);
+            OzSoundV3.LoadingStage(step, (letNow || loadLetIn) ? 1f : loadShown, loadSfx ??= LoadSfx);       // sound_v3: each step's tick with its words; the done sound on the let-in frame only (as before)
+            if (!letNow) return;
+            if (previews != null) foreach (var p in previews) p?.Pause();
+            loadLetIn = true; LoadBarLetIn = true; LoadBarLetInFrame = Time.frameCount;
+            Debug.Log(FormattableString.Invariant($"[OpenZ LoadBar] {LoadBarLevel}: the level is let in at {Mathf.RoundToInt(loadShown * 100f)} % ({LoadBarLabel}) {Time.realtimeSinceStartup - LoadBarStartAt:0.00} s after the click, ")
+                      + FormattableString.Invariant($"{loadFrames} loading frames, the bar's longest still stretch {loadLongestStill:0.00} s{(settled ? "" : ", by the ready cap")}; its first frame is drawn over this picture; ")
+                      + FormattableString.Invariant($"hidden menu flybys released before the let-in {LoadBarPreviewsReleased}"));   // dots on every PC (the reader's format)
+            OzStartSplit.Begin(LoadBarLevel);                                                                 // 1.5 loading_bar_real_r8: the long first frame's split (one log line)
+            loadOp.allowSceneActivation = true;                                                               // ZGame.Awake reads oz_difficulty and oz_headstart
         }
 
         // ================================================================== quit
@@ -1394,7 +1580,7 @@ namespace OpenZ
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
-            Application.Quit();
+            OzQuit.Request("main menu QUIT");   // 1.5 kit player_reports_1111 P1: videos and sounds stopped, settings saved, "[OpenZ] quit: start", the quit watchdog, then Application.Quit (View/OzQuit.cs)
 #endif
         }
 
@@ -1443,7 +1629,7 @@ namespace OpenZ
             }
             if (clip == null) return;
             if (!sfxSrc) { sfxSrc = gameObject.AddComponent<AudioSource>(); sfxSrc.playOnAwake = false; sfxSrc.spatialBlend = 0f; sfxSrc.ignoreListenerPause = true; }
-            sfxSrc.PlayOneShot(clip, vol * OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f)));
+            sfxSrc.PlayOneShot(clip, vol * OzUiVolume.MenuFallbackGain(OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f))));   // 1.6 kit audio16_ui_volume: no director: INTERFACE (oz_vol_ui), was EFFECTS
         }
 
         float MusicFallbackVolume => 0.35f * PlayerPrefs.GetFloat("oz_vol_music", 1f);

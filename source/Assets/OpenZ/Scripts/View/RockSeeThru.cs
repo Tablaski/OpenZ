@@ -31,6 +31,9 @@ namespace OpenZ
         public float fadeIn = 0.15f, fadeOut = 0.35f;
         [Tooltip("Also reveal enemy / neutral units (Z shows every unit on the map)")]
         public bool allTeams = true;
+        /// <summary>
+        /// see-through effect is for the normal strategy camera only): no holes while the first-person view is on (off = as 1.5).</summary>
+        public static bool OffInFps = true;
 
         struct Pillar { public RockPillar rp; public Vector2 xz; public float baseY, hIntact, hDamaged, radius; }
         readonly List<Pillar> pillars = new List<Pillar>();
@@ -166,15 +169,16 @@ namespace OpenZ
             if (Time.unscaledTime >= rescanAt)
             {
                 rescanAt = Time.unscaledTime + 3f;
-                int n = FindObjectsByType<RockPillar>(FindObjectsSortMode.None).Length;
+                int n = OzViewScans.RockPillarCount();                                          // 1.4 speed-up 4: the same count from a registry (View/OzViewScans.cs)
                 if (n != pillarCount) Scan();
             }
             if (g == null || g.World == null || !cam || pillars.Count == 0) { if (ActiveCount != 0 || weight.Count != 0) { weight.Clear(); lastPos.Clear(); Clear(); } return; }
+            if (OffInFps && OzFpsView.On) { if (ActiveCount != 0 || weight.Count != 0) { weight.Clear(); lastPos.Clear(); Clear(); } return; }   // kit fps16_no_seethru: the first-person eye sees solid rocks
             if (!input) input = FindFirstObjectByType<PlayerInput>();
 
             var camPos = cam.transform.position;
             cand.Clear(); wanted.Clear();
-            foreach (var kv in g.Views)
+            foreach (var kv in g.LiveViews)
             {
                 var v = kv.Value;
                 if (!v || !v.isActiveAndEnabled || v.Dying) continue;

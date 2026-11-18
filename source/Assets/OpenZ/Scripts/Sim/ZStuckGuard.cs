@@ -226,7 +226,7 @@ namespace OpenZ.Sim
             {
                 s.level = 2;
                 bool nr = NoRocks(o); int c = Reach.UnitComp(o, nr);
-                if (c >= 0 && NearestReachableFor(o, wp.x, wp.y, o.IsRobot, nr, c, out int rx, out int ry) &&   // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
+                if (c >= 0 && (IceObeyGoal(o, wp.x, wp.y, o.IsRobot, nr, c, out int rx, out int ry) || NearestReachableFor(o, wp.x, wp.y, o.IsRobot, nr, c, out rx, out ry)) &&   /* 1.6 kit l10_ice_orders_fix1 round 3 (N36): a stall on a player's move onto a broken ford never retargets to the far bank */   // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
                     Math.Abs(rx - o.PathTargetX) + Math.Abs(ry - o.PathTargetY) > 8 &&
                     Math.Abs(rx - o.CenterX) + Math.Abs(ry - o.CenterY) > 8)
                 {
@@ -342,8 +342,8 @@ namespace OpenZ.Sim
                 {
                     if (loser != lowest && now < loser.PS.yieldUntil) continue;
                     var winner = loop[(loop.IndexOf(loser) + loop.Count - 1) % loop.Count];   // the one held by the loser
-                    double hl = Math.Sqrt(loser.Dx * loser.Dx + loser.Dy * loser.Dy) * Math.Sqrt(winner.Dx * winner.Dx + winner.Dy * winner.Dy);
-                    bool headOn = hl > 1e-9 && loser.Dx * winner.Dx + loser.Dy * winner.Dy < -0.5 * hl;
+                    double hl = Math.Sqrt((float)((float)(loser.Dx * loser.Dx) + (float)(loser.Dy * loser.Dy))) * Math.Sqrt((float)((float)(winner.Dx * winner.Dx) + (float)(winner.Dy * winner.Dy)));
+                    bool headOn = hl > 1e-9 && (float)((float)(loser.Dx * winner.Dx) + (float)(loser.Dy * winner.Dy)) < -0.5 * hl;
                     loser.PS.yieldUntil = now + 2.0; loser.PS.Yields++;
                     Log(loser, $"waiting loop of {loop.Count} ({string.Join(" > ", loop.ConvertAll(u => u.Type + "#" + u.Id))}): {(headOn ? "steps aside" : "backs up")}");
                     done = headOn ? StepAsideFor(winner, loser) || BackUp(loser, winner) || StepAsideFor(loser, winner)

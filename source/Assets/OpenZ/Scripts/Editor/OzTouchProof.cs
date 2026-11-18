@@ -317,7 +317,8 @@ namespace OpenZ.EditorTools
                 int sel = input.Selection.Count;
                 if (got) yield return Tap(fp);
                 bool open = got && hud.Production.IsOpen && hud.Production.Building == fac;
-                Check(open && input.Selection.Count == sel, $"T16 a tap on the own fort or factory opens its build menu, the selection stays (found a point {got}, open {open}, selected {input.Selection.Count} of {sel})");
+                bool selOk = OzSelect16.On ? input.Selection.Count == 0 : input.Selection.Count == sel;   // 1.6 kit l10_polish_life: kit select16_building drops the units on a plain tap (off = the 1.5 rule: the selection stays)
+                Check(open && selOk, $"T16 a tap on the own fort or factory opens its build menu, {(OzSelect16.On ? "the units are dropped (select16)" : "the selection stays")} (found a point {got}, open {open}, selected {input.Selection.Count} of {sel})");
                 bool built = false; string unit = null;
                 if (open)
                 {

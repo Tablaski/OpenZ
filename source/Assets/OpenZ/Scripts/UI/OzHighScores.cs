@@ -8,11 +8,14 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>One line of a level's table: the result itself. It carries no name.</summary>
+    /// <summary>One line of a level's table: the result itself and the side it was won with. It carries no name.</summary>
     [Serializable]
     public class OzScoreEntry
     {
         public int score, seconds, kills, losses, built, zones, zonesTotal;
+        /// <summary>
+        /// EVILZOD). An entry of a file from before has none and reads as 0 (until then only red entered a table).</summary>
+        public int side;
     }
 
     /// <summary>The top results of one level on one difficulty, best first.</summary>
@@ -41,7 +44,9 @@ namespace OpenZ
     /// made from the numbers the end screen already shows:
     ///
     ///     SCORE = VICTORY 10 000                                   (a won level only)
-    ///           + SPEED   9 000 - 5 for every second of mission time, never below 0   (a won level only; 0 from 30:00 on)
+    ///           + SPEED   9 000 - 5 for every second of mission time after the difficulty's head start, never below 0   (a won level
+    ///                     only; 0 from 30:00 + head start on). Head start (1.6 kit rank16_general, OzHighScores.HeadStart.cs): EASY 0:00,
+    ///                     MEDIUM 1:00, HARD 2:00, MAYHEM 3:00; a table file from before is counted again once (file version 2)
     ///           + COMBAT  3 000 x kills / (kills + losses)         (0 when nothing was killed or lost)
     ///           + TERRITORY 3 000 x zones held at the end / zones of the map
     ///
@@ -55,24 +60,25 @@ namespace OpenZ
     /// The table: the 10 best victories of each level on each difficulty, best first; equal scores: the shorter mission first,
     /// then the older entry. Kept in one small file next to the game's own saved data (Application.persistentDataPath /
     /// highscores.json), written when an entry is added. It never leaves the computer. An entry is the result only (score,
-    /// mission time, units killed, lost and built, zones): no name is asked for, stored or shown. A file written by an earlier
+    /// blue enters the same tables under the same rules as a red one; every row shows its side; an entry from before the side was
+    /// kept reads as red; OzScoreSides): no name is asked for, stored or shown. A file written by an earlier
     /// build, which holds a name with every entry, is read as it is; the name is not kept and is gone at the next write.
     /// View side only: the sim never reads any of it.
     /// </summary>
-    public static class OzHighScores
+    public static partial class OzHighScores
     {
         public const int VictoryPoints = 10000, SpeedMax = 9000, SpeedPerSecond = 5, CombatMax = 3000, TerritoryMax = 3000;
         public const int TableSize = 10;
         public const string FileName = "highscores.json";
 
         // ------------------------------------------------------------------ the count
-        public static OzScoreParts Score(bool victory, double missionSeconds, int kills, int losses, int zonesHeld, int zonesTotal)
+        public static OzScoreParts Score(bool victory, double missionSeconds, int kills, int losses, int zonesHeld, int zonesTotal, int headStartSeconds = 0)
         {
             OzScoreParts p = default;
             int s = (int)Math.Max(0.0, Math.Min(1000000.0, Math.Floor(missionSeconds)));
             kills = Math.Max(0, kills); losses = Math.Max(0, losses);
             p.victory = victory ? VictoryPoints : 0;
-            p.speed = victory ? Math.Max(0, SpeedMax - SpeedPerSecond * s) : 0;
+            p.speed = victory ? SpeedPart(s, headStartSeconds) : 0;                                         // 1.6 kit rank16_general: the clock starts after the head start (OzHighScores.HeadStart.cs)
             int fights = kills + losses;
             p.combat = fights > 0 ? (int)(((long)CombatMax * kills + fights / 2) / fights) : 0;
             zonesHeld = Math.Max(0, Math.Min(zonesHeld, zonesTotal));
@@ -105,7 +111,7 @@ namespace OpenZ
                 else sb.Append(" · ");
                 sb.Append(Ladder[i].name); if (Ladder[i].min > 0) sb.Append(' ').Append(Group(Ladder[i].min));
             }
-            return sb.ToString();
+            return NoBreak(sb.ToString());                                                                 // 1.6 kit rank16_general r2: no-break spaces (OzHighScores.NoBreak.cs)
         }
         /// <summary>The first score of the generals' group (BRIGADIER GENERAL).</summary>
         public const int GeneralsFrom = 17500;
@@ -173,11 +179,13 @@ namespace OpenZ
                 {
                     if (t.entries == null) t.entries = new List<OzScoreEntry>();
                     t.entries.RemoveAll(x => x == null);
+                    RecountOld(t, d.version);                                                               // 1.6 kit rank16_general: a file from before, counted again with the head start
                     var sorted = new List<OzScoreEntry>(t.entries.Count);                                   // best first; equal entries keep the file's order (a stable pass)
                     foreach (var x in t.entries) { int at = sorted.Count; while (at > 0 && Better(x, sorted[at - 1])) at--; sorted.Insert(at, x); }
                     t.entries = sorted;
                     if (t.entries.Count > TableSize) t.entries.RemoveRange(TableSize, t.entries.Count - TableSize);
                 }
+                MarkCounted(d);                                                                             // 1.6 kit rank16_general: file version 2
                 data = d;
                 return data;
             }
@@ -206,7 +214,7 @@ namespace OpenZ
         public static string TableTitle(string level, GameDifficulty d) => "TOP " + TableSize + " · " + level + " · " + OpenZDifficulty.Label(d);
 
         /// <summary>
-        /// time); the entry `mark` (the result of the match just played) gets an arrow. Empty text = no entry yet. Shown by the
+        /// colour, rank, score, mission time); the entry `mark` (the result of the match just played) gets an arrow. Empty text = no entry yet. Shown by the
         /// TOP 10 tooltip of the end screen's strip.</summary>
         public static string TableLines(string level, GameDifficulty d, OzScoreEntry mark = null)
         {
@@ -216,7 +224,8 @@ namespace OpenZ
             {
                 var e = list[i];
                 if (i > 0) sb.Append('\n');
-                sb.Append(i + 1).Append(".  ").Append(Rank(e.score)).Append("  ").Append(Group(e.score)).Append("  ").Append(UnitInfo.Duration(e.seconds));
+                sb.Append(i + 1).Append(".  ").Append(OzScoreSides.Rich(e)).Append("  ")
+                  .Append(Rank(e.score)).Append("  ").Append(Group(e.score)).Append("  ").Append(UnitInfo.Duration(e.seconds));
                 if (mark != null && e == mark) sb.Append("  ◀");
             }
             return sb.ToString();

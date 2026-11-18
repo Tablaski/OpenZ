@@ -12,15 +12,16 @@ using UnityEngine;
 namespace OpenZ.EditorTools
 {
     /// <summary>
-    ///  * non-development player (BuildOptions.None, checked), Windows x64, the Build Settings scenes (Intro, MainMenu, L02_Desert,
+    ///    project itself stays Mono2x, put back after every build), the Build Settings scenes (Intro, MainMenu, L02_Desert,
     ///    L17_CarPark all required; the intro ships but stays OFF by default, checked in OzIntroData.cs);
     ///  * scripting define OZ_RELEASE for this build only (extraScriptingDefines): every -ozdev / take / capture / cheat path is
     ///  * version from ONE source: OzVersion.Number + the build day (OzVersion.Tag) -> PlayerSettings.bundleVersion (build only),
     ///    output release\OpenZ_&lt;tag&gt;\OpenZ.exe (an older same-day folder is kept as OpenZ_&lt;tag&gt;_prev_&lt;yyyyMMdd_HHmm&gt;,
     ///    nothing deleted, the builds\ convention);
-    ///  * company name "OpenZ" for this build only (the project's own company name is a channel name: exe properties, app.info,
-    ///    registry and AppData folders must not carry it); PDB copy off; restored afterwards;
-    ///  * post-build: the Burst debug info (*_DoNotShip) and any *.pdb move to release\_symbols\OpenZ_&lt;tag&gt; (never shipped),
+    ///  * company name "OpenZ" set again for this build, in case the project's own ever differs (exe properties, app.info, registry
+    ///    and AppData folders carry this name only); PDB copy off; restored afterwards;
+    ///  * post-build: the Burst debug info (*_DoNotShip), IL2CPP's *_BackUpThisFolder_ButDontShipItWithYourGame and any *.pdb move to
+    ///    writes into GameAssembly.dll are overwritten with neutral text of the same length BEFORE the checksums and the leak check;
     ///    README.txt (player readme, no personal info) + LICENSES.txt at the top, then SHA256SUMS.txt over every shipped file;
     ///    the dev record goes NEXT to the folder (release\OpenZ_&lt;tag&gt;_BUILD_INFO.txt), not into it.
     /// </summary>
@@ -28,11 +29,17 @@ namespace OpenZ.EditorTools
     {
         public const string Define = "OZ_RELEASE";
         public const string ReleaseCompany = "OpenZ";
-        static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L16_Jungle", "L17_CarPark" };
+        static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L07_Volcanic", "L10_TheWall", "L16_Jungle", "L17_CarPark", "L18_BridgeGame" };
         internal static bool Building;
         /// <summary>A letter after the day tag for a second private test build on one day (release\OpenZ_&lt;tag&gt;&lt;suffix&gt;); empty by
         /// default. Only the folder names change: bundleVersion stays the day tag, so the in-game version text still reads the build day.</summary>
         public static string FolderSuffix = "";
+        /// <summary>
+        /// 1.3 settings), the test exe and the final one alike: ONE Windows download, no Mono Windows exe. A constant, so no bridge can
+        /// switch it off. The project keeps Mono2x on disk (the editor's own runs; the Mac and Linux builders require it): BuildFinal sets
+        /// IL2CPP for the build only and puts Mono2x back in its finally, also when the build fails or throws. (1.3 item 25 step b.)</summary>
+        public const bool Il2CppWindows = true;
+        static string Il2CppVariation => Path.Combine(EditorApplication.applicationContentsPath, "PlaybackEngines", "windowsstandalonesupport", "Variations", "win64_player_nondevelopment_il2cpp");
 
         static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../../../.."));
 
@@ -46,10 +53,12 @@ namespace OpenZ.EditorTools
             // ---- pre-flight
             var scenes = Array.ConvertAll(Array.FindAll(EditorBuildSettings.scenes, e => e.enabled), e => e.path);
             var missing = RequiredScenes.Where(r => !scenes.Any(s => Path.GetFileNameWithoutExtension(s) == r)).ToArray();
-            if (missing.Length > 0) return Fail("Build Settings scenes miss " + string.Join(", ", missing) + " (Intro, MainMenu, L02_Desert, L16_Jungle, L17_CarPark must be enabled)");
+            if (missing.Length > 0) return Fail("Build Settings scenes miss " + string.Join(", ", missing) + " (Intro, MainMenu, L02_Desert, L07_Volcanic, L10_TheWall, L16_Jungle, L17_CarPark, L18_BridgeGame must be enabled)");
             string introSrc = Path.Combine(Application.dataPath, "OpenZ/Scripts/Intro/OzIntroData.cs");
             if (File.Exists(introSrc) && !File.ReadAllText(introSrc).Contains("PlayerPrefs.GetInt(Pref, 0) == 1"))
                 return Fail("the intro default is not OFF in OzIntroData.cs (expected PlayerPrefs.GetInt(Pref, 0) == 1)");
+            if (!Directory.Exists(Il2CppVariation))   // 1.4: IL2CPP only
+                return Fail("this editor has no Windows IL2CPP player (" + Il2CppVariation + "): add 'Windows Build Support (IL2CPP)' in the Hub, and the Visual Studio C++ build tools");
 
             DateTime now = DateTime.Now;
             string tag = OzVersion.Tag(now);
@@ -69,6 +78,9 @@ namespace OpenZ.EditorTools
             // ---- release settings (build only, restored in finally)
             string oldCompany = PlayerSettings.companyName, oldVersion = PlayerSettings.bundleVersion;
             string oldPdb = EditorUserBuildSettings.GetPlatformSettings("Standalone", "CopyPDBFiles");
+            var oldBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone);                 // 1.4: recorded; Mono2x is what goes back after the build
+            var oldIlConfig = PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Standalone);
+            var oldStrip = PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Standalone);
             PlayerPrefs.SetInt("oz_testmode", 0); PlayerPrefs.SetInt("oz_gate", 0); PlayerPrefs.Save();
             Debug.Log("[OpenZ Release] " + OpenZBuild.IncludeRuntimeShaders());
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; PlayerSettings.defaultIsNativeResolution = true; PlayerSettings.allowFullscreenSwitch = true;
@@ -93,6 +105,10 @@ namespace OpenZ.EditorTools
                 PlayerSettings.companyName = ReleaseCompany;
                 PlayerSettings.bundleVersion = tag;
                 EditorUserBuildSettings.SetPlatformSettings("Standalone", "CopyPDBFiles", "false");
+                // code is stripped: link.xml keeps it whole too). Set inside the try: the finally below puts Mono2x back whatever happens.
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.IL2CPP);
+                PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Standalone, Il2CppCompilerConfiguration.Release);
+                PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.Minimal);
                 Building = true;
                 rep = BuildPipeline.BuildPlayer(opts);
             }
@@ -103,6 +119,11 @@ namespace OpenZ.EditorTools
                 PlayerSettings.companyName = oldCompany;
                 PlayerSettings.bundleVersion = oldVersion;
                 EditorUserBuildSettings.SetPlatformSettings("Standalone", "CopyPDBFiles", string.IsNullOrEmpty(oldPdb) ? "false" : oldPdb);
+                // 1.4: Mono2x again on disk (the editor's own runs; the Mac / Linux builders refuse anything else), also after a failed or
+                // thrown build. Mono2x, not oldBackend: a project that an interrupted earlier build left on IL2CPP is put right here too.
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+                PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Standalone, oldIlConfig);
+                PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, oldStrip);
                 AssetDatabase.SaveAssets();
             }
 
@@ -114,9 +135,17 @@ namespace OpenZ.EditorTools
             info.AppendLine($"time: {now:yyyy-MM-dd HH:mm}  duration: {s.totalTime}");
             info.AppendLine($"errors: {s.totalErrors}, warnings: {s.totalWarnings}");
             info.AppendLine($"options: {s.options} (non-development), define {Define}, company {ReleaseCompany}, bundleVersion {tag} (both restored to '{oldCompany}' / '{oldVersion}')");
+            var nowBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone);                 // 1.4: IL2CPP only
+            info.AppendLine("scripting: IL2CPP (Release, Minimal stripping); the project setting after the build: " + nowBackend
+                            + (oldBackend == ScriptingImplementation.Mono2x ? "" : " (it was " + oldBackend + " before this build: put back to Mono2x)"));
             info.AppendLine("scenes: " + string.Join(", ", scenes.Select(Path.GetFileNameWithoutExtension)));
             info.AppendLine("output: " + dir);
             if (kept != null) info.AppendLine("older same-day release kept: " + kept);
+            if (nowBackend != ScriptingImplementation.Mono2x)   // 1.4: the editor and the Mac / Linux builders need Mono2x on disk
+            {
+                File.WriteAllText(dir + "_BUILD_INFO.txt", info.ToString());
+                return Fail("the project's scripting backend is " + nowBackend + " after the build, not Mono2x: set it back in Player Settings before anything else; record " + dir + "_BUILD_INFO.txt");
+            }
             if (s.result != BuildResult.Succeeded || (s.options & BuildOptions.Development) != 0)
             {
                 File.WriteAllText(dir + "_BUILD_INFO.txt", info.ToString());
@@ -147,6 +176,10 @@ namespace OpenZ.EditorTools
             info.AppendLine($"debug files moved out of the release: {moved} -> {sym}");
 
             info.AppendLine(ScrubPdbPaths(dir));
+            string form = Il2CppForm(dir);                                       // 1.4: IL2CPP only, nothing of a Mono player in the folder
+            info.AppendLine("IL2CPP form: " + form);
+            if (form != "ok") throw new InvalidOperationException("the folder is not a clean IL2CPP build: " + form);
+            info.AppendLine(ScrubIl2CppPaths(dir));                              // before SHA256SUMS.txt and the quick leak check
             File.WriteAllText(Path.Combine(dir, "README.txt"), PlayerReadme(now).Replace("\n", "\r\n"), new UTF8Encoding(false));
             string lic = Path.Combine(dir, "OpenZ_Data", "StreamingAssets", "LICENSES.txt");
             if (File.Exists(lic)) File.Copy(lic, Path.Combine(dir, "LICENSES.txt"), true);
@@ -165,7 +198,7 @@ namespace OpenZ.EditorTools
                 File.WriteAllText(dir + "_BUILD_INFO.txt", info.ToString());
                 return Fail("post-build step threw " + e.GetType().Name + ": " + e.Message + "; record " + dir + "_BUILD_INFO.txt");
             }
-            info.AppendLine("next: python tools/scan_build_privacy.py \"" + dir + "\"  and  python tools/check_defaults.py --build \"" + dir + "\", then the 2-minute smoke test");
+            info.AppendLine("next: the release chain's post-build (scrub_authtoken.py, scrub_il2cpp_paths as the check, scan_build_privacy.py with the engine's own hits accepted by name, check_defaults.py --build), then the 2-minute smoke test");
             File.WriteAllText(dir + "_BUILD_INFO.txt", info.ToString());
             Debug.Log("[OpenZ Release] " + info);
             return info.ToString();
@@ -177,11 +210,13 @@ namespace OpenZ.EditorTools
         public static string ScrubPdbPaths(string dir)
         {
             int files = 0, recs = 0;
-            var roots = new[] { Path.Combine(dir, "OpenZ_Data", "Managed"), Path.Combine(dir, "OpenZ_Data", "Plugins") };
+            var roots = new[] { Path.Combine(dir, "OpenZ_Data", "Managed"), Path.Combine(dir, "OpenZ_Data", "Plugins"), dir };
             foreach (var root in roots)
             {
                 if (!Directory.Exists(root)) continue;
-                foreach (var f in Directory.GetFiles(root, "*.dll", SearchOption.AllDirectories))
+                var dlls = root == dir ? Directory.GetFiles(dir, "GameAssembly.dll", SearchOption.TopDirectoryOnly)   // 1.3 item 25 step b: an IL2CPP build's game code (ours; Unity's own signed binaries beside it stay untouched)
+                                       : Directory.GetFiles(root, "*.dll", SearchOption.AllDirectories);
+                foreach (var f in dlls)
                 {
                     byte[] d = File.ReadAllBytes(f); int changed = 0;
                     for (int i = 0; i + 24 < d.Length; i++)
@@ -201,6 +236,72 @@ namespace OpenZ.EditorTools
             }
             return $"PDB paths scrubbed: {recs} record(s) in {files} dll(s)";
         }
+
+        /// <summary>1.4: the folder must be an IL2CPP player: GameAssembly.dll and the metadata there, nothing of a Mono player.</summary>
+        static string Il2CppForm(string dir)
+        {
+            var bad = new List<string>();
+            if (!File.Exists(Path.Combine(dir, "GameAssembly.dll"))) bad.Add("no GameAssembly.dll");
+            if (!File.Exists(Path.Combine(dir, "OpenZ_Data", "il2cpp_data", "Metadata", "global-metadata.dat"))) bad.Add("no OpenZ_Data/il2cpp_data/Metadata/global-metadata.dat");
+            if (Directory.Exists(Path.Combine(dir, "OpenZ_Data", "Managed"))) bad.Add("OpenZ_Data/Managed is there");
+            if (Directory.Exists(Path.Combine(dir, "MonoBleedingEdge"))) bad.Add("MonoBleedingEdge is there");
+            return bad.Count == 0 ? "ok" : string.Join("; ", bad);
+        }
+
+        /// <summary>
+        /// (the error texts of the engine's libil2cpp, ...\Editor\Data\il2cpp\libil2cpp\...) and the project folder (the debug file
+        /// record, if ScrubPdbPaths left one). Each prefix, worked out at run time (this file names no folder), is overwritten in place by
+        /// neutral text of the SAME length: underscores, then its last folder names (the file keeps its size and every offset; the rest of
+        /// each text stays), in UTF-8 and UTF-16. The release chain's scrub_il2cpp_paths_1_4.py writes the same bytes and runs again after
+        /// the build as the check. GameAssembly.dll and il2cpp_data/Metadata/global-metadata.dat only; Unity's own binaries stay.</summary>
+        public static string ScrubIl2CppPaths(string dir)
+        {
+            string editorData = Path.GetFullPath(EditorApplication.applicationContentsPath).TrimEnd('\\', '/');
+            string project = Path.GetFullPath(Path.Combine(Application.dataPath, "..")).TrimEnd('\\', '/');
+            var prefixes = new[]
+            {
+                new[] { editorData + "\\", "\\" + Path.GetFileName(Path.GetDirectoryName(editorData)) + "\\" + Path.GetFileName(editorData) + "\\" },
+                new[] { project + "\\", "\\" + Path.GetFileName(project) + "\\" },
+            };
+            var parts = new List<string>();
+            foreach (var rel in new[] { "GameAssembly.dll", "OpenZ_Data/il2cpp_data/Metadata/global-metadata.dat" })
+            {
+                string p = Path.Combine(dir, rel);
+                if (!File.Exists(p)) { parts.Add(rel + " not there"); continue; }
+                byte[] d = File.ReadAllBytes(p); int n = 0;
+                foreach (var pr in prefixes) n += SameLengthScrub(d, pr[0], pr[1]);
+                if (n > 0) File.WriteAllBytes(p, d);
+                parts.Add(rel + " " + n);
+            }
+            return "IL2CPP paths scrubbed (same length, before the checksums and the leak check): " + string.Join(", ", parts) + " prefix(es)";
+        }
+
+        // >>> same-length scrub (pure: no Unity API; the release kit's proof compiles this block alone)
+        /// <summary>Overwrites every copy of prefix in d (ASCII letters in either case; UTF-8 and UTF-16 LE) with underscores and then
+        /// tail, the same number of bytes. Returns how many copies it overwrote.</summary>
+        public static int SameLengthScrub(byte[] d, string prefix, string tail)
+        {
+            int n = 0;
+            string neutral = new string('_', Math.Max(0, prefix.Length - tail.Length)) + tail;
+            foreach (var enc in new Encoding[] { new UTF8Encoding(false), new UnicodeEncoding(false, false) })
+            {
+                byte[] pat = enc.GetBytes(prefix), rep = enc.GetBytes(neutral);
+                if (pat.Length == 0 || rep.Length != pat.Length) continue;          // a path with other letters: never another length
+                byte first = LowerAscii(pat[0]);
+                for (int i = 0; i + pat.Length <= d.Length; i++)
+                {
+                    if (LowerAscii(d[i]) != first) continue;
+                    int k = 1;
+                    while (k < pat.Length && LowerAscii(d[i + k]) == LowerAscii(pat[k])) k++;
+                    if (k < pat.Length) continue;
+                    Buffer.BlockCopy(rep, 0, d, i, rep.Length); n++; i += pat.Length - 1;
+                }
+            }
+            return n;
+        }
+
+        static byte LowerAscii(byte c) { return c >= (byte)'A' && c <= (byte)'Z' ? (byte)(c + 32) : c; }
+        // <<< same-length scrub
 
         static string Fail(string why) { Debug.LogError("[OpenZ Release] NOT BUILT: " + why); return "FAILED: " + why; }
 
@@ -232,9 +333,10 @@ namespace OpenZ.EditorTools
         static string QuickLeakCheck(string dir, string projectCompany)
         {
             // project's own company name), so this source file carries no dev folder or channel name itself
-            var terms = new List<string> { Path.GetFileName(Path.GetDirectoryName(JobRoot)), Environment.UserName, projectCompany };
+            var terms = new List<string> { Path.GetFileName(Path.GetDirectoryName(JobRoot)), Environment.UserName, projectCompany == ReleaseCompany ? null : projectCompany };   // the game's own name is no leak
             var hits = new List<string>();
-            foreach (var rel in new[] { "OpenZ_Data/Managed/Assembly-CSharp.dll", "OpenZ_Data/app.info", "OpenZ.exe" })
+            foreach (var rel in new[] { "OpenZ_Data/Managed/Assembly-CSharp.dll", "OpenZ_Data/app.info", "OpenZ.exe",
+                                        "GameAssembly.dll", "OpenZ_Data/il2cpp_data/Metadata/global-metadata.dat" })   // (the last two: an IL2CPP build only, 1.3 item 25 step b)
             {
                 string p = Path.Combine(dir, rel);
                 if (!File.Exists(p)) continue;
@@ -254,48 +356,62 @@ namespace OpenZ.EditorTools
 $@"{OzVersion.Display(d)}
 ==============================
 A faithful fan tribute remake of Z by The Bitmap Brothers (1996), made for its 30th anniversary.
-Free and non-commercial. Three maps: Z level 2 (desert), Z level 16 (jungle) and Z level 17 ""Car Park"" (city).
+Free and non-commercial. Six maps: Z level 2 (desert), Z level 7 (volcano), Z level 10 ""The Wall"" (winter), Z level 16 (jungle), Z level 17 ""Car Park"" (city) and Z level 18 ""Bridge Game"" (city).
 
 START
 - Run OpenZ.exe. The game opens full screen at your screen's resolution (Alt+Enter or OPTIONS > FULLSCREEN for a window).
+- A desktop shortcut: right-click OpenZ.exe > Send to > Desktop (create shortcut). Keep OpenZ.exe in its folder: a copy of OpenZ.exe on its own does not start (Windows says UnityPlayer.dll was not found).
 - Pick a map in the main menu, choose the difficulty and deploy.
 - Capture the territory flags, build robots and vehicles in your factories and fort, and destroy the enemy fort.
 - CONTROLS in the main menu lists every key and lets you change them. OPTIONS holds music, screen and game settings.
 
 SYSTEM
-- Windows 10 / 11, 64-bit, a DirectX 12 graphics card. About 4 GB on disk.
+- Windows 10 / 11, 64-bit, a DirectX 12 graphics card. About 7 GB on disk.
 - Settings are stored per Windows user. A log for bug reports is written to
   %USERPROFILE%\AppData\LocalLow\OpenZ\OpenZ\Player.log
 - If the game crashes or is closed by force, the log of that session is kept at the next start (the last 10) in
   %USERPROFILE%\AppData\LocalLow\OpenZ\OpenZ\CrashLogs
   Please attach the newest file from there to a bug report. The game itself sends nothing anywhere.
 
-NEW IN 1.1
-- A third map: Z level 16, the Jungle. Swamps only robots can cross, crocodiles, rain, ruins, rope bridges and trees you can shoot down.
-- The Jungle has its own spoken briefing on the sun loungers and its own win and lose scenes.
-- Alan & Brad join your army on the Jungle as a hero squad of two: tough, self-repairing, with grenades.
-- Sniper headshots: now and then a Sniper's hit kills a robot at once.
-- Grenades: a slightly wider blast and 15% more damage.
-- Pyros set buildings and bridges on fire: hold Ctrl when you order the attack.
-- The shuttle: on the Jungle (Easy and Medium), Alan and Brad's shuttle flies one squad over swamps, cliffs and trees and lands on any clear spot.
-- Jeeps drive at big robots to run them over, then drive back; your orders always come first.
-- No more empty vehicles blocking a bridge or a door: drivers can't be shot out there.
-- FRIENDLY UNITS OVERLAP (OPTIONS, off by default): units pass through each other, as in the original.
-- FAST UNITS PASS SLOW ONES (OPTIONS, off by default): faster units overtake slower ones.
-- The CPU can gather a strike group and attack with it as one body (OPTIONS switches it off), and builds a wider mix of units.
-- HIGH SCORES (key T on the map screen): your ten best victories per map and difficulty, each with a score and an army rank. Kept on your computer only.
-- Finished guns wait as READY icons beside their building: click to place, or drag onto the map.
-- A selected gun's range ring shows where it cannot hit behind rocks, cliffs and buildings.
-- Drag the panels of the in-game interface where you want them; the U key hides and shows the lower panels.
-- FREE CAMERA (OPTIONS, off by default): hold the middle mouse button to turn and tilt the camera.
-- OPTIONS has a RESOLUTION setting for slower computers. The default is still your screen's own resolution.
-- MEDIUM and LOW graphics quality are lighter on slower computers; HIGH, the default, is unchanged.
-- A FRAME RATE LIMIT option (30 or 60), and a one-time tip when the game runs slowly.
-- CHANGES & UPDATES in the main menu lists every change.
+NEW IN 1.6
+New:
+- A new winter level, THE WALL (level 10): a frozen land cut by open water, where only a few ice fords lead across. Robots walk over the ice and the jeep crosses freely; a light tank gets over a ford twice and sinks the third time, every other vehicle gets over once and sinks the second time, until the ice has healed after some minutes; and any vehicle heavier than a light tank that stops on the ice breaks it. Cracks and the lamps beside the fords (green, amber, blinking red) show what the ice can still carry.
+- Your own order takes a vehicle over a cracked ford, at its own risk; a ford with a fresh hole in it is closed to vehicles until it has frozen over. Hold Ctrl and right-click a ford to break its ice: units with explosives shell it, Pyros burn it through, and grenades and rockets that burst on it wear it too.
+- A vehicle that breaks through goes down in a burst of water, ice and snow dust, its driver has a last word, and the ship's computer reports the loss. Robots swimming in the icy water freeze after about 14 seconds; a blue thermometer over each one shows how cold it is.
+- Snow weather on THE WALL: snowfall that can grow into a storm, drifting snow and the northern lights at night; on the blue side the battle opens at midnight. Penguins, white hares and terns live along its shores.
+- On snowy ground, vehicles that stand still slowly gather snow on their roofs and decks; shots, hits and a wreck knock it off.
+- Two new briefings for THE WALL, one for each side, a Christmas line for the blue general's win, new lines of both generals on its level card, a short flyby on the card and its own loading picture. With the SHUTTLE option on (EASY, MEDIUM) it starts with your shuttle near your fort.
+- Three winter flybys of THE WALL in the main menu; from 1 December to 31 January the menu opens on one of them.
+- On 24, 25 and 31 December and on 1 January the pines of the snow levels carry Christmas ornaments and warm lights.
+- Grunts, Lasers and Snipers hurry for a moment when they are hit while walking: about a quarter faster for 2 seconds at most, then a rest of about 9 seconds.
+- New voice lines in the style of Z: more robots answer with the classic reporting line when selected, and squads in trouble have new calls for help.
+- The crane's driver can now get out, like a tank's: select the crane and press EXIT; the empty crane can be taken by any robot. (Not while it is repairing.)
+- OPTIONS > MAIN has a new INTERFACE volume for button clicks, menu and message sounds; 0 turns them off. It starts at 100 %, as loud as before.
+- OPTIONS > GAME: a new row TERRITORY BORDERS. NONE (the default) shows nothing, as before; DOTTED LINES draws rows of dots along the territory borders in the owner's colour, grey for ground nobody holds; STROKE lays a soft band of the owner's colour along each frontier.
+- OPTIONS > GAME: a new row GROUPED RANGE. ON (the default) joins the range rings of a selected group into one outline round all its units instead of many overlapping circles; OFF draws the rings as before. Guns keep their own rings.
+- OPTIONS > GRAPHICS: three new rows, each starting on the look and behaviour you know. HEAT GUARD 30 FPS: the game has always held 30 frames a second while the graphics card is over 90 C; now it says so at the top of the screen, and you can turn the guard off. ANTI-ALIASING (FULL, SMAA ONLY, MSAA ONLY): on a very sharp screen one of the two edge smoothers is often enough. MIST DETAIL (FULL, LIGHT): LIGHT draws the mist with less work.
+- The repair station sends the orange light of the bridge repair from its crane into the vehicle it repairs.
+- UNIT EDITOR: a new background, Arctic, the deep snow of THE WALL with tracks, footprints and snow on parked vehicles, and its own SNOW COVER, SNOW ON VEHICLES and SNOWFALL settings.
+Changed:
+- The GENERAL rank can now be reached: the speed score gets a head start of one minute on MEDIUM, two on HARD and three on MAYHEM (EASY counts as before), and results you saved earlier are counted again by the same rule.
+- The repair station fits the big tanks: the heavy tank stands inside, and the MAMMOTH and the BIZON are repaired on the apron in front of it.
+- Big battles run faster: destroyed units are cleared away sooner (wrecks, craters and scorch marks stay), units far from your view cost less, and the pointer, the water mirror and big armies need less work; nothing looks or plays differently.
+- Every driver who stands up in a hatch holds a gun, the MAMMOTH and BIZON drivers and an Electrobot at the wheel included; veteran drivers come up four times less often, then fire and can be sniped like any driver.
+- Finer stun arcs on the hull of a stunned vehicle, a smoother Pyro flame, a red thermometer over robots in lava, and a destroyed gatling's head lands in about a second instead of spinning in the air.
+- The head thrown off a destroyed gun is now a solid piece of wreckage; in open water it splashes and sinks.
+- The shuttle's two engine mouths are rebuilt: clean nozzles with glowing rings.
+Fixed:
+- Clicking one of your buildings while units are selected now drops those units, so setting the building's rally point no longer sends them off.
+- Vehicles stay steady at a very low frame rate: their springs no longer run wild when the game runs slowly.
+- An APC carrying Pyros can now burn enemy buildings and bridges: hold Ctrl and right-click the building.
+- A vehicle at exactly 40 % health is now slowed down like any badly damaged vehicle.
+- Shots at a fort's building no longer hurt its tower guns: to destroy a tower gun, aim at the gun itself.
+- After RESTART LEVEL the game no longer runs slightly slow when ESC was pressed just as the tactical pause began: the new start always runs at normal speed.
+- CHANGES & UPDATES in the main menu lists every change, those of 1.5, 1.4, 1.3, 1.2, 1.1 and 1.0 included, and opens with the main additions of 1.6.
 
 EXPERIMENTAL (provided as is, not tried on real devices: tell us how it works for you)
 - Touch screen and gamepad input (the TOUCH and GAMEPAD row on the ADVANCED tab of OPTIONS).
-- A Mac build, as a separate download.
+- Mac and Linux versions, as separate downloads.
 
 FILES
 - LICENSES.txt: the licence texts (GPL-3.0, the Zod Engine notices, the SIL Open Font License of the Inter Tight font).
@@ -304,7 +420,6 @@ FILES
 
 NOTES
 - OpenZ is an unofficial, free, non-commercial fan remake, not affiliated with or endorsed by Rebellion.
-  Z (c) Rebellion. Originally created by The Bitmap Brothers (1996).
 - No copyrighted material is used: every asset was made from scratch. The game rules follow the open-source Zod Engine (GPL-3.0).
 - The program code is under the GNU GPL v3; the art, sound and all other assets are under the Creative Commons
   Attribution-NonCommercial-ShareAlike 4.0 International licence (CC BY-NC-SA 4.0). See LICENSES.txt and LICENSE_ASSETS.txt.

@@ -112,9 +112,11 @@ namespace OpenZ
             return enabled;
         }
 
+        UnitView ozView; bool ozLooked;                                                                            // 1.6 kit perf16_far_units (View/OzFarUnits.cs)
         void LateUpdate()
         {
             if (Suspended || !weapon || (anim && !anim.enabled)) return;
+            if (OzFarUnits.On) { if (!ozLooked) { ozLooked = true; ozView = GetComponentInParent<UnitView>(); } if (OzFarUnits.SkipPose(ozView)) return; }   // 1.6 kit perf16_far_units: a far robot's grip on every 4th frame (no clock in it)
             // robot models face -z (UnitView modelYaw 180): the front is -transform.forward
             var aim = -transform.forward; aim.y = 0; if (aim.sqrMagnitude < 1e-4f) return; aim.Normalize();
             aim = Quaternion.AngleAxis(4f, Vector3.Cross(Vector3.up, aim)) * aim;            // a touch muzzle-down, like a ready carry

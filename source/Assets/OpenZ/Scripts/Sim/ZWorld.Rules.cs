@@ -86,7 +86,10 @@ namespace OpenZ.Sim
         {
             if (o.IsBridge) return;
             if (o.Owner != t && o.IsProducer) o.RepeatProduction = true;                        // DV21: a captured factory starts with REPEAT on
+            if (o.Owner != t && o.IsProducer) o.RepeatQueue = false;                           // DV169: a captured factory starts with REPEAT QUEUE off (Sim/ZObject.RepeatQueue.cs)
+            bool rescale = o.IsProducer && CpuBuildFaster(o.Owner) != CpuBuildFaster(t);         // 1.4 DV175: between a faster and a plain side (never when no side is faster)
             o.Owner = t;
+            if (rescale && o.CurUnit != null) { o.RecalcBuildTime(); CpuBuildFasterRecalcs++; }   // 1.4 DV175: its running item takes the new owner's time at once, from its start (Sim/ZWorld.CpuBuild.cs)
             if (emit) Emit(ZEventType.OwnerChanged, o, null, 0, 0, (float)t);
         }
 
@@ -114,8 +117,9 @@ namespace OpenZ.Sim
                     if (o.Owner == Team.Neutral || f.Owner == o.Owner) continue;
                     if (o.IsShuttle) continue;                                                                 // DV118: the shuttle never takes a flag (Sim/ZWorld.Shuttle.cs)
                     if (!(o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) || o.IsFortDefender) continue;   // fort_defender_v1 DV41
-                    if (!f.IntersectsObject(o)) continue;
+                    if (!f.IntersectsObject(o) || !FlagCaptureAllowed(f)) continue;                     // 1.2 item 6: the playground's 1 s hold after a change (Sim/ZWorld.Playground.cs; 0 = the game's rule)
                     AwardZone(f, o.Owner, o);
+                    FlagStepOffNote(f, o);                                                     // 1.5 DV184 (kit vehicle_off_flag): a vehicle that took it may roll a short way off it later (Sim/ZObject.FlagStepOff.cs); off = Zod
                     break;
                 }
         }
@@ -191,6 +195,7 @@ namespace OpenZ.Sim
             Emit(ZEventType.Created, u, b); foreach (var m in u.Minions) Emit(ZEventType.Created, m, b);
             if (type != ZElectro.Type) b.BuiltCount++;                                   // DV71: the CPU's Laser mix counts a producer's built units (ZBot.LaserPick); the Electrobot is outside that rhythm
             BotMixNoteBuilt(b, type);                                                    // DV115: the CPU's mix counts a producer's vehicles from 8:00 and its robot squads (ZBot.HeavyMix.cs)
+            MechMixNoteBuilt(b, type);                                                   // DV148: a mech or a medium tank tells the computer of its team (ZBot.MechMix.cs)
             Emit(ZEventType.UnitBuilt, u, b, 0, 0, (float)(Time - b.BInit));              // value = elapsed build time
             return u;
         }
@@ -204,6 +209,7 @@ namespace OpenZ.Sim
             if (st.RepairDrivers.Count > 0) u.SetCrew(st.RepairCrew);                                    // veterancy_v1 DV12
             st.RestoreRepairPassengers(u);                                                               // apc_v1 DV15
             st.HeroSeatsRestore(u);                                                                      // DV108: who of a hero squad sits where (Sim/ZHeroSquad.cs)
+            st.GunLossRestore(u);                                                                        // DV149: the fresh vehicle has no hand gun if the one that drove in had lost it (Sim/ZObject.MechGunLoss.cs)
             u.SetCords(x - (u.WidthPix >> 1), y - (u.HeightPix >> 1));
             st.GetRepairEntrance(out int ex, out int ey);
             u.Waypoints.Add(new ZWaypoint { mode = WpMode.ForceMove, refId = -1, x = ex, y = ey });
@@ -254,6 +260,7 @@ namespace OpenZ.Sim
         /// <summary>Every 1 s: the game ends when at most one team still owns a robot, vehicle or cannon.</summary>
         void CheckEndGame()
         {
+            if (NoGameEnd) return;                                                                   // 1.2 item 6: the Unit editor's playground never ends (Sim/ZWorld.Playground.cs; off in every other world)
             if (GameOver) { if (EndFreezeDeviation) HoldAfterGameOver(); return; }
             if (Time < nextEndCheck) return;
             nextEndCheck = Time + 1.0;

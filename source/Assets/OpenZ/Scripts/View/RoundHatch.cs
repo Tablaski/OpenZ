@@ -11,7 +11,7 @@ namespace OpenZ
     /// View only, no sim state. BoardingView.RigOf calls Ensure before it reads the hinge; idempotent.
     /// </summary>
     [DisallowMultipleComponent]
-    public class RoundHatch : MonoBehaviour
+    public partial class RoundHatch : MonoBehaviour                                                     // 1.2 item 110: + RoundHatch.HeavyV2.cs
     {
         class Spec
         {
@@ -34,11 +34,20 @@ namespace OpenZ
             ["light"] = new Spec { parent = "TankTurretYaw", prefix = "tank_", center = new Vector3(0f, 1.5563f, 0.199f), tilt = 0f,
                                    rOut = 0.50f, rIn = 0.40f, bottom = 0.005f, top = 0.11f, floor = -0.26f,
                                    plate = true, plateHx = 0.625f, plateHz = 0.64f, plateRc = 0.18f, plateTop = 0.03f, plateBottom = -0.26f, lidR = 0.485f },
+            // DV145: the medium tank: the light tank v2's spec ("tank_"), its modelled hatch on the dome is used (tank_v2_HatchFrame: the rim 0.11 over it,
+            // RoundHatch.HeavyV2.cs); the collar numbers are the fallback build only
+            [OzMediumTank.Type] = new Spec { parent = "TankTurretYaw", prefix = "tank_", center = new Vector3(0f, 0.982f, 0f), tilt = 0f,
+                                   rOut = 0.50f, rIn = 0.40f, bottom = 0.005f, top = 0.11f, floor = -0.26f,
+                                   plate = true, plateHx = 0.625f, plateHz = 0.64f, plateRc = 0.18f, plateTop = 0.03f, plateBottom = -0.26f, lidR = 0.485f },
             ["medium"] = new Spec { parent = "MechWaistYaw", prefix = "mech_", center = new Vector3(0.10f, 1.563f, -0.256f), tilt = 8.3f,
                                    rOut = 0.50f, rIn = 0.40f, bottom = 0.015f, top = 0.115f, floor = -0.26f,
                                    plate = true, plateHx = 0.64f, plateHz = 0.66f, plateRc = 0.18f, plateTop = 0.035f, plateBottom = -0.26f, lidR = 0.485f },
             ["heavy"] = new Spec { parent = "HeavyTankTurretYaw", prefix = "heavy_", center = new Vector3(0f, 0.758f, 0.92f), tilt = 0f,
                                    rOut = 0.44f, rIn = 0.35f, bottom = -0.04f, top = 0.36f, floor = 0.29f, plate = false, lidR = 0.425f },
+            [OzBigTanks.Mammoth] = new Spec { parent = "MammothTurretYaw", prefix = "mammoth_", center = new Vector3(0f, 1.0f, 0.4f), tilt = 0f,   // 1.5 DV180 / DV181: the modelled hatch (x_v2_HatchFrame) is used; the collar numbers are the fallback only
+                                   rOut = 0.50f, rIn = 0.40f, bottom = 0.005f, top = 0.11f, floor = -0.26f, plate = false, lidR = 0.485f },
+            [OzBigTanks.Bizon] = new Spec { parent = "BizonTurretYaw", prefix = "bizon_", center = new Vector3(0f, 1.0f, 0.4f), tilt = 0f,
+                                   rOut = 0.50f, rIn = 0.40f, bottom = 0.005f, top = 0.11f, floor = -0.26f, plate = false, lidR = 0.485f },
             // vehicles_nb_v1 NB24: the crane's cab roof hatch (imported m07_crane: roof y 0.045-0.06 GLB at x -0.4..-0.3, beside the boom
             // |z| <= 0.11 whose underside is 0.23 up): centre 0.689 / 0.537 / 0.702 of the Model mesh bounds (+z side, away from the door)
             ["crane"] = new Spec { parent = "Model", prefix = "crane_", useFrac = true, frac = new Vector3(0.689f, 0.537f, 0.702f), tilt = 0f,
@@ -68,7 +77,9 @@ namespace OpenZ
             if (rh) { if (rh.Hinge) rh.Hinge.localRotation = rh.hingeRest; return rh.Frame ? rh : null; }
             rh = root.gameObject.AddComponent<RoundHatch>();
             rh.spec = s;
+            if (rh.UseModelled(root)) return rh;                                                          // 1.2 item 110: heavy tank v2: its modelled real hatch, nothing built (RoundHatch.HeavyV2.cs)
             if (!rh.Build(root)) { return null; }
+            rh.MechV2Look(root);                                                                          // the mech v2: its hatch pictures on the built lid, plate and collar (RoundHatch.MechV2.cs)
             var tp = root.GetComponent<TeamPaint>(); if (tp) tp.Apply();                                  // team / charred blocks on the new parts
             return rh;
         }

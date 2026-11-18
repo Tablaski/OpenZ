@@ -19,7 +19,7 @@ namespace OpenZ
     /// it (those close first), and never over the end screen. Fixes Zod quirk 1: Esc no longer quits.
     /// </summary>
     [DefaultExecutionOrder(-44)]
-    public class OpenZPauseMenu : MonoBehaviour
+    public partial class OpenZPauseMenu : MonoBehaviour                                     // 1.4: partial, the camera rows (UI/OpenZPauseMenu.CamControls.cs)
     {
         public bool IsOpen { get; private set; }
         OpenZHud hud; ZGame game; Canvas canvas; RectTransform root, pausePanel, sidePanel, optionsRoot, controlsRoot, optMainPage;
@@ -116,9 +116,10 @@ namespace OpenZ
                 speedBtns.Add(b);
             }
             AddSlider(mp, 0, 0, "MUSIC", "oz_vol_music", "Music", v => OzAudio.Set("Music", v), OzSettingTips.Music);
-            AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX", v => OzAudio.Set("SFX", v), OzSettingTips.Effects);
+            AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX", v => OzAudio.Set("SFX", v), OzSettingTips.EffectsTip);   // 1.6 kit audio16_ui_volume: its tip no longer names the interface sounds (they were never on EFFECTS)
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer", v => OzAudio.Set("Announcer", v), OzSettingTips.Announcer);
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots", v => OzAudio.Set("Robots", v), OzSettingTips.Robots);
+            if (OzUiVolume.On) AddSlider(mp, 2, 0, OzUiVolume.Label, OzUiVolume.Pref, OzUiVolume.Bus, v => OzAudio.Set(OzUiVolume.Bus, v), OzUiVolume.Tip);   // 1.6 kit audio16_ui_volume (GitHub issue 14): INTERFACE, oz_vol_ui, default 100 %, live
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => { PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0); ApplyEdgeScroll(); });
             AddToggle(p, 1, "HEALTH BARS ON EVERY DAMAGED UNIT", () => OpenZUnitOverlay.AlwaysBars, v => OpenZUnitOverlay.AlwaysBars = v);
             AddToggle(p, 2, "CAMERA SHAKE ON EXPLOSIONS", () => PlayerPrefs.GetInt("oz_shake", 1) == 1, v => PlayerPrefs.SetInt("oz_shake", v ? 1 : 0));
@@ -132,15 +133,37 @@ namespace OpenZ
             AddToggle(p, 10, OzSettingTips.PathV3Label, () => OzSettingTips.PathV3, v => OzSettingTips.PathV3 = v);
             AddToggle(p, toggles.Count, OzOvertake.Label, () => OzOvertake.On, v => OzOvertake.On = v);     // DV105 FAST UNITS PASS SLOW ONES: oz_overtake, default OFF, from the next match (OzOvertake.cs)
             AddToggle(p, 11, OzSettingTips.MinimalLabel, () => OzSettingTips.MinimalUi, v => OzSettingTips.MinimalUi = v);
-            AddToggle(p, toggles.Count, OzFreeCam.Label, () => OzFreeCam.On, v => OzFreeCam.On = v);     // FREE CAMERA: oz_free_camera, default OFF, live (OzFreeCam.cs)
+            CamControlRows(p);                                                                           // 1.4: MIDDLE MOUSE (was FREE CAMERA, its saved switch carries over), SCROLL SPEED, RIGHT-DRAG SCROLL (UI/OpenZPauseMenu.CamControls.cs)
             AddToggle(p, toggles.Count, NightShadows.Label, null, null, true);
             { var ns = toggles[toggles.Count - 1]; ns.row.OnClick = c => { NightShadows.Step(c.right || c.shift ? -1 : Arrow(ns)); OzSfx.Ui("ui_tab_switch"); }; ns.row.OnRightClick = c => NightShadows.Step(-1); }
             AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);
             AddToggle(p, toggles.Count, OzQuality.Label, null, null, true);
             { var gq = toggles[toggles.Count - 1]; gq.row.OnClick = c => { OzQuality.Step(c.right || c.shift ? -1 : Arrow(gq)); OzSfx.Ui("ui_tab_switch"); }; gq.row.OnRightClick = c => OzQuality.Step(-1); }
-            AddToggle(p, toggles.Count, OzFpsCap.Label, null, null, true);                                  // FRAME RATE LIMIT: 30 / 60 (oz_fps_cap, default 60, saved and applied at once)
-            { var fc = toggles[toggles.Count - 1]; fc.row.OnClick = c => { OzFpsCap.Step(c.right || c.shift ? -1 : Arrow(fc)); OzSfx.Ui("ui_tab_switch"); }; fc.row.OnRightClick = c => OzFpsCap.Step(-1); }
-            AddToggle(p, toggles.Count, OzQuality.FpsLabel, () => OzQuality.FpsOn, v => OzQuality.FpsOn = v);
+            AddToggle(p, toggles.Count, OzFpsCap.Label, null, null, true);                                  // FRAME RATE LIMIT: 30 / 40 / 60 / UNLIMITED (VSYNC) (oz_fps_cap, default 60, saved and applied at once; 1.3 item 5)
+            { var fc = toggles[toggles.Count - 1]; fc.value.At(OzLayout.PauseW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW); fc.row.OnClick = c => { OzFpsCap.Step(c.right || c.shift ? -1 : Arrow(fc)); OzSfx.Ui("ui_tab_switch"); }; fc.row.OnRightClick = c => OzFpsCap.Step(-1); }   // 1.3 item 5: the wide value box, as RESOLUTION
+            AddToggle(p, toggles.Count, OzQuality.FpsLabel, null, null, true);
+            { var fp = toggles[toggles.Count - 1]; fp.row.OnClick = c => { OzQuality.FpsStep(c.right || c.shift ? -1 : Arrow(fp)); OzSfx.Ui("ui_tab_switch"); }; fp.row.OnRightClick = c => OzQuality.FpsStep(-1); }
+            AddToggle(p, toggles.Count, OzSmoothFrames.Label, () => OzSmoothFrames.On, v => OzSmoothFrames.On = v);   // v1.3 item 25: oz_smooth_frames, default OFF, live (View/OzWeakPcOptions.cs)
+            AddToggle(p, toggles.Count, OzSunSteps.Label, null, null, true);                               // v1.3 item 25: SUN SHADOW STEPS 4 (default) / 2 (oz_sun_steps, live)
+            { var ss = toggles[toggles.Count - 1]; ss.row.OnClick = c => { OzSunSteps.Step(c.right || c.shift ? -1 : Arrow(ss)); OzSfx.Ui("ui_tab_switch"); }; ss.row.OnRightClick = c => OzSunSteps.Step(-1); }
+            AddToggle(p, toggles.Count, OzEndingDebris.Label, null, null, true);                           // v1.3 item 25: ENDING DEBRIS FULL (default) / LIGHT (oz_ending_debris, live)
+            { var ed = toggles[toggles.Count - 1]; ed.row.OnClick = c => { OzEndingDebris.Step(c.right || c.shift ? -1 : Arrow(ed)); OzSfx.Ui("ui_tab_switch"); }; ed.row.OnRightClick = c => OzEndingDebris.Step(-1); }
+            if (OzCapsHonest.HeatShown) AddToggle(p, toggles.Count, OzCapsHonest.HeatLabel, () => OzCapsHonest.HeatGuardOn, v => OzCapsHonest.HeatGuardOn = v);   // 1.6 kit perf16_options: HEAT GUARD 30 FPS (oz_heat_guard, default ON, saved, live)
+            if (OzPerfOptions.AaShown)
+            {   // 1.6 kit perf16_options: ANTI-ALIASING FULL (default) / SMAA ONLY / MSAA ONLY (oz_anti_aliasing, live)
+                AddToggle(p, toggles.Count, OzPerfOptions.AaLabel, null, null, true);
+                var ozAa = toggles[toggles.Count - 1]; ozAa.row.OnClick = c => { OzPerfOptions.StepAa(c.right || c.shift ? -1 : Arrow(ozAa)); OzSfx.Ui("ui_tab_switch"); }; ozAa.row.OnRightClick = c => OzPerfOptions.StepAa(-1);
+            }
+            if (OzPerfOptions.MistShown)
+            {   // 1.6 kit perf16_options: MIST DETAIL FULL (default) / LIGHT (oz_mist_detail, live)
+                AddToggle(p, toggles.Count, OzPerfOptions.MistLabel, null, null, true);
+                var ozMd = toggles[toggles.Count - 1]; ozMd.row.OnClick = c => { OzPerfOptions.StepMist(c.right || c.shift ? -1 : Arrow(ozMd)); OzSfx.Ui("ui_tab_switch"); }; ozMd.row.OnRightClick = c => OzPerfOptions.StepMist(-1);
+            }
+            if (OzGfxApi.Available)
+            {   // v1.3 item 25: GRAPHICS API DX12 (default) / DX11 (oz_gfx_api, from the next start, Windows only)
+                AddToggle(p, toggles.Count, OzGfxApi.Label, null, null, true);
+                var ga = toggles[toggles.Count - 1]; ga.row.OnClick = c => { OzGfxApi.Step(c.right || c.shift ? -1 : Arrow(ga)); OzSfx.Ui("ui_tab_switch"); }; ga.row.OnRightClick = c => OzGfxApi.Step(-1);
+            }
             AddToggle(p, toggles.Count, OzTouch.Label, null, null, true);                                   // touch and gamepad: AUTO / TOUCH ON / OFF (oz_touch, live; OzTouch.cs)
             { var tg = toggles[toggles.Count - 1]; tg.row.OnClick = c => { OzTouch.StepMode(c.right || c.shift ? -1 : Arrow(tg)); OzSfx.Ui("ui_tab_switch"); }; tg.row.OnRightClick = c => OzTouch.StepMode(-1); }
             AddToggle(p, toggles.Count, OzTrackpadScroll.Label, null, null, true);                          // TRACKPAD SCROLL: ZOOM (default) / MOVE MAP, oz_trackpad_scroll, live (OzTrackpadScroll.cs)
@@ -148,25 +171,62 @@ namespace OpenZ
             AddToggle(p, toggles.Count, MechWalk.Label, () => MechWalk.On, v => MechWalk.On = v);
             AddToggle(p, toggles.Count, OzOverlapOption.Label, null, null, true);                          // FRIENDLY UNITS OVERLAP: NO (default) / YES, oz_overlap, live (OzOverlapOption.cs); the cycle form of this menu
             { var ov = toggles[toggles.Count - 1]; ov.row.OnClick = c => { OzOverlapOption.Step(c.right || c.shift ? -1 : Arrow(ov)); OzSfx.Ui("ui_tab_switch"); }; ov.row.OnRightClick = c => OzOverlapOption.Step(-1); }
+            AddToggle(p, toggles.Count, OzVehicleSizeOption.Label, null, null, true);                      // VEHICLE SIZE: 60 to 100 %, oz_vehicle_size, default 90 %, live (OzVehicleSizeOption.cs)
+            { var vs = toggles[toggles.Count - 1]; vs.row.OnClick = c => { OzVehicleSizeOption.Step(c.right || c.shift ? -1 : Arrow(vs)); OzSfx.Ui("ui_tab_switch"); }; vs.row.OnRightClick = c => OzVehicleSizeOption.Step(-1); }
+            AddToggle(p, toggles.Count, OzRobotSizeOption.Label, null, null, true);                        // 1.5 R3.25 ROBOT SIZE: 60 to 100 %, oz_robot_size, default 100 %, live (UI/OzRobotSizeOption.cs); GAME, under VEHICLE SIZE (OzSettingTips)
+            { var rz = toggles[toggles.Count - 1]; rz.row.OnClick = c => { OzRobotSizeOption.Step(c.right || c.shift ? -1 : Arrow(rz)); OzSfx.Ui("ui_tab_switch"); }; rz.row.OnRightClick = c => OzRobotSizeOption.Step(-1); }
+            AddToggle(p, toggles.Count, OzRangeRingsOption.Label, null, null, true);                       // 1.4 RANGE RINGS ON SELECTED UNITS: FADE (default) / ALWAYS, oz_range_rings, live (UI/OzRangeRingsOption.cs); GAME, under HEALTH BARS (OzSettingTips)
+            { var rg = toggles[toggles.Count - 1]; rg.row.OnClick = c => { OzRangeRingsOption.Step(c.right || c.shift ? -1 : Arrow(rg)); OzSfx.Ui("ui_tab_switch"); }; rg.row.OnRightClick = c => OzRangeRingsOption.Step(-1); }
+            AddToggle(p, toggles.Count, OzGroupedRangeOption.Label, () => OzGroupedRangeOption.On, v => OzGroupedRangeOption.On = v);   // 1.6 kit ui16_grouped_range: GROUPED RANGE, oz_grouped_range, default ON, live (UI/OzGroupedRangeOption.cs); GAME, under RANGE RINGS (OzSettingTips)
+            if (OzTerritoryBorders.RowShown)
+            {   // 1.6 kit borders16_territory: TERRITORY BORDERS NONE (default) / DOTTED LINES / STROKE (oz_territory_borders, live; View/OzTerritoryBorders.cs)
+                AddToggle(p, toggles.Count, OzTerritoryBorders.Label, null, null, true);
+                var ozTb = toggles[toggles.Count - 1]; ozTb.row.OnClick = c => { OzTerritoryBorders.Step(c.right || c.shift ? -1 : Arrow(ozTb)); OzSfx.Ui("ui_tab_switch"); }; ozTb.row.OnRightClick = c => OzTerritoryBorders.Step(-1);
+            }
+            AddToggle(p, toggles.Count, OzTacticalPause.Label, () => OzTacticalPause.On, v => OzTacticalPause.On = v);   // 1.5 TACTICAL PAUSE: oz_tactical_pause, default OFF, live (View/OzTacticalPause.cs); GAME, last row (OzSettingTips)
             AddToggle(p, toggles.Count, OzHudLayout.Label, null, null, true);                               // ARRANGE INTERFACE: this menu closes, then the panels can be dragged (OpenZHud.Arrange.cs)
             { var ar = toggles[toggles.Count - 1]; ar.row.Tooltip = OzHudLayout.Tip; ar.row.OnClick = c => { Close(); hud.RequestArrange(); }; ar.row.OnRightClick = null; }
             AddToggle(p, toggles.Count, OzSettings.FullLabel, () => OzSettings.Fullscreen, v => OzSettings.Fullscreen = v);   // FULLSCREEN, directly over RESOLUTION as in the main menu (oz_fullscreen, saved and applied at once)
             AddToggle(p, toggles.Count, OzSettings.ResLabel, null, null, true);                             // RESOLUTION: NATIVE (default) and the lower steps of this display (oz_res_h, OzSettings), saved and applied at once
-            { var rs = toggles[toggles.Count - 1]; rs.value.At(OzLayout.PauseW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW); rs.row.OnClick = c => { OzSettings.StepResolution(c.right || c.shift ? -1 : Arrow(rs)); OzSfx.Ui("ui_tab_switch"); }; rs.row.OnRightClick = c => OzSettings.StepResolution(-1); }
+            { var rs = toggles[toggles.Count - 1]; rs.value.At(OzLayout.PauseW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW); rs.row.OnClick = c => { OzSettings.ResolutionClick(c.right || c.shift ? -1 : 1); OzSfx.Ui("ui_tab_switch"); }; rs.row.OnRightClick = c => OzSettings.ResolutionClick(-1); }   // 1.5 issue 8: the mouse button sets the way (left: one size larger; right or Shift: one smaller), never the place of the click
             AddToggle(p, toggles.Count, OzStrikeGroups.Label, () => OzStrikeGroups.On, v => OzStrikeGroups.On = v);   // DV107 enemy strike groups: oz_strike_groups, default ON, live (ADVANCED tab, first row; OzStrikeGroups.cs)
+            AddToggle(p, toggles.Count, OzLavaOption.Label, () => OzLavaOption.On, v => OzLavaOption.On = v);   // DV152 level 7 lava: oz_lava_burns, default ON, read at the next level start (OzLavaOption.cs)
+            AddToggle(p, toggles.Count, OzHighGroundOption.Label, () => OzHighGroundOption.On, v => OzHighGroundOption.On = v);   // DV162 high ground shoots farther: oz_high_ground, default ON, read at the next level start (OzHighGroundOption.cs)
+            if (OzFogOfWarOption.InOptions)
+            {
+            AddToggle(p, toggles.Count, OzFogOfWarOption.Label, () => OzFogOfWarOption.On, v => OzFogOfWarOption.On = v);   // 1.4 FOG OF WAR: oz_fog_of_war, default OFF, read at the next level start, view only (UI/OzFogOfWarOption.cs, View/OzFogOfWar.cs)
+            AddToggle(p, toggles.Count, OzFogLookOption.Label, null, null, true);                          // 1.4 FOG LOOK: oz_fog_look CLOUD SEA (default) / CLOUD BANKS / MIST LAYERS, live (UI/OzFogLookOption.cs)
+            { var fl = toggles[toggles.Count - 1]; fl.row.OnClick = c => { OzFogLookOption.Step(c.right || c.shift ? -1 : Arrow(fl)); OzSfx.Ui("ui_tab_switch"); }; fl.row.OnRightClick = c => OzFogLookOption.Step(-1); }
+            }
             if (OzShuttleStart.InOptions)                                                                      // K347: the SHUTTLE switch is the battlefield screen's box now (UI/OpenZMainMenu.ShuttleStart.cs): the old OPTIONS row below is not built
             AddToggle(p, toggles.Count, OzShuttleOption.Label, () => OzShuttleOption.On, v => OzShuttleOption.On = v);   // DV118 the level 16 shuttle: oz_shuttle, default ON, read at the next level start (OzShuttleOption.cs)
             AddToggle(p, toggles.Count, OzShuttleOrdersOption.Label, null, null, true);                    // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY (default) / ANYWHERE, oz_shuttle_orders, live (OzShuttleOrdersOption.cs); ADVANCED, under SHUTTLE
             { var so = toggles[toggles.Count - 1]; so.value.At(OzLayout.PauseW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW); so.row.OnClick = c => { OzShuttleOrdersOption.Step(c.right || c.shift ? -1 : Arrow(so)); OzSfx.Ui("ui_tab_switch"); }; so.row.OnRightClick = c => OzShuttleOrdersOption.Step(-1); }
+            AddToggle(p, toggles.Count, OzLensEdges.Label, () => OzLensEdges.On, v => OzLensEdges.On = v);   // CHROMATIC ABERRATION · LENS EDGES: oz_chroma, default OFF, live (View/OzLensEdges.cs); its tab and place (GRAPHICS, under MOTION BLUR) come from OzSettingTips
+            AddToggle(p, toggles.Count, OzMassLod.Label, () => OzMassLod.On, v => OzMassLod.On = v);         // 1.3 MASS BATTLES · LIGHTER WHEN SLOW: oz_mass_lod, default OFF, live (View/OzMassLod.cs); GRAPHICS, last row (OzSettingTips)
+            // 1.3 item 40: lighter rows for a slower processor (View/OzLightRows.cs; every default = today's look, live, saved; GRAPHICS, after MASS BATTLES)
+            AddToggle(p, toggles.Count, OzLightRows.LightestLabel, () => OzLightRows.Lightest, v => OzLightRows.Lightest = v);   // a helper: no saved value of its own
+            AddToggle(p, toggles.Count, OzLightRows.ShadowsLabel, () => OzLightRows.ShadowsOn, v => OzLightRows.ShadowsOn = v);   // oz_lite_shadows, default ON
+            AddToggle(p, toggles.Count, OzLightRows.AoLabel, () => OzLightRows.AoOn, v => OzLightRows.AoOn = v);             // oz_lite_ao, default ON
+            AddToggle(p, toggles.Count, OzLightRows.TreesLabel, null, null, true);                                          // oz_lite_trees FULL (default) / LIGHT / LIGHTEST
+            { var l40t = toggles[toggles.Count - 1]; l40t.row.OnClick = c => { OzLightRows.TreesStep(c.right || c.shift ? -1 : Arrow(l40t)); OzSfx.Ui("ui_tab_switch"); }; l40t.row.OnRightClick = c => OzLightRows.TreesStep(-1); }
+            AddToggle(p, toggles.Count, OzLightRows.WrecksLabel, null, null, true);                                         // oz_lite_wrecks FULL (default) / LIGHT
+            { var l40w = toggles[toggles.Count - 1]; l40w.row.OnClick = c => { OzLightRows.WrecksStep(c.right || c.shift ? -1 : Arrow(l40w)); OzSfx.Ui("ui_tab_switch"); }; l40w.row.OnRightClick = c => OzLightRows.WrecksStep(-1); }
+            if (OzLowPicture.InOptions)
+            {   // 1.5 issue 8: 3D PICTURE SHARP (default) / SOFT / SOFTEST, oz_lite_picture, live, LOW only (View/OzLowPicture.cs); not in the Mac player
+                AddToggle(p, toggles.Count, OzLowPicture.Label, null, null, true);
+                var l8p = toggles[toggles.Count - 1]; l8p.row.OnClick = c => { OzLowPicture.Step(c.right || c.shift ? -1 : Arrow(l8p)); OzSfx.Ui("ui_tab_switch"); }; l8p.row.OnRightClick = c => OzLowPicture.Step(-1);
+            }
             foreach (var t in toggles) if (string.IsNullOrEmpty(t.row.Tooltip)) t.row.Tooltip = OzSettingTips.For(t.label);
             BuildOptTabs(p);                                                                                 // options tabs: the strip, every tab's rows from the top (no row squeezing any more)
+            foreach (var t in toggles) OzSettingTips.CentreRow(t.row);                                       // 1.3 item 40 (review): a tab packed below its rows' own layout (GRAPHICS, 17 rows) shows each row's contents in the plate's middle
             foreach (var b in speedBtns) b.Tooltip = OzSettingTips.Speed;
         }
 
         void AddSlider(RectTransform p, int row, int col, string label, string key, string bus, Action<float> apply, string tip = null)
         {
             float full = OzLayout.PauseW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
-            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzLayout.OptSliderY0 + OzLayout.OptSliderStep * row;
+            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);           // 1.6 kit audio16_ui_volume: three rows a little closer (switch off: OptSliderY0 + OptSliderStep * row)
             int j = row * 2 + col;
             var s = new Slider { key = key, bus = bus, apply = apply, v = PlayerPrefs.GetFloat(key, 1f), w = w };      // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
@@ -235,6 +295,8 @@ namespace OpenZ
         /// <summary>The tab strip under the title. Every row carries the tab of its label (OzSettingTips.TabOf, the main menu's table);
         /// each tab's rows are placed from the top in the table's order and only the open tab's rows are active. MAIN also holds
         /// the game speed row and the four volume sliders (the TabMain page).</summary>
+        /// <summary>v1.3: the most rows a tab shows at the roomy spacing (9 end at 580 of the 600 panel); a longer tab is spaced closer.</summary>
+        const int RoomyRows = 9;
         void BuildOptTabs(RectTransform p)
         {
             float x = OzLayout.OptX, w = OzLayout.PauseW - 2 * OzLayout.OptX; int n = OzSettingTips.TabNames.Length;
@@ -254,7 +316,9 @@ namespace OpenZ
                 var rows = toggles.FindAll(t => t.tab == tab);
                 rows.Sort((r1, r2) => { int o = OzSettingTips.TabOrder(r1.label).CompareTo(OzSettingTips.TabOrder(r2.label)); return o != 0 ? o : toggles.IndexOf(r1).CompareTo(toggles.IndexOf(r2)); });
                 float top = tab == OzSettingTips.TabMain ? OzLayout.OptToggleY0 + OzLayout.OptTabShift : OzLayout.OptTabRowY0;
-                for (int k = 0; k < rows.Count; k++) rows[k].row.Rt.Place(new OzRect(x, top + OzLayout.OptToggleStep * k, w, OzLayout.OptToggleH));
+                float step = OzLayout.OptToggleStep, rowH = OzLayout.OptToggleH;
+                if (rows.Count > RoomyRows) { step = OzLayout.OptToggleStep * (RoomyRows - 1) / (rows.Count - 1); rowH = Mathf.Min(rowH, step - 4f); }   // v1.3: more rows than fit the 600 panel: the tab keeps a 9-row tab's height
+                for (int k = 0; k < rows.Count; k++) rows[k].row.Rt.Place(new OzRect(x, top + step * k, w, rowH));
             }
             ShowOptTab(Mathf.Clamp(optTab, 0, n - 1));
         }
@@ -294,14 +358,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ controls (Zod key table + OpenZ camera keys)
-        static readonly (string key, string what)[] Keys =
-        {
-            ("LEFT CLICK", "Select a unit · drag: box select"), ("SHIFT+CLICK", "Add to / remove from the selection"), ("DOUBLE-CLICK", "All units of that type on screen"),
-            ("RIGHT CLICK", "Order: move, attack, capture, enter, repair"), ("SHIFT+RIGHT", "Queue waypoints (release Shift to send)"), ("CTRL / ALT+RIGHT", "Attack-move / plain move"),
-            ("Z+RIGHT", "Only the unit nearest to the point"), ("1 .. 0", "Recall a group (again: fly there)"), ("CTRL+1 .. 0", "Store the selection as a group"),
-            ("R  V  G", "Next robot / vehicle / gun"), ("CTRL+R V C A", "All robots / vehicles / cannons / units"), ("B", "Factory list · C: place a stored cannon"),
-            ("WASD / ARROWS", "Scroll · edge scroll · middle drag flies"), ("WHEEL", "Zoom in and out"), ("SPACE", "Go to the last message"), ("F10 · ESC", "Hide the HUD · this menu"),
-        };
+        // 1.5 kit player_reports_1111 P3: the old fixed key table (Keys, with "SPACE: Go to the last message") is gone: no screen showed it (only the
+        // unused OpenZMainMenu.ControlKeys read it, which falls back to its own short list); every controls list draws UI/OzControlsTable.cs (the live keys).
 
         void BuildControls()
         {
@@ -324,7 +382,7 @@ namespace OpenZ
             post ??= new OzPost("OZ_Pause", -55f, -1.2f, 0.4f, 55);
             canvas.gameObject.SetActive(true);
             optionsRoot.gameObject.SetActiveFast(!showControls); controlsRoot.gameObject.SetActiveFast(showControls);
-            string lvl = game.level == "L17" ? "L17 · CAR PARK" : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : game.level;
+            string lvl = game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : OzVolcanic.Is(game.level) ? OzVolcanic.OperationLabel : OzWinter.Is(game.level) ? OzWinter.OperationLabel : game.level;
             sub.Set(OzText.Tab($"OPERATION {lvl} · {UnitInfo.Clock(game.World.Time)}"));
             RefreshValues();                                                                             // ui_pause / ui_resume: the audio track follows game.paused
         }
@@ -342,7 +400,8 @@ namespace OpenZ
         {
             if (hud == null || game == null || game.World == null) return;
             var kb = Keyboard.current; var m = Mouse.current;
-            bool esc = kb != null && kb.escapeKey.wasPressedThisFrame && !OzConfirm.Blocks;
+            bool esc = kb != null && kb.escapeKey.wasPressedThisFrame && !OzConfirm.Blocks && !OzUeHooks.EscTaken;
+            if (OzFpsView.EscTaken) esc = false;                                                     // 1.4 fps_view: Esc leaves the first-person view, never opens this menu (View/OzFpsView.cs)
             if (esc)
             {
                 if (IsOpen) Close();
@@ -410,9 +469,24 @@ namespace OpenZ
                 if (t.label == OzTrackpadScroll.Label) { t.value.Set(OzText.Tab($"◀  {OzTrackpadScroll.Name}  ▶")); continue; }   // TRACKPAD SCROLL: ZOOM / MOVE MAP
                 if (t.label == OzShuttleOrdersOption.Label) { t.value.Set(OzText.Tab($"◀  {OzShuttleOrdersOption.Name}  ▶")); continue; }   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY / ANYWHERE
                 if (t.label == OzQuality.Label) { t.value.Set(OzText.Tab($"◀  {OzQuality.Name}  ▶")); continue; }
+                if (t.label == OzFogLookOption.Label) { t.value.Set(OzText.Tab($"◀  {OzFogLookOption.Name}  ▶")); continue; }   // 1.4 FOG LOOK
                 if (t.label == OzFpsCap.Label) { t.value.Set(OzText.Tab($"◀  {OzFpsCap.Name}  ▶")); continue; }
+                if (t.label == OzQuality.FpsLabel) { t.value.Set(OzText.Tab($"◀  {OzQuality.FpsName}  ▶")); continue; }   // 1.3 item 25: OFF / ON / DETAILED
+                if (t.label == OzSunSteps.Label) { t.value.Set(OzText.Tab($"◀  {OzSunSteps.Name}  ▶")); continue; }   // v1.3 item 25
+                if (t.label == OzEndingDebris.Label) { t.value.Set(OzText.Tab($"◀  {OzEndingDebris.Name}  ▶")); continue; }
+                if (t.label == OzPerfOptions.AaLabel) { t.value.Set(OzText.Tab($"◀  {OzPerfOptions.AaName}  ▶")); continue; }   // 1.6 kit perf16_options
+                if (t.label == OzPerfOptions.MistLabel) { t.value.Set(OzText.Tab($"◀  {OzPerfOptions.MistName}  ▶")); continue; }
+                if (t.label == OzGfxApi.Label) { t.value.Set(OzText.Tab($"◀  {OzGfxApi.Name}  ▶")); continue; }
+                if (t.label == OzLightRows.TreesLabel) { t.value.Set(OzText.Tab($"◀  {OzLightRows.TreesName}  ▶")); continue; }   // 1.3 item 40
+                if (t.label == OzLightRows.WrecksLabel) { t.value.Set(OzText.Tab($"◀  {OzLightRows.WrecksName}  ▶")); continue; }
+                if (t.label == OzLowPicture.Label) { t.value.Set(OzText.Tab($"◀  {OzLowPicture.Name}  ▶")); continue; }   // 1.5 issue 8: 3D PICTURE
                 if (t.label == OzOverlapOption.Label) { t.value.Set(OzText.Tab($"◀  {OzOverlapOption.Name}  ▶")); continue; }   // FRIENDLY UNITS OVERLAP: NO / YES
-                if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab($"◀  {OzSettings.ResolutionName}  ▶")); continue; }
+                if (t.label == OzVehicleSizeOption.Label) { t.value.Set(OzText.Tab($"◀  {OzVehicleSizeOption.Name}  ▶")); continue; }   // VEHICLE SIZE: 60 to 100 %
+                if (t.label == OzRobotSizeOption.Label) { t.value.Set(OzText.Tab($"◀  {OzRobotSizeOption.Name}  ▶")); continue; }   // 1.5 R3.25 ROBOT SIZE: 60 to 100 %
+                if (t.label == OzRangeRingsOption.Label) { t.value.Set(OzText.Tab($"◀  {OzRangeRingsOption.Name}  ▶")); continue; }   // 1.4 RANGE RINGS: FADE / ALWAYS
+                if (t.label == OzTerritoryBorders.Label) { t.value.Set(OzText.Tab($"◀  {OzTerritoryBorders.Name}  ▶")); continue; }   // 1.6 kit borders16_territory
+                if (CamRowValue(t)) continue;                                                              // 1.4: MIDDLE MOUSE and SCROLL SPEED (UI/OpenZPauseMenu.CamControls.cs)
+                if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.chatter && t.robots) { t.value.Set(OzText.Tab($"◀  {AudioDirector.RobotChatter.Names[AudioDirector.RobotChatter.Level]}  ▶")); continue; }
                 if (t.chatter) { t.value.Set(OzText.Tab($"◀  {AudioDirector.Chatter.Names[AudioDirector.Chatter.Level]}  ▶")); continue; }
                 if (t.scale)

@@ -57,6 +57,12 @@ namespace OpenZ.EditorTools
         static Touchscreen touch; static Mouse mouse, sysMouse;
         static bool kept; static int mode0, help0; static Vector2 mousePos;
 
+        /// <summary>1.6 kit l10_polish_life: the selection after a plain click / tap on the own building. Kit select16_building (OzSelect16.On,
+        /// player report 28 Nov) drops the selected units: only the building, its menu opens -> 0 selected. OzSelect16.On false = the 1.5 rule
+        /// (Zod zplayer.cpp:3327-3331: the selection stays) -> exactly the one unit that was selected before.</summary>
+        static bool SelAfterBuildingClick(OpenZ.PlayerInput input, ZObject unit) => OzSelect16.On ? input.Selection.Count == 0 : input.Selection.Count == 1 && input.Selection.Contains(unit);
+        static string SelRule => OzSelect16.On ? "the units are dropped (select16)" : "the selection stays";
+
         [MenuItem("OpenZ/V1.1/Count Build Menu On Drag-Select (b30, Play mode)")]
         public static void Run()
         {
@@ -403,8 +409,8 @@ namespace OpenZ.EditorTools
 
             input.Selection.Clear(); input.Selection.Add(s.open); yield return 2; o0 = OpenZProductionWindow.Opens;
             yield return MouseClick(bp);
-            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && input.Selection.Count == 1 && input.Selection.Contains(s.open),
-                $"{n} M4 a plain click on the building opens its menu, the selection stays ({OpenZProductionWindow.Opens - o0} opened, open {prod.Building == P}, {input.Selection.Count} selected)");
+            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && SelAfterBuildingClick(input, s.open),
+                $"{n} M4 a plain click on the building opens its menu, {SelRule} ({OpenZProductionWindow.Opens - o0} opened, open {prod.Building == P}, {input.Selection.Count} selected)");
 
             yield return 0.5f;                                                                              // the menu stands at its place next to the building
             bool gotB2 = BuildingPoint(hud, P, reach, out var bp2);                                         // a point of the building the menu does not cover
@@ -422,8 +428,8 @@ namespace OpenZ.EditorTools
             float near = Mathf.Max(1f, Mathf.Floor(slop) - 1f);
             input.Selection.Clear(); input.Selection.Add(s.open); yield return 2; o0 = OpenZProductionWindow.Opens;
             yield return MouseSlip(bp, bp + new Vector2(near, 0f));
-            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && input.Selection.Contains(s.open),
-                $"{n} M7 a click that slips {near:0} px (slop {slop:0.0} px) still opens the menu ({OpenZProductionWindow.Opens - o0} opened, {input.Selection.Count} selected)");
+            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && (OzSelect16.On ? input.Selection.Count == 0 : input.Selection.Contains(s.open)),
+                $"{n} M7 a click that slips {near:0} px (slop {slop:0.0} px) still opens the menu, {SelRule} ({OpenZProductionWindow.Opens - o0} opened, {input.Selection.Count} selected)");
             yield return Shut(hud);
 
             float past = Mathf.Ceil(slop) + 2f;
@@ -441,8 +447,8 @@ namespace OpenZ.EditorTools
 
             input.Selection.Clear(); input.Selection.Add(s.open); yield return 2; o0 = OpenZProductionWindow.Opens;
             yield return MouseHold(bp, 0.7f);
-            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && input.Selection.Contains(s.open),
-                $"{n} M10 a still press of 0.7 s on the building opens the menu when it is let go ({OpenZProductionWindow.Opens - o0} opened, {input.Selection.Count} selected)");
+            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && (OzSelect16.On ? input.Selection.Count == 0 : input.Selection.Contains(s.open)),
+                $"{n} M10 a still press of 0.7 s on the building opens the menu when it is let go, {SelRule} ({OpenZProductionWindow.Opens - o0} opened, {input.Selection.Count} selected)");
             yield return Shut(hud);
         }
 
@@ -470,8 +476,8 @@ namespace OpenZ.EditorTools
 
             input.Selection.Clear(); input.Selection.Add(s.open); yield return 2; o0 = OpenZProductionWindow.Opens;
             yield return Tap(bp);
-            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && input.Selection.Count == 1 && input.Selection.Contains(s.open),
-                $"{n} T1 a tap on the building opens its menu, the selection stays ({OpenZProductionWindow.Opens - o0} opened, open {prod.Building == P}, {input.Selection.Count} selected)");
+            Check(OpenZProductionWindow.Opens == o0 + 1 && prod.Building == P && SelAfterBuildingClick(input, s.open),
+                $"{n} T1 a tap on the building opens its menu, {SelRule} ({OpenZProductionWindow.Opens - o0} opened, open {prod.Building == P}, {input.Selection.Count} selected)");
             yield return Shut(hud);
 
             input.Selection.Clear(); yield return 2; o0 = OpenZProductionWindow.Opens; int g0 = OzTouch.Drags;

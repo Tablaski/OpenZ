@@ -43,7 +43,41 @@ namespace OpenZ
             mesh = null;
         }
 
-        void LateUpdate() => Rebuild();
+        /// <summary>1.6 kit perf16_cable: true = no rebuild while the robot is unseen, work arrays kept. false = as 1.5.</summary>
+        public static bool OzFast = true;
+        /// <summary>Checks: rebuilds skipped since the start.</summary>
+        public static long OzSkipped;
+        UnitView ozView; bool ozLooked, ozBuilt; Vector3[] ozCtrl, ozFrameN, ozFrameB;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void OzBoot()
+        {
+            OzFast = true; OzSkipped = 0;
+            if (!OzRelease.IsRelease)
+            {
+                try
+                {
+                    var a = System.Environment.GetCommandLineArgs();
+                    for (int i = 0; i < a.Length; i++)
+                    {
+                        if (string.Equals(a[i], "-ozperfold", System.StringComparison.OrdinalIgnoreCase)) OzFast = false;
+                        if (string.Equals(a[i], "-ozcable", System.StringComparison.OrdinalIgnoreCase) && i + 1 < a.Length) OzFast = a[i + 1].Trim() != "0";
+                    }
+                }
+                catch { }
+            }
+            Debug.Log("[OpenZ Perf] belt and hose " + (OzFast ? "on (not rebuilt while the robot is unseen, work arrays kept)" : "OFF (as 1.5)"));
+        }
+
+        void LateUpdate()
+        {
+            if (OzFast && ozBuilt)
+            {   // 1.6 kit perf16_cable: nobody can see this robot (View/OzFarUnits.cs Unseen): its belt / hose keeps the mesh it has
+                if (!ozLooked) { ozLooked = true; ozView = GetComponentInParent<UnitView>(); }
+                if (OzFarUnits.Unseen(ozView)) { OzSkipped++; return; }
+            }
+            Rebuild(); ozBuilt = true;
+        }
 
         public void Rebuild()
         {
@@ -61,7 +95,9 @@ namespace OpenZ
 
             // control points: every span gets a sagging midpoint (gravity in world space)
             int nCtrl = points.Length * 2 - 1;
-            var ctrl = new Vector3[nCtrl];
+            Vector3[] ctrl;
+            if (OzFast) { if (ozCtrl == null || ozCtrl.Length != nCtrl) ozCtrl = new Vector3[nCtrl]; ctrl = ozCtrl; }   // 1.6 kit perf16_cable: every entry is written below
+            else ctrl = new Vector3[nCtrl];
             for (int i = 0; i < points.Length; i++)
             {
                 ctrl[i * 2] = points[i].position;
@@ -93,7 +129,9 @@ namespace OpenZ
             var inv = transform.worldToLocalMatrix;
             Vector3 tPrev = (path[1] - path[0]).normalized;
             Vector3 n0 = Vector3.Cross(tPrev, Vector3.up); if (n0.sqrMagnitude < 1e-6f) n0 = Vector3.Cross(tPrev, Vector3.right); n0.Normalize();
-            var frameN = new Vector3[nSeg + 1]; var frameB = new Vector3[nSeg + 1];
+            Vector3[] frameN, frameB;
+            if (OzFast) { if (ozFrameN == null || ozFrameN.Length != nSeg + 1) { ozFrameN = new Vector3[nSeg + 1]; ozFrameB = new Vector3[nSeg + 1]; } frameN = ozFrameN; frameB = ozFrameB; }   // 1.6 kit perf16_cable: every entry is written below
+            else { frameN = new Vector3[nSeg + 1]; frameB = new Vector3[nSeg + 1]; }
             for (int k = 0; k <= nSeg; k++)
             {   // parallel transport: no twisting when the belt swings
                 var tk = (path[Mathf.Min(k + 1, nSeg)] - path[Mathf.Max(k - 1, 0)]).normalized;

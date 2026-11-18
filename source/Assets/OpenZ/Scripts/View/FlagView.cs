@@ -12,7 +12,8 @@ namespace OpenZ
     /// <list type="bullet">
     /// <item>Every zone flag and both fort flags are waving cloth (OpenZ/FlagCloth: GPU vertex wave from the pole to the fly
     /// end, wind from the Atmosphere's global _FogWind, per-flag phase, two-sided soft light) in the owner's colour (Z's brick
-    /// red / royal blue / warm grey-white), on a pole with a brass finial. The cloth flies downwind (all flags agree).</item>
+    /// red / royal blue / warm grey-white), on a pole with a brass finial. The cloth flies across the view, to the side of the pole nearer the wind (all flags
+    /// agree; 1.3, FlagView.Face.cs; it flew downwind before).</item>
     /// <item>
     /// out from the flag in ~1 s, and each linked building flashes in the team colour when the sweep reaches it.</item>
     /// <item>Fort flags wave too (the static flag baked into the imported fort mesh is cut out at run time, the cloth flag
@@ -104,6 +105,7 @@ namespace OpenZ
             public Vector3 blockDir; public float blockCos = 2f;          // fort: never fly into the central turret
             public GameObject fortView; public int lastHealth; public float nextCheck, hitUntil, calmSince = -1, dip;
             public bool nearEnemy; public float nearSince = -1, nextAnnounce, deadT = -1; public Vector2Int fortCentre;
+            public OzFlagFace.State face;                                                       // 1.3: the cloth faces the camera (FlagView.Face.cs)
         }
 
         sealed class ZoneFx
@@ -116,6 +118,7 @@ namespace OpenZ
         sealed class Draped
         {
             public int nx, nz; public bool polar, zoneRules; public Vector3[] v; public Color[] c; public int filled;
+            public bool[] off; public float footY;                                              // ue_flag_anywhere: a ring on a ramp platform (FlagView.Deck.cs); null = as before
             public Mesh mesh; public MeshRenderer r; public bool queued;
         }
 
@@ -205,6 +208,7 @@ namespace OpenZ
             foreach (var o in owned) if (o) Destroy(o);
             if (root) Destroy(root.gameObject);
             Shader.SetGlobalVector(FlagWindId, Vector4.zero);
+            Shader.SetGlobalVector(FlagLookId, Vector4.zero);                                    // v1.2 looks off (FlagView.Looks.cs)
         }
 
         static FxManager Fxm() => FxManager.I ? FxManager.I : null;   // Unity-null safe (?. skips the destroyed check)
@@ -245,9 +249,10 @@ namespace OpenZ
                 foreach (var f in flags) if (!f.fort) { f.ring = NewRing(f); EnqueueDrape(f.ring); }
                 foreach (var z in game.World.Zones) if (z.Flag != null) { var zf = GetZone(z); if (zf != null) EnqueueDrape(zf.wash); }
             }
+            LooksStart();                                                                        // v1.2 owner item 5b (FlagView.Looks.cs)
             UpdateWind(0f, Time.time);
             foreach (var f in flags) PoseCloth(f, Time.time);
-            Debug.Log($"[OpenZ] FlagView: {nZone} zone flags, {nFort} fort flags (fort flag cut: {fortCutLog}), fx {(fx ? "on" : "off")}");
+            Debug.Log($"[OpenZ] FlagView: {nZone} zone flags, {nFort} fort flags (fort flag cut: {fortCutLog}), fx {(fx ? "on" : "off")}; {LooksDiagnostics()}");
         }
 
         // ================================================================== flag construction
@@ -255,10 +260,12 @@ namespace OpenZ
         {
             if (o == null) return false;
             var basePos = game.CenterWorld(o);
+            DeckFoot(o, ref basePos);                                                            // ue_flag_anywhere: on a ramp platform, its height at the flag (FlagView.Deck.cs)
             if (game.StaticViews.TryGetValue(o.Id, out var go) && go && hidePrefabFlag)
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             var f = NewFlag(o, basePos - Vector3.up * 0.05f, zonePole, poleHeight, poleRadius, clothSize, false);
             f.zone = game.World.ZoneOf(o);
+            if (OzVolcanic.Here) OzL07FlagBase.Add(f.root, o.Id);                                // 1.3 level 7: a low stone and soot under the flag (View/OzL07FlagBase.cs)
             return true;
         }
 
@@ -363,7 +370,8 @@ namespace OpenZ
                               Brass = new Color(0.72f, 0.46f, 0.12f, 0f);
 
         /// <summary>Pole (tapering shaft, sunk 15 cm), hoist collar, brass ball finial, optional base collar (fort roof socket).
-        /// uv.x = -1 marks rigid vertices for OpenZ/FlagCloth, uv.y = 1 marks brass; colours are linear.</summary>
+        /// uv.x = -1 marks rigid vertices for OpenZ/FlagCloth, uv.y = 1 marks brass (2 = the finial ball: the v1.2 night lamp,
+        /// FlagView.Looks.cs); uv1 = 0 (a zone flag's own copy carries its lamp there); colours are linear.</summary>
         static Mesh BuildPoleMesh(float height, float radius, float baseR, float baseH)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color>(); var t = new List<int>();
@@ -394,7 +402,7 @@ namespace OpenZ
                     for (int i = 0; i <= S; i++)
                     {
                         float a = i * Mathf.PI * 2f / S; var d = new Vector3(Mathf.Cos(a) * s, y, Mathf.Sin(a) * s);
-                        v.Add(ctr + d * r); n.Add(d); uv.Add(new Vector2(-1, 1)); c.Add(col);
+                        v.Add(ctr + d * r); n.Add(d); uv.Add(new Vector2(-1, 2)); c.Add(col);
                     }
                 }
                 for (int j = 0; j < LA; j++)
@@ -411,6 +419,7 @@ namespace OpenZ
             if (baseR > 0) Ring(-0.1f, baseH, baseR, baseR * 0.85f, PoleDark, 0, true);                // roof collar
             var m = new Mesh { name = "FlagPole" };
             m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds();
+            m.SetUVs(1, new Vector4[v.Count]);                                                    // no lamp (FlagView.Looks.cs)
             return m;
         }
 
@@ -476,6 +485,7 @@ namespace OpenZ
         {
             const int seg = 56, rings = 14; float R = pulseRadius + 1f;
             var d = new Draped { nx = seg, nz = rings + 1, polar = true, v = new Vector3[seg * (rings + 1)], c = new Color[seg * (rings + 1)] };
+            DeckRing(f, d);                                                                      // ue_flag_anywhere: on a ramp platform, draped on it (FlagView.Deck.cs)
             var o = f.root.position;
             for (int j = 0; j <= rings; j++)
                 for (int i = 0; i < seg; i++)
@@ -520,7 +530,7 @@ namespace OpenZ
             int n = d.v.Length;
             while (d.filled < n && budget-- > 0)
             {
-                var p = d.v[d.filled]; float y = Mathf.Min(game.GroundY(p.x, p.z), game.TerrainY(p.x, p.z) + 0.3f);   // never above the terrain (no domes over units)
+                var p = d.v[d.filled]; float y = d.off != null ? DeckY(d, p) : Mathf.Min(game.GroundY(p.x, p.z), game.TerrainY(p.x, p.z) + 0.3f);   // never above the terrain (no domes over units); ue_flag_anywhere: a ring on a ramp platform lies on it
                 // ZoneMarkers.cs:89: a surface well above the play floor is a cliff top or rock wall, not zone ground
                 if (d.zoneRules && y > 1.5f) d.c[d.filled].a = 0;
                 d.v[d.filled] = new Vector3(p.x, y + 0.07f, p.z);
@@ -535,6 +545,7 @@ namespace OpenZ
                 {
                     int a = j * d.nx + i, b = j * d.nx + (i + 1) % d.nx, c = a + d.nx, e = b + d.nx;
                     if (d.c[a].a + d.c[b].a + d.c[c].a + d.c[e].a <= 0f) continue;
+                    if (d.off != null && (d.off[a] || d.off[b] || d.off[c] || d.off[e])) continue;   // ue_flag_anywhere: no quad down a platform's wall
                     tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(e);
                 }
             var m = Own(new Mesh { name = d.polar ? "FlagRing" : "ZoneWash" });
@@ -629,6 +640,7 @@ namespace OpenZ
                 PoseCloth(f, now);
                 if (f.ring != null && f.ringT0 >= 0) UpdateRing(f, now);
             }
+            LooksFrame(now, dt);                                                                 // v1.2 owner item 5b (FlagView.Looks.cs)
             for (int i = 0; i < zones.Count; i++) if (zones[i].t0 >= 0) UpdateZoneFx(zones[i], now);
             for (int i = 0; i < pending.Count; i++)
             {
@@ -647,7 +659,7 @@ namespace OpenZ
         {
             Vector4 fw = Shader.GetGlobalVector(FogWindId);
             var wv = new Vector3(fw.x, 0, fw.z);
-            if (wv.sqrMagnitude < 0.01f) { var fb = game.level == "L17" ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
+            if (wv.sqrMagnitude < 0.01f) { var fb = OzCity.Is(game.level) ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
             float speed = Mathf.Max(wv.magnitude, 0.01f); windDir = wv / speed;
             windYaw = Mathf.Atan2(-windDir.z, windDir.x) * Mathf.Rad2Deg;                          // local +x (fly end) points downwind
             float s = Mathf.Clamp(speed / 3.35f, 0.25f, 1.6f) * windStrength;                        // desert (3, 1.5) = 1, city (1.2, 0.6) = 0.4
@@ -659,7 +671,7 @@ namespace OpenZ
 
         void PoseCloth(Flag f, float now)
         {
-            float yaw = windYaw + swayDegrees * (0.7f * Mathf.Sin(now * 0.31f + f.seed) + 0.3f * Mathf.Sin(now * 0.83f + f.seed * 2.1f));
+            float yaw = FaceYaw(f) + swayDegrees * (0.7f * Mathf.Sin(now * 0.31f + f.seed) + 0.3f * Mathf.Sin(now * 0.83f + f.seed * 2.1f));   // 1.3: across the view (FlagView.Face.cs); was windYaw
             if (f.blockCos < 1f)
             {   // fort: keep the fly end away from the central turret (62 deg cone)
                 float r = yaw * Mathf.Deg2Rad; var dir = new Vector3(Mathf.Cos(r), 0, -Mathf.Sin(r));
@@ -942,7 +954,7 @@ namespace OpenZ
             // repeats every 10 s (UpdateFort)
             if (id == SndCaptured) au.Voice(id, ClipCaptured, 1f, 6f, false);
             else if (id == SndLost) au.Voice(id, ClipLost, 1f, 3f, false);
-            else if (id == SndRadar) au.Voice(id, ClipRadar, 1f, 0f, false);
+            else if (id == SndRadar) { var line = OzRadarLine.EventFor(game.World, team, objId); if (line != null) au.Voice(line, ClipRadar, 1f, 0f, false); }   // 1.2 item 16: the first radar / back online / another radar line; a ruin: none (View/OzRadarLine.cs)
             else if (id == SndFortAttack) au.Voice(id, ClipFort, 1f, 0f, false);
         }
 

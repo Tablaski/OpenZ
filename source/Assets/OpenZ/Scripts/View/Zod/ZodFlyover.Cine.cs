@@ -30,7 +30,7 @@ namespace OpenZ
     /// camera (its B values are not used). Point: an orbit around `point` (x, z) with absolute yaw.</summary>
     /// (world metres; the film-frame shots: foreground parallax, the car park glide, the low sunrise), floor = its own lowest height over
     /// the ground (m; below 0 = the default CineFloor).
-    public enum ZodCineSubject { WholeMap, Sunrise, EnemyFort, OwnBaseHome, Point, Free }
+    public enum ZodCineSubject { WholeMap, Sunrise, EnemyFort, OwnBaseHome, Point, Free, OwnFortDawn }    // OwnFortDawn: the blue flyovers' first shot (ZodFlyover.Blue.cs)
 
     /// <summary>Soft = half linear, half smoothstep (moving at the cut, slower at the ends); InOut = smoothstep (starts and lands at
     /// rest: the hand-back shot); Linear.</summary>
@@ -142,7 +142,7 @@ namespace OpenZ
             }
         };
 
-        public static ZodShotList For(string level) { EnsureFile(); return level == "L17" ? L17 : level == "L16" ? L16 : L02; }
+        public static ZodShotList For(string level) { EnsureFile(); if (BlueSide) return ForBlue(level); return OzCity.IsBridgeGame(level) ? BridgeGame(false) : level == "L17" ? L17 : level == "L16" ? L16 : OzVolcanic.Is(level) ? L07 : L10For(level) ?? L02; }   // a level played as blue: its blue list (ZodFlyover.Blue.cs)
 
         // ---------------------------------------------------------------------------------------- the tuned data file
         public const string JsonPath = "OpenZ/Zod/briefing_shots";
@@ -165,7 +165,10 @@ namespace OpenZ
                 File = f;
                 if (f.L02 != null && f.L02.Length > 0) L02.shots = f.L02;
                 if (f.L17 != null && f.L17.Length > 0) L17.shots = f.L17;
+                LoadL07(f);                                                                   // ZodFlyover.L07.cs
                 LoadL16(f);                                                                   // ZodFlyover.L16.cs: the jungle list and its numbers
+                LoadBlue(f);                                                                  // ZodFlyover.Blue.cs: the blue lists and their numbers
+                LoadL18(f);                                                                   // ZodFlyover.L18.cs: level 18's two lists
                 if (f.startTod >= 0f) DayNight.SunriseStart = f.startTod;
                 if (f.morningWarmth >= 0f) DayNight.MorningWarmth = f.morningWarmth;
                 ZodFlyover.BriefExposure = f.briefExposure; ZodFlyover.BriefTemperature = f.briefTemperature;
@@ -182,7 +185,10 @@ namespace OpenZ
             var f = new ZodBriefingLookFile { startTod = DayNight.SunriseStart, morningWarmth = DayNight.MorningWarmth,
                 briefExposure = ZodFlyover.BriefExposure, briefTemperature = ZodFlyover.BriefTemperature,
                 morningSunLift = DayNight.MorningSunLift, morningAmbientLift = DayNight.MorningAmbientLift, L02 = L02.shots, L17 = L17.shots };
+            SaveL07(f);                                                                       // ZodFlyover.L07.cs
             SaveL16(f);                                                                       // ZodFlyover.L16.cs
+            SaveBlue(f);                                                                      // ZodFlyover.Blue.cs
+            SaveL18(f);                                                                       // ZodFlyover.L18.cs
             return JsonUtility.ToJson(f, true);
         }
 
@@ -197,6 +203,8 @@ namespace OpenZ
         public static float CutSnap = 1.2f, CutLead = 0.15f, MinShot = 2.6f;
         /// <summary>The camera clock follows Zod's line clock smoothly: correction rate (1/s), most lead (s), a gap that snaps (s).</summary>
         public static float ClockEase = 4f, ClockLead = 0.05f, ClockJump = 0.3f;
+        /// <summary>How fast the mean of the voice clock's error follows it (1/s): its buffer steps (21 ms) average out. 1000 = the error itself, as before.</summary>
+        public static float ClockErrEase = 2.5f; float cineErr; bool cineErrOn;
         /// <summary>Skip hand-back: dip to black (s), cut to the RTS camera, back from black (s). HandEase: an early normal end eases home (s).</summary>
         public static float SkipDipOut = 0.15f, SkipDipIn = 0.22f, HandEase = 0.8f;
         /// <summary>WholeMap fit: the map corners inside these NDC bounds (the letterbox: 64 u top, 112 u bottom of 1080).</summary>
@@ -234,7 +242,7 @@ namespace OpenZ
         /// <summary>Begin: builds the level's shot list and puts the camera on the first frame. False = the orbit flight flies.</summary>
         bool CineBegin()
         {
-            cine = null; cineHanding = false; handT = -1f; cineIdx = -1; whooshIdx = 0; cineT = 0f; cineClock = null;
+            cine = null; cineHanding = false; handT = -1f; cineIdx = -1; whooshIdx = 0; cineT = 0f; cineClock = null; cineErr = 0f; cineErrOn = false;
             if (!UseShotList) return false;
             try
             {
@@ -349,6 +357,9 @@ namespace OpenZ
                         s.a = new CinePose { pos = d.camA, look = d.lookA, focus = new Vector3(d.lookA.x, 0f, d.lookA.z), fov = d.fovA };
                         s.b = new CinePose { pos = d.camB, look = d.lookB, focus = new Vector3(d.lookB.x, 0f, d.lookB.z), fov = d.fovB };
                         break;
+                    case ZodCineSubject.OwnFortDawn:                                                        // the blue flyovers' first shot: from our fort into the sun (ZodFlyover.Blue.cs)
+                        s.a = FortDawn(d, false, myFort, sunYaw, size); s.b = FortDawn(d, true, myFort, sunYaw, size);
+                        break;
                     case ZodCineSubject.OwnBaseHome:
                         {
                             Vector3 aim = new Vector3(myFort.x, GroundAt(myFort) + d.aimUp, myFort.z);
@@ -428,8 +439,11 @@ namespace OpenZ
             {   // Zod's voice clock (timeSamples) steps in mix buffers (1024 samples = 21 ms at 48 kHz): used directly, the camera would
                 // stand still on about one 60 fps frame in five (judder). It runs on real time and eases towards his clock instead, never
                 // more than ClockLead s ahead of it (a pause freezes it with him) and jumps to it on a gap over ClockJump s.
+                // error itself still stepped with the buffers (+-10 ms), so the easing passed a ripple on. It is eased through a slow mean first.
                 float run = cineT + dt, err = c - run;
-                cineT = Mathf.Abs(err) > ClockJump ? c : Mathf.Min(run + err * Mathf.Clamp01(dt * ClockEase), c + ClockLead);
+                bool jump = Mathf.Abs(err) > ClockJump;
+                cineErr = jump || !cineErrOn ? (jump ? 0f : err) : Mathf.Lerp(cineErr, err, Mathf.Clamp01(dt * ClockErrEase)); cineErrOn = !jump;
+                cineT = jump ? c : Mathf.Min(run + cineErr * Mathf.Clamp01(dt * ClockEase), c + ClockLead);
             }
             CineApply(cineT);
         }
@@ -440,16 +454,16 @@ namespace OpenZ
             int i = 0;
             while (i < cine.Count - 1 && t >= cine[i + 1].start) i++;
             if (hold) { i = HoldShot; t = cine[i].start + Mathf.Clamp01(HoldU) * cine[i].dur; }
-            if (i != cineIdx) { cineIdx = i; Debug.Log($"[ZodFlyover] shot {i + 1}/{cine.Count} {cine[i].name} at {t:F2} s ({cine[i].dur:F1} s{(hold ? ", held" : "")})"); }
+            if (i != cineIdx) { cineIdx = i; OzVolcano.FlyoverBeat(cine[i].name); Debug.Log($"[ZodFlyover] shot {i + 1}/{cine.Count} {cine[i].name} at {t:F2} s ({cine[i].dur:F1} s{(hold ? ", held" : "")})"); }
             if (!hold)
                 while (whooshIdx < cine.Count && t >= cine[whooshIdx].start - cine[whooshIdx].dip * 0.5f - 0.1f)
                 {   // the wind swell rises into the cut (dip) into a shot that asks for it
-                    if (whooshIdx > 0 && cine[whooshIdx].whoosh) PlayDip();
+                    if (whooshIdx > 0 && cine[whooshIdx].whoosh) PlayDip(cine[whooshIdx].name);
                     whooshIdx++;
                 }
             var s = cine[i];
             float u = Mathf.Clamp01((t - s.start) / Mathf.Max(0.05f, s.dur));
-            Put(Eval(s, u), s.home && u >= 0.9999f, s.floor);
+            if (!L10Put(s.name, u, s.dur, s.home) && !L18DronePut(s.name, u, s.dur, s.home)) Put(Eval(s, u), s.home && u >= 0.9999f, s.floor);   // 1.5 level18_briefings: a shot with a drone path is flown along it (ZodFlyover.L18Drone.cs)
             L16Danger(s.name, t - s.start, s.dur, hold);
             BriefGrade(i == cine.Count - 1 ? 1f - CineEase(ZodCineEase.InOut, u) : 1f);
             float a = 0f;

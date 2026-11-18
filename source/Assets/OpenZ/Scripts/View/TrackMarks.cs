@@ -37,7 +37,7 @@ namespace OpenZ
     /// under a bump of the drawn ground and never paint a unit or rock standing in front of them.
     /// </summary>
     [DefaultExecutionOrder(80)]   // after UnitView (60) placed the units and OpenZWading (70) lowered the waders
-    public class TrackMarks : MonoBehaviour
+    public partial class TrackMarks : MonoBehaviour   // 1.5 kit view_notes11 N9: partial (the dust devils' swept marks: TrackMarks.DevilSweep.cs)
     {
         public static TrackMarks I { get; private set; }
         public static bool Active => I && I.isActiveAndEnabled && I.ready;
@@ -153,7 +153,8 @@ namespace OpenZ
 
         public static TrackMarks Ensure()
         {
-            if (PlayerPrefs.GetInt("oz_tracks", 1) == 0) return null;
+            if (OzUeDust.HostsTracks) return OzUeDust.EnsureTracks();                                         // 1.5 ue_dust_night: the Unit editor's ground-like floors (View/OzUeDust.cs: Desert dunes, Snow field)
+            if (PlayerPrefs.GetInt("oz_tracks", 1) == 0 || OzUeHooks.NoGroundDressing) return null;   // 1.2 item 6: not on the Unit editor's code-drawn floor (no terrain there)
             if (I) return I;
             var g = ZGame.I; if (!g) return null;
             var found = FindFirstObjectByType<TrackMarks>(); if (found) return found;
@@ -277,7 +278,7 @@ namespace OpenZ
             }
             Upload();
             Shader.SetGlobalFloat(TimeId, clock);
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);
+            if (!OzL10Trails.HideRibbons) Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);   // 1.6 kit l10_u3: level 10 draws trenches instead
         }
 
         /// <summary>Sends every quad written since the last upload (also those Stamp()ed by other scripts earlier this frame).</summary>
@@ -346,6 +347,7 @@ namespace OpenZ
             // dust kicked up behind the vehicle on soft ground: more puffs, bigger and denser with speed (DustTrails)
             var dust = DustTrails.I;
             if (!dust || !dust.isActiveAndEnabled || md < 1e-4f) return;
+            if (OzBigTanksDust.On && r.v && r.v.Obj != null && OzBigTanks.Is(r.v.Obj.Type)) return;      // 1.5 big_tanks_dust_redo: the big tanks draw their own dust (OzBigTanksDust)
             float s01 = Mathf.Clamp01(r.speed / Mathf.Max(0.5f, r.maxSpeed));
             r.dustDist += md;
             float every = Mathf.Lerp(wheels ? 1.1f : 1.4f, wheels ? 0.5f : 0.65f, s01);
@@ -409,6 +411,7 @@ namespace OpenZ
                     Quad(s.e[m], s.e[m + 1], sec[m + 1], sec[m], new Vector2(u0, s.along), new Vector2(u1, s.along), new Vector2(u1, along), new Vector2(u0, along),
                          s.birth, clock, s.str, sb, s.life, ks);
                 }
+                if (OzL10Trails.Live) OzL10Trails.I.Strip(s.c, c, lat, r.width, s.along, along, kind, s.seed);   // 1.6 kit l10_u3: the trench in level 10's snow
             }
             System.Array.Copy(sec, s.e, K + 1);
             s.c = c; s.cy = cy; s.lat = lat; s.along = along; s.birth = clock; s.str = sb; s.deck = deck;
@@ -533,6 +536,7 @@ namespace OpenZ
                     else if (l == nL && w == nW) grid[g] = c; else if (l == nL && w == 0) grid[g] = d;
                     else { var p = centre + front * (hl * (2f * l / nL - 1f)) + side * (hw * (2f * w / nW - 1f)); OnGround(ref p); grid[g] = p; }
                 }
+            if (OzL10Trails.Live) OzL10Trails.I.Foot(centre, front, length, width, kind, mirror);   // 1.6 kit l10_u3: the print in level 10's snow
             byte sb = (byte)Mathf.RoundToInt(Mathf.Clamp01(strength) * 255f);
             float ks = (float)kind + Random.value * 0.9f;                                                    // one dissolve seed per print
             for (int l = 0; l < nL; l++)
@@ -769,12 +773,12 @@ namespace OpenZ
             var col = GameObject.Find("COL_Terrain");                                                       // ZGame.cs:46
             s.terrain = col ? col.GetComponent<Collider>() : null;
             s.walkMask = ZGame.WalkLayer >= 0 ? 1 << ZGame.WalkLayer : 0;
-            s.fallbackDust = s.City ? new Color32(118, 100, 88, 255) : new Color32(205, 160, 104, 255);
+            s.fallbackDust = s.City ? new Color32(118, 100, 88, 255) : s.map.planet == OzVolcanic.Planet ? OzVolcanic.FallbackDust : s.map.planet == OzWinter.Planet && OzWinter.Rules ? OzWinter.FallbackDust : new Color32(205, 160, 104, 255);   // 1.6 kit l10_u2 (level 10 winter rules)
             s.fallbackSoft = (byte)(s.City ? 80 : 255);
             float windDeg = 28f;
-            try { s.ReadPaint(ref windDeg); }
+            if (!OzUeDust.Here) try { s.ReadPaint(ref windDeg); }                                   // 1.5 ue_dust_night: no terrain paint in the Unit editor (OzUeDust answers)
             catch (System.Exception e) { Debug.LogWarning("TrackSurface: ground paint read-back failed, using the class grid only: " + e.Message); s.PaintOk = false; }
-            try { s.BuildRenderHeights(); }
+            if (!OzUeDust.Here) try { s.BuildRenderHeights(); }                                     // 1.5 ue_dust_night: the Unit editor's floor is flat (y 0)
             catch (System.Exception e) { Debug.LogWarning("TrackSurface: rendered terrain heights failed, using COL_Terrain: " + e.Message); s.rh = null; s.RenderHeights = false; }
             float a = windDeg * Mathf.Deg2Rad;
             s.Wind = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));                                           // Sand.shader: dir = (cos a, sin a) over world xz
@@ -827,6 +831,7 @@ namespace OpenZ
         /// <summary>0 = no print (water), 1 = full print (sand / dirt).</summary>
         public float MarkStrength(float x, float z)
         {
+            if (OzUeDust.Here) return OzUeDust.Mark(x, z);                                            // 1.5 ue_dust_night: the Unit editor's floor
             Classes(x, z, out float roadW, out float waterW, out float rockW);
             if (waterW > 0.55f) return 0f;
             float s = Mathf.Lerp(hard, sand, Soft(x, z));
@@ -838,6 +843,7 @@ namespace OpenZ
         /// <summary>0 on roads, concrete and water, 1 on loose sand / dirt.</summary>
         public float DustStrength(float x, float z)
         {
+            if (OzUeDust.Here) return OzUeDust.Dust(x, z);                                            // 1.5 ue_dust_night: the Unit editor's floor
             Classes(x, z, out float roadW, out float waterW, out float rockW);
             return Soft(x, z) * (1f - roadW) * (1f - 0.6f * rockW) * (1f - Smooth(0.1f, 0.5f, waterW));
         }
@@ -845,6 +851,7 @@ namespace OpenZ
         /// <summary>Rendered ground colour at (x, z), sRGB.</summary>
         public Color DustColor(float x, float z)
         {
+            if (OzUeDust.Here) return OzUeDust.Colour;                                                 // 1.5 ue_dust_night: the floor's own colour
             if (!PaintOk) return fallbackDust;
             return dust[Index(x, z)];
         }
@@ -882,7 +889,7 @@ namespace OpenZ
                 switch (map.ClassAt(tx + dx, ty + dy))                                                      // outside the map = Impassable (ZMapData.cs:33)
                 {
                     case ZClass.Road: roadW += w; break;
-                    case ZClass.Water: case ZClass.DeepWater: waterW += w; break;
+                    case ZClass.Water: case ZClass.DeepWater: if (OzL10IceWalk.SolidTile(tx + dx, ty + dy)) roadW += w; else waterW += w; break;   // 1.6 kit l10_ice round 3: ice that holds takes prints
                     case ZClass.Impassable: rockW += w; break;
                 }
             }

@@ -141,7 +141,7 @@ namespace OpenZ
         {
             Vector4 fw = Shader.GetGlobalVector(FogWindId);                        // Atmosphere.cs: desert (3, 0, 1.5), city (1.2, 0, 0.6)
             var wv = new Vector3(fw.x, 0, fw.z);
-            if (wv.sqrMagnitude < 0.01f) { var fb = game.level == "L17" ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
+            if (wv.sqrMagnitude < 0.01f) { var fb = OzCity.Is(game.level) ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
             float speed = Mathf.Max(wv.magnitude, 0.01f); windDir = wv / speed;
             windS = Mathf.Clamp(speed / 3.35f, 0.25f, 1.6f) * swayStrength;        // same scale as FlagView: desert 1, city 0.4
             Vector4 fl = Shader.GetGlobalVector(FlagWindId);                        // FlagView: (strength, gust, phase, time)
@@ -556,6 +556,7 @@ namespace OpenZ
                     else Sound(reel ? "repair_hoist_up" : "repair_hoist_down", o, hook.position);
                 }
                 float want = reel ? -Mathf.Max(0f, cableLen * unitM - 0.15f) : working ? m.hookDrop + 0.05f * Mathf.Sin(now * 2f * Mathf.PI * 1.3f + seed * 6f) : 0f;
+                want = OzRepairBayFit.HookWant(o, hook, want, drop, Mathf.Max(0f, cableLen * unitM - 0.15f));   // 1.6 kit repair16_station: the hook stays over the hull under it, reels up for a tall one (View/OzRepairBayFit.cs)
                 if (dt > 0) drop = Mathf.SmoothDamp(drop, want, ref dropVel, (working ? m.hookDownTime : m.hookUpTime) * 0.45f, Mathf.Infinity, dt);
                 if (working && now > kickAt) { swingV += Random.insideUnitCircle * 5f; kickAt = now + Random.Range(0.5f, 0.9f); }   // work jolts
                 // damped pendulum (degrees), natural period of the real length (cable + half the hook, + the drop)

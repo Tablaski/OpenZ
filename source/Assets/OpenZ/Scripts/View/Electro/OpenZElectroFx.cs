@@ -80,8 +80,8 @@ namespace OpenZ
         [Range(0f, 2f)] public float bloomSustain = 0.35f;
         public bool lichtenberg = true, groundStrikes = true, targetFlash = true;
         [Header("Stun")]
-        [Range(0, 8)] public int stunArcsMax = 6;
-        [Range(0, 64)] public int stunArcBudget = 24;
+        [Range(0, 16)] public int stunArcsMax = 16;                                           // fx16_stun_lightning: was 6; fix round exe 20: 10 -> 16 (OzStunArcs.WantArcs: robot 3-4 .. shuttle 13-16)
+        [Range(0, 128)] public int stunArcBudget = 64;                                        // fx16_stun_lightning: was 24; fix round exe 20: 48 -> 64 (~180 vertices each)
         /// <summary>The flat emissive tint's peak (linear x Ice), x stunGlowNight at full night. Set on the default-camera previews: 0.35
         /// turned a stunned unit into a pale cyan ghost (its team paint lost) by day and a glowing silhouette at night; 0.18 reads as
         /// "charged" on the unit and keeps its paint (the earlier gamma-decoded value, ~0.02, was invisible).</summary>
@@ -163,6 +163,25 @@ namespace OpenZ
         }
         bool driverBolt; Vector3 driverFrom;
 
+        /// <summary>DV163 (View/OzDragonShots.cs): an Electrobot's bolt at a dragon, from his emitter to a point in the air. The same bolt, flash, sparks, recoil and sounds; the target id SkyTarget
+        /// keeps all that belongs on the ground away (OzShuttleAim.AirId, as under the flying shuttle). dragon: the end rides it; null: a fixed point.</summary>
+        public const int SkyTarget = -2;
+        public static bool SkyBolt(ZObject a, Vector3 to, Transform dragon)
+        {
+            if (!Enabled) return false;
+            if (!I)
+            {
+                if (!AutoCreate || !ZGame.I) return false;
+                new GameObject("OpenZElectroFx").AddComponent<OpenZElectroFx>();
+            }
+            if (!I || !I.ready || !I.isActiveAndEnabled) return false;
+            I.skyBolt = true; I.skyTo = to; I.skyDragon = dragon;
+            try { I.Bolt(new ZEvent { type = ZEventType.ElectroBolt, objId = a.Id, otherId = SkyTarget }, a, null); }
+            finally { I.skyBolt = false; }
+            return true;
+        }
+        bool skyBolt; Vector3 skyTo; Transform skyDragon;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot() { SceneManager.sceneLoaded -= OnSceneLoaded; SceneManager.sceneLoaded += OnSceneLoaded; }
 
@@ -187,7 +206,7 @@ namespace OpenZ
                 Debug.LogError("[OpenZElectroFx] " + Status);
                 enabled = false; return;
             }
-            Arcs = new ElectroArcs(arcMat);
+            Arcs = new ElectroArcs(arcMat) { MaxVerts = 32000 };                                 // fx16_stun_lightning: was 16000 (48 fine stun arcs + 6 bolts)
             Scorch = new ElectroScorch(arcMat);
             BuildLights();
             gameObject.AddComponent<OpenZElectroJolts>();
@@ -340,7 +359,7 @@ namespace OpenZ
         sealed class BoltFx
         {
             public int attacker, target; public UnitView av; public ElectrobotView ev; public Transform follow; public Vector3 local, endWorld, startWorld, dir;
-            public float born, nextShape, restrike; public int step; public uint seed; public bool impacted, stunned, killed, deploy;
+            public float born, nextShape, restrike; public int step; public uint seed; public bool impacted, stunned, killed, deploy, over;
             public readonly List<Strand> strands = new List<Strand>(24);
             public float lightSeed;
         }
@@ -355,12 +374,14 @@ namespace OpenZ
             var av = View(a.Id); var tv = t != null ? View(t.Id) : null;
             var from = Emitter(av, a, out var dir, out var ev);
             if (driverBolt) { from = driverFrom; av = null; ev = null; }                             // DV87: from the hatch driver's hands: no gun and no hull to kick
-            var end = HitPoint(t, tv, from, out var follow, out var local); if (t == null) SniperCoverView.ZapMissAt(e, ref end);   // DV122: a zap that missed a kneeling / lying sniper strikes the ground beside him (View/SniperCoverView.cs)
+            var end = HitPoint(t, tv, from, out var follow, out var local); if (skyBolt) { end = skyTo; follow = skyDragon; local = skyDragon ? skyDragon.InverseTransformPoint(end) : default; } else if (t == null) SniperCoverView.ZapMissAt(e, ref end);   // DV122: a zap that missed a kneeling / lying sniper strikes the ground beside him (View/SniperCoverView.cs)
+            if (ShotLine.Stop(from, end, t, out var wall)) { end = wall; follow = null; }              // bullets_straight: it strikes what its line meets (View/ShotLine.cs)
             var d = end - from; if (d.sqrMagnitude > 1e-4f) dir = d.normalized;
             OzShuttleAim.NoteBolt(a, t, from, end);                                                  // DV118: the gallery's counts, the last hit on the ship
             if (bolts.Count >= 6) bolts.RemoveAt(0);                                               // budget: the oldest goes first
-            var b = new BoltFx { attacker = a.Id, target = t != null ? t.Id : -1, av = av, ev = ev && ev.Bound ? ev : null, follow = follow, local = local, endWorld = end, startWorld = from,
+            var b = new BoltFx { attacker = a.Id, target = t != null ? t.Id : skyBolt ? SkyTarget : -1, av = av, ev = ev && ev.Bound ? ev : null, follow = follow, local = local, endWorld = end, startWorld = from,
                                  dir = dir, born = Time.time, seed = Seed(), stunned = e.flag, killed = e.flag2, lightSeed = R(0f, 10f), restrike = R(0.11f, 0.16f) };
+            b.over = ShotLine.LastOver;                                                              // shots_over_walls: the line went on through a wall
             Shape(b, true);
             bolts.Add(b);
             // the Electrobot: recoil (gun climb + body rock; UnitView's jolt and gun kick), cells emptied, gauge to 0, barrels spin down
@@ -518,6 +539,7 @@ namespace OpenZ
             {
                 var s = b.strands[si];
                 int n = s.n; if (n < 2) continue;
+                Arcs.Over = b.over && (s.kind == 0 || s.kind == 1 || s.kind == 5);                     // shots_over_walls: the bolt, its forks and crackle; ground strikes stay behind a tower
                 switch (s.kind)
                 {
                     case 0:
@@ -585,6 +607,7 @@ namespace OpenZ
                     }
                 }
             }
+            Arcs.Over = false;
             // glows: the emitter's white flash + its blue energy sphere; the impact's white flash, the blue flash disc on the target
             if (age < 0.12f) Arcs.Glow(A, 1.3f * (1f - age / 0.12f) + 0.4f, 0.3f, 12f, 2.5f, Glow, 1f);
             if (!b.deploy && emitterSphere > 0f && slow > 0.002f) Arcs.Glow(A, emitterSphere * (0.8f + 0.2f * slow), 0.18f, 2.5f, sphereGain, Aura, slow);
@@ -714,6 +737,10 @@ namespace OpenZ
             public bool Done;
             static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
             readonly float[] t = new float[SmallSeg]; readonly Vector2[] off = new Vector2[SmallSeg]; readonly Vector3[] p = new Vector3[SmallSeg];
+            /// <summary>fx16_stun_lightning: the points on the unit's own parts, the fine arcs, the arcs drawn this frame; the hit flash's
+            /// emission peak (was 1.4 x Ice: the whole hull turned one flat pale-cyan blob for 2-3 frames, its paint gone).</summary>
+            public OzStunHull hull; public int used; readonly OzStunArcs crawl = new OzStunArcs();
+            public static float FlashGlow = 0.6f;
 
             public StunFx(OpenZElectroFx fx, ZObject o, UnitView v, bool jolt)
             {
@@ -721,6 +748,7 @@ namespace OpenZ
                 surf = OpenZPyroBurnSurface.Build(v.gameObject, false);
                 radius = o.Kind == ZKind.Robot ? 1.2f : Mathf.Clamp(surf != null ? surf.Size * 1.05f : 2.3f, 2.3f, 3.4f);   // just outside the selection ring (robots .95, vehicles 1.9)
                 Resample(fx);
+                hull = OzStunHull.Build(v, o.Kind == ZKind.Robot, ElectroBoltShape.Hash(o.Id, Mathf.FloorToInt(Time.time * 60f), 7));   // fx16_stun_lightning
                 foreach (var r in v.GetComponentsInChildren<Renderer>(true))
                 {
                     if (!r || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
@@ -752,6 +780,7 @@ namespace OpenZ
                 lastRefresh = Time.time; ending = -1f; Done = false;
                 if (joltSeconds > 0f) joltUntil = Mathf.Max(joltUntil, Time.time + joltSeconds);
                 for (int i = 0; i < slots.Length; i++) slots[i].until = 0f;                    // a burst of new arcs
+                crawl.Burst();
                 if (!fresh) flashUntil = Time.time + 0.03f;
             }
 
@@ -807,11 +836,19 @@ namespace OpenZ
                 float last2 = Full && left < 2f ? Mathf.Clamp01(left / 2f) : 1f;                // the last 2 s sputter out
                 float sput = last2 < 1f ? (Mathf.Sin(now * 23f + id) > 0.2f ? 1f : 0.25f) * (0.35f + 0.65f * last2) : 1f;
                 float strength = fadeOut * sput * (jolt && !demo ? Mathf.Clamp01(left / 0.5f) * 0.9f : 1f);
-                // ---- arcs crawling on the body (re-picked every 0.12-0.25 s)
-                if (vis && pts.Count >= 2)
+                // ---- fx16_stun_lightning: fine branching arcs crawling over the unit's OWN parts (OzStunHull / OzStunArcs), sized by the unit
+                used = 0;
+                if (vis && hull != null && hull.pts.Count >= 2)
+                {
+                    int wantF = Mathf.Min(arcBudget, Mathf.RoundToInt(Mathf.Lerp(1f, OzStunArcs.WantArcs(hull), last2)) + (now < flashUntil + 0.2f ? 2 : 0));
+                    used = crawl.Step(fx.Arcs, hull, id, now, wantF, strength, fx.cam ? fx.cam.transform.position : c + Vector3.up * 40f);
+                }
+                // ---- the old arcs (re-picked every 0.12-0.25 s): only when no part of the model could carry points
+                else if (vis && pts.Count >= 2)
                 {
                     int want = Mathf.Min(arcBudget, Mathf.RoundToInt(Mathf.Lerp(1f, fx.stunArcsMax, last2)) + (now < flashUntil + 0.2f ? 2 : 0));
                     want = Mathf.Min(want, slots.Length);
+                    used = want;                                                            // fx16_stun_lightning check round: the fallback's arcs count in the budget too
                     float size = obj.Kind == ZKind.Robot ? 1f : 1.5f;
                     for (int k = 0; k < want; k++)
                     {
@@ -836,15 +873,16 @@ namespace OpenZ
                     if (fx.R() < 0.25f) fx.Arcs.Glow(W(fx.rng.Int(pts.Count)), fx.R(0.25f, 0.5f) * size, 0.3f, 6f, 1.4f, Ice, strength * 0.8f);
                 }
                 // ---- sparks dripping to the ground
-                if (vis && now >= nextSpark && OpenZFxPlayer.I && pts.Count > 0)
+                bool hullPts = hull != null && hull.pts.Count > 0;                                  // fx16_stun_lightning: sparks drip from the fitted points
+                if (vis && now >= nextSpark && OpenZFxPlayer.I && (pts.Count > 0 || hullPts))
                 {
                     nextSpark = now + fx.R(0.3f, 0.6f) / Mathf.Max(0.3f, last2);
-                    var sp = W(fx.rng.Int(pts.Count));
+                    var sp = hullPts ? hull.W(fx.rng.Int(hull.pts.Count)) : W(fx.rng.Int(pts.Count));
                     for (int i = 0; i < 3; i++) OpenZFxPlayer.I.EmitChannel("wv2_spark", sp, new Vector3(fx.R(-1f, 1f), fx.R(0.2f, 1.5f), fx.R(-1f, 1f)), fx.R(0.3f, 0.6f), 0.04f, Ice, 1f);
                 }
                 // ---- emission tint on the body (flat, smooth; the hit flash = 2-3 frames bright). LINEAR values, handed to TeamLit's
                 //      _EmissionColor unchanged (SetVector): peak 0.18 x Ice = (0.05, 0.14, 0.18) linear (half at night), the flash (0.42, 1.09, 1.4)
-                float glow = now < flashUntil ? 1.4f : fx.stunGlow * Mathf.Lerp(1f, fx.stunGlowNight, Mathf.Clamp01(NightGrade.NightK))
+                float glow = now < flashUntil ? FlashGlow * Mathf.Lerp(1f, 0.75f, Mathf.Clamp01(NightGrade.NightK)) : fx.stunGlow * Mathf.Lerp(1f, fx.stunGlowNight, Mathf.Clamp01(NightGrade.NightK))
                              * (0.6f + 0.25f * Mathf.Sin(now * 6.1f + id) + 0.15f * Mathf.Sin(now * 17.3f + id * 2f)) * strength;
                 var e = ElectroColour.Shader(new Color(Ice.r * glow, Ice.g * glow, Ice.b * glow, 0f));
                 foreach (var (r, i, c0) in glowTargets)
@@ -860,7 +898,9 @@ namespace OpenZ
                     fx.Arcs.Ring(g, radius, 0.09f, 0.3f, 2.4f, 1.3f, Ice, 0.85f * fadeOut, Mathf.Clamp01(left / (float)ZElectro.Seconds(ZElectro.StunTicks) * GameSpeed), GroundF, 0.12f, 40);
                 }
                 float fl = 0.7f + 0.3f * Mathf.Sin(now * 31f + id) * Mathf.Sin(now * 13f);
-                fx.AddCand(20_000 + id, c + Vector3.up * 0.3f, 7f * fl * strength, 6f, 3f, false);
+                if (hull != null && hull.pts.Count > 0)                                            // fx16_stun_lightning fix round 2: over the top, brighter, sized
+                    fx.AddCand(20_000 + id, hull.LightPos(c, OzStunArcs.LightLift), OzStunArcs.LightThree * fl * strength, OzStunArcs.LightRange(hull), 3f, false);
+                else fx.AddCand(20_000 + id, c + Vector3.up * 0.3f, 7f * fl * strength, 6f, 3f, false);
                 audible = vis;
                 var ad = AudioDirector.I;
                 if (ad && fx.sounds && Full)
@@ -889,7 +929,7 @@ namespace OpenZ
                 var s = stuns[k];
                 int give = Mathf.Min(stunArcsMax + 2, budget);
                 if (!s.Step(this, now, give, rank < 3)) { stuns.Remove(k); continue; }
-                budget = Mathf.Max(0, budget - Mathf.Min(give, stunArcsMax));
+                budget = Mathf.Max(0, budget - s.used);                                         // fx16_stun_lightning: the arcs really drawn (was give: an off-screen unit used up the budget)
                 if (s.audible) rank++;
             }
         }
@@ -910,10 +950,10 @@ namespace OpenZ
             if (!v) return;
             bool zapped = G.World.Time - o.LastZapHit < ZElectro.ZapDeathWindow;
             if (o.Kind == ZKind.Robot && o.Type == ZElectro.Type) ShortCircuit(v);
-            if (zapped) zapDeaths.Add(new ZapDeath { view = v, id = o.Id, born = Time.time, surf = OpenZPyroBurnSurface.Build(v.gameObject, false), paint = v.GetComponent<TeamPaint>() });
+            if (zapped) zapDeaths.Add(new ZapDeath { view = v, id = o.Id, born = Time.time, surf = OpenZPyroBurnSurface.Build(v.gameObject, false), paint = v.GetComponent<TeamPaint>(), hull = OzStunHull.Build(v, o.Kind == ZKind.Robot, (uint)o.Id * 2654435761u + 1u), crawl = new OzStunArcs() });
         }
 
-        sealed class ZapDeath { public UnitView view; public int id; public float born, nextSmoke; public OpenZPyroBurnSurface surf; public TeamPaint paint; public bool charred; }
+        sealed class ZapDeath { public UnitView view; public int id; public float born, nextSmoke; public OpenZPyroBurnSurface surf; public TeamPaint paint; public bool charred; public OzStunHull hull; public OzStunArcs crawl; }
         readonly List<ZapDeath> zapDeaths = new List<ZapDeath>(8);
         readonly float[] zt = new float[SmallSeg]; readonly Vector2[] zo = new Vector2[SmallSeg]; readonly Vector3[] zp = new Vector3[SmallSeg];
 
@@ -927,6 +967,7 @@ namespace OpenZ
                 if (!z.charred && z.paint) { z.charred = true; z.paint.Charred = Mathf.Max(z.paint.Charred, 0.35f); }
                 float k = 1f - age / 1.5f;
                 int n = age < 0.5f ? 4 : 2;
+                if (z.hull != null && z.hull.pts.Count >= 2) { z.crawl.Step(Arcs, z.hull, z.id, now, n, k, camPos); n = 0; }   // fx16_stun_lightning
                 for (int a = 0; a < n; a++)
                 {
                     if (!z.surf.Sample(camPos, GroundF, now, out var p0, out _, out _)) continue;
@@ -1190,7 +1231,7 @@ namespace OpenZ
         }
 
         public string Report() =>
-            $"[OpenZElectroFx] {Status}: bolts {Bolts} (active {bolts.Count}), charges {Charges}, fizzles {Fizzles}, stuns {Stuns} (active {stuns.Count}), " +
+            $"[OpenZElectroFx] {Status}: bolts {Bolts} (active {bolts.Count}), charges {Charges}, fizzles {Fizzles}, stuns {Stuns} (active {stuns.Count}), stun arcs {OzStunArcs.ArcsDrawn} (branches {OzStunArcs.BranchesDrawn}, sparks {OzStunArcs.SparksDrawn}, refused {OzStunArcs.Refused}), hulls {OzStunHull.Built} (readable {OzStunHull.BuiltReadable}, rounded {OzStunHull.BuiltRounded}, bones {OzStunHull.BuiltBones}), " +
             $"Electrobot views {ElectrobotViews}, lights {LightsOn} (peak {PeakLights} / {maxLights}), arc verts peak {Arcs?.PeakVerts} (dropped {Arcs?.Dropped}), " +
             $"Lichtenberg {Scorch?.Active}";
 

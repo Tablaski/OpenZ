@@ -368,7 +368,8 @@ namespace OpenZ
 
         public void Refresh(bool values, bool counts, bool art)
         {
-            string now = OzUePick.InspectedId;
+            string shownId = OzUePick.InspectedId;
+            string now = OzUePlayground.GameUnitType(shownId);
             bool changedUnit = now != id;
             id = now;
             if (id == null) return;
@@ -381,9 +382,9 @@ namespace OpenZ
                 Layout();
                 foreach (var g in gridRows) g.box.Bind(id, g.st);
             }
-            OzUeArt.Apply(head.Art, id, PictureTeam);                                         // the picked unit's team can change with the same type
+            OzUeArt.Apply(head.Art, shownId, PictureTeam);
             if (counts || changedUnit || values)
-                head.SetName(OzUePlayground.FullName(id), OzUePlayground.OpenZOnly(id), OzUePlayground.ClassWord(id) + ", " + OzUePlayground.OnField(id) + " on field");
+                head.SetName(OzUePlayground.FullName(shownId), OzUePlayground.OpenZOnly(shownId), OzUePlayground.ClassWord(shownId) + ", " + OzUePlayground.OnField(shownId) + " on field");
             if (values || changedUnit) RefreshGrid();
             TickLive();
         }

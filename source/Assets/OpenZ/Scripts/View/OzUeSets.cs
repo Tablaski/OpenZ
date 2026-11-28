@@ -121,6 +121,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ cells
         public static UeCell Cell(string id, UeStat stat, UeSet set)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return UeCell.Of(UeCellKind.NotInSet);
             int i = (int)stat;
@@ -140,6 +141,7 @@ namespace OpenZ
         /// <summary>The value the playground uses now (the set in use through the game's rules); NaN = no value.</summary>
         public static double InPlay(string id, UeStat stat)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return double.NaN;
             var t = d.inUsePlan != null ? d.inUsePlan.table : d.openz;
@@ -149,6 +151,7 @@ namespace OpenZ
 
         public static UeCell InPlayCell(string id, UeStat stat)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return UeCell.Of(UeCellKind.NotInSet);
             return (d.inUsePlan != null ? d.inUsePlan.table : d.openz)[id][(int)stat];

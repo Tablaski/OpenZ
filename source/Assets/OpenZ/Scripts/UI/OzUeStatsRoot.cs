@@ -384,7 +384,8 @@ namespace OpenZ
             if (OzUeStats.CurrentTab == OzUeStats.Tab.Balance) return View.Balance;
             switch (OzUePick.Kind)
             {
-                case UeInspect.Type: case UeInspect.Unit: case UeInspect.EmptyHardware: return OzUePick.InspectedId != null && OzUeLiveStats.Known(OzUePick.InspectedId) ? View.Inspector : View.List;
+                case UeInspect.Type: case UeInspect.Unit: case UeInspect.EmptyHardware:
+                    return OzUeLiveStats.Known(OzUePlayground.GameUnitType(OzUePick.InspectedId)) ? View.Inspector : View.List;
                 case UeInspect.Flag: case UeInspect.Obstacle: case UeInspect.Crate: case UeInspect.Platform: return View.Objects;
             }
             return View.List;

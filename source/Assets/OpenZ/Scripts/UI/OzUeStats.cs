@@ -51,7 +51,7 @@ namespace OpenZ
         /// <summary>Every "i" badge (dock tiles, list, balance and table rows): the unit card of that unit.</summary>
         public static void OpenCard(string id, Team team)
         {
-            if (id == null || !OzUeLiveStats.Known(id)) return;
+            if (!OzUeLiveStats.Known(OzUePlayground.GameUnitType(id))) return;
             cardId = id; cardTeam = team == Team.Red ? Team.Red : Team.Blue;
             Raise();
         }

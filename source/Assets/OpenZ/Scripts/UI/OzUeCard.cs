@@ -139,7 +139,7 @@ namespace OpenZ
         void Step(int dir)
         {
             var u = OzUeLiveStats.Units;
-            int i = System.Array.IndexOf(u, OzUeStats.CardId);
+            int i = System.Array.IndexOf(u, OzUePlayground.GameUnitType(OzUeStats.CardId));
             OzUeStats.OpenCard(u[((i < 0 ? 0 : i) + dir + u.Length) % u.Length], OzUeStats.CardTeam);
         }
 
@@ -173,7 +173,7 @@ namespace OpenZ
         void Show(string id, Team team)
         {
             shownId = id; shownTeam = team;
-            int i = System.Array.IndexOf(OzUeLiveStats.Units, id);
+            int i = System.Array.IndexOf(OzUeLiveStats.Units, OzUePlayground.GameUnitType(id));
             count.Set((i + 1) + " of " + OzUeLiveStats.Units.Length);
             OzUeArt.Apply(art, id, team);
             bool oz = OzUePlayground.OpenZOnly(id);

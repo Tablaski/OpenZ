@@ -154,6 +154,7 @@ namespace OpenZ
         /// (fallback = true; its values come from OpenZ).</summary>
         public static UeSet RunningFor(string id, out bool fallback)
         {
+            id = OzUePlayground.GameUnitType(id);
             var s = InUse; fallback = false;
             if ((s == UeSet.ZodEngine || s == UeSet.ZWiki) && id != null && OzUeLiveStats.Known(id) && Cell(id, UeStat.Health, s).kind == UeCellKind.NotInSet) { fallback = true; return UeSet.OpenZ; }
             return s;

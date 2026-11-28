@@ -26,8 +26,11 @@ namespace OpenZ.Sim
         ZAiTeamPlay.Threat supportFront;
         bool homeThreatened;
         int defenseCommitment, observedOpposition;
+        int focusX, focusY;
         double nextTactics, nextStrategy, nextFocus, nextProduction;
-        int cursor, focusX, focusY;
+        ZAiTeamPlay.Threat homeThreat;
+        ZObject respondingTo;
+        double respondAt;
 
         internal ZAi2026(ZWorld world, Team team, int seed, ZBotDifficulty level)
         {
@@ -60,12 +63,14 @@ namespace OpenZ.Sim
             nextTactics = world.Time + tuning.Tactics;
             Observe();
             if (home == null) return;
+            orders.BeginCycle();
+            ChooseDefense();
+            RespondToDefense();
             if (world.Time >= nextStrategy)
             {
                 nextStrategy = world.Time + tuning.Strategy;
                 EvaluateStrategy();
             }
-            ChooseDefense();
             TryTakeOpenFort();
             if (level >= ZBotDifficulty.Skilled)
             {
@@ -74,7 +79,7 @@ namespace OpenZ.Sim
             }
             if (tuning.SalvageChance > 0) PlanSalvage();
             Act();
-            if (world.Time >= nextProduction && orders.Available)
+            if (world.Time >= nextProduction)
             {
                 nextProduction = world.Time + Math.Max(.6, tuning.Tactics * 2);
                 PlanProduction();
@@ -141,7 +146,7 @@ namespace OpenZ.Sim
 
         void ChooseDefense()
         {
-            var own = ZAiTeamPlay.FortThreat(home, enemies);
+            var own = homeThreat = ZAiTeamPlay.FortThreat(home, enemies);
             var help = teamPlay.Relief(forts, enemies, tuning, Occasion);
             homeThreatened = own.Enemy != null;
             supportFront = teamPlay.SupportFront(allies, enemies, level, tuning, Occasion);
@@ -169,14 +174,8 @@ namespace OpenZ.Sim
 
         void Act()
         {
-            int count = units.Count;
-            if (count == 0 || !orders.Available) return;
-            cursor %= count;
-            int inspected = Math.Min(count, tuning.UnitsPerTurn);
-            for (int i = 0; i < inspected && orders.Available; i++)
+            foreach (var unit in units)
             {
-                var unit = units[cursor];
-                cursor = (cursor + 1) % count;
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit == diversionUnit && AssaultReady ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
@@ -196,8 +195,8 @@ namespace OpenZ.Sim
             if (!firstReady.TryGetValue(unit.Id, out double readyAt))
             {
                 double mapFactor = Math.Min(2, Math.Max(1, Math.Max(world.Map.WidthPix, world.Map.HeightPix) / 1800d));
-                double longest = level == ZBotDifficulty.Noob ? 40 : 15;
-                double shortest = level == ZBotDifficulty.Noob ? 20 : 5;
+                double longest = level == ZBotDifficulty.Noob ? 4 : 2;
+                double shortest = level == ZBotDifficulty.Noob ? 3 : 1.5;
                 readyAt = world.Time;
                 if (world.Time >= 20 && Occasion(unit.Id, 0, 1) < tuning.IdleChance)
                     readyAt += mapFactor * (shortest + Occasion(unit.Id, 0, 2) * longest);
@@ -225,7 +224,7 @@ namespace OpenZ.Sim
 
         bool Issue(ZObject unit, ZObject target, WpMode mode, bool mayGroup = false)
         {
-            if (mode == WpMode.Attack && UnsupportedRobotChase(unit, target)) return false;
+            if (planned.Contains(unit.Id) || mode == WpMode.Attack && UnsupportedRobotChase(unit, target)) return false;
             int x = target.CenterX, y = target.CenterY;
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
             var wp = new ZWaypoint { mode = mode, refId = target.Id, x = x, y = y,
@@ -249,9 +248,10 @@ namespace OpenZ.Sim
                     group.Add(other);
                 }
             }
-            if (!orders.Send(group, wp, planned)) return false;
+            int accepted = orders.Send(group, wp, planned);
+            if (accepted == 0) return false;
             assigned.TryGetValue(target.Id, out int count);
-            assigned[target.Id] = count + group.Count;
+            assigned[target.Id] = count + accepted;
             return true;
         }
 

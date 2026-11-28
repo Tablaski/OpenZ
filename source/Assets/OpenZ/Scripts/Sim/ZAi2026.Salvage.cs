@@ -100,7 +100,7 @@ namespace OpenZ.Sim
                 }
             }
 
-            if (bestUnit == null || !orders.Available) return;
+            if (bestUnit == null) return;
             if (bestMode == WpMode.Move)
             {
                 var move = ZWaypoint.Move(guardX, guardY);
@@ -145,7 +145,7 @@ namespace OpenZ.Sim
 
         bool SalvageAvailable(ZObject unit) => unit != sortieCrew && unit != diversionUnit &&
             !planned.Contains(unit.Id) && !salvageGuards.ContainsKey(unit.Id) && !unit.Stunned &&
-            !unit.BehaviorDodging && unit.CanOverwriteWP() && Attending(unit) && !OpeningIdle(unit) &&
+            !unit.BehaviorDodging && unit.CanOverwriteWP() && InMicroFocus(unit) && !OpeningIdle(unit) &&
             (!homeThreatened || ZAiGeometry.DistanceSquared(unit, home.CenterX, home.CenterY) > 300L * 300) &&
             (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Move ||
                 unit.Waypoints[0].mode == WpMode.Agro ||

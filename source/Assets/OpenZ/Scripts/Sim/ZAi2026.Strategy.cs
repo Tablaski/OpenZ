@@ -62,7 +62,7 @@ namespace OpenZ.Sim
             }
             else behindSince = -1;
             bool desperate = behindSince >= 0 && world.Time - behindSince >= 30 ||
-                falling && forecasts[1] < .85 || ZAiTeamPlay.FortThreat(home, enemies).Urgency > 2 && forecasts[0] < .85;
+                falling && forecasts[1] < .85 || homeThreat.Urgency > 2 && forecasts[0] < .85;
 
             if (assaultFort != null && world.Time < assaultUntil && assaultFort.CanEnterFort(team) &&
                 sight.CanSee(assaultFort.CenterX, assaultFort.CenterY, false)) return;
@@ -129,7 +129,6 @@ namespace OpenZ.Sim
 
         void TryTakeOpenFort()
         {
-            if (!orders.Available) return;
             foreach (var fort in enemies)
             {
                 if (!fort.IsFort || !fort.CanEnterFort(team) || !fort.GetCreationMovePoint(out int x, out int y) ||
@@ -137,6 +136,7 @@ namespace OpenZ.Sim
 
                 ZObject entrant = null;
                 double quickest = level >= ZBotDifficulty.Skilled ? 40 : 24;
+                if (homeThreatened) quickest = Math.Min(quickest, homeThreat.Deadline - 2);
                 var roof = fort.FortDefenderMan;
                 double roofDamage = 0;
                 if (roof != null && enemies.Contains(roof))
@@ -148,7 +148,7 @@ namespace OpenZ.Sim
                 {
                     if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.EnterFort &&
                         unit.Waypoints[0].refId == fort.Id) { entrant = null; break; }
-                    if (unit == sortieCrew || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                    if (unit == sortieCrew || planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                         HasMissionOtherThanCombat(unit) || unit.Health <= roofDamage ||
                         (unit.Type == "crane" && level != ZBotDifficulty.Zod)) continue;
                     long distanceSquared = ZAiGeometry.DistanceSquared(unit, x, y);
@@ -270,7 +270,6 @@ namespace OpenZ.Sim
         {
             foreach (var factory in producers)
             {
-                if (!orders.Available) return;
                 bool advanced = level >= ZBotDifficulty.Skilled;
                 ZObject enemy = null;
                 if (level > ZBotDifficulty.Noob)

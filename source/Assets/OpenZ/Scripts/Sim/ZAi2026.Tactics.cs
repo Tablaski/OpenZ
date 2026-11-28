@@ -10,7 +10,7 @@ namespace OpenZ.Sim
         bool HandleTactics(ZObject unit)
         {
             bool skilled = level >= ZBotDifficulty.Skilled;
-            if (skilled && HandleDriverCrossfire(unit)) return true;
+            if (skilled && InMicroFocus(unit) && HandleDriverCrossfire(unit)) return true;
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];
@@ -39,7 +39,7 @@ namespace OpenZ.Sim
                     {
                         if (UnsupportedRobotChase(unit, target))
                         {
-                            if (skilled && TryDriverCrossfire(unit, target)) return true;
+                            if (skilled && InMicroFocus(unit) && TryDriverCrossfire(unit, target)) return true;
                             return BackOut(unit, target);
                         }
                         if (ShouldWithdraw(unit, target) && BackOut(unit, target)) return true;
@@ -47,22 +47,11 @@ namespace OpenZ.Sim
                 }
             }
 
-            if (defenseThreat != null &&
-                (!assigned.TryGetValue(defenseThreat.Id, out int responding) || responding < defenseCommitment) &&
-                unit.CanAttackObject(defenseThreat) && Attending(unit) &&
-                ZAiGeometry.DistanceSquared(unit, defenseFort.CenterX, defenseFort.CenterY) <= 600L * 600 &&
-                (defenseFort == home || teamPlay.CanRelease(unit, home, defenseFort, homeThreatened)) &&
-                SafeShot(unit, defenseThreat) && (Occasion(unit.Id, defenseThreat.Id, 21) >= tuning.DefenseCheckChance ||
-                    CanCommitAttack(unit, defenseThreat)) &&
-                Reachable(unit, defenseThreat.CenterX, defenseThreat.CenterY, 6))
-            {
-                if (Issue(unit, defenseThreat, WpMode.Attack)) return true;
-            }
-
-            if (skilled && TryBridge(unit)) return true;
-            if (skilled && Attending(unit) && !homeThreatened && TryAssault(unit)) return true;
-            if (!unit.CanAttack() || !Attending(unit)) return false;
-            if (skilled && CanSnipeFromFlank(unit))
+            bool micro = skilled && InMicroFocus(unit);
+            if (micro && TryBridge(unit)) return true;
+            if (micro && !homeThreatened && TryAssault(unit)) return true;
+            if (!unit.CanAttack()) return false;
+            if (micro && CanSnipeFromFlank(unit))
                 foreach (var enemy in enemies)
                     if ((unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Attack &&
                         unit.Waypoints[0].refId == enemy.Id) && TryDriverCrossfire(unit, enemy)) return true;
@@ -92,9 +81,9 @@ namespace OpenZ.Sim
 
             bool standoff = unit.AttackRadius > closest.AttackRadius + 28 &&
                 CanOpenGap(unit, closest);
-            if (skilled && standoff && distance < closest.AttackRadius + 12 && unit.AiWeaponReloading)
+            if (micro && standoff && distance < closest.AttackRadius + 12 && unit.AiWeaponReloading)
                 return TryRetreat(unit, closest, false);
-            if (skilled && standoff && distance > closest.AttackRadius + 38 && TryRoadPosition(unit, closest)) return true;
+            if (micro && standoff && distance > closest.AttackRadius + 38 && TryRoadPosition(unit, closest)) return true;
             if (unit.Waypoints.Count > 0 && !skilled) return false;
             if (unit.Waypoints.Count > 0)
             {
@@ -110,11 +99,11 @@ namespace OpenZ.Sim
                     return false;
             }
             if (distance > unit.AttackRadius && !Reachable(unit, closest.CenterX, closest.CenterY, 6)) return false;
-            if (skilled && distance > unit.AttackRadius * .75 && exchange > 1.1 && TryCrossfire(unit, closest)) return true;
+            if (micro && distance > unit.AttackRadius * .75 && exchange > 1.1 && TryCrossfire(unit, closest)) return true;
             return Issue(unit, closest, WpMode.Attack);
         }
 
-        bool Attending(ZObject unit) => !sight.ZoomLimited ||
+        bool InMicroFocus(ZObject unit) => !sight.ZoomLimited ||
             ZAiGeometry.DistanceSquared(unit, focusX, focusY) <= 470L * 470 || unit.AttackObject != null;
 
         double Engagement(ZObject unit, ZObject target)
@@ -345,7 +334,6 @@ namespace OpenZ.Sim
                 assigned.TryGetValue(target.Id, out int commitments);
                 if (commitments > 0 && (target.Type == "flag" || target.Type == "grenades" || target.CanBeEntered() || target.Type == "repair")) continue;
                 double distance = ZAiGeometry.Distance(unit, target);
-                if (sight.ZoomLimited && !Attending(unit) && distance > 300) continue;
                 double value;
                 WpMode option;
                 if (target.Type == "flag" && !world.AreAllied(team, target.Owner) && world.CanCaptureFlag(team, target))
@@ -418,7 +406,7 @@ namespace OpenZ.Sim
 
         bool TryBridge(ZObject unit)
         {
-            if (!unit.CanAttack() || unit.Damage <= 0 || !Attending(unit)) return false;
+            if (!unit.CanAttack() || unit.Damage <= 0) return false;
             foreach (var bridge in objectives)
             {
                 if (!bridge.IsBridge || bridge.Destroyed || !unit.WithinAttackRadius(bridge) ||

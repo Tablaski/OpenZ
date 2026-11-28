@@ -3,49 +3,43 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>A rolling minute and a short burst budget for real actions, shared by all planners of one bot.</summary>
+    /// <summary>Submits legal orders and counts accepted actions. Routine waypoint changes are paced per unit.</summary>
     internal sealed class ZAiOrders
     {
         readonly ZWorld world;
         readonly Team team;
         readonly ZAiTuning tuning;
-        readonly Queue<double> actions = new Queue<double>();
+        readonly Dictionary<int, double> lastWaypoint = new Dictionary<int, double>();
+        readonly List<int> expired = new List<int>();
         readonly ZWaypoint[] command = new ZWaypoint[1];
-        double credit, lastRefresh;
+        double nextCleanup;
 
         internal int Actions { get; private set; }
         internal double FirstActionAt { get; private set; } = -1;
         internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning)
         {
             this.world = world; this.team = team; this.tuning = tuning;
-            credit = tuning.Burst;
         }
 
-        internal bool Available
+        internal void BeginCycle()
         {
-            get
-            {
-                double now = world.Time;
-                while (actions.Count > 0 && now - actions.Peek() >= 60) actions.Dequeue();
-                credit = Math.Min(tuning.Burst, credit + (now - lastRefresh) * tuning.Apm / 60d);
-                lastRefresh = now;
-                return actions.Count < tuning.Apm && credit + 1e-6 >= 1;
-            }
+            if (world.Time < nextCleanup) return;
+            nextCleanup = world.Time + 10;
+            expired.Clear();
+            foreach (var entry in lastWaypoint)
+                if (world.Time - entry.Value >= tuning.OrderCooldown) expired.Add(entry.Key);
+            foreach (int id in expired) lastWaypoint.Remove(id);
         }
 
         void Record()
         {
             if (Actions == 0) FirstActionAt = world.Time;
             Actions++;
-            actions.Enqueue(world.Time);
-            credit -= 1;
         }
-
-        internal bool CanSpendTwice => Available && actions.Count + 1 < tuning.Apm && credit + 1e-6 >= 2;
 
         internal bool Stop(ZObject unit, ZObject previousTarget)
         {
-            if (!Available || !world.SendStop(team, unit)) return false;
+            if (!world.SendStop(team, unit)) return false;
             if (unit.AttackObject == previousTarget) unit.Disengage();
             Record();
             return true;
@@ -54,7 +48,7 @@ namespace OpenZ.Sim
         internal ZObject Eject(ZObject cannon)
         {
             int firstEvent = world.Events.Count;
-            if (!Available || !world.Eject(team, cannon)) return null;
+            if (!world.Eject(team, cannon)) return null;
             Record();
             for (int i = firstEvent; i < world.Events.Count; i++)
             {
@@ -65,27 +59,29 @@ namespace OpenZ.Sim
             return null;
         }
 
-        internal bool Send(ZObject unit, ZWaypoint wp, HashSet<int> planned)
+        internal bool Send(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent = false)
         {
-            if (!Available || !Apply(unit, wp, planned)) return false;
+            if (!Apply(unit, wp, planned, urgent)) return false;
             Record();
             return true;
         }
 
-        internal bool Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned)
+        internal int Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned)
         {
-            if (!Available) return false;
-            bool ok = false;
-            foreach (var unit in units) if (Apply(unit, wp, planned)) ok = true;
-            if (ok) Record();
-            return ok;
+            int accepted = 0;
+            foreach (var unit in units)
+                if (Apply(unit, wp, planned, false)) accepted++;
+            if (accepted > 0) Record();
+            return accepted;
         }
 
-        bool Apply(ZObject unit, ZWaypoint wp, HashSet<int> planned)
+        bool Apply(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent)
         {
             if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id)) return false;
             if (unit.Waypoints.Count > 0)
             {
+                if (!urgent && lastWaypoint.TryGetValue(unit.Id, out double last) &&
+                    world.Time - last < tuning.OrderCooldown) return false;
                 var next = unit.Waypoints[0];
                 if (next.mode == wp.mode && next.refId == wp.refId &&
                     (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16)) return false;
@@ -94,13 +90,14 @@ namespace OpenZ.Sim
             if (!world.ValidateAiWaypoint(unit, ref validated)) return false;
             command[0] = wp;
             if (!world.SendWaypoints(team, unit, command) || unit.Waypoints.Count == 0) return false;
+            lastWaypoint[unit.Id] = world.Time;
             planned.Add(unit.Id);
             return true;
         }
 
         internal bool Production(ZObject factory, string type)
         {
-            if (!Available || factory.CurUnit == type) return false;
+            if (factory.CurUnit == type) return false;
             bool ok = type == null ? world.StopBuilding(team, factory)
                 : factory.CurUnit == null ? world.StartBuilding(team, factory, type)
                 : world.RestartBuilding(team, factory, type);
@@ -111,7 +108,7 @@ namespace OpenZ.Sim
         internal bool CancelLast(ZObject factory)
         {
             int index = factory.Queue.Count - 1;
-            if (index < 0 || !Available || !world.CancelBuildingQueue(team, factory, index, factory.Queue[index])) return false;
+            if (index < 0 || !world.CancelBuildingQueue(team, factory, index, factory.Queue[index])) return false;
             Record();
             return true;
         }

@@ -16,16 +16,17 @@ namespace OpenZ.Sim
         internal readonly struct Threat
         {
             internal readonly ZObject Fort, Enemy;
-            internal readonly double Urgency;
-            internal Threat(ZObject fort, ZObject enemy, double urgency)
-            { Fort = fort; Enemy = enemy; Urgency = urgency; }
+            internal readonly double Urgency, Deadline;
+            internal Threat(ZObject fort, ZObject enemy, double urgency, double deadline = double.PositiveInfinity)
+            { Fort = fort; Enemy = enemy; Urgency = urgency; Deadline = deadline; }
         }
 
         internal static Threat FortThreat(ZObject fort, List<ZObject> visibleEnemies)
         {
             if (fort == null) return default;
             ZObject first = null;
-            double urgency = 0, priority = 0;
+            double urgency = 0, priority = 0, deadline = double.PositiveInfinity;
+            bool hasGate = fort.GetCreationMovePoint(out int gateX, out int gateY) && fort.IsFort;
             foreach (var enemy in visibleEnemies)
             {
                 if (!enemy.IsUnit || !enemy.CanAttack() && !enemy.CanMove) continue;
@@ -43,11 +44,22 @@ namespace OpenZ.Sim
                 if (attacking) value += 1;
                 if (enemy.IsMoving && enemy.CanMove) value *= 1.2;
                 urgency += value;
-                if (value <= priority) continue;
+                double eta = double.PositiveInfinity;
+                if (hasGate && enemy.CanMove && fort.CanEnterFort(enemy.Owner))
+                {
+                    double toGate = Math.Sqrt(ZAiGeometry.DistanceSquared(enemy, gateX, gateY));
+                    double approach = enemy.Dx * (gateX - enemy.CenterX) + enemy.Dy * (gateY - enemy.CenterY);
+                    if (approach > 0 || toGate <= 64)
+                        eta = Math.Max(0, toGate - 20) / Math.Max(1, Math.Max(enemy.AiTravelSpeed, enemy.RealMoveSpeed));
+                }
+                if (fort.IsFort && enemy.CanAttackObject(fort) && (attacking || enemy.WithinAttackRadius(fort)))
+                    eta = Math.Min(eta, Math.Max(1, fort.Health) / Math.Max(1, ZAiCombat.Firepower(enemy)));
+                if (eta > deadline || eta == deadline && value <= priority) continue;
+                deadline = eta;
                 priority = value;
                 first = enemy;
             }
-            return new Threat(fort, first, urgency);
+            return new Threat(fort, first, urgency, deadline);
         }
 
         internal Threat Relief(List<ZObject> forts, List<ZObject> visibleEnemies, ZAiTuning tuning,

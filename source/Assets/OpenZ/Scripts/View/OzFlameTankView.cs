@@ -19,7 +19,8 @@ namespace OpenZ
         static Material steel, trim, worn, red, teamPaint, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
-        float lastFire = -100, lastPulse = -100, temperature, nextSmoke;
+        float lastFire = -100, lastPulse = -100, temperature, nextSmoke, coolingStartTemperature;
+        bool wasCooling;
         Vector3 impact;
         Transform pivot;
 
@@ -190,9 +191,17 @@ namespace OpenZ
             if (firing) AimBarrels();
             float dt = Time.deltaTime;
             if (cooling)
-                temperature = 1f - Mathf.Clamp01((float)((elapsed - ZFlameTank.BurstSeconds) / ZFlameTank.CooldownSeconds));
+            {
+                if (!wasCooling) coolingStartTemperature = temperature;
+                float progress = Mathf.Clamp01((float)((elapsed - ZFlameTank.BurstSeconds) / ZFlameTank.CooldownSeconds));
+                temperature = Mathf.Min(temperature,coolingStartTemperature * (1f - progress));
+            }
             else
+            {
+                if (wasCooling) temperature = 0f;
                 temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 3f));
+            }
+            wasCooling = cooling;
             foreach (var (renderer,position) in hotSections)
             {
                 renderer.GetPropertyBlock(paint);

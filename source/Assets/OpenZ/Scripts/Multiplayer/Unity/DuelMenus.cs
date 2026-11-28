@@ -957,7 +957,7 @@ namespace OpenZ.Multiplayer
                 Portrait(button, type, (step - 54) / 2, 2, 44);
             }
         }
-        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
+        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == OpenZ.Sim.ZFlameTank.Type ? "PYRO TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
         void BuildBalancing(DuelRules rules, bool editable)
         {
             var territory = Panel("TERRITORY CONSTRUCTION TIME BONUS CAP", 80, 250, 858, 292);

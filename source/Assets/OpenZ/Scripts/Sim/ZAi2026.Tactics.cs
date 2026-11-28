@@ -146,7 +146,7 @@ namespace OpenZ.Sim
 
         internal static bool IsRobotAgainstTank(ZObject unit, ZObject target) => unit.IsRobot &&
             target.Kind == ZKind.Vehicle &&
-            (target.Type is "light" or "medium" or "heavy" or ZMTank.Type || ZBigTanks.Is(target.Type));
+            (target.Type is "light" or "medium" or "heavy" or ZMTank.Type or ZFlameTank.Type || ZBigTanks.Is(target.Type));
 
         static bool UnsupportedRobotChase(ZObject unit, ZObject target) =>
             IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target);

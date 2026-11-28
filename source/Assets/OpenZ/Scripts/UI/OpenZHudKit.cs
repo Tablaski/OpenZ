@@ -598,6 +598,7 @@ namespace OpenZ
             {
                 case "light": n = "LIGHT TANK"; break;
                 case "medium": n = "MECH"; break;
+                case ZFlameTank.Type: n = "PYRO TANK"; break;
                 case ZMTank.Type: n = "MEDIUM TANK"; break;                           // DV145: the new tank (the mech keeps Zod's medium type)
                 case "heavy": n = "HEAVY TANK"; break;
                 case OzBigTanks.Mammoth: n = "MAMMOTH"; break; case OzBigTanks.Bizon: n = "BIZON"; break;   // 1.5 DV180 / DV181

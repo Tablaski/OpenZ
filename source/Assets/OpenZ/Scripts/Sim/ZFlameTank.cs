@@ -30,10 +30,8 @@ namespace OpenZ.Sim
 
     public partial class ZObject
     {
-        double flameBurstStart = double.NegativeInfinity;
+        public double FlameBurstStartedAt { get; private set; } = double.NegativeInfinity;
         int flamePulseIndex;
-
-        public double FlameBurstStartedAt => flameBurstStart;
 
         // The cycle advances in simulation time even when a target is lost.
         void FlameTankFire(double time, ZObject target)
@@ -41,10 +39,10 @@ namespace OpenZ.Sim
             if (!CanAttackObject(target)) { Disengage(); return; }
             if (!WithinAttackRadius(target) || LosHoldShot(target)) return;
 
-            double elapsed = time - flameBurstStart;
+            double elapsed = time - FlameBurstStartedAt;
             if (elapsed >= ZFlameTank.BurstSeconds + ZFlameTank.CooldownSeconds)
             {
-                flameBurstStart = time;
+                FlameBurstStartedAt = time;
                 flamePulseIndex = 0;
                 elapsed = 0;
             }

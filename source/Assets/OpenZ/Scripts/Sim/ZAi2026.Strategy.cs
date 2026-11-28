@@ -224,6 +224,8 @@ namespace OpenZ.Sim
 
         double Value(ZUnitSettings stats)
         {
+            if (stats.name == ZFlameTank.Type)
+                return (Value(world.S.Unit(ZMTank.Type)) + Value(world.S.Unit("heavy"))) * .5;
             double reload = Math.Max(.2, stats.attack_speed);
             double hit = stats.attack_missile_speed > 0 ? 1 : Math.Max(.05, stats.attack_damage_chance);
             double firepower = Math.Max(1, stats.Damage * hit / reload);

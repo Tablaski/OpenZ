@@ -518,6 +518,9 @@ namespace OpenZ.Sim
             pick = RobotMixPick(b, HeavyPick(b, zodPick));
             pick = MechMixPick(b, zodPick, pick);
             pick = ElectrobotPick(b, pick);
+            if (b.Building && b.CurUnit == ZFlameTank.Type && W.DuelAllowsUnit(ZFlameTank.Type)) return b.CurUnit;
+            if ((pick == null || ((pick == ZMTank.Type || pick == ZMTank.Mech) && b.BuiltCount % 4 == 2)) &&
+                ZBuildLists.InList(b.Type, b.BuildLevel, ZFlameTank.Type) && W.DuelAllowsUnit(ZFlameTank.Type)) return ZFlameTank.Type;
             if (pick == null || W.DuelAllowsUnit(pick)) return pick;
             if (zodPick != null && W.DuelAllowsUnit(zodPick)) return zodPick;
             var permitted = W.ProductionUnits(b);

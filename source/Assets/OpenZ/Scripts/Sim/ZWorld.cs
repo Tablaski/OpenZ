@@ -323,6 +323,7 @@ namespace OpenZ.Sim
                 case "tough": o.HasExplosivesFlag = true; o.DamageIsMissile = true; break;
                 case ZEvilZod.Type: o.IsEvilZod = ZWorld.EvilZodDeviation; break;      // DV161 (Sim/ZEvilZod.cs): false for every object of every level
                 case "jeep": o.CanSnipe = true; o.CanBeSnipedFlag = true; break;
+                case ZFlameTank.Type: o.HasExplosivesFlag = true; o.HasLid = true; o.CanBeSnipedFlag = true; break;
                 case "light": case "medium": case ZMTank.Type: case "heavy": o.HasExplosivesFlag = true; o.DamageIsMissile = true; o.HasLid = true; o.CanBeSnipedFlag = true; break;   // DV145: the medium tank is a lid tank like the light tank
                 case ZBigTanks.Mammoth: case ZBigTanks.Bizon: o.HasExplosivesFlag = true; o.DamageIsMissile = true; o.HasLid = true; o.CanBeSnipedFlag = true; break;   // 1.5 DV180 / DV181: lid tanks like the heavy (Sim/ZBigTanks.cs)
                 case "missile_launcher": o.HasExplosivesFlag = true; o.DamageIsMissile = true; break;

@@ -925,6 +925,7 @@ namespace OpenZ.Sim
             if (ApcDriverPopHold(time)) return;                                                      // DV87: the APC's lone driver comes up through the roof hatch first (ZObject.DriverFire.cs)
             if (IsElectroWeapon) { ElectroFire(time, playerGiven); return; }                          // electrobot_v1 DV45: windup, bolt, stun, recharge (ZObject.Electro.cs)
             if (IsEvilZod) { EvilFire(time); return; }                                                // DV161: his shot: no roll, the damage by range (Sim/ZEvilZod.cs)
+            if (Type == ZFlameTank.Type) { FlameTankFire(time, t); return; }
             if (time < nextDamageTime) return;
             if (WalkShotOutOfRange(t)) { Disengage(); return; }                        // DV57: a walker's target left its range (no cooldown used)
             if (DodgeRadar && CanAttackObject(t) && LosHoldShot(t)) return;             // A blocked shot leaves the gun ready for the next opening.

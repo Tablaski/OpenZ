@@ -35,7 +35,7 @@ namespace OpenZ.Sim
     public sealed class ZSettings
     {
         public static readonly string[] Robots = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" };   // electrobot_v1 DV45: OpenZ's seventh robot (not in Z)
-        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, "heavy", "apc", "missile_launcher", "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
+        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", "apc", "missile_launcher", "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
         public static readonly string[] Cannons = { "gatling", "gun", "howitzer", "missile_cannon" };
 
         public readonly Dictionary<string, ZUnitSettings> Units = new Dictionary<string, ZUnitSettings>();
@@ -73,6 +73,7 @@ namespace OpenZ.Sim
             }
             ZEvilZod.Fill(s);                                                        // DV161: EvilZod's row, made from the rows of the text (Sim/ZEvilZod.cs)
             ZMTank.FillIfMissing(s);                                                 // DV145: a settings text without the medium tank's row gets the derived one (Sim/ZMTank.cs)
+            ZFlameTank.Fill(s);
             ZBigTanks.Fill(s);                                                       // 1.5 DV180 / DV181 (kit new_tanks): the Mammoth's and the Bizon's rows from the heavy, light and medium tank rows (Sim/ZBigTanks.cs)
             ZMechHp.Apply(s);                                                        // DV147: the mech's health x 0.95 while its switch is on (Sim/ZMechHp.cs)
             ZGatlingBuff.Apply(s);                                                   // DV170: the gatling's range x 1.10 (120 -> 132 px), damage per shot x 1.15 while its switch is on (Sim/ZGatlingBuff.cs)

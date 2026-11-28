@@ -61,6 +61,8 @@ namespace OpenZ
         static readonly Dictionary<(Team, bool), Texture2D> portraits = new Dictionary<(Team, bool), Texture2D>();
         static readonly int AtmoEnabled = Shader.PropertyToID("_AtmoEnabled");
         static readonly int ShimmerAmount = Shader.PropertyToID("_ShimmerAmount");
+        const float PortraitHatchZ = -1.35f, PortraitHatchY = 1.66f;
+        static Mesh portraitHatch;
 
         internal static Texture2D Portrait(Team team)
         {
@@ -79,6 +81,7 @@ namespace OpenZ
             var previous = RenderTexture.active;
             float atmo = Shader.GetGlobalFloat(AtmoEnabled);
             float shimmer = Shader.GetGlobalFloat(ShimmerAmount);
+            var crewMeshes = new List<Mesh>();
             try
             {
                 var vehicle = Instantiate(OzMlrs.Models.PrefabV2, stage.transform, false);
@@ -89,7 +92,7 @@ namespace OpenZ
                 if (!model) return null;
                 model.enabled = false;
                 model.ApplyPaint();
-                AddPortraitDriver(model.cab.transform, gruntPrefab, team);
+                AddPortraitDriver(model.cab.transform, gruntPrefab, team, crewMeshes);
 
                 var cameraNode = Node(stage.transform, "Portrait camera", new Vector3(-2.45f, 3.65f, -7f));
                 var camera = cameraNode.gameObject.AddComponent<Camera>();
@@ -126,6 +129,7 @@ namespace OpenZ
                 RenderTexture.ReleaseTemporary(texture);
                 stage.SetActive(false);
                 Destroy(stage);
+                foreach (var mesh in crewMeshes) Destroy(mesh);
             }
         }
 
@@ -139,14 +143,26 @@ namespace OpenZ
             light.renderMode = LightRenderMode.ForcePixel;
         }
 
-        static void AddPortraitDriver(Transform parent, GameObject gruntPrefab, Team team)
+        static void AddPortraitDriver(Transform parent, GameObject gruntPrefab, Team team, List<Mesh> crewMeshes)
         {
-            var headPosition = new Vector3(-.19f, 2.25f, -1.77f);
+            if (!portraitHatch)
+            {
+                var hatch = new Geometry();
+                foreach (int side in new[] { -1, 1 })
+                {
+                    hatch.Box(side * .48f, PortraitHatchY, PortraitHatchZ, .12f, .13f, .66f, Surface.Rim);
+                    hatch.Box(0f, PortraitHatchY, PortraitHatchZ + side * .31f, .94f, .13f, .12f, Surface.Rim);
+                }
+                portraitHatch = hatch.Mesh("MSLR 1996 portrait hatch");
+            }
+            AddMesh(parent, "Driver hatch", portraitHatch);
+
+            var headPosition = new Vector3(0f, 2.24f, PortraitHatchZ);
             if (gruntPrefab)
             {
                 var driver = Instantiate(gruntPrefab, parent, false);
                 driver.name = "MSLR 1996 Grunt driver";
-                driver.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                driver.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 18f, 0f));
                 driver.transform.localScale = Vector3.one * 1.18f;
                 foreach (var behaviour in driver.GetComponentsInChildren<Behaviour>(true))
                     behaviour.enabled = false;
@@ -161,6 +177,7 @@ namespace OpenZ
                     driver.transform.position += parent.TransformPoint(headPosition) - headBone.position;
                     var repaint = driver.GetComponent<TeamPaint>();
                     if (repaint) repaint.Team = team;
+                    TrimPortraitCrew(driver, parent.TransformPoint(Vector3.up * (PortraitHatchY - .11f)).y, crewMeshes);
                     return;
                 }
                 driver.SetActive(false);
@@ -191,6 +208,48 @@ namespace OpenZ
                     color.SetColor(BaseColor, TeamColors.OriginalPaint(TeamColors.Shown(team)));
                     renderer.SetPropertyBlock(color, 0);
                 }
+            }
+        }
+
+        static void TrimPortraitCrew(GameObject driver, float deck, List<Mesh> meshes)
+        {
+            foreach (var skin in driver.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!skin.enabled || !skin.gameObject.activeSelf) continue;
+                var mesh = new Mesh { name = "MSLR 1996 Grunt bust" };
+                meshes.Add(mesh);
+                skin.BakeMesh(mesh);
+                var vertices = mesh.vertices;
+                var visible = new bool[vertices.Length];
+                var pose = skin.transform.localToWorldMatrix;
+                for (int i = 0; i < vertices.Length; i++)
+                    visible[i] = pose.MultiplyPoint3x4(vertices[i]).y >= deck;
+
+                for (int slot = 0; slot < mesh.subMeshCount; slot++)
+                {
+                    var original = mesh.GetTriangles(slot);
+                    var triangles = new List<int>(original.Length);
+                    for (int i = 0; i < original.Length; i += 3)
+                    {
+                        if (!visible[original[i]] || !visible[original[i + 1]] || !visible[original[i + 2]]) continue;
+                        triangles.Add(original[i]);
+                        triangles.Add(original[i + 1]);
+                        triangles.Add(original[i + 2]);
+                    }
+                    mesh.SetTriangles(triangles, slot);
+                }
+
+                var bust = Node(skin.transform, "Driver bust", Vector3.zero);
+                bust.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = bust.gameObject.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = skin.sharedMaterials;
+                var paint = new MaterialPropertyBlock();
+                for (int slot = 0; slot < renderer.sharedMaterials.Length; slot++)
+                {
+                    skin.GetPropertyBlock(paint, slot);
+                    renderer.SetPropertyBlock(paint, slot);
+                }
+                skin.enabled = false;
             }
         }
 

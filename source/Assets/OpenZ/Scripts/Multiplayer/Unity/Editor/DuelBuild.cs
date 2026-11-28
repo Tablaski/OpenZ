@@ -140,6 +140,20 @@ namespace OpenZ.Multiplayer.Editor
             read.SetUnitPreset(DuelUnitPreset.Z1996);
             if (read.AllowsTile(stock) || !read.AllowsTile(classic))
                 throw new Exception("The Z 1996 roster must select only the MSLR 1996.");
+            foreach (var preset in new[] { DuelUnitPreset.OpenZ, DuelUnitPreset.Z1996 })
+            {
+                read.SetUnitPreset(preset);
+                bool classicByDefault = preset == DuelUnitPreset.Z1996;
+                read.ToggleUnitTile(classicByDefault ? stock : classic);
+                lobby.ChangeRules(0, read);
+                read = JsonUtility.FromJson<DuelLobbyData>(JsonUtility.ToJson(DuelLobbyData.From(lobby))).ReadRules();
+                if (read.UnitPreset != preset || read.AllowsTile(classic) == classicByDefault ||
+                    read.AllowsTile(stock) != classicByDefault)
+                    throw new Exception("The missile launcher swap must preserve the named preset across the wire.");
+                read.ToggleUnitTile(classicByDefault ? classic : stock);
+                if (read.UnitPreset != preset || read.AllowsTile(classic) != classicByDefault)
+                    throw new Exception("Switching back must restore the preset's default launcher.");
+            }
             Debug.Log("[OpenZ Duel] Unity wire validation PASS: waypoints, combat events, common rules, optional handicap and exclusive missile launcher variants.");
         }
     }

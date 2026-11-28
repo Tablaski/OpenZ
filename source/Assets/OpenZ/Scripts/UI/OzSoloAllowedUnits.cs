@@ -13,7 +13,7 @@ namespace OpenZ
     public sealed class OzSoloAllowedUnits : MonoBehaviour
     {
         public const string Label="ALLOWED UNITS",Preference="oz_solo_allowed_units_v1";
-        [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon,classicMissileLauncher; }
+        [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon,classicMissileLauncher,swapPresetMissileLauncher; }
         static OzSoloAllowedUnits instance;static int closedFrame=-1;
         public static bool CapturesInput=>instance||closedFrame==Time.frameCount;
         DuelRules rules;Action changed;RectTransform sheet;float scroll=1;
@@ -28,6 +28,7 @@ namespace OpenZ
                 var saved=JsonUtility.FromJson<Selection>(json);
                 if(saved==null||!Enum.IsDefined(typeof(DuelUnitPreset),saved.preset)||saved.allowed==null||saved.allowed.Length>DuelUnitRoster.All.Length||saved.allowed.Distinct().Count()!=saved.allowed.Length||saved.allowed.Any(t=>!DuelUnitRoster.Known(t)))return rules;
                 rules.SetUnitPreset((DuelUnitPreset)saved.preset);
+                rules.SwapPresetMissileLauncher = saved.swapPresetMissileLauncher;
                 if(rules.UnitPreset==DuelUnitPreset.Custom)
                 {
                     rules.CustomClassicMissileLauncher = saved.schema < 2
@@ -67,7 +68,7 @@ namespace OpenZ
             PlayerPrefs.SetString(Preference,JsonUtility.ToJson(new Selection
             {
                 schema=2,preset=(int)rules.UnitPreset,allowed=rules.AllowedUnits.ToArray(),
-                excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon,classicMissileLauncher=rules.CustomClassicMissileLauncher
+                excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon,classicMissileLauncher=rules.CustomClassicMissileLauncher,swapPresetMissileLauncher=rules.SwapPresetMissileLauncher
             }));
             PlayerPrefs.Save();
         }

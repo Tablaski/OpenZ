@@ -63,8 +63,9 @@ namespace OpenZ.Multiplayer
         public List<string> AllowedUnits = new List<string>(DuelUnitRoster.All);
         // These map-only units default to allowed in existing saved OpenZ and Custom lobbies.
         public bool ExcludeMammoth, ExcludeBizon, CustomClassicMissileLauncher;
-        public bool ClassicMissileLauncher => UnitPreset == DuelUnitPreset.Z1996 ||
-            UnitPreset == DuelUnitPreset.Custom && CustomClassicMissileLauncher;
+        public bool SwapPresetMissileLauncher;
+        public bool ClassicMissileLauncher => UnitPreset == DuelUnitPreset.Custom
+            ? CustomClassicMissileLauncher : (UnitPreset == DuelUnitPreset.Z1996) ^ SwapPresetMissileLauncher;
 
         public bool AllowsTile(string type) => type == DuelUnitRoster.MissileLauncher1996
             ? ClassicMissileLauncher && Allows(DuelUnitRoster.MissileLauncher)
@@ -75,7 +76,11 @@ namespace OpenZ.Multiplayer
             bool enable = !AllowsTile(type);
             if (type == DuelUnitRoster.MissileLauncher || type == DuelUnitRoster.MissileLauncher1996)
             {
-                SetUnitPreset(DuelUnitPreset.Custom);
+                if (UnitPreset != DuelUnitPreset.Custom)
+                {
+                    if (enable) SwapPresetMissileLauncher = !SwapPresetMissileLauncher;
+                    return;
+                }
                 if (enable) CustomClassicMissileLauncher = type == DuelUnitRoster.MissileLauncher1996;
                 SetUnitAllowed(DuelUnitRoster.MissileLauncher, enable);
             }
@@ -100,6 +105,7 @@ namespace OpenZ.Multiplayer
         {
             if (preset == DuelUnitPreset.Custom) { CustomClassicMissileLauncher = ClassicMissileLauncher; UnitPreset = preset; return; }
             if (preset != DuelUnitPreset.OpenZ && preset != DuelUnitPreset.Z1996) throw new ArgumentOutOfRangeException(nameof(preset));
+            if (UnitPreset != preset) SwapPresetMissileLauncher = false;
             CustomClassicMissileLauncher = preset == DuelUnitPreset.Z1996;
             UnitPreset = preset; AllowedUnits = new List<string>(preset == DuelUnitPreset.OpenZ ? DuelUnitRoster.All : DuelUnitRoster.Z1996);
             ExcludeMammoth = ExcludeBizon = preset == DuelUnitPreset.Z1996;
@@ -160,7 +166,7 @@ namespace OpenZ.Multiplayer
             RedFortTurrets = RedFortTurrets == null ? null : (string[])RedFortTurrets.Clone(),
             BlueFortTurrets = BlueFortTurrets == null ? null : (string[])BlueFortTurrets.Clone(),
             TankDynamics = TankDynamics, RobotDynamics = RobotDynamics, UnitPreset = UnitPreset, AllowedUnits = new List<string>(AllowedUnits),
-            ExcludeMammoth = ExcludeMammoth, ExcludeBizon = ExcludeBizon, CustomClassicMissileLauncher = CustomClassicMissileLauncher
+            ExcludeMammoth = ExcludeMammoth, ExcludeBizon = ExcludeBizon, CustomClassicMissileLauncher = CustomClassicMissileLauncher, SwapPresetMissileLauncher = SwapPresetMissileLauncher
         };
 
         public void Validate()

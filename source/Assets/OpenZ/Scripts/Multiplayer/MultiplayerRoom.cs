@@ -12,7 +12,7 @@ namespace OpenZ.Multiplayer
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne;
         public RadarLossRule RadarLoss;
-        public bool CustomRoster, CustomClassicMissileLauncher;
+        public bool CustomRoster, CustomClassicMissileLauncher, SwapPresetMissileLauncher;
         public string[] CustomUnits = Array.Empty<string>();
         public bool ExcludeMammoth, ExcludeBizon;
         public string TankDynamics = "", RobotDynamics = "";
@@ -56,8 +56,9 @@ namespace OpenZ.Multiplayer
             !CustomRoster || (unit == ZBigTanks.Mammoth ? !ExcludeMammoth :
                 unit == ZBigTanks.Bizon ? !ExcludeBizon : CustomUnits.Contains(unit));
 
-        internal bool ClassicMissileLauncher => ClassicUnits ||
-            CustomRoster && CustomClassicMissileLauncher && Allows(DuelUnitRoster.MissileLauncher);
+        internal bool ClassicMissileLauncher => CustomRoster
+            ? CustomClassicMissileLauncher && Allows(DuelUnitRoster.MissileLauncher)
+            : ClassicUnits ^ SwapPresetMissileLauncher;
 
         internal SkirmishRules Copy()
         {

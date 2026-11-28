@@ -389,6 +389,7 @@ namespace OpenZ.Multiplayer
 
                 void SetRoster(bool classic)
                 {
+                    if (rules.CustomRoster || rules.ClassicUnits != classic) rules.SwapPresetMissileLauncher = false;
                     rules.ClassicUnits = classic;
                     rules.CustomRoster = false;
                     RemoveDisallowedExtras(rules);
@@ -503,6 +504,7 @@ namespace OpenZ.Multiplayer
             Button(panel, "CLOSE", 1260, 12, 190, () => { PauseHostSetup(); roomCustomUnits = false; dirty = true; });
             var roster = new DuelRules();
             roster.SetUnitPreset(rules.CustomRoster ? DuelUnitPreset.Custom : rules.ClassicUnits ? DuelUnitPreset.Z1996 : DuelUnitPreset.OpenZ);
+            roster.SwapPresetMissileLauncher = rules.SwapPresetMissileLauncher;
             if (rules.CustomRoster)
             {
                 roster.AllowedUnits = rules.CustomUnits.ToList();
@@ -516,6 +518,7 @@ namespace OpenZ.Multiplayer
                 rules.ClassicUnits = roster.UnitPreset == DuelUnitPreset.Z1996;
                 rules.CustomUnits = roster.AllowedUnits.ToArray();
                 rules.CustomClassicMissileLauncher = roster.CustomClassicMissileLauncher;
+                rules.SwapPresetMissileLauncher = roster.SwapPresetMissileLauncher;
                 rules.ExcludeMammoth = roster.ExcludeMammoth;
                 rules.ExcludeBizon = roster.ExcludeBizon;
                 RemoveDisallowedExtras(rules);

@@ -251,7 +251,7 @@ namespace OpenZ.Multiplayer
                     !rules.Common.SequenceEqual(old.Common)) Add("Armies", "Starting armies updated");
                 if (rules.RadarLoss != old.RadarLoss || rules.FriendlyFire != old.FriendlyFire ||
                     rules.NerfedHowitzers != old.NerfedHowitzers || rules.ClassicUnits != old.ClassicUnits ||
-                    rules.CustomRoster != old.CustomRoster || rules.CustomClassicMissileLauncher != old.CustomClassicMissileLauncher || !rules.CustomUnits.SequenceEqual(old.CustomUnits) ||
+                    rules.CustomRoster != old.CustomRoster || rules.SwapPresetMissileLauncher != old.SwapPresetMissileLauncher || rules.CustomClassicMissileLauncher != old.CustomClassicMissileLauncher || !rules.CustomUnits.SequenceEqual(old.CustomUnits) ||
                     rules.ExcludeMammoth != old.ExcludeMammoth || rules.ExcludeBizon != old.ExcludeBizon ||
                     rules.ClassicDynamics != old.ClassicDynamics || rules.TankDynamics != old.TankDynamics ||
                     rules.RobotDynamics != old.RobotDynamics) Add("Battle", "Battle rules updated");

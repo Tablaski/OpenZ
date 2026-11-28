@@ -61,7 +61,7 @@ namespace OpenZ
         static readonly Dictionary<(Team, bool), Texture2D> portraits = new Dictionary<(Team, bool), Texture2D>();
         static readonly int AtmoEnabled = Shader.PropertyToID("_AtmoEnabled");
         static readonly int ShimmerAmount = Shader.PropertyToID("_ShimmerAmount");
-        const float PortraitHatchZ = -1.35f, PortraitHatchY = 1.66f;
+        const float PortraitHatchZ = -1.56f, PortraitHatchY = 1.66f;
         static Mesh portraitHatch;
 
         internal static Texture2D Portrait(Team team)
@@ -157,7 +157,7 @@ namespace OpenZ
             }
             AddMesh(parent, "Driver hatch", portraitHatch);
 
-            var headPosition = new Vector3(0f, 2.24f, PortraitHatchZ);
+            var headPosition = new Vector3(0f, 2.16f, PortraitHatchZ);
             if (gruntPrefab)
             {
                 var driver = Instantiate(gruntPrefab, parent, false);
@@ -177,7 +177,7 @@ namespace OpenZ
                     driver.transform.position += parent.TransformPoint(headPosition) - headBone.position;
                     var repaint = driver.GetComponent<TeamPaint>();
                     if (repaint) repaint.Team = team;
-                    TrimPortraitCrew(driver, parent.TransformPoint(Vector3.up * (PortraitHatchY - .11f)).y, crewMeshes);
+                    HidePortraitLegs(driver, crewMeshes);
                     return;
                 }
                 driver.SetActive(false);
@@ -211,45 +211,44 @@ namespace OpenZ
             }
         }
 
-        static void TrimPortraitCrew(GameObject driver, float deck, List<Mesh> meshes)
+        static void HidePortraitLegs(GameObject driver, List<Mesh> meshes)
         {
             foreach (var skin in driver.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (!skin.enabled || !skin.gameObject.activeSelf) continue;
-                var mesh = new Mesh { name = "MSLR 1996 Grunt bust" };
-                meshes.Add(mesh);
-                skin.BakeMesh(mesh);
-                var vertices = mesh.vertices;
-                var visible = new bool[vertices.Length];
-                var pose = skin.transform.localToWorldMatrix;
-                for (int i = 0; i < vertices.Length; i++)
-                    visible[i] = pose.MultiplyPoint3x4(vertices[i]).y >= deck;
+                var source = skin.sharedMesh;
+                if (!skin.enabled || !skin.gameObject.activeSelf || !source || !source.isReadable) continue;
+                var bones = skin.bones;
+                var leg = new bool[bones.Length];
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    string name = bones[i] ? bones[i].name : "";
+                    leg[i] = name.Contains("Leg") || name.Contains("Foot") || name.Contains("Toe");
+                }
 
+                var weights = source.boneWeights;
+                if (weights.Length != source.vertexCount) continue;
+                var mesh = Instantiate(source);
+                mesh.name = "MSLR 1996 Grunt bust";
+                meshes.Add(mesh);
                 for (int slot = 0; slot < mesh.subMeshCount; slot++)
                 {
                     var original = mesh.GetTriangles(slot);
                     var triangles = new List<int>(original.Length);
                     for (int i = 0; i < original.Length; i += 3)
                     {
-                        if (!visible[original[i]] || !visible[original[i + 1]] || !visible[original[i + 2]]) continue;
+                        if (InLeg(original[i]) || InLeg(original[i + 1]) || InLeg(original[i + 2])) continue;
                         triangles.Add(original[i]);
                         triangles.Add(original[i + 1]);
                         triangles.Add(original[i + 2]);
                     }
                     mesh.SetTriangles(triangles, slot);
                 }
-
-                var bust = Node(skin.transform, "Driver bust", Vector3.zero);
-                bust.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = bust.gameObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = skin.sharedMaterials;
-                var paint = new MaterialPropertyBlock();
-                for (int slot = 0; slot < renderer.sharedMaterials.Length; slot++)
+                skin.sharedMesh = mesh;
+                bool InLeg(int vertex)
                 {
-                    skin.GetPropertyBlock(paint, slot);
-                    renderer.SetPropertyBlock(paint, slot);
+                    int bone = weights[vertex].boneIndex0;
+                    return bone < leg.Length && leg[bone];
                 }
-                skin.enabled = false;
             }
         }
 

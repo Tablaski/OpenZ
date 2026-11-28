@@ -15,7 +15,8 @@ namespace OpenZ.Multiplayer
             "jeep", "light", "medium", "mtank", "heavy", "apc", "missile_launcher", "crane",
             "gatling", "gun", "howitzer", "missile_cannon", "heroes", "evilzod", "shuttle" };
         public static readonly string[] Lobby = All.Concat(ZBigTanks.Types).ToArray();
-        public static readonly string[] Tiles = Lobby.Concat(new[] { MissileLauncher1996 }).ToArray();
+        public static readonly string[] Tiles = Lobby.SelectMany(type =>
+            type == MissileLauncher ? new[] { type, MissileLauncher1996 } : new[] { type }).ToArray();
         public static readonly string[] Z1996 = { "grunt", "psycho", "sniper", "tough", "pyro", "laser",
             "jeep", "light", "mtank", "heavy", "apc", "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon" };
         public static bool Known(string type) => Array.IndexOf(All, type) >= 0;

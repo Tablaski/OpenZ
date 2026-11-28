@@ -51,12 +51,12 @@ namespace OpenZ
         {
             var emitter = socket.gameObject.AddComponent<ParticleSystem>();
             var main = emitter.main;
-            main.startLifetime = .22f;
-            main.startSpeed = .65f;
-            main.startSize = new ParticleSystem.MinMaxCurve(.06f,.13f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.26f,.43f,1),new Color(1,.46f,.055f));
+            main.startLifetime = .30f;
+            main.startSpeed = .86f;
+            main.startSize = new ParticleSystem.MinMaxCurve(.085f,.155f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.32f,.55f,1f),new Color(1f,.57f,.09f));
             var emission = emitter.emission;
-            emission.rateOverTime = 37;
+            emission.rateOverTime = 50;
             var shape = emitter.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.rotation = new Vector3(-90, 0, 0);
@@ -64,6 +64,11 @@ namespace OpenZ
             shape.radius = .017f;
             var renderer = socket.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = PilotMaterial();
+            var lamp = Node("Pilot glow",socket,Vector3.up*.055f).gameObject.AddComponent<Light>();
+            lamp.type = LightType.Point;
+            lamp.color = new Color(1f,.42f,.10f);
+            lamp.range = .82f;
+            lamp.intensity = .68f;
             emitter.Play();
         }
 
@@ -100,16 +105,28 @@ namespace OpenZ
                 return;
             }
             impact = to;
+            AimBarrels();
             lastFire = Time.time;
             if (Time.time - lastPulse < .045f) return;
             lastPulse = Time.time;
             for (int i = 0; i < 2; i++)
             {
                 Transform mouth = muzzles[i];
-                Vector3 offset = pivot.right * (i == 0 ? -.25f : .25f);
-                if (!OpenZPyroFire.DragonCue(-unit.Id * 2 - 2 - i, () => mouth ? mouth.position : to, mouth, victim, to + offset,true) && fx)
+                Vector3 offset = turret.right * mouth.localPosition.x;
+                if (!OpenZPyroFire.DragonCue(-unit.Id * 2 - 2 - i, () => mouth ? mouth.position + mouth.forward * .035f : to, mouth, victim, to + offset,true) && fx)
                     fx.Flame(mouth.position,to + offset);
             }
+        }
+
+        void AimBarrels()
+        {
+            Vector3 direction = impact - turret.position;
+            if (direction.sqrMagnitude < .1f) return;
+            Quaternion estimate = Quaternion.LookRotation(direction, Vector3.up);
+            Vector3 barrelHeight = estimate * (Vector3.up * muzzles[0].localPosition.y * turret.lossyScale.y);
+            direction -= barrelHeight;
+            if (direction.sqrMagnitude > .1f)
+                turret.rotation = Quaternion.LookRotation(direction, Vector3.up);
         }
 
         void LateUpdate()
@@ -120,8 +137,7 @@ namespace OpenZ
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
             bool firing = alive && Time.time < lastFire + .20f;
-            if (firing && (impact - turret.position).sqrMagnitude > 0.1f)
-                turret.rotation = Quaternion.LookRotation(impact - turret.position);
+            if (firing) AimBarrels();
             float dt = Time.deltaTime;
             temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 2.35f));
             foreach (var (renderer,position) in hotSections)

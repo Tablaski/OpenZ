@@ -16,7 +16,7 @@ namespace OpenZ
         static Material steel, trim, worn, red, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
-        float lastFire = -100, lastPulse = -100, temperature, nextSmoke;
+        float lastFire = -100, lastPulse = -100, temperature, nextSmoke, nextMuzzleCore;
         Vector3 impact;
         Transform pivot;
 
@@ -137,7 +137,15 @@ namespace OpenZ
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
             bool firing = alive && Time.time < lastFire + .20f;
-            if (firing) AimBarrels();
+            if (firing)
+            {
+                AimBarrels();
+                if (Time.time >= nextMuzzleCore)
+                {
+                    nextMuzzleCore = Time.time + .027f;
+                    foreach (var mouth in muzzles) OpenZPyroFire.FlameTankMuzzleCore(mouth);
+                }
+            }
             float dt = Time.deltaTime;
             temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 2.35f));
             foreach (var (renderer,position) in hotSections)

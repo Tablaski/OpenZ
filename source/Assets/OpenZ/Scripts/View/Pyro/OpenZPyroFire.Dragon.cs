@@ -12,6 +12,13 @@ namespace OpenZ
     /// </summary>
     public sealed partial class OpenZPyroFire
     {
+        internal static void MuzzleShimmer(Vector3 outlet, float temperature)
+        {
+            if (!I || !I.ready || !I.shimmer || !I.OnScreen(outlet,.08f)) return;
+            I.AddShimmer(outlet, Mathf.Lerp(.26f,.85f,temperature), temperature,
+                Vector3.SqrMagnitude(outlet - I.Focus));
+        }
+
         static bool ReadyForDragon()
         {
             if (!Enabled) return false;

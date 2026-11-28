@@ -16,7 +16,7 @@ namespace OpenZ
         static Material steel, trim, worn, red, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
-        float lastFire = -100, lastPulse = -100, temperature;
+        float lastFire = -100, lastPulse = -100, temperature, nextSmoke;
         Vector3 impact;
         Transform pivot;
 
@@ -147,12 +147,28 @@ namespace OpenZ
                 paint.SetColor(Emission,new Color(5.5f,1.35f,.085f) * glow);
                 renderer.SetPropertyBlock(paint);
             }
+            if (alive && !firing && temperature > .02f) CooldownEffects();
             Vector3 origin = (muzzles[0].position + muzzles[1].position) * .5f;
             for (int i=0;i<jetLights.Length;i++)
             {
                 jetLights[i].transform.position = Vector3.Lerp(origin,impact,(i + .65f)/jetLights.Length);
                 float intensity = firing ? Mathf.Lerp(2f,7f,NightGrade.NightK) : 0f;
                 jetLights[i].intensity = Mathf.MoveTowards(jetLights[i].intensity,intensity,dt*34f);
+            }
+        }
+
+        void CooldownEffects()
+        {
+            bool puff = Time.time >= nextSmoke;
+            if (puff) nextSmoke = Time.time + Mathf.Lerp(.36f, .13f, temperature);
+            foreach (var muzzle in muzzles)
+            {
+                Vector3 outlet = muzzle.position + muzzle.forward * .09f;
+                OpenZPyroFire.MuzzleShimmer(outlet + muzzle.forward * .18f, temperature);
+                if (puff && OpenZFxPlayer.I)
+                    OpenZFxPlayer.I.EmitChannel("m12_smoke", outlet,
+                        muzzle.forward * .42f + Vector3.up * .63f, 1.15f,
+                        Mathf.Lerp(.24f,.69f,temperature), OpenZPyroFire.SmokeDark, .44f * temperature);
             }
         }
 

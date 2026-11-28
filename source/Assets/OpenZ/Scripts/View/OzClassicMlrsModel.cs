@@ -58,7 +58,7 @@ namespace OpenZ
             return model;
         }
 
-        static readonly Dictionary<Team, Texture2D> portraits = new Dictionary<Team, Texture2D>();
+        static readonly Dictionary<(Team, bool), Texture2D> portraits = new Dictionary<(Team, bool), Texture2D>();
         static readonly int AtmoEnabled = Shader.PropertyToID("_AtmoEnabled");
         static readonly int ShimmerAmount = Shader.PropertyToID("_ShimmerAmount");
 
@@ -66,7 +66,9 @@ namespace OpenZ
         {
             if (team == Team.Neutral) team = UnitArt.HumanDrawnBlue ? Team.Blue : Team.Red;
             Team color = TeamColors.Shown(team);
-            if (portraits.TryGetValue(color, out var picture)) return picture;
+            var gruntPrefab = ZGame.I ? ZGame.I.Prefab("Z_bs01_grunt") : null;
+            var key = (color, gruntPrefab != null);
+            if (portraits.TryGetValue(key, out var picture)) return picture;
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !OzMlrs.Models.PrefabV2) return null;
 
             const int size = 512;
@@ -87,21 +89,21 @@ namespace OpenZ
                 if (!model) return null;
                 model.enabled = false;
                 model.ApplyPaint();
-                AddPortraitDriver(model.cab.transform);
+                AddPortraitDriver(model.cab.transform, gruntPrefab, team);
 
-                var cameraNode = Node(stage.transform, "Portrait camera", new Vector3(-5f, 4.3f, -7f));
+                var cameraNode = Node(stage.transform, "Portrait camera", new Vector3(-2.45f, 3.65f, -7f));
                 var camera = cameraNode.gameObject.AddComponent<Camera>();
                 camera.enabled = false;
-                cameraNode.LookAt(stage.transform.position + Vector3.up * 1.44f);
+                cameraNode.LookAt(stage.transform.position + new Vector3(0f, 1.83f, -.52f));
                 camera.orthographic = true;
-                camera.orthographicSize = 2.82f;
+                camera.orthographicSize = 1.98f;
                 camera.nearClipPlane = 3f;
                 camera.farClipPlane = 15f;
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = new Color32(19, 25, 31, 255);
+                camera.backgroundColor = new Color32(17, 40, 76, 255);
                 camera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
-                AddPortraitLight(stage.transform, new Vector3(-4f, 6f, -5f), new Color(1f, .89f, .75f), 16f);
-                AddPortraitLight(stage.transform, new Vector3(4f, 4f, 1f), new Color(.58f, .76f, 1f), 8f);
+                AddPortraitLight(stage.transform, new Vector3(-3.8f, 5f, -4f), new Color(1f, .82f, .63f), 31f);
+                AddPortraitLight(stage.transform, new Vector3(3.6f, 4f, -1f), new Color(.36f, .63f, 1f), 19f);
 
                 stage.SetActive(true);
                 var request = new UniversalRenderPipeline.SingleCameraRequest { destination = texture };
@@ -113,7 +115,7 @@ namespace OpenZ
                 picture = new Texture2D(size, size, TextureFormat.RGB24, false) { name = stage.name, wrapMode = TextureWrapMode.Clamp };
                 picture.ReadPixels(new Rect(0, 0, size, size), 0, 0);
                 picture.Apply(false, true);
-                portraits[color] = picture;
+                portraits[key] = picture;
                 return picture;
             }
             finally
@@ -137,25 +139,58 @@ namespace OpenZ
             light.renderMode = LightRenderMode.ForcePixel;
         }
 
-        static void AddPortraitDriver(Transform parent)
+        static void AddPortraitDriver(Transform parent, GameObject gruntPrefab, Team team)
         {
+            var headPosition = new Vector3(-.19f, 2.25f, -1.77f);
+            if (gruntPrefab)
+            {
+                var driver = Instantiate(gruntPrefab, parent, false);
+                driver.name = "MSLR 1996 Grunt driver";
+                driver.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                driver.transform.localScale = Vector3.one * 1.18f;
+                foreach (var behaviour in driver.GetComponentsInChildren<Behaviour>(true))
+                    behaviour.enabled = false;
+                Transform headBone = null;
+                foreach (var child in driver.GetComponentsInChildren<Transform>(true))
+                {
+                    if (child.name == "mixamorigHead") headBone = child;
+                    if (child.name == "BS01_Weapon_Grunt") child.gameObject.SetActive(false);
+                }
+                if (headBone)
+                {
+                    driver.transform.position += parent.TransformPoint(headPosition) - headBone.position;
+                    var repaint = driver.GetComponent<TeamPaint>();
+                    if (repaint) repaint.Team = team;
+                    return;
+                }
+                driver.SetActive(false);
+                Destroy(driver);
+            }
+
             var parts = RobotPopDeath.PartsOf("grunt");
             if (parts == null) return;
             for (int i = 0; i < parts.mesh.Length; i++)
             {
-                if (!parts.bone[i].EndsWith("Head", StringComparison.Ordinal)) continue;
+                bool isHead = parts.bone[i].EndsWith("Head", StringComparison.Ordinal);
+                if (!isHead && !parts.bone[i].EndsWith("Spine2", StringComparison.Ordinal)) continue;
                 var mesh = parts.mesh[i];
-                float scale = .52f / Mathf.Max(.01f, mesh.bounds.size.y);
-                var driver = Node(parent, "MSLR 1996 driver", new Vector3(-.60f, 1.94f, -1.64f));
-                driver.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                var head = Node(driver, "Driver head", -mesh.bounds.center * scale);
-                head.localScale = Vector3.one * scale;
-                head.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                float scale = .62f / Mathf.Max(.01f, mesh.bounds.size.y);
+                var driver = Node(parent, isHead ? "Grunt head" : "Grunt torso",
+                    headPosition + Vector3.down * (isHead ? 0f : .48f));
+                var piece = Node(driver, parts.bone[i], -mesh.bounds.center * scale);
+                piece.localScale = Vector3.one * scale;
+                piece.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var slots = new Material[mesh.subMeshCount];
                 for (int slot = 0; slot < slots.Length; slot++)
-                    slots[slot] = materials[(int)(slot == 0 ? Surface.Steel : Surface.Dark)];
-                head.gameObject.AddComponent<MeshRenderer>().sharedMaterials = slots;
-                return;
+                    slots[slot] = materials[(int)(slot == 0 ? isHead ? Surface.Steel : Surface.Team : Surface.Dark)];
+                var renderer = piece.gameObject.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = slots;
+                if (!isHead && slots.Length > 0)
+                {
+                    var color = new MaterialPropertyBlock();
+                    color.SetColor(BaseColor, TeamColors.OriginalPaint(TeamColors.Shown(team)));
+                    renderer.SetPropertyBlock(color, 0);
+                }
             }
         }
 

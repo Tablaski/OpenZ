@@ -20,7 +20,7 @@ namespace OpenZ
             Label(panel,editable ? "Starting armies, neutral map units and production. A unit toggle selects Custom. Original tech requirements still apply." :
                 "Starting armies, neutral map units and production. Original tech requirements still apply.",24,146,1410,16,OzUi.Ink);
             var roster = DuelUnitRoster.Tiles;
-            Label(panel,roster.Count(rules.AllowsTile)+"/"+roster.Length+" allowed · Mammoth and Bizon are map units on Bridge Game.",24,173,1410,14,OzUi.Muted);
+            Label(panel,roster.Count(rules.AllowsTile)+"/"+(roster.Length-1)+" allowed · Mammoth and Bizon are map units on Bridge Game.",24,173,1410,14,OzUi.Muted);
             var viewport=Hud.Node("Allowed units viewport",panel);viewport.TL(24,205,1432,560);viewport.gameObject.AddComponent<RectMask2D>();
             var background=viewport.gameObject.AddComponent<Image>();background.color=OzUi.GM950;
             var content=Hud.Node("Allowed units",viewport);content.TL(0,0,1432,((roster.Length+5)/6)*140);

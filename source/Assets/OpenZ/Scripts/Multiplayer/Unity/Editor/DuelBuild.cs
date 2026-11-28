@@ -140,7 +140,7 @@ namespace OpenZ.Multiplayer.Editor
             read.SetUnitPreset(DuelUnitPreset.Z1996);
             if (read.AllowsTile(stock) || !read.AllowsTile(classic))
                 throw new Exception("The Z 1996 roster must select only the MSLR 1996.");
-            Debug.Log("[OpenZ Duel] Unity wire validation PASS: waypoints, combat events, common rules and optional handicap.");
+            Debug.Log("[OpenZ Duel] Unity wire validation PASS: waypoints, combat events, common rules, optional handicap and exclusive missile launcher variants.");
         }
     }
 }

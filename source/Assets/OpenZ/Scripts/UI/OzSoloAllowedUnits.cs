@@ -30,7 +30,8 @@ namespace OpenZ
                 rules.SetUnitPreset((DuelUnitPreset)saved.preset);
                 if(rules.UnitPreset==DuelUnitPreset.Custom)
                 {
-                    rules.CustomClassicMissileLauncher = saved.classicMissileLauncher;
+                    rules.CustomClassicMissileLauncher = saved.schema < 2
+                        ? OzBattleOptions.ClassicMissileLauncher : saved.classicMissileLauncher;
                     foreach(string type in DuelUnitRoster.All)rules.SetUnitAllowed(type,Array.IndexOf(saved.allowed,type)>=0);
                     // Older custom subsets implicitly excluded both map-only tanks.
                     bool legacyExclusion = saved.schema == 0 && saved.allowed.Length != DuelUnitRoster.All.Length;
@@ -65,7 +66,7 @@ namespace OpenZ
             rules.Validate();
             PlayerPrefs.SetString(Preference,JsonUtility.ToJson(new Selection
             {
-                schema=1,preset=(int)rules.UnitPreset,allowed=rules.AllowedUnits.ToArray(),
+                schema=2,preset=(int)rules.UnitPreset,allowed=rules.AllowedUnits.ToArray(),
                 excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon,classicMissileLauncher=rules.CustomClassicMissileLauncher
             }));
             PlayerPrefs.Save();

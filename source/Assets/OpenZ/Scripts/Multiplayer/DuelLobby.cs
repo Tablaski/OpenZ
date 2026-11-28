@@ -75,6 +75,7 @@ namespace OpenZ.Multiplayer
             bool enable = !AllowsTile(type);
             if (type == DuelUnitRoster.MissileLauncher || type == DuelUnitRoster.MissileLauncher1996)
             {
+                SetUnitPreset(DuelUnitPreset.Custom);
                 if (enable) CustomClassicMissileLauncher = type == DuelUnitRoster.MissileLauncher1996;
                 SetUnitAllowed(DuelUnitRoster.MissileLauncher, enable);
             }
@@ -114,9 +115,8 @@ namespace OpenZ.Multiplayer
                 if (allowed) { if (!AllowedUnits.Contains(type)) AllowedUnits.Add(type); }
                 else AllowedUnits.Remove(type);
             }
-            if (UnitPreset == DuelUnitPreset.Z1996 && type != DuelUnitRoster.MissileLauncher)
-                CustomClassicMissileLauncher = true;
-            UnitPreset = DuelUnitPreset.Custom; RemoveDisallowedStartingUnits();
+            SetUnitPreset(DuelUnitPreset.Custom);
+            RemoveDisallowedStartingUnits();
         }
         void RemoveDisallowedStartingUnits()
         {

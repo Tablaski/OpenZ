@@ -58,9 +58,10 @@ namespace OpenZ.Sim
             aimY /= aimLength;
             Burn(target);
             int robots = target.IsRobot ? 1 : 0;
-            foreach (var other in World.Objects)
+            for (int i = 0; i < World.Objects.Count; i++)
             {
                 if (robots >= 4) break;
+                var other = World.Objects[i];
                 if (!other.IsRobot || other == target || other.Owner == Team.Neutral ||
                     !CanAttackObject(other) || !WithinAttackRadius(other) || LosHoldShot(other)) continue;
 
@@ -80,7 +81,8 @@ namespace OpenZ.Sim
                 victim.LastFireHit = time;
                 victim.LastEnemyHit = time;
                 victim.DamageHealth((int)Math.Round(Damage * ZFlameTank.DamageScale(distance)), Id);
-                World.Emit(ZEventType.Hitscan, this, victim, victim.CenterX, victim.CenterY, 0, 0, true);
+                World.Emit(ZEventType.Hitscan, this, victim, victim.CenterX, victim.CenterY, 0, 0, true, victim != target);
+                World.UpdateObjectHealth(victim, Id);
             }
         }
     }

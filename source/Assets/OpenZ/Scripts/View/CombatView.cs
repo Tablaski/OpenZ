@@ -188,6 +188,17 @@ namespace OpenZ
         void Hitscan(ZEvent e, ZObject a, ZObject t, FxManager fx, CombatAudio au)
         {
             if (a == null) return;
+            if (a.Type == ZFlameTank.Type)
+            {
+                var source = ViewOf(e.objId);
+                if (source && t != null && source.TryGetComponent<OzFlameTankView>(out var flame))
+                {
+                    var target = ViewOf(t.Id);
+                    var impact = target ? target.AimPos() : PosOf(t) + Vector3.up * 1.3f;
+                    flame.Fire(t, impact, !e.flag2, fx);
+                }
+                return;
+            }
             if (t == null)
             {
                 if (e.otherId >= 0) return;
@@ -576,6 +587,7 @@ namespace OpenZ
                     if (OzShuttleBreakup.TakesDeath(o, v, p, fx, au)) break;                                 // DV118: the shuttle falls apart into its pieces (View/OzShuttleBreakup.cs)
                     if (v) v.Die(false, true, p);
                     ScorchDecals.Add(p, 2.2f, ScorchKind.Wreck);
+                    if (v && v.TryGetComponent<OzFlameTankView>(out var flameTank)) flameTank.Detonate(fx);
                     LegacyMatch.UnitDeath(o, p, fx, au);                                                 // legacy_match: size per chassis + wreck fire
                     break;
                 case ZKind.Building:

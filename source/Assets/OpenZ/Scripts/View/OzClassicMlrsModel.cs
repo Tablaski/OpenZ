@@ -59,6 +59,8 @@ namespace OpenZ
         }
 
         static readonly Dictionary<(Team, bool), Texture2D> portraits = new Dictionary<(Team, bool), Texture2D>();
+        static Texture2D redPortrait, bluePortrait;
+        static bool importedPortraitsLoaded;
         static readonly int AtmoEnabled = Shader.PropertyToID("_AtmoEnabled");
         static readonly int ShimmerAmount = Shader.PropertyToID("_ShimmerAmount");
         const float PortraitHatchZ = -1.56f, PortraitHatchY = 1.66f;
@@ -68,6 +70,14 @@ namespace OpenZ
         {
             if (team == Team.Neutral) team = UnitArt.HumanDrawnBlue ? Team.Blue : Team.Red;
             Team color = TeamColors.Shown(team);
+            if (!importedPortraitsLoaded)
+            {
+                redPortrait = Resources.Load<Texture2D>(OzMlrs.Dir + "portrait_mslr_1996_red");
+                bluePortrait = Resources.Load<Texture2D>(OzMlrs.Dir + "portrait_mslr_1996_blue");
+                importedPortraitsLoaded = true;
+            }
+            if (color == Team.Red && redPortrait) return redPortrait;
+            if (color == Team.Blue && bluePortrait) return bluePortrait;
             var gruntPrefab = ZGame.I ? ZGame.I.Prefab("Z_bs01_grunt") : null;
             var key = (color, gruntPrefab != null);
             if (portraits.TryGetValue(key, out var picture)) return picture;

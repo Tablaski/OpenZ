@@ -100,6 +100,7 @@ namespace OpenZ
         {
             game = g; Obj = o;
             OzClassicMlrsModel.Fit(this, o);
+            OzFlameTankView.Fit(this, o);
             anim = GetComponentInChildren<Animator>();
             paint = GetComponent<TeamPaint>();
             if (g.World?.Map.skirmish == true || OpenZ.Multiplayer.DuelRuntime.Active)

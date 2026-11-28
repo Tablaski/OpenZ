@@ -178,13 +178,13 @@ namespace OpenZ
         }
 
         /// <summary>ZGame.SpawnUnitView.</summary>
-        public static GameObject ForUnit(ZObject o, GameObject found) { var u = o != null ? Of(o.Type) : null; return u != null ? u.ForUnit(o, found) : found; }
+        public static GameObject ForUnit(ZObject o, GameObject found) { if (o != null && o.Type == ZFlameTank.Type && OzMediumTank.Models.PrefabV2) return OzMediumTank.Models.PrefabV2; var u = o != null ? Of(o.Type) : null; return u != null ? u.ForUnit(o, found) : found; }
         /// <summary>ZGame.Prefab.</summary>
         public static GameObject PrefabFor(string key, GameObject found) { foreach (var u in All) found = u.PrefabFor(key, found); return found; }
         /// <summary>ZGame.BindViews.</summary>
         public static Transform SceneView(Transform t, ZObject o) { var u = o != null ? Of(o.Type) : null; return u != null ? u.SceneView(t, o) : t; }
         /// <summary>UnitArt.Icon / UnitArt.VehiclePortrait.</summary>
-        public static Texture2D Art(string kind, string type, Team team) { var u = Of(type); return u != null ? u.Art(kind, type, team) : null; }
+        public static Texture2D Art(string kind, string type, Team team) { var u = type == ZFlameTank.Type ? OzMediumTank.Models : Of(type); return u != null ? u.Art(kind, u.Type, team) : null; }
         /// <summary>OzBadgeArt.FaceFor.</summary>
         public static string FaceUnit(string unit) { var u = Of(unit); return u != null ? u.FaceUnit(unit) : unit; }
         /// <summary>TeamPaint.PanelFor.</summary>
@@ -202,7 +202,7 @@ namespace OpenZ
         public static string LightsKey(UnitView v, System.Func<string, bool> has)
         {
             if (!v || v.Obj == null) return null;
-            var u = Of(v.Obj.Type);
+            var u = v.Obj.Type == ZFlameTank.Type ? OzMediumTank.Models : Of(v.Obj.Type);
             if (u != null && has != null && has(u.LightsKey) && u.IsV2(v.transform)) return u.LightsKey;
             return v.Obj.Type;
         }

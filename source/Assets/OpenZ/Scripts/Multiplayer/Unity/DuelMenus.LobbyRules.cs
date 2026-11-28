@@ -271,7 +271,7 @@ namespace OpenZ.Multiplayer
             string tanks, string robots, bool editable, Action<OzBehaviorLibrary.CombatProfile, int> save)
         {
             bool native = tanks == "native" && robots == "native";
-            bool classic = tanks == "zod-classic" && robots == "zod-classic";
+            bool classic = tanks == ZBehaviorProfile.ExperimentalDodgeId && robots == "native";
             var profiles = OzBehaviorLibrary.AvailableCustomProfiles();
             var current = profiles.Find(profile => profile.Matches(tanks, robots));
             int buttonWidth = (width - 16) / 3;
@@ -279,7 +279,7 @@ namespace OpenZ.Multiplayer
             bool guestView = OnlineRoomPage && R.HostedRoom == null && !R.EndLobbyOpen;
             Label(panel, "DYNAMICS PROFILE", x, y, width, 19, OzUi.Amber);
             Button(panel, "OPENZ", x, y + 40, buttonWidth, () => Choose(OzBehaviorLibrary.Standard(false), 0), native, editable, 40, showSelection: true);
-            var classicButton = Button(panel, "Z CLASSIC", x + buttonWidth + 8, y + 40, buttonWidth, () => Choose(OzBehaviorLibrary.Standard(true), 1),
+            var classicButton = Button(panel, "OPENZ-VK", x + buttonWidth + 8, y + 40, buttonWidth, () => Choose(OzBehaviorLibrary.Standard(true), 2),
                 classic, editable, 40, showSelection: true);
             OzBehaviorLibrary.ExperimentalIcon(classicButton, 12, 10, classic ? OzUi.GM950 : OzUi.Ink);
             bool canChooseCustom = editable && profiles.Count > 0;
@@ -290,7 +290,7 @@ namespace OpenZ.Multiplayer
             if (canOpenCustom) Label(custom, "v", buttonWidth - 20, 20, 17, 12, !native && !classic ? OzUi.GM950 : OzUi.Ink);
             string description = combatDropdown && canChooseCustom ? "Choose an experimental or saved combat profile." :
                 native ? "Standard OpenZ combat behavior." :
-                classic ? "Experimental: Z95-inspired dodging, speed boosts and combat movement." :
+                classic ? OzBehaviorLibrary.SmartDodgingHelp :
                 current == null ? "The lobby uses a custom combat profile." : "Combat profile: " + current.Name;
             Label(panel, description, x, y + 95, width, 15, OzUi.Muted);
             if (!combatDropdown || !canOpenCustom) return null;

@@ -11,7 +11,7 @@ namespace OpenZ
     public static class OzBehaviorLibrary
     {
         public const string TanksLabel = "TANK BEHAVIOR", RobotsLabel = "ROBOT BEHAVIOR";
-        internal const string ClassicStatus = "NOT READY YET";
+        internal const string SmartDodgingHelp = "Experimental smart dodging for ground vehicles, with adaptive steering and combat speed boosts.";
         const string LibraryKey = "oz_behavior_library_v1";
         [Serializable] sealed class Saved { public string[] profiles = Array.Empty<string>(); }
         static List<ZBehaviorProfile> saved;
@@ -40,7 +40,9 @@ namespace OpenZ
         public static ZBehaviorProfile Zod(ZBehaviorFamily f) => ZBehaviorProfile.Classic(f);
         public static List<ZBehaviorProfile> Choices(ZBehaviorFamily f)
         {
-            var list = new List<ZBehaviorProfile> { Native(f), Zod(f) };
+            var list = new List<ZBehaviorProfile> { Native(f) };
+            if (f == ZBehaviorFamily.Tanks) list.Add(ZBehaviorProfile.ExperimentalTankDodging());
+            if (SelectedId(f) == "zod-classic") list.Add(Zod(f));
             // Retain a previously selected legacy reference locally, while fresh
             // installations provide only the two published reference profiles.
             string selected = SelectedId(f);
@@ -68,7 +70,7 @@ namespace OpenZ
             string id = SelectedId(f);
             if (id == "native") return "OpenZ  v";
             if (id == "zod-classic") return "Z Classic  v";
-            if (id == ZBehaviorProfile.ExperimentalDodgeId && f == ZBehaviorFamily.Tanks) return id + "  v";
+            if (id == ZBehaviorProfile.ExperimentalDodgeId && f == ZBehaviorFamily.Tanks) return "OpenZ-VK  v";
             if (id == "zod-local") return "Zod Local (idle only)  v";
             if (id == "retreat-dodge" && f == ZBehaviorFamily.Robots) return "Retreat Dodge  v";
             return (SavedProfiles.Find(p => p.id == id && p.family == f)?.name ?? "OpenZ Native") + "  v";
@@ -101,9 +103,8 @@ namespace OpenZ
             internal bool Matches(string tanks, string robots) => Tanks.id == tanks && Robots.id == robots;
         }
 
-        internal static CombatProfile Standard(bool classic) => Pair(
-            classic ? Zod(ZBehaviorFamily.Tanks) : Native(ZBehaviorFamily.Tanks),
-            classic ? Zod(ZBehaviorFamily.Robots) : Native(ZBehaviorFamily.Robots));
+        internal static CombatProfile Standard(bool classic) => classic ? ExperimentalDodging() :
+            Pair(Native(ZBehaviorFamily.Tanks), Native(ZBehaviorFamily.Robots));
 
         internal static CombatProfile ExperimentalDodging() =>
             Pair(ZBehaviorProfile.ExperimentalTankDodging(), Native(ZBehaviorFamily.Robots));
@@ -111,7 +112,7 @@ namespace OpenZ
         internal static List<CombatProfile> AvailableCustomProfiles()
         {
             var profiles = CustomProfiles();
-            profiles.Insert(0, ExperimentalDodging());
+
             return profiles;
         }
 

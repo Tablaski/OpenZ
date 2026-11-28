@@ -12,7 +12,6 @@ namespace OpenZ
     /// <summary>OpenZ kit profile picker for standalone tools; multiplayer profiles remain lobby-owned.</summary>
     public sealed class OzBehaviorOptions : MonoBehaviour
     {
-        const string ClassicGoal = "Experimental: Z Classic aims to recreate Z95 combat dynamics, including dodging, speed boosts and combat movement.";
         static OzBehaviorOptions instance;
         static int closedFrame = -1;
         bool choosingCustom;
@@ -76,9 +75,9 @@ namespace OpenZ
             var customs = OzBehaviorLibrary.AvailableCustomProfiles();
             const int width = 310;
             ProfileButton("OPENZ", "native", 158, "Standard OpenZ combat behavior.", false);
-            ProfileButton("Z CLASSIC", "zod-classic", 222, ClassicGoal, true);
+            ProfileButton("OPENZ-VK", ZBehaviorProfile.ExperimentalDodgeId, 222, OzBehaviorLibrary.SmartDodgingHelp, true);
             bool legacySelection = (tanks != "native" || robots != "native") &&
-                (tanks != "zod-classic" || robots != "zod-classic");
+                (tanks != ZBehaviorProfile.ExperimentalDodgeId || robots != "native");
             var activeCustom = customs.Find(profile => profile.Matches(tanks, robots));
             string current = activeCustom?.Name;
             MakeButton(panel, "Custom profiles", "CUSTOM" +
@@ -94,15 +93,13 @@ namespace OpenZ
 
             void ProfileButton(string name, string id, int y, string helpText, bool classic)
             {
-                bool selected = tanks == id && robots == id;
+                bool selected = tanks == id && robots == "native";
                 var button = MakeButton(panel, name, name, 28, y, width, 50,
                     () => { OzBehaviorLibrary.SelectCombat(OzBehaviorLibrary.Standard(classic)); ShowGaming(); }, selected: selected);
                 if (classic)
                 {
                     OzBehaviorLibrary.ExperimentalIcon(button.Rt, 38, 15, selected ? OzUi.GM950 : OzUi.Ink);
-                    Hud.Label(panel, "Z Classic status", OzBehaviorLibrary.ClassicStatus, 17, OzForkOptions.Accent)
-                        .At(360, y + 1, OzH.L, false, 708);
-                    Hud.Label(panel, name + " help", helpText, 17, OzUi.Ink).Body(360, y + 19, 708);
+                    Hud.Label(panel, name + " help", helpText, 17, OzUi.Ink).Body(360, y + 10, 708);
                 }
                 else Hud.Label(panel, name + " help", helpText, 17, OzUi.Ink).At(360, y + 17, OzH.L, false, 708);
             }

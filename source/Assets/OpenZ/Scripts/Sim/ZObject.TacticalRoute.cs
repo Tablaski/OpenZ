@@ -83,7 +83,7 @@ namespace OpenZ.Sim
         bool TacticalRouteStep(ZObject enemy, double dt, bool agro)
         {
             if (!DodgeRadar || !Behavior.On(ZBehaviorKey.ExperimentalTacticalRoute) || !BehaviorCombatFlow ||
-                !BehaviorSteersHull || !ZWorld.DuelDeviation || !DuelCapable ||
+                !BehaviorSteersHull || !ZWorld.DuelDeviation || !CanMove || Owner == Team.Neutral || Type == ZBigTanks.Bizon && BizonHoldsCourse ||
                 enemy.Type == "howitzer" || enemy.Kind != ZKind.Vehicle && enemy.Kind != ZKind.Cannon) return false;
             if (Dist(CenterX, CenterY, enemy.CenterX, enemy.CenterY) < ExperimentalDuelGap(enemy))
             {

@@ -204,7 +204,7 @@ namespace OpenZ.Sim
             B(ZBehaviorKey.ExperimentalLongBoostWeave,"Continuous defensive curves","DODGING",false,false,"Follow broad secondary curves across ordinary movement and boosts. Off-route dodges can still use a full-length S."),
         };
         public static ZBehaviorDef Def(ZBehaviorKey key) => All[(int)key];
-        public static readonly string[] TankTypes = { "light", ZMTank.Type, "heavy", "medium", "apc", "missile_launcher", "jeep", "crane" };
+        public static readonly string[] TankTypes = { "light", ZMTank.Type, "heavy", "medium", "apc", "missile_launcher", "jeep", "crane", ZBigTanks.Mammoth, ZBigTanks.Bizon };
         public static readonly string[] RobotTypes = { "grunt", "psycho", "tough", "sniper", "pyro", "laser", "electrobot" };
         public static bool IsTank(string type) => Array.IndexOf(TankTypes, type) >= 0;
         public static bool IsRobot(string type) => Array.IndexOf(RobotTypes, type) >= 0;
@@ -243,9 +243,15 @@ namespace OpenZ.Sim
         public static ZBehaviorProfile ExperimentalTankDodging()
         {
             var profile = Classic(ZBehaviorFamily.Tanks);
-            profile.id = profile.name = ExperimentalDodgeId;
-            foreach (var (type, relative) in new[] { ("light", 1d), (ZMTank.Type, .842), ("heavy", .638) })
+            profile.id = ExperimentalDodgeId;
+            profile.name = "OpenZ-VK";
+            foreach (string type in ZBehaviorSchema.TankTypes)
             {
+                double relative = ClassicTankAgility(type) / 100;
+                profile.Set(type, ZBehaviorKey.Physical, 1);
+                profile.Set(type, ZBehaviorKey.TurnFirst, 1);
+                profile.Set(type, ZBehaviorKey.Reverse, 1);
+                profile.Set(type, ZBehaviorKey.ResumeAttack, 1);
                 profile.Set(type, ZBehaviorKey.ExperimentalDodging, 1);
                 profile.Set(type, ZBehaviorKey.Direction, RangeAwareDirection);
                 profile.Set(type, ZBehaviorKey.CombatManoeuvres, 1);
@@ -266,7 +272,10 @@ namespace OpenZ.Sim
                 profile.Set(type, ZBehaviorKey.MinStamina, .12);
                 profile.Set(type, ZBehaviorKey.Drain, .65);
                 profile.Set(type, ZBehaviorKey.Recharge, 1.25);
-                profile.Set(type, ZBehaviorKey.BoostSpeed, 4.0 * ClassicTrackedSpeed("light") * relative / ClassicTrackedSpeed(type));
+                double stockSpeed = ClassicTrackedSpeed(type);
+                profile.Set(type, ZBehaviorKey.BoostSpeed, stockSpeed > 0
+                    ? 4.0 * ClassicTrackedSpeed("light") * relative / stockSpeed
+                    : 1 + 3 * relative);
                 profile.Set(type, ZBehaviorKey.BoostVariance, 0);
                 profile.Set(type, ZBehaviorKey.DamagedBoost, 1);
                 profile.Set(type, ZBehaviorKey.MaxDistance, 11 * relative);
@@ -308,7 +317,7 @@ namespace OpenZ.Sim
         {
             ZMTank.Type => 84.2, "heavy" => 63.8,
             "jeep" => 115, "apc" => 85, "medium" => 60,
-            "missile_launcher" => 30, "crane" => 45, _ => 100
+            "missile_launcher" => 30, "crane" => 45, ZBigTanks.Mammoth or ZBigTanks.Bizon => 63.8, _ => 100
         };
         public void ApplyTankAgility(string type, double percent)
         {

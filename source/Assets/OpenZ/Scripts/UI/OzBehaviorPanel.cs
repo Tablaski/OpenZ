@@ -157,10 +157,10 @@ namespace OpenZ
         {
             float w = layout.w, inner = w - 24;
             var preset = Button(box, "Presets", "", new Rect(12, 42, inner, 28),
-                "Load OpenZ, Z Classic or a saved combat profile into this playground.", () => { profiles = !profiles; imports = scopes = false; rebuild = true; });
+                "Load OpenZ, OpenZ-VK or a saved combat profile into this playground.", () => { profiles = !profiles; imports = scopes = false; rebuild = true; });
             refresh.Add(() => preset.Label.Set("COMBAT PROFILE: " + (dirty ? presetName + " (edited)" : CurrentProfile.Name) + "  v"));
             Input(box, "PresetName", new Rect(12, 76, inner - 78, 26), () => presetName, s => presetName = s,
-                "Name used by Save and Save As. OpenZ and Z Classic are protected.");
+                "Name used by Save and Save As. OpenZ and OpenZ-VK are protected.");
             Button(box, "Save", "SAVE", new Rect(w - 84, 76, 72, 26), "Save this combat profile for use in solo and multiplayer.", () => Save(false));
             string[] actions = { "SAVE AS", "EXPORT", "IMPORT", "FOLDER" };
             Action[] callbacks = { () => Save(true), () => status = "Exported: " + OzBehaviorLibrary.ExportCombat(CurrentProfile),
@@ -380,11 +380,11 @@ namespace OpenZ
             else if (profiles)
             {
                 var presets = OzBehaviorLibrary.CustomProfiles();
-                foreach (var preset in new[] { OzBehaviorLibrary.Standard(false), OzBehaviorLibrary.Standard(true), OzBehaviorLibrary.ExperimentalDodging() }.Concat(presets))
+                foreach (var preset in new[] { OzBehaviorLibrary.Standard(false), OzBehaviorLibrary.Standard(true) }.Concat(presets))
                 {
                     var row = Row(preset.Name, y, 36);
                     string tip = "Load this combat profile into the playground.";
-                    if (preset.Matches("zod-classic", "zod-classic")) tip = OzBehaviorLibrary.ClassicStatus + "\n" + tip;
+                    if (preset.Matches(ZBehaviorProfile.ExperimentalDodgeId, "native")) tip = OzBehaviorLibrary.SmartDodgingHelp + "\n" + tip;
                     Button(row, "Load", preset.Name, new Rect(6, 2, layout.w - 52, 29), tip, () => LoadCombat(preset));
                     y += 36;
                 }

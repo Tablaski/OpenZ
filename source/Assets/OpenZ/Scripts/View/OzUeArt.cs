@@ -25,7 +25,7 @@ namespace OpenZ
         static readonly Dictionary<string, Texture2D> made = new Dictionary<string, Texture2D>();
 
         /// <summary>The picture of a palette id for a team (null when the game has none).</summary>
-        public static Texture Picture(string id, Team team)
+        public static Texture Picture(string id, Team team, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(id)) return null;
             if (id == OzUePlayground.Flag) { var t = Tile(FlagTilePath); return t ? t : FlagPicture(); }
@@ -34,8 +34,8 @@ namespace OpenZ
             if (id == OzUePlayground.Grenades) return GrenadesPicture();
             if (OzUePlayground.IsPlatformId(id)) { var t = Tile(id == OzUePlayground.PlatformHigh ? PlatformHighTilePath : PlatformMidTilePath); return t ? t : OzUePlatformArt.Picture(id); }   // 1.3: the code-drawn one in View/OzUePlatformView.cs if it is missing
             if (OzUeBlasts.Is(id)) { var t = Tile(OzUeBlasts.TilePaths[OzUeBlasts.TypeOf(id)]); return t ? t : NukePicture(); } /* 1.5 ue_explosions_6 */ if (id == OzUePlayground.Nuke) return NukePicture();                                                 // 1.3 item 2
-            if (team == Team.Neutral) return OzNeutralArt.ForUnit(id) ?? Grey(TeamPicture(id, Team.Blue));   // 1.2 item 167c: the empty vehicle's / gun's / shuttle's own neutral picture (View/OzNeutralArt.cs); the grey filter only where none
-            return TeamPicture(id, team);
+            if (team == Team.Neutral) return OzNeutralArt.ForUnit(id) ?? Grey(TeamPicture(id, Team.Blue, useMatchVariant));   // 1.2 item 167c: the empty vehicle's / gun's / shuttle's own neutral picture (View/OzNeutralArt.cs); the grey filter only where none
+            return TeamPicture(id, team, useMatchVariant);
         }
 
         /// <summary></summary>
@@ -71,7 +71,7 @@ namespace OpenZ
             return nukeTile;
         }
 
-        static Texture TeamPicture(string id, Team team)
+        static Texture TeamPicture(string id, Team team, bool useMatchVariant)
         {
             if (id == OzUePlayground.Heroes)
             {
@@ -79,7 +79,7 @@ namespace OpenZ
                 return hero ? hero : UnitArt.Portrait("grunt", team);
             }
             if (ZBuildLists.IsRobot(id)) return UnitArt.Portrait(id, team);
-            return (Texture)UnitArt.VehiclePortrait(id, team) ?? UnitArt.Icon(id, team);
+            return (Texture)UnitArt.VehiclePortrait(id, team, useMatchVariant) ?? UnitArt.Icon(id, team, useMatchVariant);
         }
 
         /// <summary>Sets the picture on any RawImage (tiles, rows, portraits, the drag ghost), drawn as it is (the image's alpha kept).</summary>

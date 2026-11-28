@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
@@ -15,9 +17,11 @@ namespace OpenZ
         const float TubeMouth = 0.61f, TubeRear = 1.969f;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         enum Surface { Armor, Steel, Rim, Dark, Team, Glass, Lamp, Count }
-        static Mesh cabMesh, turretMesh, trayMesh, tubeMesh;
+        static Mesh cabMesh, turretMesh, trayMesh, tubeMesh, loadedRocketMesh;
         static Material[] materials;
         readonly Transform[] sockets = new Transform[3];
+        readonly MeshRenderer[] loaded = new MeshRenderer[3];
+        double reloadAt = -1;
         MaterialPropertyBlock paint;
         MeshRenderer cab, launcher, tray, tubes;
 
@@ -32,20 +36,127 @@ namespace OpenZ
         public static void Fit(UnitView view, ZObject unit)
         {
             if (!unit.UsesClassicMissileLauncher || view.GetComponent<OzClassicMlrsModel>()) return;
+            FitRig(view.gameObject, unit);
+        }
+
+        static OzClassicMlrsModel FitRig(GameObject root, ZObject unit)
+        {
             Transform hull = null, swivel = null;
-            foreach (var part in view.GetComponentsInChildren<Transform>(true))
+            foreach (var part in root.GetComponentsInChildren<Transform>(true))
             {
                 if (part.name == "MLRS_hull") hull = part;
                 if (part.name == "MLRSRackYaw") swivel = part;
             }
             if (!hull || !swivel)
             {
-                Debug.LogWarning("The classic missile launcher needs a production MLRS model.", view);
-                return;
+                Debug.LogWarning("The classic missile launcher needs a production MLRS model.", root);
+                return null;
             }
 
-            var model = view.gameObject.AddComponent<OzClassicMlrsModel>();
+            var model = root.AddComponent<OzClassicMlrsModel>();
             model.Build(hull.parent, swivel, unit);
+            return model;
+        }
+
+        static readonly Dictionary<Team, Texture2D> portraits = new Dictionary<Team, Texture2D>();
+        static readonly int AtmoEnabled = Shader.PropertyToID("_AtmoEnabled");
+        static readonly int ShimmerAmount = Shader.PropertyToID("_ShimmerAmount");
+
+        internal static Texture2D Portrait(Team team)
+        {
+            if (team == Team.Neutral) team = UnitArt.HumanDrawnBlue ? Team.Blue : Team.Red;
+            Team color = TeamColors.Shown(team);
+            if (portraits.TryGetValue(color, out var picture)) return picture;
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !OzMlrs.Models.PrefabV2) return null;
+
+            const int size = 512;
+            var stage = new GameObject("MSLR 1996 portrait");
+            stage.transform.position = new Vector3(8192f, 8192f, 8192f);
+            stage.SetActive(false);
+            var texture = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32);
+            var previous = RenderTexture.active;
+            float atmo = Shader.GetGlobalFloat(AtmoEnabled);
+            float shimmer = Shader.GetGlobalFloat(ShimmerAmount);
+            try
+            {
+                var vehicle = Instantiate(OzMlrs.Models.PrefabV2, stage.transform, false);
+                vehicle.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                foreach (var behaviour in vehicle.GetComponentsInChildren<Behaviour>(true))
+                    behaviour.enabled = false;
+                var model = FitRig(vehicle, new ZObject { Owner = team });
+                if (!model) return null;
+                model.enabled = false;
+                model.ApplyPaint();
+                AddPortraitDriver(model.cab.transform);
+
+                var cameraNode = Node(stage.transform, "Portrait camera", new Vector3(-5f, 4.3f, -7f));
+                var camera = cameraNode.gameObject.AddComponent<Camera>();
+                camera.enabled = false;
+                cameraNode.LookAt(stage.transform.position + Vector3.up * 1.44f);
+                camera.orthographic = true;
+                camera.orthographicSize = 2.82f;
+                camera.nearClipPlane = 3f;
+                camera.farClipPlane = 15f;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = new Color32(19, 25, 31, 255);
+                camera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+                AddPortraitLight(stage.transform, new Vector3(-4f, 6f, -5f), new Color(1f, .89f, .75f), 16f);
+                AddPortraitLight(stage.transform, new Vector3(4f, 4f, 1f), new Color(.58f, .76f, 1f), 8f);
+
+                stage.SetActive(true);
+                var request = new UniversalRenderPipeline.SingleCameraRequest { destination = texture };
+                if (!RenderPipeline.SupportsRenderRequest(camera, request)) return null;
+                Shader.SetGlobalFloat(AtmoEnabled, 0f);
+                Shader.SetGlobalFloat(ShimmerAmount, 0f);
+                RenderPipeline.SubmitRenderRequest(camera, request);
+                RenderTexture.active = texture;
+                picture = new Texture2D(size, size, TextureFormat.RGB24, false) { name = stage.name, wrapMode = TextureWrapMode.Clamp };
+                picture.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+                picture.Apply(false, true);
+                portraits[color] = picture;
+                return picture;
+            }
+            finally
+            {
+                Shader.SetGlobalFloat(AtmoEnabled, atmo);
+                Shader.SetGlobalFloat(ShimmerAmount, shimmer);
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(texture);
+                stage.SetActive(false);
+                Destroy(stage);
+            }
+        }
+
+        static void AddPortraitLight(Transform parent, Vector3 position, Color color, float intensity)
+        {
+            var light = Node(parent, "Portrait light", position).gameObject.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 14f;
+            light.intensity = intensity;
+            light.color = color;
+            light.renderMode = LightRenderMode.ForcePixel;
+        }
+
+        static void AddPortraitDriver(Transform parent)
+        {
+            var parts = RobotPopDeath.PartsOf("grunt");
+            if (parts == null) return;
+            for (int i = 0; i < parts.mesh.Length; i++)
+            {
+                if (!parts.bone[i].EndsWith("Head", StringComparison.Ordinal)) continue;
+                var mesh = parts.mesh[i];
+                float scale = .52f / Mathf.Max(.01f, mesh.bounds.size.y);
+                var driver = Node(parent, "MSLR 1996 driver", new Vector3(-.60f, 1.94f, -1.64f));
+                driver.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                var head = Node(driver, "Driver head", -mesh.bounds.center * scale);
+                head.localScale = Vector3.one * scale;
+                head.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var slots = new Material[mesh.subMeshCount];
+                for (int slot = 0; slot < slots.Length; slot++)
+                    slots[slot] = materials[(int)(slot == 0 ? Surface.Steel : Surface.Dark)];
+                head.gameObject.AddComponent<MeshRenderer>().sharedMaterials = slots;
+                return;
+            }
         }
 
         void Build(Transform hullSpace, Transform swivel, ZObject owner)
@@ -95,6 +206,7 @@ namespace OpenZ
             {
                 float x = (i - 1) * ZObject.ClassicMissileTubeSpacing;
                 sockets[i] = Node(cradle, i == 1 ? "Muzzle" : "Classic MLRS outlet", new Vector3(x, 0f, -TubeMouth));
+                loaded[i] = AddMesh(sockets[i], "Classic MLRS loaded rocket", loadedRocketMesh);
             }
         }
 
@@ -156,8 +268,19 @@ namespace OpenZ
             lamps.Add(lamp);
         }
 
+        public void ShowLaunch(double shotTime)
+        {
+            reloadAt = shotTime + Math.Max(0.0, unit.AttackSpeed - 1.0);
+            foreach (var rocket in loaded) rocket.enabled = false;
+        }
+
         void LateUpdate()
         {
+            if (reloadAt >= 0 && unit.World.Time >= reloadAt)
+            {
+                reloadAt = -1;
+                foreach (var rocket in loaded) rocket.enabled = !unit.Destroyed;
+            }
             ApplyPaint();
             var target = unit.AttackObject;
             float wanted = RestElevation;
@@ -240,7 +363,7 @@ namespace OpenZ
 
         static void EnsureAssets()
         {
-            if (cabMesh && turretMesh && trayMesh && tubeMesh) return;
+            if (cabMesh && turretMesh && trayMesh && tubeMesh && loadedRocketMesh) return;
             materials = new[]
             {
                 MaterialFor(new Color32(146, 143, 136, 255), 0.39f, 0.31f),
@@ -333,6 +456,9 @@ namespace OpenZ
             turretMesh = turret.Mesh("OG Z turret pedestal");
             trayMesh = platform.Mesh("OG Z tilting tray");
             tubeMesh = rack.Mesh("OG Z three parallel tubes");
+            var rocket = new Geometry();
+            rocket.Rocket();
+            loadedRocketMesh = rocket.Mesh("MSLR 1996 loaded rocket");
         }
 
         sealed class Geometry
@@ -439,6 +565,18 @@ namespace OpenZ
                     (-TubeMouth, 0.287f, Surface.Dark), (-0.55f, 0.263f, Surface.Dark),
                     (1.91f, 0.264f, Surface.Dark), (TubeRear, 0.286f, Surface.Dark)
                 };
+                Lathe(x, profile);
+            }
+
+            public void Rocket() => Lathe(0f, new (float, float, Surface)[]
+            {
+                (.91f, 0f, Surface.Dark), (.91f, .156f, Surface.Dark), (.82f, .19f, Surface.Dark),
+                (.37f, .19f, Surface.Dark), (.28f, .196f, Surface.Steel), (.16f, .152f, Surface.Rim),
+                (.048f, .023f, Surface.Rim), (.043f, 0f, Surface.Rim)
+            });
+
+            void Lathe(float x, (float z, float radius, Surface surface)[] profile)
+            {
                 const int sides = 40;
                 for (int j = 0; j < profile.Length - 1; j++)
                 {

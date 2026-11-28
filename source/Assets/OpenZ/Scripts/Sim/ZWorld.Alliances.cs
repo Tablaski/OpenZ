@@ -26,7 +26,8 @@ namespace OpenZ.Sim
             SetBehavior(rules.Behavior(ZBehaviorFamily.Robots));
             if (rules.ClassicUnits || rules.CustomRoster)
                 ConfigureSoloUnits(rules.ClassicUnits ? DuelUnitRoster.Z1996 : rules.CustomUnits,
-                    rules.ClassicUnits || rules.ExcludeMammoth, rules.ClassicUnits || rules.ExcludeBizon);
+                    rules.ClassicUnits || rules.ExcludeMammoth, rules.ClassicUnits || rules.ExcludeBizon,
+                    rules.ClassicMissileLauncher);
             if (rules.TerritoryCap != 50 || rules.FortSpeedup != 0 || rules.BuildPercent.Any(percent => percent != 100))
                 skirmishProduction = rules.Production;
             if (replica) return;

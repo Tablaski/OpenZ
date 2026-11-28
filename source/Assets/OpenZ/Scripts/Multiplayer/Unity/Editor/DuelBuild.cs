@@ -122,6 +122,24 @@ namespace OpenZ.Multiplayer.Editor
             if (read.UnitPreset != DuelUnitPreset.Custom || read.Allows("heavy") || read.Allows("electrobot") || !read.Allows("mtank") || read.Allows("medium") ||
                 read.TankDynamics != rules.TankDynamics || read.RobotDynamics != rules.RobotDynamics)
                 throw new Exception("Unity lobby serialization loses unit restrictions or server dynamics.");
+            const string stock = DuelUnitRoster.MissileLauncher, classic = DuelUnitRoster.MissileLauncher1996;
+            if (!read.Allows(stock) || read.AllowsTile(stock) || !read.AllowsTile(classic))
+                throw new Exception("The custom roster loses the MSLR 1996 choice on the wire.");
+            read.ToggleUnitTile(stock);
+            if (!read.AllowsTile(stock) || read.AllowsTile(classic))
+                throw new Exception("The OpenZ launcher must replace the MSLR 1996.");
+            read.ToggleUnitTile(classic);
+            if (read.AllowsTile(stock) || !read.AllowsTile(classic))
+                throw new Exception("The MSLR 1996 must replace the OpenZ launcher.");
+            read.ToggleUnitTile(classic);
+            if (read.Allows(stock) || read.AllowsTile(stock) || read.AllowsTile(classic))
+                throw new Exception("Disabling the selected missile launcher must clear the production slot.");
+            read.SetUnitPreset(DuelUnitPreset.OpenZ);
+            if (!read.AllowsTile(stock) || read.AllowsTile(classic))
+                throw new Exception("The OpenZ roster must select only the stock launcher.");
+            read.SetUnitPreset(DuelUnitPreset.Z1996);
+            if (read.AllowsTile(stock) || !read.AllowsTile(classic))
+                throw new Exception("The Z 1996 roster must select only the MSLR 1996.");
             Debug.Log("[OpenZ Duel] Unity wire validation PASS: waypoints, combat events, common rules and optional handicap.");
         }
     }

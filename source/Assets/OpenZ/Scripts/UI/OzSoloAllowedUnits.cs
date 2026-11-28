@@ -13,19 +13,24 @@ namespace OpenZ
     public sealed class OzSoloAllowedUnits : MonoBehaviour
     {
         public const string Label="ALLOWED UNITS",Preference="oz_solo_allowed_units_v1";
-        [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon; }
+        [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon,classicMissileLauncher; }
         static OzSoloAllowedUnits instance;static int closedFrame=-1;
         public static bool CapturesInput=>instance||closedFrame==Time.frameCount;
         DuelRules rules;Action changed;RectTransform sheet;float scroll=1;
         public static DuelRules Read()
         {
-            var rules=new DuelRules();string json=PlayerPrefs.GetString(Preference,"");if(json.Length==0)return rules;
+            var rules=new DuelRules();string json=PlayerPrefs.GetString(Preference,"");if(json.Length==0)
+            {
+                if (OzBattleOptions.ClassicMissileLauncher) { rules.SetUnitPreset(DuelUnitPreset.Custom); rules.CustomClassicMissileLauncher = true; }
+                return rules;
+            }
             try{
                 var saved=JsonUtility.FromJson<Selection>(json);
                 if(saved==null||!Enum.IsDefined(typeof(DuelUnitPreset),saved.preset)||saved.allowed==null||saved.allowed.Length>DuelUnitRoster.All.Length||saved.allowed.Distinct().Count()!=saved.allowed.Length||saved.allowed.Any(t=>!DuelUnitRoster.Known(t)))return rules;
                 rules.SetUnitPreset((DuelUnitPreset)saved.preset);
                 if(rules.UnitPreset==DuelUnitPreset.Custom)
                 {
+                    rules.CustomClassicMissileLauncher = saved.classicMissileLauncher;
                     foreach(string type in DuelUnitRoster.All)rules.SetUnitAllowed(type,Array.IndexOf(saved.allowed,type)>=0);
                     // Older custom subsets implicitly excluded both map-only tanks.
                     bool legacyExclusion = saved.schema == 0 && saved.allowed.Length != DuelUnitRoster.All.Length;
@@ -39,7 +44,7 @@ namespace OpenZ
         {
             if(game.World==null||DuelRuntime.Active||OzUnitEditor.IsPlayground(game.gameObject.scene))return;
             var rules=Read();
-            game.World.ConfigureSoloUnits(rules.AllowedUnits,!rules.Allows(ZBigTanks.Mammoth),!rules.Allows(ZBigTanks.Bizon));
+            game.World.ConfigureSoloUnits(rules.AllowedUnits,!rules.Allows(ZBigTanks.Mammoth),!rules.Allows(ZBigTanks.Bizon),rules.ClassicMissileLauncher);
         }
         public static void Show(Action changed=null)
         {
@@ -61,7 +66,7 @@ namespace OpenZ
             PlayerPrefs.SetString(Preference,JsonUtility.ToJson(new Selection
             {
                 schema=1,preset=(int)rules.UnitPreset,allowed=rules.AllowedUnits.ToArray(),
-                excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon
+                excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon,classicMissileLauncher=rules.CustomClassicMissileLauncher
             }));
             PlayerPrefs.Save();
         }

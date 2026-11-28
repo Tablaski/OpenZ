@@ -36,7 +36,7 @@ namespace OpenZ.Multiplayer
             add("AI Help replace weak production", current.AiManageProduction, next.AiManageProduction);
             add("AI Help cancel captured production", current.AiCancelProduction, next.AiCancelProduction);
             add("Unit preset", current.UnitPreset, next.UnitPreset);
-            foreach (string type in DuelUnitRoster.Lobby) add("Allow " + type, current.Allows(type), next.Allows(type));
+            foreach (string type in DuelUnitRoster.Tiles) add("Allow " + type, current.AllowsTile(type), next.AllowsTile(type));
             if (current.TankDynamics != next.TankDynamics) changes.Add("Tank dynamics: profile changed");
             if (current.RobotDynamics != next.RobotDynamics) changes.Add("Robot dynamics: profile changed");
             for (int seat = 0; seat < 2; seat++)

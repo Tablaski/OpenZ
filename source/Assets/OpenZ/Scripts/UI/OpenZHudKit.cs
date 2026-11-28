@@ -544,8 +544,20 @@ namespace OpenZ
             return Find(portraits, robotType, team) ?? Find(icons, robotType, team);
         }
 
-        public static Texture2D Icon(string type, Team team)
+        internal static bool ClassicLauncher(string type, bool useMatchVariant = true)
         {
+            return type == Multiplayer.DuelUnitRoster.MissileLauncher1996 ||
+                useMatchVariant && type == OzMlrs.Type && ZGame.I && ZGame.I.World?.ClassicMissileLauncher == true;
+        }
+
+        public static Texture2D Icon(string type, Team team, bool useMatchVariant = true)
+        {
+            if (ClassicLauncher(type, useMatchVariant))
+            {
+                var picture = OzClassicMlrsModel.Portrait(team);
+                if (picture) return picture;
+                type = OzMlrs.Type;
+            }
             var hv = OzHeavyTank.Art("icon", type, team); if (!hv) hv = OzV2Units.Art("icon", type, team); if (hv) return hv;   // 1.2 item 117: the heavy tank v2's own production picture (View/OzHeavyTank.cs); 1.2 v2 units: the light tank v2's (View/OzV2Units.cs)
             portraits ??= Load(PortraitFolders); icons ??= Load(IconFolders);
             if (ZBuildLists.IsRobot(type)) return Portrait(type, team);
@@ -554,9 +566,15 @@ namespace OpenZ
 
         /// <summary>The crewed vehicle's / cannon's own portrait for this team, or null (robots, neutral = empty vehicles, missing art).
         /// Exact team only: a red picture never stands in for a blue crew.</summary>
-        public static Texture2D VehiclePortrait(string type, Team team)
+        public static Texture2D VehiclePortrait(string type, Team team, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(type) || ZBuildLists.IsRobot(type) || team == Team.Neutral) return null;
+            if (ClassicLauncher(type, useMatchVariant))
+            {
+                var picture = OzClassicMlrsModel.Portrait(team);
+                if (picture) return picture;
+                type = OzMlrs.Type;
+            }
             var hp = OzHeavyTank.Art("portrait", type, team); if (!hp) hp = OzV2Units.Art("portrait", type, team); if (hp) return hp;   // 1.2 item 117: the heavy tank v2's own unit card picture; 1.2 v2 units: the light tank v2's
             vehiclePortraits ??= Load(VehiclePortraitFolders);
             return vehiclePortraits.TryGetValue(type + "|" + TeamColors.Key(team), out var t) ? t : null;
@@ -574,6 +592,7 @@ namespace OpenZ
         public static string Name(string t)
         {
             if (t == null) return "";
+            if (UnitArt.ClassicLauncher(t)) return "MSLR 1996";
             if (names.TryGetValue(t, out var n)) return n;
             switch (t)
             {
@@ -604,7 +623,7 @@ namespace OpenZ
                 case ZMTank.Type: return "MEDIUM";                                   // DV145
                 case "heavy": return "HEAVY";
                 case OzBigTanks.Mammoth: return "MAMMOTH"; case OzBigTanks.Bizon: return "BIZON";   // 1.5 DV180 / DV181
-                case "missile_launcher": return "MLRS";
+                case "missile_launcher": return Name(t);
                 case "missile_cannon": return "MISSILE";
                 case "howitzer": return "HOWITZ.";
                 case "electrobot": return "ELECTRO";

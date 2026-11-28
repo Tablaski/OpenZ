@@ -343,7 +343,7 @@ namespace OpenZ.Multiplayer
             {
                 Label(panel, "ALLOWED UNITS", 30, 81, 480, 20, OzUi.Amber);
                 Button(panel, "OPENZ", 30, 121, 155, () => SetRoster(false), !rules.ClassicUnits && !rules.CustomRoster, editable, showSelection: true);
-                Button(panel, "Z CLASSIC", 196, 121, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
+                Button(panel, "Z 1996", 196, 121, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
                 Button(panel, editable ? "CUSTOM" : "VIEW UNIT LIST", 362, 121, 155,
                     () => { PauseHostSetup(); roomCustomUnits = true; dirty = true; }, rules.CustomRoster);
                 string tanks = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
@@ -506,6 +506,7 @@ namespace OpenZ.Multiplayer
             if (rules.CustomRoster)
             {
                 roster.AllowedUnits = rules.CustomUnits.ToList();
+                roster.CustomClassicMissileLauncher = rules.CustomClassicMissileLauncher;
                 roster.ExcludeMammoth = rules.ExcludeMammoth;
                 roster.ExcludeBizon = rules.ExcludeBizon;
             }
@@ -514,6 +515,7 @@ namespace OpenZ.Multiplayer
                 rules.CustomRoster = roster.UnitPreset == DuelUnitPreset.Custom;
                 rules.ClassicUnits = roster.UnitPreset == DuelUnitPreset.Z1996;
                 rules.CustomUnits = roster.AllowedUnits.ToArray();
+                rules.CustomClassicMissileLauncher = roster.CustomClassicMissileLauncher;
                 rules.ExcludeMammoth = roster.ExcludeMammoth;
                 rules.ExcludeBizon = roster.ExcludeBizon;
                 RemoveDisallowedExtras(rules);
@@ -952,7 +954,7 @@ namespace OpenZ.Multiplayer
                 Portrait(button, type, (step - 54) / 2, 2, 44);
             }
         }
-        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
+        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
         void BuildBalancing(DuelRules rules, bool editable)
         {
             var territory = Panel("TERRITORY CONSTRUCTION TIME BONUS CAP", 80, 250, 858, 292);
@@ -1012,7 +1014,7 @@ namespace OpenZ.Multiplayer
             Label(units, "Choose which units can be used in this match.", 24, 67, 630, 18, OzUi.Ink);
             Button(units, "OPENZ", 24, 126, 630, () => { rules.SetUnitPreset(DuelUnitPreset.OpenZ); EditLobbyRules(rules); },
                 rules.UnitPreset == DuelUnitPreset.OpenZ, editable, 58);
-            Button(units, "Z CLASSIC", 24, 202, 630, () => { rules.SetUnitPreset(DuelUnitPreset.Z1996); EditLobbyRules(rules); },
+            Button(units, "Z 1996", 24, 202, 630, () => { rules.SetUnitPreset(DuelUnitPreset.Z1996); EditLobbyRules(rules); },
                 rules.UnitPreset == DuelUnitPreset.Z1996, editable, 58);
             Button(units, "CUSTOM", 24, 278, 630, () => { lobbyDialog = LobbyDialog.Units; dirty = true; },
                 rules.UnitPreset == DuelUnitPreset.Custom, true, 58).name = "CUSTOM ALLOWED UNITS";
@@ -1300,10 +1302,10 @@ namespace OpenZ.Multiplayer
             var input = box.gameObject.AddComponent<InputField>(); input.textComponent = text; input.characterLimit = max; input.text = value; input.onValueChanged.AddListener(v => change(v));
             return input;
         }
-        internal static void Portrait(Transform parent, string type, float x, float y, float size, Team team = Team.Red)
+        internal static void Portrait(Transform parent, string type, float x, float y, float size, Team team = Team.Red, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(type)) return;
-            var texture = OzUeArt.Picture(type, team);
+            var texture = OzUeArt.Picture(type, team, useMatchVariant);
             if (!texture) return;
             var image = Hud.Node("Portrait", parent).gameObject.AddComponent<RawImage>(); image.texture = texture; image.rectTransform.TL(x, y, size, size); image.raycastTarget = false;
         }

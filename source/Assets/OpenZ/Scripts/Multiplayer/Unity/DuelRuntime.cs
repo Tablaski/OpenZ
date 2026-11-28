@@ -42,7 +42,7 @@ namespace OpenZ.Multiplayer
         public string TankDynamics, RobotDynamics;
         public int UnitPreset;
         public string[] AllowedUnits;
-        public bool ExcludeMammoth, ExcludeBizon;
+        public bool ExcludeMammoth, ExcludeBizon, CustomClassicMissileLauncher;
         public string[] RedFortTurrets, BlueFortTurrets;
         public int RadarLoss;
         public int AiIdleSeconds;
@@ -64,7 +64,7 @@ namespace OpenZ.Multiplayer
                 Common = DuelArmyData.From(r.Common), Handicap = DuelArmyData.From(r.Handicap),
                 RedFortTurrets = r.RedFortTurrets, BlueFortTurrets = r.BlueFortTurrets,
                 TankDynamics = r.TankDynamics, RobotDynamics = r.RobotDynamics, UnitPreset = (int)r.UnitPreset, AllowedUnits = r.AllowedUnits.ToArray(),
-                ExcludeMammoth = r.ExcludeMammoth, ExcludeBizon = r.ExcludeBizon,
+                ExcludeMammoth = r.ExcludeMammoth, ExcludeBizon = r.ExcludeBizon, CustomClassicMissileLauncher = r.CustomClassicMissileLauncher,
                 RadarLoss = (int)r.RadarLoss,
                 AiIdleSeconds = r.AiIdleSeconds, AiManageProduction = r.AiManageProduction, AiCancelProduction = r.AiCancelProduction };
         }
@@ -78,6 +78,7 @@ namespace OpenZ.Multiplayer
                 TankDynamics = TankDynamics ?? "", RobotDynamics = RobotDynamics ?? "", UnitPreset = (DuelUnitPreset)UnitPreset,
                 RadarLoss = (RadarLossRule)RadarLoss,
                 AiIdleSeconds = AiIdleSeconds, AiManageProduction = AiManageProduction, AiCancelProduction = AiCancelProduction,
+                CustomClassicMissileLauncher = CustomClassicMissileLauncher,
                 ExcludeMammoth = ExcludeMammoth || UnitPreset == (int)DuelUnitPreset.Z1996,
                 ExcludeBizon = ExcludeBizon || UnitPreset == (int)DuelUnitPreset.Z1996,
                 AllowedUnits = AllowedUnits == null ? new List<string>(DuelUnitRoster.All) : new List<string>(AllowedUnits) };

@@ -147,13 +147,14 @@ namespace OpenZ.Sim
             return soloAllowedUnits == null || soloAllowedUnits.Contains(type);
         }
         /// <summary>Solo roster only: preserve campaign production, difficulty, bots and combat profiles.</summary>
-        public void ConfigureSoloUnits(IEnumerable<string> types, bool excludeMammoth = false, bool excludeBizon = false)
+        public void ConfigureSoloUnits(IEnumerable<string> types, bool excludeMammoth = false, bool excludeBizon = false, bool classicMissileLauncher = false)
         {
             if (Time != 0 || duelRules != null || soloRosterConfigured) throw new InvalidOperationException("Configure a fresh solo world only.");
             var selection = new HashSet<string>(StringComparer.Ordinal);
             foreach (string type in types ?? throw new ArgumentNullException(nameof(types)))
                 if (!DuelUnitRoster.Known(type) || !selection.Add(type)) throw new ArgumentException("Unknown or duplicate solo unit.");
             soloRosterConfigured = true;
+            ClassicMissileLauncher = classicMissileLauncher && selection.Contains(DuelUnitRoster.MissileLauncher);
             soloExcludeMammoth = excludeMammoth;
             soloExcludeBizon = excludeBizon;
             if (!selection.SetEquals(DuelUnitRoster.All)) soloAllowedUnits = selection;
@@ -187,6 +188,7 @@ namespace OpenZ.Sim
             var robots = DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots);
             SetBehavior(tanks); SetBehavior(robots);
             duelRules = rules.Copy(); DuelIsReplica = replica;
+            ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);
             Bots.Clear(); Array.Clear(TechBonus, 0, TechBonus.Length);
             if (!replica && rules.HandicapEnabled && (rules.AiIdleSeconds > 0 || rules.AiManageProduction))
                 duelAiHelper = new ZBot(this, rules.HandicapSlot == 0 ? Team.Red : Team.Blue, 439);

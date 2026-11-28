@@ -433,6 +433,7 @@ namespace OpenZ
             }
             if (a.UsesClassicMissileLauncher && av && av.TryGetComponent<OzClassicMlrsModel>(out var classic))
             {
+                classic.ShowLaunch(e.end - e.value);
                 Vector3 blastCenter = OzShuttleAim.AirAim(t, PxGround(e.x, e.y) + Vector3.up * 0.08f, e.value);
                 Vector3 line = classic.AimSalvo(blastCenter);
                 var fxPlayer = OpenZFxPlayer.I;

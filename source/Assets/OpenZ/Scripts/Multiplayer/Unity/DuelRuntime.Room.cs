@@ -695,7 +695,11 @@ namespace OpenZ.Multiplayer
         void AttachRoomWorld(ZWorld world)
         {
             // World creation precedes the load barrier. Only the host configures the bots.
-            if (IsHost) return;
+            if (IsHost)
+            {
+                world.ClassicMissileLauncher = RoomRules.ClassicMissileLauncher;
+                return;
+            }
             var snapshot = JoinedRoom;
             var alliances = Enumerable.Range(0, snapshot.Starts).ToArray();
             foreach (var member in snapshot.Humans.Where(member => member.Position >= 0))

@@ -261,8 +261,6 @@ namespace OpenZ
                 World.ModernBotSoloRadar = OzBattleOptions.SoloRadar;
             }
             if (!skirmish) OzSoloAllowedUnits.Apply(this);
-            World.ClassicMissileLauncher = !OpenZ.Multiplayer.DuelRuntime.Active && !demo &&
-                (!skirmish || skirmishMap?.Solo == true) && OzBattleOptions.ClassicMissileLauncher;
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
@@ -273,6 +271,7 @@ namespace OpenZ
             if (localSkirmish != null)
             {
                 World.Map.skirmish = true;
+                World.ClassicMissileLauncher = localSkirmish.Rules.ClassicMissileLauncher;
             }
             else if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active)
             {

@@ -8,7 +8,7 @@ namespace OpenZ
     public sealed class OzFlameTankView : MonoBehaviour
     {
         Transform turret;
-        Transform[] muzzles, pilots;
+        Transform[] muzzles, pilots, reservoirs;
         readonly Light[] jetLights = new Light[4];
         readonly List<(MeshRenderer renderer, float position)> hotSections = new();
         MaterialPropertyBlock paint;
@@ -182,14 +182,28 @@ namespace OpenZ
 
         internal void Detonate(FxManager fx)
         {
-            if (!fx) return;
-            var center = turret.TransformPoint(new Vector3(0,.45f,-.93f));
-            fx.Explosion(center,3.1f);
-            for (int i=0;i<10;i++)
+            if (!fx || reservoirs == null) return;
+            var player = OpenZFxPlayer.I;
+            for (int side = 0; side < reservoirs.Length; side++)
             {
-                float angle = i * 2.39996f;
-                var direction = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
-                fx.Flame(center, center + direction * (3.1f + i % 3) + Vector3.up * (.4f + i%4*.58f));
+                Vector3 center = reservoirs[side].position;
+                Vector3 outward = turret.right * (side == 0 ? -1 : 1);
+                fx.AddLight(center,new Color(1f,.49f,.14f),26f,14f,.85f,.24f,true);
+                for (int i = 0; i < 14; i++)
+                {
+                    float angle = i * 2.39996f;
+                    Vector3 radial = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                    Vector3 velocity = outward * 2.5f + radial * (1.4f + i % 4 * .84f) + Vector3.up * (1.1f + i % 5 * .63f);
+                    if (player)
+                    {
+                        player.EmitChannel("m12_fire",center + radial * .18f,velocity,.60f+i%4*.12f,
+                            1.45f+i%5*.34f,Color.white,.95f);
+                        if (i%2==0)
+                            player.EmitChannel("m12_smoke",center + Vector3.up * .32f,velocity*.57f + Vector3.up,
+                                2.1f+i%5*.23f,1.28f+i%4*.39f,new Color(.24f,.215f,.18f),.66f);
+                    }
+                    else if (i%2 == 0) fx.Flame(center,center+velocity);
+                }
             }
         }
 
@@ -279,6 +293,7 @@ namespace OpenZ
 
             muzzles = new Transform[2];
             pilots = new Transform[2];
+            reservoirs = new Transform[2];
             for (int index = 0; index < 2; index++)
             {
                 int sign = index == 0 ? -1 : 1;
@@ -286,6 +301,7 @@ namespace OpenZ
                 Box("Turret red armor", t, V(sign*.79f,.55f,.11f), V(.16f,.41f,.94f), .06f, red).Rotate(0, 0, -sign*14);
                 for (int i = 0; i < 3; i++) Bolt(t, V(sign*.885f,.51f,-.21f+i*.32f), Vector3.right*sign);
                 var tank = Node("Rear reservoir", t, V(sign*.47f,.56f,-1.00f));
+                reservoirs[index] = tank;
                 Box("Armored reservoir", tank, Vector3.zero, V(.80f,.74f,.67f), .093f, steel);
                 Box("Reservoir armor band", tank, V(0,0,.002f), V(.15f,.744f,.675f), .045f, red);
                 Box("Rear inspection plate", tank, V(0,0,-.355f), V(.66f,.57f,.078f), .055f, worn);

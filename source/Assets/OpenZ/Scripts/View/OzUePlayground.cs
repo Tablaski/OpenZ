@@ -92,6 +92,7 @@ namespace OpenZ
         /// <summary>GRUNT .. HOWITZ., MISSILE, HEROES, SHUTTLE, FLAG, OBSTACLE (UnitInfo.Short).</summary>
         public static string ShortName(string id)
         {
+            if (id == ZFlameTank.Type) return "PYRO TANK";
             switch (KindOf(id))
             {
                 case UeKind.Hero: return "HEROES";
@@ -108,6 +109,7 @@ namespace OpenZ
         /// <summary>UnitInfo.Name (GRUNT, LIGHT TANK, MECH, HEAVY TANK, MLRS, MISSILE CANNON ...), ALAN & BRAD, SHUTTLE, FLAG, OBSTACLE.</summary>
         public static string FullName(string id)
         {
+            if (id == ZFlameTank.Type) return "PYRO TANK";
             switch (KindOf(id))
             {
                 case UeKind.Hero: { var k = ZHeroSquads.Get(ZHeroSquads.AlanBrad); return k != null ? k.Name : "ALAN & BRAD"; }

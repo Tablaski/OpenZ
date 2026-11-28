@@ -11,7 +11,7 @@ namespace OpenZ
         Transform[] muzzles, pilots;
         readonly Light[] jetLights = new Light[4];
         readonly List<(MeshRenderer renderer, float position)> hotSections = new();
-        readonly MaterialPropertyBlock paint = new();
+        MaterialPropertyBlock paint;
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         static Material steel, trim, worn, red, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
@@ -29,6 +29,7 @@ namespace OpenZ
             if (!pivot) return;
             foreach (var renderer in pivot.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
             var visual = view.gameObject.AddComponent<OzFlameTankView>();
+            visual.paint = new MaterialPropertyBlock();
             visual.unit = owner;
             visual.pivot = pivot;
             EnsureMaterials();

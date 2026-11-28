@@ -162,8 +162,10 @@ namespace OpenZ
         // A solid coloured core with a light rim and a dark outer edge, readable on both bright and dark terrain.
         void Edge(List<Vector3> v, List<Color> col, List<int> t, Vector3 a, Vector3 b, ZMapData map)
         {
-            float len = Vector3.Distance(a, b), radius = .06f * OzMapReadabilityOptions.VisibleBorderSize;
+            int size = OzMapReadabilityOptions.VisibleBorderSize;
+            float len = Vector3.Distance(a, b), radius = .06f * size;
             int count = Mathf.Max(1, Mathf.FloorToInt(len / 2.8f));
+            if (size == 1) count *= 2;
             for (int dot = 0; dot < count; dot++)
             {
                 var p = Vector3.Lerp(a, b, (dot + .5f) / count);

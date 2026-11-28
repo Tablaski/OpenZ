@@ -81,7 +81,6 @@ namespace OpenZ
             var previous = RenderTexture.active;
             float atmo = Shader.GetGlobalFloat(AtmoEnabled);
             float shimmer = Shader.GetGlobalFloat(ShimmerAmount);
-            var crewMeshes = new List<Mesh>();
             try
             {
                 var vehicle = Instantiate(OzMlrs.Models.PrefabV2, stage.transform, false);
@@ -92,14 +91,14 @@ namespace OpenZ
                 if (!model) return null;
                 model.enabled = false;
                 model.ApplyPaint();
-                AddPortraitDriver(model.cab.transform, gruntPrefab, team, crewMeshes);
+                AddPortraitDriver(model.cab.transform, gruntPrefab, team);
 
                 var cameraNode = Node(stage.transform, "Portrait camera", new Vector3(-2.45f, 3.65f, -7f));
                 var camera = cameraNode.gameObject.AddComponent<Camera>();
                 camera.enabled = false;
-                cameraNode.LookAt(stage.transform.position + new Vector3(0f, 1.83f, -.52f));
+                cameraNode.LookAt(stage.transform.position + new Vector3(0f, 1.96f, -.52f));
                 camera.orthographic = true;
-                camera.orthographicSize = 1.98f;
+                camera.orthographicSize = 1.90f;
                 camera.nearClipPlane = 3f;
                 camera.farClipPlane = 15f;
                 camera.clearFlags = CameraClearFlags.SolidColor;
@@ -129,7 +128,6 @@ namespace OpenZ
                 RenderTexture.ReleaseTemporary(texture);
                 stage.SetActive(false);
                 Destroy(stage);
-                foreach (var mesh in crewMeshes) Destroy(mesh);
             }
         }
 
@@ -143,7 +141,7 @@ namespace OpenZ
             light.renderMode = LightRenderMode.ForcePixel;
         }
 
-        static void AddPortraitDriver(Transform parent, GameObject gruntPrefab, Team team, List<Mesh> crewMeshes)
+        static void AddPortraitDriver(Transform parent, GameObject gruntPrefab, Team team)
         {
             if (!portraitHatch)
             {
@@ -171,13 +169,14 @@ namespace OpenZ
                 {
                     if (child.name == "mixamorigHead") headBone = child;
                     if (child.name == "BS01_Weapon_Grunt") child.gameObject.SetActive(false);
+                    if (child.name == "mixamorigLeftUpLeg" || child.name == "mixamorigRightUpLeg")
+                        child.localScale = Vector3.one * .001f;
                 }
                 if (headBone)
                 {
                     driver.transform.position += parent.TransformPoint(headPosition) - headBone.position;
                     var repaint = driver.GetComponent<TeamPaint>();
                     if (repaint) repaint.Team = team;
-                    HidePortraitLegs(driver, crewMeshes);
                     return;
                 }
                 driver.SetActive(false);
@@ -211,46 +210,6 @@ namespace OpenZ
             }
         }
 
-        static void HidePortraitLegs(GameObject driver, List<Mesh> meshes)
-        {
-            foreach (var skin in driver.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                var source = skin.sharedMesh;
-                if (!skin.enabled || !skin.gameObject.activeSelf || !source || !source.isReadable) continue;
-                var bones = skin.bones;
-                var leg = new bool[bones.Length];
-                for (int i = 0; i < bones.Length; i++)
-                {
-                    string name = bones[i] ? bones[i].name : "";
-                    leg[i] = name.Contains("Leg") || name.Contains("Foot") || name.Contains("Toe");
-                }
-
-                var weights = source.boneWeights;
-                if (weights.Length != source.vertexCount) continue;
-                var mesh = Instantiate(source);
-                mesh.name = "MSLR 1996 Grunt bust";
-                meshes.Add(mesh);
-                for (int slot = 0; slot < mesh.subMeshCount; slot++)
-                {
-                    var original = mesh.GetTriangles(slot);
-                    var triangles = new List<int>(original.Length);
-                    for (int i = 0; i < original.Length; i += 3)
-                    {
-                        if (InLeg(original[i]) || InLeg(original[i + 1]) || InLeg(original[i + 2])) continue;
-                        triangles.Add(original[i]);
-                        triangles.Add(original[i + 1]);
-                        triangles.Add(original[i + 2]);
-                    }
-                    mesh.SetTriangles(triangles, slot);
-                }
-                skin.sharedMesh = mesh;
-                bool InLeg(int vertex)
-                {
-                    int bone = weights[vertex].boneIndex0;
-                    return bone < leg.Length && leg[bone];
-                }
-            }
-        }
 
         void Build(Transform hullSpace, Transform swivel, ZObject owner)
         {

@@ -18,7 +18,7 @@ namespace OpenZ
             if (!mouth || !I || !I.ready || !I.OnScreen(mouth.position,.12f)) return;
             Vector3 forward = mouth.forward;
             Vector3 from = mouth.position;
-            float floor = I.G(from.x,from.z);
+            float floor = G(from.x,from.z);
             for (int i = 0; i < 3; i++)
             {
                 Vector3 at = from + forward * (.085f + i * .25f);

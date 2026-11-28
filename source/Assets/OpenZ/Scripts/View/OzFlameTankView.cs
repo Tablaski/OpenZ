@@ -175,6 +175,7 @@ namespace OpenZ
         internal void Detonate(FxManager fx)
         {
             if (!fx || reservoirs == null) return;
+            OpenZPyroFire.IgnitePyroTankWreck((reservoirs[0].position + reservoirs[1].position) * .5f, turret.right);
             var player = OpenZFxPlayer.I;
             for (int side = 0; side < reservoirs.Length; side++)
             {

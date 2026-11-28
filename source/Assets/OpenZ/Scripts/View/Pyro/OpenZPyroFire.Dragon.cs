@@ -12,6 +12,21 @@ namespace OpenZ
     /// </summary>
     public sealed partial class OpenZPyroFire
     {
+        internal static void IgnitePyroTankWreck(Vector3 center, Vector3 across)
+        {
+            if (!ReadyForDragon() || !I.groundFire) return;
+            float now = Time.time;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 at = center + across * (side * 2.3f);
+                at.y = G(at.x, at.z);
+                if (I.Wet(at)) continue;
+                var patch = I.ground.Ignite(at, 3.25f, now, I.GroundF, I.WetF, out bool created);
+                patch.life = Mathf.Max(patch.life, patch.Age(now) + 13f);
+                if (created) { ScorchDecals.Add(at, patch.r * 1.05f, ScorchKind.Contact); I.Ignites++; }
+            }
+        }
+
         internal static bool FlameTankCue(int key, Transform mouth, ZObject target, Vector3 to)
         {
             if (!mouth || !ReadyForDragon()) return false;

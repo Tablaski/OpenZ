@@ -436,6 +436,7 @@ namespace OpenZ
                 classic.ShowLaunch(e.end - e.value);
                 Vector3 blastCenter = OzShuttleAim.AirAim(t, PxGround(e.x, e.y) + Vector3.up * 0.08f, e.value);
                 Vector3 line = classic.AimSalvo(blastCenter);
+                float lift = OzClassicMlrsModel.SalvoLift(line);
                 var fxPlayer = OpenZFxPlayer.I;
                 for (int i = 0; i < 3; i++)
                 {
@@ -444,14 +445,15 @@ namespace OpenZ
                     {
                         fxPlayer.ClassicMlrsExhaust(classic.Exhaust(i), classic.RearDirection);
                         OpenZFxPlayer.NextSimEnd = e.end;
-                        try { fxPlayer.Launch(outlet, outlet + line, delay, FxWeapon.Mlrs, ease: LegacyMatch.Eased(type), straight: true); }
+                        try { fxPlayer.Launch(outlet, outlet + line, delay, FxWeapon.Mlrs, straight: true, classicMlrsLift: lift); }
                         finally { OpenZFxPlayer.NextSimEnd = -1; }
                     }
                     else if (fx)
                     {
                         LegacyMatch.BackBlast(classic.Exhaust(i), -classic.RearDirection, fx);
                         fx.LaunchFlash(outlet, line, 0.9f);
-                        fx.Projectile(outlet, outlet + line, "rocket", OpenZFxPlayer.RealFlight(delay, game.gameSpeed), 0f);
+                        float duration = OpenZFxPlayer.RealFlight(delay, game.gameSpeed);
+                        fx.Projectile(outlet, outlet + line, "rocket", duration, 8f * lift / (duration * duration));
                     }
                 }
                 LegacyMatch.LaunchSound(type, classic.CenterOutlet, e.objId, au);

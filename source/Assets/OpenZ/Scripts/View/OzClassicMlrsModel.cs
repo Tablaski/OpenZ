@@ -11,7 +11,7 @@ namespace OpenZ
     public sealed class OzClassicMlrsModel : MonoBehaviour
     {
         const float RestElevation = 4f;
-        const float MinimumElevation = -17f, MaximumElevation = 14f;
+        const float MinimumElevation = -17f, MaximumElevation = 23f;
         const float TurretHeight = 2.24f;
         const float TurretPivotZ = 0.10f;
         const float TubeMouth = 0.61f, TubeRear = 1.969f;
@@ -340,9 +340,7 @@ namespace OpenZ
             {
                 Vector3 local = rack.parent.InverseTransformPoint(ZGame.I.CenterWorld(target) + Vector3.up * 0.50f);
                 Vector3 outlet = rack.parent.InverseTransformPoint(CenterOutlet);
-                float distance = new Vector2(local.x - outlet.x, local.z - outlet.z).magnitude;
-                wanted = Mathf.Clamp(Mathf.Atan2(local.y - outlet.y, distance) * Mathf.Rad2Deg,
-                    MinimumElevation, MaximumElevation);
+                wanted = SalvoElevation(local - outlet);
             }
             rack.localRotation = Quaternion.RotateTowards(rack.localRotation,
                 Quaternion.AngleAxis(wanted, Vector3.right), 42f * Time.deltaTime);
@@ -368,12 +366,27 @@ namespace OpenZ
             tubes.SetPropertyBlock(paint, (int)Surface.Team);
         }
 
+        static float SalvoElevation(Vector3 line)
+        {
+            float run = new Vector2(line.x, line.z).magnitude;
+            return Mathf.Clamp(Mathf.Atan2(line.y + 4f * SalvoLift(line), run) * Mathf.Rad2Deg,
+                MinimumElevation, MaximumElevation);
+        }
+
+        internal static float SalvoLift(Vector3 line) => Mathf.Min(1.9f, .108f * new Vector2(line.x, line.z).magnitude);
+
         public Vector3 AimSalvo(Vector3 target)
         {
-            Vector3 line = target - CenterOutlet;
-            float run = new Vector2(line.x, line.z).magnitude;
-            line.y = Mathf.Max(line.y, run * Mathf.Tan(MinimumElevation * Mathf.Deg2Rad));
-            return line;
+            for (int i = 0; i < 2; i++)
+                rack.localRotation = Quaternion.AngleAxis(SalvoElevation(rack.parent.InverseTransformVector(target - CenterOutlet)), Vector3.right);
+            return target - CenterOutlet;
+        }
+
+        internal static void DrawRocket(Vector3 nose, Vector3 direction)
+        {
+            var pose = Matrix4x4.TRS(nose, Quaternion.LookRotation(-direction), Vector3.one);
+            for (int i = 0; i < materials.Length; i++)
+                Graphics.DrawMesh(loadedRocketMesh, pose, materials[i], 0, null, i);
         }
         public Vector3 CenterOutlet => sockets[1].position;
         public Vector3 Outlet(int index) => sockets[index].position;
@@ -622,7 +635,8 @@ namespace OpenZ
 
             public void Rocket() => Lathe(0f, new (float, float, Surface)[]
             {
-                (.91f, 0f, Surface.Dark), (.91f, .156f, Surface.Dark), (.82f, .19f, Surface.Dark),
+                (2.47f, 0f, Surface.Dark), (2.47f, .15f, Surface.Dark), (2.54f, .20f, Surface.Steel),
+                (2.31f, .215f, Surface.Rim), (2.16f, .19f, Surface.Dark),
                 (.37f, .19f, Surface.Dark), (.28f, .196f, Surface.Steel), (.16f, .152f, Surface.Rim),
                 (.048f, .023f, Surface.Rim), (.043f, 0f, Surface.Rim)
             });

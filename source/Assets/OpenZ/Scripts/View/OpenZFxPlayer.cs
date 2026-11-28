@@ -1112,6 +1112,7 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ projectiles
         sealed class Proj
         {
+            public bool classicMlrs;
             public bool active; public FxWeapon w; public FxProjectileSpec spec;
             public Vector3 pos, vel, prev; public float age, life, g, smokeRemainder, legTimer, spinX, spinZ; public int legStep, index;
             public bool ease; public Vector3 from, to;
@@ -1230,7 +1231,7 @@ namespace OpenZ
         /// <summary>A projectile flying over the sim's missile delay (M12 projectile(): v = (target - from) / t, v.y += g t / 2) with
         /// its launch flash. Rockets: continuous exhaust flame x15, M12 smoke puffs every .05 s, LEG halo + sparkle trail. Shells:
         /// dark body, hot rear tracer, tank x2.2. Grenades: spinning grenade.glb x1.55. The sim's detonation calls Blast().</summary>
-        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false, bool straight = false)
+        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false, bool straight = false, float classicMlrsLift = 0f)
         {
             var spec = OpenZFxCatalog.ProjectileOf(w);
             if (straight && w == FxWeapon.Mlrs) spec.legTrail = false;
@@ -1241,6 +1242,7 @@ namespace OpenZ
             float lifted = straight ? 0f : ShotClearance.LiftGravity(from, to, duration, g, w == FxWeapon.Grenade ? 0.3f : ShotClearance.Margin);
             bool over = !arc && w != FxWeapon.Grenade && w != FxWeapon.Mlrs && ShotLine.FlightOver(from, to, g * duration * duration * 0.5f);   // shots_over_walls: its own arc, no lift, drawn over the wall
             if (arc || (!over && ShotLine.RaisesArc(w, from, g, lifted, duration))) g = lifted;       // arcing fire only (bullets_straight: a direct shell or rocket ends on what it meets, View/ShotLine.cs)
+            if (classicMlrsLift > 0f) g = 8f * classicMlrsLift / (duration * duration);
             var dir = to - from; var heading = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward;
             if (w != FxWeapon.Grenade)
             {
@@ -1251,6 +1253,7 @@ namespace OpenZ
             foreach (var x in projs) if (!x.active) { p = x; break; }
             if (p == null) { if (projs.Count >= OzAirShots.MaxLive) { p = OzAirShots.On ? OldestProjectile() : null; if (p == null) return; } else { p = new Proj(); projs.Add(p); } }   // K337: full = the oldest ends first (was: the new one was not drawn)
             p.active = true; p.w = w; p.spec = spec; p.pos = p.prev = from; p.age = 0f; p.life = duration; p.g = g; p.over = over;
+            p.classicMlrs = classicMlrsLift > 0f;
             p.vel = (to - from) / duration; p.vel.y += g * duration * 0.5f;
             p.ease = ease && RocketEasing && w != FxWeapon.Grenade; p.from = from; p.to = to;
             p.simEnd = p.ease ? NextSimEnd : -1; NextSimEnd = -1;
@@ -1328,9 +1331,9 @@ namespace OpenZ
                 }
                 else if (p.age >= p.life) { p.active = false; continue; }                 // the sim's MissileExploded draws the blast
                 p.prev = p.pos;
-                if (p.ease)
+                if (p.ease || p.classicMlrs)
                 {
-                    float u = EaseProgress(p.age / p.life);
+                    float u = p.ease ? EaseProgress(p.age / p.life) : Mathf.Clamp01(p.age / p.life);
                     var q = Vector3.LerpUnclamped(p.from, p.to, u); q.y += p.g * p.life * p.life * 0.5f * (u - u * u);
                     if (dt > 1e-5f && (q - p.prev).sqrMagnitude > 1e-10f) p.vel = (q - p.prev) / dt;   // resting on the impact point: keep its heading
                     p.pos = q;
@@ -1343,7 +1346,8 @@ namespace OpenZ
                 DrawingOver = p.over;
                 ProjectileDrawn?.Invoke(p.w, p.pos, p.vel, p.age);                         // vehicle_lights: night glow
                 // body
-                if (spec.mesh == "grenade")
+                if (p.classicMlrs) OzClassicMlrsModel.DrawRocket(p.pos, dir);
+                else if (spec.mesh == "grenade")
                 {
                     p.spinX += spec.spinX * dt; p.spinZ += spec.spinZ * dt;
                     var rot = Quaternion.Euler(p.spinX * Mathf.Rad2Deg, 0f, p.spinZ * Mathf.Rad2Deg);

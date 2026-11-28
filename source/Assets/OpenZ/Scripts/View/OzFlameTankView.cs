@@ -12,6 +12,9 @@ namespace OpenZ
         readonly Light[] jetLights = new Light[4];
         readonly List<(MeshRenderer renderer, float position)> hotSections = new();
         MaterialPropertyBlock paint;
+        readonly List<Renderer> teamBands = new();
+        Team paintedTeam = (Team)(-1);
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         static Material steel, trim, worn, red, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
@@ -34,6 +37,8 @@ namespace OpenZ
             visual.pivot = pivot;
             EnsureMaterials();
             visual.BuildTurret(pivot);
+            visual.AddHullBands(view.transform);
+            visual.PaintBands();
             visual.turret.localRotation = Quaternion.Euler(0, 180, 0);
             for (int i = 0; i < visual.jetLights.Length; i++)
             {
@@ -45,6 +50,45 @@ namespace OpenZ
                 visual.jetLights[i] = lamp;
             }
             foreach (var pilot in visual.pilots) visual.AddPilot(pilot);
+        }
+
+        void AddHullBands(Transform root)
+        {
+            foreach (var plate in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (!plate.sharedMesh || !plate.name.StartsWith("Tank_sideplate_",StringComparison.OrdinalIgnoreCase)) continue;
+                Transform space = plate.transform.parent;
+                Bounds local = plate.sharedMesh.bounds;
+                Bounds bounds = new Bounds(space.InverseTransformPoint(plate.transform.TransformPoint(local.center)),Vector3.zero);
+                for (int i=0;i<8;i++)
+                {
+                    Vector3 side = new Vector3((i&1)==0 ? -1 : 1,(i&2)==0 ? -1 : 1,(i&4)==0 ? -1 : 1);
+                    bounds.Encapsulate(space.InverseTransformPoint(plate.transform.TransformPoint(local.center + Vector3.Scale(local.extents,side))));
+                }
+                float sign = Mathf.Sign(root.InverseTransformPoint(space.TransformPoint(bounds.center)).x);
+                float x = (sign < 0 ? bounds.min.x : bounds.max.x) + sign * .012f;
+                for (int stripe=0;stripe<2;stripe++)
+                {
+                    var band = Box("Pyro Tank team band",space,V(x,bounds.center.y,bounds.center.z + (stripe-.5f)*.38f),
+                        V(.032f,bounds.size.y*.67f,.25f),.012f,red);
+                    band.localRotation = Quaternion.Euler(16,0,0);
+                    teamBands.Add(band.GetComponent<Renderer>());
+                }
+            }
+        }
+
+        void PaintBands()
+        {
+            Team team = TeamColors.Shown(unit.Owner);
+            if (team == paintedTeam) return;
+            paintedTeam = team;
+            Color color = TeamColors.OriginalPaint(team);
+            foreach (var renderer in teamBands)
+            {
+                renderer.GetPropertyBlock(paint);
+                paint.SetColor(BaseColor,color);
+                renderer.SetPropertyBlock(paint);
+            }
         }
 
         void AddPilot(Transform socket)
@@ -136,10 +180,19 @@ namespace OpenZ
             if (!alive)
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
-            bool firing = alive && Time.time < lastFire + .20f;
+            if (alive) PaintBands();
+            double elapsed = ZGame.I && ZGame.I.World != null
+                ? ZGame.I.World.Time - unit.FlameBurstStartedAt : double.PositiveInfinity;
+            bool cooling = elapsed >= ZFlameTank.BurstSeconds && elapsed < ZFlameTank.BurstSeconds + ZFlameTank.CooldownSeconds;
+            bool firing = alive && !cooling && Time.time < lastFire + .20f;
+            if (cooling)
+                for (int i=0;i<muzzles.Length;i++) OpenZPyroFire.DragonStop(-unit.Id * 2 - 2 - i);
             if (firing) AimBarrels();
             float dt = Time.deltaTime;
-            temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 2.35f));
+            if (cooling)
+                temperature = 1f - Mathf.Clamp01((float)((elapsed - ZFlameTank.BurstSeconds) / ZFlameTank.CooldownSeconds));
+            else
+                temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 3f));
             foreach (var (renderer,position) in hotSections)
             {
                 renderer.GetPropertyBlock(paint);
@@ -296,7 +349,8 @@ namespace OpenZ
                 var tank = Node("Rear reservoir", t, V(sign*.47f,.56f,-1.00f));
                 reservoirs[index] = tank;
                 Box("Armored reservoir", tank, Vector3.zero, V(.80f,.74f,.67f), .093f, steel);
-                Box("Reservoir armor band", tank, V(0,0,.002f), V(.15f,.744f,.675f), .045f, red);
+                var band = Box("Reservoir armor band", tank, V(0,0,.002f), V(.15f,.744f,.675f), .045f, red);
+                teamBands.Add(band.GetComponent<Renderer>());
                 Box("Rear inspection plate", tank, V(0,0,-.355f), V(.66f,.57f,.078f), .055f, worn);
                 for (int i = -1; i <= 1; i += 2)
                 for (int j = -1; j <= 1; j += 2)

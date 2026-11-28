@@ -12,8 +12,9 @@ namespace OpenZ.Sim
         public const float ClassicMissileTubeSpacing = 0.85f;
         public const float ClassicMissileMuzzleReach = 1.15f;
 
+        internal bool EditorClassicMissileLauncher;
         public bool UsesClassicMissileLauncher =>
-            Kind == ZKind.Vehicle && Type == "missile_launcher" && World?.ClassicMissileLauncher == true;
+            Kind == ZKind.Vehicle && Type == "missile_launcher" && (EditorClassicMissileLauncher || World?.ClassicMissileLauncher == true);
 
         void FireClassicMissileSalvo(ZObject target, int x, int y, double time, bool playerGiven)
         {

@@ -39,6 +39,12 @@ namespace OpenZ
             FitRig(view.gameObject, unit);
         }
 
+        internal static void FitPlacementGhost(GameObject root, Team team)
+        {
+            var model = FitRig(root, new ZObject { Owner = team });
+            if (model) model.enabled = false;
+        }
+
         static OzClassicMlrsModel FitRig(GameObject root, ZObject unit)
         {
             Transform hull = null, swivel = null;

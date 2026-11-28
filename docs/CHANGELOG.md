@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Invit
 
 OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996 presets let you pick the original OpenZ launcher or the three-tube MSLR 1996. Try Z Classic (NOT READY YET) for Z95-inspired movement and dodging, or create and share your own combat profiles in the Unit Editor. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.124 (29 Nov 2026)
+
+- Unit Editor — Place the MSLR 1996 and the OpenZ launcher from the vehicle palette, and save either variant in a scenario.
+
 ## OpenZ-VK 1.5.122 (28 Nov 2026)
 
 - Solo + 1 vs 1 — Pick either missile launcher in Allowed Units while keeping the OpenZ or Z 1996 preset selected.

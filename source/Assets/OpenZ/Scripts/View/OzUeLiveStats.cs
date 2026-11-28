@@ -178,6 +178,7 @@ namespace OpenZ
         /// <summary>Every stat of one unit under these rule-table rows and rule values, as the game uses them in play.</summary>
         public static UeCell[] Cells(ZSettings s, UeRules r, string id)
         {
+            id = OzUePlayground.GameUnitType(id);
             var c = new UeCell[StatCount];
             for (int i = 0; i < StatCount; i++) c[i] = UeCell.Of(UeCellKind.NotApplicable);
             if (s == null || r == null || id == null) return c;

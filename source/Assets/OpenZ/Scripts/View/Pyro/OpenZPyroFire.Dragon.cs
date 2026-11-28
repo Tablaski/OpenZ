@@ -20,8 +20,8 @@ namespace OpenZ
             {
                 Vector3 at = center + across * (side * 2.3f);
                 at.y = G(at.x, at.z);
-                if (I.Wet(at)) continue;
-                var patch = I.ground.Ignite(at, 3.25f, now, I.GroundF, I.WetF, out bool created);
+                if (Wet(at)) continue;
+                var patch = I.ground.Ignite(at, 3.25f, now, GroundF, WetF, out bool created);
                 patch.life = Mathf.Max(patch.life, patch.Age(now) + 13f);
                 if (created) { ScorchDecals.Add(at, patch.r * 1.05f, ScorchKind.Contact); I.Ignites++; }
             }

@@ -184,7 +184,24 @@ namespace OpenZ
         /// <summary>ZGame.BindViews.</summary>
         public static Transform SceneView(Transform t, ZObject o) { var u = o != null ? Of(o.Type) : null; return u != null ? u.SceneView(t, o) : t; }
         /// <summary>UnitArt.Icon / UnitArt.VehiclePortrait.</summary>
-        public static Texture2D Art(string kind, string type, Team team) { var u = type == ZFlameTank.Type ? OzMediumTank.Models : Of(type); return u != null ? u.Art(kind, u.Type, team) : null; }
+        static readonly Dictionary<Team, Texture2D> pyroTankPortraits = new Dictionary<Team, Texture2D>();
+
+        public static Texture2D Art(string kind, string type, Team team)
+        {
+            if (type != ZFlameTank.Type) return Of(type)?.Art(kind, type, team);
+            Team shown = TeamColors.Shown(team);
+            if (shown == Team.Red || shown == Team.Blue)
+            {
+                if (!pyroTankPortraits.TryGetValue(shown, out var portrait))
+                {
+                    string suffix = shown == Team.Red ? "red" : "blue";
+                    portrait = Resources.Load<Texture2D>("OpenZ/FlameTank/portrait_pyro_tank_" + suffix);
+                    if (portrait) pyroTankPortraits[shown] = portrait;
+                }
+                if (portrait) return portrait;
+            }
+            return OzMediumTank.Models.Art(kind, ZMTank.Type, team);
+        }
         /// <summary>OzBadgeArt.FaceFor.</summary>
         public static string FaceUnit(string unit) { var u = Of(unit); return u != null ? u.FaceUnit(unit) : unit; }
         /// <summary>TeamPaint.PanelFor.</summary>

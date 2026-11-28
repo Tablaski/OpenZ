@@ -16,7 +16,7 @@ namespace OpenZ
         static Material steel, trim, worn, red, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
-        float lastFire = -100, lastPulse = -100, temperature, nextSmoke, nextMuzzleCore;
+        float lastFire = -100, lastPulse = -100, temperature, nextSmoke;
         Vector3 impact;
         Transform pivot;
 
@@ -113,7 +113,7 @@ namespace OpenZ
             {
                 Transform mouth = muzzles[i];
                 Vector3 offset = turret.right * mouth.localPosition.x;
-                if (!OpenZPyroFire.DragonCue(-unit.Id * 2 - 2 - i, () => mouth ? mouth.position + mouth.forward * .035f : to, mouth, victim, to + offset,true) && fx)
+                if (!OpenZPyroFire.FlameTankCue(-unit.Id * 2 - 2 - i, mouth, victim, to + offset) && fx)
                     fx.Flame(mouth.position,to + offset);
             }
         }
@@ -137,15 +137,7 @@ namespace OpenZ
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
             bool firing = alive && Time.time < lastFire + .20f;
-            if (firing)
-            {
-                AimBarrels();
-                if (Time.time >= nextMuzzleCore)
-                {
-                    nextMuzzleCore = Time.time + .027f;
-                    foreach (var mouth in muzzles) OpenZPyroFire.FlameTankMuzzleCore(mouth);
-                }
-            }
+            if (firing) AimBarrels();
             float dt = Time.deltaTime;
             temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 2.35f));
             foreach (var (renderer,position) in hotSections)

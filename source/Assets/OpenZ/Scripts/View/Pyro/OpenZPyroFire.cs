@@ -342,7 +342,7 @@ namespace OpenZ
         {
             public int id; public UnitView shooter; public ZObject target; public int targetId;
             public bool hatch;                                                             // DV87: the jet of a Pyro who drives a tank, from its open hatch (HatchShot): no shooter view, it starts at BoardingView.DriverMuzzleNow
-            public System.Func<Vector3> mouth; public Transform soundAt; public bool noArc;   // DV163: a dragon's jet starts at its mouth, a jet up or down has no bank arc (OpenZPyroFire.Dragon.cs)
+            public System.Func<Vector3> mouth; public Transform soundAt; public bool noArc, startAtBore;   // DV163: a dragon's jet starts at its mouth, a jet up or down has no bank arc (OpenZPyroFire.Dragon.cs)
             public Transform follow; public Vector3 toLocal, toWorld; public bool hit;
             public float lastCue, endAt, acc, lastGround, phase;
             public bool loopOn, audible, fallbackAudio; public string loopKey;
@@ -449,7 +449,17 @@ namespace OpenZ
                         var p = j.at + j.dir * (0.05f + (i / (float)Mathf.Max(1, emit)) * speed * Mathf.Min(dt, 1f / 30f));
                         float side = (Rand() - 0.5f) * 2f * sideMax;
                         var v = j.dir * speed + perp * side + Vector3.up * ((Rand() - 0.5f) * 1.1f);
-                        pool.Spawn(p, v, life, 0.44f + Rand() * 0.14f, fa, fe, 0f, -1f, 0f, null, Rand(), Rand(), Rand(), splashAt, j.arcH, j.over);
+                        float splashDistance = splashAt;
+                        if (j.startAtBore)
+                        {
+                            // The pool advances new sprites this frame. Distribute their drawn positions
+                            // from the bore through this frame's travel, without a separate muzzle effect.
+                            float fraction = i / (float)Mathf.Max(1, emit);
+                            float advance = speed * dt;
+                            p = j.at + j.dir * (fraction * advance) - v * dt;
+                            splashDistance += (1f - fraction) * advance;
+                        }
+                        pool.Spawn(p, v, life, 0.44f + Rand() * 0.14f, fa, fe, 0f, -1f, 0f, null, Rand(), Rand(), Rand(), splashDistance, j.arcH, j.over);
                     }
                 }
                 // the jet lights its surroundings: light at .55 of the stream, 22 x (.82 + .1 sin 8.3t + .08 sin 23.7t)

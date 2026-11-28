@@ -12,19 +12,12 @@ namespace OpenZ
     /// </summary>
     public sealed partial class OpenZPyroFire
     {
-        // The long jet starts travelling before its first rendered frame. Keep the hot core at the bore.
-        internal static void FlameTankMuzzleCore(Transform mouth)
+        internal static bool FlameTankCue(int key, Transform mouth, ZObject target, Vector3 to)
         {
-            if (!mouth || !I || !I.ready || !I.OnScreen(mouth.position,.12f)) return;
-            Vector3 forward = mouth.forward;
-            Vector3 from = mouth.position;
-            float floor = G(from.x,from.z);
-            for (int i = 0; i < 3; i++)
-            {
-                Vector3 at = from + forward * (.085f + i * .25f);
-                I.pool.Spawn(at, forward * (.6f + i*.3f), .084f, .28f + i*.12f,
-                    floor, floor, 1.4f, anchorT: mouth);
-            }
+            if (!mouth || !ReadyForDragon()) return false;
+            I.CueFrom(key, () => mouth ? mouth.position : to, mouth, null, target, to, true, false);
+            I.jets[key].startAtBore = true;
+            return true;
         }
 
         internal static void MuzzleShimmer(Vector3 outlet, float temperature)

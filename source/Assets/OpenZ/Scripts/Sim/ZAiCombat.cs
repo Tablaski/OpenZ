@@ -7,13 +7,29 @@ namespace OpenZ.Sim
         internal static double Power(ZObject unit)
         {
             if (!unit.CanAttack()) return 0;
+            if (unit.Type == ZFlameTank.Type)
+            {
+                var settings = unit.World.S;
+                double fullPower = (StockTankPower(settings.Unit(ZMTank.Type)) + StockTankPower(settings.Unit("heavy"))) * .5;
+                return fullPower * Math.Sqrt(Math.Max(0, unit.Health) / (double)Math.Max(1, unit.MaxHealth));
+            }
             double range = 1 + Math.Min(450, unit.AttackRadius) / 600d;
             double speed = 1 + Math.Min(60, unit.MoveSpeed) / 180d;
             return Math.Sqrt(Math.Max(0, unit.Health) * Firepower(unit)) * range * speed;
         }
 
-        internal static double Firepower(ZObject unit) => unit.Damage *
-            (unit.DamageIsMissile ? 1 : Math.Max(.05, Math.Min(1, unit.DamageChance))) / Math.Max(.20, unit.AttackSpeed);
+        static double StockTankPower(ZUnitSettings row) =>
+            Math.Sqrt(row.MaxHealth * (row.Damage / Math.Max(.20,row.attack_speed))) *
+            (1 + Math.Min(450,row.attack_radius) / 600d) * (1 + Math.Min(60,row.move_speed) / 180d);
+
+        internal static double Firepower(ZObject unit)
+        {
+            if (unit.Type == ZFlameTank.Type)
+                return unit.Damage / ZFlameTank.PulseSeconds *
+                    ZFlameTank.BurstSeconds / (ZFlameTank.BurstSeconds + ZFlameTank.CooldownSeconds);
+            return unit.Damage * (unit.DamageIsMissile ? 1 : Math.Max(.05, Math.Min(1, unit.DamageChance))) /
+                Math.Max(.20, unit.AttackSpeed);
+        }
 
         internal static double Avoidance(ZObject unit, ZObject attacker)
         {

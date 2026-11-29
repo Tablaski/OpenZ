@@ -19,8 +19,7 @@ namespace OpenZ
         static Material steel, trim, worn, red, teamPaint, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
-        float lastFire = -100, lastPulse = -100, temperature, nextSmoke, coolingStartTemperature;
-        bool wasCooling;
+        float lastFire = -100, lastPulse = -100, nextSmoke;
         Vector3 impact;
         Transform pivot;
 
@@ -182,34 +181,36 @@ namespace OpenZ
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
             if (alive) PaintBands();
-            double elapsed = alive && ZGame.I && ZGame.I.World != null
-                ? ZGame.I.World.Time - unit.FlameBurstStartedAt : double.PositiveInfinity;
-            bool cooling = alive && elapsed >= unit.FlameBurstDuration && elapsed < unit.FlameBurstDuration + unit.FlameCooldownDuration;
+            var world = alive ? unit.World : null;
+            double elapsed = world != null ? world.Time - unit.FlameBurstStartedAt : double.PositiveInfinity;
+            double burstDuration = alive ? unit.FlameBurstDuration : 0;
+            double cooldownDuration = alive ? unit.FlameCooldownDuration : 0;
+            bool cooling = elapsed >= burstDuration && elapsed < burstDuration + cooldownDuration;
             bool firing = alive && !cooling && Time.time < lastFire + .20f;
             if (cooling)
                 for (int i=0;i<muzzles.Length;i++) OpenZPyroFire.DragonStop(-unit.Id * 2 - 2 - i);
             if (firing) AimBarrels();
+            float temperature = 0f;
+            if (elapsed >= 0 && elapsed < burstDuration)
+                temperature = (float)(elapsed / burstDuration);
+            else if (cooling)
+                temperature = 1f - (float)((elapsed - burstDuration) / cooldownDuration);
+
+            // TeamPaint uses material-slot blocks, which take precedence over renderer-wide blocks.
+            // The hit flash owns this emission channel until it restores the previous color.
+            if (!alive || !OpenZDamageStates.I || !OpenZDamageStates.I.IsFlashing(unit.Id))
+            {
+                float heatGlow = Mathf.Pow(temperature, 1.4f);
+                foreach (var (renderer, position) in hotSections)
+                {
+                    renderer.GetPropertyBlock(paint, 0);
+                    float glow = Mathf.Pow(position, 3f) * heatGlow;
+                    paint.SetColor(Emission, new Color(5.5f, 1.35f, .085f) * glow);
+                    renderer.SetPropertyBlock(paint, 0);
+                }
+            }
+            if (cooling && temperature > .02f) CooldownEffects(temperature);
             float dt = Time.deltaTime;
-            if (cooling)
-            {
-                if (!wasCooling) coolingStartTemperature = temperature;
-                float progress = Mathf.Clamp01((float)((elapsed - unit.FlameBurstDuration) / unit.FlameCooldownDuration));
-                temperature = Mathf.Min(temperature,coolingStartTemperature * (1f - progress));
-            }
-            else
-            {
-                if (wasCooling) temperature = 0f;
-                temperature = Mathf.MoveTowards(temperature, firing ? 1f : 0f, dt / (firing ? 4.4f : 3f));
-            }
-            wasCooling = cooling;
-            foreach (var (renderer,position) in hotSections)
-            {
-                renderer.GetPropertyBlock(paint);
-                float glow = Mathf.Pow(position,3) * Mathf.Pow(temperature,1.4f);
-                paint.SetColor(Emission,new Color(5.5f,1.35f,.085f) * glow);
-                renderer.SetPropertyBlock(paint);
-            }
-            if (alive && !firing && temperature > .02f) CooldownEffects();
             Vector3 origin = (muzzles[0].position + muzzles[1].position) * .5f;
             for (int i=0;i<jetLights.Length;i++)
             {
@@ -219,7 +220,7 @@ namespace OpenZ
             }
         }
 
-        void CooldownEffects()
+        void CooldownEffects(float temperature)
         {
             bool puff = Time.time >= nextSmoke;
             if (puff) nextSmoke = Time.time + Mathf.Lerp(.36f, .13f, temperature);

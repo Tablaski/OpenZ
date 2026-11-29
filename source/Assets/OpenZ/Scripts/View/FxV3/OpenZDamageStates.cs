@@ -64,6 +64,8 @@ namespace OpenZ
             public Vector3 lastPos, deck; public float deadAt = -1f, h = -1f, nextSticky, nextTrack, nextGrind, nextUnchar; public bool sticky, deckDone; public TeamPaint tp; public List<GameObject> gear; public float nextGear;
         }
         sealed class B { public int stage; public float nextFx, nextSticky; public bool sticky; public bool loop, ruin; public Bounds bounds; public bool hasBounds; public Light glow; public Vector3 firePt; public bool hasFirePt; }
+        internal bool IsFlashing(int unitId) => units.TryGetValue(unitId, out var unit) && unit.flashing;
+
         readonly Dictionary<int, U> units = new Dictionary<int, U>();
         readonly Dictionary<int, B> blds = new Dictionary<int, B>();
         readonly List<int> gone = new List<int>();

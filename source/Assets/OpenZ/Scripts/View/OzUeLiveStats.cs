@@ -118,10 +118,10 @@ namespace OpenZ
         public const int StatCount = 14;
         public const string Heroes = "heroes", Shuttle = ZWorld.ShuttleType;
 
-        /// <summary>The 22 units in the game's build-menu order (robots, vehicles, guns), then the heroes, EvilZod and the shuttle.</summary>
+        /// <summary>Units with their own stats row, in build-menu order, followed by the heroes, EvilZod and the shuttle.</summary>
         public static readonly string[] Units =
         {
-            "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   // DV145: + the medium tank
+            "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   // DV145: + the medium tank
             "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZEvilZod.Type, Shuttle,
         };
 
@@ -198,7 +198,9 @@ namespace OpenZ
                 else WeaponCells(id, u, r, c);
             }
             if (id == ZEvilZod.Type) c[(int)UeStat.Build] = UeCell.Of(UeCellKind.NotApplicable);                   // DV161: he is never built (Sim/ZEvilZod.cs)
-            c[(int)UeStat.Dps] = DpsCell(c[(int)UeStat.Damage], c[(int)UeStat.Reload], c[(int)UeStat.Hit]);
+            c[(int)UeStat.Dps] = id == ZFlameTank.Type
+                ? FlameDps(s.Unit(id))
+                : DpsCell(c[(int)UeStat.Damage], c[(int)UeStat.Reload], c[(int)UeStat.Hit]);
             return c;
         }
 
@@ -208,7 +210,9 @@ namespace OpenZ
             c[(int)UeStat.Damage] = UeCell.Num(u.Damage);
             c[(int)UeStat.VsGrunt] = UeCell.Num(VsGrunt(id, u.Damage, r));
             c[(int)UeStat.Reload] = UeCell.Num(id == ZElectro.Type ? r.electroCycle * ZConst.TICK : sniper ? r.sniperReload : u.attack_speed);
-            c[(int)UeStat.Hit] = missile ? UeCell.Of(UeCellKind.NoRoll) : UeCell.Num(Pct(sniper ? r.sniperHit : u.attack_damage_chance));
+            c[(int)UeStat.Hit] = missile || id == ZFlameTank.Type
+                ? UeCell.Of(UeCellKind.NoRoll)
+                : UeCell.Num(Pct(sniper ? r.sniperHit : u.attack_damage_chance));
             c[(int)UeStat.Range] = UeCell.Num(M(u.attack_radius));
             c[(int)UeStat.Blast] = UeCell.Num(missile ? M(u.attack_damage_radius) : 0);
             c[(int)UeStat.Shell] = missile ? UeCell.Num(M(Rocket(id, u.attack_missile_speed, r))) : UeCell.Of(UeCellKind.NotApplicable);
@@ -280,6 +284,17 @@ namespace OpenZ
             c[(int)UeStat.Squad] = UeCell.Num(1);
             c[(int)UeStat.Health] = UeCell.Num(ZWorld.ShuttleHpFrom(light != null ? light.MaxHealth : ZWorld.ShuttleBaseHp));
             c[(int)UeStat.Speed] = UeCell.Num(M((int)Math.Round((jeep != null ? jeep.move_speed : 17) * ZWorld.ShuttleJeepFactor)));   // ZWorld.CreatePlayableShuttle
+        }
+
+        static UeCell FlameDps(ZUnitSettings u)
+        {
+            double burst = Math.Max(ZConst.TICK, u.flame_burst_seconds);
+            double cooldown = Math.Max(0, u.flame_cooldown_seconds);
+            double interval = Math.Max(ZConst.TICK, u.attack_speed);
+
+            // A pulse starts the burst. The end of the burst is exclusive.
+            double pulses = Math.Ceiling(burst / interval);
+            return UeCell.Num(u.Damage * pulses / (burst + cooldown));
         }
 
         /// <summary>DPS = damage / reload x hit chance (1 for shells and rockets; 0.7 when the hit chance is not listed); n/a without a weapon.</summary>
@@ -359,8 +374,11 @@ namespace OpenZ
             {
                 case UeStat.Damage: case UeStat.Reload: case UeStat.Range: return UeRoute.Row;
                 case UeStat.VsGrunt: rule = RuleVehicleGrunt; return UeRoute.Fixed;
-                case UeStat.Hit: return missile ? UeRoute.None : UeRoute.Row;
-                case UeStat.Blast: if (missile) return UeRoute.Row; rule = RuleDirect; return UeRoute.Fixed;
+                case UeStat.Hit: return missile || id == ZFlameTank.Type ? UeRoute.None : UeRoute.Row;
+                case UeStat.Blast:
+                    if (missile) return UeRoute.Row;
+                    rule = id == ZFlameTank.Type ? "flames can hit several targets in their path without a blast radius" : RuleDirect;
+                    return UeRoute.Fixed;
                 case UeStat.Shell: return missile ? UeRoute.Row : UeRoute.None;
                 case UeStat.Snipe: return CanSnipe(id) ? UeRoute.Row : UeRoute.None;
             }

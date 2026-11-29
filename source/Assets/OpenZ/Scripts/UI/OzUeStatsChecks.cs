@@ -50,10 +50,19 @@ namespace OpenZ
         static void Data()
         {
             var oz = OzUeSets.OpenZTable;
-            Check(oz != null && oz.Count == 24, "the OpenZ set (live from the game's rule tables) has 24 units (" + (oz != null ? oz.Count : 0) + ")");   // DV145: + the medium tank
-            bool order = OzUePlayground.Units.Length == OzUeLiveStats.Units.Length;
-            for (int i = 0; order && i < OzUeLiveStats.Units.Length; i++) order = OzUePlayground.Units[i] == OzUeLiveStats.Units[i];
-            Check(order, "the stats' unit order is the playground palette's (the game's build-menu order, then heroes, shuttle)");
+            Check(oz != null && oz.Count == OzUeLiveStats.Units.Length, "the OpenZ set has one row per unit with distinct stats");
+            var paletteStats = new List<string>(OzUeStats.SelectableUnits.Length);
+            foreach (string id in OzUeStats.SelectableUnits)
+            {
+                var type = OzUePlayground.GameUnitType(id);
+                if (!paletteStats.Contains(type)) paletteStats.Add(type);
+            }
+            Check(paletteStats.Count == OzUeLiveStats.Units.Length && paletteStats.TrueForAll(OzUeLiveStats.Known),
+                  "every selectable unit maps to a live stats row, including variants that share their stats");
+            Check(oz != null && oz.TryGetValue(ZFlameTank.Type, out var flame)
+                  && flame[(int)UeStat.Hit].kind == UeCellKind.NoRoll
+                  && OzUeLiveStats.Same(flame[(int)UeStat.Dps].value, 956.25),
+                  "the Pyro Tank has no hit roll and its default DPS includes the cooldown");
             int bad = 0, fixedNoRule = 0, editable = 0, fixedN = 0;
             var r = OzUeSets.Rules;
             foreach (var id in OzUeLiveStats.Units)

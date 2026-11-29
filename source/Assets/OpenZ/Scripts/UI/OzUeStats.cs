@@ -16,9 +16,8 @@ namespace OpenZ
         internal enum Tab { Stats = 0, Balance = 1, Dynamics = 2, Testing = 3 }
         internal static bool LaboratoryTab => tab == Tab.Dynamics || tab == Tab.Testing;
 
-        // The 1996 launcher has its own card and shares the OpenZ launcher settings row.
-        internal static readonly string[] SelectableUnits = OzUeLiveStats.Units.SelectMany(id =>
-            id == OzMlrs.Type ? new[] { id, OzUePlayground.ClassicLauncher } : new[] { id }).ToArray();
+        internal static readonly string[] SelectableUnits = OzUePlayground.Units;
+        internal static readonly string[] VehicleGroup = new[] { "VEHICLES" }.Concat(OzUePlayground.Vehicles).ToArray();
 
         static bool boxOpen = true, tableOpen;
         static Tab tab = Tab.Stats;

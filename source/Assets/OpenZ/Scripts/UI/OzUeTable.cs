@@ -29,7 +29,7 @@ namespace OpenZ
         static readonly string[][] Groups =
         {
             new[] { "ROBOTS", "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" },
-            new[] { "VEHICLES", "jeep", "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc", "missile_launcher", OzUePlayground.ClassicLauncher, "crane" },   // DV145 the medium tank (Sim/ZMTank.cs)
+            OzUeStats.VehicleGroup,
             new[] { "GUNS", "gatling", "gun", "howitzer", "missile_cannon" },
             new[] { "SPECIAL", OzUeLiveStats.Heroes, ZEvilZod.Type, OzUeLiveStats.Shuttle },   // DV161: his row of the big table (Sim/ZEvilZod.cs)
         };

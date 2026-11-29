@@ -26,7 +26,7 @@ namespace OpenZ.Sim
                         if (threat == null || !enemies.Contains(threat)) return true;
                         if (skilled && unit.WithinAttackRadius(threat) && SafeShot(unit, threat) &&
                             HasFireSupport(unit, threat) && Engagement(unit, threat) >= tuning.ReengageRatio)
-                            return StandAndFight(unit, threat);
+                            return StandAndFight(unit, threat, urgent: true);
                         if (CanStandAndFight(unit, threat) && !CanOpenGap(unit, threat))
                             return StandAndFight(unit, threat);
                         return true;
@@ -158,11 +158,11 @@ namespace OpenZ.Sim
             (unit.WithinAttackRadius(threat) || !IsRobotAgainstTank(unit, threat) &&
                 threat.WithinAttackRadius(unit) && Reachable(unit, threat.CenterX, threat.CenterY, 6));
 
-        bool StandAndFight(ZObject unit, ZObject threat)
+        bool StandAndFight(ZObject unit, ZObject threat, bool urgent = false)
         {
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
                 unit.Waypoints[0].refId == threat.Id) return true;
-            if (!Issue(unit, threat, WpMode.Attack)) return false;
+            if (!Issue(unit, threat, WpMode.Attack, urgent: urgent)) return false;
             withdrawals.Remove(unit.Id);
             return true;
         }

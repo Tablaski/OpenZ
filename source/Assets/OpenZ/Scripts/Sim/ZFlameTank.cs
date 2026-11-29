@@ -19,7 +19,7 @@ namespace OpenZ.Sim
             row.name = Type;
             row.move_speed = medium.move_speed;
             row.max_run_time = medium.max_run_time;
-            row.health = medium.health;
+            row.health = (medium.health + settings.Unit("heavy").health) / 2;
             row.build_time = BuildSeconds;
             row.attack_radius = MaximumRange;
             row.attack_damage = (2 * DamagePerBarrel + 0.5) / ZConst.MAX_UNIT_HEALTH;

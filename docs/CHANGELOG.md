@@ -8,7 +8,7 @@ OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996
 
 ## OpenZ-VK 1.5.145 (30 Nov 2026)
 
-- Solo + 1 vs 1 — The Pyro Tank now takes 285 seconds to build before production modifiers.
+- Solo + 1 vs 1 — The Pyro Tank now takes 280 seconds to build before production modifiers.
 
 ## OpenZ-VK 1.5.144 (30 Nov 2026)
 

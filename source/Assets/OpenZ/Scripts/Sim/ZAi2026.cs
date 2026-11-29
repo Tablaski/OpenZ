@@ -71,6 +71,7 @@ namespace OpenZ.Sim
                 nextStrategy = world.Time + tuning.Strategy;
                 EvaluateStrategy();
             }
+            PlanFortSecurity();
             TryTakeOpenFort();
             if (level >= ZBotDifficulty.Skilled)
             {

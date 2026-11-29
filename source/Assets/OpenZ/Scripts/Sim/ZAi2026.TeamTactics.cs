@@ -473,7 +473,7 @@ namespace OpenZ.Sim
             {
                 bool crane = unit.Type == "crane";
                 if (!crane && unit.Type != "jeep" && unit.Type != "grunt") continue;
-                if (unit == sortieCrew || !InMicroFocus(unit) || unit.Health < unit.MaxHealth * .66 ||
+                if (unit == sortieCrew || planned.Contains(unit.Id) || !InMicroFocus(unit) || unit.Health < unit.MaxHealth * .66 ||
                     HasMissionOtherThanCombat(unit) || !crane && strategicRatio < .8 ||
                     ZAiGeometry.DistanceSquared(unit, defender.CenterX, defender.CenterY) > 320L * 320) continue;
                 double dx = gateX - assaultFort.CenterX, dy = gateY - assaultFort.CenterY;

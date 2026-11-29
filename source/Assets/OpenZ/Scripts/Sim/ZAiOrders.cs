@@ -105,13 +105,34 @@ namespace OpenZ.Sim
             return ok;
         }
 
-        internal bool CancelLast(ZObject factory)
+        internal bool QueueProduction(ZObject factory, string type)
         {
-            int index = factory.Queue.Count - 1;
-            if (index < 0 || !world.CancelBuildingQueue(team, factory, index, factory.Queue[index])) return false;
+            if (!world.AddBuildingQueue(team, factory, type)) return false;
             Record();
             return true;
         }
+
+        internal bool PlaceCannon(ZObject factory, int x, int y, int index)
+        {
+            if (world.PlaceCannon(team, factory, x, y, index) == null) return false;
+            Record();
+            return true;
+        }
+
+        internal void StopProductionKeepQueue(ZObject factory)
+        {
+            if (world.StopBuilding(team, factory, clearQueue: false)) Record();
+        }
+
+        internal bool Cancel(ZObject factory, int index)
+        {
+            if (index < 0 || index >= factory.Queue.Count ||
+                !world.CancelBuildingQueue(team, factory, index, factory.Queue[index])) return false;
+            Record();
+            return true;
+        }
+
+        internal bool CancelLast(ZObject factory) => Cancel(factory, factory.Queue.Count - 1);
     }
 
     public sealed partial class ZWorld

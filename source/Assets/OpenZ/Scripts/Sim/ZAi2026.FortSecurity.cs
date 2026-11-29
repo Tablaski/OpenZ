@@ -1,0 +1,187 @@
+using System;
+
+namespace OpenZ.Sim
+{
+    internal sealed partial class ZAi2026
+    {
+        ZObject fortReserve;
+        string fortCannonOrder;
+        double nextFortReview, exposureSince = -1;
+        int reserveX, reserveY;
+
+        void PlanFortSecurity()
+        {
+            if (!home.GetCreationMovePoint(out int gateX, out int gateY)) return;
+            bool review = world.Time >= nextFortReview;
+            if (review)
+            {
+                nextFortReview = world.Time + tuning.Strategy;
+                ReviewFortExposure(gateX, gateY);
+                PlanFortCannon(gateX, gateY);
+            }
+            if (homeThreatened || fortReserve == null || !Alive(fortReserve) ||
+                fortReserve.Owner != team || !Commandable(fortReserve) || !fortReserve.CanAttack() ||
+                fortReserve.Stunned || fortReserve.BehaviorDodging || fortReserve.AttackObject != null ||
+                !fortReserve.CanOverwriteWP()) return;
+            if (fortReserve.Waypoints.Count != 0 && HasMissionOtherThanCombat(fortReserve)) return;
+            if (!planned.Contains(fortReserve.Id) && (MaintainsDefense(fortReserve, ZWaypoint.Move(reserveX, reserveY)) ||
+                IssueMove(fortReserve, reserveX, reserveY)))
+                planned.Add(fortReserve.Id);
+        }
+
+        void ReviewFortExposure(int gateX, int gateY)
+        {
+            var previous = fortReserve;
+            fortReserve = null;
+            double horizon = tuning.FortHorizon;
+            double pressure = 0;
+            foreach (var contact in contacts.Values)
+            {
+                if (contact.Power <= 0) continue;
+                double age = world.Time - contact.SeenAt;
+                if (age >= tuning.Memory) continue;
+                double dx = gateX - contact.X, dy = gateY - contact.Y;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                if (contact.Mobile && distance > 160 && dx * contact.Vx + dy * contact.Vy < -distance * 3)
+                    continue;
+                double eta = contact.Mobile ? Math.Max(0, distance - 96) / Math.Max(1, contact.Speed)
+                    : distance <= 300 ? 0 : double.PositiveInfinity;
+                if (eta >= horizon) continue;
+                pressure += contact.Power * (1 - .65 * eta / horizon) * (1 - age / tuning.Memory);
+            }
+            bool exposedFront = false;
+            foreach (var flag in objectives)
+            {
+                if (flag.Type != "flag" || flag.Owner == Team.Neutral || world.AreAllied(team, flag.Owner) ||
+                    ZAiGeometry.DistanceSquared(flag, gateX, gateY) > 420L * 420) continue;
+                exposedFront = true;
+                break;
+            }
+
+            double staticPower = 0;
+            foreach (var ally in allies)
+            {
+                if (ally.Kind == ZKind.Cannon && ally.CanAttack() && ally.AttackRadius > 0 &&
+                    ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius)
+                    staticPower += ZAiCombat.Power(ally);
+            }
+            double needed = pressure * (.65 + .35 * (1 - home.Health / (double)Math.Max(1, home.MaxHealth)));
+            if (world.Time >= 30 && (exposedFront || home.Health < home.MaxHealth * .65))
+                needed = Math.Max(needed, 28);
+            if (needed <= 0 || staticPower >= needed)
+            {
+                exposureSince = -1;
+                return;
+            }
+            if (exposureSince < 0) exposureSince = world.Time;
+
+            // Leave small opening armies free unless danger is already close.
+            if (units.Count < 3 && !homeThreatened && pressure < 28) return;
+            double score = 0;
+            foreach (var unit in units)
+            {
+                if (unit == sortieCrew || unit == diversionUnit || unit == bridgeShooter ||
+                    unit.Stunned || unit.BehaviorDodging || !unit.CanAttack() || !unit.CanOverwriteWP() ||
+                    planned.Contains(unit.Id) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
+                    unit.AttackObject != null) continue;
+                if (!TryReservePoint(unit, gateX, gateY, out int x, out int y)) continue;
+                double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
+                double eta = distance / Math.Max(1, unit.AiTravelSpeed);
+                if (eta > horizon * .55) continue;
+                double value = ZAiCombat.Power(unit) / (1 + eta / 6);
+                value *= (unit == previous ? 1.2 : 1) *
+                    (1 - tuning.FortRankingError * .5 * Occasion(unit.Id, home.Id, 33));
+                if (value <= score) continue;
+                score = value;
+                fortReserve = unit;
+                reserveX = x;
+                reserveY = y;
+            }
+        }
+
+        bool TryReservePoint(ZObject unit, int gateX, int gateY, out int x, out int y)
+        {
+            double dx = gateX - home.CenterX, dy = gateY - home.CenterY;
+            double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            int side = (unit.CenterX - gateX) * -dy + (unit.CenterY - gateY) * dx < 0 ? -1 : 1;
+            for (int i = 0; i < 2; i++)
+            {
+                int offset = (i == 0 ? side : -side) * 64;
+                x = gateX + (int)((dx * 64 - dy * offset) / length);
+                y = gateY + (int)((dy * 64 + dx * offset) / length);
+                if (Reachable(unit, x, y)) return true;
+            }
+            x = y = 0;
+            return false;
+        }
+
+        void PlanFortCannon(int gateX, int gateY)
+        {
+            for (int i = 0; i < home.StoredCannons.Count; i++)
+            {
+                string type = home.StoredCannons[i];
+                if (type == fortCannonOrder)
+                {
+                    for (int index = home.Queue.Count - 1; index >= 0; index--)
+                        if (home.Queue[index] == type) orders.Cancel(home, index);
+                    if (home.CurUnit == type) orders.StopProductionKeepQueue(home);
+                    fortCannonOrder = null;
+                }
+                if (world.DuelAllowsUnit(type) && FindFortCannonSpot(type, gateX, gateY, out int x, out int y) &&
+                    orders.PlaceCannon(home, x, y, i)) return;
+            }
+
+            if (fortCannonOrder != null && home.CurUnit != fortCannonOrder &&
+                !home.Queue.Contains(fortCannonOrder) && !home.StoredCannons.Contains(fortCannonOrder))
+                fortCannonOrder = null;
+            if (exposureSince < 0 || world.Time - exposureSince < tuning.FortBuildDelay || units.Count < 3 ||
+                fortCannonOrder != null || home.StoredCannons.Count > 0 || world.UnitLimitReached(team) ||
+                world.CannonsInZone(home) >= ZObject.MAX_STORED_CANNONS) return;
+            foreach (var ally in allies)
+                if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
+                    ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius) return;
+            string best = null;
+            double bestValue = 0;
+            foreach (string type in world.ProductionUnits(home))
+            {
+                if (!ZBuildLists.IsCannon(type)) continue;
+                if (type == home.CurUnit || home.Queue.Contains(type)) return;
+                var stats = world.S.Unit(type);
+                if (stats == null || stats.Damage <= 0 ||
+                    !FindFortCannonSpot(type, gateX, gateY, out _, out _)) continue;
+                double seconds = Math.Max(1, home.BuildTimeModified(stats.build_time));
+                double value = stats.Damage * Math.Min(300, stats.attack_radius) /
+                    (Math.Max(.2, stats.attack_speed) * Math.Sqrt(seconds));
+                if (value <= bestValue) continue;
+                best = type;
+                bestValue = value;
+            }
+            if (best != null && orders.QueueProduction(home, best)) fortCannonOrder = best;
+        }
+
+        bool FindFortCannonSpot(string type, int gateX, int gateY, out int bestX, out int bestY)
+        {
+            bestX = bestY = 0;
+            var stats = world.S.Unit(type);
+            if (stats == null || stats.attack_radius <= 0 || world.ZoneOf(home) == null) return false;
+            double best = double.PositiveInfinity;
+            int centerX = gateX / 16, centerY = gateY / 16;
+            double approachX = gateX - home.CenterX, approachY = gateY - home.CenterY;
+            double approachLength = Math.Sqrt(approachX * approachX + approachY * approachY);
+            for (int y = centerY - 8; y <= centerY + 8; y++)
+            for (int x = centerX - 8; x <= centerX + 8; x++)
+            {
+                int dx = x * 16 + 16 - gateX, dy = y * 16 + 16 - gateY;
+                int distanceSquared = dx * dx + dy * dy;
+                bool onApproach = dx * approachX + dy * approachY >= 0 &&
+                    Math.Abs(dx * approachY - dy * approachX) < 32 * approachLength;
+                if (onApproach || distanceSquared < 48 * 48 || distanceSquared > stats.attack_radius * stats.attack_radius ||
+                    distanceSquared >= best || !world.CannonPlacable(home, x, y)) continue;
+                best = distanceSquared;
+                bestX = x;
+                bestY = y;
+            }
+            return best < double.PositiveInfinity;
+        }
+    }
+}

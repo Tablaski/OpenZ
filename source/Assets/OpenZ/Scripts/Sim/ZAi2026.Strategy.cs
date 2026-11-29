@@ -285,6 +285,7 @@ namespace OpenZ.Sim
                     if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
                     continue;
                 }
+                if (factory == home && fortCannonOrder != null) continue;
                 if (factory.Building && factory.CurUnit != "grunt" && factory.CurUnit != "jeep") continue;
                 if (factory.Building && factory.BFinal - world.Time <= 4) continue;
                 if (Occasion(factory.Id, (int)factory.BInit, 7) < tuning.MissProduction) continue;
@@ -292,6 +293,7 @@ namespace OpenZ.Sim
                 double bestValue = double.NegativeInfinity;
                 foreach (string type in world.ProductionUnits(factory))
                 {
+                    if (factory == home && ZBuildLists.IsCannon(type)) continue;
                     var stats = world.S.Unit(type);
                     if (stats == null) continue;
                     if (advanced && enemy == null && SupportProduction(factory, type))

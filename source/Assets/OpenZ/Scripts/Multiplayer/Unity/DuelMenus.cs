@@ -1059,8 +1059,8 @@ namespace OpenZ.Multiplayer
             Button(artillery, rules.NerfedHowitzers ? "ON" : "OFF", 1560, 10, 155,
                 () => { rules.NerfedHowitzers = !rules.NerfedHowitzers; EditLobbyRules(rules); }, rules.NerfedHowitzers, editable, 38);
 
-            var player = Panel("PLAYER BALANCING", 80, 623, 1740, 188);
-            Label(player, "Adjust one player's build times or give them extra starting units.", 24, 55, 730, 16, OzUi.Muted);
+            var player = Panel("PLAYER BALANCING", 80, 623, 1740, 142);
+            Label(player, "Set build times and starting units for one player.", 24, 55, 425, 16, OzUi.Muted);
             Button(player, "OFF", 24, 85, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
                 !rules.HandicapEnabled, editable, 42).name = "PLAYER BALANCING OFF";
             for (int i = 0; i < 2; i++)
@@ -1071,7 +1071,7 @@ namespace OpenZ.Multiplayer
                     rules.HandicapEnabled && rules.HandicapSlot == slot, editable, 42).name = "PLAYER BALANCING " + slot;
             }
             var speed = Hud.Img(player, "Construction time", OzUi.GM950).rectTransform;
-            speed.TL(465, 57, 345, 122);
+            speed.TL(465, 11, 345, 122);
             Label(speed, "CONSTRUCTION TIME", 12, 17, 220, 16, OzUi.Amber);
             DrawConstructionTimeSlider(speed, 12, 41, 321, 241, rules.Handicap.BuildDuration * 100,
                 editable && rules.HandicapEnabled,

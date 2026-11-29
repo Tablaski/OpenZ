@@ -39,6 +39,7 @@ namespace OpenZ
             [OzBehaviorLibrary.TanksLabel] = "TANK BEHAVIOR|Choose OpenZ Native, OpenZ-VK or a named behavior preset saved in Unit Editor > BEHAVIOR. Applies to the next match, independently of robots. Multiplayer uses the host's profiles for both teams.|",
             [OzMapReadabilityOptions.FlagLabel] = OzMapReadabilityOptions.FlagTip,
             [OzMapReadabilityOptions.BorderLabel] = OzMapReadabilityOptions.BorderTip,
+            [OzMapReadabilityOptions.TeamRingsLabel] = OzMapReadabilityOptions.TeamRingsTip,
             [OzMapReadabilityOptions.RadarSweepLabel] = OzMapReadabilityOptions.RadarSweepTip,
             [OzBehaviorLibrary.RobotsLabel] = "ROBOT BEHAVIOR|Choose native behavior or a named robot preset. Tune live in Unit Editor > BEHAVIOR. Applies to the next match, independently of tanks. Z Classic still prevents engaged robots from dodging; Custom can override it.|",
             ["EDGE SCROLL"] = "EDGE SCROLL|The map scrolls when the mouse touches the edge of the screen. WASD, the arrow keys and the minimap always scroll.|",
@@ -112,7 +113,7 @@ namespace OpenZ
             ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
             ("CAMERA SHAKE ON EXPLOSIONS", TabGame), (CalmLabel, TabGame), ("HIT FLASH ON DAMAGED UNITS", TabGame), (OzOverlapOption.Label, TabGame), (OzVehicleSizeOption.Label, TabGame), (OzRobotSizeOption.Label, TabGame),   // 1.5 R3.25: ROBOT SIZE right under VEHICLE SIZE
             (OzTacticalPause.Label, TabGame),                                                // 1.5 TACTICAL PAUSE: the GAME tab's last row
-            (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzMapReadabilityOptions.FlagLabel, TabGame), (OzMapReadabilityOptions.BorderLabel, TabGame), (OzBehaviorLibrary.TanksLabel, TabGame), (OzBehaviorLibrary.RobotsLabel, TabGame), (OzBattleOptions.DamageLabel, TabGame),
+            (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzMapReadabilityOptions.FlagLabel, TabGame), (OzMapReadabilityOptions.BorderLabel, TabGame), (OzMapReadabilityOptions.TeamRingsLabel, TabGame), (OzBehaviorLibrary.TanksLabel, TabGame), (OzBehaviorLibrary.RobotsLabel, TabGame), (OzBattleOptions.DamageLabel, TabGame),
 
             (OzMapReadabilityOptions.RadarSweepLabel, TabGame),
             (OzQuality.Label, TabGraphics), (OzFpsCap.Label, TabGraphics), (NightShadows.Label, TabGraphics), (OzNightRain.Label, TabGraphics),

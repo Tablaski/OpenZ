@@ -9,6 +9,7 @@ namespace OpenZ
             AddCycle(p, toggles.Count, OzForkOptions.ChatLabel, () => OzForkOptions.ChatName, OzForkOptions.BindChat);
             AddCycle(p, toggles.Count, OzMapReadabilityOptions.FlagLabel, () => OzMapReadabilityOptions.FlagName, OzMapReadabilityOptions.StepFlag);
             AddCycle(p, toggles.Count, OzMapReadabilityOptions.BorderLabel, () => OzMapReadabilityOptions.BorderName, OzMapReadabilityOptions.StepBorder);
+            AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
             AddCycle(p, toggles.Count, OzMapReadabilityOptions.RadarSweepLabel, () => OzMapReadabilityOptions.RadarSweepName, OzMapReadabilityOptions.StepRadarSweep);
         }
     }
@@ -28,6 +29,7 @@ namespace OpenZ
             var borderSize = toggles[toggles.Count - 1];
             borderSize.row.OnClick = c => OzMapReadabilityOptions.StepBorder(c.right || c.shift ? -1 : Arrow(borderSize));
             borderSize.row.OnRightClick = c => OzMapReadabilityOptions.StepBorder(-1);
+            AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
             AddGraphicsCycle(p, OzMapReadabilityOptions.RadarSweepLabel, () => OzMapReadabilityOptions.RadarSweepName, OzMapReadabilityOptions.StepRadarSweep);
         }
     }

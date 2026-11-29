@@ -34,7 +34,6 @@ namespace OpenZ
         [Range(0, 2)] public float rimGain = 0.45f;
         [Range(0, 0.3f), Tooltip("Team panels glow faintly at night")] public float nightPanelLift = 0.10f;
         [Header("Ground discs")]
-        // Skirmish uses the team discs for all seats. Other modes keep the original settings.
         public bool discs = false;
         public bool robotDiscs = false;
         [Tooltip("Dashed grey ring under neutral (empty) vehicles and cannons")] public bool emptyMarkers = true;
@@ -186,8 +185,8 @@ namespace OpenZ
             PushGlobals();
             var g = ZGame.I;
             if (g == null || g.World == null) return;
-            bool skirmish = g.World.Map.skirmish;
-            if (!discs && !skirmish) return;
+            bool teamRings = OzMapReadabilityOptions.TeamRings;
+            if (!discs && !teamRings) return;
             if (!EnsureMaterials()) return;
             EnsureMeshes();
             float n = NightGrade.NightK;
@@ -230,7 +229,7 @@ namespace OpenZ
                 }
                 else
                 {
-                    if (robot && !robotDiscs && !skirmish) continue;
+                    if (robot && !robotDiscs && !teamRings) continue;
                     m = (robot ? robotTeamDiscs : unitDiscs)[(int)o.Owner];
                     mesh = discMesh;
                 }

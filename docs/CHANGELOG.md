@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties, with 
 
 OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996 presets let you pick the original OpenZ launcher or the three-tube MSLR 1996. Try Z Classic (NOT READY YET) for Z95-inspired movement and dodging, or create and share your own combat profiles in the Unit Editor. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.144 (30 Nov 2026)
+
+- Solo, Skirmish and multiplayer: In Options > Game, turn on Team Rings to see who owns each unit. The option is off by default, including in Skirmish.
+
 ## OpenZ-VK 1.5.143 (30 Nov 2026)
 
 - Skirmish + multiplayer — Use Player Balancing to speed up or slow down construction for each player. The slider shows an example as you adjust it. Skirmish lists you and the AI bots by name, alongside their fort numbers.

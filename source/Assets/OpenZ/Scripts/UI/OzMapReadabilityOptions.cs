@@ -8,6 +8,8 @@ namespace OpenZ
     public static class OzMapReadabilityOptions
     {
         public const string FlagLabel = "FLAG SIZE", BorderLabel = "DOTTED TERRITORY BORDERS";
+        public const string TeamRingsLabel = "TEAM RINGS", TeamRingsPref = "oz_vk_team_rings";
+        public const string TeamRingsTip = TeamRingsLabel + "|Show a ring in the owner's colour under each visible robot, vehicle and cannon. Default: OFF.|";
         public const string RadarPref = "oz_vk_minimap_radars";
         public const string RadarSweepLabel = "MINIMAP RADARS SWEEP", RadarSweepPref = "oz_vk_minimap_radar_interval", LegacyRadarSweepPref = "oz_vk_radar_sweep_seconds";
         public const string RadarSweepTip = RadarSweepLabel + "|Choose OFF, 1.5 s, 3 s or 5 s between sweeps from your active radars. OFF hides radar highlights and sweeps. Reduced motion keeps the radar outlines.|";
@@ -18,7 +20,20 @@ namespace OpenZ
         internal static readonly float[] RadarSweepIntervals = { 0f, 1.5f, 3f, 5f };
         internal static readonly float[] FlagSizes = { 1f, 1.5f, 2f, 2.5f, 3f };
         static float flagSize, radarSweepSeconds = -1f;
-        static int borders = -1;
+        static int borders = -1, teamRings = -1;
+        public static bool TeamRings
+        {
+            get
+            {
+                if (teamRings < 0) teamRings = PlayerPrefs.GetInt(TeamRingsPref, 0) == 1 ? 1 : 0;
+                return teamRings == 1;
+            }
+            set
+            {
+                teamRings = value ? 1 : 0;
+                PlayerPrefs.SetInt(TeamRingsPref, teamRings);
+            }
+        }
         public static bool Radars
         {
             get => RadarSweepSeconds > 0f;
@@ -108,6 +123,6 @@ namespace OpenZ
             int[] sizes = { 0, 1, 2, 4 }; BorderSize = sizes[(index + (direction < 0 ? 3 : 1)) % 4];
         }
         public static bool Borders { get => BorderSize > 0; set => BorderSize = value ? VisibleBorderSize : 0; }
-        public static void Reload() { flagSize = 0f; radarSweepSeconds = -1f; borders = -1; }
+        public static void Reload() { flagSize = 0f; radarSweepSeconds = -1f; borders = -1; teamRings = -1; }
     }
 }

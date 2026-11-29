@@ -76,7 +76,7 @@ namespace OpenZ.Multiplayer
             var bots = hosted?.Bots ?? joined.Bots.Select(bot => new RoomBot(bot.Position, bot.Alliance, bot.Difficulty)).ToArray();
             var closed = hosted?.ClosedPositions ?? joined.Closed;
             var local = people.First(person => person.Local);
-            string[] tabs = { "MAP", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER ADVANTAGE", "BATTLE RULES" };
+            string[] tabs = { "MAP", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER BALANCING", "BATTLE RULES" };
             for (int i = 0; i < tabs.Length; i++)
             {
                 int tab = i;
@@ -111,8 +111,8 @@ namespace OpenZ.Multiplayer
                 DrawOnlineStartingArmies(rules, editable);
             }
             else if (roomTab == 2) DrawRoomBalance(rules, editable, R.SetRoomRules);
-            else if (roomTab == 3) DrawOnlineAdvantage(map.Starts, people, bots, rules, editable);
-            else BuildRoomRules(map.Starts, editable, rules, R.SetRoomRules);
+            else if (roomTab == 3) DrawOnlinePlayerBalancing(people, bots, rules, editable);
+            else BuildRoomRules(editable, rules, R.SetRoomRules);
 
             onlinePlayerAnchor = null; onlineMenuPerson = null;
             DrawOnlineRoster(map.Starts, people, bots, closed, rules.FreeForAll, editable);
@@ -447,19 +447,19 @@ namespace OpenZ.Multiplayer
                     if (!R.EndLobbyOpen && seat < (R.HostedRoom?.Capacity ?? R.JoinedRoom.Capacity))
                         AddPlayerMenu(row.transform, 2, "seat:" + seat, width: width);
                 }
-                if (occupied.Contains(seat) && HasPlayerAdvantage(playerRules, seat)) DrawAdvantageIndicator(row.transform, seat);
+                if (occupied.Contains(seat) && HasPlayerBalancing(playerRules, seat)) DrawBalancingIndicator(row.transform, seat);
                 y += rowHeight;
             }
 
-            void DrawAdvantageIndicator(Transform row, int seat)
+            void DrawBalancingIndicator(Transform row, int seat)
             {
                 var indicator = Button(row, "", 277, 5, 28, () =>
                 {
                     SelectOnlineSetupTab(3);
                     onlinePlayerSeat = seat;
                 }, height: 26);
-                indicator.name = "Custom player advantage";
-                Hud.Icon(indicator, "Custom player advantage", "wrench", 5, 4, 18, OzUi.Amber).raycastTarget = false;
+                indicator.name = "Custom player balancing";
+                Hud.Icon(indicator, "Custom player balancing", "wrench", 5, 4, 18, OzUi.Amber).raycastTarget = false;
             }
 
             void Unseated(OnlinePerson person)
@@ -471,7 +471,7 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        static bool HasPlayerAdvantage(SkirmishRules rules, int seat) => rules.BuildPercent[seat] != 100 ||
+        static bool HasPlayerBalancing(SkirmishRules rules, int seat) => rules.BuildPercent[seat] != 100 ||
             rules.AiIdleSeconds[seat] != 0 || rules.AiFactoryCapture[seat] != 0 ||
             rules.Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit));
 
@@ -988,35 +988,17 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        void DrawOnlineAdvantage(int starts, OnlinePerson[] people, RoomBot[] bots, SkirmishRules rules, bool editable)
+        void DrawOnlinePlayerBalancing(OnlinePerson[] people, RoomBot[] bots, SkirmishRules rules, bool editable)
         {
-            var panel = Panel("PLAYER ADVANTAGE", 60, 185, 1092, 568);
+            var panel = Panel("PLAYER BALANCING", 60, 185, 1092, 568);
             var roster = people.Where(person => person.Seat >= 0).Select(person => (person.Seat, person.Name, person.Team, Bot: false))
                 .Concat(bots.Select(bot => (Seat: bot.Position, Name: "AI Bot " + (bot.Position + 1), Team: bot.Alliance, Bot: true)))
                 .OrderBy(member => member.Seat).ToArray();
             if (roster.Length == 0) return;
             if (!roster.Any(member => member.Seat == onlinePlayerSeat)) onlinePlayerSeat = roster[0].Seat;
             int selected = onlinePlayerSeat;
-            for (int i = 0; i < roster.Length; i++)
-            {
-                var member = roster[i];
-                bool modified = HasPlayerAdvantage(rules, member.Seat);
-                bool activeCard = selected == member.Seat;
-                var card = Button(panel, "", 24 + i % 4 * 263, 65 + i / 4 * 48, 251,
-                    () => { PauseHostSetup(); onlinePlayerSeat = member.Seat; dirty = true; }, activeCard, height: 42);
-                card.name = member.Name + " / Fort " + (member.Seat + 1);
-                var badge = Hud.Img(card, "Fort", OzUi.TeamText((Team)(member.Seat + 1)));
-                badge.rectTransform.TL(10, 8, 26, 26);
-                badge.raycastTarget = false;
-                Hud.Label(badge.transform, "Fort number", (member.Seat + 1).ToString(), 15, OzUi.GM950)
-                    .FillParent(OzH.C).graphic.raycastTarget = false;
-                if (member.Bot) OzAiMapBadge.Head(card, new OzRect(43, 11, 20, 20));
-                int nameX = member.Bot ? 70 : 44;
-                Color ink = activeCard ? OzUi.GM950 : OzUi.Ink;
-                Label(card, member.Name, nameX, 12, (modified ? 219 : 241) - nameX, 17, ink).graphic.raycastTarget = false;
-                if (modified)
-                    Hud.Icon(card, "Custom player advantage", "wrench", 224, 12, 18, activeCard ? ink : OzUi.Amber).raycastTarget = false;
-            }
+            DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Name, member.Bot)).ToArray(),
+                rules, selected, seat => { PauseHostSetup(); onlinePlayerSeat = seat; dirty = true; });
             var chosen = roster.Single(member => member.Seat == selected);
             Label(panel, $"{chosen.Name} · Fort {selected + 1} · Team {chosen.Team + 1}", 24, 170, 600, 22, OzUi.Ink);
             bool hasHelp = rules.AiIdleSeconds[selected] > 0 || rules.AiFactoryCapture[selected] > 0;
@@ -1034,15 +1016,36 @@ namespace OpenZ.Multiplayer
             var speed = Hud.Img(panel, "Construction time", OzUi.GM950).rectTransform;
             speed.TL(24, 214, 1044, 169);
             Label(speed, "CONSTRUCTION TIME", 16, 16, 500, 20, OzUi.Amber);
-            Label(speed, "The selected player builds units in this percentage of the standard time.", 16, 55, 1000, 17, OzUi.Muted);
-            var buildExample = Label(speed, "", 16, 148, 1000, 16, OzUi.Muted);
-            void PreviewBuild(int value) => buildExample.Set($"Example: before other rules, a 100 s build takes {value} s for {chosen.Name}.");
-            PreviewBuild(rules.BuildPercent[selected]);
-            LobbySlider(speed, "Construction time", 17, 81, 1000, 50, 100, rules.BuildPercent[selected],
-                "50% of standard", "100% · Standard", value => value + "%", 925, editable,
-                value => { rules.BuildPercent[selected] = value; R.SetRoomRules(rules); }, preview: PreviewBuild);
+            Label(speed, "Adjust how long the selected player takes to build units.", 16, 55, 1000, 17, OzUi.Muted);
+            DrawConstructionTimeSlider(speed, 17, 81, 1000, 925, rules.BuildPercent[selected], editable,
+                duration => { rules.BuildPercent[selected] = duration; R.SetRoomRules(rules); });
             Label(panel, "EXTRA STARTING UNITS · " + chosen.Name, 24, 393, 1040, 19, OzUi.Amber);
             DrawOnlineUnitSlots(panel, rules.Extras, selected * 4, rules, editable, 423, R.SetRoomRules);
+        }
+
+        void DrawPlayerBalancingCards(Transform panel, (int Seat, string Name, bool Bot)[] roster,
+            SkirmishRules rules, int selected, Action<int> select)
+        {
+            for (int i = 0; i < roster.Length; i++)
+            {
+                var member = roster[i];
+                bool modified = HasPlayerBalancing(rules, member.Seat);
+                bool activeCard = selected == member.Seat;
+                var card = Button(panel, "", 24 + i % 4 * 263, 65 + i / 4 * 48, 251,
+                    () => select(member.Seat), activeCard, height: 42);
+                card.name = member.Name + " / Fort " + (member.Seat + 1);
+                var badge = Hud.Img(card, "Fort", OzUi.TeamText((Team)(member.Seat + 1)));
+                badge.rectTransform.TL(10, 8, 26, 26);
+                badge.raycastTarget = false;
+                Hud.Label(badge.transform, "Fort number", (member.Seat + 1).ToString(), 15, OzUi.GM950)
+                    .FillParent(OzH.C).graphic.raycastTarget = false;
+                if (member.Bot) OzAiMapBadge.Head(card, new OzRect(43, 11, 20, 20));
+                int nameX = member.Bot ? 70 : 44;
+                Color ink = activeCard ? OzUi.GM950 : OzUi.Ink;
+                Label(card, member.Name, nameX, 12, (modified ? 219 : 241) - nameX, 17, ink).graphic.raycastTarget = false;
+                if (modified)
+                    Hud.Icon(card, "Custom player balancing", "wrench", 224, 12, 18, activeCard ? ink : OzUi.Amber).raycastTarget = false;
+            }
         }
 
         void DrawOnlineUnitSlots(Transform panel, string[] slots, int offset, SkirmishRules rules,

@@ -334,9 +334,9 @@ namespace OpenZ.Multiplayer
         string roomModeration, roomModerationNote = "";
         string roomNameDraft;
 
-        void BuildRoomRules(int starts, bool editable, SkirmishRules rules, Action<SkirmishRules> save)
+        void BuildRoomRules(bool editable, SkirmishRules rules, Action<SkirmishRules> save)
         {
-            string title = roomTab == 1 ? "STARTING ARMIES" : roomTab == 2 ? "BALANCING OPTIONS" : roomTab == 3 ? "PLAYER ADVANTAGE" : "BATTLE RULES";
+            string title = roomTab == 1 ? "STARTING ARMIES" : roomTab == 2 ? "BALANCING OPTIONS" : roomTab == 3 ? "PLAYER BALANCING" : "BATTLE RULES";
             if (roomTab == 2) { DrawRoomBalance(rules, editable, save); return; }
             var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, 568);
             if (roomTab == 4)
@@ -402,24 +402,18 @@ namespace OpenZ.Multiplayer
                 BuildSharedRoomArmy(panel, rules, editable, save);
                 return;
             }
-            bool individual = roomTab == 3;
-            int seat = roomSelectedSeat = Mathf.Clamp(roomSelectedSeat, 0, starts - 1);
-            if (individual)
-            {
-                for (int i = 0; i < starts; i++)
-                {
-                    int index = i;
-                    Button(panel, TeamColors.OriginalName((Team)(i + 1)), 30 + i % 4 * 200, 55 + i / 4 * 42, 190,
-                        () => { roomSelectedSeat = index; roomArmyTotal = false; dirty = true; }, seat == i, height: 35);
-                }
-                Label(panel, "Construction time", 30, 146, 450, 19, OzUi.Ink);
-                var example = Label(panel, "", 30, 295, 790, 15, OzUi.Muted);
-                void Preview(int value) => example.Set($"Example: a 100 s build takes {value} s before other rules.");
-                Preview(rules.BuildPercent[seat]);
-                LobbySlider(panel, "Construction time", 30, 175, 780, 50, 100, rules.BuildPercent[seat], "50%", "100% · standard",
-                    value => value + "%", 600, editable, value => { rules.BuildPercent[seat] = value; save(rules); }, preview: Preview);
-            }
-            if (!individual) return;
+            if (roomTab != 3) return;
+            var roster = SkirmishRoster(localSkirmish.Bots).OrderBy(member => member.Seat).ToArray();
+            if (!roster.Any(member => member.Seat == roomSelectedSeat)) roomSelectedSeat = localSkirmish.HostPosition;
+            int seat = roomSelectedSeat;
+            DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Label, member.Level.HasValue)).ToArray(),
+                rules, seat, selected => { roomSelectedSeat = selected; roomArmyTotal = false; dirty = true; });
+
+            var speed = Hud.Img(panel, "Construction time", OzUi.GM950).rectTransform;
+            speed.TL(24, 170, 1044, 136);
+            Label(speed, "CONSTRUCTION TIME", 16, 16, 500, 20, OzUi.Amber);
+            DrawConstructionTimeSlider(speed, 17, 48, 1000, 925, rules.BuildPercent[seat], editable,
+                duration => { rules.BuildPercent[seat] = duration; save(rules); });
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 321, 800, 18, OzUi.Amber);
             BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 350, 1040, editable);
             Button(panel, roomArmyTotal ? "HIDE STARTING ARMY" : "VIEW STARTING ARMY", 30, 468, 450, () => { roomArmyTotal = !roomArmyTotal; dirty = true; });
@@ -953,7 +947,7 @@ namespace OpenZ.Multiplayer
 
         static void LobbySlider(Transform panel, string name, float x, float y, float w, int min, int max, int initial,
             string left, string right, Func<int, string> format, float readoutX, bool editable, Action<int> commit,
-            bool reverse = false, Action<int> preview = null)
+            bool reverse = false, Action<int> preview = null, bool centered = false)
         {
             var value = Hud.Img(panel, name + " current value", OzUi.GM950);
             value.rectTransform.TL(readoutX, 10, 92, 38); value.raycastTarget = false;
@@ -969,15 +963,41 @@ namespace OpenZ.Multiplayer
             handle.rectTransform.sizeDelta = new Vector2(15, -8); handle.raycastTarget = false;
             var slider = hit.gameObject.AddComponent<DuelLobbySlider>();
             slider.SetDirection(reverse ? Slider.Direction.RightToLeft : Slider.Direction.LeftToRight, false);
-            slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
+            if (!centered) slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
             slider.minValue = min; slider.maxValue = max; slider.wholeNumbers = true; slider.value = initial; slider.interactable = editable;
-            slider.onValueChanged.AddListener(v => { readout.Set(format((int)v)); preview?.Invoke((int)v); });
+            void UpdateValue(int current)
+            {
+                readout.Set(format(current));
+                if (centered)
+                {
+                    Color color = Color.Lerp(OzUi.Amber, current < 0 ? Color.red : Color.white, Mathf.Abs(current) / (float)max);
+                    fill.color = handle.color = readout.graphic.color = color;
+                    float position = Mathf.InverseLerp(min, max, current);
+                    fill.rectTransform.anchorMin = new Vector2(Mathf.Min(.5f, position), 0);
+                    fill.rectTransform.anchorMax = new Vector2(Mathf.Max(.5f, position), 1);
+                }
+                preview?.Invoke(current);
+            }
+            UpdateValue(initial);
+            slider.onValueChanged.AddListener(v => UpdateValue((int)v));
             slider.Commit = v => { if ((int)v != initial) commit((int)v); };
             Label(panel, left, x, y + 37, 240, 14, OzUi.Muted);
             Hud.Label(panel, right, right, 14, OzUi.Muted).At(x + w, y + 37, OzH.R, false, 240);
+            if (centered) Hud.Label(panel, "Standard", "0% (standard)", 14, OzUi.Muted).At(x + w / 2, y + 37, OzH.C, false, 240);
         }
 
-        static double NextDuration(double current) => current > .9 ? .8 : current > .7 ? 2d / 3 : current > .55 ? .5 : 1;
+        static void DrawConstructionTimeSlider(Transform panel, float x, float y, float width, float readoutX,
+            double durationPercent, bool editable, Action<double> save)
+        {
+            var example = Label(panel, "", x, y + 64, width, 16, OzUi.Muted);
+            LobbySlider(panel, "Construction time", x, y, width, -100, 100,
+                Mathf.Clamp(SkirmishRules.BuildAdjustment(durationPercent), -100, 100),
+                "-100%", "+100%", value => (value > 0 ? "+" : "") + value + "%", readoutX, editable,
+                value => save(SkirmishRules.BuildDurationPercent(value)),
+                preview: value => example.Set($"Example: 100 s becomes {SkirmishRules.BuildDurationPercent(value):0.#} s."),
+                centered: true);
+        }
 
         void BuildArmy(DuelRules rules, bool editable)
         {
@@ -1039,20 +1059,23 @@ namespace OpenZ.Multiplayer
             Button(artillery, rules.NerfedHowitzers ? "ON" : "OFF", 1560, 10, 155,
                 () => { rules.NerfedHowitzers = !rules.NerfedHowitzers; EditLobbyRules(rules); }, rules.NerfedHowitzers, editable, 38);
 
-            var player = Panel("PLAYER ADVANTAGE", 80, 623, 1740, 142);
-            Label(player, "Give one side extra units, shorter build times, or both.", 24, 55, 730, 16, OzUi.Muted);
+            var player = Panel("PLAYER BALANCING", 80, 623, 1740, 188);
+            Label(player, "Adjust one player's build times or give them extra starting units.", 24, 55, 730, 16, OzUi.Muted);
             Button(player, "OFF", 24, 85, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
-                !rules.HandicapEnabled, editable, 42).name = "PLAYER ADVANTAGE OFF";
+                !rules.HandicapEnabled, editable, 42).name = "PLAYER BALANCING OFF";
             for (int i = 0; i < 2; i++)
             {
                 int slot = i;
                 Button(player, i == 0 ? "RED" : "BLUE", 145 + 162 * i, 85, 149,
                     () => { rules.EnableHandicap(slot); EditLobbyRules(rules); },
-                    rules.HandicapEnabled && rules.HandicapSlot == slot, editable, 42).name = "PLAYER ADVANTAGE " + slot;
+                    rules.HandicapEnabled && rules.HandicapSlot == slot, editable, 42).name = "PLAYER BALANCING " + slot;
             }
-            Button(player, "BUILD TIME · " + (rules.Handicap.BuildDuration * 100).ToString("0.#") + "%", 465, 85, 320,
-                () => { rules.Handicap.BuildDuration = NextDuration(rules.Handicap.BuildDuration); EditLobbyRules(rules); },
-                false, editable && rules.HandicapEnabled, 42);
+            var speed = Hud.Img(player, "Construction time", OzUi.GM950).rectTransform;
+            speed.TL(465, 57, 345, 122);
+            Label(speed, "CONSTRUCTION TIME", 12, 17, 220, 16, OzUi.Amber);
+            DrawConstructionTimeSlider(speed, 12, 41, 321, 241, rules.Handicap.BuildDuration * 100,
+                editable && rules.HandicapEnabled,
+                duration => { rules.Handicap.BuildDuration = duration / 100; EditLobbyRules(rules); });
             Label(player, "EXTRA STARTING UNITS" + (rules.HandicapEnabled ? (rules.HandicapSlot == 0 ? " FOR RED" : " FOR BLUE") : ""),
                 825, 19, 670, 17, OzUi.Amber);
             Button(player, "AI HELP", 1505, 9, 209, () => { lobbyDialog = LobbyDialog.AiHelp; dirty = true; }, false, true, 36);

@@ -246,7 +246,7 @@ namespace OpenZ.Multiplayer
                     rules.FortSpeedup != old.FortSpeedup || rules.ProgressiveFort != old.ProgressiveFort) Add("Balance", "Balancing options updated");
                 if (!rules.BuildPercent.SequenceEqual(old.BuildPercent) || !rules.Extras.SequenceEqual(old.Extras) ||
                     !rules.AiIdleSeconds.SequenceEqual(old.AiIdleSeconds) || !rules.AiFactoryCapture.SequenceEqual(old.AiFactoryCapture))
-                    Add("Advantage", "Player advantages updated");
+                    Add("Player balancing", "Player balancing updated");
                 if (rules.OverrideFortTurrets != old.OverrideFortTurrets || !rules.FortTurrets.SequenceEqual(old.FortTurrets) ||
                     !rules.Common.SequenceEqual(old.Common)) Add("Armies", "Starting armies updated");
                 if (rules.RadarLoss != old.RadarLoss || rules.FriendlyFire != old.FriendlyFire ||

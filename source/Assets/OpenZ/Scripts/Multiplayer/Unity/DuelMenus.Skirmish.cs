@@ -71,7 +71,7 @@ namespace OpenZ.Multiplayer
             skirmishTeamViewport = null;
             var map = OzAiMapCatalog.FindSkirmishMap(localSkirmish.Map);
             var rules = localSkirmish.Rules;
-            string[] tabs = { "MAP & TEAMS", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER ADVANTAGE", "BATTLE RULES" };
+            string[] tabs = { "MAP & TEAMS", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER BALANCING", "BATTLE RULES" };
             for (int i = 0; i < tabs.Length; i++)
             {
                 int tab = i;
@@ -88,7 +88,7 @@ namespace OpenZ.Multiplayer
             {
                 ReleaseLobbyFlyby();
                 if (roomTab == 1 && roomTechMap != map.Id) UpdateRoomMapData(map.Id);
-                BuildRoomRules(localSkirmish.Starts, true, rules, SaveLocalRules);
+                BuildRoomRules(true, rules, SaveLocalRules);
                 BuildSkirmishTeams(rules, 1188, 672);
             }
 
@@ -249,6 +249,14 @@ namespace OpenZ.Multiplayer
 
         const string AllForOneDescription = "When an ally loses their fort, all allies lose immediately.";
 
+        (int Seat, int Team, string Label, ZBotDifficulty? Level)[] SkirmishRoster(RoomBot[] bots)
+        {
+            int host = localSkirmish.HostPosition;
+            return bots.Select(bot => (Seat: bot.Position, Team: bot.Alliance,
+                Label: $"AI Bot {bot.Position + (bot.Position < host ? 1 : 0)}", Level: (ZBotDifficulty?)bot.Difficulty))
+                .Prepend((Seat: host, Team: localSkirmish.Members.Single().Alliance, Label: "You", Level: (ZBotDifficulty?)null)).ToArray();
+        }
+
         void BuildSkirmishTeams(SkirmishRules rules, float x, float width)
         {
             var panel = Panel("TEAMS", x, 185, width, 780);
@@ -257,10 +265,7 @@ namespace OpenZ.Multiplayer
             Button(panel, "FREE FOR ALL", width - 184, 54, 160, () => SetSkirmishFreeForAll(true), rules.FreeForAll, height: 37);
             var bots = localSkirmish.Bots;
             int active = bots.Length + 1;
-            int host = localSkirmish.HostPosition;
-            var roster = bots.Select(bot => (Seat: bot.Position, Team: bot.Alliance,
-                Label: $"AI Bot {bot.Position + (bot.Position < host ? 1 : 0)}", Level: (ZBotDifficulty?)bot.Difficulty))
-                .Prepend((Seat: host, Team: localSkirmish.Members.Single().Alliance, Label: "You", Level: (ZBotDifficulty?)null)).ToArray();
+            var roster = SkirmishRoster(bots);
             int[] alliances = roster.Select(member => member.Team).Append(skirmishExtraTeam).Where(team => team >= 0)
                 .Distinct().OrderBy(team => team).ToArray();
 

@@ -19,7 +19,7 @@ namespace OpenZ.Multiplayer
         public bool OverrideFortTurrets;
         public string[] FortTurrets = new string[4];
         public string[] Common = new string[4];
-        public int[] BuildPercent = Enumerable.Repeat(100, 8).ToArray();
+        public double[] BuildPercent = Enumerable.Repeat(100d, 8).ToArray();
         public string[] Extras = new string[32];
         public int[] AiIdleSeconds = new int[8], AiFactoryCapture = new int[8];
 
@@ -32,7 +32,7 @@ namespace OpenZ.Multiplayer
                 DuelRules.AllowedFortTurrets.Contains(type) && Allows(type))) &&
             (!CustomRoster || !ClassicUnits && CustomUnits != null && CustomUnits.Length <= DuelUnitRoster.All.Length &&
                 CustomUnits.All(DuelUnitRoster.Known) && CustomUnits.Distinct().Count() == CustomUnits.Length) &&
-            BuildPercent?.Length == 8 && BuildPercent.All(value => value >= 50 && value <= 100) &&
+            BuildPercent?.Length == 8 && BuildPercent.All(value => value >= 50 && value <= 200) &&
             AiIdleSeconds?.Length == 8 && AiIdleSeconds.All(value => value == 0 || value == 15 || value == 30) &&
             AiFactoryCapture?.Length == 8 && AiFactoryCapture.All(value => value >= 0 && value <= 2) &&
             Common?.Length == 4 && Extras?.Length == 32 && Common.Concat(Extras).All(unit => string.IsNullOrEmpty(unit) ||
@@ -64,7 +64,7 @@ namespace OpenZ.Multiplayer
         {
             var copy = (SkirmishRules)MemberwiseClone();
             copy.Common = (string[])Common.Clone();
-            copy.BuildPercent = (int[])BuildPercent.Clone();
+            copy.BuildPercent = (double[])BuildPercent.Clone();
             copy.Extras = (string[])Extras.Clone();
             copy.AiIdleSeconds = (int[])AiIdleSeconds.Clone();
             copy.AiFactoryCapture = (int[])AiFactoryCapture.Clone();
@@ -72,6 +72,11 @@ namespace OpenZ.Multiplayer
             copy.FortTurrets = (string[])FortTurrets?.Clone() ?? new string[4];
             return copy;
         }
+
+        internal static double BuildDurationPercent(int adjustment) => adjustment < 0 ? 100 - adjustment : 100 - adjustment / 2d;
+
+        internal static int BuildAdjustment(double durationPercent) =>
+            (int)Math.Round(durationPercent > 100 ? 100 - durationPercent : (100 - durationPercent) * 2);
 
         internal IEnumerable<string> StartingUnits(int seat) => Common.Concat(Extras.Skip(seat * 4).Take(4)).Where(unit => !string.IsNullOrEmpty(unit));
 

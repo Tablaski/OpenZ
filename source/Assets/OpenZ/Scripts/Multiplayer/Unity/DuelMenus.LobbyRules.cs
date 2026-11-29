@@ -211,9 +211,9 @@ namespace OpenZ.Multiplayer
 
         void BuildAiHelp(DuelRules rules, bool editable)
         {
-            var panel = LobbyPopup("AI HELP · PLAYER ADVANTAGE", 490);
+            var panel = LobbyPopup("AI HELP · PLAYER BALANCING", 490);
             Label(panel, rules.HandicapEnabled ? "Applies to " + (R.View.NameForTeam(rules.HandicapSlot) ?? (rules.HandicapSlot == 0 ? "RED" : "BLUE")) + "."
-                : "Select a player under Player Advantage to activate AI Help.", 30, 71, 1380, 20, OzUi.Ink);
+                : "Select a player under Player Balancing to activate AI Help.", 30, 71, 1380, 20, OzUi.Ink);
             Check("Manage idle units · 15 s", rules.AiIdleSeconds == 15, 30, 112, 690,
                 () => rules.AiIdleSeconds = rules.AiIdleSeconds == 15 ? 0 : 15);
             Check("Manage idle units · 30 s", rules.AiIdleSeconds == 30, 740, 112, 690,

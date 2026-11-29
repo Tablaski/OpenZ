@@ -2,9 +2,13 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties, with opponents that react at different speeds and coordinate their forces differently. Invite friends with a magic link, connect through TCP/IP or set up a local Skirmish. Choose teams or free-for-all, explore AI Maps, and try optional production rules and player advantages. Follow the host's setup in the online lobby, chat and propose rules for the host to accept. Teammates share vision and radar information; ghost spectators can use the free camera or follow a human player.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties, with opponents that react at different speeds and coordinate their forces differently. Invite friends with a magic link, connect through TCP/IP or set up a local Skirmish. Choose teams or free-for-all, explore AI Maps, and try optional production rules and per-player balancing. Follow the host's setup in the online lobby, chat and propose rules for the host to accept. Teammates share vision and radar information; ghost spectators can use the free camera or follow a human player.
 
 OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996 presets let you pick the original OpenZ launcher or the three-tube MSLR 1996. Try Z Classic (NOT READY YET) for Z95-inspired movement and dodging, or create and share your own combat profiles in the Unit Editor. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.143 (30 Nov 2026)
+
+- Skirmish + multiplayer — Use Player Balancing to speed up or slow down construction for each player. The slider shows an example as you adjust it. Skirmish lists you and the AI bots by name, alongside their fort numbers.
 
 ## OpenZ-VK 1.5.142 (30 Nov 2026)
 

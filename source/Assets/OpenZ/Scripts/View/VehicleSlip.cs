@@ -102,6 +102,12 @@ namespace OpenZ
         static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
         static float Toward(float c, float t, float md) => MathF.Abs(t - c) <= md ? t : c + MathF.Sign(t - c) * md;
 
+        float RepositionYaw(float to, bool forwardOnly)
+        {
+            float back = Wrap(to + 180f);
+            return forwardOnly || MathF.Abs(Delta(Yaw, to)) <= MathF.Abs(Delta(Yaw, back)) ? to : back;
+        }
+
         public void Reset(float x, float z, float yaw) { X = x; Z = z; Yaw = Wrap(yaw); yawRate = 0f; corr = 0f; repos = false; init = true; uPhase = 0; }
 
         /// <summary>DV79 unmanned stop (nobody inside): the drawn vehicle stands exactly where it is drawn, from this frame. No
@@ -161,7 +167,7 @@ namespace OpenZ
 
         /// <summary>simYaw = the direction the sim point really moves (deg, NaN = unknown): when the intended heading is evidently
         /// wrong for this move (the sideways lag keeps growing past half of Lmax), the pursuit blends over to it.</summary>
-        public bool Step(float px, float pz, float intentYaw, float simSpeed, float simYaw, bool reversing, float dt)
+        public bool Step(float px, float pz, float intentYaw, float simSpeed, float simYaw, bool reversing, float dt, bool forwardOnly = false)
         {
             if (!init) { Reset(px, pz, intentYaw); return true; }
             if (dt <= 0f) return false;
@@ -197,18 +203,23 @@ namespace OpenZ
             {
                 corr = 0f;
                 float to = Deg(MathF.Atan2(dx, dz));
-                if (C.pivot && !repos && dist > C.stand)
-                {   // tracks pivot in place toward the push (forward or reverse axis, the nearer), then drive onto the spot
-                    float back = Wrap(to + 180f);
-                    reposYaw = MathF.Abs(Delta(Yaw, to)) <= MathF.Abs(Delta(Yaw, back)) ? to : back;
-                    repos = true; Repositions++;
+                float standDistance = forwardOnly ? StandRelease : C.stand;
+                bool startReposition = C.pivot && !repos && dist > standDistance;
+                if (repos)
+                {
+                    // Keep the selected axis through small changes and re-aim after a substantial push.
+                    float off = MathF.Abs(Delta(reposYaw, to));
+                    float alongAxis = dist * MathF.Cos(Rad(off));
+                    if (dist < StandRelease || (!forwardOnly && MathF.Abs(alongAxis) < StandRelease))
+                        repos = false;
+                    else if (dist > standDistance && (forwardOnly ? off : MathF.Min(off, 180f - off)) > 40f)
+                        reposYaw = RepositionYaw(to, forwardOnly);
                 }
-                else if (repos)
-                {   // the axis is kept (no re-aiming at every centimetre); a push that swung far off it re-aims; done on the spot
-                    float h0 = Rad(reposYaw), along0 = dx * MathF.Sin(h0) + dz * MathF.Cos(h0);
-                    float off = MathF.Abs(Delta(reposYaw, to)); off = MathF.Min(off, 180f - off);
-                    if (dist < StandRelease || MathF.Abs(along0) < StandRelease) repos = false;
-                    else if (off > 40f && dist > C.stand) { float back = Wrap(to + 180f); reposYaw = MathF.Abs(Delta(Yaw, to)) <= MathF.Abs(Delta(Yaw, back)) ? to : back; }
+                if (startReposition)
+                {
+                    reposYaw = RepositionYaw(to, forwardOnly);
+                    repos = true;
+                    Repositions++;
                 }
                 target = repos ? reposYaw : Yaw;                                                  // standing: the hull holds (eases out)
             }
@@ -228,7 +239,7 @@ namespace OpenZ
             float h = Rad(Yaw), hx = MathF.Sin(h), hz = MathF.Cos(h);
             float along = dx * hx + dz * hz, side = dx * hz - dz * hx;
             float vcap = (MathF.Max(0f, simSpeed) * CatchK + CatchAdd) * dt;
-            float stepA = Clamp(along, -vcap, vcap);
+            float stepA = Clamp(along, forwardOnly ? 0f : -vcap, vcap);
             if (!moving && !repos && C.pivot) stepA = 0f;                                         // a standing tank inside Stand: holds (no creep)
             if (repos && MathF.Abs(Delta(Yaw, reposYaw)) > 15f) stepA = 0f;                       // repositioning: pivot first, then drive
             float allowB = MathF.Tan(Rad(C.slipMax)) * MathF.Abs(stepA);
@@ -236,7 +247,7 @@ namespace OpenZ
             float remB = side - stepB, forced = 0f;
             if (MathF.Abs(remB) > C.lmax) { float ex = remB - MathF.Sign(remB) * C.lmax; stepB += ex; forced += MathF.Abs(ex); }
             float remA = along - stepA;
-            if (MathF.Abs(remA) > LagMax) { float ex = remA - MathF.Sign(remA) * LagMax; stepA += ex; }
+            if (MathF.Abs(remA) > LagMax && (!forwardOnly || remA > 0f)) { float ex = remA - MathF.Sign(remA) * LagMax; stepA += ex; }
             float sx = hx * stepA + hz * stepB, sz = hz * stepA - hx * stepB;
             X += sx; Z += sz;
             ForcedSlipM += forced;

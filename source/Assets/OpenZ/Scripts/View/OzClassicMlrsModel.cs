@@ -395,12 +395,6 @@ namespace OpenZ
             return target - CenterOutlet;
         }
 
-        internal static void DrawRocket(Vector3 nose, Vector3 direction)
-        {
-            var pose = Matrix4x4.TRS(nose, Quaternion.LookRotation(-direction), Vector3.one);
-            for (int i = 0; i < materials.Length; i++)
-                Graphics.DrawMesh(loadedRocketMesh, pose, materials[i], 0, null, i);
-        }
         public Vector3 CenterOutlet => sockets[1].position;
         public Vector3 Outlet(int index) => sockets[index].position;
         public Vector3 RearDirection => rack.forward;

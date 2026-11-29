@@ -1346,8 +1346,7 @@ namespace OpenZ
                 DrawingOver = p.over;
                 ProjectileDrawn?.Invoke(p.w, p.pos, p.vel, p.age);                         // vehicle_lights: night glow
                 // body
-                if (p.classicMlrs) OzClassicMlrsModel.DrawRocket(p.pos, dir);
-                else if (spec.mesh == "grenade")
+                if (spec.mesh == "grenade")
                 {
                     p.spinX += spec.spinX * dt; p.spinZ += spec.spinZ * dt;
                     var rot = Quaternion.Euler(p.spinX * Mathf.Rad2Deg, 0f, p.spinZ * Mathf.Rad2Deg);

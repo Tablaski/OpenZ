@@ -6,11 +6,8 @@ namespace OpenZ.Sim
     {
         public const string Type = "flame_tank";
         public const double BurstSeconds = 5, CooldownSeconds = 3, PulseSeconds = 0.15;
-        public const int DamagePerBarrel = 90, MaximumRange = 144, FullDamageRange = 120;
+        public const int PulseDamage = 225, MaximumRange = 144;
         public const int BuildSeconds = 267;
-
-        public static double DamageScale(double distance) =>
-            1 - 0.40 * Math.Max(0, Math.Min(1, (distance - FullDamageRange) / (MaximumRange - FullDamageRange)));
 
         internal static void Fill(ZSettings settings)
         {
@@ -19,10 +16,10 @@ namespace OpenZ.Sim
             row.name = Type;
             row.move_speed = medium.move_speed;
             row.max_run_time = medium.max_run_time;
-            row.health = (medium.health + settings.Unit("heavy").health) / 2;
+            row.health = medium.health;
             row.build_time = BuildSeconds;
             row.attack_radius = MaximumRange;
-            row.attack_damage = (2 * DamagePerBarrel + 0.5) / ZConst.MAX_UNIT_HEALTH;
+            row.attack_damage = (PulseDamage + 0.5) / ZConst.MAX_UNIT_HEALTH;
             row.attack_speed = PulseSeconds;
             row.attack_damage_chance = 1;
         }
@@ -59,7 +56,7 @@ namespace OpenZ.Sim
             if (aimLength < 1e-8) return;
             aimX /= aimLength;
             aimY /= aimLength;
-            bool moving = !IsZ(BehaviorStepDx) || !IsZ(BehaviorStepDy);
+            GroundFireShot(target);
             Burn(target);
             int robots = target.IsRobot ? 1 : 0;
             for (int i = 0; i < World.Objects.Count; i++)
@@ -79,13 +76,9 @@ namespace OpenZ.Sim
 
             void Burn(ZObject victim)
             {
-                double x = victim.CenterX - CenterX, y = victim.CenterY - CenterY;
-                // Building range is measured to its footprint by the normal attack-range check.
-                double distance = victim.Kind == ZKind.Building ? ZFlameTank.MaximumRange : Math.Sqrt(x * x + y * y);
                 victim.LastFireHit = time;
                 victim.LastEnemyHit = time;
-                int damage = moving ? (int)Math.Round(Damage * ZFlameTank.DamageScale(distance)) : Damage;
-                victim.DamageHealth(damage, Id);
+                victim.DamageHealth(Damage, Id);
                 World.Emit(ZEventType.Hitscan, this, victim, victim.CenterX, victim.CenterY, 0, 0, true, victim != target);
                 World.UpdateObjectHealth(victim, Id);
             }

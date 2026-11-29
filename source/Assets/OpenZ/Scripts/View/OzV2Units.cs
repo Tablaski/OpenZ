@@ -190,11 +190,11 @@ namespace OpenZ
         {
             if (type != ZFlameTank.Type) return Of(type)?.Art(kind, type, team);
             Team shown = TeamColors.Shown(team);
-            if (shown == Team.Red || shown == Team.Blue)
+            if (shown != Team.Neutral)
             {
                 if (!pyroTankPortraits.TryGetValue(shown, out var portrait))
                 {
-                    string suffix = shown == Team.Red ? "red" : "blue";
+                    string suffix = TeamColors.PortraitKey(team);
                     portrait = Resources.Load<Texture2D>("OpenZ/FlameTank/portrait_pyro_tank_" + suffix);
                     if (portrait) pyroTankPortraits[shown] = portrait;
                 }

@@ -117,6 +117,11 @@ namespace OpenZ
             bool art = OpenZUnitOverlay.TimerPortrait > 0f;
             var key = (unit, TeamColors.Shown(team), art);                                             // swap-safe cache key
             if (faceCache.TryGetValue(key, out var f)) return f;                                      // no per-frame string building
+            if (art && (unit == ZFlameTank.Type || UnitArt.ClassicLauncher(unit)))
+            {
+                string special = "face_" + (unit == ZFlameTank.Type ? "pyro_tank" : "mslr_1996") + "_" + TeamColors.PortraitKey(team);
+                if (Get(1, special) != null || Get(2, special) != null) return faceCache[key] = special;
+            }
             string k = !art ? null : "face_" + OzV2Units.FaceUnit(OzHeavyTank.FaceUnit(unit)) + "_" + TeamName(team);   // 1.2 item 66: vehicles and cannons in the team's paint too; 1.2 item 117: face_heavy_v2_* while v2 is drawn; 1.2 v2 units: face_light_v2_*
             if (k != null && !ZBuildLists.IsRobot(unit) && Get(1, k) == null && Get(2, k) == null) k = "face_" + unit + "_red";   // no blue face of this type: the red one
             f = k != null && (Get(1, k) != null || Get(2, k) != null) ? k : "face_glyph_" + UnitInfo.ClassGlyph(unit);

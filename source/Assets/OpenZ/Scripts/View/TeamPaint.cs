@@ -43,6 +43,11 @@ namespace OpenZ
         };
         /// <summary>Kit / portrait key of the displayed colour: "red" / "blue" / "neutral".</summary>
         public static string Key(Team t) { var s = Shown(t); return s == Team.Red ? "red" : s == Team.Blue ? "blue" : "neutral"; }
+        internal static string PortraitKey(Team t) => Shown(t) switch
+        {
+            Team.Red => "red", Team.Blue => "blue", Team.Green => "green", Team.Yellow => "yellow",
+            Team.Purple => "purple", Team.Teal => "cyan", Team.White => "white", Team.Black => "brown", _ => "neutral"
+        };
         static readonly System.Text.RegularExpressions.Regex ColourWord = new System.Text.RegularExpressions.Regex(@"\b(red|blue)(s?)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         /// <summary>True when a voice / text line names a team colour (skipped or swapped while Swap is on).</summary>
         public static bool NamesColour(string line) => !string.IsNullOrEmpty(line) && ColourWord.IsMatch(line);

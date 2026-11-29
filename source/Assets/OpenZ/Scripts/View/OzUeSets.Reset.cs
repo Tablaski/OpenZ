@@ -31,7 +31,7 @@ namespace OpenZ
             {
                 var d = D; int n = 0;
                 foreach (var id in OzUeLiveStats.Units)
-                    for (int i = 0; i < (int)UeStat.Dps; i++)
+                    for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     {
                         var st = (UeStat)i;
                         if (!Editable(id, st)) continue;
@@ -56,7 +56,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = Slot(id);
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var o = d.openz[id][i];
                     a[i] = Editable(id, (UeStat)i) && o.HasNumber ? o.value : double.NaN;                       // as a first session without saved values
@@ -106,7 +106,7 @@ namespace OpenZ
                 if (!OzUeProfile.Saved) return CustomDiffFromOpenZ;
                 var saved = SavedValues(); int n = 0;
                 foreach (var id in OzUeLiveStats.Units)
-                    for (int i = 0; i < (int)UeStat.Dps; i++)
+                    for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     {
                         var st = (UeStat)i;
                         if (!Editable(id, st)) continue;
@@ -129,7 +129,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = Slot(id);
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     var o = d.openz[id][i];

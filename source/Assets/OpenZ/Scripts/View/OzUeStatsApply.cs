@@ -30,7 +30,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!openz.TryGetValue(id, out var oz)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     var route = OzUeLiveStats.Route(id, st, gameRules, out _);
@@ -108,6 +108,8 @@ namespace OpenZ
                 case UeStat.Health: u.health = (R(v) + 0.5) / H; break;
                 case UeStat.Damage: u.attack_damage = (R(v) + 0.5) / H; break;
                 case UeStat.Reload: u.attack_speed = v; break;
+                case UeStat.FiringDuration: u.flame_burst_seconds = v; break;
+                case UeStat.Cooldown: u.flame_cooldown_seconds = v; break;
                 case UeStat.Hit: u.attack_damage_chance = Math.Max(0, Math.Min(1, v / 100.0)); break;
                 case UeStat.Range: u.attack_radius = R(v * px); break;
                 case UeStat.Blast: u.attack_damage_radius = R(v * px); break;

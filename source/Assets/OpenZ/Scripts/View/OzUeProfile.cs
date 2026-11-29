@@ -82,9 +82,9 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!values.TryGetValue(id, out var a) || a == null) continue;
-                for (int i = 0; i < (int)UeStat.Dps && i < a.Length; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount && i < a.Length; i++)
                 {
-                    if (double.IsNaN(a[i]) || double.IsInfinity(a[i])) continue;
+                    if (i == (int)UeStat.Dps || double.IsNaN(a[i]) || double.IsInfinity(a[i])) continue;
                     if (sb.Length > 0) sb.Append(';');
                     sb.Append(id).Append('.').Append(OzUeLiveStats.Defs[i].key).Append('=').Append(a[i].ToString("R", CultureInfo.InvariantCulture));
                 }

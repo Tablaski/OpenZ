@@ -68,6 +68,7 @@ namespace OpenZ
             if (probe != null)
                 foreach (var d in OzUeLiveStats.Defs)
                 {
+                    if ((int)d.stat >= 14) continue;
                     probe.FontSize = 12f; probe.Tracking = 0.06f; need = Mathf.Max(need, probe.WidthAt(d.head));
                     probe.Tracking = 0f; need = Mathf.Max(need, probe.WidthAt(d.unitLong));
                 }

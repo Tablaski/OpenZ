@@ -275,7 +275,7 @@ namespace OpenZ
             foreach (var u in OzUeLiveStats.Units)
             {
                 if (id != null && u != id) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++) if (IsChanged(u, (UeStat)i)) n++;
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++) if (IsChanged(u, (UeStat)i)) n++;
             }
             return n;
         }
@@ -301,7 +301,7 @@ namespace OpenZ
         internal static void CopyToCustom(string id, UeSet from)
         {
             var a = Slot(id);
-            for (int i = 0; i < (int)UeStat.Dps; i++)
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++)
             {
                 var st = (UeStat)i;
                 if (!Editable(id, st)) continue;
@@ -347,7 +347,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = NewSlot();
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     if (OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, d.rules, out _)) && d.openz[id][i].HasNumber) a[i] = d.openz[id][i].value;
                 d.custom[id] = a;
             }
@@ -371,7 +371,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!d.custom.TryGetValue(id, out var a)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     if (double.IsNaN(a[i]) || !OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, d.rules, out _))) continue;
                     if (sb.Length > 0) sb.Append(';');
@@ -412,7 +412,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var vals = new Dictionary<string, object>();
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     if (!Editable(id, st)) continue;
@@ -424,7 +424,8 @@ namespace OpenZ
                 if (vals.Count > 0) units[id] = vals;
             }
             var fields = new Dictionary<string, object>();
-            for (int i = 0; i < (int)UeStat.Dps; i++) fields[OzUeLiveStats.Defs[i].key] = StatLong((UeStat)i);
+            foreach (var def in OzUeLiveStats.Defs)
+                if (def.stat != UeStat.Dps) fields[def.key] = StatLong(def.stat);
             return new Dictionary<string, object>
             {
                 ["name"] = d.customName ?? DefaultName, ["based_on"] = FileKey(d.customBase), ["changed"] = changed, ["fields"] = fields, ["units"] = units,

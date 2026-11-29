@@ -1,7 +1,7 @@
 // 1.2 item 6, View/OzUnitEditor.cs: the inspector of one unit in the STATS box (DESIGN_SPEC E080-E100; owner 6g: it opens on a left OR
 // right click on a unit). Head: back, the picture (drags onto the field), the name (+ OPENZ ONLY), "<class>, <n> on field", the live line
 // of the picked unit (team, HP and its bar), REMOVE. Right under the name, what the unit is: the game's own build-menu words
-// (UI/OzUnitFacts.cs, word for word; owner 6d / 6j / 6k: no caption, no button). The grid: the 14 stats with full names and small units
+// (UI/OzUnitFacts.cs, word for word; owner 6d / 6j / 6k: no caption, no button). The grid: the stats with full names and small units
 // (build time first, owner 6e; never cut, owner 6k), OpenZ / ZodEngine / Z-Wiki / Custom (inputs) / vs OpenZ, one right edge per column.
 // The foot: Custom from OpenZ / ZodEngine / Z-Wiki and Reset. The box keeps its size (E099: the band under the foot stays empty).
 using System.Collections.Generic;
@@ -178,7 +178,7 @@ namespace OpenZ
         void BuildGrid()
         {
             float gp = UeBoxLayout.GridPad, gh = L.gridHead, rh = L.gridRow;
-            grid = OzUeGfx.Node(root, "Grid", 0, 150f, L.w, gh + 14 * rh + 2f);
+            grid = OzUeGfx.Node(root, "Grid", 0, 150f, L.w, gh + OzUeLiveStats.StatCount * rh + 2f);
             gridHead = OzUeGfx.Node(grid, "Head", 0, 0, L.w, gh);
             OzUeGfx.Swallow(gridHead, "Swallow", 0, 0, L.w, gh, UeBoxShell.PFix);
             OzUeGfx.Rect(gridHead, "Fill", OzUeGfx.GridHead, gp, 0, L.GridW, gh);
@@ -202,9 +202,9 @@ namespace OpenZ
                 var vz = OzUeGfx.Node(gridHead, "VsTip", gp + L.ColRight(4), 0, L.VsW, gh);
                 OzUeSideTip.Add(vz, "Custom compared with OpenZ, in %", OzUeSideTip.Place.Side, UeBoxShell.PFix, shell.Box);
             }
-            rows = UeScroll.Make(grid, "Rows", 0, gh, L.w, 14 * rh + 2f, OzUeGfx.PanelFill, UeBoxShell.PFix);
-            for (int i = 0; i < 14; i++) gridRows.Add(MakeGridRow((UeStat)i, i * rh));
-            rows.SetContentHeight(14 * rh + 2f);
+            rows = UeScroll.Make(grid, "Rows", 0, gh, L.w, OzUeLiveStats.StatCount * rh + 2f, OzUeGfx.PanelFill, UeBoxShell.PFix);
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++) gridRows.Add(MakeGridRow((UeStat)i, i * rh));
+            rows.SetContentHeight(OzUeLiveStats.StatCount * rh + 2f);
         }
 
         GridRow MakeGridRow(UeStat st, float y)
@@ -245,7 +245,9 @@ namespace OpenZ
             if (part >= 1 && part <= 3) return OzUeSets.ValueTip(id, g.st, OzUeSets.Sources[part - 1]);
             if (part == 4)
             {
-                if (g.st == UeStat.Dps) return "DPS is worked out from damage, reload and hit chance";
+                if (g.st == UeStat.Dps) return id == ZFlameTank.Type
+                    ? "Average direct damage per second, including any pause between bursts"
+                    : "DPS is worked out from damage, reload and hit chance";
                 return OzUeSets.Editable(id, g.st) ? OzUeSets.InputTip(id, g.st) : OzUeSets.ValueTip(id, g.st, UeSet.Custom);
             }
             if (part == 5 && g.vs != null && g.vs.text.Length > 0)
@@ -358,7 +360,7 @@ namespace OpenZ
             wordsSwallow.Rt.TL(0, 0, L.w, wordsH);
             wordsLine.rectTransform.TL(0, wordsH - OzPx.Line(1f), L.w, OzPx.Line(1f));
             float gy = L.head + wordsH;
-            float full = 14 * L.gridRow + 2f;
+            float full = (id == ZFlameTank.Type ? OzUeLiveStats.StatCount : (int)UeStat.Dps + 1) * L.gridRow + 2f;
             float avail = Mathf.Max(L.gridRow * 3f, bh - gy - L.gridHead - L.foot - noteH);                 // the line by the Custom column takes its band over the foot
             float vis = Mathf.Min(full, avail);
             grid.TL(0, gy, L.w, L.gridHead + vis);
@@ -474,7 +476,12 @@ namespace OpenZ
         public void Tick()
         {
             rows.Tick(!OzUeNumberBox.AnyFocused || !OzUeGfx.Over(OzUeNumberBox.Focused.Rt));
-            foreach (var g in gridRows) { g.rt.gameObject.SetActiveFast(rows.Shows(g.rt)); g.box.TickHover(); }
+            foreach (var g in gridRows)
+            {
+                bool applies = id == ZFlameTank.Type || (int)g.st <= (int)UeStat.Dps;
+                g.rt.gameObject.SetActiveFast(applies && rows.Shows(g.rt));
+                if (applies) g.box.TickHover();
+            }
             if (id != null) UeBoxShell.PressPicture(head.PicHot, null, shownId, PictureTeam);
         }
     }

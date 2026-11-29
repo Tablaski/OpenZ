@@ -19,7 +19,7 @@ namespace OpenZ
         static Material steel, trim, worn, red, teamPaint, rubber, shadow, bronze, heat, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
-        float lastFire = -100, lastPulse = -100, nextSmoke;
+        float lastPulse = -100, nextSmoke;
         Vector3 impact;
         Transform pivot;
 
@@ -150,7 +150,6 @@ namespace OpenZ
             }
             impact = to;
             AimBarrels();
-            lastFire = Time.time;
             if (Time.time - lastPulse < .045f) return;
             lastPulse = Time.time;
             for (int i = 0; i < 2; i++)
@@ -182,19 +181,11 @@ namespace OpenZ
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
             if (alive) PaintBands();
             var world = alive ? unit.World : null;
-            double elapsed = world != null ? world.Time - unit.FlameBurstStartedAt : double.PositiveInfinity;
-            double burstDuration = alive ? unit.FlameBurstDuration : 0;
-            double cooldownDuration = alive ? unit.FlameCooldownDuration : 0;
-            bool cooling = elapsed >= burstDuration && elapsed < burstDuration + cooldownDuration;
-            bool firing = alive && !cooling && Time.time < lastFire + .20f;
-            if (cooling)
+            bool firing = world != null && unit.FlameFiringAt(world.Time);
+            float temperature = world != null ? (float)unit.FlameHeatAt(world.Time) : 0f;
+            if (alive && !firing)
                 for (int i=0;i<muzzles.Length;i++) OpenZPyroFire.DragonStop(-unit.Id * 2 - 2 - i);
             if (firing) AimBarrels();
-            float temperature = 0f;
-            if (elapsed >= 0 && elapsed < burstDuration)
-                temperature = (float)(elapsed / burstDuration);
-            else if (cooling)
-                temperature = 1f - (float)((elapsed - burstDuration) / cooldownDuration);
 
             // TeamPaint uses material-slot blocks, which take precedence over renderer-wide blocks.
             // The hit flash owns this emission channel until it restores the previous color.
@@ -209,7 +200,7 @@ namespace OpenZ
                     renderer.SetPropertyBlock(paint, 0);
                 }
             }
-            if (cooling && temperature > .02f) CooldownEffects(temperature);
+            if (!firing && temperature > .02f) CooldownEffects(temperature);
             float dt = Time.deltaTime;
             Vector3 origin = (muzzles[0].position + muzzles[1].position) * .5f;
             for (int i=0;i<jetLights.Length;i++)

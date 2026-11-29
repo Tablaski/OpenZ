@@ -1,5 +1,5 @@
 // 1.2 item 6, View/OzUnitEditor.cs: module P3's counted checks (OzUeStatsRoot.SelfCheck): run in edit mode by the editor menu
-// "2 Counted Check" and in Play by the proof. The sets (20 units x 14 stats, the cell kinds, the shipped ZodEngine / Z-Wiki data), how
+// "2 Counted Check" and in Play by the proof. The sets (unit stats, the cell kinds, the shipped ZodEngine / Z-Wiki data), how
 // every value reaches the Sim, a set's plan (OpenZ leaves every row exactly as parsed), and the layouts at the canvas sizes of DESIGN_SPEC
 // 2.1: the box's place, no stat name cut (TextMeshPro's preferred width against its cell), no text under 11 u, everything inside the canvas.
 using System;
@@ -61,15 +61,18 @@ namespace OpenZ
                   "every selectable unit maps to a live stats row, including variants that share their stats");
             Check(oz != null && oz.TryGetValue(ZFlameTank.Type, out var flame)
                   && flame[(int)UeStat.Hit].kind == UeCellKind.NoRoll
-                  && OzUeLiveStats.Same(flame[(int)UeStat.Dps].value, 956.25),
-                  "the Pyro Tank has no hit roll and its default DPS includes the cooldown");
+                  && OzUeLiveStats.Same(flame[(int)UeStat.Dps].value, 956.25)
+                  && flame[(int)UeStat.FiringDuration].value == ZFlameTank.BurstSeconds
+                  && flame[(int)UeStat.Cooldown].value == ZFlameTank.CooldownSeconds,
+                  "the Pyro Tank has no hit roll and shows the stock firing and cooldown times and DPS");
             int bad = 0, fixedNoRule = 0, editable = 0, fixedN = 0;
             var r = OzUeSets.Rules;
             foreach (var id in OzUeLiveStats.Units)
             {
-                if (oz == null || !oz.TryGetValue(id, out var c) || c.Length != 14) { bad++; continue; }
-                for (int i = 0; i < 13; i++)
+                if (oz == null || !oz.TryGetValue(id, out var c) || c.Length != OzUeLiveStats.StatCount) { bad++; continue; }
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
+                    if (i == (int)UeStat.Dps) continue;
                     var route = OzUeLiveStats.Route(id, (UeStat)i, r, out string rule);
                     if (OzUeLiveStats.Editable(route)) { editable++; if (!c[i].HasNumber) bad++; }
                     else if (route == UeRoute.Fixed) { fixedN++; if (string.IsNullOrEmpty(rule)) fixedNoRule++; }
@@ -96,7 +99,7 @@ namespace OpenZ
             Check(openzPlan.rowWrites == 0, "the OpenZ set leaves every rule-table row exactly as parsed (" + openzPlan.rowWrites + " row writes)");
             int diff = 0;
             foreach (var id in OzUeLiveStats.Units)
-                for (int i = 0; i < 14; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var a = oz[id][i]; var b = openzPlan.table[id][i];
                     if (a.kind != b.kind || (a.HasNumber && !OzUeLiveStats.Same(a.value, b.value))) diff++;
@@ -106,7 +109,7 @@ namespace OpenZ
             var zplan = OzUeStatsApply.Make(OzUeSets.D.settingsText, r, oz, (id, st) => { var c = OzUeSets.Cell(id, st, UeSet.ZodEngine); return c.HasNumber ? c.value : double.NaN; });
             int zd = 0, zn = 0;
             foreach (var id in OzUeLiveStats.Units)
-                for (int i = 0; i < 13; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     if (!OzUeLiveStats.Editable(OzUeLiveStats.Route(id, st, r, out _))) continue;
@@ -118,8 +121,8 @@ namespace OpenZ
                 }
             Check(zd == 0, "ZodEngine in use: the playground uses its " + zn + " editable values (" + zd + " differ)");
             var tree = OzUeSets.CustomToTree() as Dictionary<string, object>;
-            bool tok = tree != null && tree.ContainsKey("name") && tree.ContainsKey("based_on") && tree.ContainsKey("changed") && tree["fields"] is Dictionary<string, object> f && f.Count == 13 && tree["units"] is Dictionary<string, object> u && u.Count >= 19;
-            Check(tok, "the Custom values give the saved file's keys (name, based_on, changed, 13 fields, the units)");
+            bool tok = tree != null && tree.ContainsKey("name") && tree.ContainsKey("based_on") && tree.ContainsKey("changed") && tree["fields"] is Dictionary<string, object> f && f.Count == OzUeLiveStats.StatCount - 1 && f.ContainsKey("firingDuration") && f.ContainsKey("cooldown") && tree["units"] is Dictionary<string, object> u && u.Count >= 19;
+            Check(tok, "the Custom values give the saved file's keys (name, based_on, changed, editable stat fields, the units)");
         }
 
         // ------------------------------------------------------------------ layouts

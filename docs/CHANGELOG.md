@@ -6,6 +6,11 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties, with 
 
 OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996 presets let you pick the original OpenZ launcher or the three-tube MSLR 1996. Try Z Classic (NOT READY YET) for Z95-inspired movement and dodging, or create and share your own combat profiles in the Unit Editor. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.141 (30 Nov 2026)
+
+- Unit Editor: The Pyro Tank's Custom stats let you change Firing Duration and Cooldown. Set Firing Duration to 0 for continuous fire, or Cooldown to 0 to remove the pause and make the barrels cool instantly when firing stops.
+- Solo + 1 vs 1 — The Pyro Tank has 20% less health than the Medium Tank. The barrels heat up while firing and cool according to the selected timing.
+
 ## OpenZ-VK 1.5.140 (29 Nov 2026)
 
 - Unit Editor: Select the Pyro Tank in Stats, Balance and the table to view its card or edit its Custom stats. Its damage per second accounts for the cooldown between bursts.

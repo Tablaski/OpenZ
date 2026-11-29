@@ -96,7 +96,7 @@ namespace OpenZ
             Hud.Label(panel, "Title", Label + " · " + mapName, 24, OzForkOptions.Accent).At(30, 24);
             AddButton(panel, "CLOSE", 714, 15, 155, Close);
             Hud.Label(panel, "Original", "ORIGINAL", 16, OzUi.Muted).At(352, 89);
-            Hud.Label(panel, "Active", "ACTIVE", 16, OzUi.Muted).At(604, 89);
+            Hud.Label(panel, "Map setting", "MAP SETTING", 16, OzUi.Muted).At(574, 89);
             AddRow("VEHICLE FACTORIES", 120, mapTech.Vehicles, selection.Vehicle, value => selection.Vehicle = value);
             AddRow("ROBOT FACTORIES", 180, mapTech.Robots, selection.Robot, value => selection.Robot = value);
             int fort = selection.Vehicle == 0 ? mapTech.Fort : selection.Vehicle;
@@ -105,11 +105,11 @@ namespace OpenZ
             Hud.Label(panel, "Active fort", Levels[fort], 20, OzUi.Ink).At(614, 252);
             AddButton(panel, selection.Native ? "DIFFICULTY TECH BONUS · OFF" : "DIFFICULTY TECH BONUS · ON",
                 30, 307, 410, () => { selection.Native = !selection.Native; Save(); });
-            Hud.Label(panel, "Help", "Turn off the difficulty tech bonus to play with the levels shown here.", 17, OzUi.Muted).At(30, 367);
+            Hud.Label(panel, "Bonus on help", "With the bonus ON, your factories and fort gain 5 levels on Easy or 2 on Medium.", 17, OzUi.Muted).At(30, 360);
+            Hud.Label(panel, "Bonus off help", "Hard, Mayhem and OFF use the map tech levels shown above.", 17, OzUi.Muted).At(30, 384);
             AddButton(panel, "RESTORE ORIGINAL TECH", 30, 418, 410, () =>
-            { selection.Native = true; selection.Vehicle = selection.Robot = 0; Save(); });
-            AddButton(panel, "RESTORE CAMPAIGN DEFAULTS", 457, 418, 410, () =>
-            { selection.Native = false; selection.Vehicle = selection.Robot = 0; Save(); });
+            { selection.Vehicle = selection.Robot = 0; Save(); });
+            Hud.Label(panel, "Restore help", "Restores this map's original factory and fort levels and keeps your bonus setting.", 17, OzUi.Muted).At(30, 467);
 
             void AddRow(string name, int y, int original, int setting, Action<int> change)
             {
@@ -119,7 +119,7 @@ namespace OpenZ
                 Hud.Label(panel, "Active " + name, Levels[active], 20, OzForkOptions.Accent).At(614, y + 9);
                 AddButton(panel, "−", 540, y, 46, () => Set(active - 1), active > 1);
                 AddButton(panel, "+", 678, y, 46, () => Set(active + 1), active > 0 && active < 6);
-                void Set(int value) { change(value == original ? 0 : value); selection.Native = true; Save(); }
+                void Set(int value) { change(value == original ? 0 : value); Save(); }
             }
         }
 

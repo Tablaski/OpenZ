@@ -184,7 +184,7 @@ namespace OpenZ
             if (alive) PaintBands();
             double elapsed = ZGame.I && ZGame.I.World != null
                 ? ZGame.I.World.Time - unit.FlameBurstStartedAt : double.PositiveInfinity;
-            bool cooling = elapsed >= ZFlameTank.BurstSeconds && elapsed < ZFlameTank.BurstSeconds + ZFlameTank.CooldownSeconds;
+            bool cooling = elapsed >= unit.FlameBurstDuration && elapsed < unit.FlameBurstDuration + unit.FlameCooldownDuration;
             bool firing = alive && !cooling && Time.time < lastFire + .20f;
             if (cooling)
                 for (int i=0;i<muzzles.Length;i++) OpenZPyroFire.DragonStop(-unit.Id * 2 - 2 - i);
@@ -193,7 +193,7 @@ namespace OpenZ
             if (cooling)
             {
                 if (!wasCooling) coolingStartTemperature = temperature;
-                float progress = Mathf.Clamp01((float)((elapsed - ZFlameTank.BurstSeconds) / ZFlameTank.CooldownSeconds));
+                float progress = Mathf.Clamp01((float)((elapsed - unit.FlameBurstDuration) / unit.FlameCooldownDuration));
                 temperature = Mathf.Min(temperature,coolingStartTemperature * (1f - progress));
             }
             else

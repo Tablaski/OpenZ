@@ -25,8 +25,8 @@ namespace OpenZ.Sim
         internal static double Firepower(ZObject unit)
         {
             if (unit.Type == ZFlameTank.Type)
-                return unit.Damage / ZFlameTank.PulseSeconds *
-                    ZFlameTank.BurstSeconds / (ZFlameTank.BurstSeconds + ZFlameTank.CooldownSeconds);
+                return unit.Damage / unit.FlamePulseInterval *
+                    unit.FlameBurstDuration / (unit.FlameBurstDuration + unit.FlameCooldownDuration);
             return unit.Damage * (unit.DamageIsMissile ? 1 : Math.Max(.05, Math.Min(1, unit.DamageChance))) /
                 Math.Max(.20, unit.AttackSpeed);
         }

@@ -10,6 +10,8 @@ namespace OpenZ.Sim
         public string name;
         public int group_amount, move_speed, attack_radius, attack_damage_radius, attack_missile_speed, build_time;
         public double attack_damage, attack_damage_chance, attack_speed, attack_snipe_chance, health, max_run_time;
+        public double flame_burst_seconds = ZFlameTank.BurstSeconds;
+        public double flame_cooldown_seconds = ZFlameTank.CooldownSeconds;
 
         // zsettings.cpp:292-330
         public void CensorNegatives()

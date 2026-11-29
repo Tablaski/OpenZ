@@ -31,6 +31,9 @@ namespace OpenZ.Sim
     public partial class ZObject
     {
         public double FlameBurstStartedAt { get; private set; } = double.NegativeInfinity;
+        public double FlameBurstDuration => Math.Max(ZConst.TICK, U?.flame_burst_seconds ?? ZFlameTank.BurstSeconds);
+        public double FlameCooldownDuration => Math.Max(0, U?.flame_cooldown_seconds ?? ZFlameTank.CooldownSeconds);
+        public double FlamePulseInterval => Math.Max(ZConst.TICK, U?.attack_speed ?? ZFlameTank.PulseSeconds);
         int flamePulseIndex;
 
         // The cycle advances in simulation time even when a target is lost.
@@ -41,14 +44,15 @@ namespace OpenZ.Sim
             if (!WithinAttackRadius(target) || LosHoldShot(target)) return;
 
             double elapsed = time - FlameBurstStartedAt;
-            if (elapsed >= ZFlameTank.BurstSeconds + ZFlameTank.CooldownSeconds)
+            if (elapsed >= FlameBurstDuration + FlameCooldownDuration)
             {
                 FlameBurstStartedAt = time;
                 flamePulseIndex = 0;
                 elapsed = 0;
             }
-            if (elapsed >= ZFlameTank.BurstSeconds || elapsed + 1e-8 < flamePulseIndex * ZFlameTank.PulseSeconds) return;
-            flamePulseIndex = (int)Math.Floor((elapsed + 1e-8) / ZFlameTank.PulseSeconds) + 1;
+            double interval = FlamePulseInterval;
+            if (elapsed >= FlameBurstDuration || elapsed + 1e-8 < flamePulseIndex * interval) return;
+            flamePulseIndex = (int)Math.Floor((elapsed + 1e-8) / interval) + 1;
 
             double aimX = target.CenterX - CenterX, aimY = target.CenterY - CenterY;
             double aimLength = Math.Sqrt(aimX * aimX + aimY * aimY);

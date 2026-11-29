@@ -219,8 +219,10 @@ namespace OpenZ
         public static string LightsKey(UnitView v, System.Func<string, bool> has)
         {
             if (!v || v.Obj == null) return null;
-            var u = v.Obj.Type == ZFlameTank.Type ? OzMediumTank.Models : Of(v.Obj.Type);
+            bool sharesMediumTankHull = v.Obj.Type == ZFlameTank.Type;
+            var u = sharesMediumTankHull ? OzMediumTank.Models : Of(v.Obj.Type);
             if (u != null && has != null && has(u.LightsKey) && u.IsV2(v.transform)) return u.LightsKey;
+            if (sharesMediumTankHull && has != null && has(OzMediumTank.Type)) return OzMediumTank.Type;
             return v.Obj.Type;
         }
 

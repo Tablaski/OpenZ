@@ -182,9 +182,9 @@ namespace OpenZ
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
             if (alive) PaintBands();
-            double elapsed = ZGame.I && ZGame.I.World != null
+            double elapsed = alive && ZGame.I && ZGame.I.World != null
                 ? ZGame.I.World.Time - unit.FlameBurstStartedAt : double.PositiveInfinity;
-            bool cooling = elapsed >= unit.FlameBurstDuration && elapsed < unit.FlameBurstDuration + unit.FlameCooldownDuration;
+            bool cooling = alive && elapsed >= unit.FlameBurstDuration && elapsed < unit.FlameBurstDuration + unit.FlameCooldownDuration;
             bool firing = alive && !cooling && Time.time < lastFire + .20f;
             if (cooling)
                 for (int i=0;i<muzzles.Length;i++) OpenZPyroFire.DragonStop(-unit.Id * 2 - 2 - i);

@@ -8,7 +8,7 @@ OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996
 
 ## OpenZ-VK 1.5.132 (29 Nov 2026)
 
-- Solo + 1 vs 1 + Skirmish — The Pyro Tank and MSLR 1996 have their own production images and team-colored portraits for all eight forces.
+- Solo + 1 vs 1 + Skirmish — The Pyro Tank and MSLR 1996 have new production images and team-colored portraits for all eight forces. The cyan MSLR production image still uses the existing fallback.
 
 ## OpenZ-VK 1.5.131 (29 Nov 2026)
 

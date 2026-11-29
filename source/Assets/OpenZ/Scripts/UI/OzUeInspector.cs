@@ -135,7 +135,9 @@ namespace OpenZ
         internal static int NoteLines; internal static string LastNote;
         UeScroll rows;
         readonly List<GridRow> gridRows = new List<GridRow>();
-        string id; float top, wordsH;
+        string shownId;
+        string id => OzUePlayground.GameUnitType(shownId);
+        float top, wordsH;
         public bool Shown { get; private set; }
 
         public void Build(UeBoxShell shell)
@@ -368,10 +370,9 @@ namespace OpenZ
 
         public void Refresh(bool values, bool counts, bool art)
         {
-            string shownId = OzUePick.InspectedId;
-            string now = OzUePlayground.GameUnitType(shownId);
-            bool changedUnit = now != id;
-            id = now;
+            string now = OzUePick.InspectedId;
+            bool changedUnit = now != shownId;
+            shownId = now;
             if (id == null) return;
             if (changedUnit)
             {
@@ -401,7 +402,7 @@ namespace OpenZ
 
         void SetWords()
         {
-            var w = OzUnitFacts.WordsOf(id);
+            var w = OzUnitFacts.WordsOf(shownId);
             bool has = w != null;
             role.SetActive(has); plus.SetActive(has); minus.SetActive(has); none.SetActive(!has);
             plusH.enabled = has; plusV.enabled = has; minusBar.enabled = has;
@@ -455,11 +456,11 @@ namespace OpenZ
             bool live = (k == UeInspect.Unit || k == UeInspect.EmptyHardware) && o != null;
             bool dead = live && (o.Destroyed || o.KillAt >= 0);
             bool remove = live && !dead;
-            string tip = remove ? "Remove this " + (k == UeInspect.EmptyHardware ? "empty " : "") + OzUePlayground.FullName(id).ToLowerInvariant() + " from the field (Delete)" : null;
+            string tip = remove ? "Remove this " + (k == UeInspect.EmptyHardware ? "empty " : "") + OzUePlayground.FullName(shownId).ToLowerInvariant() + " from the field (Delete)" : null;
             if (remove != head.Remove.Rt.gameObject.activeSelf)
             {
                 head.ShowRemove(remove, tip);
-                head.SetName(OzUePlayground.FullName(id), OzUePlayground.OpenZOnly(id), OzUePlayground.ClassWord(id) + ", " + OzUePlayground.OnField(id) + " on field");
+                head.SetName(OzUePlayground.FullName(shownId), OzUePlayground.OpenZOnly(shownId), OzUePlayground.ClassWord(shownId) + ", " + OzUePlayground.OnField(shownId) + " on field");
             }
             else head.RemoveTip = tip ?? "";
             if (!live) { head.SetLive(null, default, null, default, -1f, default, "Drag the picture in"); return; }
@@ -474,7 +475,7 @@ namespace OpenZ
         {
             rows.Tick(!OzUeNumberBox.AnyFocused || !OzUeGfx.Over(OzUeNumberBox.Focused.Rt));
             foreach (var g in gridRows) { g.rt.gameObject.SetActiveFast(rows.Shows(g.rt)); g.box.TickHover(); }
-            if (id != null) UeBoxShell.PressPicture(head.PicHot, null, id, PictureTeam);
+            if (id != null) UeBoxShell.PressPicture(head.PicHot, null, shownId, PictureTeam);
         }
     }
 }

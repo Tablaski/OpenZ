@@ -112,7 +112,7 @@ namespace OpenZ
             OzUeSideTip.Add(gz, "Biggest gap of another set to the set in use, over 5 %", OzUeSideTip.Place.Side, UeBoxShell.PFix, shell.Box);
             // ---- E124 rows
             scroll = UeScroll.Make(root, "Rows", 0, 110f, W, bh - 110f, OzUeGfx.PanelFill, UeBoxShell.PFix);
-            for (int i = 0; i < OzUeLiveStats.Units.Length; i++) rows.Add(MakeRow(OzUeLiveStats.Units[i]));
+            for (int i = 0; i < OzUeStats.SelectableUnits.Length; i++) rows.Add(MakeRow(OzUeStats.SelectableUnits[i]));
             scroll.SetContentHeight(rows.Count * RowH);
             root.gameObject.SetActive(false);
         }
@@ -232,7 +232,7 @@ namespace OpenZ
                 var c = OzUeSets.Colour(OzUeSets.All[i]); c.a = on ? 1f : 0.45f; legendSw[i].color = c;
             }
             double max = 0;
-            foreach (var id in OzUeLiveStats.Units)
+            foreach (var id in OzUeStats.SelectableUnits)
                 foreach (var s in OzUeSets.All) { var c = OzUeSets.Cell(id, stat, s); if (c.HasNumber && c.value > max) max = c.value; }
             if (max <= 0) max = 1;
             var order = new List<Row>(rows);
@@ -242,7 +242,7 @@ namespace OpenZ
                     var ca = OzUeSets.Cell(a.id, stat, use); var cb = OzUeSets.Cell(b.id, stat, use);
                     double va = ca.HasNumber ? ca.value : -1, vb = cb.HasNumber ? cb.value : -1;
                     int k = vb.CompareTo(va);
-                    return k != 0 ? k : Array.IndexOf(OzUeLiveStats.Units, a.id).CompareTo(Array.IndexOf(OzUeLiveStats.Units, b.id));
+                    return k != 0 ? k : Array.IndexOf(OzUeStats.SelectableUnits, a.id).CompareTo(Array.IndexOf(OzUeStats.SelectableUnits, b.id));
                 });
             string lastCls = null;
             for (int i = 0; i < order.Count; i++)

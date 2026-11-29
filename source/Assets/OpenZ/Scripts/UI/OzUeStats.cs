@@ -3,6 +3,7 @@
 // other modules switch (keys I, B, T, [ ], every "i" badge) and the box's layout at any canvas size (pure: the checks lay it out at the
 // six canvas sizes of spec 2.1 in edit mode).
 using System;
+using System.Linq;
 using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,6 +15,10 @@ namespace OpenZ
     {
         internal enum Tab { Stats = 0, Balance = 1, Dynamics = 2, Testing = 3 }
         internal static bool LaboratoryTab => tab == Tab.Dynamics || tab == Tab.Testing;
+
+        // The 1996 launcher has its own card and shares the OpenZ launcher settings row.
+        internal static readonly string[] SelectableUnits = OzUeLiveStats.Units.SelectMany(id =>
+            id == OzMlrs.Type ? new[] { id, OzUePlayground.ClassicLauncher } : new[] { id }).ToArray();
 
         static bool boxOpen = true, tableOpen;
         static Tab tab = Tab.Stats;

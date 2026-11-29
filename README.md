@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.5.101** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.5, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.5.146** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.5, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 

@@ -2,9 +2,19 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties, with opponents that react at different speeds and coordinate their forces differently. Invite friends with a magic link, connect through TCP/IP or set up a local Skirmish. Choose teams or free-for-all, explore AI Maps, and try optional production rules and per-player balancing. Follow the host's setup in the online lobby, chat and propose rules for the host to accept. Teammates share vision and radar information; ghost spectators can use the free camera or follow a human player.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Invite friends with a magic link, connect through TCP/IP or set up a local Skirmish. Choose teams or free-for-all, explore AI Maps, and try optional production rules and per-player balancing. Teammates share vision and radar information; ghost spectators can use the free camera or follow a human player.
 
-OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996 presets let you pick the original OpenZ launcher or the three-tube MSLR 1996. Try Z Classic (NOT READY YET) for Z95-inspired movement and dodging, or create and share your own combat profiles in the Unit Editor. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.146 (30 Nov 2026)
+
+- 1 vs 1 + Skirmish — Adjust construction speed for each player and inspect the selected map's fort turrets in Starting Armies.
+- Solo + 1 vs 1 — Try the Pyro Tank, with flame bursts and burning ground, and choose the three-rocket MSLR 1996 in Allowed Units.
+- Solo + 1 vs 1 — Try the optional smart dodging tank profile, with predictive movement, curves and feints.
+- Solo + 1 vs 1 — AI 2026 responds to threats across the battlefield and defends exposed forts more effectively.
+- Solo — High scores carry over between versions, with a local backup.
+- Unit Editor — Customize Pyro Tank stats and select the MSLR 1996 in scenarios and statistics.
+- Solo + 1 vs 1 — Enable team rings in Options to identify unit ownership.
 
 ## OpenZ-VK 1.5.145 (30 Nov 2026)
 

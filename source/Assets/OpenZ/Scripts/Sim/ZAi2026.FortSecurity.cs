@@ -45,7 +45,7 @@ namespace OpenZ.Sim
                 if (contact.Mobile && distance > 160 && dx * contact.Vx + dy * contact.Vy < -distance * 3)
                     continue;
                 double eta = contact.Mobile ? Math.Max(0, distance - 96) / Math.Max(1, contact.Speed)
-                    : distance <= 300 ? 0 : double.PositiveInfinity;
+                    : distance <= contact.AttackRange ? 0 : double.PositiveInfinity;
                 if (eta >= horizon) continue;
                 pressure += contact.Power * (1 - .65 * eta / horizon) * (1 - age / tuning.Memory);
             }
@@ -68,15 +68,17 @@ namespace OpenZ.Sim
             double needed = pressure * (.65 + .35 * (1 - home.Health / (double)Math.Max(1, home.MaxHealth)));
             if (world.Time >= 30 && (exposedFront || home.Health < home.MaxHealth * .65))
                 needed = Math.Max(needed, 28);
-            if (needed <= 0 || staticPower >= needed)
-            {
-                exposureSince = -1;
-                return;
-            }
-            if (exposureSince < 0) exposureSince = world.Time;
+            double gateRisk = Math.Max(0, needed - staticPower);
+            if (gateRisk <= 0) exposureSince = -1;
+            else if (exposureSince < 0) exposureSince = world.Time;
+
+            int cornerX = 0, cornerY = 0;
+            double cornerRisk = ExposedCorner(gateX, gateY, out cornerX, out cornerY);
+            bool guardCorner = cornerRisk > 0 && cornerRisk >= gateRisk;
+            if (!guardCorner && gateRisk <= 0) return;
 
             // Leave small opening armies free unless danger is already close.
-            if (units.Count < 3 && !homeThreatened && pressure < 28) return;
+            if (units.Count < 3 && !homeThreatened && pressure < 28 && cornerRisk < 28) return;
             double score = 0;
             foreach (var unit in units)
             {
@@ -84,7 +86,9 @@ namespace OpenZ.Sim
                     unit.Stunned || unit.BehaviorDodging || !unit.CanAttack() || !unit.CanOverwriteWP() ||
                     planned.Contains(unit.Id) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
                     unit.AttackObject != null) continue;
-                if (!TryReservePoint(unit, gateX, gateY, out int x, out int y)) continue;
+                int x, y;
+                if (guardCorner ? !TryCornerPost(unit, home, cornerX, cornerY, out x, out y) :
+                    !TryReservePoint(unit, gateX, gateY, out x, out y)) continue;
                 double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
                 double eta = distance / Math.Max(1, unit.AiTravelSpeed);
                 if (eta > horizon * .55) continue;
@@ -97,6 +101,67 @@ namespace OpenZ.Sim
                 reserveX = x;
                 reserveY = y;
             }
+        }
+
+        double ExposedCorner(int gateX, int gateY, out int bestX, out int bestY)
+        {
+            bestX = bestY = 0;
+            double worst = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                int x = home.LocX + ((side & 1) == 0 ? 0 : home.WidthPix);
+                int y = home.LocY + ((side & 2) == 0 ? 0 : home.HeightPix);
+                double risk = 0;
+                foreach (var contact in contacts.Values)
+                {
+                    if (contact.Power <= 0 || contact.AttackRange <= 0 ||
+                        (contact.X < home.CenterX) != (x < home.CenterX) ||
+                        (contact.Y < home.CenterY) != (y < home.CenterY)) continue;
+                    double age = world.Time - contact.SeenAt;
+                    if (age >= tuning.Memory) continue;
+                    double dx = contact.X - x, dy = contact.Y - y;
+                    double distance = Math.Sqrt(dx * dx + dy * dy);
+                    if (distance > contact.AttackRange && dx * contact.Vx + dy * contact.Vy > distance * 3)
+                        continue;
+                    double firingDistance = Math.Min(distance, contact.AttackRange);
+                    int fireX = x + (int)(dx * firingDistance / Math.Max(1, distance));
+                    int fireY = y + (int)(dy * firingDistance / Math.Max(1, distance));
+                    // The entrance planner owns threats that can already be met at the gate.
+                    if (Math.Abs(fireX - gateX) <= 48 && Math.Abs(fireY - gateY) <= 48) continue;
+                    if (distance > contact.AttackRange && !contact.Mobile) continue;
+                    double eta = (distance - firingDistance) / Math.Max(1, contact.Speed);
+                    if (eta >= tuning.FortHorizon) continue;
+                    double cover = 0;
+                    foreach (var ally in allies)
+                        if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
+                            ZAiGeometry.DistanceSquared(ally, fireX, fireY) <= (long)ally.AttackRadius * ally.AttackRadius &&
+                            !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, fireX, fireY))
+                            cover += ZAiCombat.Power(ally);
+                    double threat = contact.Power * (1 - .65 * eta / tuning.FortHorizon) *
+                        (1 - age / tuning.Memory);
+                    risk += Math.Max(0, threat - cover);
+                }
+                if (risk <= worst) continue;
+                worst = risk;
+                bestX = x;
+                bestY = y;
+            }
+            return worst;
+        }
+
+        bool TryCornerPost(ZObject unit, ZObject fort, int cornerX, int cornerY, out int x, out int y)
+        {
+            int dx = cornerX < fort.CenterX ? -1 : 1;
+            int dy = cornerY < fort.CenterY ? -1 : 1;
+            x = cornerX + dx * 48;
+            y = cornerY + dy * 48;
+            if (Reachable(unit, x, y)) return true;
+            x = cornerX + dx * 64;
+            y = cornerY - dy * 24;
+            if (Reachable(unit, x, y)) return true;
+            x = cornerX - dx * 24;
+            y = cornerY + dy * 64;
+            return Reachable(unit, x, y);
         }
 
         bool TryReservePoint(ZObject unit, int gateX, int gateY, out int x, out int y)

@@ -128,6 +128,18 @@ namespace OpenZ.Sim
 
             eta = double.PositiveInfinity;
             if (!fort) return false;
+            if (defenseThreat.AttackObject == defenseFort &&
+                ZAiGeometry.DistanceSquared(defenseThreat, gateX, gateY) > 96L * 96)
+            {
+                int cornerX = defenseFort.LocX + (defenseThreat.CenterX < defenseFort.CenterX ? 0 : defenseFort.WidthPix);
+                int cornerY = defenseFort.LocY + (defenseThreat.CenterY < defenseFort.CenterY ? 0 : defenseFort.HeightPix);
+                if (TryCornerPost(unit, defenseFort, cornerX, cornerY, out int postX, out int postY))
+                {
+                    order = ZWaypoint.Move(postX, postY);
+                    eta = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, postX, postY)) / speed + unit.AiWeaponWait;
+                    return true;
+                }
+            }
             // Cover the approach from the side of the gate, where defenders can fire without pursuing.
             double dx = gateX - defenseFort.CenterX, dy = gateY - defenseFort.CenterY;
             double length = Math.Sqrt(dx * dx + dy * dy);

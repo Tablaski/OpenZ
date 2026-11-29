@@ -280,13 +280,13 @@ namespace OpenZ.Sim
         readonly struct Contact
         {
             internal readonly string Type;
-            internal readonly int X, Y, Speed;
+            internal readonly int X, Y, Speed, AttackRange;
             internal readonly double SeenAt, Power, Vx, Vy;
             internal readonly bool Mobile, Producer;
             internal Contact(ZObject o, double now, double power, Contact previous)
             {
                 Type = o.Type; X = o.CenterX; Y = o.CenterY;
-                Speed = o.MoveSpeed; Mobile = o.IsMobile; Producer = o.IsProducer;
+                Speed = o.MoveSpeed; AttackRange = o.AttackRadius; Mobile = o.IsMobile; Producer = o.IsProducer;
                 SeenAt = now; Power = power;
                 double dt = now - previous.SeenAt;
                 Vx = Mobile && previous.Type != null && dt > 0 && dt <= 2 ? (X - previous.X) / dt : 0;

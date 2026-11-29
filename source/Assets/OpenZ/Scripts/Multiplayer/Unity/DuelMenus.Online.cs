@@ -105,7 +105,11 @@ namespace OpenZ.Multiplayer
                 R.SetRoomRules(rules);
             }
             if (roomTab == 0) DrawOnlineSelectedMap(map, rules, hosted?.Capacity ?? joined.Capacity, editable);
-            else if (roomTab == 1) DrawOnlineStartingArmies(rules, editable);
+            else if (roomTab == 1)
+            {
+                if (roomTechMap != map.Id) UpdateRoomMapData(map.Id);
+                DrawOnlineStartingArmies(rules, editable);
+            }
             else if (roomTab == 2) DrawRoomBalance(rules, editable, R.SetRoomRules);
             else if (roomTab == 3) DrawOnlineAdvantage(map.Starts, people, bots, rules, editable);
             else BuildRoomRules(map.Starts, editable, rules, R.SetRoomRules);
@@ -1049,7 +1053,12 @@ namespace OpenZ.Multiplayer
                 int index = offset + i;
                 int x = 24 + 263 * i;
                 string unit = slots[index];
-                Action<string> choose = value => { slots[index] = value; if (fort) rules.OverrideFortTurrets = true; save(rules); };
+                Action<string> choose = value =>
+                {
+                    if (fort && !SetRoomFortTurret(rules, slots, index, value)) return;
+                    if (!fort) slots[index] = value;
+                    save(rules);
+                };
                 var card = Button(panel, string.IsNullOrEmpty(unit) ? (fort ? "+ ADD TURRET" : "+ ADD UNIT") : UnitName(unit), x, y, 250, () =>
                 {
                     onlineUnitFort = fort;
@@ -1127,7 +1136,8 @@ namespace OpenZ.Multiplayer
                 Array.Clear(rules.FortTurrets, 0, rules.FortTurrets.Length);
                 R.SetRoomRules(rules);
             }, enabled: editable && rules.OverrideFortTurrets);
-            DrawOnlineUnitSlots(panel, rules.FortTurrets, 0, rules, editable, 151, R.SetRoomRules, fort: true);
+            DrawOnlineUnitSlots(panel, DisplayedFortTurrets(rules), 0, rules, editable, 151, R.SetRoomRules, fort: true);
+            if (ShowMapFortSelection(rules)) BuildMapFortSelection(panel, 24, 268, 1039);
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 25, 307, 650, 20, OzUi.Amber);
             Label(panel, "Each participant receives these units. A robot slot adds one squad.", 25, 343, 700, 17, OzUi.Ink);
             Button(panel, editable ? "LOAD / SAVE UNIT PRESET" : "VIEW UNIT PRESETS", 758, 310, 307, () =>

@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties, with 
 
 OpenZ is the default combat profile. In Allowed Units, both the OpenZ and Z 1996 presets let you pick the original OpenZ launcher or the three-tube MSLR 1996. Try Z Classic (NOT READY YET) for Z95-inspired movement and dodging, or create and share your own combat profiles in the Unit Editor. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.139 (29 Nov 2026)
+
+- 1 vs 1 + Skirmish — Starting Armies shows the selected map's original fort turrets. If forts differ, choose a team to inspect its slots. After editing a turret, use **Use Map Turrets** to restore the original layout.
+
 ## OpenZ-VK 1.5.138 (29 Nov 2026)
 
 - Solo + 1 vs 1 — The Pyro Tank's cannons glow progressively through the five-second firing phase and fade over the three-second cooldown. The glow also follows custom firing and cooldown durations.

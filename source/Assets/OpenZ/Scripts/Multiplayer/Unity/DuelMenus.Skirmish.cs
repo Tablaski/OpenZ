@@ -87,6 +87,7 @@ namespace OpenZ.Multiplayer
             else
             {
                 ReleaseLobbyFlyby();
+                if (roomTab == 1 && roomTechMap != map.Id) UpdateRoomMapData(map.Id);
                 BuildRoomRules(localSkirmish.Starts, true, rules, SaveLocalRules);
                 BuildSkirmishTeams(rules, 1188, 672);
             }

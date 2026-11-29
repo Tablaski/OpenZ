@@ -54,6 +54,7 @@ namespace OpenZ.Sim
             if (aimLength < 1e-8) return;
             aimX /= aimLength;
             aimY /= aimLength;
+            bool moving = !IsZ(BehaviorStepDx) || !IsZ(BehaviorStepDy);
             Burn(target);
             int robots = target.IsRobot ? 1 : 0;
             for (int i = 0; i < World.Objects.Count; i++)
@@ -78,7 +79,8 @@ namespace OpenZ.Sim
                 double distance = victim.Kind == ZKind.Building ? ZFlameTank.MaximumRange : Math.Sqrt(x * x + y * y);
                 victim.LastFireHit = time;
                 victim.LastEnemyHit = time;
-                victim.DamageHealth((int)Math.Round(Damage * ZFlameTank.DamageScale(distance)), Id);
+                int damage = moving ? (int)Math.Round(Damage * ZFlameTank.DamageScale(distance)) : Damage;
+                victim.DamageHealth(damage, Id);
                 World.Emit(ZEventType.Hitscan, this, victim, victim.CenterX, victim.CenterY, 0, 0, true, victim != target);
                 World.UpdateObjectHealth(victim, Id);
             }

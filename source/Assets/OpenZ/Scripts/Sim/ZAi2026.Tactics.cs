@@ -51,10 +51,7 @@ namespace OpenZ.Sim
             if (micro && TryBridge(unit)) return true;
             if (micro && !homeThreatened && TryAssault(unit)) return true;
             if (!unit.CanAttack()) return false;
-            if (micro && CanSnipeFromFlank(unit))
-                foreach (var enemy in enemies)
-                    if ((unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Attack &&
-                        unit.Waypoints[0].refId == enemy.Id) && TryDriverCrossfire(unit, enemy)) return true;
+            if (micro && TryStartDriverCrossfire(unit)) return true;
             if (TrySupportFront(unit)) return true;
             if (TryFinishOpposition(unit)) return true;
 

@@ -223,6 +223,15 @@ namespace OpenZ.Sim
             return ax * bx + ay * by < .3 * Math.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
         }
 
+        bool TryStartDriverCrossfire(ZObject unit)
+        {
+            if (!CanSnipeFromFlank(unit)) return false;
+            foreach (var enemy in enemies)
+                if ((unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Attack &&
+                    unit.Waypoints[0].refId == enemy.Id) && TryDriverCrossfire(unit, enemy)) return true;
+            return false;
+        }
+
         bool TryDriverCrossfire(ZObject unit, ZObject tank)
         {
             if (!CanFlankDriver(unit, tank) ||

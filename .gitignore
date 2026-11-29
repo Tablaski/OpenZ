@@ -18,3 +18,25 @@
 /source/Assets/OpenZ/*
 !/source/Assets/OpenZ/Scripts/
 !/source/Assets/OpenZ/Shaders/
+
+# The maintainer requested these game portraits and production badges in Git.
+!/source/Assets/OpenZ/Resources/
+/source/Assets/OpenZ/Resources/*
+!/source/Assets/OpenZ/Resources/OpenZ/
+/source/Assets/OpenZ/Resources/OpenZ/*
+!/source/Assets/OpenZ/Resources/OpenZ/MlrsV2/
+/source/Assets/OpenZ/Resources/OpenZ/MlrsV2/*
+!/source/Assets/OpenZ/Resources/OpenZ/MlrsV2/portrait_mslr_1996_*.png
+!/source/Assets/OpenZ/Resources/OpenZ/MlrsV2/portrait_mslr_1996_*.png.meta
+!/source/Assets/OpenZ/Resources/OpenZ/FlameTank/
+/source/Assets/OpenZ/Resources/OpenZ/FlameTank/*
+!/source/Assets/OpenZ/Resources/OpenZ/FlameTank/portrait_pyro_tank_*.png
+!/source/Assets/OpenZ/Resources/OpenZ/FlameTank/portrait_pyro_tank_*.png.meta
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/
+/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/*
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/
+/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/*
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_mslr_1996_*.png
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_mslr_1996_*.png.meta
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_pyro_tank_*.png
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_pyro_tank_*.png.meta

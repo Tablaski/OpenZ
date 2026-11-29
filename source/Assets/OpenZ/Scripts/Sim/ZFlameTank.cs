@@ -36,6 +36,7 @@ namespace OpenZ.Sim
         // The cycle advances in simulation time even when a target is lost.
         void FlameTankFire(double time, ZObject target)
         {
+            if (Stunned) return;
             if (!CanAttackObject(target)) { Disengage(); return; }
             if (!WithinAttackRadius(target) || LosHoldShot(target)) return;
 

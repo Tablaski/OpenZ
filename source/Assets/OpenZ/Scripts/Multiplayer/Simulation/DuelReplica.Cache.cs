@@ -114,7 +114,8 @@ namespace OpenZ.Sim
                 var body = new List<Expression>();
                 if (type == typeof(ZMapData.Obj)) body.Add(Expression.Assign(changed,
                     Expression.Call(state, nameof(ValueState.Number), null, Expression.Constant(1L))));
-                else body.Add(Expression.Assign(changed, Expression.Constant(false)));
+                else body.Add(Expression.Assign(changed,
+                    TrackExpression(typeof(bool), Expression.Field(value, nameof(ZWaypoint.combatMove)), state)));
                 body.Add(Expression.Call(state, nameof(ValueState.Prepare), null, Expression.Constant(fields.Length)));
                 for (int i = 0; i < fields.Length; i++)
                 {
@@ -162,6 +163,7 @@ namespace OpenZ.Sim
                     changed = state.Number(value == null ? 0 : 1);
                     if (value == null) { state.Prepare(-1); return changed; }
                 }
+                else changed = state.Number(((ZWaypoint)value).combatMove ? 1 : 0);
                 var fields = type == typeof(ZMapData.Obj) ? MapObjectFields : WaypointFields;
                 state.Prepare(fields.Length);
                 for (int i = 0; i < fields.Length; i++) changed |= TrackValue(fields[i].FieldType, fields[i].GetValue(value), state.Child(i));

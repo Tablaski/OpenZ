@@ -345,7 +345,16 @@ namespace OpenZ.Sim
                 if (value != null) foreach (var f in MapObjectFields) Write(w, f.FieldType, f.GetValue(value));
             }
             else if (t == typeof(ZWaypoint))
-                foreach (var f in WaypointFields) Write(w, f.FieldType, f.GetValue(value));
+            {
+                var waypoint = (ZWaypoint)value;
+                foreach (var f in WaypointFields)
+                {
+                    // Keep the existing boolean byte: legacy readers treat both 1 and 3 as true.
+                    if (f.Name == nameof(ZWaypoint.playerGiven))
+                        w.Write((byte)(waypoint.playerGiven ? waypoint.combatMove ? 3 : 1 : 0));
+                    else Write(w, f.FieldType, f.GetValue(value));
+                }
+            }
             else
             {
                 var list = value as IList; w.Write(list?.Count ?? -1);
@@ -373,7 +382,21 @@ namespace OpenZ.Sim
             }
             if (t == typeof(ZWaypoint))
             {
-                object wp = new ZWaypoint(); foreach (var f in WaypointFields) f.SetValue(wp, Read(r, f.FieldType, world)); return wp;
+                object wp = new ZWaypoint();
+                bool combatMove = false;
+                foreach (var f in WaypointFields)
+                {
+                    if (f.Name == nameof(ZWaypoint.playerGiven))
+                    {
+                        byte flags = r.ReadByte();
+                        f.SetValue(wp, flags != 0);
+                        combatMove = (flags & 2) != 0;
+                    }
+                    else f.SetValue(wp, Read(r, f.FieldType, world));
+                }
+                var waypoint = (ZWaypoint)wp;
+                waypoint.combatMove = combatMove;
+                return waypoint;
             }
             int count = r.ReadInt32();
             if (count < -1 || count > 16384) throw new InvalidDataException("Invalid list size.");

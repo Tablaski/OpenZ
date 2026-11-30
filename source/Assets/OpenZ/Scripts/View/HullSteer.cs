@@ -96,12 +96,13 @@ namespace OpenZ
                 goal = cand = hull; rate = 0f;
                 return hull;
             }
+            bool combatMove = o.Kind == ZKind.Vehicle && o.Waypoints.Count > 0 && o.Waypoints[0].combatMove;
             bool forwardOrder = DrivesForwardOnOrder(o);
             if (behavior != null && behavior.On(OpenZ.Sim.ZBehaviorKey.DirectView) && moving)
             {
                 // Direct position following must not bypass the user's hull rotation limit.
                 float target = Mathf.Atan2(o.Dx, -o.Dy) * Mathf.Rad2Deg;
-                reverse = !forwardOrder && ZBehaviorSchema.IsTank(o.Type) && Mathf.Abs(Mathf.DeltaAngle(hull, target)) > 90f;
+                reverse = !forwardOrder && (combatMove || ZBehaviorSchema.IsTank(o.Type)) && Mathf.Abs(Mathf.DeltaAngle(hull, target)) > 90f;
                 if (reverse) target = Mathf.Repeat(target + 180f, 360f);
                 float cap = (float)behavior[OpenZ.Sim.ZBehaviorKey.TurnRate];
                 hull = cap == 0 ? target : Mathf.MoveTowardsAngle(hull, target, cap * dt);
@@ -122,9 +123,9 @@ namespace OpenZ
                 // follows fully although its steering point is only 3 m ahead; a manoeuvre behind the hull (the reverse, or an arc
                 // right after it) backs up instead of turning round; the reverse keeps the hull on the target (short-move clamp)
                 var duelKind = o.DuelKind;
-                bool shortMove = !forwardOrder && (duelKind == ZDuelKind.None ? remain < ShortMovePx || IsMinorMove(o) : duelKind == ZDuelKind.Reverse);
+                bool shortMove = !forwardOrder && !combatMove && (duelKind == ZDuelKind.None ? remain < ShortMovePx || IsMinorMove(o) : duelKind == ZDuelKind.Reverse);
                 float off = Mathf.Abs(Mathf.DeltaAngle(hull, want));
-                reverse = !forwardOrder && (ZBehaviorSchema.IsTank(o.Type) ? off > 90f :
+                reverse = !forwardOrder && (combatMove || ZBehaviorSchema.IsTank(o.Type) ? off > 90f :
                     (shortMove || duelKind != ZDuelKind.None) && (reverse ? off > ReverseOff : off > ReverseOn));
                 if (reverse) want = Mathf.Repeat(want + 180f, 360f);
                 if (shortMove)
@@ -187,6 +188,7 @@ namespace OpenZ
             {
                 var w = o.Waypoints[0];
                 sig = (((int)w.mode + 3) * 73856093) ^ (w.refId * 19349663) ^ (w.x * 83492791) ^ (w.y * 2654435) | 1;
+                if (w.combatMove) sig ^= 2;
                 if (wpInit && sig != wpSig && !IsMinorMove(o)) force = true;
             }
             wpSig = sig; wpInit = true;
@@ -207,8 +209,7 @@ namespace OpenZ
             if (!TrackGround.Types.Contains(o.Type) || o.DuelKind != ZDuelKind.None || o.Waypoints.Count == 0)
                 return false;
             var order = o.Waypoints[0];
-            return order.playerGiven && order.refId > ZPathing.RefStepAside &&
-                (order.mode == WpMode.Move || order.mode == WpMode.ForceMove);
+            return order.IsPlayerMoveOrder && !order.combatMove;
         }
 
         /// <summary>Zod missile dodge and the pathing layer's helper moves (step aside, back off, regroup).</summary>

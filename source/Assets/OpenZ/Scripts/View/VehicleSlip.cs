@@ -127,12 +127,12 @@ namespace OpenZ
         /// false when no K-turn runs (start / end tested here); true = the pose was moved (pure rolling on the Rmin arc).</summary>
         bool KTurn(float dx, float dz, float dist, bool moving, float simSpeed, float simYaw, float intentYaw, bool reversing, float dt)
         {
-            if (!UTurn || C.pivot) { uPhase = 0; return false; }
+            if (!UTurn || C.pivot || reversing) { uPhase = 0; return false; }
             float hd = float.IsNaN(simYaw) ? intentYaw : simYaw;
             float err = Delta(Yaw, hd);
             if (uPhase == 0)
             {
-                if (!moving || reversing || MathF.Abs(err) < UTurnDeg) return false;
+                if (!moving || MathF.Abs(err) < UTurnDeg) return false;
                 float h0 = Rad(Yaw), along0 = dx * MathF.Sin(h0) + dz * MathF.Cos(h0);
                 if (along0 > 0.5f) return false;                                                   // the sim point is still ahead: normal steering
                 float side0 = dx * MathF.Cos(h0) - dz * MathF.Sin(h0);

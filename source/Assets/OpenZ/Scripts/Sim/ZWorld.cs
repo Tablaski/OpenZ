@@ -959,6 +959,14 @@ namespace OpenZ.Sim
 
         static bool CanSetWaypoints(ZObject o) => (o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon) && !o.IsFortDefender && !o.EvilGuarding;   // fort_defender_v1 DV41: never controllable; DV165: nor EvilZod on guard (Sim/ZEvilZod.Appear.cs)
 
+        bool VehicleInCombat(ZObject o)
+        {
+            if (o.Kind != ZKind.Vehicle) return false;
+            var target = o.AttackObject;
+            return Time - o.LastEnemyHit <= ZEvilAutoDash.UnderFireSec ||
+                (target != null && target.Owner != Team.Neutral && target.KillAt < 0 && o.CanAttackObject(target) && o.WithinAttackRadius(target));
+        }
+
         /// <summary>SEND_WAYPOINTS: replaces the unit's whole list (keeps a non-overwritable first one), validates each
         /// waypoint, clones it to the squad, empty list = stop. Used by the player input and the bot alike.</summary>
         public bool SendWaypoints(Team team, ZObject o, IList<ZWaypoint> list)
@@ -969,6 +977,8 @@ namespace OpenZ.Sim
             if (!CanSetWaypoints(o) || o.IsMinion || o.Destroyed) return false;
             if (RamStillRefuses(o)) return false;                                   // 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: no order any more (Sim/ZObject.RamChain.cs)
             if (o.IsShuttle) return ShuttleOrder(team, o, list);                                   // DV118: a move order is the shuttle's flight target; a CPU team's order is refused (Sim/ZWorld.Shuttle.cs)
+            // A new move can clear the current attack target before the hull starts moving.
+            bool inCombat = VehicleInCombat(o);
             if (DuelAiIdleHelp) { o.AiHelpStatus = DuelAiStatus.None; o.AiHelpNextOrder = 0; }
             if (RepairInPlaceDeviation) o.RepairBayOnOrder(IsHumanTeam(team));                    // DV62: a player's order calls a vehicle off the repair pad
             L17CrewForget(o);                                                       // 1.4 DV171 final fix: a new order: no start crew's ENTER left to turn into a walk at an EXIT (Sim/ZObject.VehicleExit.cs)
@@ -977,7 +987,14 @@ namespace OpenZ.Sim
             o.RamOrdered();                                                                        // 1.5 DV182: a new order ends a Mammoth's ram at once (Sim/ZObject.MammothRam.cs)
             if (!o.CanOverwriteWP()) { var first = o.Waypoints[0]; o.Waypoints.Clear(); o.Waypoints.Add(first); }
             else o.Waypoints.Clear();
-            foreach (var w0 in list) { var w = w0; w.playerGiven = true; if (CheckWaypoint(o, ref w)) o.Waypoints.Add(w); }
+            foreach (var w0 in list)
+            {
+                var w = w0;
+                w.playerGiven = true;
+                if (!CheckWaypoint(o, ref w)) continue;
+                w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder && inCombat;
+                o.Waypoints.Add(w);
+            }
             BoxOrderNote(o);                                                        // 1.5 N29b (kit ue_boxes_range_n29b, DV194): a new order ends a box order; an order onto a box is noted for its group's firing places (Sim/ZWorld.UeBoxGroup.cs); returns at once in every level
             LavaOrder(team, o);                                                     // DV152: a player's robot sent onto lava walks in by the least way; a lava walk never outlives a new order (ZWorld.Lava.cs)
             o.JustLeftCannon = false;

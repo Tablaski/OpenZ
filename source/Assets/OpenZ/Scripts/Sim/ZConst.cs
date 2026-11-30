@@ -43,6 +43,11 @@ namespace OpenZ.Sim
         /// while it is the unit's first waypoint (the rule's switch on). A mark on the order, not a part of it: Equals does not compare it.</summary>
         public bool sprint;
 
+        /// <summary>Hull steering may choose the nearer axis for this move because it was ordered during combat.</summary>
+        internal bool combatMove;
+        internal bool IsPlayerMoveOrder => playerGiven && refId > ZPathing.RefStepAside &&
+            (mode == WpMode.Move || mode == WpMode.ForceMove);
+
         public static readonly ZWaypoint Cleared = new ZWaypoint { mode = WpMode.None, refId = -1 };
 
         public static ZWaypoint Move(int x, int y, bool attackTo = false, int refId = -1) =>

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -123,7 +122,6 @@ namespace OpenZ.Multiplayer
         IDuelPeer peer;
         DuelOnline online;
         internal long? RelayRemainingBytes => online?.RelayRemainingBytes;
-        TcpListener listener;
         CancellationTokenSource cancellation;
         Task<IDuelPeer> connectTask;
         DuelLobby lobby;
@@ -207,15 +205,17 @@ namespace OpenZ.Multiplayer
                 text.Append(Resources.Load<TextAsset>("OpenZ/Maps/" + map + "_grid").text);
             using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "");
         }
-        readonly HashSet<IPAddress> tcpRoomBans = new HashSet<IPAddress>();
-
         public void Host(string name, int port)
         {
-            if (port < 1 || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
             Close(); IsHost = true; TcpPort = port; localName = name; secret = DuelTcpPeer.NewInvitationSecret();
-            CreateSkirmishRoom(name, 2);
             cancellation = new CancellationTokenSource();
-            try { ListenForTcpGuest(); }
+            try
+            {
+                if (port < 1 || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
+                CreateSkirmishRoom(name);
+                peer = SkirmishOnline.HostTcp(port, secret, Fingerprint(), name, cancellation.Token);
+                Status = "Waiting for players…";
+            }
             catch (Exception error) { Fail(error.Message); return; }
             Menus.ShowLobby();
         }
@@ -230,31 +230,11 @@ namespace OpenZ.Multiplayer
                 secret = args["invite"]; int port = int.Parse(args["port"]);
                 if (port < 1 || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
                 TcpPort = port;
-                reconnectTcpAddress = args["address"];
-                connectTask = ConnectTcp(reconnectTcpAddress, port, name);
+                connectTask = SkirmishOnline.JoinTcp(args["address"], port, secret, Fingerprint(), name, cancellation.Token);
                 Status = "Connecting…"; Menus.ShowLobby();
             }
             catch (Exception error) { Fail(error.Message); }
         }
-        void ListenForTcpGuest()
-        {
-            listener = new TcpListener(IPAddress.Any, TcpPort);
-            listener.Start(1);
-            connectTask = AcceptTcp(listener, secret, Fingerprint(), cancellation.Token);
-            Status = "Waiting for the other player…";
-        }
-
-        async Task<IDuelPeer> AcceptTcp(TcpListener server, string invitationSecret, string fingerprint, CancellationToken cancel)
-        {
-            while (true)
-            {
-                var guest = await DuelTcpPeer.AcceptAsync(server, invitationSecret, fingerprint, cancel);
-                lock (tcpRoomBans)
-                    if (!tcpRoomBans.Contains(guest.RemoteAddress)) return guest;
-                guest.Dispose();
-            }
-        }
-        async Task<IDuelPeer> ConnectTcp(string address, int port, string name) => await DuelTcpPeer.ConnectAsync(address, port, secret, Fingerprint(), name, cancellation.Token);
         public void ConnectOnline(string name, bool host, string invitation, bool skirmish = false)
         {
             Close(); IsHost = host; OnlineMode = true; localName = name;
@@ -427,8 +407,7 @@ namespace OpenZ.Multiplayer
             {
                 if (connectTask != null && connectTask.IsCompleted)
                 {
-                    var task = connectTask; connectTask = null; peer = task.GetAwaiter().GetResult(); listener?.Stop(); listener = null;
-                    if (peer is DuelTcpPeer tcp) peer = new SkirmishOnline(tcp, IsHost, cancellation.Token);
+                    var task = connectTask; connectTask = null; peer = task.GetAwaiter().GetResult();
                     lastReceive = Now; Status = RoomTransport != null ? "Waiting for players…" :
                         OnlinePeer != null ? (OnlinePeer.UsesRelay ? "Connected via relay" : "Connected directly") : "Connected";
                     if (RoomTransport != null) Menus.Refresh();
@@ -1118,7 +1097,6 @@ namespace OpenZ.Multiplayer
             capture = new DuelReplica.CaptureBuffer();
             ClearOnlineRoom();
             room = null; roomGuest = null;
-            lock (tcpRoomBans) tcpRoomBans.Clear();
             ClearRoomVote();
         }
         void Disconnect()
@@ -1126,7 +1104,7 @@ namespace OpenZ.Multiplayer
             battlefieldLoadRequest++;
             if (Playing && peer != null) LogPerformance("disconnect");
             cancellation?.Cancel(); cancellation?.Dispose(); cancellation = null;
-            listener?.Stop(); listener = null; peer?.Dispose(); peer = null;
+            peer?.Dispose(); peer = null;
             online?.Dispose(); online = null;
             // Observe a connection which completes after cancellation, and dispose it immediately.
             if (connectTask != null) _ = connectTask.ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose(); else _ = t.Exception; });

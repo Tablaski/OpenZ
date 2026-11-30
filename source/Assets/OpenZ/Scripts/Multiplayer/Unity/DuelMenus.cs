@@ -296,11 +296,18 @@ namespace OpenZ.Multiplayer
             Input(left, "PLAYER NAME", 30, 90, 760, name, v => name = v, 32);
             Input(left, "SHARE ADDRESS (PUBLIC IP OR LAN)", 30, 200, 760, address, v => address = v, 200);
             Input(left, "TCP PORT", 30, 310, 300, port, v => port = v, 5);
-            Button(left, "CREATE MATCH", 30, 440, 760, () => { SaveName(); R.Host(name, int.Parse(port)); }, true);
+            Button(left, "CREATE TCP/IP GAME", 30, 440, 760, () =>
+            {
+                if (!int.TryParse(port, out int tcpPort) || tcpPort < 1 || tcpPort > 65535)
+                { R.ReportError("Enter a TCP port between 1 and 65535."); return; }
+                SaveName();
+                R.Host(name, tcpPort);
+            }, true, DuelRuntime.IsRoomMap(OzAiMapCatalog.ThreePlayerSkirmish));
             Label(left, "Direct Internet play: the host TCP port must be reachable.", 30, 540, 760, 17, OzUi.Muted);
             Input(right, "INVITATION (INCLUDES ADDRESS AND PORT)", 30, 90, 760, invite, v => invite = v, 1000);
-            Button(right, "JOIN MATCH", 30, 230, 760, () => { SaveName(); R.Join(name, invite); }, true);
-            Label(right, "Paste the invitation from your opponent.", 30, 340, 760, 19, OzUi.Muted);
+            Button(right, "PASTE", 30, 230, 180, () => { invite = GUIUtility.systemCopyBuffer.Trim(); dirty = true; });
+            Button(right, "JOIN TCP/IP GAME", 225, 230, 565, () => { SaveName(); R.Join(name, invite); }, true);
+            Label(right, "Paste the invitation from the host.", 30, 340, 760, 19, OzUi.Muted);
             Button(root, "BACK", 80, 950, 300, () => { advanced = false; dirty = true; });
         }
         void BuildOnlineConnect()
@@ -314,10 +321,16 @@ namespace OpenZ.Multiplayer
             Button(left, "SKIRMISH", 30, 301, 880, ShowSkirmish, enabled: HasSkirmishScene(OzAiMapCatalog.ThreePlayerSkirmish), height: 65);
             Label(left, "Play with bots, make teams, or go free for all.", 34, 376, 870, 19, OzUi.Muted);
             Button(left, "TCP/IP", 30, 425, 880, () => { advanced = true; dirty = true; }, height: 65);
-            Label(left, "Host or join a direct connection for two players.", 34, 500, 870, 19, OzUi.Muted);
+            Label(left, "Host or join a direct game for up to eight players.", 34, 500, 870, 19, OzUi.Muted);
             Input(right, "INVITATION LINK OR ROOM CODE", 30, 99, 725, invite, v => invite = v, 1000);
             Button(right, "PASTE", 30, 174, 190, () => { invite = GUIUtility.systemCopyBuffer.Trim(); dirty = true; });
-            Button(right, "JOIN ONLINE GAME", 232, 174, 523, () => { SaveName(); R.ConnectOnline(name, false, invite); }, true);
+            Button(right, "JOIN ONLINE GAME", 232, 174, 523, () =>
+            {
+                SaveName();
+                if (invite.TrimStart().StartsWith("openz://join?", StringComparison.OrdinalIgnoreCase) &&
+                    invite.IndexOf("address=", StringComparison.OrdinalIgnoreCase) >= 0) R.Join(name, invite);
+                else R.ConnectOnline(name, false, invite);
+            }, true);
             Button(root, "BACK", 80, 950, 300, CloseOverlay);
         }
         const string LocalSkirmishHost = "local";

@@ -46,7 +46,8 @@ namespace OpenZ.Multiplayer
             {
                 var popup = Panel("CONNECTION INTERRUPTED", 485, 255, 950, 520);
                 requestTime = Label(popup, "", 370, 100, 280, 112, OzUi.Amber);
-                Label(popup, "The duel is paused. Waiting for your opponent to reconnect.", 65, 285, 830, 22, OzUi.Ink);
+                Label(popup, R.SkirmishRoom ? "Trying to reconnect to the host." :
+                    "The duel is paused. Waiting for your opponent to reconnect.", 65, 285, 830, 22, OzUi.Ink);
                 Button(popup, "LEAVE MATCH", 260, 383, 430, R.LeaveInterruptedMatch);
                 return;
             }

@@ -666,12 +666,19 @@ namespace OpenZ.Multiplayer
             Label(panel, "Add bots to fill open positions. Form teams for co-op or play free for all.", 32, 127, 876, 18, OzUi.Muted);
             bool hasLink = !R.OnlineMode || !string.IsNullOrEmpty(R.OnlineRoom);
             string Link() => R.Invitation(R.OnlineMode ? "" : address, R.OnlineMode ? 0 : R.TcpPort);
-            if (hasLink) Input(panel, "INVITATION LINK", 32, 210, 876, Link(), _ => { }, 1000).readOnly = true;
+            if (!R.OnlineMode)
+                Input(panel, "SHARE ADDRESS (PUBLIC IP OR LAN)", 32, 210, 876, address, value => address = value.Trim(), 200);
+            else if (hasLink) Input(panel, "INVITATION LINK", 32, 210, 876, Link(), _ => { }, 1000).readOnly = true;
             else Label(panel, R.ConnectionStatus, 32, 210, 876, 19, OzUi.Muted);
             Button(panel, "COPY INVITATION LINK", 32, 305, 876, () =>
             {
-                GUIUtility.systemCopyBuffer = Link();
-                invitationNotice = "Invitation link copied.";
+                if (!R.OnlineMode && string.IsNullOrWhiteSpace(address))
+                    invitationNotice = "Enter the address your guests can reach.";
+                else
+                {
+                    GUIUtility.systemCopyBuffer = Link();
+                    invitationNotice = "Invitation link copied.";
+                }
                 dirty = true;
             }, true, hasLink, 55);
             Label(panel, invitationNotice ?? "", 32, 390, 876, 18, OzUi.Go);

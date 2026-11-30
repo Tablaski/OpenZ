@@ -1,6 +1,4 @@
 using System;
-using System.Net;
-using System.Net.Sockets;
 using System.Threading.Tasks;
 using OpenZ.Sim;
 using UnityEngine;
@@ -42,7 +40,6 @@ namespace OpenZ.Multiplayer
         Task<IDuelPeer> recoveryTask;
         bool recoveryStarted, recoveryAwaitingSync;
         double retryRecoveryAt;
-        string reconnectTcpAddress;
         int LocalSeat => IsHost ? 0 : 1;
         internal MatchRequestKind CurrentMatchRequest => matchRequest?.Kind ?? MatchRequestKind.None;
         internal bool MatchRequestOwner => matchRequest?.Seat == LocalSeat;
@@ -334,25 +331,12 @@ namespace OpenZ.Multiplayer
                 if (CurrentMatchRequest == MatchRequestKind.Map) SetMapChangePause(false);
                 matchRequest = null;
                 peer.Dispose();
-                try
-                {
-                    if (OnlineMode) recoveryTask = online.ReconnectAsync();
-                    else if (IsHost)
-                    {
-                        listener = new TcpListener(IPAddress.Any, TcpPort);
-                        listener.Start(1);
-                        recoveryTask = AcceptTcp(listener, secret, Fingerprint(), cancellation.Token);
-                    }
-                    else recoveryTask = ConnectTcp(reconnectTcpAddress, TcpPort, localName);
-                }
-                catch (SocketException) { retryRecoveryAt = Now + .75; }
+                recoveryTask = online.ReconnectAsync();
                 return;
             }
             if (!recoveryTask.IsCompleted) return;
             var completed = recoveryTask;
             recoveryTask = null;
-            listener?.Stop();
-            listener = null;
             if (completed.Status != TaskStatus.RanToCompletion)
             {
                 _ = completed.Exception;

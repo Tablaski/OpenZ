@@ -28,10 +28,10 @@ namespace OpenZ.Multiplayer
     }
 
     /// <summary>One invitation, one authoritative host, and a transport for each authenticated participant.</summary>
-    internal sealed class SkirmishOnline : IDuelPeer
+    internal sealed partial class SkirmishOnline : IDuelPeer
     {
         static readonly string[] Stun = { "stun:stun.cloudflare.com:3478" };
-        readonly ClientWebSocket socket = new ClientWebSocket();
+        readonly ClientWebSocket socket;
         readonly SemaphoreSlim writer = new SemaphoreSlim(1);
         readonly CancellationTokenSource stop;
         readonly Func<SkirmishSignal, Task<SkirmishSignal>> call;
@@ -50,16 +50,15 @@ namespace OpenZ.Multiplayer
         public int Id { get; }
         public int Epoch => Volatile.Read(ref epoch);
         public bool IsHost => Id == 1;
-        internal DuelTcpPeer TcpPeer { get; private set; }
-        public string Route => TcpPeer != null ? "TCP" : Volatile.Read(ref useSfu) ? "SFU" :
+        public string Route => IsTcp ? "TCP" : Volatile.Read(ref useSfu) ? "SFU" :
             Remotes.Any(link => link.Ready && link.Rtc?.UsesRelay == true) ? "TURN" : "DIRECT";
         public Link[] Remotes => Volatile.Read(ref remotes);
-        public bool Closed => closed || TcpPeer?.Closed == true;
-        public string Failure => failure ?? TcpPeer?.Failure;
+        public bool Closed => closed || IsTcp && !IsHost && Remotes[0].Closed;
+        public string Failure => failure ?? (IsTcp && !IsHost ? Remotes[0].Failure : null);
         public string RemoteName => Remotes.FirstOrDefault()?.RemoteName ?? "";
-        public int PendingSendBytes => TcpPeer?.PendingSendBytes ?? relay?.PendingBytes ?? Remotes.Select(link => link.Rtc?.PendingSendBytes ?? 0).DefaultIfEmpty().Max();
-        public int PendingReceiveBytes => TcpPeer?.PendingReceiveBytes ?? Remotes.Sum(link => link.Input?.QueuedBytes ?? link.Rtc?.PendingReceiveBytes ?? 0);
-        public long StatePayloadBytesSent => relay?.StateBytesSent ?? Remotes.Sum(link => link.Rtc?.StatePayloadBytesSent ?? 0);
+        public int PendingSendBytes => relay?.PendingBytes ?? Remotes.Select(link => link.Tcp?.PendingSendBytes ?? link.Rtc?.PendingSendBytes ?? 0).DefaultIfEmpty().Max();
+        public int PendingReceiveBytes => Remotes.Sum(link => link.Tcp?.PendingReceiveBytes ?? link.Input?.QueuedBytes ?? link.Rtc?.PendingReceiveBytes ?? 0);
+        public long StatePayloadBytesSent => relay?.StateBytesSent ?? Remotes.Sum(link => link.StatePayloadBytesSent);
 
         public SkirmishOnline(int id, string seat, string secret, string fingerprint, string name,
             Func<SkirmishSignal, Task<SkirmishSignal>> call, Func<int, Task<string[]>> getIce, CancellationToken cancel)
@@ -72,24 +71,8 @@ namespace OpenZ.Multiplayer
             this.fingerprint = fingerprint;
             this.name = name;
             stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            socket = new ClientWebSocket();
             socket.Options.SetRequestHeader("Authorization", "Bearer " + seat);
-        }
-
-        internal SkirmishOnline(DuelTcpPeer tcp, bool host, CancellationToken cancel)
-        {
-            TcpPeer = tcp;
-            Id = host ? 1 : 2;
-            stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            AttachTcp(tcp);
-        }
-
-        internal void AttachTcp(DuelTcpPeer tcp)
-        {
-            if (TcpPeer != tcp) TcpPeer?.Dispose();
-            TcpPeer = tcp;
-            Interlocked.Increment(ref epoch);
-            Volatile.Write(ref remotes, new[] { new Link(this, new SkirmishSignal.Member
-                { id = IsHost ? 2 : 1, name = tcp.RemoteName }) });
         }
 
         public async Task Start(Uri address)
@@ -330,14 +313,14 @@ namespace OpenZ.Multiplayer
 
         internal void Lock(bool locked)
         {
-            if (TcpPeer != null) return;
+            if (IsTcp) { SetTcpLocked(locked); return; }
             _ = Write(new SkirmishSignal { type = locked ? "lock" : "unlock", epoch = Epoch })
             .ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
         }
 
         internal void RemoveParticipant(int id, bool ban, string note)
         {
-            if (TcpPeer != null) { TcpPeer.Dispose(); return; }
+            if (IsTcp) { RemoveTcpParticipant(id, ban, note); return; }
             _ = Write(new SkirmishSignal { type = "moderate", id = id, ban = ban, note = note, epoch = Epoch })
             .ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
         }
@@ -345,7 +328,7 @@ namespace OpenZ.Multiplayer
         internal void ReportStalled(Link link)
         {
             if (link.Epoch != Epoch) return;
-            if (TcpPeer != null) { TcpPeer.Dispose(); return; }
+            if (IsTcp) { link.Tcp?.Dispose(); return; }
             string action = link.Rtc == null ? "fallback" : "drop";
             if (!IsHost && action == "drop")
             {
@@ -393,7 +376,7 @@ namespace OpenZ.Multiplayer
         {
             closed = true;
             stop.Cancel();
-            if (TcpPeer != null) { TcpPeer.Dispose(); socket.Dispose(); }
+            if (IsTcp) DisposeTcp();
         }
 
         internal sealed class Link : IDuelPeer
@@ -402,6 +385,9 @@ namespace OpenZ.Multiplayer
             internal readonly int Id, Epoch;
             internal readonly DateTime Deadline = DateTime.UtcNow.AddSeconds(30);
             internal volatile DuelRtcPeer Rtc;
+            internal volatile DuelTcpPeer Tcp;
+            internal double TcpDisconnectedAt = -1;
+            internal bool TcpResync;
             internal volatile SkirmishSfu.Subscription Input;
             internal volatile bool Introduced;
             internal Task Setup;
@@ -411,18 +397,19 @@ namespace OpenZ.Multiplayer
             internal Link(SkirmishOnline room, SkirmishSignal.Member member)
             { this.room = room; Id = member.id; Epoch = room.Epoch; RemoteName = member.name; }
             public string RemoteName { get; }
-            public string Failure => Rtc?.Failure;
-            public bool Closed => Rtc?.Closed == true || Input?.Closed == true;
-            public bool Ready => !Closed && (room.TcpPeer != null || Rtc?.Ready.Status == TaskStatus.RanToCompletion || Introduced && Input?.Ready == true);
-            public long StatePayloadBytesSent => Rtc?.StatePayloadBytesSent ?? 0;
-            public bool Send(DuelPacket packet) => room.TcpPeer?.Send(packet) ?? Rtc?.Send(packet) ?? room.relay?.Send(room.IsHost ? Id : 0, packet) == true;
+            public string Failure => Tcp?.Failure ?? Rtc?.Failure;
+            public bool Closed => Tcp?.Closed == true || Rtc?.Closed == true || Input?.Closed == true;
+            public bool Ready => !Closed && (Tcp != null || Rtc?.Ready.Status == TaskStatus.RanToCompletion || Introduced && Input?.Ready == true);
+            public long StatePayloadBytesSent => Tcp?.StatePayloadBytesSent ?? Rtc?.StatePayloadBytesSent ?? 0;
+            public bool Send(DuelPacket packet) => Tcp?.Send(packet) ?? Rtc?.Send(packet) ?? room.relay?.Send(room.IsHost ? Id : 0, packet) == true;
             public bool TryReceive(out DuelPacket packet)
             {
                 packet = null;
-                return room.TcpPeer?.TryReceive(out packet) ?? Rtc?.TryReceive(out packet) ?? Input?.TryReceive(out packet) == true;
+                return Tcp?.TryReceive(out packet) ?? Rtc?.TryReceive(out packet) ?? Input?.TryReceive(out packet) == true;
             }
             public void Dispose()
             {
+                Tcp?.Dispose();
                 Rtc?.Dispose();
                 if (Setup != null) _ = Setup.ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
             }

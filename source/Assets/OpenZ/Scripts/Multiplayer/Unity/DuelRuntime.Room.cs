@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
-using System.Net.Sockets;
 using System.Threading.Tasks;
 using OpenZ.Sim;
 using UnityEngine;
@@ -93,8 +91,6 @@ namespace OpenZ.Multiplayer
         internal void ModerateRoomPlayer(string id, bool ban, string note)
         {
             if (room == null || !int.TryParse(id, out int number) || !room.Members.Any(member => member.Id == id)) return;
-            if (RoomTransport.TcpPeer != null && ban)
-                lock (tcpRoomBans) tcpRoomBans.Add(RoomTransport.TcpPeer.RemoteAddress);
             RoomTransport.RemoveParticipant(number, ban, note);
         }
 
@@ -105,10 +101,9 @@ namespace OpenZ.Multiplayer
             PublishRoom();
         }
 
-        void CreateSkirmishRoom(string name, int preferredStarts = 3)
+        void CreateSkirmishRoom(string name)
         {
-            var map = preferredStarts == 2 ? RoomMaps.FirstOrDefault(candidate => candidate.Starts == 2) : null;
-            room = new MultiplayerRoom(RoomHostId, name, (map ?? OzAiMapCatalog.ThreePlayerSkirmish).Id);
+            room = new MultiplayerRoom(RoomHostId, name, OzAiMapCatalog.ThreePlayerSkirmish.Id);
             FillRoomBots();
         }
 
@@ -266,20 +261,17 @@ namespace OpenZ.Multiplayer
             var transport = RoomTransport;
             if (transport.Closed)
             {
-                if (transport.TcpPeer != null && IsHost && !room.Launched)
-                {
-                    foreach (var member in room.Members.Where(member => member.Id != RoomHostId).ToArray())
-                        room.RemoveHuman(RoomHostId, member.Id);
-                    transport.Dispose();
-                    peer = null;
-                    ClearOnlineRoom();
-                    ListenForTcpGuest();
-                    Menus.Refresh();
-                }
-                else if (transport.TcpPeer != null && Playing && Game && !Game.World.GameOver)
+                if (transport.IsTcp && !IsHost && !transport.TcpRemovedByHost && Playing && Game && !Game.World.GameOver)
                     RecoverRoomTcp(transport);
                 else Fail(transport.Failure ?? "The room connection closed.");
                 return;
+            }
+            if (transport.IsTcp && IsHost && transport.PollTcpHost(Now, Playing && Game && !Game.World.GameOver))
+            {
+                roomFullState = true;
+                roomFinalStatsPending = roomFinalStats != null;
+                roomPublishedReturnedSeats = -1;
+                PublishRoom();
             }
             var remotes = transport.Remotes;
             if (transport.Epoch != roomEpoch)
@@ -368,39 +360,26 @@ namespace OpenZ.Multiplayer
         {
             if (!ConnectionInterrupted)
             {
-                connectionDeadline = Now + 30;
-                if (IsHost && activeRoomVote != 0) FinishRoomVote(MapChangeResult.Refuse);
+                connectionDeadline = Now + SkirmishOnline.TcpReconnectSeconds;
                 Menus.ShowConnectionInterrupted();
             }
             if (Now >= connectionDeadline) { LeaveInterruptedMatch(); return; }
             if (recoveryTask == null)
             {
                 if (Now < retryRecoveryAt) return;
-                try
-                {
-                    if (IsHost)
-                    {
-                        listener = new TcpListener(IPAddress.Any, TcpPort);
-                        listener.Start(1);
-                        recoveryTask = AcceptTcp(listener, secret, Fingerprint(), cancellation.Token);
-                    }
-                    else recoveryTask = ConnectTcp(reconnectTcpAddress, TcpPort, localName);
-                }
-                catch (SocketException) { retryRecoveryAt = Now + .75; }
+                recoveryTask = transport.ReconnectTcp(TcpPort);
                 return;
             }
             if (!recoveryTask.IsCompleted) return;
             var completed = recoveryTask;
             recoveryTask = null;
-            listener?.Stop();
-            listener = null;
-            if (completed.Status != TaskStatus.RanToCompletion || completed.Result is not DuelTcpPeer tcp)
+            if (completed.Status != TaskStatus.RanToCompletion || completed.Result is not DuelTcpPeer tcp ||
+                !transport.RestoreTcpHost(tcp))
             {
                 _ = completed.Exception;
                 retryRecoveryAt = Now + .75;
                 return;
             }
-            transport.AttachTcp(tcp);
             connectionDeadline = -1;
             Menus.CloseOverlay();
         }
@@ -432,7 +411,8 @@ namespace OpenZ.Multiplayer
                 {
                     if (room.Launched)
                     {
-                        link.Send(new DuelPacket(DuelMessage.Disconnect, Array.Empty<byte>()));
+                        if (RoomTransport.IsTcp) RoomTransport.RemoveParticipant(link.Id, false, null);
+                        else link.Send(new DuelPacket(DuelMessage.Disconnect, Array.Empty<byte>()));
                         continue;
                     }
                     room.Join(id, link.RemoteName, replaceBot: true);
@@ -444,12 +424,12 @@ namespace OpenZ.Multiplayer
                     (newLinks ??= new List<SkirmishOnline.Link>()).Add(link);
                 changed = true;
             }
-            if (Now - roomRouteChangedAt > 2)
+            if (RoomTransport.IsTcp || Now - roomRouteChangedAt > 2)
             {
-                foreach (var member in room.Members.Where(member => member.Id != RoomHostId))
+                foreach (var member in room.Members.Where(member => member.Id != RoomHostId).ToArray())
                 {
                     int id = int.Parse(member.Id, System.Globalization.CultureInfo.InvariantCulture);
-                    if (remotes.Any(link => link.Id == id) || !roomDeparted.Add(id)) continue;
+                    if (remotes.Any(link => link.Id == id) || room.Launched && !roomDeparted.Add(id)) continue;
                     if (Playing && member.Seat.MayUsePlayerCommands)
                     {
                         if (activeRoomVote != 0) FinishRoomVote(MapChangeResult.Refuse);
@@ -760,7 +740,7 @@ namespace OpenZ.Multiplayer
             if (!IsHost || RoomTransport.Closed || roomEpoch != RoomTransport.Epoch) return;
             var links = RoomTransport.Remotes;
             if (room.Members.Count(member => member.Id != RoomHostId && !roomDeparted.Contains(int.Parse(member.Id))) != roomLinks.Count ||
-                links.Any(link => roomLinks.ContainsKey(link.Id) && !link.Ready)) return;
+                !RoomTransport.IsTcp && links.Any(link => roomLinks.ContainsKey(link.Id) && !link.Ready)) return;
             if (advance && game.SkirmishPlanningLeft <= 0)
             {
                 game.DuelAdvance(Time.unscaledDeltaTime);

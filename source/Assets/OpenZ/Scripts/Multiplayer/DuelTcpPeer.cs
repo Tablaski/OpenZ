@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -27,15 +28,21 @@ namespace OpenZ.Multiplayer
         public int PendingReceiveBytes => Volatile.Read(ref receivedBytes);
         public string RemoteName { get; private set; }
         public string Failure { get; private set; }
+        internal bool RemovedByHost { get; private set; }
         public bool Closed => Volatile.Read(ref disposed) != 0;
         public long BytesSent => Interlocked.Read(ref sentBytes);
         public long BytesReceived => Interlocked.Read(ref readBytes);
         public long StatePayloadBytesSent => Interlocked.Read(ref statePayloadBytesSent);
-        public System.Net.IPAddress RemoteAddress => ((System.Net.IPEndPoint)socket.Client.RemoteEndPoint).Address;
+        public IPAddress RemoteAddress { get; }
+        internal int ParticipantId { get; private set; }
+        internal int ReconnectId { get; private set; }
+        internal string ParticipantToken { get; private set; }
+        const int ParticipantHeaderSize = 32 + sizeof(int);
 
         DuelTcpPeer(TcpClient socket)
         {
             this.socket = socket; socket.NoDelay = true;
+            RemoteAddress = ((IPEndPoint)socket.Client.RemoteEndPoint).Address;
             connection = new DuelStreamConnection(socket.GetStream());
         }
 
@@ -46,7 +53,11 @@ namespace OpenZ.Multiplayer
             return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
-        public static async Task<DuelTcpPeer> AcceptAsync(TcpListener listener, string secret, string fingerprint, CancellationToken cancel)
+        public static Task<DuelTcpPeer> AcceptAsync(TcpListener listener, string secret, string fingerprint, CancellationToken cancel) =>
+            AcceptAsync(listener, secret, fingerprint, cancel, null);
+
+        internal static async Task<DuelTcpPeer> AcceptAsync(TcpListener listener, string secret, string fingerprint,
+            CancellationToken cancel, Func<DuelTcpPeer, int> admit)
         {
             using (cancel.Register(() => listener.Stop()))
             {
@@ -61,20 +72,42 @@ namespace OpenZ.Multiplayer
                         {
                             var hello = await peer.connection.ReceiveAsync(timeout.Token).ConfigureAwait(false);
                             if (hello.Kind != DuelMessage.Hello) throw new InvalidDataException("Expected duel handshake.");
-                            string[] fields = DecodeHello(hello.Payload);
+                            byte[] payload = hello.Payload;
+                            if (admit != null)
+                            {
+                                if (payload.Length <= ParticipantHeaderSize || payload.Length > ParticipantHeaderSize + 512)
+                                    throw new InvalidDataException("Invalid TCP/IP lobby handshake.");
+                                peer.ParticipantToken = Encoding.ASCII.GetString(payload, 0, 32);
+                                if (!ValidParticipantToken(peer.ParticipantToken))
+                                    throw new InvalidDataException("Invalid TCP/IP lobby identity.");
+                                peer.ReconnectId = BitConverter.ToInt32(payload, 32);
+                                payload = payload[ParticipantHeaderSize..];
+                            }
+                            string[] fields = DecodeHello(payload);
                             if (!SameSecret(secret, fields[0]) || fields[1] != fingerprint)
                                 throw new InvalidDataException("Invitation or game version does not match.");
                             peer.RemoteName = fields[2];
-                            await peer.connection.SendAsync(new DuelPacket(DuelMessage.Welcome, Array.Empty<byte>()), timeout.Token).ConfigureAwait(false);
+                            byte[] welcome = Array.Empty<byte>();
+                            if (admit != null)
+                            {
+                                peer.ParticipantId = admit(peer);
+                                welcome = BitConverter.GetBytes(peer.ParticipantId);
+                            }
+                            await peer.connection.SendAsync(new DuelPacket(DuelMessage.Welcome, welcome), timeout.Token).ConfigureAwait(false);
                         }
                     }
-                    peer.Start(); return peer;
+                    if (admit == null || peer.ParticipantId >= 2) peer.Start();
+                    return peer;
                 }
                 catch { peer.Dispose(); throw; }
             }
         }
 
-        public static async Task<DuelTcpPeer> ConnectAsync(string host, int port, string secret, string fingerprint, string name, CancellationToken cancel)
+        public static Task<DuelTcpPeer> ConnectAsync(string host, int port, string secret, string fingerprint, string name, CancellationToken cancel) =>
+            ConnectAsync(host, port, secret, fingerprint, name, cancel, null);
+
+        internal static async Task<DuelTcpPeer> ConnectAsync(string host, int port, string secret, string fingerprint,
+            string name, CancellationToken cancel, string participantToken, int reconnectId = 0)
         {
             var socket = new TcpClient();
             try
@@ -86,15 +119,39 @@ namespace OpenZ.Multiplayer
                     {
                         await socket.ConnectAsync(host, port).ConfigureAwait(false);
                         var peer = new DuelTcpPeer(socket);
-                        await peer.connection.SendAsync(new DuelPacket(DuelMessage.Hello, EncodeHello(secret, fingerprint, name)), timeout.Token).ConfigureAwait(false);
+                        byte[] hello = EncodeHello(secret, fingerprint, name);
+                        if (participantToken != null)
+                        {
+                            if (!ValidParticipantToken(participantToken)) throw new ArgumentException("Invalid TCP/IP lobby identity.");
+                            byte[] roomHello = new byte[ParticipantHeaderSize + hello.Length];
+                            Encoding.ASCII.GetBytes(participantToken, 0, 32, roomHello, 0);
+                            BitConverter.GetBytes(reconnectId).CopyTo(roomHello, 32);
+                            hello.CopyTo(roomHello, ParticipantHeaderSize);
+                            hello = roomHello;
+                        }
+                        await peer.connection.SendAsync(new DuelPacket(DuelMessage.Hello, hello), timeout.Token).ConfigureAwait(false);
                         var welcome = await peer.connection.ReceiveAsync(timeout.Token).ConfigureAwait(false);
-                        if (welcome.Kind != DuelMessage.Welcome || welcome.Payload.Length != 0)
+                        if (welcome.Kind != DuelMessage.Welcome || welcome.Payload.Length != (participantToken == null ? 0 : sizeof(int)))
                             throw new InvalidDataException("Host rejected handshake.");
+                        if (participantToken != null)
+                        {
+                            peer.ParticipantId = BitConverter.ToInt32(welcome.Payload, 0);
+                            if (peer.ParticipantId < 2)
+                                throw new IOException("The TCP/IP lobby is full, locked, or unavailable.");
+                        }
                         peer.Start(); return peer;
                     }
                 }
             }
             catch { socket.Dispose(); throw; }
+        }
+
+        static bool ValidParticipantToken(string token)
+        {
+            if (token.Length != 32) return false;
+            foreach (char c in token)
+                if (!(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_')) return false;
+            return true;
         }
 
         public bool Send(DuelPacket packet)
@@ -113,6 +170,16 @@ namespace OpenZ.Multiplayer
             if (!incoming.TryDequeue(out packet)) return false;
             Interlocked.Add(ref receivedBytes, -packet.Payload.Length - 12); return true;
         }
+        internal async Task RemoveAsync(string note)
+        {
+            if (Send(new DuelPacket(DuelMessage.Disconnect, Encoding.UTF8.GetBytes(note))))
+            {
+                try { await Task.Delay(1000, stop.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+            }
+            Dispose();
+        }
+
         void Start() { _ = ReadLoop(); _ = WriteLoop(); }
         async Task ReadLoop()
         {
@@ -121,6 +188,12 @@ namespace OpenZ.Multiplayer
                 while (!Closed)
                 {
                     var wirePacket = await connection.ReceiveAsync(stop.Token).ConfigureAwait(false);
+                    if (wirePacket.Kind == DuelMessage.Disconnect && ParticipantToken == null && ParticipantId >= 2)
+                    {
+                        RemovedByHost = true;
+                        Fail(wirePacket.Payload.Length <= 640 ? Encoding.UTF8.GetString(wirePacket.Payload) : "The host removed you from the lobby.");
+                        return;
+                    }
                     long arrival = System.Diagnostics.Stopwatch.GetTimestamp();
                     var packet = DuelWire.UnpackDelta(wirePacket);
                     int size = packet.Payload.Length + 12;
@@ -144,6 +217,7 @@ namespace OpenZ.Multiplayer
                     Interlocked.Add(ref queuedBytes, -packet.Payload.Length - 12);
                     Interlocked.Add(ref sentBytes, wirePacket.Payload.Length + 12);
                     if (DuelWire.IsDelta(packet.Kind)) Interlocked.Add(ref statePayloadBytesSent, wirePacket.Payload.Length);
+                    if (packet.Kind == DuelMessage.Disconnect) { Dispose(); return; }
                 }
             }
             catch (Exception error) { if (!Closed) Fail(error.Message); }

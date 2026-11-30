@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.150 (30 Nov 2026)
+
+- Solo + 1 vs 1 — Ground vehicles can back up on a rearward move order as soon as they can reach an enemy unit with their weapons or an enemy unit can reach them. This applies before the first shot.
+
 ## OpenZ-VK 1.5.149 (30 Nov 2026)
 
 - Multiplayer — Create or join a direct TCP/IP game for up to eight players. TCP/IP games use the shared multiplayer lobby, including map and team selection, bots, battle rules and the same loading and in-game menus.

@@ -430,13 +430,13 @@ namespace OpenZ.Multiplayer
                 {
                     int id = int.Parse(member.Id, System.Globalization.CultureInfo.InvariantCulture);
                     if (remotes.Any(link => link.Id == id) || room.Launched && !roomDeparted.Add(id)) continue;
+                    lobbyPresence.Remove(room.RosterId(member.Id));
                     if (Playing && member.Seat.MayUsePlayerCommands)
                     {
                         if (activeRoomVote != 0) FinishRoomVote(MapChangeResult.Refuse);
                         Game.World.SurrenderSkirmish(room.HumanTeam(member.Id));
                     }
                     else if (!Playing && room.Launched && member.Seat.MayUsePlayerCommands) { ReturnRoomToLobby(); ReturnToLobbyScene(); }
-                    lobbyPresence.Remove(room.RosterId(member.Id));
                     if (!room.Launched) room.RemoveHuman(RoomHostId, member.Id);
                     roomLinks.Remove(id);
                     changed = true;
@@ -762,7 +762,8 @@ namespace OpenZ.Multiplayer
                 roomRetuneAt = now + 1;
                 SnapshotHz = roomTuning.Hz;
             }
-            if (roomLinks.Count == 0) { pendingEvents.Clear(); return; }
+            if (roomLinks.Count == 0 || RoomTransport.IsTcp && !links.Any(link => link.Ready))
+            { pendingEvents.Clear(); return; }
             if ((!advance || roomFullState || game.World.GameOver && !sentGameOver || now - lastSnapshot >= 1d / SnapshotHz) && queued < 64 * 1024)
             {
                 long started = Stopwatch.GetTimestamp();

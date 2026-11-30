@@ -223,7 +223,7 @@ namespace OpenZ.Sim
             {
                 int cur = queue[head++], cx = cur % w, cy = cur / w;
                 var (px, py) = ZReach.FootCentre(cx, cy, robot);
-                if (u.InReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !W.EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
+                if (u.InPlannedReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !W.EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
                     Clear(px, py, 0, t.CenterX, t.CenterY, exT))
                 { sx = px; sy = py; return true; }
                 for (int k = 0; k < 8; k++)

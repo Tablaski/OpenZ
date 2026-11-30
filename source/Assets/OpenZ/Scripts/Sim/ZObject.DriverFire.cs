@@ -179,7 +179,7 @@ namespace OpenZ.Sim
             tx += World.Rng.Next(32) - 16; ty += World.Rng.Next(32) - 16;
             var m = new ZMissile { team = Owner, attackerId = Id, targetId = t.Id, damage = damage, radius = u.attack_damage_radius, x = tx, y = ty, driver = true };
             m.CalcExplodeTime(CenterX, CenterY, speed, time);
-            World.AddMissile(m);
+            World.AddMissile(m, u.attack_radius);
             DriverHits++;
             World.Emit(ZEventType.DriverShot, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, true);
             World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);

@@ -650,7 +650,7 @@ namespace OpenZ.Sim
             fdNades--; FortDefenderLobs++;
             fdNextNade = nextDamageTime = time + World.S.grenade_attack_speed;
             fdHoldUntil = time + ZWorld.FortDefenderThrowHold;
-            World.AddMissile(m);
+            World.AddMissile(m, FdLobRange);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, true);
             World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
         }

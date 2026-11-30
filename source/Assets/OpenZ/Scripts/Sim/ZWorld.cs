@@ -527,9 +527,10 @@ namespace OpenZ.Sim
         }
 
         internal void QueuePathResult(ZObject o, int id, List<(int x, int y)> pts) => pathResults.Add((o, id, pts));
-        internal void AddMissile(ZMissile m)
+        internal void AddMissile(ZMissile m, int? weaponRange = null)
         {
             SetTowerBlastOrigin(m);
+            SetFortBlastReach(m, weaponRange);
             newMissiles.Add(m);
             UnitTesting?.TrackProjectile(m);
             NoteIncoming(m); // DV150: note shells aimed at a medium tank.
@@ -537,6 +538,7 @@ namespace OpenZ.Sim
         public void AddMissileForTest(ZMissile m)
         {
             SetTowerBlastOrigin(m);
+            SetFortBlastReach(m, null);
             newMissiles.Add(m);
         }
 
@@ -601,6 +603,7 @@ namespace OpenZ.Sim
                     mag = walls ? o.WallBlastDistance(m.x, m.y) : (float)Math.Sqrt((float)(dx * dx + dy * dy));
                 }
                 if (mag >= m.radius) continue;
+                if (FortTargetOutsideBlastReach(m, o)) continue;
                 if (o.MaxHealth <= 0) continue;                                     // flags: immune
                 if (m.nuke && !PlaygroundNukeReach(m, o)) continue;                  // 1.3 item 2: the Unit editor's NUKE: its wave front reaches each object once (Sim/ZWorld.Playground.cs)
                 // double. The explicit cast rounds the ratio to float on every JIT / AOT (Mono kept it in double: 1000 HP r50 at 30 px gave

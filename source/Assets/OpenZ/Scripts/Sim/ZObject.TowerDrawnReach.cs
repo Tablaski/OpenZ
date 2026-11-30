@@ -36,6 +36,8 @@ namespace OpenZ.Sim
     /// line-of-sight test (the gun's own fort never blocks a line to it, ZSight.ExemptOf), the walking plans' spots (they stop the moment
     /// WithinAttackRadius says yes), the view and its range rings, any other target. Whole pixels, integer square roots, no random draw, no
     /// event; the drawn point is worked out once per gun from its fort (type, place, size) and kept.</para>
+    /// <para>Fort targets now require their full footprint to be in range at their drawn position. The projectile stores its weapon's reach
+    /// and origin at launch so the same rule applies to splash. The original DV208 distance still applies to tower fire at ground units.</para>
     /// <para>Switch <see cref="ZWorld.TowerDrawnReachDeviation"/>: View/ZGame.cs turns it on at every start, off in 'Zod exact' (Zod has
     /// no drawn tower); static default off, so headless worlds, the parity's Zod rows and every older counted check keep the rules as they
     /// were. Off = P before this kit, tick for tick.</para>
@@ -47,6 +49,23 @@ namespace OpenZ.Sim
 
         // TowerMounts seat plus the scaled gun midpoint (OzTowerAim.Middle), in simulation pixels.
         internal int TowerBlastHeight => Type == "missile_cannon" ? 79 : 80;
+
+        // A fort target must fit inside the weapon's reach at its visible position.
+        internal bool TryFortTargetDistance(int x, int y, out double distance)
+        {
+            distance = 0;
+            if (!ZWorld.TowerDrawnReachDeviation) return false;
+            if (TowerDrawnAt(out int tx, out int ty))
+            {
+                distance = Dist(x, y, tx, ty) + ZWorld.FortTowerBodyPx;
+                return true;
+            }
+            if (!IsFortDefender) return false;
+            long dx = Math.Abs((long)x - CenterX) + WidthPix / 2;
+            long dy = Math.Abs((long)y - CenterY) + HeightPix / 2;
+            distance = Math.Sqrt(dx * dx + dy * dy);
+            return true;
+        }
 
         /// <summary>DV208: where this fort tower gun is drawn (px, whole): the pad of its fort's corner tower (View/TowerMounts.PadLocal
         /// and PadForSpot, the fort model as OpenZSetup places it: centre of the fort's rectangle, fort_front turned 180 deg, fort_back 0).
@@ -156,6 +175,22 @@ namespace OpenZ.Sim
                 missile.towerBlastY = missile.y;
                 missile.towerBlastHeight = 60; // Representative fort roof height (7.5 m).
             }
+        }
+
+        void SetFortBlastReach(ZMissile missile, int? weaponRange)
+        {
+            if (!TowerDrawnReachDeviation || missile.nuke || missile.debris || Get(missile.attackerId) is not ZObject attacker) return;
+            attacker.TowerDrawnAt(out missile.fortRangeX, out missile.fortRangeY);
+            missile.fortRange = weaponRange ?? attacker.AttackRadius;
+            missile.fortRangeLevel = HighGroundDeviation ? attacker.StandLevel : HighLevelGround;
+        }
+
+        static bool FortTargetOutsideBlastReach(ZMissile missile, ZObject target)
+        {
+            if (missile.fortRange < 0 || !target.TryFortTargetDistance(missile.fortRangeX, missile.fortRangeY, out double distance)) return false;
+            int range = missile.fortRange;
+            if (missile.fortRangeLevel > target.TargetLevel) range = HighGroundRange(range);
+            return distance > range;
         }
 
         static float TowerBlastDistance(ZMissile missile, ZObject tower, int x, int y)

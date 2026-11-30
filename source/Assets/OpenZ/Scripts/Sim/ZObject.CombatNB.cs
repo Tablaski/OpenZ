@@ -121,6 +121,9 @@ namespace OpenZ.Sim
             return o.WallPoint(x, y, out _, out _) <= (long)(range * range);
         }
 
+        internal bool InPlannedReach(ZObject target, int x, int y, int range) =>
+            target.TryFortTargetDistance(x, y, out double distance) ? distance <= range : InReach(target, x, y, range);
+
         /// <summary>DV26: where a shell at building t is aimed from here: the nearest wall point, 4 px into the wall.</summary>
         void WallAim(ZObject t, out int tx, out int ty)
         {
@@ -293,7 +296,7 @@ namespace OpenZ.Sim
             {
                 int cur = apQueue[head++], cx = cur % w, cy = cur / w;
                 var (px, py) = ZReach.FootCentre(cx, cy, robot);
-                if (u.InReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
+                if (u.InPlannedReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
                     (!line || Sight.Clear(px, py, 0, t.CenterX, t.CenterY, exT)) && !(fast ? apBlock[cur] == apStamp : ParkedAt(px, py, half, pad)) && !OnDeck(px, py, half))
                 { sx = px; sy = py; path = ApproachPath(cur, w, robot); NoteApproachWalk(tail); return true; }
                 for (int k = 0; k < 8; k++)

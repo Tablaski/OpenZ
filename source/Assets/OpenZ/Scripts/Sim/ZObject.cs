@@ -781,7 +781,7 @@ namespace OpenZ.Sim
 
         // ------------------------------------------------------------------ engagement
         public bool WithinAttackRadius(ZObject o) =>
-            o != null && !World.HiddenFromOrders(Owner, o) && InReach(o, CenterX, CenterY, RangeTo(o)) &&                // combat_nb_v1 DV26: a building's walls (else Zod's centre)
+            o != null && !World.HiddenFromOrders(Owner, o) && InWeaponReach(o, AttackRadius) &&
             (o.IsDestroyableImpass || o.ShuttleAirborne || !World.EngageBarrierBetween(CenterX, CenterY, o.CenterX, o.CenterY)) && HasLineOfSight(o);   // DV23: direct fire needs a line; DV118: no ground tile stops a shot at the flying shuttle
         public bool WithinAgroRadius(ZObject o) =>
             o != null && !World.HiddenFromOrders(Owner, o) && Within(CenterX, CenterY, o.CenterX, o.CenterY, AgroReachTo(o)) &&
@@ -919,6 +919,7 @@ namespace OpenZ.Sim
             HeavyPairStep(time);                                                                      // vehicles_nb_v1 DV30: the heavy's second barrel (ZObject.VehiclesNb.cs)
             var t = AttackObject;
             if (t == null || Damage == 0) return;
+            if (FortTargetDistance(t, out double fortDistance) && fortDistance > HighRangeFlat(AttackRadius, t)) { Disengage(); return; }
             if (KnockHold(time)) return;
             if (ChargeToughWait(time)) return;                                                       // DV121: a Tough a jeep drives at fires at it as it closes in (Sim/ZObject.JeepCharge.cs)
             if (ToughPrepareHold(time)) return;                                                      // weapons_v2 DV11: Tough prepare (0.1 + 0.7 s, ZObject.ToughPrepare.cs)
@@ -1119,6 +1120,7 @@ namespace OpenZ.Sim
         internal bool blastAtFortBase;
         internal double towerBlastX, towerBlastY;
         internal int towerBlastHeight;
+        internal int fortRange = -1, fortRangeX, fortRangeY, fortRangeLevel;
         public int x, y, damage, radius, attackerId = -1, targetId = -1;
         public Team team;
         public bool playerGiven, grenade, debris;

@@ -99,7 +99,7 @@ namespace OpenZ.Sim
             var m = new ZMissile { team = Owner, attackerId = Id, targetId = t != null ? t.Id : -1, damage = u.Damage, radius = u.attack_damage_radius + FortGunSplashBonusPx, x = tx, y = ty };
             if (mortar) m.explodeTime = time + FortMortarFlight(Dist(CenterX, CenterY, tx, ty));   // DV25: the lob's flight (2.9-4.2 s)
             else m.CalcExplodeTime(CenterX, CenterY, u.attack_missile_speed, time);
-            World.AddMissile(m);
+            World.AddMissile(m, range);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, false);
             if (valid) World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
             FortGunCommitted = false;

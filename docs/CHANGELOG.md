@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Invit
 
 Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.147 (30 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — Use REC next to the command bar to start or stop saving a local match recording as the single-player commander or multiplayer host. Recording can resume later in the same match.
+
 ## OpenZ-VK 1.5.146 (30 Nov 2026)
 
 - 1 vs 1 + Skirmish — Adjust construction speed for each player and inspect the selected map's fort turrets in Starting Armies.

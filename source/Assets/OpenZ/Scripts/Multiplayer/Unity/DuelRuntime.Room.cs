@@ -787,6 +787,7 @@ namespace OpenZ.Multiplayer
             {
                 long started = Stopwatch.GetTimestamp();
                 var delta = roomCapture.CaptureDelta(game.World, roomFullState);
+                Replay.ReplayRecorder.ObserveHostState(Game, delta, roomCapture.RecordedState);
                 long captured = Stopwatch.GetTimestamp();
                 int eventCount = Math.Min(pendingEvents.Count, DuelEventCodec.MaxEvents);
                 var events = eventCount == pendingEvents.Count ? pendingEvents : pendingEvents.GetRange(0, eventCount);

@@ -114,6 +114,7 @@ namespace OpenZ
         {
             OpenZ.Multiplayer.DuelRuntime.CaptureEvents(game);
             if (game == null || game.World == null) return;
+            OpenZ.Replay.ReplayRecorder.ObserveEvents(game);
             var fx = FxManager.I; var au = CombatAudio.I;
             var ev = game.World.Events;
             for (int i = 0; i < ev.Count; i++)

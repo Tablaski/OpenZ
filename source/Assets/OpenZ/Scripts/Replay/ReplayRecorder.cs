@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using OpenZ.Multiplayer;
+using OpenZ.Sim;
+using UnityEngine;
+
+namespace OpenZ.Replay
+{
+    /// <summary>Observes presentation state on the main thread and hands immutable records to the archive writer.</summary>
+    [AddComponentMenu("")]
+    internal sealed class ReplayRecorder : MonoBehaviour
+    {
+        const int SampleTicks = 10;
+        const int CheckpointTicks = 700;
+        static ReplayRecorder active;
+
+        readonly List<ZEvent> pendingEvents = new List<ZEvent>();
+        ZGame game;
+        ZWorld world;
+        ReplayWriter writer;
+        DuelReplica.CaptureBuffer soloCapture;
+        long lastTick = -1, lastCheckpoint = -1;
+        long recordedSequence;
+        bool wantsRecording, newSegment;
+        ReplayOutcome outcome;
+
+        internal static string DirectoryPath => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Replays");
+        internal static bool Recording(ZGame game) => active && active.game == game && active.wantsRecording && active.writer != null;
+        internal static bool CanRecord(ZGame game) => game && game.World != null && !game.World.GameOver &&
+            !game.World.DuelIsReplica && !OzUnitEditor.Active &&
+            (!DuelRuntime.Active || DuelRuntime.I.IsHost && DuelRuntime.I.Playing);
+
+        internal static void Toggle(ZGame game)
+        {
+            if (!CanRecord(game)) return;
+            if (!active || active.game != game || active.world != game.World)
+            {
+                if (active) active.FinalizeRecording();
+                active = game.gameObject.AddComponent<ReplayRecorder>();
+                active.game = game;
+                active.world = game.World;
+            }
+            if (active.wantsRecording)
+            {
+                active.wantsRecording = false;
+                active.pendingEvents.Clear();
+                return;
+            }
+            if (active.writer?.Completion.IsFaulted == true)
+            {
+                active.ReportWriteError();
+                active.writer = null;
+            }
+            if (active.writer == null) active.BeginArchive();
+            active.newSegment = true;
+            active.wantsRecording = true;
+        }
+
+        void BeginArchive()
+        {
+            var map = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
+            using var sha = SHA256.Create();
+            string mapHash = map ? BitConverter.ToString(sha.ComputeHash(map.bytes)).Replace("-", "") : "";
+            var mapName = OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
+            var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
+            var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
+                DuelReplica.SchemaHash, OzForkVersion.Number, mode, (byte)game.player);
+            writer = new ReplayWriter(Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), header);
+            soloCapture = null;
+            lastTick = lastCheckpoint = -1;
+            recordedSequence = 0;
+        }
+
+        internal static void ObserveEvents(ZGame game)
+        {
+            if (!active || active.game != game || active.world != game.World || active.writer == null) return;
+            if (active.writer.Completion.IsFaulted)
+            {
+                active.ReportWriteError();
+                active.wantsRecording = false;
+                active.writer = null;
+                active.pendingEvents.Clear();
+                return;
+            }
+            if (active.wantsRecording)
+            {
+                var events = game.World.Events;
+                if (events.Count > DuelEventCodec.MaxEvents - active.pendingEvents.Count)
+                {
+                    active.newSegment = true;
+                    active.pendingEvents.Clear();
+                }
+                else active.pendingEvents.AddRange(events);
+                if (!DuelRuntime.Active || game.World.GameOver) active.SampleLocal(game.World.GameOver);
+            }
+            if (game.World.GameOver && (!active.wantsRecording || active.lastTick >= game.World.TickIndex))
+                active.FinalizeRecording();
+        }
+
+        void SampleLocal(bool final)
+        {
+            long tick = world.TickIndex;
+            if (tick < lastTick || (!final && tick == lastTick) || (!newSegment && !final && tick - lastTick < SampleTicks)) return;
+            if (!PrepareFrame()) return;
+            try
+            {
+                soloCapture ??= new DuelReplica.CaptureBuffer();
+                bool checkpoint = final || IsCheckpoint(tick);
+                var delta = soloCapture.CaptureDelta(world, checkpoint);
+                Queue(tick, delta.Changed, delta.Removed, checkpoint);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is ArgumentException || ex is OverflowException)
+            {
+                Debug.LogWarning("Replay capture stopped: " + ex.Message);
+                FinalizeRecording();
+            }
+        }
+
+        // Both host transports already own an immutable delta. Only checkpoints need a copy of the record index.
+        internal static void ObserveHostState(ZGame game, DuelDelta delta, IDictionary<int, byte[]> fullState)
+        {
+            if (!active || !active.wantsRecording || active.writer == null || active.game != game || active.world != game.World ||
+                game.World.GameOver) return;
+            long tick = game.World.TickIndex;
+            if (!active.PrepareFrame()) return;
+            bool checkpoint = active.IsCheckpoint(tick) || delta.Full;
+            var changed = checkpoint && !delta.Full ? new Dictionary<int, byte[]>(fullState) : delta.Changed;
+            active.Queue(tick, changed, checkpoint ? null : delta.Removed, checkpoint);
+        }
+
+        bool IsCheckpoint(long tick) => newSegment || tick - lastCheckpoint >= CheckpointTicks;
+
+        bool PrepareFrame()
+        {
+            if (writer.CanAccept) return true;
+            newSegment = true;
+            pendingEvents.Clear();
+            return false;
+        }
+
+        void Queue(long tick, Dictionary<int, byte[]> changed, List<int> removed, bool checkpoint)
+        {
+            var kind = newSegment ? ReplayBlockKind.Start : checkpoint ? ReplayBlockKind.Checkpoint : ReplayBlockKind.Delta;
+            var events = pendingEvents.Count == 0 ? Array.Empty<ZEvent>() : pendingEvents.ToArray();
+            pendingEvents.Clear();
+            long sequence = recordedSequence + 1;
+            if (writer.TryAppend(tick, kind, () => Encode(sequence, checkpoint, changed, removed, events)))
+            {
+                lastTick = tick;
+                if (checkpoint) lastCheckpoint = tick;
+                recordedSequence = sequence;
+                newSegment = false;
+            }
+            else newSegment = true;
+        }
+
+        static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed, ZEvent[] events)
+        {
+            // The replay container owns its version. The adapter identifies its world schema in the metadata.
+            IReadOnlyList<int> removals = removed != null ? removed : (IReadOnlyList<int>)Array.Empty<int>();
+            long stateLength = 25 + removals.Count * (long)sizeof(int);
+            foreach (var record in records.Values) stateLength += sizeof(int) * 2L + record.Length;
+            long length = sizeof(int) + stateLength + sizeof(ushort) + events.Length * (long)DuelEventCodec.RecordBytes;
+            if (length > ReplayArchive.MaxPayload) throw new InvalidDataException("Replay state is too large.");
+            using var stream = new MemoryStream((int)length);
+            using var output = new BinaryWriter(stream);
+            output.Write((int)stateLength);
+            DuelDeltaCodec.Write(output, sequence, sequence - 1, checkpoint, records, removals);
+            DuelEventCodec.Write(output, events);
+            return stream.ToArray();
+        }
+
+        internal static void LocalSurrender(ZGame game)
+        {
+            if (active && active.game == game && active.world == game.World && active.writer != null)
+                active.outcome = ReplayOutcome.Surrendered;
+        }
+
+        void FinalizeRecording()
+        {
+            if (writer == null) return;
+            if (outcome == ReplayOutcome.Unknown)
+            {
+                if (world.SkirmishEliminated(game.player)) outcome = ReplayOutcome.Lost;
+                else if (!world.GameOver) outcome = ReplayOutcome.Exit;
+                else if (world.Winner == Team.Neutral) outcome = ReplayOutcome.Draw;
+                else outcome = world.Winner == game.player ? ReplayOutcome.Won : ReplayOutcome.Lost;
+            }
+            writer.Finish(world.TickIndex, outcome);
+            // Report errors even when the scene exits before the worker completes.
+            var task = writer.Completion;
+            _ = task.ContinueWith(failed => Debug.LogWarning("Replay could not be saved: " + failed.Exception.GetBaseException().Message),
+                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+            writer = null;
+            wantsRecording = false;
+            pendingEvents.Clear();
+        }
+
+        void ReportWriteError() => Debug.LogWarning("Replay could not be saved: " + writer.Completion.Exception.GetBaseException().Message);
+
+        void OnDestroy()
+        {
+            FinalizeRecording();
+            if (active == this) active = null;
+        }
+    }
+}

@@ -8,7 +8,7 @@ namespace OpenZ.Multiplayer
     internal static class DuelEventCodec
     {
         internal const int MaxEvents = 4096;
-        const int RecordBytes = 34;
+        internal const int RecordBytes = 34;
         static readonly int EventTypeCount = Enum.GetValues(typeof(ZEventType)).Length;
 
         internal static void Write(BinaryWriter writer, IReadOnlyList<ZEvent> events)

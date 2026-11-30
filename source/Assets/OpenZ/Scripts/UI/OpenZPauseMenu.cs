@@ -135,7 +135,7 @@ namespace OpenZ
                         hud.Production?.Close();
                         Close();
                         if (onlineSkirmish) OpenZ.Multiplayer.DuelRuntime.I.Surrender();
-                        else game.World.SurrenderSkirmish(game.player);
+                        else if (game.World.SurrenderSkirmish(game.player)) Replay.ReplayRecorder.LocalSurrender(game);
                     }, id => OzSfx.Ui(id), canvas.sortingOrder + 10);
                 });
                 if (onlineSkirmish)

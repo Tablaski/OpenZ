@@ -114,6 +114,7 @@ namespace OpenZ.Sim
             public int SerializedFieldsLastCapture { get; private set; }
             public int ReusedFieldsLastCapture { get; private set; }
             public int CachedObjectCount => objects.Count;
+            internal IDictionary<int, byte[]> RecordedState => previous;
             public CaptureBuffer(bool cacheFields = true) { this.cacheFields = cacheFields; writer = new BinaryWriter(stream); }
             void Begin() { stream.Position = 0; stream.SetLength(0); }
             void Reuse(int key, byte[] record)

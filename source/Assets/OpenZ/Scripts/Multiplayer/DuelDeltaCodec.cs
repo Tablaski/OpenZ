@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace OpenZ.Multiplayer
@@ -40,16 +41,20 @@ namespace OpenZ.Multiplayer
         }
 
         // Write an already measured delta directly into its packet.
-        internal static void Write(BinaryWriter writer, DuelDelta delta)
+        internal static void Write(BinaryWriter writer, DuelDelta delta) =>
+            Write(writer, delta.Sequence, delta.Baseline, delta.Full, delta.Changed, delta.Removed);
+
+        internal static void Write(BinaryWriter writer, long sequence, long baseline, bool full,
+            IReadOnlyDictionary<int, byte[]> changed, IReadOnlyList<int> removed)
         {
-            writer.Write(delta.Sequence); writer.Write(delta.Baseline); writer.Write(delta.Full);
-            writer.Write(delta.Changed.Count);
-            foreach (var pair in delta.Changed)
+            writer.Write(sequence); writer.Write(baseline); writer.Write(full);
+            writer.Write(changed.Count);
+            foreach (var pair in changed)
             {
                 writer.Write(pair.Key); writer.Write(pair.Value.Length); writer.Write(pair.Value);
             }
-            writer.Write(delta.Removed.Count);
-            foreach (int id in delta.Removed) writer.Write(id);
+            writer.Write(removed.Count);
+            foreach (int id in removed) writer.Write(id);
         }
 
         public static DuelDelta Decode(byte[] payload)

@@ -783,6 +783,7 @@ namespace OpenZ.Multiplayer
             var snapshot = capture.Capture(Game.World);
             long captured = Stopwatch.GetTimestamp();
             var delta = sender.CaptureImmutable(snapshot, full);
+            Replay.ReplayRecorder.ObserveHostState(Game, delta, snapshot);
             int deltaLength = DuelDeltaCodec.Measure(delta);
             int payloadBytes;
             long enqueuing;
@@ -1077,6 +1078,7 @@ namespace OpenZ.Multiplayer
         public void Surrender()
         {
             if (!Playing || !Game || RoomObserver || MapChangeActive) return;
+            Replay.ReplayRecorder.LocalSurrender(Game);
             if (!IsHost) peer.Send(new DuelPacket(DuelMessage.Surrender, Array.Empty<byte>()));
             else if (SkirmishRoom) Game.World.SurrenderSkirmish(LocalTeam);
             else ApplySurrender(0);

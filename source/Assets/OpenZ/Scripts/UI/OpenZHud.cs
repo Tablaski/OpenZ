@@ -270,6 +270,7 @@ namespace OpenZ
         {
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput) return;
             if (!Canvas || W == null) return;
+            RefreshReplayRecordButton();
             var m = Mouse.current; var kb = Keyboard.current;
             if (m == null) return;
             Pointer = m.position.ReadValue();
@@ -1527,6 +1528,7 @@ namespace OpenZ
                 b.OnClick = c => GroupClick(d, c.ctrl);
                 groupBtn[d] = b;
             }
+            BuildReplayRecordButton();
         }
 
         Dictionary<int, List<ZObject>> Groups => Bridge?.Groups ?? localGroups;

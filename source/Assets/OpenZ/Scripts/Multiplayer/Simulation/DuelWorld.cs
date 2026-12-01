@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using OpenZ.Multiplayer;
 
@@ -14,7 +15,7 @@ namespace OpenZ.Sim
         internal double AiHelpNextOrder;
     }
 
-    public enum DuelOrderKind { Waypoints, Stop, Hold, Patrol, Build, Queue, CancelQueue, Repeat, Rally, Eject, PlaceCannon, StopBuild, RepeatQueue, ShuttleKick, RestartBuild, BuildShortcut, StopBuildKeepQueue }
+    public enum DuelOrderKind { Waypoints, Stop, Hold, Patrol, Build, Queue, CancelQueue, Repeat, Rally, Eject, PlaceCannon, StopBuild, RepeatQueue, ShuttleKick, RestartBuild, BuildShortcut, StopBuildKeepQueue, QueryMoveRoute }
 
     [Serializable]
     public sealed class DuelOrder
@@ -38,6 +39,8 @@ namespace OpenZ.Sim
         long lastSequence;
         double windowStart;
         int windowCount;
+        internal const int MaxMoveRoutePoints = 64, MoveRouteHeaderBytes = 8, MoveRoutePointBytes = 8;
+        double lastMoveRoute = -1;
         public DuelOrderReceiver(ZWorld world, int slot)
             : this(world, slot == 0 ? Team.Red : slot == 1 ? Team.Blue : throw new ArgumentOutOfRangeException(nameof(slot))) { }
 
@@ -64,9 +67,39 @@ namespace OpenZ.Sim
             windowCount = 0;
         }
 
-        static bool ValidPayload(DuelOrder order) => order != null &&
+        static bool ValidPayload(DuelOrder order) => order != null && order.Kind != DuelOrderKind.QueryMoveRoute &&
             Enum.IsDefined(typeof(DuelOrderKind), order.Kind) &&
             order.Points != null && order.Points.Length <= 64 && (order.Unit == null || order.Unit.Length <= 64);
+
+        internal bool SendMoveRoute(DuelOrder order, IDuelPeer peer)
+        {
+            if (order?.Kind != DuelOrderKind.QueryMoveRoute || world.DuelIsReplica || world.GameOver ||
+                world.Time - lastMoveRoute < .20) return false;
+            lastMoveRoute = world.Time;
+            var unit = world.Get(order.ObjectId);
+            if (unit == null || unit.Owner != team || unit.Destroyed || unit.KillAt >= 0) return false;
+
+            var remaining = unit.PathPoints;
+            int count = world.Pathing.TravelTimeRouting && unit.HasActiveMoveRoute
+                ? 1 + Math.Min(remaining?.Count ?? 0, MaxMoveRoutePoints - 1) : 0;
+            using var payload = new MemoryStream(MoveRouteHeaderBytes + count * MoveRoutePointBytes);
+            using var writer = new BinaryWriter(payload);
+            writer.Write(unit.Id);
+            writer.Write(order.Index);
+            if (count > 0)
+            {
+                var target = unit.CurrentTarget;
+                writer.Write(target.x);
+                writer.Write(target.y);
+                for (int i = 0; i < count - 1; i++)
+                {
+                    writer.Write(remaining[i].x);
+                    writer.Write(remaining[i].y);
+                }
+            }
+            // Only the authenticated requesting owner receives the host's route.
+            return peer.Send(new DuelPacket(DuelMessage.MoveRoute, payload.ToArray()));
+        }
 
         public bool Execute(DuelOrder order)
         {

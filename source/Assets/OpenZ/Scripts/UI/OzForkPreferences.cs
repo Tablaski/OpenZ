@@ -59,7 +59,7 @@ namespace OpenZ
                 Add("oz_cfeel_auto", "String");
                 Add("oz_cheateb_auto", "String");
                 Add("oz_clearance_sim", "Int");
-                Add(OzSettingTips.PrefTravelTimeRoutes, "Int");
+                Add("oz_vk_travel_time_routes", "Int");
                 Add("oz_close_grab", "Int");
                 Add("oz_crane_fix", "Int");
                 Add("oz_crane_gun", "Int");

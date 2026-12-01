@@ -158,6 +158,9 @@ namespace OpenZ
             var tracked = ghost ? OpenZ.Multiplayer.DuelRuntime.I.CurrentGhostView : null;
             var selection = input.DisplaySelection;
             bool keepMoveRoute = selection.Count == 1 && g.World.Pathing?.TravelTimeRouting == true;
+            var guestRoute = OpenZ.Multiplayer.DuelRuntime.Active
+                ? OpenZ.Multiplayer.DuelRuntime.I.SelectedMoveRoute(g, !ghost && keepMoveRoute ? selection[0] : null)
+                : null;
             foreach (var o in selection)
             {
                 if (o.Destroyed || o.KillAt >= 0) continue;                                                   // KC4b: got into a vehicle / gun / troop carrier / fort (or leaving the game): no ring left on the map
@@ -179,7 +182,7 @@ namespace OpenZ
                     Draw(ring, pa + Vector3.up * 0.1f, 0.8f, markerMat); Draw(ring, pb + Vector3.up * 0.1f, 0.8f, markerMat);
                 }
                 bool aiOrder = o.AiHelpStatus == DuelAiStatus.Ordered;
-                bool activeMoveRoute = keepMoveRoute && o.HasActiveMoveRoute;
+                bool activeMoveRoute = keepMoveRoute && (o.HasActiveMoveRoute || guestRoute?.Length > 0);
                 if (!showPath && !aiOrder && !activeMoveRoute) continue;
                 if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.25f, 1f, .49f, .95f), 1.3f), 4);
                 var routeMaterial = aiOrder ? aiPathMat : pathMat;
@@ -187,8 +190,13 @@ namespace OpenZ
                 // waypoint path: current target, remaining path points, then the queued waypoints
                 var prev = g.CenterWorld(o); bool prevDeck = OnDeck(prev), d;
                 var pts = legPts; pts.Clear(); legDeck.Clear();
-                if (o.IsMoving || activeMoveRoute) { pts.Add(Px(g, o.CurrentTarget.x, o.CurrentTarget.y, out d)); legDeck.Add(d); }
-                if (o.PathPoints != null) foreach (var p in o.PathPoints) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
+                if (guestRoute?.Length > 0)
+                    foreach (var p in guestRoute) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
+                else if (!g.World.DuelIsReplica)
+                {
+                    if (o.IsMoving || activeMoveRoute) { pts.Add(Px(g, o.CurrentTarget.x, o.CurrentTarget.y, out d)); legDeck.Add(d); }
+                    if (o.PathPoints != null) foreach (var p in o.PathPoints) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
+                }
                 if (aiOrder && pts.Count == 0 && o.Waypoints.Count > 0)
                 {
                     pts.Add(Px(g, o.Waypoints[0].x, o.Waypoints[0].y, out d));

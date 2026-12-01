@@ -504,6 +504,9 @@ namespace OpenZ.Multiplayer
                 case DuelMessage.RoomGhostView:
                     ReadGhostPacket(sender, packet);
                     return;
+                case DuelMessage.MoveRoute:
+                    if (!IsHost && sender.Id == 1) ReceiveMoveRoute(packet);
+                    return;
                 case DuelMessage.Surrender:
                     if (IsHost && Playing && Game && !MapChangeActive && room.HumanTeam(RoomGuest(sender.Id)) != Team.Neutral)
                         Game.World.SurrenderSkirmish(room.HumanTeam(RoomGuest(sender.Id)));

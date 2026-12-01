@@ -13,16 +13,6 @@ namespace OpenZ
         /// <summary>
         /// (= the live pathing bit for bit), saved in oz_path_v3, read by ZGame at the next match start.</summary>
         public const string PathV3Label = "SMOOTHER PATHING", PrefPathV3 = "oz_path_v3";
-        internal const string TravelTimeRoutesLabel = "FASTEST ROUTES", PrefTravelTimeRoutes = "oz_vk_travel_time_routes";
-        internal static bool TravelTimeRoutes
-        {
-            get => UnityEngine.PlayerPrefs.GetInt(PrefTravelTimeRoutes, 0) == 1;
-            set
-            {
-                UnityEngine.PlayerPrefs.SetInt(PrefTravelTimeRoutes, value ? 1 : 0);
-                UnityEngine.PlayerPrefs.Save();
-            }
-        }
         public static bool PathV3 { get => UnityEngine.PlayerPrefs.GetInt(PrefPathV3, 1) == 1; set { UnityEngine.PlayerPrefs.SetInt(PrefPathV3, value ? 1 : 0); UnityEngine.PlayerPrefs.Save(); UnityEngine.Debug.Log($"[OpenZ Options] smoother pathing: {(value ? "ON" : "OFF (rollback: the old pathing)")} (oz_path_v3 {(value ? 1 : 0)}, saved, from the next match)"); } }
         /// <summary>
         /// panels and the message plates out; the MENU button, the minimap and everything opened on demand stay).</summary>
@@ -63,7 +53,6 @@ namespace OpenZ
             ["HIT FLASH ON DAMAGED UNITS"] = "HIT FLASH|Units flash briefly when they take a hit.|",
             ["MOTION BLUR · FAST DEBRIS AND SHELLS"] = "MOTION BLUR|On (default): fast flying debris, blown-off turrets and wreck parts blur, shells, rockets and tracers leave a soft tail, sparks streak, and the smoke and fire of blasts are a little softer. The ground, buildings and standing units stay sharp, also while the camera moves or shakes.|",
             [PathV3Label] = "SMOOTHER PATHING|On (default): less back-and-forth in open ground, groups settle when close enough, units stuck over 5 s may step over wreck debris; bridges and bottlenecks keep the classic planner. Off = the classic pathing (rollback). Applies from the next match.|",
-            [TravelTimeRoutesLabel] = "FASTEST ROUTES|Compare clear shortcuts with faster terrain and road detours. The current route stays visible while one unit is selected. Experimental and off by default. Applies from the next Solo or local Skirmish match.|",
             ["MUSIC · SOUNDTRACK"] = "MUSIC|Switches the soundtrack on or off, in the menu and in battle.|",
             [OzSettings.FullLabel] = "FULLSCREEN|On: the game fills the screen, at the size the RESOLUTION row sets. Off: a window.|",
             [OzSettings.ResLabel] = "RESOLUTION|Lower it on a slower computer. NATIVE is the sharpest. Left click: one size larger. Right click (or Shift + click): one size smaller. After NATIVE comes the smallest size again. A window always fits on your screen.|",   // 1.5 issue 8
@@ -138,7 +127,6 @@ namespace OpenZ
             (OzQuality.FogLabel, TabGraphics),
             (HeatGuardRuntime.LimitLabel, TabGraphics),
             (OzStrikeGroups.Label, TabAdvanced), (OzTouch.Label, TabAdvanced), (OzTrackpadScroll.Label, TabAdvanced), (PathV3Label, TabAdvanced), (OzOvertake.Label, TabAdvanced), (CraterField.Label, TabAdvanced), (MechWalk.Label, TabAdvanced), ("PLAY INTRO · ON GAME START", TabAdvanced),
-            (TravelTimeRoutesLabel, TabAdvanced),
         };
         internal static bool IsCustomGraphics(string label) =>
             label == OzWaterPlayCalm.ReflectionLabel || label == OzQuality.HardwareAaLabel ||

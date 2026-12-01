@@ -574,8 +574,16 @@ namespace OpenZ.Multiplayer
                     startAt = Now + Math.Max(0, delay - PingMs / 2000d); break;
                 case DuelMessage.Command:
                     if (!IsHost || !Game) break;
-                    if (Playing && !MatchSuspended) guestOrders.Execute(ReadJson<DuelOrder>(packet));
+                    if (Playing && !MatchSuspended)
+                    {
+                        var order = ReadJson<DuelOrder>(packet);
+                        if (order?.Kind == DuelOrderKind.QueryMoveRoute) guestOrders.SendMoveRoute(order, peer);
+                        else guestOrders.Execute(order);
+                    }
                     else if (!Playing && startAt >= 0 && View.PlanningSeconds > 0) guestOrders.QueueOpeningOrder(ReadJson<DuelOrder>(packet));
+                    break;
+                case DuelMessage.MoveRoute:
+                    ReceiveMoveRoute(packet);
                     break;
                 case DuelMessage.Delta:
                 case DuelMessage.DeltaBinaryEvents:

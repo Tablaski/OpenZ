@@ -5,7 +5,8 @@ namespace OpenZ.Sim
 {
     public sealed partial class ZPathing
     {
-        public bool TravelTimeRouting { get; set; }
+        // The private A/B probes can still select the reference planner.
+        internal bool TravelTimeRouting { get; set; } = true;
         const int RoadTime = 59, GroundTime = 100, WaterTime = 143;
         const int ClearSearchLimit = 4096, BlockedSearchLimit = 8000;
         int[,] roadCounts;

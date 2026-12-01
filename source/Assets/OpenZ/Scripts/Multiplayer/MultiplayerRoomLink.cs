@@ -167,7 +167,8 @@ namespace OpenZ.Multiplayer
                 {
                     if (orders == null || !room.MatchLoaded || room.Revision != battlefieldRevision || battlefield.SkirmishEliminated(guestTeam)) return false;
                     var order = MultiplayerRoomPackets.ReadOrder(packet);
-                    return order.Revision == battlefieldRevision && orders.Execute(order.Order);
+                    if (order.Revision != battlefieldRevision) return false;
+                    return order.Order?.Kind == DuelOrderKind.QueryMoveRoute ? orders.SendMoveRoute(order.Order, peer) : orders.Execute(order.Order);
                 }
                 var command = MultiplayerRoomPackets.ReadCommand(packet);
                 switch (command.Kind)

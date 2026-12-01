@@ -492,6 +492,7 @@ namespace OpenZ
             if (!modelRoot) modelRoot = new GameObject("OzUe_DropModels");
             var go = Instantiate(pf, modelHold.transform);
             go.name = "OzUe_DropModel_" + id;
+            if (id == OzUePlayground.Heavy1996) OzHeavy1996Model.FitPlacementGhost(go, team);
             if (id == OzUePlayground.ClassicLauncher) OzClassicMlrsModel.FitPlacementGhost(go, team);
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);                    // never in the way of a click or a ground ray
             foreach (var l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;

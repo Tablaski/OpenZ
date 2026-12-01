@@ -471,6 +471,8 @@ namespace OpenZ
                 LegacyMatch.LaunchSound(type, classic.CenterOutlet, e.objId, au);
                 return;
             }
+            if (a.UsesHeavy1996 && OzHeavy1996Model.Launch(from, to,
+                e.end > 0 ? (float)System.Math.Max(0, e.end - game.World.Time) : delay, game.gameSpeed)) return;
             if (type == "medium") from = MechRockets.LeftMuzzle(game, av, a.Id, from);
             if (type == "missile_cannon") from = MissileCannonSalvo.LeftMuzzle(game, av, a.Id, from);  // MC1: rocket 1 from the left pod, side kick
             OpenZFxPlayer.NextSimEnd = e.end;

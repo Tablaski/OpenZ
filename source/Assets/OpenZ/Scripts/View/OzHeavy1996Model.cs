@@ -1,0 +1,251 @@
+using System.Collections.Generic;
+using System.Linq;
+using OpenZ.Multiplayer;
+using OpenZ.Sim;
+using UnityEngine;
+
+namespace OpenZ
+{
+    [DefaultExecutionOrder(110)]
+    public sealed class OzHeavy1996Model : MonoBehaviour
+    {
+        public const string ResourcesPath = "OpenZ/Heavy1996/";
+        const string Suspension = "Heavy1996Suspension";
+        const float WheelRadius = .362f, WheelY = .477f, EndZ = 1.265f, BeltRadius = .425f;
+        const float BeltLength = 4f * EndZ + 2f * Mathf.PI * BeltRadius;
+        const int Shoes = 64, Wheels = 4;
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        static readonly Dictionary<(Material, Team), Material> Paints = new Dictionary<(Material, Team), Material>();
+        static readonly Dictionary<Team, Texture2D> Portraits = new Dictionary<Team, Texture2D>();
+        static GameObject prefab;
+
+        readonly Transform[,] shoes = new Transform[2, Shoes];
+        readonly Transform[,] wheels = new Transform[2, Wheels];
+        readonly float[] travel = new float[2];
+        readonly List<(Renderer, Material[])> stripes = new List<(Renderer, Material[])>();
+        ZObject unit;
+        Transform model, hull;
+        Vector3 previous;
+        float previousYaw;
+        Team painted = (Team)(-1);
+
+        public static GameObject Asset => prefab ? prefab : (prefab = Resources.Load<GameObject>(ResourcesPath + "Heavy1996"));
+
+        public static void Fit(UnitView view, ZObject unit)
+        {
+            if (unit.UsesHeavy1996 && !view.GetComponent<OzHeavy1996Model>())
+                FitRig(view.gameObject, unit);
+        }
+
+        internal static void FitPlacementGhost(GameObject root, Team team)
+        {
+            var rig = FitRig(root, new ZObject { Owner = team });
+            if (rig) rig.enabled = false;
+        }
+
+        static OzHeavy1996Model FitRig(GameObject root, ZObject unit)
+        {
+            if (!Asset)
+            {
+                Debug.LogWarning("The Heavy 1996 runtime model is missing.", root);
+                return null;
+            }
+            var stock = root.transform.Find("Model");
+            var rig = root.AddComponent<OzHeavy1996Model>();
+            if (!rig.Mount(unit))
+            {
+                rig.enabled = false;
+                Destroy(rig);
+                Debug.LogWarning("Heavy 1996 runtime model is missing or incomplete.", root);
+                return null;
+            }
+
+            if (stock)
+            {
+                stock.gameObject.SetActive(false);
+                foreach (var node in stock.GetComponentsInChildren<Transform>(true))
+                    node.name = "Heavy1996HiddenStock";
+            }
+            return rig;
+        }
+
+        public static Texture2D Portrait(Team team)
+        {
+            if (team == Team.Neutral) team = UnitArt.HumanDrawnBlue ? Team.Blue : Team.Red;
+            if (!Portraits.TryGetValue(team, out var portrait))
+            {
+                portrait = Resources.Load<Texture2D>(ResourcesPath + "portrait_heavy_1996_" + TeamColors.PortraitKey(team));
+                Portraits[team] = portrait;
+            }
+            return portrait;
+        }
+
+        bool Mount(ZObject obj)
+        {
+            if (!Asset) return false;
+            unit = obj;
+            model = Instantiate(Asset, transform).transform;
+            model.SetAsFirstSibling();
+            model.localScale *= 5.80f / (1.771f + 2.296f);
+            model.localPosition += new Vector3(0f, .00335f, .2625f) * model.localScale.x;
+
+            var nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(group => group.Key, group => group.First());
+            if (!nodes.TryGetValue("Heavy1996Hull", out hull) ||
+                !nodes.TryGetValue("TurretPivot", out var turret) ||
+                !nodes.TryGetValue("GunElevation", out var gun) ||
+                !nodes.ContainsKey("Muzzle"))
+            {
+                model.gameObject.SetActive(false);
+                Destroy(model.gameObject);
+                return false;
+            }
+            hull.name = Suspension;
+            turret.name = "Heavy1996TurretYaw";
+            gun.name = "Heavy1996BarrelPitch";
+            var recoil = new GameObject("Heavy1996Recoil").transform;
+            recoil.SetParent(gun, false);
+            var barrelParts = gun.Cast<Transform>().Where(child => child != recoil).ToArray();
+            foreach (var part in barrelParts) part.SetParent(recoil, false);
+
+            for (int side = 0; side < 2; side++)
+            {
+                string key = side == 0 ? "-1" : "+1";
+                for (int i = 0; i < Shoes; i++) shoes[side, i] = nodes[$"TreadLink_{key}_{i:00}"];
+                for (int i = 0; i < Wheels; i++) wheels[side, i] = nodes[$"RoadWheel_{key}_{i}"];
+            }
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                if (renderer.name.EndsWith("_red", System.StringComparison.Ordinal))
+                    stripes.Add((renderer, renderer.sharedMaterials));
+            }
+            ApplyPaint();
+            previous = model.position;
+            previousYaw = model.eulerAngles.y;
+            return true;
+        }
+
+        void ApplyPaint()
+        {
+            Team owner = unit.Owner;
+            var shown = TeamColors.Shown(owner);
+            if (shown == painted) return;
+            painted = shown;
+            foreach (var (renderer, original) in stripes)
+            {
+                var slots = new Material[original.Length];
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var color = TeamColors.Paint(owner);
+                    // The approved material already has the red team finish and its texture maps.
+                    if (TeamColors.Shown(owner) == Team.Red || !original[i] || !original[i].HasProperty(BaseColor))
+                    {
+                        slots[i] = original[i];
+                        continue;
+                    }
+                    var key = (original[i], TeamColors.Shown(owner));
+                    if (!Paints.TryGetValue(key, out var material) || !material)
+                    {
+                        material = new Material(original[i]);
+                        material.SetColor(BaseColor, color);
+                        Paints[key] = material;
+                    }
+                    slots[i] = material;
+                }
+                renderer.sharedMaterials = slots;
+            }
+        }
+
+        internal VLVehicle Lighting(VLVehicle template)
+        {
+            var mounts = new List<VLSocket>();
+            float scale = model.localScale.x;
+            void Socket(string id, string kind, Vector3 lens, Vector3 axis, float size, float[] rgb)
+            {
+                var inRoot = model.localPosition + lens * scale;
+                mounts.Add(new VLSocket
+                {
+                    id = id, kind = kind, node = Suspension, nodeScale = scale,
+                    pos = new[] { lens.x, lens.y, lens.z }, root = new[] { inRoot.x, inRoot.y, inRoot.z },
+                    nrm = new[] { axis.x, axis.y, axis.z }, rootNrm = new[] { axis.x, axis.y, axis.z },
+                    size = size, halo = 2.7f * size, rgb = rgb
+                });
+            }
+
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Socket("head_" + i, "head", new Vector3(side * .786f, .942f, -1.812f), Vector3.back, .13f, new[] { 1f, .84f, .6f });
+                Socket("tail_" + i, "tail", new Vector3(side * .98f, .856f, 1.786f), Vector3.forward, .15f, new[] { 1f, .035f, .012f });
+                Socket("brake_" + i, "brake", new Vector3(side * .98f, .856f, 1.793f), Vector3.forward, .13f, new[] { 1f, .035f, .012f });
+            }
+            return new VLVehicle { type = DuelUnitRoster.Heavy1996, sockets = mounts.ToArray(), headlight = template.headlight, brake = true };
+        }
+
+        public static bool Launch(Vector3 from, Vector3 impact, float delay, float speed)
+        {
+            float duration = OpenZFxPlayer.RealFlight(delay, speed);
+            const float length = 1.08f;
+            float gravity = Mathf.Min(8f, 6f / duration);
+            var terminal = (impact - from) / duration + Vector3.down * (gravity * duration * .5f);
+            var to = impact - terminal.normalized * (length * .5f);
+            var velocity = (to - from) / duration + Vector3.up * (gravity * duration * .5f);
+            if (!OpenZHeavyShells.Fly(from, velocity, gravity, duration, false, null, length)) return false;
+            OpenZHeavyShells.MuzzleBlast(from, velocity, false, true);
+            return true;
+        }
+
+        void LateUpdate()
+        {
+            if (!model || unit == null) return;
+            ApplyPaint();
+            if (unit.Destroyed) return;
+            var moved = model.InverseTransformVector(model.position - previous);
+            float yaw = model.eulerAngles.y;
+            float turn = Mathf.DeltaAngle(previousYaw, yaw) * Mathf.Deg2Rad;
+            previous = model.position;
+            previousYaw = yaw;
+            // Exit animations and teleports position the whole rig without spinning the wheels.
+            if (moved.sqrMagnitude > 1f) return;
+            for (int side = 0; side < 2; side++)
+            {
+                travel[side] = Mathf.Repeat(travel[side] - moved.z + shoes[side, 0].localPosition.x * turn, BeltLength);
+                for (int i = 0; i < Wheels; i++)
+                    wheels[side, i].localRotation = Quaternion.AngleAxis(-travel[side] / WheelRadius * Mathf.Rad2Deg, Vector3.right);
+                for (int i = 0; i < Shoes; i++) PlaceShoe(side, i);
+            }
+        }
+
+        void PlaceShoe(int side, int index)
+        {
+            float d = Mathf.Repeat(index * BeltLength / Shoes - travel[side], BeltLength);
+            float y, z, angle;
+            if (d < 2f * EndZ)
+            {
+                y = WheelY + BeltRadius;
+                z = -EndZ + d;
+                angle = 0f;
+            }
+            else if (d < 2f * EndZ + Mathf.PI * BeltRadius)
+            {
+                angle = (d - 2f * EndZ) / BeltRadius;
+                y = WheelY + BeltRadius * Mathf.Cos(angle);
+                z = EndZ + BeltRadius * Mathf.Sin(angle);
+            }
+            else if (d < 4f * EndZ + Mathf.PI * BeltRadius)
+            {
+                y = WheelY - BeltRadius;
+                z = 3f * EndZ + Mathf.PI * BeltRadius - d;
+                angle = Mathf.PI;
+            }
+            else
+            {
+                angle = Mathf.PI + (d - 4f * EndZ - Mathf.PI * BeltRadius) / BeltRadius;
+                y = WheelY + BeltRadius * Mathf.Cos(angle);
+                z = -EndZ + BeltRadius * Mathf.Sin(angle);
+            }
+            var shoe = shoes[side, index];
+            shoe.SetLocalPositionAndRotation(new Vector3(shoe.localPosition.x, y, z),
+                Quaternion.AngleAxis(angle * Mathf.Rad2Deg, Vector3.right));
+        }
+    }
+}

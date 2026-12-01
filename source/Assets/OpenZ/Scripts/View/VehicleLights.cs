@@ -241,6 +241,7 @@ namespace OpenZ
                     if (unknownTypes.Add(v.Obj.Type)) Debug.LogWarning($"[OpenZ] VehicleLights: no sockets for vehicle type '{v.Obj.Type}' (vehicle_lights.json)");
                     rigOf[v] = null; continue;
                 }
+                if (v.TryGetComponent<OzHeavy1996Model>(out var heavy1996) && heavy1996.enabled) spec = heavy1996.Lighting(spec);
                 if (v.TryGetComponent<OzClassicMlrsModel>(out var classic)) spec = classic.Lighting(spec);
                 var r = Build(v, spec);
                 rigOf[v] = r; if (r != null) rigs.Add(r);

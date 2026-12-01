@@ -5,6 +5,7 @@ namespace OpenZ.Sim
     public sealed partial class ZWorld
     {
         public bool ClassicMissileLauncher { get; set; }
+        public bool UseHeavy1996 { get; set; }
     }
 
     public partial class ZObject
@@ -12,7 +13,9 @@ namespace OpenZ.Sim
         public const float ClassicMissileTubeSpacing = 0.85f;
         public const float ClassicMissileMuzzleReach = 1.15f;
 
-        internal bool EditorClassicMissileLauncher;
+        internal bool EditorClassicMissileLauncher, EditorHeavy1996;
+        public bool UsesHeavy1996 => Kind == ZKind.Vehicle && Type == "heavy" &&
+            (EditorHeavy1996 || World?.UseHeavy1996 == true);
         public bool UsesClassicMissileLauncher =>
             Kind == ZKind.Vehicle && Type == "missile_launcher" && (EditorClassicMissileLauncher || World?.ClassicMissileLauncher == true);
 

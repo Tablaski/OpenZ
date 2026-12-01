@@ -12,7 +12,7 @@ namespace OpenZ.Multiplayer
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne;
         public RadarLossRule RadarLoss;
-        public bool CustomRoster, CustomClassicMissileLauncher, SwapPresetMissileLauncher;
+        public bool CustomRoster, CustomClassicMissileLauncher, SwapPresetMissileLauncher, UseHeavy1996;
         public string[] CustomUnits = Array.Empty<string>();
         public bool ExcludeMammoth, ExcludeBizon;
         public string TankDynamics = "", RobotDynamics = "";

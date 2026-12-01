@@ -544,6 +544,10 @@ namespace OpenZ
             return Find(portraits, robotType, team) ?? Find(icons, robotType, team);
         }
 
+        internal static bool Heavy1996(string type, bool useMatchVariant = true) =>
+            type == Multiplayer.DuelUnitRoster.Heavy1996 ||
+            useMatchVariant && type == Multiplayer.DuelUnitRoster.Heavy && ZGame.I && ZGame.I.World?.UseHeavy1996 == true;
+
         internal static bool ClassicLauncher(string type, bool useMatchVariant = true)
         {
             return type == Multiplayer.DuelUnitRoster.MissileLauncher1996 ||
@@ -552,6 +556,12 @@ namespace OpenZ
 
         public static Texture2D Icon(string type, Team team, bool useMatchVariant = true)
         {
+            if (Heavy1996(type, useMatchVariant))
+            {
+                var picture = OzHeavy1996Model.Portrait(team);
+                if (picture) return picture;
+                type = Multiplayer.DuelUnitRoster.Heavy;
+            }
             if (ClassicLauncher(type, useMatchVariant))
             {
                 var picture = OzClassicMlrsModel.Portrait(team);
@@ -569,6 +579,12 @@ namespace OpenZ
         public static Texture2D VehiclePortrait(string type, Team team, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(type) || ZBuildLists.IsRobot(type) || team == Team.Neutral) return null;
+            if (Heavy1996(type, useMatchVariant))
+            {
+                var picture = OzHeavy1996Model.Portrait(team);
+                if (picture) return picture;
+                type = Multiplayer.DuelUnitRoster.Heavy;
+            }
             if (ClassicLauncher(type, useMatchVariant))
             {
                 var picture = OzClassicMlrsModel.Portrait(team);
@@ -592,6 +608,7 @@ namespace OpenZ
         public static string Name(string t)
         {
             if (t == null) return "";
+            if (UnitArt.Heavy1996(t)) return "HEAVY 1996";
             if (UnitArt.ClassicLauncher(t)) return "MSLR 1996";
             if (names.TryGetValue(t, out var n)) return n;
             switch (t)

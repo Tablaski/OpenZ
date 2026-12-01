@@ -409,7 +409,11 @@ namespace OpenZ.Multiplayer
 
                 void SetRoster(bool classic)
                 {
-                    if (rules.CustomRoster || rules.ClassicUnits != classic) rules.SwapPresetMissileLauncher = false;
+                    if (rules.CustomRoster || rules.ClassicUnits != classic)
+                    {
+                        rules.SwapPresetMissileLauncher = false;
+                        rules.UseHeavy1996 = false;
+                    }
                     rules.ClassicUnits = classic;
                     rules.CustomRoster = false;
                     RemoveDisallowedExtras(rules);
@@ -475,17 +479,17 @@ namespace OpenZ.Multiplayer
             Label(units, "Each participant receives these units beside their starting fort.", 18, 50, 690, 17, OzUi.Muted);
             Button(units, "LOAD / SAVE UNIT PRESET", 712, 12, 313, () => { roomPresets = true; presetStatus = presetName = ""; dirty = true; },
                 enabled: editable, height: 40);
-            BuildRoomArmyCards(units, rules.Common, 1, 0, 18, 83, 1008, editable);
+            BuildRoomArmyCards(units, rules.Common, 1, 0, 18, 83, 1008, editable, rules.UseHeavy1996);
             Label(units, "One robot slot adds one squad.", 18, 199, 850, 16, OzUi.Muted);
         }
 
-        void BuildRoomArmyCards(RectTransform parent, string[] slots, int group, int offset, float x, float y, float width, bool editable)
+        void BuildRoomArmyCards(RectTransform parent, string[] slots, int group, int offset, float x, float y, float width, bool editable, bool heavy1996 = false)
         {
             float step = (width + 8) / 4;
             for (int i = 0; i < 4; i++)
             {
                 int slot = offset + i;
-                string unit = slots[slot] ?? "";
+                string unit = HeavyDisplay(slots[slot] ?? "", heavy1996);
                 var card = Button(parent, UnitName(unit), x + i * step, y, step - 8,
                     () => OpenArmyPicker(group, slot), enabled: editable, height: 102);
                 if (unit != "") Portrait(card, unit, (step - 8 - 58) / 2, 8, 58);
@@ -521,6 +525,7 @@ namespace OpenZ.Multiplayer
             var roster = new DuelRules();
             roster.SetUnitPreset(rules.CustomRoster ? DuelUnitPreset.Custom : rules.ClassicUnits ? DuelUnitPreset.Z1996 : DuelUnitPreset.OpenZ);
             roster.SwapPresetMissileLauncher = rules.SwapPresetMissileLauncher;
+            roster.UseHeavy1996 = rules.UseHeavy1996;
             if (rules.CustomRoster)
             {
                 roster.AllowedUnits = rules.CustomUnits.ToList();
@@ -535,6 +540,7 @@ namespace OpenZ.Multiplayer
                 rules.CustomUnits = roster.AllowedUnits.ToArray();
                 rules.CustomClassicMissileLauncher = roster.CustomClassicMissileLauncher;
                 rules.SwapPresetMissileLauncher = roster.SwapPresetMissileLauncher;
+                rules.UseHeavy1996 = roster.UseHeavy1996;
                 rules.ExcludeMammoth = roster.ExcludeMammoth;
                 rules.ExcludeBizon = roster.ExcludeBizon;
                 RemoveDisallowedExtras(rules);
@@ -1024,22 +1030,25 @@ namespace OpenZ.Multiplayer
             {
                 lobbyDialog = LobbyDialog.ArmyPresets; presetName = presetStatus = ""; dirty = true;
             });
-            ArmySlots(units, rules.Common.StartingUnits, 1, 24, 110, 1694, editable);
+            ArmySlots(units, rules.Common.StartingUnits, 1, 24, 110, 1694, editable, rules.UseHeavy1996);
             Label(units, "One robot slot adds one squad. Unit presets apply to these four slots.", 24, 216, 1660, 17, OzUi.Muted);
         }
 
-        void ArmySlots(Transform parent, IList<string> units, int group, float x, float y, float width, bool editable)
+        void ArmySlots(Transform parent, IList<string> units, int group, float x, float y, float width, bool editable, bool heavy1996 = false)
         {
             float step = width / 4;
             for (int i = 0; i < 4; i++)
             {
-                int slot = i; string type = i < units.Count ? units[i] : "";
+                int slot = i; string type = HeavyDisplay(i < units.Count ? units[i] : "", heavy1996);
                 var button = Button(parent, UnitName(type), x + i * step, y, step - 10, () => OpenArmyPicker(group, slot), false, editable, 76);
                 button.name = "ARMY SLOT " + group + ":" + slot;
                 Portrait(button, type, (step - 54) / 2, 2, 44);
             }
         }
-        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == OpenZ.Sim.ZFlameTank.Type ? "PYRO TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
+        static string HeavyDisplay(string type, bool heavy1996) =>
+            heavy1996 && type == DuelUnitRoster.Heavy ? DuelUnitRoster.Heavy1996 : type;
+
+        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.Heavy1996 ? "HEAVY 1996" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == OpenZ.Sim.ZFlameTank.Type ? "PYRO TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
         void BuildBalancing(DuelRules rules, bool editable)
         {
             var territory = Panel("TERRITORY CONSTRUCTION TIME BONUS CAP", 80, 250, 858, 292);
@@ -1093,7 +1102,7 @@ namespace OpenZ.Multiplayer
             Label(player, "EXTRA STARTING UNITS" + (rules.HandicapEnabled ? (rules.HandicapSlot == 0 ? " FOR RED" : " FOR BLUE") : ""),
                 825, 19, 670, 17, OzUi.Amber);
             Button(player, "AI HELP", 1505, 9, 209, () => { lobbyDialog = LobbyDialog.AiHelp; dirty = true; }, false, true, 36);
-            ArmySlots(player, rules.Handicap.StartingUnits, 2, 825, 53, 890, editable && rules.HandicapEnabled);
+            ArmySlots(player, rules.Handicap.StartingUnits, 2, 825, 53, 890, editable && rules.HandicapEnabled, rules.UseHeavy1996);
         }
 
         void BuildLobbyBattleRules(DuelRules rules, bool editable)
@@ -1161,7 +1170,7 @@ namespace OpenZ.Multiplayer
             var slots = fort ? (IList<string>)rules.Common.FortTurrets :
                 pickerGroup == 1 ? rules.Common.StartingUnits : rules.Handicap.StartingUnits;
             BuildArmyGallery(fort, pickerSlot, slots.ElementAtOrDefault(pickerSlot), rules.Allows,
-                type => SetArmySlot(rules, type), CloseArmyPicker);
+                type => SetArmySlot(rules, type), CloseArmyPicker, heavy1996: rules.UseHeavy1996);
         }
 
         void OpenArmyPicker(int group, int slot)
@@ -1188,11 +1197,11 @@ namespace OpenZ.Multiplayer
                 if (fort && !SetRoomFortTurret(rules, slots, slot, type)) return;
                 if (!fort) slots[slot] = type;
                 SaveLocalRules(rules);
-            }, CloseArmyPicker);
+            }, CloseArmyPicker, heavy1996: rules.UseHeavy1996);
         }
 
         void BuildArmyGallery(bool fort, int slot, string selected, Func<string, bool> allows, Action<string> choose, Action close,
-            bool editable = true)
+            bool editable = true, bool heavy1996 = false)
         {
             var shade = Hud.Img(root, "UnitPickerShade", new Color(0, 0, 0, .85f));
             shade.rectTransform.Fill();
@@ -1235,10 +1244,11 @@ namespace OpenZ.Multiplayer
                 for (int i = 0; i < types.Length; i++)
                 {
                     string type = types[i];
-                    var button = Button(category, UnitName(type), i % columns * pitch, headerHeight + i / columns * rowPitch,
+                    string displayType = HeavyDisplay(type, heavy1996);
+                    var button = Button(category, UnitName(displayType), i % columns * pitch, headerHeight + i / columns * rowPitch,
                         cardWidth, () => choose(type), type == selected, editable, height: rowPitch - gap, showSelection: true);
                     button.name = "SELECT " + type;
-                    Portrait(button, type, (cardWidth - portraitSize) / 2, 4, portraitSize);
+                    Portrait(button, displayType, (cardWidth - portraitSize) / 2, 4, portraitSize);
                 }
             }
         }

@@ -99,6 +99,7 @@ namespace OpenZ
         public void Bind(ZGame g, ZObject o)
         {
             game = g; Obj = o;
+            OzHeavy1996Model.Fit(this, o);
             OzClassicMlrsModel.Fit(this, o);
             OzFlameTankView.Fit(this, o);
             anim = GetComponentInChildren<Animator>();

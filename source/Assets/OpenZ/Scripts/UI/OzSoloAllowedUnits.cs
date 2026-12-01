@@ -13,7 +13,7 @@ namespace OpenZ
     public sealed class OzSoloAllowedUnits : MonoBehaviour
     {
         public const string Label="ALLOWED UNITS",Preference="oz_solo_allowed_units_v1";
-        [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon,classicMissileLauncher,swapPresetMissileLauncher; }
+        [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon,classicMissileLauncher,swapPresetMissileLauncher,useHeavy1996; }
         static OzSoloAllowedUnits instance;static int closedFrame=-1;
         public static bool CapturesInput=>instance||closedFrame==Time.frameCount;
         DuelRules rules;Action changed;RectTransform sheet;
@@ -29,6 +29,7 @@ namespace OpenZ
                 if(saved==null||!Enum.IsDefined(typeof(DuelUnitPreset),saved.preset)||saved.allowed==null||saved.allowed.Length>DuelUnitRoster.All.Length||saved.allowed.Distinct().Count()!=saved.allowed.Length||saved.allowed.Any(t=>!DuelUnitRoster.Known(t)))return rules;
                 rules.SetUnitPreset((DuelUnitPreset)saved.preset);
                 rules.SwapPresetMissileLauncher = saved.swapPresetMissileLauncher;
+                rules.UseHeavy1996 = saved.useHeavy1996;
                 if(rules.UnitPreset==DuelUnitPreset.Custom)
                 {
                     rules.CustomClassicMissileLauncher = saved.schema < 2
@@ -46,7 +47,7 @@ namespace OpenZ
         {
             if(game.World==null||DuelRuntime.Active||OzUnitEditor.IsPlayground(game.gameObject.scene))return;
             var rules=Read();
-            game.World.ConfigureSoloUnits(rules.AllowedUnits,!rules.Allows(ZBigTanks.Mammoth),!rules.Allows(ZBigTanks.Bizon),rules.ClassicMissileLauncher);
+            game.World.ConfigureSoloUnits(rules.AllowedUnits,!rules.Allows(ZBigTanks.Mammoth),!rules.Allows(ZBigTanks.Bizon),rules.ClassicMissileLauncher,rules.UseHeavy1996);
         }
         public static void Show(Action changed=null)
         {
@@ -68,7 +69,7 @@ namespace OpenZ
             PlayerPrefs.SetString(Preference,JsonUtility.ToJson(new Selection
             {
                 schema=2,preset=(int)rules.UnitPreset,allowed=rules.AllowedUnits.ToArray(),
-                excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon,classicMissileLauncher=rules.CustomClassicMissileLauncher,swapPresetMissileLauncher=rules.SwapPresetMissileLauncher
+                excludeMammoth=rules.ExcludeMammoth,excludeBizon=rules.ExcludeBizon,classicMissileLauncher=rules.CustomClassicMissileLauncher,swapPresetMissileLauncher=rules.SwapPresetMissileLauncher,useHeavy1996=rules.UseHeavy1996
             }));
             PlayerPrefs.Save();
         }

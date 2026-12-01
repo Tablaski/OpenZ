@@ -272,6 +272,7 @@ namespace OpenZ
             {
                 World.Map.skirmish = true;
                 World.ClassicMissileLauncher = localSkirmish.Rules.ClassicMissileLauncher;
+                World.UseHeavy1996 = localSkirmish.Rules.UseHeavy1996 && localSkirmish.Rules.Allows(Multiplayer.DuelUnitRoster.Heavy);
             }
             else if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active)
             {

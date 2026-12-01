@@ -24,11 +24,11 @@ namespace OpenZ.Sim
             ApplyMapFactoryTech(rules.VehicleTech, rules.RobotTech);
             SetBehavior(rules.Behavior(ZBehaviorFamily.Tanks));
             SetBehavior(rules.Behavior(ZBehaviorFamily.Robots));
-            if (rules.ClassicUnits || rules.CustomRoster || rules.SwapPresetMissileLauncher)
+            if (rules.ClassicUnits || rules.CustomRoster || rules.SwapPresetMissileLauncher || rules.UseHeavy1996)
                 ConfigureSoloUnits(rules.ClassicUnits ? DuelUnitRoster.Z1996 : rules.CustomRoster ? rules.CustomUnits : DuelUnitRoster.All,
                     rules.ClassicUnits || rules.CustomRoster && rules.ExcludeMammoth,
                     rules.ClassicUnits || rules.CustomRoster && rules.ExcludeBizon,
-                    rules.ClassicMissileLauncher);
+                    rules.ClassicMissileLauncher, rules.UseHeavy1996);
             if (rules.TerritoryCap != 50 || rules.FortSpeedup != 0 || rules.BuildPercent.Any(percent => percent != 100))
                 skirmishProduction = rules.Production;
             if (replica) return;

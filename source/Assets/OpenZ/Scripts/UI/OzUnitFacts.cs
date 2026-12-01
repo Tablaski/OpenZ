@@ -48,6 +48,7 @@ namespace OpenZ
             { OzBigTanks.Bizon, new Words("Huge tractor tank with a cannon.", "Thickest armour. The only vehicle that crosses water", "Short range, very slow. Lava slowly burns it") },
             { "heavy", new Words("Heavy tank with twin cannons.", "Best armour and range of the tanks", "Slowest tank, slow to reload") },
             { "apc", new Words("Armoured carrier for one robot squad.", "The squad rides and fires from inside", "Fires only the weapons of its crew") },
+            { OzUePlayground.Heavy1996, new Words("Shares its stats and Custom edits with the Heavy tank.", "A single shell carries the full listed damage each cycle.", "Uses the Heavy tank production slot and tech requirements.") },
             { OzUePlayground.ClassicLauncher, new Words("Shares its stats and Custom edits with the OpenZ launcher.", "Three rockets share the listed damage per salvo", "Flat trajectory. Needs a clear shot when line of sight is enabled") },
             { "missile_launcher", new Words("Mobile missile launcher.", "Biggest blast of any unit", "Slowest vehicle, longest to build") },
             { "crane", new Words("Repair vehicle for destroyed structures.", "Rebuilds destroyed bridges and factories", "Weak attack: only the driver's rifle") },

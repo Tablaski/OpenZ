@@ -681,6 +681,7 @@ namespace OpenZ.Multiplayer
             if (IsHost)
             {
                 world.ClassicMissileLauncher = RoomRules.ClassicMissileLauncher;
+                world.UseHeavy1996 = RoomRules.UseHeavy1996 && RoomRules.Allows(DuelUnitRoster.Heavy);
                 return;
             }
             var snapshot = JoinedRoom;

@@ -37,7 +37,7 @@ namespace OpenZ.Sim
         /// heavy tank = the first barrel's half, and the second barrel is loaded for HeavyPairGap s later.</summary>
         int HeavyPairFirst(double time, ZObject t, bool playerGiven, int tx, int ty)
         {
-            if (!ZWorld.HeavyPairDeviation || Kind != ZKind.Vehicle || (Type != "heavy" && !MammothPair) /* 1.5 DV180 / DV181: the Mammoth's two barrels one-two (Sim/ZBigTanks.cs) */ || t == null) return Damage;
+            if (!ZWorld.HeavyPairDeviation || UsesHeavy1996 || Kind != ZKind.Vehicle || (Type != "heavy" && !MammothPair) /* 1.5 DV180 / DV181: the Mammoth's two barrels one-two (Sim/ZBigTanks.cs) */ || t == null) return Damage;
             int first = Damage / 2;
             hpDamage = Damage - first; hpSecondAt = time + ZWorld.HeavyPairGap; hpTargetId = t.Id; hpPlayerGiven = playerGiven;
             hpTx = tx; hpTy = ty;

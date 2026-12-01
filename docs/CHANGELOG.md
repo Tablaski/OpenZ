@@ -4,7 +4,11 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots. Choose teams or free-for-all, explore AI Maps, and try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player.
 
-Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.155 (1 Dec 2026)
+
+- Solo + 1 vs 1 — Select Heavy 1996 in Allowed Units to field a single-barrel variant of the Heavy tank. Its one shell delivers the full damage of the standard Heavy's two-shot salvo on the same reload cycle. You can also place and inspect it in the Unit Editor.
 
 ## OpenZ-VK 1.5.154 (1 Dec 2026)
 

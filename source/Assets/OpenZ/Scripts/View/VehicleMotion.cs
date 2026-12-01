@@ -47,7 +47,7 @@ namespace OpenZ
                     wheels.Add(new Wheel { t = t, rest = t.localRotation, radius = Mathf.Max(0.2f, r), side = Mathf.Sign(root.InverseTransformPoint(t.position).x) });
                 }
                 else if (n.StartsWith("WheelSteer_F") || n.StartsWith("Steer_F")) steers.Add(new Steer { t = t, rest = t.localRotation });
-                else if (!body && (n == "Suspension" || n == "TankSuspension" || n == "MLRSSuspension" || n == "Chassis" || n == "BuggyChassis")) { body = t; bodyPos = t.localPosition; bodyRot = t.localRotation; }
+                else if (!body && (n == "Suspension" || n == "TankSuspension" || n == "Heavy1996Suspension" || n == "MLRSSuspension" || n == "Chassis" || n == "BuggyChassis")) { body = t; bodyPos = t.localPosition; bodyRot = t.localRotation; }
                 var rr = t.GetComponent<Renderer>();
                 if (rr && (n.Contains("track") || n.Contains("Track") || n.Contains("Tread") || n.Contains("tread")))
                     tracks.Add((rr, Mathf.Sign(root.InverseTransformPoint(rr.bounds.center).x + 1e-4f)));

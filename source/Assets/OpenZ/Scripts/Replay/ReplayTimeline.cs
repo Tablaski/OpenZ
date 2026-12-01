@@ -47,8 +47,10 @@ namespace OpenZ.Replay
             using var eventReader = new BinaryReader(new MemoryStream(data, eventStart, eventLength, false));
             var events = DuelEventCodec.Read(eventReader);
             stream.Position = eventStart + eventLength;
+            if (stream.Length - stream.Position > 40 * 1024 + 5) throw new InvalidDataException("Invalid replay perspective.");
+            string ghost = stream.Position == stream.Length ? null : reader.ReadString();
             if (stream.Position != stream.Length) throw new InvalidDataException("Trailing replay data.");
-            return (delta, events);
+            return (delta, events, ghost);
         }
 
         internal void Validate()

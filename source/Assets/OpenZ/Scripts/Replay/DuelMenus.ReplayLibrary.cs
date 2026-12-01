@@ -159,7 +159,7 @@ namespace OpenZ.Multiplayer
             if (text.graphic is TMPro.TMP_Text tmp)
             {
                 tmp.richText = false;
-                tmp.enableWordWrapping = false;
+                tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
                 tmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
             }
             if (text.graphic is Text legacy) legacy.supportRichText = false;

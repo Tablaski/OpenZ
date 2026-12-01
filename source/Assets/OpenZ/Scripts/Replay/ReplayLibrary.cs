@@ -143,7 +143,7 @@ namespace OpenZ.Replay
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
                 {
                     using var archive = File.OpenRead(entry.Path);
-                    using (var output = zip.CreateEntry("recording.ozreplay", CompressionLevel.NoCompression).Open())
+                    using (var output = zip.CreateEntry("recording.ozreplay", System.IO.Compression.CompressionLevel.NoCompression).Open())
                         archive.CopyTo(output);
                     using var writer = new StreamWriter(zip.CreateEntry("details.json").Open(), new UTF8Encoding(false));
                     writer.Write(JsonUtility.ToJson(entry.Details));

@@ -95,6 +95,8 @@ namespace OpenZ.Multiplayer
             if (pauseOpen != pauseWasOpen) { pauseWasOpen = pauseOpen; dirty = true; }
             if (notices.RemoveAll(n => n.expires <= Time.realtimeSinceStartupAsDouble) > 0) dirty = true;
             if (!R.InMatch && notices.Count > 0) { notices.Clear(); dirty = true; }
+            if (page == Page.Portfolio && portfolioMinimapMaximized && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                SetPortfolioMinimapMaximized(false);
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && (skirmishDragGhost || selectedFort >= 0 || onlineSelectedSeat >= 0))
             {
                 onlineDragSeat = onlineSelectedSeat = draggedFort = selectedFort = skirmishSelectedSeat = -1;

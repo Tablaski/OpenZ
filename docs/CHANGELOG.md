@@ -9,6 +9,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 ## OpenZ-VK 1.5.157 (1 Dec 2026)
 
 - Solo — Generate five candidate maps in Maps Portfolio. Keep favorite layouts, preview them in 3D, and play completed maps in local Skirmish.
+- Maps Portfolio — Hold any reel while drawing new candidates for the other slots. Each candidate gets a name based on its biome. Expand the selected minimap to see the full layout alongside its legend.
 - Maps Portfolio — Rename, export and import layouts. Set each map's default factory technology, fort turrets and starting vehicles.
 
 ## OpenZ-VK 1.5.156 (1 Dec 2026)

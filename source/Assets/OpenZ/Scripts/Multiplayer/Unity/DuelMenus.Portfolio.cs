@@ -34,7 +34,7 @@ namespace OpenZ.Multiplayer
         string portfolioJob, portfolioDefaultTab;
         string[] portfolioJobIds = Array.Empty<string>();
         int portfolioIndex, portfolioTab, portfolioInspection;
-        bool portfolioSelectMode, portfolioShowPreview, portfolioRename, portfolioImport, portfolioExport;
+        bool portfolioSelectMode, portfolioShowPreview, portfolioRename, portfolioImport, portfolioExport, portfolioMinimapMaximized;
         int portfolioProgress;
         float portfolioRollStart;
 
@@ -43,6 +43,7 @@ namespace OpenZ.Multiplayer
         void OpenPortfolioPage(PortfolioPage next)
         {
             if (next != PortfolioPage.Observe) ClosePortfolioObserver();
+            portfolioMinimapMaximized = false;
             portfolioPage = next;
             page = Page.Portfolio;
             ReleaseLobbyFlyby();
@@ -498,54 +499,98 @@ namespace OpenZ.Multiplayer
 
         void BuildPortfolioDraw()
         {
+            var inspected = portfolioDraw[portfolioInspection];
+            if (portfolioMinimapMaximized && inspected != null)
+            {
+                BuildPortfolioMaximizedMinimap(inspected);
+                return;
+            }
+
             var panel = Panel("HOLD THE MAPS TO KEEP", 60, 185, 1800, 805);
+            const int cardY = 63, cardWidth = 326;
+            const int reelTop = 8, reelWidth = 294, reelHeight = 252, reelPadding = 16;
+            const int reelBottom = reelTop + reelHeight, captionY = reelBottom + 9, cardHeight = captionY + 27;
             for (int i = 0; i < portfolioDraw.Length; i++)
             {
                 int slot = i, x = 25 + i * 352;
                 var map = portfolioDraw[i];
                 bool held = map != null && portfolioKeep.Contains(map.id);
-                var card = Button(panel, map == null && portfolioErrors[i] != null ? "NO VALID MAP" : "",
-                    x, 63, 326, () => { portfolioInspection = slot; dirty = true; }, i == portfolioInspection, map != null, height: 174);
-                var reel = Hud.Node("Reel window", card).TL(16, 8, 294, 129);
+                var card = Button(panel, "", x, cardY, cardWidth, () =>
+                    { portfolioInspection = slot; dirty = true; }, i == portfolioInspection, map != null, height: cardHeight);
+                var window = Hud.Img(card, "Reel window", OzUi.GM950);
+                window.raycastTarget = false;
+                var reel = window.rectTransform.TL(16, reelTop, reelWidth, reelHeight);
                 reel.gameObject.AddComponent<RectMask2D>();
                 var brass = new Color32(125, 102, 62, 255);
-                ReelLine(card, "Top brass edge", 14, 6, 298, 2, brass);
-                ReelLine(card, "Bottom brass edge", 14, 137, 298, 2, brass);
-                ReelLine(card, "Left reel index", 12, 72, 10, 2, brass);
-                ReelLine(card, "Right reel index", 304, 72, 10, 2, brass);
+                ReelLine(card, "Top brass edge", 14, reelTop - 2, reelWidth + 4, 2, brass);
+                ReelLine(card, "Bottom brass edge", 14, reelBottom, reelWidth + 4, 2, brass);
+                ReelLine(card, "Left reel index", 12, reelTop + reelHeight / 2, 10, 2, brass);
+                ReelLine(card, "Right reel index", 304, reelTop + reelHeight / 2, 10, 2, brass);
                 if (map != null)
                 {
-                    var thumbnail = DrawPortfolioImage(reel, PortfolioCandidateImage(map), 0, 0, 294, 129);
+                    var thumbnail = DrawPortfolioImage(reel, PortfolioCandidateImage(map), reelPadding, reelPadding,
+                        reelWidth - 2 * reelPadding, reelHeight - 2 * reelPadding);
                     if (thumbnail && Time.unscaledTime - portfolioLandedAt[i] < .24f)
                         thumbnail.gameObject.AddComponent<PortfolioReelLanding>().Launch(thumbnail.rectTransform, portfolioLandedAt[i]);
-                    Label(card, map.title, 19, 146, 286, 21, OzUi.Ink);
+                    Label(card, map.title, 19, captionY, 286, 21, OzUi.Ink);
                 }
                 else if (portfolioErrors[i] == null)
                 {
-                    reel.gameObject.AddComponent<PortfolioReelMotion>().StartReel(PortfolioReelFrames(), i, portfolioRollStart);
+                    reel.gameObject.AddComponent<PortfolioReelMotion>().StartReel(PortfolioReelFrames(), i, portfolioRollStart, reelPadding);
                     var shade = Hud.Node("Curved reel shading", reel).gameObject.AddComponent<PortfolioReelShade>();
                     shade.rectTransform.Fill();
                     shade.raycastTarget = false;
-                    Label(card, "DRAWING", 19, 146, 286, 18, OzUi.Muted);
+                    Label(card, "DRAWING", 19, captionY, 286, 18, OzUi.Muted);
                 }
-                Button(panel, held ? "HELD" : "HOLD", x, 244, 326, () =>
+                else Label(card, "NO VALID MAP", 19, captionY, 286, 18, OzUi.Muted);
+                Button(panel, held ? "HELD" : "HOLD", x, cardY + cardHeight + 7, cardWidth, () =>
                     { if (!portfolioKeep.Add(map.id)) portfolioKeep.Remove(map.id); dirty = true; }, held, map != null);
             }
-            var inspected = portfolioDraw[portfolioInspection];
             if (inspected != null)
             {
-                DrawPortfolioMinimap(panel, inspected, 25, 300, 1270, 383);
-                Label(panel, inspected.title, 1320, 341, 435, 29, OzUi.Ink);
-                Label(panel, $"{inspected.grid.width} x {inspected.grid.height} tiles", 1320, 392, 435, 23, OzUi.Muted);
-                Label(panel, $"{inspected.grid.zones.Count} territories", 1320, 427, 435, 23, OzUi.Muted);
+                DrawPortfolioMinimap(panel, inspected, 25, 435, 1270, 259);
+                Label(panel, inspected.title, 1320, 457, 435, 29, OzUi.Ink);
+                Label(panel, $"{inspected.grid.width} x {inspected.grid.height} tiles", 1320, 507, 435, 23, OzUi.Muted);
+                Label(panel, $"{inspected.grid.zones.Count} territories", 1320, 542, 435, 23, OzUi.Muted);
+                Button(panel, "<->  MAXIMIZE", 1320, 584, 237, () => SetPortfolioMinimapMaximized(true));
             }
             else if (portfolioErrors[portfolioInspection] != null)
-                Label(panel, portfolioErrors[portfolioInspection], 30, 351, 1500, 22, OzUi.Amber);
+                Label(panel, portfolioErrors[portfolioInspection], 30, 466, 1500, 22, OzUi.Amber);
             Button(panel, "SPIN AGAIN", 24, 743, 240, () => StartPortfolioDraw(true),
                 enabled: portfolioRoll == null && portfolioKeep.Count < portfolioDraw.Length);
             Label(panel, portfolioKeep.Count + " held", 290, 757, 220, 20, OzUi.Muted);
             Button(panel, "KEEP FOR LATER", 1148, 743, 292, () => SavePortfolioDraw(false), enabled: portfolioKeep.Count > 0);
             Button(panel, "BUILD HELD MAPS IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);
+        }
+
+        void SetPortfolioMinimapMaximized(bool maximized)
+        {
+            portfolioMinimapMaximized = maximized;
+            dirty = true;
+        }
+
+        void BuildPortfolioMaximizedMinimap(OzPortfolioMap map)
+        {
+            var panel = Panel(map.title, 60, 185, 1800, 805);
+            DrawPortfolioMinimap(panel, map, 24, 59, 1290, 676, compactLegend: false);
+            Button(panel, "<->  RESTORE", 1505, 57, 245, () => SetPortfolioMinimapMaximized(false));
+            Label(panel, "MINIMAP LEGEND", 1360, 125, 390, 24, OzUi.Ink);
+            Label(panel, $"{map.grid.width} x {map.grid.height} tiles  |  {map.grid.zones.Count} territories", 1360, 174, 390, 21, OzUi.Muted);
+
+            void Key(string name, int y, Color fill, float width, float height, bool border = false)
+            {
+                if (border) ReelLine(panel, name + " outline", 1378 - width / 2 - 2, y + 13 - height / 2 - 2, width + 4, height + 4, OzUi.GM950);
+                ReelLine(panel, name + " marker", 1378 - width / 2, y + 13 - height / 2, width, height, fill);
+                Label(panel, name, 1406, y, 350, 21, OzUi.Ink);
+            }
+
+            Key("Blue start", 227, OzUi.OriginalMark(Team.Blue), 22, 16, true);
+            Key("Red start", 264, OzUi.OriginalMark(Team.Red), 22, 16, true);
+            Key("Neutral buildings", 321, new Color32(200, 194, 180, 255), 22, 16, true);
+            Label(panel, "Factories, radars and repair centers", 1406, 350, 350, 16, OzUi.Muted);
+            Key("Territory flags", 400, OzUi.Ink, 12, 12, true);
+            Key("Unclaimed vehicles and guns", 449, OzUi.NeutralText, 8, 8);
+            Hud.Label(panel, "Minimap inspection", "Point to a marker to identify the fort, building or unit.", 19, OzUi.Muted).Body(1360, 533, 390);
         }
 
         static void ReelLine(Transform parent, string name, float x, float y, float width, float height, Color color)
@@ -776,14 +821,15 @@ namespace OpenZ.Multiplayer
             return texture;
         }
 
-        void DrawPortfolioMinimap(Transform parent, OzPortfolioMap map, float x, float y, float w, float h)
+        void DrawPortfolioMinimap(Transform parent, OzPortfolioMap map, float x, float y, float w, float h, bool compactLegend = true)
         {
             var display = DrawPortfolioImage(parent, PortfolioCandidateImage(map), x, y, w, h);
             if (!display) return;
             var tooltip = Hud.Label(parent, "Map item", "", 18, OzUi.Ink).At(x, y + h + 18, width: w);
             display.raycastTarget = true;
             display.gameObject.AddComponent<PortfolioMapProbe>().Configure(map, display.rectTransform, tooltip);
-            Label(parent, "Forts  |  Flags  |  Factories  |  Radar  |  Repair  |  Units and neutral pickups", x, y + h, w, 15, OzUi.Muted);
+            if (compactLegend)
+                Label(parent, "Forts  |  Flags  |  Factories  |  Radar  |  Repair  |  Units and neutral pickups", x, y + h, w, 15, OzUi.Muted);
         }
 
         static RawImage DrawPortfolioImage(Transform parent, Texture texture, float x, float y, float w, float h)
@@ -832,19 +878,22 @@ namespace OpenZ.Multiplayer
     {
         readonly RawImage[] cards = new RawImage[2];
         Texture2D[] frames;
-        float started, offset;
+        Vector2 viewport;
+        float started, offset, padding;
 
-        internal void StartReel(Texture2D[] textures, int slot, float startedAt)
+        internal void StartReel(Texture2D[] textures, int slot, float startedAt, float inset)
         {
             frames = textures;
             started = startedAt;
             offset = slot * 2.71f;
+            viewport = ((RectTransform)transform).rect.size;
+            padding = inset;
             for (int i = 0; i < cards.Length; i++)
             {
                 var card = Hud.Node("Rolling minimap", transform).gameObject.AddComponent<RawImage>();
                 card.color = new Color(.79f, .74f, .62f, 1);
                 card.raycastTarget = false;
-                card.rectTransform.TL(0, i * 129, 294, 129);
+                card.rectTransform.TL(0, 0, 0, 0);
                 cards[i] = card;
             }
             Update();
@@ -853,12 +902,20 @@ namespace OpenZ.Multiplayer
         void Update()
         {
             float time = Mathf.Max(0, Time.unscaledTime - started);
-            float phase = time * 5 + offset, travel = (phase - Mathf.Floor(phase)) * 129;
+            float phase = time * 5 + offset, travel = (phase - Mathf.Floor(phase)) * viewport.y;
             int frame = Mathf.FloorToInt(phase);
             for (int i = 0; i < cards.Length; i++)
             {
-                cards[i].texture = frames[(frame + i) % frames.Length];
-                cards[i].rectTransform.anchoredPosition = new Vector2(0, travel - i * 129);
+                var card = cards[i];
+                var texture = frames[(frame + i) % frames.Length];
+                if (card.texture != texture)
+                {
+                    card.texture = texture;
+                    float scale = Mathf.Min((viewport.x - 2 * padding) / texture.width, (viewport.y - 2 * padding) / texture.height);
+                    card.rectTransform.sizeDelta = new Vector2(texture.width * scale, texture.height * scale);
+                }
+                var inset = (viewport - card.rectTransform.sizeDelta) * .5f;
+                card.rectTransform.anchoredPosition = new Vector2(inset.x, travel - i * viewport.y - inset.y);
             }
         }
     }

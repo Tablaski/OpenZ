@@ -20,6 +20,24 @@ namespace OpenZ.Sim
             Array.Empty<string>(), new[] { "flag", "rock", "grenades", "rockets", "hut" }
         };
         static readonly string[] Categories = { "", "", "building", "cannon", "vehicle", "robot", "", "map_item" };
+        static readonly Dictionary<string, (string[] First, string[] Second)> MapNames = new()
+        {
+            ["desert"] = (
+                new[] { "Amber", "Copper", "Golden", "Dusty", "Windworn", "Sunbaked", "Ochre", "Mirage", "Silent", "Rusty", "Dry", "Saffron", "Scorched", "Hidden", "Lost", "Shifting" },
+                new[] { "Basin", "Bluff", "Canyon", "Crossing", "Dunes", "Flats", "Gulch", "Mesa", "Oasis", "Pass", "Plateau", "Quarry", "Reach", "Ridge", "Sands", "Trail" }),
+            ["volcanic"] = (
+                new[] { "Ashen", "Basalt", "Blackened", "Cinder", "Ember", "Fiery", "Fractured", "Glowing", "Molten", "Obsidian", "Red", "Scorched", "Smoldering", "Sooty", "Sulfur", "Trembling" },
+                new[] { "Caldera", "Causeway", "Chasm", "Cone", "Crater", "Divide", "Fissure", "Forge", "Heights", "Pass", "Plateau", "Ridge", "Rift", "Slopes", "Vent", "Wastes" }),
+            ["arctic"] = (
+                new[] { "Bitter", "Boreal", "Frosted", "Frozen", "Glass", "Icy", "Ivory", "Northern", "Pale", "Polar", "Silent", "Silver", "Snowbound", "Still", "White", "Winter" },
+                new[] { "Bay", "Bluff", "Glacier", "Fjord", "Inlet", "Narrows", "Pass", "Point", "Ridge", "Shelf", "Sound", "Strait", "Summit", "Tundra", "Valley", "Waters" }),
+            ["jungle"] = (
+                new[] { "Bramble", "Emerald", "Fern", "Green", "Hidden", "Ironwood", "Jade", "Lost", "Misty", "Mossy", "Overgrown", "Rainwashed", "Shadowed", "Sunken", "Twisted", "Verdant" },
+                new[] { "Banks", "Canopy", "Clearing", "Crossing", "Delta", "Falls", "Gorge", "Grove", "Lagoon", "Marsh", "Ravine", "Run", "Terraces", "Thicket", "Trail", "Wetlands" }),
+            ["city"] = (
+                new[] { "Asphalt", "Broken", "Brick", "Concrete", "Crossed", "Distant", "Flooded", "Foundry", "Harbor", "Iron", "Midnight", "Neon", "Old", "Rainy", "Rusted", "Silent" },
+                new[] { "Arcade", "Blocks", "Boulevard", "Canal", "Crossing", "Depot", "Docks", "Gate", "Grid", "Market", "Overpass", "Quay", "Square", "Terminal", "Underpass", "Yards" })
+        };
         // Two-fort reference sizes. Small wide and extra-large tall rotate a reference footprint.
         static readonly (int Width, int Height)[,] Dimensions =
         {
@@ -53,10 +71,13 @@ namespace OpenZ.Sim
                 var layout = new Layout(settings, random);
                 var grid = layout.Build();
                 if (!OzPortfolioMap.ValidGrid(grid) || !layout.CanReachObjectives(attempt >= 12)) continue;
-                string id = "PM" + Digest(seed).Substring(0, 20);
+                string hash = Digest(seed);
+                string id = "PM" + hash.Substring(0, 20);
+                var words = MapNames[grid.planet];
+                int first = Convert.ToInt32(hash.Substring(20, 4), 16) % words.First.Length;
+                int second = Convert.ToInt32(hash.Substring(24, 4), 16) % words.Second.Length;
                 grid.file = id;
-                return new OzPortfolioMap { grid = grid, id = id, seed = seed,
-                    title = char.ToUpperInvariant(grid.planet[0]) + grid.planet.Substring(1) + " " + id.Substring(2, 5).ToUpperInvariant() };
+                return new OzPortfolioMap { grid = grid, id = id, seed = seed, title = words.First[first] + " " + words.Second[second] };
             }
             throw new InvalidOperationException("No fair layout matched these settings. Try a larger map or fewer constraints.");
         }

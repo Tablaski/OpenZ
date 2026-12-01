@@ -104,8 +104,8 @@ namespace OpenZ.Experimental
             if (!prefab) throw new InvalidOperationException("Missing runtime map model: " + key);
             var view = Instantiate(prefab, root);
             view.name = type + "_" + data.x + "_" + data.y;
-            var position = new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height + (type == "rock" ? 4 : 0)));
-            if (bridge) position.y = .06f;
+            var position = root.TransformPoint(new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height + (type == "rock" ? 4 : 0))));
+            if (bridge) position.y += .06f;
             else if (floor && floor.Raycast(new Ray(position + Vector3.up * 100, Vector3.down), out var hit, 200))
                 position.y = hit.point.y;
             view.transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
@@ -125,13 +125,15 @@ namespace OpenZ.Experimental
             readonly ZMapData grid;
             readonly RenderTexture texture;
             internal RenderTexture Texture => texture;
+            internal float ConversionProgress { get; private set; }
             float angle, pitch = 55, zoom = 1;
             Vector2 offset;
 
             internal Preview(ZMapData grid)
             {
                 this.grid = grid;
-                root = new GameObject("Maps Portfolio preview");
+                root = new GameObject("Maps Portfolio preview") { layer = Layer };
+                root.transform.position = new Vector3(0, -1500, 0);
                 var cameraObject = new GameObject("Offscreen map camera");
                 cameraObject.transform.SetParent(root.transform, false);
                 camera = cameraObject.AddComponent<Camera>();
@@ -167,28 +169,32 @@ namespace OpenZ.Experimental
                 target.SetActive(true);
                 if (!conversion.IsPaletteV5) throw new InvalidOperationException("V5 terrain was not constructed.");
                 var floor = target.GetComponentInChildren<MeshCollider>();
+                SetLayers(target.transform);
                 Physics.SyncTransforms();
                 var objects = new GameObject("Preview models");
                 objects.transform.SetParent(root.transform, false);
                 try
                 {
+                    ConversionProgress = .55f;
+                    yield return null;
                     for (int i = 0; i < grid.objects.Count; i++)
                     {
                         Instance.Place(grid.objects[i], grid.planet, objects.transform, floor);
                         var model = objects.transform.GetChild(objects.transform.childCount - 1);
                         foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
+                        SetLayers(model);
                         if ((i & 31) == 31)
                         {
-                            SetLayers();
+                            ConversionProgress = .55f + .45f * (i + 1) / grid.objects.Count;
                             yield return null;
                         }
                     }
-                    SetLayers();
+                    ConversionProgress = 1;
                 }
                 finally { if (floor) floor.enabled = false; }
             }
 
-            void SetLayers()
+            static void SetLayers(Transform root)
             {
                 foreach (var child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = Layer;
             }
@@ -205,7 +211,7 @@ namespace OpenZ.Experimental
             internal void Render()
             {
                 var rotation = Quaternion.Euler(pitch, angle, 0);
-                var focus = new Vector3(grid.width + offset.x, 0, -grid.height + offset.y);
+                var focus = root.transform.position + new Vector3(grid.width + offset.x, 0, -grid.height + offset.y);
                 camera.orthographicSize = (Mathf.Max(grid.width, grid.height) + 10) * zoom;
                 camera.transform.SetPositionAndRotation(focus - rotation * Vector3.forward * 370, rotation);
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = texture });
@@ -227,6 +233,7 @@ namespace OpenZ.Experimental
 
             public void Dispose()
             {
+                root.SetActive(false);
                 Destroy(root);
                 texture.Release();
                 Destroy(texture);

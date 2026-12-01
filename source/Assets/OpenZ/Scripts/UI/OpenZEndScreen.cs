@@ -185,7 +185,12 @@ namespace OpenZ
                 portfolioScoreRecorded = true;
                 int kills = OpenZMatchStats.Get(hud.Stats.Kills, me), losses = OpenZMatchStats.Get(hud.Stats.Losses, me);
                 var result = OzHighScores.Score(win, W.Time, kills, losses, W.Zones.Count(z => z.Owner == me), W.Zones.Count);
-                int difficulty = game.ShownDifficulty == GameDifficulty.Easy ? 0 : game.ShownDifficulty == GameDifficulty.Medium ? 1 : 2;
+                int difficulty = W.Bots.FirstOrDefault(b => !W.AreAllied(b.Team, me))?.Difficulty switch
+                {
+                    ZBotDifficulty.Easy or ZBotDifficulty.Noob => 0,
+                    ZBotDifficulty.Hard or ZBotDifficulty.Skilled or ZBotDifficulty.Zod => 2,
+                    _ => 1
+                };
                 OzPortfolioLibrary.RecordMatch(portfolioMap.id, difficulty, result.total);
             }
             canvas.gameObject.SetActive(true);

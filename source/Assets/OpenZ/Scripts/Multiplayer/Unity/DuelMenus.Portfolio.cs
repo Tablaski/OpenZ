@@ -23,10 +23,12 @@ namespace OpenZ.Multiplayer
         readonly HashSet<string> portfolioKeep = new HashSet<string>();
         readonly Queue<OzPortfolioMap> portfolioBuildQueue = new Queue<OzPortfolioMap>();
         readonly OzPortfolioMap[] portfolioDraw = new OzPortfolioMap[5];
-        readonly OzText[] portfolioReels = new OzText[5];
+        readonly RawImage[] portfolioReels = new RawImage[5];
+        Texture2D[] portfolioReelFrames;
+        readonly Dictionary<(string, int), Texture2D> portfolioExamples = new Dictionary<(string, int), Texture2D>();
         readonly string[] portfolioErrors = new string[5];
         PortfolioPage portfolioPage, portfolioObserveBack;
-        OzPortfolioKit.Preview portfolioObserver;
+        OzPortfolioKit.Preview portfolioObserver, portfolioBuildingView;
         Coroutine portfolioBuilder, portfolioRoll;
         string portfolioActive, portfolioStatus = "", portfolioPath = "", portfolioName = "";
         string portfolioJob, portfolioDefaultTab;
@@ -51,6 +53,15 @@ namespace OpenZ.Multiplayer
         {
             portfolioObserver?.Dispose();
             portfolioObserver = null;
+        }
+
+        void ReleasePortfolioViews()
+        {
+            ClosePortfolioObserver();
+            portfolioBuildingView?.Dispose();
+            portfolioBuildingView = null;
+            foreach (var texture in portfolioPosters.Values.Concat(portfolioExamples.Values))
+                if (texture) Destroy(texture);
         }
 
         Texture2D PortfolioPreview(string id)
@@ -141,7 +152,10 @@ namespace OpenZ.Multiplayer
             else DrawPortfolioMinimap(details, active, 24, 113, 1004, 380);
             int controlsY = 548;
             Button(details, show3d ? "SHOW MINIMAP" : "SHOW 3D PREVIEW", 24, controlsY, 212, () =>
-                { portfolioShowPreview = !portfolioShowPreview; dirty = true; }, enabled: active.Playable && PortfolioPreview(active.id));
+            {
+                if (!PortfolioPreview(active.id)) { QueuePortfolioMaps(new[] { active }, previewOnly: true); return; }
+                portfolioShowPreview = !portfolioShowPreview; dirty = true;
+            }, enabled: active.Playable);
             Button(details, "OBSERVE MAP", 247, controlsY, 194, () => StartCoroutine(ObservePortfolio(active)), enabled: active.Playable && portfolioBuilder == null);
             if (portfolioSelectMode)
                 Button(details, "EXPORT SELECTED", 454, controlsY, 248,
@@ -185,6 +199,7 @@ namespace OpenZ.Multiplayer
             var panel = Panel("GENERATION SETTINGS", 60, 185, 1800, 805);
             Button(panel, "BASIC", 24, 52, 200, () => { settings.advanced = false; dirty = true; }, !settings.advanced);
             Button(panel, "ADVANCED", 235, 52, 200, () => { settings.advanced = true; dirty = true; }, settings.advanced);
+            Label(panel, "2 players", 1250, 64, 250, 22, OzUi.Muted);
             if (settings.advanced)
                 for (int i = 0; i < 5; i++)
                 {
@@ -192,19 +207,59 @@ namespace OpenZ.Multiplayer
                     Button(panel, new[] { "MAP", "TERRAIN", "ROCKS AND RELIEF", "EQUIPMENT", "BUILDINGS" }[i],
                         24 + i * 237, 110, 224, () => { portfolioTab = tab; dirty = true; }, portfolioTab == i);
                 }
+            var help = Hud.Node("Setting help", panel).TL(1245, 177, 522, 521);
+            var helpTitle = Label(help, "Settings guide", 0, 0, 520, 25, OzUi.Ink);
+            var helpBody = Label(help, "Point to a setting to see how it changes a map.", 0, 322, 520, 20, OzUi.Muted);
+            var example = DrawPortfolioImage(help, PortfolioReelFrames()[0], 0, 49, 520, 244);
+            Label(help, "Illustrative example. Layout varies with the seed.", 0, 296, 520, 15, OzUi.Muted);
             int y = 174;
             void Row(string title, string labels, int active, Action<int> save, bool multi = false)
             {
                 Label(panel, title, 26, y + 10, 340, 23, OzUi.Ink);
                 var options = labels.Split('|');
-                int width = Math.Min(222, 1300 / options.Length);
+                var helpText = PortfolioSettingHelp(title);
+                void ShowHelp(string option)
+                {
+                    helpTitle.Set(title + " / " + option);
+                    helpBody.Set(helpText);
+                    example.texture = PortfolioExample(title, Array.IndexOf(options, option));
+                }
+                if (title == "Territory density")
+                {
+                    var row = Hud.Node(title + " control", panel).TL(384, y, 810, 53);
+                    LobbySlider(row, title, 0, 0, 548, 0, options.Length - 1, active, options[0], options[options.Length - 1],
+                        value => options[value], 591, true, value => save(value));
+                    row.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[settings.sectors]);
+                    y += 63;
+                    return;
+                }
+                int width = Math.Min(198, 812 / options.Length - 9);
                 for (int i = 0; i < options.Length; i++)
                 {
                     int option = i;
-                    Button(panel, options[i], 384 + i * (width + 9), y, width, () =>
+                    int x = 384 + i * (width + 9);
+                    if (multi)
                     {
-                        save(multi ? active ^ (1 << option) : option); dirty = true;
-                    }, multi ? (active & 1 << i) != 0 : active == i, height: 43);
+                        var box = Hud.Img(panel, options[i] + " checkbox", OzUi.GM500);
+                        box.rectTransform.TL(x, y + 10, 24, 24);
+                        var mark = Hud.Img(box.transform, "Checked", OzUi.Amber);
+                        mark.rectTransform.Fill(4, 4, 4, 4);
+                        mark.raycastTarget = false;
+                        var toggle = box.gameObject.AddComponent<Toggle>();
+                        toggle.transition = Selectable.Transition.None;
+                        toggle.targetGraphic = box; toggle.graphic = mark;
+                        toggle.isOn = (active & 1 << option) != 0;
+                        toggle.onValueChanged.AddListener(_ => { save(active ^ (1 << option)); dirty = true; });
+                        var label = Label(panel, options[i], x + 31, y + 10, width - 25, 16, OzUi.Ink);
+                        label.graphic.raycastTarget = true;
+                        label.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[option]);
+                        box.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[option]);
+                    }
+                    else
+                    {
+                        var control = Button(panel, options[i], x, y, width, () => { save(option); dirty = true; }, active == i, height: 43);
+                        control.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[option]);
+                    }
                 }
                 y += 54;
             }
@@ -259,8 +314,141 @@ namespace OpenZ.Multiplayer
             Button(panel, "GENERATE 5 MAPS", 1468, 731, 300, BeginPortfolioDraw, true, portfolioRoll == null, height: 53);
         }
 
+        static string PortfolioSettingHelp(string title) => title switch
+        {
+            "Planet" => "Selects the biome, surfaces and obstacle palette.",
+            "Map size" => "Changes travel distances and room for objectives.",
+            "Map shape" => "Changes the proportions of the battlefield.",
+            "Fort distance" => "Changes the starting distance. Both sides have equivalent starts.",
+            "Territory density" => "More territories create more capture points.",
+            "Strategic axes" => "Combine several reasons to contest the map.",
+            "Bridges" => "Sets whether crossing points are intact or need a crane.",
+            "Opening objectives" => "Combine early captures, pickups, breaches and crane work.",
+            "Territory variety" => "Varies territory sizes within a fair layout.",
+            "Wet terrain" => "Changes the total amount of water or volcanic terrain.",
+            "Wet terrain patterns" => "Combine isolated pools and connected shapes.",
+            "Roads" => "Adds more fast routes across the battlefield.",
+            "Vehicle route" => "Favors a direct crossing or a longer dry approach.",
+            "Central space" => "Changes how much room is kept open near the middle.",
+            "Infantry-only objectives" => "Increases the number of flags reached through water.",
+            "Destroyable rocks" => "Adds obstacles that units can clear.",
+            "Permanent obstacles" => "Adds terrain that redirects units around it.",
+            "Rock formations" => "Combine belts, narrow routes and sheltered flags.",
+            "Passage width" => "Changes the amount of room around terrain obstacles.",
+            "Rock gates" => "Adds one breach or several successive breaks in the rocks.",
+            "Collectible guns" => "Changes the number of unclaimed defensive weapons.",
+            "Collectible tanks" => "Changes the total number of unclaimed vehicles.",
+            "Vehicle depots" or "Car parks" => "Groups the same pickups into parking areas.",
+            "Grenade supplies" => "Changes how many grenade caches are available.",
+            "Radars" => "Keeps one per side, with an optional neutral pair.",
+            "Repair centers" => "Adds matching repair sites for both sides.",
+            "Factory density" => "Changes the number of capturable factories.",
+            _ => "Moves infrastructure toward the forts or contested ground."
+        };
+
+        Texture2D[] PortfolioReelFrames()
+        {
+            if (portfolioReelFrames == null)
+                portfolioReelFrames = Enumerable.Range(0, 10).Select(i => PortfolioExample("Draw", i)).ToArray();
+            return portfolioReelFrames;
+        }
+
+        Texture2D PortfolioExample(string title, int option)
+        {
+            var key = (title, option);
+            if (portfolioExamples.TryGetValue(key, out var existing)) return existing;
+            const int w = 100, h = 58;
+            var grass = new Color32(93, 105, 63, 255);
+            var boundary = new Color32(121, 127, 81, 255);
+            var water = new Color32(57, 91, 124, 255);
+            var cliff = new Color32(61, 58, 46, 255);
+            var road = new Color32(177, 152, 100, 255);
+            var flag = new Color32(242, 210, 135, 255);
+            if (title == "Planet" || title == "Draw")
+            {
+                grass = new[] { grass, new Color32(161, 130, 77, 255), new Color32(116, 73, 58, 255),
+                    new Color32(153, 182, 191, 255), new Color32(66, 104, 67, 255), new Color32(103, 105, 110, 255) }[option % 6];
+                if (option % 6 == 2) water = new Color32(207, 89, 39, 255);
+            }
+            var cells = Enumerable.Repeat(grass, w * h).ToArray();
+            void Pair(int x, int y, Color32 color)
+            {
+                if (x < 0 || y < 0 || x >= w || y >= h) return;
+                int i = x + w * y;
+                cells[i] = cells[cells.Length - 1 - i] = color;
+            }
+            void Blob(int x, int y, int rx, int ry, Color32 color)
+            {
+                for (int dy = -ry; dy <= ry; dy++)
+                for (int dx = -rx; dx <= rx; dx++)
+                    if (dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry) Pair(x + dx, y + dy, color);
+            }
+            int columns = title == "Territory density" ? 3 + option : 5;
+            int rows = title == "Territory density" && option == 2 ? 6 : 4;
+            for (int y = 0; y < h / 2; y++)
+            for (int x = 0; x < w; x++)
+            {
+                bool edge = x < 3 || y < 3 || x >= w - 3;
+                if (edge) Pair(x, y, cliff);
+                else if (x % (w / columns) == 0 || y % (h / rows) == 0) Pair(x, y, boundary);
+            }
+            if (title is "Wet terrain" or "Wet terrain patterns" or "Bridges" or "Draw" or "Planet" or "Infantry-only objectives" or "Opening objectives")
+            {
+                if (title != "Wet terrain patterns" || option != 0)
+                    for (int x = 18; x < 82; x++) Blob(x, 27 + Mathf.RoundToInt(Mathf.Sin(x * .13f + option) * 2), 1,
+                        title == "Wet terrain" ? 1 + option : 2, water);
+                if (title != "Bridges") Blob(75, 12, 6 + option, 4, water);
+                if (title is "Bridges" or "Draw")
+                    for (int y = 21; y <= 34; y++)
+                        if (option != 1 && (option < 3 || y < 25 || y > 32)) Pair(39, y, road);
+            }
+            if (title.Contains("rocks", StringComparison.OrdinalIgnoreCase) || title is "Rock formations" or "Rock gates" or "Permanent obstacles" or "Passage width")
+            {
+                for (int i = 0; i < 12 + option * 5; i++)
+                {
+                    if ((title == "Rock gates" || title == "Passage width") && Math.Abs(i - 6) <= option) continue;
+                    if (title == "Rock formations" && option == 2)
+                        Blob(48 + Mathf.RoundToInt(11 * Mathf.Cos(i * .36f)), 16 + Mathf.RoundToInt(8 * Mathf.Sin(i * .36f)), 2, 1, cliff);
+                    else Blob(23 + i * 2, 21 + i % 3, 2, 1, cliff);
+                }
+            }
+            if (title is "Strategic axes" or "Roads" or "Vehicle route" or "Central space" or "Draw")
+                for (int x = 9; x < 92; x++)
+                {
+                    Pair(x, 12 + Mathf.RoundToInt(3 * Mathf.Sin(x * .09f + option)), road);
+                    if (option >= 1 && x > 24 && x < 72) Pair(x, 22, road);
+                }
+            int count = title is "Car parks" or "Vehicle depots" ? 6 : title == "Territory density" ? 2 * columns : 3 + option % 4;
+            for (int i = 0; i < count; i++)
+            {
+                bool grouped = title is "Car parks" or "Vehicle depots";
+                int x = grouped && option > 1 ? 36 + i % 3 * 3 + (option < 4 ? i / 3 * 19 : 0) : 11 + i * 71 / count;
+                int y = grouped && option > 1 ? 17 + i / 3 * 4 : 14 + i % 3 * 5;
+                Blob(x, y, 1, 1, flag);
+            }
+            int fortX = title == "Fort distance" && option == 4 ? 12 : 32 + option % 4 * 3;
+            int fortY = title == "Fort distance" && option == 1 ? 18 : 8;
+            var blue = new Color32(102, 166, 242, 255);
+            var red = new Color32(222, 107, 86, 255);
+            for (int y = fortY; y < fortY + 4; y++)
+            for (int x = fortX; x < fortX + 6; x++)
+            {
+                int i = x + w * y;
+                cells[i] = blue; cells[cells.Length - 1 - i] = red;
+            }
+            var image = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            image.SetPixels32(cells);
+            image.Apply(false, true);
+            return portfolioExamples[key] = image;
+        }
+
         void BeginPortfolioDraw()
         {
+            foreach (var candidate in portfolioDraw)
+            {
+                if (candidate == null || OzPortfolioLibrary.Find(candidate.id) != null) continue;
+                if (skirmishGeneratedMinimaps.Remove((candidate.id, true), out var old) && old) Destroy(old);
+            }
             Array.Clear(portfolioDraw, 0, portfolioDraw.Length);
             Array.Clear(portfolioErrors, 0, portfolioErrors.Length);
             portfolioKeep.Clear(); portfolioInspection = 0;
@@ -272,16 +460,22 @@ namespace OpenZ.Multiplayer
 
         IEnumerator DrawPortfolioBatch(string seed, OzPortfolioGenerator.Settings settings)
         {
+            var frames = PortfolioReelFrames();
+            var tasks = Enumerable.Range(1, portfolioDraw.Length).Select(slot =>
+            {
+                string candidate = seed + "-" + slot;
+                return Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None));
+            }).ToArray();
             for (int i = 0; i < portfolioDraw.Length; i++)
             {
-                string candidate = seed + "-" + (i + 1).ToString();
-                var task = Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None));
-                while (!task.IsCompleted)
+                var task = tasks[i];
+                while (!task.IsCompleted || Time.unscaledTime < portfolioRollStart + .65f + i * .28f)
                 {
-                    if (page == Page.Portfolio && portfolioPage == PortfolioPage.Draw && portfolioReels[i] != null)
+                    if (page == Page.Portfolio && portfolioPage == PortfolioPage.Draw)
                     {
-                        var reel = portfolioReels[i];
-                        reel.Set(new[] { "DESERT", "VOLCANIC", "ARCTIC", "JUNGLE", "CITY" }[(int)((Time.unscaledTime - portfolioRollStart) * 7) % 5]);
+                        int frame = (int)((Time.unscaledTime - portfolioRollStart) * 12);
+                        for (int slot = i; slot < portfolioReels.Length; slot++)
+                            if (portfolioReels[slot]) portfolioReels[slot].texture = frames[(frame + slot * 3) % frames.Length];
                     }
                     yield return null;
                 }
@@ -310,7 +504,7 @@ namespace OpenZ.Multiplayer
                         () => { if (!portfolioKeep.Add(map.id)) portfolioKeep.Remove(map.id); dirty = true; }, portfolioKeep.Contains(map.id));
                 }
                 else if (portfolioErrors[i] == null)
-                    portfolioReels[i] = Hud.Label(panel, "Generating", 28, OzUi.Muted).At(x + 24, 117, width: 280);
+                    portfolioReels[i] = DrawPortfolioImage(panel, PortfolioReelFrames()[i], x + 24, 71, 276, 153);
             }
             var inspected = portfolioDraw[portfolioInspection];
             if (inspected != null)
@@ -342,9 +536,9 @@ namespace OpenZ.Multiplayer
             else ShowPortfolio();
         });
 
-        void QueuePortfolioMaps(IEnumerable<OzPortfolioMap> maps)
+        void QueuePortfolioMaps(IEnumerable<OzPortfolioMap> maps, bool previewOnly = false)
         {
-            var candidates = maps.Where(map => !map.Playable).Distinct().ToArray();
+            var candidates = maps.Where(map => !map.Playable || previewOnly && !PortfolioPreview(map.id)).Distinct().ToArray();
             foreach (var map in candidates)
                 if (portfolioJob != map.id && !portfolioBuildQueue.Any(entry => entry.id == map.id)) portfolioBuildQueue.Enqueue(map);
             portfolioJobIds = candidates.Select(map => map.id).ToArray();
@@ -359,11 +553,12 @@ namespace OpenZ.Multiplayer
             while (portfolioBuildQueue.Count > 0)
             {
                 var map = portfolioBuildQueue.Dequeue();
+                bool alreadyPlayable = map.Playable;
                 portfolioJob = map.id; portfolioProgress = 0; PortfolioRefresh();
                 yield return null;
                 OzPortfolioKit.Preview preview = null;
                 IEnumerator work = null;
-                try { preview = new OzPortfolioKit.Preview(map.MatchGrid()); work = preview.Build(); }
+                try { portfolioBuildingView = preview = new OzPortfolioKit.Preview(map.MatchGrid()); work = preview.Build(); }
                 catch (Exception error) { PortfolioFailure(error); }
                 bool success = work != null;
                 while (work != null)
@@ -372,11 +567,11 @@ namespace OpenZ.Multiplayer
                     try { next = work.MoveNext(); }
                     catch (Exception error) { PortfolioFailure(error); success = next = false; }
                     if (!next) break;
-                    portfolioProgress = Mathf.Min(70, portfolioProgress + 8); PortfolioRefresh();
+                    portfolioProgress = Mathf.RoundToInt(80 * preview.ConversionProgress); PortfolioRefresh();
                     yield return work.Current;
                 }
                 (work as IDisposable)?.Dispose();
-                if (success)
+                if (success && !alreadyPlayable)
                 {
                     try
                     {
@@ -397,6 +592,7 @@ namespace OpenZ.Multiplayer
                     catch (Exception error) { PortfolioFailure(error); }
                 }
                 preview?.Dispose();
+                portfolioBuildingView = null;
                 portfolioJob = null; PortfolioRefresh();
             }
             portfolioBuilder = null;
@@ -415,7 +611,16 @@ namespace OpenZ.Multiplayer
                 string status = portfolioJob == map.id ? (portfolioProgress >= 85 ? "GENERATING PREVIEW" : "BUILDING V5 TERRAIN AND OBJECTS") :
                     map.Playable ? "READY TO PLAY" : portfolioBuildQueue.Contains(map) ? "QUEUED" : "MINIMAP ONLY";
                 Label(panel, status, 176, y + 55, 550, 20, OzUi.Muted);
-                if (portfolioJob == map.id) Label(panel, portfolioProgress + "%", 746, y + 55, 170, 20, OzUi.Amber);
+                if (portfolioJob == map.id)
+                {
+                    var track = Hud.Img(panel, "Conversion progress", OzUi.GM500);
+                    track.rectTransform.TL(177, y + 89, 625, 7);
+                    track.raycastTarget = false;
+                    var fill = Hud.Img(track.transform, "Completed progress", OzUi.Amber);
+                    fill.rectTransform.TL(0, 0, 625 * portfolioProgress / 100f, 7);
+                    fill.raycastTarget = false;
+                    Label(panel, portfolioProgress + "%", 746, y + 55, 170, 20, OzUi.Amber);
+                }
                 PortfolioDefaultButtons(panel, map, y + 13, 894);
                 if (map.Playable)
                     Button(panel, "OBSERVE", 1559, y + 15, 197, () => StartCoroutine(ObservePortfolio(map)), enabled: portfolioBuilder == null);
@@ -541,7 +746,7 @@ namespace OpenZ.Multiplayer
         {
             var display = DrawPortfolioImage(parent, PortfolioCandidateImage(map), x, y, w, h);
             if (!display) return;
-            var tooltip = Hud.Label(parent, "", 18, OzUi.Ink).At(x, y + h + 18, width: w);
+            var tooltip = Hud.Label(parent, "Map item", "", 18, OzUi.Ink).At(x, y + h + 18, width: w);
             display.raycastTarget = true;
             display.gameObject.AddComponent<PortfolioMapProbe>().Configure(map, display.rectTransform, tooltip);
             Label(parent, "Forts  |  Flags  |  Factories  |  Radar  |  Repair  |  Units and neutral pickups", x, y + h, w, 15, OzUi.Muted);
@@ -598,6 +803,13 @@ namespace OpenZ.Multiplayer
             else cameraView?.Move(0, 0, 0, -e.delta * .3f);
         }
         public void OnScroll(PointerEventData e) => cameraView?.Move(0, 0, -e.scrollDelta.y * .06f, Vector2.zero);
+    }
+
+    internal sealed class PortfolioSettingHover : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler
+    {
+        internal Action show;
+        public void OnPointerEnter(PointerEventData e) => show?.Invoke();
+        public void OnPointerClick(PointerEventData e) => show?.Invoke();
     }
 
     internal sealed class PortfolioMapProbe : MonoBehaviour, IPointerMoveHandler, IPointerExitHandler

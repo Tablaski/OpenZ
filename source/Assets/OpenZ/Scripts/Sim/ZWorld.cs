@@ -348,7 +348,7 @@ namespace OpenZ.Sim
                         if (c.LocX == f.LocX + ox && c.LocY == f.LocY + oy) c.Ejectable = false;
         }
 
-        static (int, int) BuildingSize(string type, int extraLinks)
+        internal static (int, int) BuildingSize(string type, int extraLinks)
         {
             int links = extraLinks < 100 ? extraLinks : 0;          // L17 carries junk extra_links on some objects
             switch (type)

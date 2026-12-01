@@ -62,6 +62,8 @@ namespace OpenZ.Sim
             if (map == null || !OzPortfolioGenerator.Planets.Contains(map.planet) ||
                 map.width < 64 || map.width > 192 || map.height < 64 || map.height > 192 ||
                 map.classes?.Length != map.width * map.height || map.classes.Any(c => c < 0 || c > 4) ||
+                map.tiles != null && map.tiles.Length != 0 ||
+                map.heroes != null && map.heroes.Count != 0 ||
                 map.lava != null && map.lava.Length != 0 && (map.lava.Length != map.classes.Length || map.lava.Any(l => l < 0 || l > 2)) ||
                 map.objects == null || map.objects.Count > 5000 || map.zones == null || map.zones.Count < 2 || map.zones.Count > 64)
                 return false;
@@ -89,11 +91,13 @@ namespace OpenZ.Sim
                     obj.blevel < 0 || obj.blevel > 5 || obj.extra_links < 0 || obj.extra_links > 30 ||
                     obj.health_percent < 0 || obj.health_percent > 100)
                     return false;
+                var (width, height) = obj.ot == 2 ? ZWorld.BuildingSize(obj.Type, obj.extra_links) :
+                    obj.ot == 4 || obj.ot == 3 ? (2, 2) : obj.kind == "map_item:rock" ? (1, 3) : (1, 1);
+                if (width > map.width - obj.x || height > map.height - obj.y) return false;
                 if (obj.kind.StartsWith("building:fort_", StringComparison.Ordinal))
                 {
-                    int height = obj.kind == "building:fort_front" ? 12 : 11;
                     if (obj.owner != (obj.kind == "building:fort_front" ? "blue" : "red") ||
-                        !forts.Add(obj.owner) || obj.x + 10 > map.width || obj.y + height > map.height)
+                        !forts.Add(obj.owner))
                         return false;
                 }
             }

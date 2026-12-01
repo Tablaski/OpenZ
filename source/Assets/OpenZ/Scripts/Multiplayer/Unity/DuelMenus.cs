@@ -1293,6 +1293,7 @@ namespace OpenZ.Multiplayer
         }
         void OnDestroy()
         {
+            ReleasePortfolioViews();
             foreach (var minimap in skirmishGeneratedMinimaps.Values)
                 if (minimap) Destroy(minimap);
             if (roomGeneratedPreview) Destroy(roomGeneratedPreview);

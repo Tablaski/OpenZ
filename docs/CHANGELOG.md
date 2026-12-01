@@ -8,7 +8,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 ## OpenZ-VK 1.5.156 (1 Dec 2026)
 
-- Solo + 1 vs 1 — Preview a ground move before clicking. A selection shows one route, and nearby units share it where they can. A selected unit shows its remaining route after the order.
+- Solo + 1 vs 1 — Preview a ground move before clicking. A selection shows one route, and nearby units share it where they can. A selected unit shows its remaining route after the order. The preview and shared group routes have separate controls in the Game options.
 - Solo + 1 vs 1 — Right-click open ground twice near the same point within one second to favor a straight approach. Units still route around obstacles.
 
 ## OpenZ-VK 1.5.155 (1 Dec 2026)

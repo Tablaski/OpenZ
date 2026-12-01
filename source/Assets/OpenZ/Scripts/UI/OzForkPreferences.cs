@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 33;
+        public const int Schema = 34;
         [Serializable] public sealed class Entry { public string key, kind, value; }
         [Serializable] public sealed class Snapshot { public int schema = Schema; public string fork = OzForkVersion.Number; public List<Entry> preferences = new List<Entry>(); }
         string lastJson;
@@ -85,6 +85,8 @@ namespace OpenZ
                 Add(OzAiSoloChoice.Key, "Int");
                 Add(OzAiSoloChoice.LastModernKey, "Int");
                 Add(OzMapReadabilityOptions.TeamRingsPref, "Int");
+                Add(OzMapReadabilityOptions.RoutePreviewPref, "Int");
+                Add(OzMapReadabilityOptions.GroupRoutePref, "Int");
                 Add(OzMapReadabilityOptions.RadarPref, "Int");
                 Add(OzMapReadabilityOptions.LegacyRadarSweepPref, "Int");
                 Add(OzMapReadabilityOptions.RadarSweepPref, "Float");

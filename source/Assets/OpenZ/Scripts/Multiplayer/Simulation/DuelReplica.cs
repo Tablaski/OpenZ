@@ -52,7 +52,7 @@ namespace OpenZ.Sim
             }
         }
         static readonly FieldInfo[] WaypointFields = typeof(ZWaypoint).GetFields()
-            .Where(f => !f.IsStatic && f.Name != nameof(ZWaypoint.directMove))
+            .Where(f => !f.IsStatic && f.Name != nameof(ZWaypoint.directMove) && f.Name != nameof(ZWaypoint.groupMove))
             .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
         static readonly FieldInfo[] MapObjectFields = typeof(ZMapData.Obj).GetFields()
             .Where(f => !f.IsStatic).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
@@ -356,7 +356,7 @@ namespace OpenZ.Sim
                 {
                     // Keep the existing boolean byte so older replay records retain their layout.
                     if (f.Name == nameof(ZWaypoint.playerGiven))
-                        w.Write((byte)(waypoint.playerGiven ? 1 | (waypoint.combatMove ? 2 : 0) | (waypoint.directMove ? 4 : 0) : 0));
+                        w.Write((byte)WaypointFlags(waypoint));
                     else Write(w, f.FieldType, f.GetValue(value));
                 }
             }
@@ -366,6 +366,10 @@ namespace OpenZ.Sim
                 if (list != null) foreach (var item in list) Write(w, t.IsArray ? t.GetElementType() : t.GetGenericArguments()[0], item);
             }
         }
+        static int WaypointFlags(ZWaypoint waypoint) => waypoint.playerGiven
+            ? 1 | (waypoint.combatMove ? 2 : 0) | (waypoint.directMove ? 4 : 0) | (waypoint.groupMove ? 8 : 0)
+            : 0;
+
         static object Read(BinaryReader r, Type t, ZWorld world)
         {
             if (t.IsEnum) return Enum.ToObject(t, r.ReadInt32());
@@ -386,21 +390,20 @@ namespace OpenZ.Sim
             if (t == typeof(ZWaypoint))
             {
                 object wp = new ZWaypoint();
-                bool combatMove = false, directMove = false;
+                byte flags = 0;
                 foreach (var f in WaypointFields)
                 {
                     if (f.Name == nameof(ZWaypoint.playerGiven))
                     {
-                        byte flags = r.ReadByte();
-                        f.SetValue(wp, flags != 0);
-                        combatMove = (flags & 2) != 0;
-                        directMove = (flags & 4) != 0;
+                        flags = r.ReadByte();
+                        f.SetValue(wp, (flags & 1) != 0);
                     }
                     else f.SetValue(wp, Read(r, f.FieldType, world));
                 }
                 var waypoint = (ZWaypoint)wp;
-                waypoint.combatMove = combatMove;
-                waypoint.directMove = directMove;
+                waypoint.combatMove = (flags & 2) != 0;
+                waypoint.directMove = (flags & 4) != 0;
+                waypoint.groupMove = (flags & 8) != 0;
                 return waypoint;
             }
             int count = r.ReadInt32();

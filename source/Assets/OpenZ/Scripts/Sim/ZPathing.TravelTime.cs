@@ -79,8 +79,6 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal bool GroupTravelRouting { get; set; } = true;
-
         internal sealed class GroupTravelRoute
         {
             internal ZObject anchor;
@@ -129,10 +127,11 @@ namespace OpenZ.Sim
 
         void AssignGroupTravel(List<ZObject> units, int x, int y)
         {
-            if (!TravelTimeRouting || !GroupTravelRouting) return;
+            if (!TravelTimeRouting || units[0].Waypoints.Count != 1 || !units[0].Waypoints[0].groupMove) return;
             Team owner = units[0].Owner;
             if (units.Exists(unit => unit.Owner != owner || unit.Waypoints.Count != 1 ||
-                !unit.Waypoints[0].IsPlayerMoveOrder || unit.Waypoints[0].refId != -1 || unit.Waypoints[0].directMove))
+                !unit.Waypoints[0].groupMove || !unit.Waypoints[0].IsPlayerMoveOrder ||
+                unit.Waypoints[0].refId != -1 || unit.Waypoints[0].directMove))
                 return;
             var anchor = RepresentativeMoveUnit(units, owner);
             if (anchor == null) return;
@@ -153,7 +152,7 @@ namespace OpenZ.Sim
             points = null;
             var group = unit.PS.groupTravel;
             unit.PS.groupTravel = null;
-            if (!GroupTravelRouting || group == null || group.anchor.Owner != unit.Owner || group.version != W.Path.Version ||
+            if (group == null || group.anchor.Owner != unit.Owner || group.version != W.Path.Version ||
                 group.expires < W.Time || !unit.PS.groupTravelOrder.Equals(order))
                 return false;
             int dx = unit.CenterX - group.anchor.CenterX, dy = unit.CenterY - group.anchor.CenterY;

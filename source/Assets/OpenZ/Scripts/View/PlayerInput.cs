@@ -178,12 +178,13 @@ namespace OpenZ
                 // the whole queue (the units went straight to the last point). It is the queue's last point: the queue is sent with it.
                 bool queueClick = shift || (rightDownShift && pending.Count > 0);
                 bool directMove = false;
-                if (!queueClick && TryEject(mp)) { }                                                    // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
+                if (!queueClick && TryEject(mp)) { routeClickUnits.Clear(); }                            // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
                 else if (game.GroundPoint(Cam.ScreenPointToRay(mp), out var gp))
                 {
                     var pt = ZGame.WorldToPx(gp);
-                    directMove = MatchGroundMoveClick(pt.x, pt.y, queueClick || ctrl || alt || Hover != null ||
-                        OzBindings.Held(OzAction.NearestOnly));
+                    bool ordinaryMove = !queueClick && !ctrl && !alt && Hover == null && !OzBindings.Held(OzAction.NearestOnly);
+                    directMove = MatchGroundMoveClick(pt.x, pt.y, !ordinaryMove);
+                    bool groupMove = ordinaryMove && !directMove && Selection.Count > 1 && OzMapReadabilityOptions.GroupRoutes;
                     OzShuttleQueueInput.Click(pending.Count == 0, queueClick);                                // K410 (DV125): a Shift click for a flying shuttle goes after its route (View/OzShuttleQueueInput.cs)
                     bool added = false;
                     foreach (var u in Selection)
@@ -191,6 +192,7 @@ namespace OpenZ
                         var wp = BuildWaypoint(u, Hover, pt.x, pt.y, ctrl, alt);
                         if (wp.mode == WpMode.None) continue;
                         if (directMove && wp.mode == WpMode.Move && !u.IsShuttle) wp.directMove = true;
+                        if (groupMove && wp.mode == WpMode.Move && !u.IsShuttle) wp.groupMove = true;
                         if (!pending.TryGetValue(u, out var l)) pending[u] = l = new List<ZWaypoint>();
                         l.Add(wp); added = true;
                     }
@@ -209,7 +211,7 @@ namespace OpenZ
                     }
                     else AudioDirector.UI("ui_order_invalid");
                 }
-                else AudioDirector.UI("ui_order_invalid");
+                else { routeClickUnits.Clear(); AudioDirector.UI("ui_order_invalid"); }
             }
             // the queue is sent when Shift is up; a right button that went down with Shift held is still part of it: wait for that click
             if (pending.Count > 0 && !kb.shiftKey.isPressed && !(rightDownShift && mouse.rightButton.isPressed)) Flush(OzBindings.Held(OzAction.NearestOnly), mp);
@@ -264,7 +266,8 @@ namespace OpenZ
         internal ZPathing.MovePreview UpdateMovePreview()
         {
             var mouse = Mouse.current;
-            if (movePreviewFrame != Time.frameCount || Selection.Count == 0 || mouse == null || Hover != null ||
+            if (!OzMapReadabilityOptions.RoutePreview || movePreviewFrame != Time.frameCount ||
+                Selection.Count == 0 || mouse == null || Hover != null ||
                 !InView(mouse.position.ReadValue()) || OzRightDrag.Scrolling(mouse) ||
                 (OpenZHud.I && OpenZHud.I.PointerOverUi) ||
                 OzBindings.Held(OzAction.NearestOnly) || game.World.Pathing?.TravelTimeRouting != true)

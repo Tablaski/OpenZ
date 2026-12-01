@@ -161,9 +161,12 @@ namespace OpenZ
             bool showingPreview = preview?.Points?.Count > 0;
             if (showingPreview) DrawMovePreview(g, preview);
             bool groupRoute = !ghost && selection.Count > 1 && !queuing;
-            var routeUnit = !showingPreview && g.World.Pathing?.TravelTimeRouting == true
-                ? (selection.Count == 1 ? selection[0] : groupRoute ? input.MoveRouteAnchor : null)
-                : null;
+            ZObject routeUnit = null;
+            if (!ghost && !showingPreview && g.World.Pathing?.TravelTimeRouting == true)
+            {
+                if (selection.Count == 1) routeUnit = selection[0];
+                else if (groupRoute) routeUnit = input.MoveRouteAnchor ?? ZPathing.RepresentativeMoveUnit(selection, g.player);
+            }
             var guestRoute = OpenZ.Multiplayer.DuelRuntime.Active
                 ? OpenZ.Multiplayer.DuelRuntime.I.SelectedMoveRoute(g, ghost ? null : routeUnit)
                 : null;
@@ -189,7 +192,7 @@ namespace OpenZ
                 }
                 bool aiOrder = o.AiHelpStatus == DuelAiStatus.Ordered;
                 bool activeMoveRoute = o == routeUnit && (o.HasActiveMoveRoute || guestRoute?.Length > 0);
-                if (!queuing && (showingPreview || (groupRoute && input.MoveRouteAnchor != null && o != routeUnit))) continue;
+                if (!queuing && (showingPreview || (groupRoute && o != routeUnit))) continue;
                 if (!showPath && !aiOrder && !activeMoveRoute) continue;
                 if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.25f, 1f, .49f, .95f), 1.3f), 4);
                 var routeMaterial = aiOrder ? aiPathMat : pathMat;

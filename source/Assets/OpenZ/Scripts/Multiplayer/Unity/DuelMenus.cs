@@ -201,7 +201,8 @@ namespace OpenZ.Multiplayer
             }
             root = Hud.Node("Duel", canvas.transform); root.Fill();
             overlayRoot = root;
-            if (page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage) root = CreateSkirmishFrame(overlayRoot);
+            bool framedMenu = page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage;
+            if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
             onlineVariationLabels.Clear();
@@ -249,14 +250,22 @@ namespace OpenZ.Multiplayer
             if (page == Page.MatchRequest || page == Page.Reconnect) { BuildMatchRequestPage(); return; }
             if (BattlefieldLoading) { BuildBattlefieldLoading(); return; }
             var background = Hud.Img(overlayRoot, "Background", OzUi.GM950); background.rectTransform.Fill(); background.raycastTarget = true;
-            if (page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage) background.transform.SetAsFirstSibling();
+            if (framedMenu) background.transform.SetAsFirstSibling();
             var poster = Resources.Load<Texture2D>("OpenZ/Menu/" + (R.View?.Map ?? "L02") + "_poster");
-            if (poster) { var raw = Hud.Node("MissionBackground", overlayRoot).gameObject.AddComponent<RawImage>(); raw.texture = poster; raw.color = new Color(.25f, .25f, .25f, 1); raw.rectTransform.Fill(); raw.raycastTarget = false; if (page == Page.Skirmish || OnlineRoomPage) raw.transform.SetSiblingIndex(1); }
+            if (poster)
+            {
+                var art = Hud.Node("MissionBackground", overlayRoot).gameObject.AddComponent<RawImage>();
+                art.texture = poster;
+                art.color = new Color(.25f, .25f, .25f, 1);
+                art.rectTransform.Fill();
+                art.raycastTarget = false;
+                if (framedMenu) art.transform.SetSiblingIndex(1);
+            }
             var wordmark = Hud.Kit(root, "ForkWordmark", "Wordmarks/wm_openz_vk_menu", new OzRect(80, 4, 300, 100), null, Image.Type.Simple);
             wordmark.preserveAspect = true; wordmark.enabled = wordmark.sprite != null;
             if (!wordmark.sprite) Label(root, "OpenZ-VK", 80, 40, 370, 57, OzForkOptions.Brand);
             bool roomLobby = page == Page.Skirmish || page == Page.Lobby && R.SkirmishRoom;
-            Label(root, page == Page.Portfolio ? "Maps Portfolio" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
+            Label(root, page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
                 roomLobby ? 395 : 80, roomLobby ? 43 : 108, 800, roomLobby ? 29 : 22, OzUi.Ink);
             if (page != Page.Skirmish && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
             if (page == Page.Connect) BuildConnect();

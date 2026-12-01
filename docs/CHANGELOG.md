@@ -2,7 +2,7 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots, explore AI Maps, or generate and share maps from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots, explore AI Maps, or create maps with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player.
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
@@ -20,8 +20,8 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 ## OpenZ-VK 1.5.157 (1 Dec 2026)
 
-- Solo — Generate five candidate maps in Maps Portfolio. Keep favorite layouts, preview them in 3D, and play completed maps in local Skirmish.
-- Maps Portfolio — Hold any reel while drawing new candidates for the other slots. Each candidate gets a name based on its biome. Expand the selected minimap to see the full layout alongside its legend.
+- Solo — Generate five candidate maps with Map Generator. Keep favorite layouts, preview them in 3D, and play completed maps in local Skirmish.
+- Map Generator — Hold any reel while drawing new candidates for the other slots. Each candidate gets a name based on its biome. Expand the selected minimap to see the full layout alongside its legend.
 - Maps Portfolio — Rename, export and import layouts. Set each map's default factory technology, fort turrets and starting vehicles.
 
 ## OpenZ-VK 1.5.156 (1 Dec 2026)

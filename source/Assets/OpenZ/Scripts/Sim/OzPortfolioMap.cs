@@ -29,14 +29,14 @@ namespace OpenZ.Sim
                     obj.blevel = factoryLevel - 1;
             if (vehicleChoice > 0)
             {
-                string kind = vehicleChoice == 2 ? "vehicle:jeep" : "vehicle:light";
+                string kind = vehicleChoice == 2 ? "vehicle:jeep" : vehicleChoice == 3 ? "vehicle:light" : "vehicle:medium";
                 foreach (var vehicle in map.objects.Where(o => o.kind.StartsWith("vehicle:", StringComparison.Ordinal) && o.owner != "neutral").ToArray())
                 {
                     if (vehicleChoice == 1) map.objects.Remove(vehicle);
                     else
                     {
                         vehicle.kind = kind;
-                        vehicle.oid = vehicleChoice == 2 ? 0 : 1;
+                        vehicle.oid = vehicleChoice - 2;
                     }
                 }
             }

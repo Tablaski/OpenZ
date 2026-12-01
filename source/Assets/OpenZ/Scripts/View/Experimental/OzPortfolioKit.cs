@@ -125,6 +125,7 @@ namespace OpenZ.Experimental
             readonly ZMapData grid;
             readonly RenderTexture texture;
             internal RenderTexture Texture => texture;
+            internal const int PreviewWidth = 1920;
             internal float ConversionProgress { get; private set; }
             float angle, pitch = 55, zoom = 1;
             Vector2 offset;
@@ -143,7 +144,8 @@ namespace OpenZ.Experimental
                 camera.backgroundColor = new Color(.15f,.17f,.12f);
                 camera.cullingMask = 1 << Layer;
                 camera.farClipPlane = 900;
-                texture = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32);
+                texture = new RenderTexture(PreviewWidth, 1080, 24, RenderTextureFormat.ARGB32)
+                    { filterMode = FilterMode.Bilinear, name = "Portfolio HD preview" };
                 texture.Create();
                 var lamp = new GameObject("Preview sun");
                 lamp.transform.SetParent(root.transform, false);
@@ -215,6 +217,15 @@ namespace OpenZ.Experimental
                 Render();
             }
 
+            internal void Reset()
+            {
+                angle = 0;
+                pitch = 55;
+                zoom = 1;
+                offset = Vector2.zero;
+                Render();
+            }
+
             internal void Render()
             {
                 var rotation = Quaternion.Euler(pitch, angle, 0);
@@ -233,7 +244,7 @@ namespace OpenZ.Experimental
                 {
                     RenderTexture.active = texture;
                     image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0, false);
-                    return image.EncodeToJPG(83);
+                    return image.EncodeToJPG(91);
                 }
                 finally { RenderTexture.active = previous; Destroy(image); }
             }

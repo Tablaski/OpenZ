@@ -237,6 +237,8 @@ namespace OpenZ.Multiplayer
         Texture2D GeneratedSkirmishMinimap(string mapId, bool fixedTeamColors = false)
         {
             if (string.IsNullOrEmpty(mapId)) return null;
+            var portfolioMap = OzPortfolioLibrary.Find(mapId);
+            if (portfolioMap != null) return PortfolioCandidateImage(portfolioMap, detailed: !fixedTeamColors);
             var key = (mapId, fixedTeamColors);
             if (!skirmishGeneratedMinimaps.TryGetValue(key, out var texture))
                 skirmishGeneratedMinimaps[key] = texture = OzLevelInfo.Load(mapId, fixedTeamColors).Mini;

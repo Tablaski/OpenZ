@@ -132,7 +132,7 @@ namespace OpenZ.Sim
             ValidId(entry.id) && !string.IsNullOrWhiteSpace(entry.title) && entry.title.Length <= 48 &&
             !entry.title.Any(char.IsControl) && entry.grid?.file == entry.id && entry.grid.aiMap && entry.grid.skirmish &&
             entry.matches >= 0 && entry.factoryLevel >= 0 && entry.factoryLevel <= 6 &&
-            entry.vehicleChoice >= 0 && entry.vehicleChoice <= 3 && entry.fortTurrets?.Length == 4 &&
+            entry.vehicleChoice >= 0 && entry.vehicleChoice <= 4 && entry.fortTurrets?.Length == 4 &&
             entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
             entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid);
 

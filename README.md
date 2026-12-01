@@ -17,18 +17,20 @@ OpenZ-VK is a place to play with friends, explore optional rules and work with t
 - **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. The 2026 AI offers four difficulties, with stronger opponents coordinating attacks and reinforcements. The original OpenZ campaign and difficulty controls remain available.
 - **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and optional production and per-player balance rules. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
 - **AI Maps:** explore converted battlefields across five planets, including low-cost AI reproductions of original Z, expansion and multiplayer maps. Browse minimaps and 3D previews when choosing a battlefield. Official OpenZ levels remain available alongside selected AI versions.
-- **Replay Games:** record solo and local Skirmish games or record as the multiplayer host. Rewatch matches with a timeline and team statistics, add bookmarks and comments, and share replay files.
-- **Map Generator:** generate and keep new battlefields for local Skirmish, or share layouts through Maps Portfolio.
+- **Replay Games (proof of concept):** record solo and local Skirmish games or record as the multiplayer host. Rewatch matches with a timeline and team statistics, add bookmarks and comments, and share replay files.
+- **Map Generator (proof of concept):** generate and keep new battlefields for local Skirmish, or share layouts through Maps Portfolio.
 - **Combat profiles and Unit Editor:** use the default OpenZ dynamics or experiment with custom tank and robot behavior. Z Classic is an unfinished attempt to bring back 1996-inspired movement and dodging. The Unit Editor lets you stage fights and create or share profiles.
+
+Map Generator and Replay Games are early proofs of concept (POCs). Both are still far from ready for regular use.
 
 OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-availability preset, not a complete recreation of the original rules. Existing preferences and personal combat profiles are retained across updates.
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from [the latest OpenZ-VK release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [1.5.161 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.5.161-dev) or the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** are ready to play. For manual installation, extract all Windows ZIP parts from the same release into one folder and run **openz-vk.exe**.
-- **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. Development versions are distributed as source only.
+- **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The 1.5.161 development pre-release also provides Windows ZIPs and an installer dedicated to the development channel.
 - **Unity** is required to compile the source. The installer can guide its setup and build a selected `main` or `dev` revision.
 - **Resource ZIPs** contain the base assets needed for source compilation. The installer downloads and reuses the required package.
 

@@ -109,13 +109,15 @@ namespace OpenZ.Sim
             if (type == typeof(string)) return Expression.Call(state, nameof(ValueState.Text), null, value);
             if (type == typeof(ZMapData.Obj) || type == typeof(ZWaypoint))
             {
-                var fields = type.GetFields().Where(f => !f.IsStatic).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
+                var fields = type == typeof(ZMapData.Obj) ? MapObjectFields : WaypointFields;
                 var changed = Expression.Variable(typeof(bool), "changed");
                 var body = new List<Expression>();
                 if (type == typeof(ZMapData.Obj)) body.Add(Expression.Assign(changed,
                     Expression.Call(state, nameof(ValueState.Number), null, Expression.Constant(1L))));
-                else body.Add(Expression.Assign(changed,
-                    TrackExpression(typeof(bool), Expression.Field(value, nameof(ZWaypoint.combatMove)), state)));
+                else body.Add(Expression.Assign(changed, Expression.Call(state, nameof(ValueState.Number), null,
+                    Expression.Or(
+                        Expression.Condition(Expression.Field(value, nameof(ZWaypoint.combatMove)), Expression.Constant(1L), Expression.Constant(0L)),
+                        Expression.Condition(Expression.Field(value, nameof(ZWaypoint.directMove)), Expression.Constant(2L), Expression.Constant(0L))))));
                 body.Add(Expression.Call(state, nameof(ValueState.Prepare), null, Expression.Constant(fields.Length)));
                 for (int i = 0; i < fields.Length; i++)
                 {
@@ -163,7 +165,11 @@ namespace OpenZ.Sim
                     changed = state.Number(value == null ? 0 : 1);
                     if (value == null) { state.Prepare(-1); return changed; }
                 }
-                else changed = state.Number(((ZWaypoint)value).combatMove ? 1 : 0);
+                else
+                {
+                    var waypoint = (ZWaypoint)value;
+                    changed = state.Number((waypoint.combatMove ? 1 : 0) | (waypoint.directMove ? 2 : 0));
+                }
                 var fields = type == typeof(ZMapData.Obj) ? MapObjectFields : WaypointFields;
                 state.Prepare(fields.Length);
                 for (int i = 0; i < fields.Length; i++) changed |= TrackValue(fields[i].FieldType, fields[i].GetValue(value), state.Child(i));

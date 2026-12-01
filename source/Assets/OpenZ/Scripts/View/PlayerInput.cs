@@ -131,6 +131,7 @@ namespace OpenZ
             // ---- left button: deselect on press, live box, final selection on release
             if (mouse.leftButton.wasPressedThisFrame && InView(mp))
             {
+                routeClickUnits.Clear();
                 lDown = true; dragging = false; boxStart = mp;
                 additive = kb.shiftKey.isPressed;                                          // Shift: add to / remove from the selection
                 if (!additive) Selection.Clear();
@@ -150,6 +151,8 @@ namespace OpenZ
 
             // ---- right button release: order
             bool shift = kb.shiftKey.isPressed, ctrl = kb.ctrlKey.isPressed, alt = kb.altKey.isPressed;
+            movePreviewFrame = !over && !dragging && !shift && !ctrl && !alt && !PatrolArmed && pending.Count == 0
+                ? Time.frameCount : -1;
             if (mouse.rightButton.wasPressedThisFrame) rightDownShift = shift;
             if (!over && !ctrl && !alt && Selection.Count > 0)
             {
@@ -174,22 +177,33 @@ namespace OpenZ
                 // the last click of a queue: Shift let go just before the right button used to make it a plain order that replaced
                 // the whole queue (the units went straight to the last point). It is the queue's last point: the queue is sent with it.
                 bool queueClick = shift || (rightDownShift && pending.Count > 0);
+                bool directMove = false;
                 if (!queueClick && TryEject(mp)) { }                                                    // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
                 else if (game.GroundPoint(Cam.ScreenPointToRay(mp), out var gp))
                 {
                     var pt = ZGame.WorldToPx(gp);
+                    directMove = MatchGroundMoveClick(pt.x, pt.y, queueClick || ctrl || alt || Hover != null ||
+                        OzBindings.Held(OzAction.NearestOnly));
                     OzShuttleQueueInput.Click(pending.Count == 0, queueClick);                                // K410 (DV125): a Shift click for a flying shuttle goes after its route (View/OzShuttleQueueInput.cs)
                     bool added = false;
                     foreach (var u in Selection)
                     {
                         var wp = BuildWaypoint(u, Hover, pt.x, pt.y, ctrl, alt);
                         if (wp.mode == WpMode.None) continue;
+                        if (directMove && wp.mode == WpMode.Move && !u.IsShuttle) wp.directMove = true;
                         if (!pending.TryGetValue(u, out var l)) pending[u] = l = new List<ZWaypoint>();
                         l.Add(wp); added = true;
                     }
                     if (added)
                     {
                         MarkerPos = gp;
+                        if (!queueClick && !ctrl && !alt && Hover == null)
+                        {
+                            moveRouteAnchor = ZPathing.RepresentativeMoveUnit(Selection, game.player);
+                            moveRouteGoalX = pt.x >> 4;
+                            moveRouteGoalY = pt.y >> 4;
+                            ClearMovePreview();
+                        }
                         OzShuttleKickflip.OrderClick(Selection, mp, gp, queueClick, OzBindings.Held(OzAction.NearestOnly));
                         if (!shift) Flush(OzBindings.Held(OzAction.NearestOnly), mp);
                     }
@@ -228,6 +242,112 @@ namespace OpenZ
                 if (OzBindings.Pressed(OzAction.NextVehicle)) Cycle('v', ZKind.Vehicle, mp);
                 if (OzBindings.Pressed(OzAction.NextGun)) Cycle('g', ZKind.Cannon, mp);
             }
+        }
+
+        const int DirectMoveClickRadius = 24;
+        const float MovePreviewInterval = .15f;
+        int movePreviewFrame = -1;
+        float nextMovePreview;
+        ZPathing.MovePreview movePreview, displayedMovePreview;
+        ZObject movePreviewUnit, moveRouteAnchor;
+        int movePreviewX, movePreviewY, movePreviewStartX, movePreviewStartY;
+        int moveRouteGoalX, moveRouteGoalY;
+
+        internal ZObject MoveRouteAnchor => moveRouteAnchor != null && Selection.Contains(moveRouteAnchor) ? moveRouteAnchor : null;
+
+        void ClearMovePreview()
+        {
+            movePreview = displayedMovePreview = null;
+            movePreviewUnit = null;
+        }
+
+        internal ZPathing.MovePreview UpdateMovePreview()
+        {
+            var mouse = Mouse.current;
+            if (movePreviewFrame != Time.frameCount || Selection.Count == 0 || mouse == null || Hover != null ||
+                !InView(mouse.position.ReadValue()) || OzRightDrag.Scrolling(mouse) ||
+                (OpenZHud.I && OpenZHud.I.PointerOverUi) ||
+                OzBindings.Held(OzAction.NearestOnly) || game.World.Pathing?.TravelTimeRouting != true)
+            {
+                ClearMovePreview();
+                return null;
+            }
+
+            var now = Time.unscaledTime;
+            if (displayedMovePreview != null && displayedMovePreview.Version != W.Path.Version) ClearMovePreview();
+            if (movePreview != null)
+            {
+                if (!Selection.Contains(movePreviewUnit) || movePreview.Version != W.Path.Version) ClearMovePreview();
+                else
+                {
+                    movePreview.Advance();
+                    if (movePreview.Finished)
+                    {
+                        displayedMovePreview = movePreview;
+                        movePreview = null;
+                    }
+                }
+            }
+            if (movePreview == null && now >= nextMovePreview)
+            {
+                nextMovePreview = now + MovePreviewInterval;
+                var unit = ZPathing.RepresentativeMoveUnit(Selection, game.player);
+                if (unit == null || !game.GroundPoint(Cam.ScreenPointToRay(mouse.position.ReadValue()), out var ground))
+                {
+                    ClearMovePreview();
+                    return null;
+                }
+                var point = ZGame.WorldToPx(ground);
+                int x = point.x, y = point.y;
+                if (MoveRouteAnchor != null && (x >> 4) == moveRouteGoalX && (y >> 4) == moveRouteGoalY)
+                {
+                    ClearMovePreview();
+                    return null;
+                }
+                if (unit != movePreviewUnit || (x >> 4) != movePreviewX || (y >> 4) != movePreviewY ||
+                    (unit.CenterX >> 4) != movePreviewStartX || (unit.CenterY >> 4) != movePreviewStartY)
+                {
+                    if (unit != movePreviewUnit) displayedMovePreview = null;
+                    movePreviewUnit = unit;
+                    movePreviewX = x >> 4;
+                    movePreviewY = y >> 4;
+                    movePreviewStartX = unit.CenterX >> 4;
+                    movePreviewStartY = unit.CenterY >> 4;
+                    movePreview = W.Pathing.BeginMovePreview(unit, x, y);
+                }
+            }
+            return displayedMovePreview;
+        }
+
+        readonly List<int> routeClickUnits = new List<int>();
+        ZWorld routeClickWorld;
+        int routeClickX, routeClickY;
+        float routeClickTime;
+
+        bool MatchGroundMoveClick(int x, int y, bool specialOrder)
+        {
+            if (specialOrder || !Selection.Any(u => u.CanMove && !u.IsShuttle))
+            {
+                routeClickUnits.Clear();
+                return false;
+            }
+
+            var now = Time.unscaledTime;
+            int dx = x - routeClickX, dy = y - routeClickY;
+            bool repeat = routeClickWorld == W && now - routeClickTime <= 1f &&
+                (long)dx * dx + (long)dy * dy <= DirectMoveClickRadius * DirectMoveClickRadius &&
+                routeClickUnits.Count == Selection.Count;
+            for (int i = 0; repeat && i < Selection.Count; i++)
+                repeat = routeClickUnits[i] == Selection[i].Id;
+
+            routeClickUnits.Clear();
+            if (repeat) return true;
+            foreach (var unit in Selection) routeClickUnits.Add(unit.Id);
+            routeClickWorld = W;
+            routeClickX = x;
+            routeClickY = y;
+            routeClickTime = now;
+            return false;
         }
 
         /// <summary></summary>

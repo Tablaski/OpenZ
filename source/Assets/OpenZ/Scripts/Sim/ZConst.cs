@@ -43,6 +43,8 @@ namespace OpenZ.Sim
         /// while it is the unit's first waypoint (the rule's switch on). A mark on the order, not a part of it: Equals does not compare it.</summary>
         public bool sprint;
 
+        public bool directMove;
+
         /// <summary>Hull steering may choose the nearer axis for this move because it was ordered during combat.</summary>
         internal bool combatMove;
         internal bool IsPlayerMoveOrder => playerGiven && refId > ZPathing.RefStepAside &&
@@ -54,7 +56,7 @@ namespace OpenZ.Sim
             new ZWaypoint { mode = WpMode.Move, refId = refId, x = x, y = y, attackTo = attackTo };
 
         public bool Equals(ZWaypoint o) =>
-            o.mode == mode && o.refId == refId && o.x == x && o.y == y && o.attackTo == attackTo && o.playerGiven == playerGiven && o.leash == leash;
+            o.mode == mode && o.refId == refId && o.x == x && o.y == y && o.attackTo == attackTo && o.playerGiven == playerGiven && o.leash == leash && o.directMove == directMove;
         public override bool Equals(object obj) => obj is ZWaypoint w && Equals(w);
         public override int GetHashCode() => (int)mode ^ (refId << 4) ^ (x << 8) ^ (y << 20);
     }

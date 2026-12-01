@@ -157,9 +157,15 @@ namespace OpenZ
             bool ghost = OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost;
             var tracked = ghost ? OpenZ.Multiplayer.DuelRuntime.I.CurrentGhostView : null;
             var selection = input.DisplaySelection;
-            bool keepMoveRoute = selection.Count == 1 && g.World.Pathing?.TravelTimeRouting == true;
+            var preview = ghost ? null : input.UpdateMovePreview();
+            bool showingPreview = preview?.Points?.Count > 0;
+            if (showingPreview) DrawMovePreview(g, preview);
+            bool groupRoute = !ghost && selection.Count > 1 && !queuing;
+            var routeUnit = !showingPreview && g.World.Pathing?.TravelTimeRouting == true
+                ? (selection.Count == 1 ? selection[0] : groupRoute ? input.MoveRouteAnchor : null)
+                : null;
             var guestRoute = OpenZ.Multiplayer.DuelRuntime.Active
-                ? OpenZ.Multiplayer.DuelRuntime.I.SelectedMoveRoute(g, !ghost && keepMoveRoute ? selection[0] : null)
+                ? OpenZ.Multiplayer.DuelRuntime.I.SelectedMoveRoute(g, ghost ? null : routeUnit)
                 : null;
             foreach (var o in selection)
             {
@@ -182,7 +188,8 @@ namespace OpenZ
                     Draw(ring, pa + Vector3.up * 0.1f, 0.8f, markerMat); Draw(ring, pb + Vector3.up * 0.1f, 0.8f, markerMat);
                 }
                 bool aiOrder = o.AiHelpStatus == DuelAiStatus.Ordered;
-                bool activeMoveRoute = keepMoveRoute && (o.HasActiveMoveRoute || guestRoute?.Length > 0);
+                bool activeMoveRoute = o == routeUnit && (o.HasActiveMoveRoute || guestRoute?.Length > 0);
+                if (!queuing && (showingPreview || (groupRoute && input.MoveRouteAnchor != null && o != routeUnit))) continue;
                 if (!showPath && !aiOrder && !activeMoveRoute) continue;
                 if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.25f, 1f, .49f, .95f), 1.3f), 4);
                 var routeMaterial = aiOrder ? aiPathMat : pathMat;
@@ -249,6 +256,48 @@ namespace OpenZ
                 }
             }
             // (the old pulsing yellow order ring at input.MarkerPos is gone: the restyled HUD draws the "-ED" order marker,
+        }
+
+        ZPathing.MovePreview drawnPreview;
+        readonly List<Vector3> previewDots = new List<Vector3>(96);
+        readonly List<Vector3> previewGroundSamples = new List<Vector3>(96);
+
+        void DrawMovePreview(ZGame game, ZPathing.MovePreview preview)
+        {
+            if (drawnPreview != preview)
+            {
+                drawnPreview = preview;
+                previewDots.Clear();
+                previewGroundSamples.Clear();
+                int x = preview.X, y = preview.Y;
+                float length = 0;
+                foreach (var point in preview.Points)
+                {
+                    length += Vector2.Distance(new Vector2(x, y), new Vector2(point.x, point.y));
+                    x = point.x; y = point.y;
+                }
+                float step = Mathf.Max(12f, length / 95f), toDot = step * .5f;
+                x = preview.X; y = preview.Y;
+                foreach (var point in preview.Points)
+                {
+                    var a = ZGame.PxToWorld(x, y);
+                    var b = ZGame.PxToWorld(point.x, point.y);
+                    float leg = Vector2.Distance(new Vector2(x, y), new Vector2(point.x, point.y));
+                    for (; toDot < leg; toDot += step)
+                        previewGroundSamples.Add(Vector3.Lerp(a, b, toDot / leg));
+                    toDot -= leg;
+                    x = point.x; y = point.y;
+                }
+                previewGroundSamples.Add(ZGame.PxToWorld(x, y));
+            }
+
+            int limit = Mathf.Min(previewGroundSamples.Count, previewDots.Count + 12);
+            for (int i = previewDots.Count; i < limit; i++)
+            {
+                var p = previewGroundSamples[i];
+                previewDots.Add(Seat(game, p, .12f, OnDeck(p)));
+            }
+            foreach (var p in previewDots) Draw(dot, p, .15f, markerMat);
         }
 
         void DrawGhostRoute(ZGame game, ZObject unit, OpenZ.Multiplayer.DuelRuntime.GhostFrame view)

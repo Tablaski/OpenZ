@@ -412,11 +412,8 @@ namespace OpenZ.Multiplayer
 
                 void SetRoster(bool classic)
                 {
-                    if (rules.CustomRoster || rules.ClassicUnits != classic)
-                    {
-                        rules.SwapPresetMissileLauncher = false;
-                        rules.UseHeavy1996 = false;
-                    }
+                    if (rules.CustomRoster || rules.ClassicUnits != classic) rules.SwapPresetMissileLauncher = false;
+                    rules.UseHeavy1996 = classic;
                     rules.ClassicUnits = classic;
                     rules.CustomRoster = false;
                     RemoveDisallowedExtras(rules);
@@ -442,7 +439,7 @@ namespace OpenZ.Multiplayer
             DrawConstructionTimeSlider(speed, 17, 48, 1000, 925, rules.BuildPercent[seat], editable,
                 duration => { rules.BuildPercent[seat] = duration; save(rules); });
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 321, 800, 18, OzUi.Amber);
-            BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 350, 1040, editable);
+            BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 350, 1040, editable, rules.UseHeavy1996);
             Button(panel, roomArmyTotal ? "HIDE STARTING ARMY" : "VIEW STARTING ARMY", 30, 468, 450, () => { roomArmyTotal = !roomArmyTotal; dirty = true; });
             Button(panel, "RESET PLAYER", 495, 468, 315, () =>
             { Array.Clear(rules.Extras, seat * 4, 4); rules.BuildPercent[seat] = 100; save(rules); }, enabled: editable);

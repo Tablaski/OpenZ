@@ -112,11 +112,8 @@ namespace OpenZ.Multiplayer
         {
             if (preset == DuelUnitPreset.Custom) { CustomClassicMissileLauncher = ClassicMissileLauncher; UnitPreset = preset; return; }
             if (preset != DuelUnitPreset.OpenZ && preset != DuelUnitPreset.Z1996) throw new ArgumentOutOfRangeException(nameof(preset));
-            if (UnitPreset != preset)
-            {
-                SwapPresetMissileLauncher = false;
-                UseHeavy1996 = false;
-            }
+            if (UnitPreset != preset) SwapPresetMissileLauncher = false;
+            UseHeavy1996 = preset == DuelUnitPreset.Z1996;
             CustomClassicMissileLauncher = preset == DuelUnitPreset.Z1996;
             UnitPreset = preset; AllowedUnits = new List<string>(preset == DuelUnitPreset.OpenZ ? DuelUnitRoster.All : DuelUnitRoster.Z1996);
             ExcludeMammoth = ExcludeBizon = preset == DuelUnitPreset.Z1996;

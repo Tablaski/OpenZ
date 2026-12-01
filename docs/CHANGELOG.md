@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.152 (1 Dec 2026)
+
+- All unit thumbnails in Allowed Units and the starting army selector are visible without scrolling.
+
 ## OpenZ-VK 1.5.151 (30 Nov 2026)
 
 - Solo + 1 vs 1 — Fort corner turrets and defenders on the ramparts must be fully inside an attacker's weapon range to take direct or splash damage, including from the MSLR 1996 salvo.

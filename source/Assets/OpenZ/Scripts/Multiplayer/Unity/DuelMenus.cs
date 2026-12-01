@@ -20,7 +20,7 @@ namespace OpenZ.Multiplayer
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
         DuelRuntime R => DuelRuntime.I;
         Canvas canvas;
-        RectTransform root, overlayRoot;
+        RectTransform root, overlayRoot, unitDialog;
         OpenZMainMenu originalMenu;
         bool dirty = true;
         int pickerGroup = -1, pickerSlot;
@@ -149,6 +149,12 @@ namespace OpenZ.Multiplayer
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
             if ((page == Page.Skirmish || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if (unitDialog)
+            {
+                var room = root.rect.size - new Vector2(32, 32);
+                var size = unitDialog.sizeDelta;
+                unitDialog.localScale = Vector3.one * Mathf.Clamp01(Mathf.Min(room.x / size.x, room.y / size.y));
+            }
             UpdateHostSetup();
             if (OnlineRoomPage) TickOnlinePings();
             HandleGhostKeys();
@@ -178,6 +184,7 @@ namespace OpenZ.Multiplayer
                 }
             }
             setupMarker = null;
+            unitDialog = null;
             if (overlayRoot) { overlayRoot.gameObject.SetActive(false); Destroy(overlayRoot.gameObject); }
             if (page != Page.Lobby && page != Page.Skirmish) ReleaseLobbyFlyby();
             lobbyFlybyImage = null;
@@ -509,7 +516,7 @@ namespace OpenZ.Multiplayer
             shade.rectTransform.Fill();
             shade.raycastTarget = true;
             var panel = Panel("ALLOWED UNITS", 220, 155, 1480, 790);
-            if (OnlineRoomPage) FitSetupDialog(shade.rectTransform, panel, 1480, 790);
+            FitUnitDialog(shade.rectTransform, panel, 1480, 790);
             Button(panel, "CLOSE", 1260, 12, 190, () => { PauseHostSetup(); roomCustomUnits = false; dirty = true; });
             var roster = new DuelRules();
             roster.SetUnitPreset(rules.CustomRoster ? DuelUnitPreset.Custom : rules.ClassicUnits ? DuelUnitPreset.Z1996 : DuelUnitPreset.OpenZ);
@@ -532,14 +539,8 @@ namespace OpenZ.Multiplayer
                 rules.ExcludeBizon = roster.ExcludeBizon;
                 RemoveDisallowedExtras(rules);
                 save(rules);
-            }, roomRosterScroll, value =>
-            {
-                if (Mathf.Abs(value - roomRosterScroll) > .007f) PauseHostSetup();
-                roomRosterScroll = value;
             }, false);
         }
-
-        float roomRosterScroll = 1;
 
         void BuildRoomModeration(int x, int y, int width)
         {
@@ -1198,39 +1199,62 @@ namespace OpenZ.Multiplayer
             shade.raycastTarget = true;
             string title = fort ? "ON THE FORT · SELECT CANNON" : "OUTSIDE THE FORT · SELECT UNIT";
             var panel = Panel(title + " · SLOT " + (slot % 4 + 1), 340, 180, 1240, 720);
-            if (OnlineRoomPage) FitSetupDialog(shade.rectTransform, panel, 1240, 720);
+            FitUnitDialog(shade.rectTransform, panel, 1240, 720);
             var backing = Hud.Img(panel, "UnitPickerBackground", OzUi.GM950);
             backing.rectTransform.Fill();
             backing.transform.SetAsFirstSibling();
             backing.raycastTarget = true;
             Button(panel, "CLOSE", 1030, 14, 180, close);
             Label(panel, fort ? "Fort mounts accept cannons only." : "One squad, vehicle or cannon per slot.", 24, 72, 1150, 18, OzUi.Muted);
-            if (fort) Category("TURRETS", DuelRules.AllowedFortTurrets.Where(allows).ToArray(), 112);
+            float categoryY = 112;
+            if (fort) Category("TURRETS", DuelRules.AllowedFortTurrets.Where(allows).ToArray());
             else
             {
                 var units = DuelRules.AllowedExtras.Where(allows).ToArray();
-                Category("ROBOTS", units.Where(t => ZBuildLists.IsRobot(t) || t == "heroes").ToArray(), 112);
-                Category("VEHICLES", units.Where(t => !ZBuildLists.IsRobot(t) && t != "heroes" && !ZBuildLists.IsCannon(t)).ToArray(), 280);
-                Category("CANNONS", units.Where(ZBuildLists.IsCannon).ToArray(), 448);
+                Category("ROBOTS", units.Where(t => ZBuildLists.IsRobot(t) || t == "heroes").ToArray());
+                Category("VEHICLES", units.Where(t => !ZBuildLists.IsRobot(t) && t != "heroes" && !ZBuildLists.IsCannon(t)).ToArray());
+                Category("CANNONS", units.Where(ZBuildLists.IsCannon).ToArray());
             }
             Button(panel, "EMPTY SLOT", 24, 625, 360, () => choose(""), primary: string.IsNullOrEmpty(selected), enabled: editable,
                 showSelection: true);
 
-            void Category(string name, string[] types, float y)
+            void Category(string name, string[] types)
             {
-                var category = Hud.Node(name, panel); category.TL(24, y, 1190, 310);
+                if (types.Length == 0) return;
+                const int maxColumns = 10;
+                const float width = 1190, headerHeight = 28, rowPitch = 100, gap = 8, portraitSize = 58;
+                int columns = Math.Min(maxColumns, types.Length);
+                int rows = (types.Length + columns - 1) / columns;
+                float height = headerHeight + rows * rowPitch;
+                var category = Hud.Node(name, panel);
+                category.TL(24, categoryY, width, height);
+                categoryY += height + gap;
                 Label(category, name, 0, 0, 1150, 18, OzUi.Amber);
-                float pitch = Mathf.Min(148, 1190f / Mathf.Max(1, types.Length));
-                float cardWidth = pitch - 8;
+                float pitch = Mathf.Min(148, (width + gap) / columns);
+                float cardWidth = pitch - gap;
                 for (int i = 0; i < types.Length; i++)
                 {
                     string type = types[i];
-                    var button = Button(category, UnitName(type), i * pitch, 30, cardWidth,
-                        () => choose(type), type == selected, editable, height: 130, showSelection: true);
+                    var button = Button(category, UnitName(type), i % columns * pitch, headerHeight + i / columns * rowPitch,
+                        cardWidth, () => choose(type), type == selected, editable, height: rowPitch - gap, showSelection: true);
                     button.name = "SELECT " + type;
-                    Portrait(button, type, (cardWidth - 72) / 2, 12, 72);
+                    Portrait(button, type, (cardWidth - portraitSize) / 2, 4, portraitSize);
                 }
             }
+        }
+
+        void FitUnitDialog(RectTransform shade, RectTransform panel, float width, float height)
+        {
+            if (OnlineRoomPage)
+            {
+                FitSetupDialog(shade, panel, width, height);
+                return;
+            }
+
+            var center = panel.anchoredPosition + new Vector2((width - 1920) / 2, (1080 - height) / 2);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, .5f);
+            panel.anchoredPosition = center;
+            unitDialog = panel;
         }
         void SetArmySlot(DuelRules rules, string type)
         {

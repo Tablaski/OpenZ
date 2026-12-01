@@ -102,7 +102,6 @@ namespace OpenZ.Multiplayer
                 onlineRosterPosition = view.Scroll / SetupView.ScrollScale;
             }
             else if (IsPositionSetupMenu(out _)) CloseOnlinePlayerMenu();
-            if (roomCustomUnits) roomRosterScroll = view.Scroll / SetupView.ScrollScale;
             onlineUnitFort = view.Fort;
             onlineUnitSlot = view.Slot;
             onlineUnitSelected = view.Unit;
@@ -215,7 +214,6 @@ namespace OpenZ.Multiplayer
                 view.Slot = onlineUnitSlot;
                 view.Unit = onlineUnitSelected;
             }
-            else if (panel == SetupPanel.AllowedUnits) view.Scroll = QuantizeSetupScroll(roomRosterScroll);
             else if (panel == SetupPanel.AiHelp)
             {
                 view.AiIdle = onlineAiIdle;

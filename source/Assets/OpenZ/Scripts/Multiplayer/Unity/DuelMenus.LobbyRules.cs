@@ -11,7 +11,6 @@ namespace OpenZ.Multiplayer
     {
         enum LobbyDialog { None, Units, Proposal, OpenZMaps, ArmyPresets, Rename, AiHelp }
         LobbyDialog lobbyDialog;
-        float allowedScroll = 1;
         string openZMapId, presetName, presetStatus;
         string nameDraft, renameStatus;
         OzLevelPreview lobbyFlyby;
@@ -203,6 +202,7 @@ namespace OpenZ.Multiplayer
             if (lobbyDialog == LobbyDialog.AiHelp) { BuildAiHelp(rules, editable); return; }
             var shade = Hud.Img(root, "LobbyRulesShade", new Color(0, 0, 0, .94f)); shade.rectTransform.Fill(); shade.raycastTarget = true;
             var panel = Panel("ALLOWED UNITS", 220, 155, 1480, 790);
+            FitUnitDialog(shade.rectTransform, panel, 1480, 790);
             var background = Hud.Img(panel, "LobbyRulesBackground", OzUi.GM950); background.rectTransform.Fill(); background.transform.SetAsFirstSibling(); background.raycastTarget = true;
             Button(panel, "CLOSE", 1260, 12, 190, () => { lobbyDialog = LobbyDialog.None; dirty = true; });
             Label(panel, editable ? R.IsHost ? "HOST RULES · changes clear both READY confirmations" : "YOUR PROPOSAL · edits stay local until you send them" : "CURRENT HOST RULES · use PREPARE SETTINGS to propose changes", 24, 58, 1390, 18, OzUi.Muted);
@@ -260,7 +260,7 @@ namespace OpenZ.Multiplayer
         }
         void BuildAllowedUnits(RectTransform panel, DuelRules rules, bool editable)
         {
-            OzAllowedUnitsPanel.Build(panel,rules,editable,()=>EditLobbyRules(rules),allowedScroll,p=>allowedScroll=p,false);
+            OzAllowedUnitsPanel.Build(panel, rules, editable, () => EditLobbyRules(rules), false);
         }
         static void AddLobbyTip(RectTransform target, OzText label, string text)
         {

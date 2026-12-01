@@ -16,7 +16,7 @@ namespace OpenZ
         [Serializable] sealed class Selection { public int schema,preset;public string[] allowed;public bool excludeMammoth,excludeBizon,classicMissileLauncher,swapPresetMissileLauncher; }
         static OzSoloAllowedUnits instance;static int closedFrame=-1;
         public static bool CapturesInput=>instance||closedFrame==Time.frameCount;
-        DuelRules rules;Action changed;RectTransform sheet;float scroll=1;
+        DuelRules rules;Action changed;RectTransform sheet;
         public static DuelRules Read()
         {
             var rules=new DuelRules();string json=PlayerPrefs.GetString(Preference,"");if(json.Length==0)
@@ -54,7 +54,7 @@ namespace OpenZ
             var go=new GameObject("Solo allowed units",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)){layer=5};
             instance=go.AddComponent<OzSoloAllowedUnits>();instance.rules=Read();instance.changed=changed;
             var canvas=go.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=1150;
-            var scaler=go.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1920,1080);scaler.matchWidthOrHeight=1;
+            var scaler=go.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1920,1080);scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
             if(!EventSystem.current){var input=new GameObject("Solo unit input",typeof(EventSystem),typeof(InputSystemUIInputModule));input.transform.SetParent(go.transform,false);input.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();}
             instance.Build();
         }
@@ -76,12 +76,16 @@ namespace OpenZ
         {
             if(sheet){sheet.gameObject.SetActive(false);Destroy(sheet.gameObject);}
             sheet=Hud.Node("Sheet",transform);sheet.Fill();var shade=Hud.Img(sheet,"Shade",new Color(0,0,0,.94f));shade.rectTransform.Fill();shade.raycastTarget=true;
-            var panel=Hud.Node("Solo unit selection",sheet);panel.TL(220,155,1480,790);var bg=Hud.Img(panel,"Background",OzUi.GM950);bg.rectTransform.Fill();bg.raycastTarget=true;Hud.Plate(panel,"lg",0,OzForkOptions.Accent);
+            var panel = Hud.Node("Solo unit selection", sheet);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, .5f);
+            panel.sizeDelta = new Vector2(1480, 790);
+            panel.anchoredPosition = new Vector2(0, -10);
+            var bg=Hud.Img(panel,"Background",OzUi.GM950);bg.rectTransform.Fill();bg.raycastTarget=true;Hud.Plate(panel,"lg",0,OzForkOptions.Accent);
             Hud.Label(panel,"Title","ALLOWED UNITS · SOLO",25,OzForkOptions.Accent).At(24,20,OzH.L,false,1150);
             Hud.Label(panel,"Help","NEXT SOLO MISSION · applies to you and the computer. Multiplayer settings stay separate.",18,OzUi.Muted).At(24,58,OzH.L,false,1390);
             var close=HudButton.Make(panel,"CLOSE","CLOSE",new Vector2(190,46),HudButtonKind.Large,17);
             close.Rt.TL(1260,12,190,46);close.Bg.raycastTarget=true;var button=close.Rt.gameObject.AddComponent<Button>();button.targetGraphic=close.Bg;button.onClick.AddListener(Dismiss);
-            OzAllowedUnitsPanel.Build(panel,rules,true,Save,scroll,p=>scroll=p,true);
+            OzAllowedUnitsPanel.Build(panel,rules,true,Save,true);
         }
         public static void Dismiss()
         {

@@ -23,7 +23,7 @@ namespace OpenZ.Multiplayer
         readonly HashSet<string> portfolioKeep = new HashSet<string>();
         readonly Queue<OzPortfolioMap> portfolioBuildQueue = new Queue<OzPortfolioMap>();
         readonly OzPortfolioMap[] portfolioDraw = new OzPortfolioMap[5];
-        readonly RawImage[] portfolioReels = new RawImage[5];
+        readonly float[] portfolioLandedAt = new float[5];
         Texture2D[] portfolioReelFrames;
         readonly Dictionary<(string, int), Texture2D> portfolioExamples = new Dictionary<(string, int), Texture2D>();
         readonly string[] portfolioErrors = new string[5];
@@ -445,45 +445,51 @@ namespace OpenZ.Multiplayer
             return portfolioExamples[key] = image;
         }
 
-        void BeginPortfolioDraw()
+        void BeginPortfolioDraw() => StartPortfolioDraw(false);
+
+        void StartPortfolioDraw(bool keepHeld)
         {
-            foreach (var candidate in portfolioDraw)
+            if (portfolioRoll != null) return;
+            if (!keepHeld) portfolioKeep.Clear();
+            var rolling = new List<int>(portfolioDraw.Length);
+            for (int i = 0; i < portfolioDraw.Length; i++)
             {
-                if (candidate == null || OzPortfolioLibrary.Find(candidate.id) != null) continue;
-                if (skirmishGeneratedMinimaps.Remove((candidate.id, true), out var old) && old) Destroy(old);
+                var candidate = portfolioDraw[i];
+                if (candidate != null && portfolioKeep.Contains(candidate.id)) continue;
+                if (candidate != null && OzPortfolioLibrary.Find(candidate.id) == null &&
+                    skirmishGeneratedMinimaps.Remove((candidate.id, true), out var old) && old) Destroy(old);
+                portfolioDraw[i] = null;
+                portfolioErrors[i] = null;
+                portfolioLandedAt[i] = 0;
+                rolling.Add(i);
             }
-            Array.Clear(portfolioDraw, 0, portfolioDraw.Length);
-            Array.Clear(portfolioErrors, 0, portfolioErrors.Length);
-            portfolioKeep.Clear(); portfolioInspection = 0;
+            if (rolling.Count == 0) return;
+            if (!keepHeld || portfolioDraw[portfolioInspection] == null) portfolioInspection = rolling[0];
             portfolioRollStart = Time.unscaledTime;
             portfolioStatus = "";
             OpenPortfolioPage(PortfolioPage.Draw);
-            portfolioRoll = StartCoroutine(DrawPortfolioBatch(Guid.NewGuid().ToString("N"), portfolioSettings.Copy()));
+            portfolioRoll = StartCoroutine(DrawPortfolioBatch(Guid.NewGuid().ToString("N"), portfolioSettings.Copy(), rolling));
         }
 
-        IEnumerator DrawPortfolioBatch(string seed, OzPortfolioGenerator.Settings settings)
+        IEnumerator DrawPortfolioBatch(string seed, OzPortfolioGenerator.Settings settings, List<int> rolling)
         {
-            var frames = PortfolioReelFrames();
-            var tasks = Enumerable.Range(1, portfolioDraw.Length).Select(slot =>
+            var tasks = rolling.Select(slot =>
             {
-                string candidate = seed + "-" + slot;
+                string candidate = seed + "-" + (slot + 1);
                 return Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None));
             }).ToArray();
-            for (int i = 0; i < portfolioDraw.Length; i++)
+            for (int i = 0; i < rolling.Count; i++)
             {
                 var task = tasks[i];
-                while (!task.IsCompleted || Time.unscaledTime < portfolioRollStart + .65f + i * .28f)
-                {
-                    if (page == Page.Portfolio && portfolioPage == PortfolioPage.Draw)
-                    {
-                        int frame = (int)((Time.unscaledTime - portfolioRollStart) * 12);
-                        for (int slot = i; slot < portfolioReels.Length; slot++)
-                            if (portfolioReels[slot]) portfolioReels[slot].texture = frames[(frame + slot * 3) % frames.Length];
-                    }
+                while (!task.IsCompleted || Time.unscaledTime < portfolioRollStart + 1.05f + i * .42f)
                     yield return null;
+                int slot = rolling[i];
+                if (task.Status == TaskStatus.RanToCompletion)
+                {
+                    portfolioDraw[slot] = task.Result;
+                    portfolioLandedAt[slot] = Time.unscaledTime;
                 }
-                if (task.Status == TaskStatus.RanToCompletion) portfolioDraw[i] = task.Result;
-                else portfolioErrors[i] = task.Exception?.GetBaseException().Message ?? "Generation interrupted.";
+                else portfolioErrors[slot] = task.Exception?.GetBaseException().Message ?? "Generation interrupted.";
                 PortfolioRefresh();
             }
             portfolioRoll = null;
@@ -492,22 +498,38 @@ namespace OpenZ.Multiplayer
 
         void BuildPortfolioDraw()
         {
-            var panel = Panel("CHOOSE WHAT TO KEEP", 60, 185, 1800, 805);
+            var panel = Panel("HOLD THE MAPS TO KEEP", 60, 185, 1800, 805);
             for (int i = 0; i < portfolioDraw.Length; i++)
             {
                 int slot = i, x = 25 + i * 352;
                 var map = portfolioDraw[i];
-                Button(panel, map?.title ?? (portfolioErrors[i] == null ? "" : "NO VALID MAP"),
+                bool held = map != null && portfolioKeep.Contains(map.id);
+                var card = Button(panel, map == null && portfolioErrors[i] != null ? "NO VALID MAP" : "",
                     x, 63, 326, () => { portfolioInspection = slot; dirty = true; }, i == portfolioInspection, map != null, height: 174);
-                portfolioReels[i] = null;
+                var reel = Hud.Node("Reel window", card).TL(16, 8, 294, 129);
+                reel.gameObject.AddComponent<RectMask2D>();
+                var brass = new Color32(125, 102, 62, 255);
+                ReelLine(card, "Top brass edge", 14, 6, 298, 2, brass);
+                ReelLine(card, "Bottom brass edge", 14, 137, 298, 2, brass);
+                ReelLine(card, "Left reel index", 12, 72, 10, 2, brass);
+                ReelLine(card, "Right reel index", 304, 72, 10, 2, brass);
                 if (map != null)
                 {
-                    DrawPortfolioImage(panel, PortfolioCandidateImage(map), x + 24, 70, 276, 111);
-                    Button(panel, portfolioKeep.Contains(map.id) ? "SELECTED" : "KEEP THIS MAP", x, 244, 326,
-                        () => { if (!portfolioKeep.Add(map.id)) portfolioKeep.Remove(map.id); dirty = true; }, portfolioKeep.Contains(map.id));
+                    var thumbnail = DrawPortfolioImage(reel, PortfolioCandidateImage(map), 0, 0, 294, 129);
+                    if (thumbnail && Time.unscaledTime - portfolioLandedAt[i] < .24f)
+                        thumbnail.gameObject.AddComponent<PortfolioReelLanding>().Launch(thumbnail.rectTransform, portfolioLandedAt[i]);
+                    Label(card, map.title, 19, 146, 286, 21, OzUi.Ink);
                 }
                 else if (portfolioErrors[i] == null)
-                    portfolioReels[i] = DrawPortfolioImage(panel, PortfolioReelFrames()[i], x + 24, 71, 276, 153);
+                {
+                    reel.gameObject.AddComponent<PortfolioReelMotion>().StartReel(PortfolioReelFrames(), i, portfolioRollStart);
+                    var shade = Hud.Node("Curved reel shading", reel).gameObject.AddComponent<PortfolioReelShade>();
+                    shade.rectTransform.Fill();
+                    shade.raycastTarget = false;
+                    Label(card, "DRAWING", 19, 146, 286, 18, OzUi.Muted);
+                }
+                Button(panel, held ? "HELD" : "HOLD", x, 244, 326, () =>
+                    { if (!portfolioKeep.Add(map.id)) portfolioKeep.Remove(map.id); dirty = true; }, held, map != null);
             }
             var inspected = portfolioDraw[portfolioInspection];
             if (inspected != null)
@@ -519,9 +541,18 @@ namespace OpenZ.Multiplayer
             }
             else if (portfolioErrors[portfolioInspection] != null)
                 Label(panel, portfolioErrors[portfolioInspection], 30, 351, 1500, 22, OzUi.Amber);
-            Button(panel, "DRAW AGAIN", 24, 743, 240, BeginPortfolioDraw, enabled: portfolioRoll == null && portfolioKeep.Count == 0);
+            Button(panel, "SPIN AGAIN", 24, 743, 240, () => StartPortfolioDraw(true),
+                enabled: portfolioRoll == null && portfolioKeep.Count < portfolioDraw.Length);
+            Label(panel, portfolioKeep.Count + " held", 290, 757, 220, 20, OzUi.Muted);
             Button(panel, "KEEP FOR LATER", 1148, 743, 292, () => SavePortfolioDraw(false), enabled: portfolioKeep.Count > 0);
-            Button(panel, "BUILD SELECTED IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);
+            Button(panel, "BUILD HELD MAPS IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);
+        }
+
+        static void ReelLine(Transform parent, string name, float x, float y, float width, float height, Color color)
+        {
+            var line = Hud.Img(parent, name, color);
+            line.rectTransform.TL(x, y, width, height);
+            line.raycastTarget = false;
         }
 
         void SavePortfolioDraw(bool build) => PortfolioAction(() =>
@@ -793,6 +824,79 @@ namespace OpenZ.Multiplayer
                 float angle = Mathf.PI * (.5f - i / 5f), size = (i % 2 == 0 ? .50f : .22f) * rect.width;
                 mesh.AddVert(rect.center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * size, color, Vector2.zero);
                 mesh.AddTriangle(0, i + 1, (i + 1) % 10 + 1);
+            }
+        }
+    }
+
+    internal sealed class PortfolioReelMotion : MonoBehaviour
+    {
+        readonly RawImage[] cards = new RawImage[2];
+        Texture2D[] frames;
+        float started, offset;
+
+        internal void StartReel(Texture2D[] textures, int slot, float startedAt)
+        {
+            frames = textures;
+            started = startedAt;
+            offset = slot * 2.71f;
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var card = Hud.Node("Rolling minimap", transform).gameObject.AddComponent<RawImage>();
+                card.color = new Color(.79f, .74f, .62f, 1);
+                card.raycastTarget = false;
+                card.rectTransform.TL(0, i * 129, 294, 129);
+                cards[i] = card;
+            }
+            Update();
+        }
+
+        void Update()
+        {
+            float time = Mathf.Max(0, Time.unscaledTime - started);
+            float phase = time * 5 + offset, travel = (phase - Mathf.Floor(phase)) * 129;
+            int frame = Mathf.FloorToInt(phase);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                cards[i].texture = frames[(frame + i) % frames.Length];
+                cards[i].rectTransform.anchoredPosition = new Vector2(0, travel - i * 129);
+            }
+        }
+    }
+
+    internal sealed class PortfolioReelLanding : MonoBehaviour
+    {
+        RectTransform tile;
+        Vector2 resting;
+        float started;
+        internal void Launch(RectTransform target, float startedAt)
+        {
+            tile = target; resting = tile.anchoredPosition; started = startedAt;
+            Update();
+        }
+        void Update()
+        {
+            float t = Mathf.Clamp01((Time.unscaledTime - started) / .24f);
+            tile.anchoredPosition = resting + Vector2.up * (14 * (1 - t) * (1 - t) * Mathf.Cos(t * Mathf.PI * 2));
+            if (t >= 1) enabled = false;
+        }
+    }
+
+    internal sealed class PortfolioReelShade : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            var rect = rectTransform.rect;
+            for (int i = 0; i < 4; i++)
+            {
+                float y = Mathf.Lerp(rect.yMin, rect.yMax, i == 1 ? .23f : i == 2 ? .77f : i / 3f);
+                var dark = new Color32(12, 13, 9, (byte)(i == 0 || i == 3 ? 202 : 0));
+                mesh.AddVert(new Vector2(rect.xMin, y), dark, Vector2.zero);
+                mesh.AddVert(new Vector2(rect.xMax, y), dark, Vector2.zero);
+                if (i == 0) continue;
+                int v = 2 * i;
+                mesh.AddTriangle(v - 2, v, v + 1);
+                mesh.AddTriangle(v - 2, v + 1, v - 1);
             }
         }
     }

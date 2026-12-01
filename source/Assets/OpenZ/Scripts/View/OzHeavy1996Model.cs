@@ -15,13 +15,15 @@ namespace OpenZ
         const float BeltLength = 4f * EndZ + 2f * Mathf.PI * BeltRadius;
         const int Shoes = 64, Wheels = 4;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        static readonly int GltfBaseColor = Shader.PropertyToID("baseColorFactor");
         static readonly Dictionary<(Material, Team), Material> Paints = new Dictionary<(Material, Team), Material>();
-        static readonly Dictionary<Team, Texture2D> Portraits = new Dictionary<Team, Texture2D>();
+        static readonly Dictionary<string, Texture2D> Portraits = new Dictionary<string, Texture2D>();
         static GameObject prefab;
 
         readonly Transform[,] shoes = new Transform[2, Shoes];
         readonly Transform[,] wheels = new Transform[2, Wheels];
         readonly float[] travel = new float[2];
+        readonly float[,] stroke = new float[2, Wheels];
         readonly List<(Renderer, Material[])> stripes = new List<(Renderer, Material[])>();
         ZObject unit;
         Transform model, hull;
@@ -72,10 +74,11 @@ namespace OpenZ
         public static Texture2D Portrait(Team team)
         {
             if (team == Team.Neutral) team = UnitArt.HumanDrawnBlue ? Team.Blue : Team.Red;
-            if (!Portraits.TryGetValue(team, out var portrait))
+            string key = TeamColors.PortraitKey(team);
+            if (!Portraits.TryGetValue(key, out var portrait))
             {
-                portrait = Resources.Load<Texture2D>(ResourcesPath + "portrait_heavy_1996_" + TeamColors.PortraitKey(team));
-                Portraits[team] = portrait;
+                portrait = Resources.Load<Texture2D>(ResourcesPath + "portrait_heavy_1996_" + key);
+                Portraits[key] = portrait;
             }
             return portrait;
         }
@@ -137,7 +140,7 @@ namespace OpenZ
                 {
                     var color = TeamColors.Paint(owner);
                     // The approved material already has the red team finish and its texture maps.
-                    if (TeamColors.Shown(owner) == Team.Red || !original[i] || !original[i].HasProperty(BaseColor))
+                    if (shown == Team.Red || !original[i])
                     {
                         slots[i] = original[i];
                         continue;
@@ -146,7 +149,8 @@ namespace OpenZ
                     if (!Paints.TryGetValue(key, out var material) || !material)
                     {
                         material = new Material(original[i]);
-                        material.SetColor(BaseColor, color);
+                        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, color);
+                        else if (material.HasProperty(GltfBaseColor)) material.SetColor(GltfBaseColor, color);
                         Paints[key] = material;
                     }
                     slots[i] = material;
@@ -210,7 +214,19 @@ namespace OpenZ
             {
                 travel[side] = Mathf.Repeat(travel[side] - moved.z + shoes[side, 0].localPosition.x * turn, BeltLength);
                 for (int i = 0; i < Wheels; i++)
-                    wheels[side, i].localRotation = Quaternion.AngleAxis(-travel[side] / WheelRadius * Mathf.Rad2Deg, Vector3.right);
+                {
+                    var wheel = wheels[side, i];
+                    var p = wheel.localPosition;
+                    var contact = model.TransformPoint(new Vector3(shoes[side, 0].localPosition.x, WheelY - BeltRadius - .055f, p.z));
+                    var game = ZGame.I;
+                    float target = game ? (game.GroundY(contact.x, contact.z) + .014f - contact.y) /
+                        Mathf.Max(.1f, model.TransformVector(Vector3.up).y) : 0f;
+                    stroke[side, i] = Mathf.Lerp(stroke[side, i], Mathf.Clamp(target, -.075f, .10f),
+                        1f - Mathf.Exp(-18f * Time.deltaTime));
+                    p.y = WheelY + stroke[side, i];
+                    wheel.SetLocalPositionAndRotation(p,
+                        Quaternion.AngleAxis(-travel[side] / WheelRadius * Mathf.Rad2Deg, Vector3.right));
+                }
                 for (int i = 0; i < Shoes; i++) PlaceShoe(side, i);
             }
         }
@@ -243,6 +259,9 @@ namespace OpenZ
                 y = WheelY + BeltRadius * Mathf.Cos(angle);
                 z = -EndZ + BeltRadius * Mathf.Sin(angle);
             }
+            float wheel = Mathf.Clamp((z + 1.113f) / .742f, 0f, Wheels - 1);
+            int left = Mathf.Min(Wheels - 2, Mathf.FloorToInt(wheel));
+            y += Mathf.Lerp(stroke[side, left], stroke[side, left + 1], wheel - left);
             var shoe = shoes[side, index];
             shoe.SetLocalPositionAndRotation(new Vector3(shoe.localPosition.x, y, z),
                 Quaternion.AngleAxis(angle * Mathf.Rad2Deg, Vector3.right));

@@ -16,7 +16,7 @@ namespace OpenZ
         const int Shoes = 64, Wheels = 4;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int GltfBaseColor = Shader.PropertyToID("baseColorFactor");
-        static readonly Dictionary<(Material, Team), Material> Paints = new Dictionary<(Material, Team), Material>();
+        static readonly Dictionary<(Material, Team), Material> Finishes = new Dictionary<(Material, Team), Material>();
         static readonly Dictionary<string, Texture2D> Portraits = new Dictionary<string, Texture2D>();
         static GameObject prefab;
 
@@ -118,8 +118,14 @@ namespace OpenZ
             }
             foreach (var renderer in model.GetComponentsInChildren<Renderer>())
             {
-                if (renderer.name.EndsWith("_red", System.StringComparison.Ordinal))
-                    stripes.Add((renderer, renderer.sharedMaterials));
+                var slots = renderer.sharedMaterials;
+                if (slots.Any(IsTeamPaint))
+                {
+                    stripes.Add((renderer, slots));
+                    continue;
+                }
+                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(slots[i], Team.Neutral);
+                renderer.sharedMaterials = slots;
             }
             ApplyPaint();
             previous = model.position;
@@ -129,34 +135,47 @@ namespace OpenZ
 
         void ApplyPaint()
         {
-            Team owner = unit.Owner;
-            var shown = TeamColors.Shown(owner);
+            var shown = TeamColors.Shown(unit.Owner);
             if (shown == painted) return;
             painted = shown;
             foreach (var (renderer, original) in stripes)
             {
                 var slots = new Material[original.Length];
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    var color = TeamColors.Paint(owner);
-                    // The approved material already has the red team finish and its texture maps.
-                    if (shown == Team.Red || !original[i])
-                    {
-                        slots[i] = original[i];
-                        continue;
-                    }
-                    var key = (original[i], TeamColors.Shown(owner));
-                    if (!Paints.TryGetValue(key, out var material) || !material)
-                    {
-                        material = new Material(original[i]);
-                        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, color);
-                        else if (material.HasProperty(GltfBaseColor)) material.SetColor(GltfBaseColor, color);
-                        Paints[key] = material;
-                    }
-                    slots[i] = material;
-                }
+                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(original[i], shown);
                 renderer.sharedMaterials = slots;
             }
+        }
+
+        static bool IsTeamPaint(Material material) => material && (material.name == "red" || material.name == "redDark");
+
+        static Material ReadableFinish(Material source, Team shown)
+        {
+            if (!source) return source;
+            bool teamPaint = IsTeamPaint(source);
+            var key = (source, teamPaint ? shown : Team.Neutral);
+            if (Finishes.TryGetValue(key, out var finish) && finish) return finish;
+
+            float gain = source.name switch
+            {
+                "olive" or "shade" or "panel" => 4f,
+                "rimDark" or "steelShade" or "trackShade" or "track" or "rust" or "barrelBand" => 2.4f,
+                "dark" or "rim" or "steel" or "rubber" or "barrel" => 1.6f,
+                _ => 1f
+            };
+            if (!teamPaint && gain == 1f) return source;
+
+            bool gltf = source.HasProperty(GltfBaseColor);
+            if (!gltf && !source.HasProperty(BaseColor)) return source;
+            // glTFast stores the tint in sRGB. Lift it in linear space and keep the original texture maps.
+            Color original = gltf ? (Color)source.GetVector(GltfBaseColor) : source.GetColor(BaseColor);
+            Color linear = teamPaint
+                ? Color.Lerp(TeamColors.OriginalPaint(shown), Color.white, .22f).linear * (source.name == "redDark" ? .52f : 1f)
+                : original.linear * gain;
+            Color tint = new Color(Mathf.Clamp01(linear.r), Mathf.Clamp01(linear.g), Mathf.Clamp01(linear.b), original.a).gamma;
+            finish = new Material(source);
+            if (gltf) finish.SetVector(GltfBaseColor, tint);
+            else finish.SetColor(BaseColor, tint);
+            return Finishes[key] = finish;
         }
 
         internal VLVehicle Lighting(VLVehicle template)

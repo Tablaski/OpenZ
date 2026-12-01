@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.159 (1 Dec 2026)
+
+- Solo + 1 vs 1 — The Heavy 1996 has brighter armor and clearer team markings, making it easier to spot on dark terrain. This also applies in Skirmish and multiplayer rooms.
+
 ## OpenZ-VK 1.5.158 (1 Dec 2026)
 
 - Solo + 1 vs 1 — The Z 1996 unit preset selects Heavy 1996 by default. The OpenZ unit preset selects the standard Heavy Tank. You can still swap variants in Allowed Units. The same defaults apply in Skirmish and multiplayer rooms.

@@ -107,7 +107,10 @@ namespace OpenZ.Multiplayer
             Button(list, "IMPORT MAPS", 230, 54, 194, () => { portfolioPath = ""; portfolioImport = true; dirty = true; });
             Button(list, portfolioSelectMode ? "DONE SELECTING" : "SELECT MAPS", 436, 54, 251,
                 () => { portfolioSelectMode = !portfolioSelectMode; portfolioSelected.Clear(); dirty = true; });
-            if (portfolioRoll != null) Button(list, "RESUME DRAW", 24, 106, 194, () => OpenPortfolioPage(PortfolioPage.Draw));
+            if (portfolioRoll != null || portfolioDraw.Any(map => map != null && OzPortfolioLibrary.Find(map.id) == null))
+                Button(list, "RESUME DRAW", 24, 106, 194, () => OpenPortfolioPage(PortfolioPage.Draw));
+            if (portfolioBuilder != null)
+                Button(list, "VIEW BUILD QUEUE", 230, 106, 212, () => OpenPortfolioPage(PortfolioPage.Build));
             const int perPage = 7;
             portfolioIndex = Mathf.Clamp(portfolioIndex, 0, Mathf.Max(0, (maps.Length - 1) / perPage));
             int row = 0;
@@ -209,7 +212,7 @@ namespace OpenZ.Multiplayer
                 }
             var help = Hud.Node("Setting help", panel).TL(1245, 177, 522, 521);
             var helpTitle = Label(help, "Settings guide", 0, 0, 520, 25, OzUi.Ink);
-            var helpBody = Label(help, "Point to a setting to see how it changes a map.", 0, 322, 520, 20, OzUi.Muted);
+            var helpBody = Hud.Label(help, "Effect of the selected setting", "Point to a setting to see how it changes a map.", 20, OzUi.Muted).Body(0, 322, 520);
             var example = DrawPortfolioImage(help, PortfolioReelFrames()[0], 0, 49, 520, 244);
             Label(help, "Illustrative example. Layout varies with the seed.", 0, 296, 520, 15, OzUi.Muted);
             int y = 174;
@@ -516,7 +519,7 @@ namespace OpenZ.Multiplayer
             }
             else if (portfolioErrors[portfolioInspection] != null)
                 Label(panel, portfolioErrors[portfolioInspection], 30, 351, 1500, 22, OzUi.Amber);
-            Button(panel, "DRAW AGAIN", 24, 743, 240, BeginPortfolioDraw, enabled: portfolioRoll == null);
+            Button(panel, "DRAW AGAIN", 24, 743, 240, BeginPortfolioDraw, enabled: portfolioRoll == null && portfolioKeep.Count == 0);
             Button(panel, "KEEP FOR LATER", 1148, 743, 292, () => SavePortfolioDraw(false), enabled: portfolioKeep.Count > 0);
             Button(panel, "BUILD SELECTED IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);
         }

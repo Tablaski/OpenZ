@@ -47,7 +47,7 @@ namespace OpenZ.Sim
         internal static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop)
         {
             var random = new RandomSeed(seed);
-            for (int attempt = 0; attempt < 36; attempt++)
+            for (int attempt = 0; attempt < 128; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
                 var layout = new Layout(settings, random);
@@ -360,7 +360,7 @@ namespace OpenZ.Sim
                     int x = zone.x + zone.w / 2, y = zone.y + zone.h / 2;
                     if (settings.advanced && Mask(settings.openings, 0) && zone.y + zone.h == cy)
                         y = cy - 5;
-                    if (!TryNear(7, 0, x, y, 1, 1, zone)) continue;
+                    if (!TryNear(7, 0, x, y, 1, 1, zone) && !PlaceFlagOnApproach(zone, x, y)) continue;
                     var flag = map.objects[map.objects.Count - 2];
                     if (infantryTargets > 0 && Island(flag.x, flag.y))
                         infantryTargets--;
@@ -443,6 +443,21 @@ namespace OpenZ.Sim
                     }
                     rockBudget -= count;
                 }
+            }
+
+            bool PlaceFlagOnApproach(ZMapData.Zone zone, int x, int y)
+            {
+                for (int distance = 0; distance <= zone.w + zone.h; distance++)
+                for (int ty = Math.Max(5, zone.y + 1); ty < Math.Min(cy - 1, zone.y + zone.h - 1); ty++)
+                for (int tx = Math.Max(5, zone.x + 1); tx < Math.Min(w - 5, zone.x + zone.w - 1); tx++)
+                {
+                    if (Math.Abs(x - tx) + Math.Abs(y - ty) != distance) continue;
+                    int cell = Index(tx, ty);
+                    if (reserved[cell] || reserved[cell + 1] || reserved[cell + w] || reserved[cell + w + 1]) continue;
+                    Keep(tx, ty, 2, 2);
+                    return Pair(7, 0, tx, ty, 1, 1);
+                }
+                return false;
             }
 
             bool Island(int x, int y)

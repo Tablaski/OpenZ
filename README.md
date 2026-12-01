@@ -6,17 +6,19 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.5.146** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.5, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.5.161** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.5, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 
 ## Play your way
 
-- **Online multiplayer:** invite friends with a magic link or connect through TCP/IP. Set up teams or free-for-all matches in the shared lobby, add bots, assign starting forts and chat. Players can follow the host's setup and propose rules for the host to accept. After a match, see the results and return to the lobby together.
+- **Online multiplayer:** invite friends with a magic link or connect through TCP/IP with up to eight players. Set up teams or free-for-all matches in the shared lobby, add bots, assign starting forts and chat. Players can follow the host's setup and propose rules for the host to accept. After a match, see the results and return to the lobby together.
 - **Teams and spectators:** allies share vision and radar information. Choose the All for One defeat rule for team matches. Eliminated players can watch as ghosts using a free camera or follow a human player.
 - **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. The 2026 AI offers four difficulties, with stronger opponents coordinating attacks and reinforcements. The original OpenZ campaign and difficulty controls remain available.
-- **Make the match your own:** choose allowed units, including the Pyro Tank and MSLR 1996, starting forces, fort defenses and optional production and per-player balance rules. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
+- **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and optional production and per-player balance rules. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
 - **AI Maps:** explore converted battlefields across five planets, including low-cost AI reproductions of original Z, expansion and multiplayer maps. Browse minimaps and 3D previews when choosing a battlefield. Official OpenZ levels remain available alongside selected AI versions.
+- **Replay Games:** record solo and local Skirmish games or record as the multiplayer host. Rewatch matches with a timeline and team statistics, add bookmarks and comments, and share replay files.
+- **Map Generator:** generate and keep new battlefields for local Skirmish, or share layouts through Maps Portfolio.
 - **Combat profiles and Unit Editor:** use the default OpenZ dynamics or experiment with custom tank and robot behavior. Z Classic is an unfinished attempt to bring back 1996-inspired movement and dodging. The Unit Editor lets you stage fights and create or share profiles.
 
 OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-availability preset, not a complete recreation of the original rules. Existing preferences and personal combat profiles are retained across updates.

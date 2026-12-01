@@ -9,7 +9,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 ## OpenZ-VK 1.5.161 (2 Dec 2026)
 
 - Solo + 1 vs 1 — Open Replay Games from the main menu to watch recorded Solo Play, multiplayer, and Skirmish matches. Rename, import, and export your recordings.
-- Replay Games — Pause and drag the timeline, skip unrecorded intervals, add bookmarks and comments, and compare territories and unit counts by team. Watch with Free Cam or choose a reconstructed team view.
+- Replay Games — Pause and drag the timeline, skip unrecorded intervals, add bookmarks and comments, and compare territories and unit counts by team. Watch with Free Cam or choose a reconstructed team view. When the recording contains a camera track, you can also follow the recorder.
 
 ## OpenZ-VK 1.5.160 (1 Dec 2026)
 
@@ -60,7 +60,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 ## OpenZ-VK 1.5.149 (30 Nov 2026)
 
-- Multiplayer — Create or join a direct TCP/IP game for up to eight players. TCP/IP games use the shared multiplayer lobby, including map and team selection, bots, battle rules and the same loading and in-game menus.
+- Multiplayer — Create or join a direct TCP/IP game for up to eight players. TCP/IP games use the shared multiplayer lobby, including map and team selection, bots, battle rules and the same loading and in-game menus. The lobby handles players leaving during loading and during a match more reliably.
 
 ## OpenZ-VK 1.5.148 (30 Nov 2026)
 

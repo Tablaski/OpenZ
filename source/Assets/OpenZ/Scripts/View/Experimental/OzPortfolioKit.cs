@@ -166,7 +166,14 @@ namespace OpenZ.Experimental
                 conversion.pit = profile.pit; conversion.water = profile.water;
                 conversion.bakeWithPaletteV3 = true;
                 conversion.RuntimeGrid = grid;
+                conversion.DeferRuntimeBuild = true;
                 target.SetActive(true);
+                foreach (float terrainProgress in conversion.BuildSteps(grid, true, true))
+                {
+                    ConversionProgress = .70f * terrainProgress;
+                    SetLayers(target.transform);
+                    yield return null;
+                }
                 if (!conversion.IsPaletteV5) throw new InvalidOperationException("V5 terrain was not constructed.");
                 var floor = target.GetComponentInChildren<MeshCollider>();
                 SetLayers(target.transform);
@@ -175,7 +182,7 @@ namespace OpenZ.Experimental
                 objects.transform.SetParent(root.transform, false);
                 try
                 {
-                    ConversionProgress = .55f;
+                    ConversionProgress = .70f;
                     yield return null;
                     for (int i = 0; i < grid.objects.Count; i++)
                     {
@@ -185,7 +192,7 @@ namespace OpenZ.Experimental
                         SetLayers(model);
                         if ((i & 31) == 31)
                         {
-                            ConversionProgress = .55f + .45f * (i + 1) / grid.objects.Count;
+                            ConversionProgress = .70f + .30f * (i + 1) / grid.objects.Count;
                             yield return null;
                         }
                     }

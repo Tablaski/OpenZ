@@ -14,6 +14,7 @@ namespace OpenZ.Experimental
         public Material ground, cliff, pit, water;
         public bool bakeWithPaletteV3;
         internal ZMapData RuntimeGrid { get; set; }
+        internal bool DeferRuntimeBuild { get; set; }
 
         public bool IsPaletteV3 { get; private set; }
         public bool IsPaletteV4 { get; private set; }
@@ -25,6 +26,7 @@ namespace OpenZ.Experimental
 
         protected void Awake()
         {
+            if (DeferRuntimeBuild) return;
             var portfolio = OzPortfolioKit.PendingFor(gameObject.scene);
             RuntimeGrid ??= portfolio?.grid;
             if (RuntimeGrid != null)
@@ -43,6 +45,11 @@ namespace OpenZ.Experimental
         }
 
         public void Build(ZMapData map, bool render)
+        {
+            foreach (var _ in BuildSteps(map, render, false)) { }
+        }
+
+        internal IEnumerable<float> BuildSteps(ZMapData map, bool render, bool incremental)
         {
             int step = map.width * map.height > 30000 ? 2 : 1;
             int width = (map.width * 2 + Apron * 2) / step, height = (map.height * 2 + Apron * 2) / step;
@@ -65,19 +72,25 @@ namespace OpenZ.Experimental
             bool WaterUnderBridge(ZMapData data, int index) => waterUnderBridge[index];
             bool StraightRidge(ZMapData data, int index) => ridges[index];
             for (int row = 0; row <= height; row++)
-            for (int col = 0; col <= width; col++)
             {
-                float x = col * step - Apron, z = row * step - Apron;
-                vertices.Add(new Vector3(x, Height(x, z), -z));
-                uv.Add(new Vector2(x / (map.width * 2), 1 - z / (map.height * 2)));
+                for (int col = 0; col <= width; col++)
+                {
+                    float x = col * step - Apron, z = row * step - Apron;
+                    vertices.Add(new Vector3(x, Height(x, z), -z));
+                    uv.Add(new Vector2(x / (map.width * 2), 1 - z / (map.height * 2)));
+                }
+                if (incremental && (row + 1) % 12 == 0) yield return .35f * (row + 1) / (height + 1);
             }
 
             for (int row = 0; row < height; row++)
-            for (int col = 0; col < width; col++)
             {
-                int a = row * stride + col, b = a + 1, c = a + stride, d = c + 1;
-                AddTriangle(a, b, c);
-                AddTriangle(c, b, d);
+                for (int col = 0; col < width; col++)
+                {
+                    int a = row * stride + col, b = a + 1, c = a + stride, d = c + 1;
+                    AddTriangle(a, b, c);
+                    AddTriangle(c, b, d);
+                }
+                if (incremental && (row + 1) % 16 == 0) yield return .35f + .3f * (row + 1) / height;
             }
 
             // The render mesh is also the picking surface, including the dry banks and the pit beds.
@@ -90,7 +103,8 @@ namespace OpenZ.Experimental
             var terrain = new GameObject("COL_Terrain", typeof(MeshCollider));
             terrain.transform.SetParent(transform, false);
             terrain.GetComponent<MeshCollider>().sharedMesh = mesh;
-            if (!render) return;
+            if (!render) yield break;
+            if (incremental) yield return .70f;
 
             var arcticEdges = arcticV5 ? new ArcticEdges(map) : null;
             var palette = bakeWithPaletteV3 && PaletteV3.Supports(map.planet) &&
@@ -132,6 +146,7 @@ namespace OpenZ.Experimental
             terrain.AddComponent<MeshRenderer>().sharedMaterials = cityV5
                 ? new[] { surfaceGround, rockFace, floor, CityBorderConcrete() }
                 : new[] { surfaceGround, rockFace, floor };
+            if (incremental) yield return .87f;
             BuildWater(map, useV4, arcticEdges, waterUnderBridge);
             if (cityV5) BuildCityBorderRuins(map, Height);
             if (IsPaletteV5 && map.planet == "volcanic")

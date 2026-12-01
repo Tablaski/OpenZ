@@ -20,6 +20,14 @@ namespace OpenZ.Sim
             Array.Empty<string>(), new[] { "flag", "rock", "grenades", "rockets", "hut" }
         };
         static readonly string[] Categories = { "", "", "building", "cannon", "vehicle", "robot", "", "map_item" };
+        // Two-fort reference sizes. Small wide and extra-large tall rotate a reference footprint.
+        static readonly (int Width, int Height)[,] Dimensions =
+        {
+            { (98, 98), (98, 76), (72, 90) },
+            { (120, 120), (128, 104), (94, 120) },
+            { (128, 128), (128, 112), (110, 128) },
+            { (160, 160), (150, 120), (120, 150) }
+        };
 
         [Serializable]
         internal sealed class Settings
@@ -94,13 +102,11 @@ namespace OpenZ.Sim
                 this.random = random;
                 string planet = Planets[settings.planet < 0 ? random.Next(Planets.Length) : settings.planet];
                 volcanic = planet == "volcanic";
-                int span = new[] { 96, 112, 128, 160 }[settings.size];
-                int shape = settings.shape == 0 ? random.Next(3) + 1 : settings.shape;
-                w = shape == 3 ? span - 16 : span;
-                h = shape == 2 ? span - 16 : span;
+                int shape = settings.shape == 0 ? random.Next(3) : settings.shape - 1;
+                (w, h) = Dimensions[settings.size, shape];
                 cx = w / 2;
                 cy = h / 2;
-                cols = new[] { 3, 5, 6 }[settings.sectors];
+                cols = new[] { 3, 4, 6 }[settings.sectors];
                 rows = settings.sectors == 2 && settings.size > 1 ? 6 : 4;
                 axes = settings.axes == 0 ? 1 << random.Next(5) : settings.axes;
                 width = settings.advanced ? new[] { 2, 4, 6 }[settings.passage] : 2 + 2 * random.Next(3);
@@ -128,13 +134,9 @@ namespace OpenZ.Sim
             internal ZMapData Build()
             {
                 int spacing = settings.forts == 0 ? 1 + random.Next(4) : settings.forts;
-                fortX = spacing == 4 ? 12 : Math.Max(12, cx - 15 + random.Next(21));
-                fortY = spacing == 1 ? cy - 25 : spacing == 2 ? cy - 40 : spacing == 3 ? 9 + random.Next(5) : 10;
-                botFortX = w - fortX - 10;
-                botFortY = h - fortY - 12;
                 PaintRim();
                 CreateZones();
-                SetForts();
+                SetForts(spacing);
                 MakeTerrain();
                 MakeRoutes();
                 AddObjectives();
@@ -184,12 +186,25 @@ namespace OpenZ.Sim
                 return values;
             }
 
-            void SetForts()
+            void SetForts(int spacing)
             {
                 int chosenTech = 1 + random.Next(3);
-                var z = map.zones.First(zone => Inside(zone, fortX + 5, fortY + 6));
-                fortX = Math.Max(z.x + 3, Math.Min(fortX, z.x + z.w - 13));
-                fortY = Math.Max(z.y + 3, Math.Min(fortY, z.y + z.h - 13));
+                double ratio = new[] { .29, .46, .64, .79 }[spacing - 1];
+                double desired = Math.Sqrt(w * w + h * h) * (ratio + (random.Next(9) - 4) * .006);
+                bool west = random.Next(2) == 0;
+                int targetX = spacing == 4 ? w / 8 : cx - 5 - w / (spacing == 3 ? 7 : 12) + random.Next(13) - 6;
+                if (!west) targetX = w - targetX - 10;
+                double best = double.MaxValue;
+                foreach (var zone in map.zones.Take(map.zones.Count / 2))
+                for (int y = Math.Max(7, zone.y + 2); y <= Math.Min(cy - 18, zone.y + zone.h - 12); y++)
+                for (int x = Math.Max(8, zone.x + 2); x <= Math.Min(w - 18, zone.x + zone.w - 10); x++)
+                {
+                    int dx = w - 2 * x - 10, dy = h - 2 * y - 12;
+                    double score = Math.Abs(desired - Math.Sqrt(dx * dx + dy * dy)) + .40 * Math.Abs(x - targetX);
+                    if (score >= best) continue;
+                    best = score;
+                    fortX = x; fortY = y;
+                }
                 botFortX = w - fortX - 10;
                 botFortY = h - fortY - 12;
                 Keep(fortX - 2, fortY - 2, 14, 17);
@@ -198,7 +213,7 @@ namespace OpenZ.Sim
                 Pair(5, 0, fortX - 2, fortY + 13, 1, 1, owned: true);
                 Pair(5, 1, fortX + 10, fortY + 13, 1, 1, owned: true);
                 Pair(4, chosenTech > 2 ? 1 : 0, fortX + 3, fortY + 15, 2, 2, owned: true);
-                int radarX = Math.Min(w - 12, fortX + 14);
+                int radarX = fortX + 18 < w - 3 ? fortX + 14 : fortX - 8;
                 Pair(2, 2, radarX, fortY + 2, 4, 3, owned: true);
                 required.Add(Index(fortX + 4, fortY + 12));
                 required.Add(Index(botFortX + 4, botFortY - 2));
@@ -317,8 +332,7 @@ namespace OpenZ.Sim
                 if (sx != 0 && sy != 0) throw new InvalidOperationException("Diagonal road.");
                 for (;; x += sx, y += sy)
                 {
-                    int routeWidth = y == b && x == a ? 2 : width;
-                    for (int sw = 0; sw < routeWidth; sw++)
+                    for (int sw = 0; sw < 2; sw++)
                     {
                         int tx = x + (sy != 0 ? sw : 0), ty = y + (sy == 0 ? sw : 0);
                         if (tx < 3 || ty < 3 || tx >= w - 3 || ty >= h - 3) continue;
@@ -411,8 +425,24 @@ namespace OpenZ.Sim
                         }
                     }
                 }
-                for (int i = 0; i < rockCount * 8; i++)
-                    TryNear(7, 1, 10 + random.Next(w - 20), 11 + random.Next(cy - 20), 1, 1);
+                int rockBudget = new[] { 0, 40, 100, 145, 275 }[rockCount];
+                int bands = Mask(formations, 0) ? 4 : 7;
+                for (int i = 0; i < bands && rockBudget > 0; i++)
+                {
+                    int x = 14 + random.Next(w - 28), y = 10 + random.Next(cy - 18);
+                    bool vertical = random.Next(2) == 0;
+                    int count = (rockBudget + bands - i - 1) / (bands - i);
+                    for (int n = 0; n < count; n++)
+                    {
+                        int along = n % 15 - 7, across = n / 15 + Math.Abs(along) / 4;
+                        int tx = x + (vertical ? across : along), ty = y + (vertical ? along : across);
+                        if (tx < 3 || tx >= w - 3 || ty < 3 || ty >= cy - 1) continue;
+                        int cell = Index(tx, ty);
+                        if (!reserved[cell] && map.classes[cell] == (int)ZClass.Ground)
+                            Pair(7, 1, tx, ty, 1, 1);
+                    }
+                    rockBudget -= count;
+                }
             }
 
             bool Island(int x, int y)

@@ -228,6 +228,27 @@ namespace OpenZ.Sim
                 var swap = previous; previous = next; next = swap; return previous;
             }
         }
+        static readonly int OwnerSlot = Array.FindIndex(Slots, slot => slot.Name == "F:Owner") + 1;
+        static readonly int DefenderSlot = Array.FindIndex(Slots, slot => slot.Name == "P:DefenderFortId") + 1;
+
+        internal static void CountReplayForces(Dictionary<int, byte[]> records, int[] counts)
+        {
+            foreach (var record in records)
+            {
+                if (record.Key < Stride || record.Key % Stride != 0) continue;
+                using var descriptor = Reader(record.Value);
+                descriptor.ReadString();
+                var kind = (ZKind)descriptor.ReadInt32();
+                if (!descriptor.ReadBoolean() || kind is not (ZKind.Robot or ZKind.Vehicle or ZKind.Cannon)) continue;
+                if (!records.TryGetValue(record.Key + OwnerSlot, out var ownerRecord) ||
+                    !records.TryGetValue(record.Key + DefenderSlot, out var defenderRecord) ||
+                    ownerRecord.Length != sizeof(int) || defenderRecord.Length != sizeof(int))
+                    throw new InvalidDataException("Incomplete replay unit.");
+                int team = BitConverter.ToInt32(ownerRecord, 0);
+                if (team > 0 && team < counts.Length && BitConverter.ToInt32(defenderRecord, 0) < 0) counts[team]++;
+            }
+        }
+
         public static Dictionary<int, byte[]> Capture(ZWorld world) => new CaptureBuffer(false).Capture(world);
 
         public static void ApplyDelta(ZWorld world, OpenZ.Multiplayer.DuelDelta delta)
@@ -294,6 +315,7 @@ namespace OpenZ.Sim
             if (partial) foreach (int id in described) world.DuelSetReplicaLive(id, live.Contains(id));
             else
             {
+                foreach (int id in live) world.DuelSetReplicaLive(id, true);
                 world.DuelRemoveReplicaObjects(live);
                 foreach (var zone in world.Zones) zone.Flag = world.Flags.FirstOrDefault(f => f.ZoneIndex == zone.Id);
             }
@@ -418,6 +440,20 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
+        internal void ConfigureReplayReplica(bool skirmish)
+        {
+            Map.skirmish = skirmish;
+            DuelIsReplica = true;
+            Events.Clear();
+            Bots.Clear();
+            Flags.Clear();
+            objRemoves += Objects.Count;
+            Objects.Clear();
+            byId.Clear();
+            graveyard.Clear();
+            graveOrder.Clear();
+        }
+
         internal ZObject DuelReplicaObject(int id, string type, ZKind kind)
         {
             var o = GetAny(id);

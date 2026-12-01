@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using OpenZ.Multiplayer;
 using OpenZ.Sim;
 using UnityEngine;
@@ -25,6 +26,7 @@ namespace OpenZ.Replay
         long recordedSequence;
         bool wantsRecording, newSegment;
         ReplayOutcome outcome;
+        ReplayEntry notes;
 
         internal static string DirectoryPath => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Replays");
         internal static bool Recording(ZGame game) => active && active.game == game && active.wantsRecording && active.writer != null;
@@ -63,11 +65,14 @@ namespace OpenZ.Replay
             var map = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
             using var sha = SHA256.Create();
             string mapHash = map ? BitConverter.ToString(sha.ComputeHash(map.bytes)).Replace("-", "") : "";
-            var mapName = OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
+            var custom = OzPortfolioLibrary.Find(game.level);
+            if (custom != null) mapHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(JsonUtility.ToJson(custom.MatchGrid())))).Replace("-", "");
+            var mapName = custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
             var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
                 DuelReplica.SchemaHash, OzForkVersion.Number, mode, (byte)game.player);
-            writer = new ReplayWriter(Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), header);
+            notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), Details = new ReplayDetails() };
+            writer = new ReplayWriter(notes.Path, header);
             soloCapture = null;
             lastTick = lastCheckpoint = -1;
             recordedSequence = 0;
@@ -146,7 +151,8 @@ namespace OpenZ.Replay
             var events = pendingEvents.Count == 0 ? Array.Empty<ZEvent>() : pendingEvents.ToArray();
             pendingEvents.Clear();
             long sequence = recordedSequence + 1;
-            if (writer.TryAppend(tick, kind, () => Encode(sequence, checkpoint, changed, removed, events)))
+            var perspective = DuelRuntime.I?.CaptureGhostPose((int)game.player - 1, game.player);
+            if (writer.TryAppend(tick, kind, () => Encode(sequence, checkpoint, changed, removed, events, perspective)))
             {
                 lastTick = tick;
                 if (checkpoint) lastCheckpoint = tick;
@@ -156,19 +162,23 @@ namespace OpenZ.Replay
             else newSegment = true;
         }
 
-        static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed, ZEvent[] events)
+        static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed, ZEvent[] events, DuelRuntime.GhostFrame perspective)
         {
             // The replay container owns its version. The adapter identifies its world schema in the metadata.
             IReadOnlyList<int> removals = removed != null ? removed : (IReadOnlyList<int>)Array.Empty<int>();
             long stateLength = 25 + removals.Count * (long)sizeof(int);
             foreach (var record in records.Values) stateLength += sizeof(int) * 2L + record.Length;
             long length = sizeof(int) + stateLength + sizeof(ushort) + events.Length * (long)DuelEventCodec.RecordBytes;
+            string ghost = perspective == null ? null : JsonUtility.ToJson(perspective);
+            if (ghost != null && (Encoding.UTF8.GetByteCount(ghost) > 40 * 1024 || length + Encoding.UTF8.GetByteCount(ghost) + 5 > ReplayArchive.MaxPayload))
+                ghost = null;
             if (length > ReplayArchive.MaxPayload) throw new InvalidDataException("Replay state is too large.");
             using var stream = new MemoryStream((int)length);
             using var output = new BinaryWriter(stream);
             output.Write((int)stateLength);
             DuelDeltaCodec.Write(output, sequence, sequence - 1, checkpoint, records, removals);
             DuelEventCodec.Write(output, events);
+            if (ghost != null) output.Write(ghost);
             return stream.ToArray();
         }
 
@@ -176,6 +186,16 @@ namespace OpenZ.Replay
         {
             if (active && active.game == game && active.world == game.World && active.writer != null)
                 active.outcome = ReplayOutcome.Surrendered;
+        }
+
+        internal static void AddLiveNote(ZGame game, long tick, string value, bool comment)
+        {
+            if (!Recording(game)) throw new InvalidOperationException("The recording has ended.");
+            if (active.notes.Details.notes.Count >= 1000) throw new InvalidOperationException("This recording has reached its note limit.");
+            var note = new ReplayNote { tick = tick, text = value, comment = comment };
+            active.notes.Details.notes.Add(note);
+            try { ReplayLibrary.Save(active.notes); }
+            catch { active.notes.Details.notes.Remove(note); throw; }
         }
 
         void FinalizeRecording()

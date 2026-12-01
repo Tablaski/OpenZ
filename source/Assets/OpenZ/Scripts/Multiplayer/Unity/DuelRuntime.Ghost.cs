@@ -158,7 +158,15 @@ namespace OpenZ.Multiplayer
             if (!ReadyGhostCamera()) return;
             if (Now < ghostNextFrame || QueuedSendBytes > 32768) return;
             ghostNextFrame = Now + .065;
-            int seat = RoomPosition;
+            var frame = CaptureGhostPose(RoomPosition, LocalTeam);
+            if (frame == null) return;
+            if (IsHost) ForwardGhostFrame(frame);
+            else SendGhostPacketToHost(DuelMessage.RoomGhostView, frame);
+        }
+
+        internal GhostFrame CaptureGhostPose(int seat, Team localTeam)
+        {
+            if (!ReadyGhostCamera()) return null;
             var pose = ghostLens.transform;
             var look = pose.rotation.eulerAngles;
             var focus = ghostCamera.focus;
@@ -183,7 +191,7 @@ namespace OpenZ.Multiplayer
                 foreach (var selected in ghostPlayerInput.Selection)
                 {
                     if (ghostSelection.Count == GhostMaxSelection) break;
-                    if (selected == null || selected.Destroyed || selected.Owner != LocalTeam) continue;
+                    if (selected == null || selected.Destroyed || selected.Owner != localTeam) continue;
                     ghostSelection.Add(selected.Id);
                     if ((!showRoute && !selected.Patrolling) || ghostRoutes.Count == GhostMaxRoutes || pointBudget == 0) continue;
                     ghostPlayerInput.Pending.TryGetValue(selected, out var draft);
@@ -216,7 +224,7 @@ namespace OpenZ.Multiplayer
                     foreach (var group in groups)
                     {
                         if (group.Key is < 0 or > 9 || group.Value == null || members == 0) continue;
-                        var units = group.Value.Where(unit => unit != null && !unit.Destroyed && unit.Owner == LocalTeam)
+                        var units = group.Value.Where(unit => unit != null && !unit.Destroyed && unit.Owner == localTeam)
                             .Take(members).Select(unit => unit.Id).ToArray();
                         if (units.Length == 0) continue;
                         ghostGroups.Add(new GhostGroup { Key = group.Key, Units = units });
@@ -224,7 +232,7 @@ namespace OpenZ.Multiplayer
                     }
                 }
             }
-            var frame = new GhostFrame
+            return new GhostFrame
             {
                 Seat = seat, Revision = loadedRoomRevision, Factory = production?.Building?.Id ?? -1, Portrait = hud?.HudUnit?.Id ?? -1,
                 OrderX = order.x, OrderY = order.y, OrderZ = order.z, OrderAge = orderAge, ShowRoute = showRoute, Queueing = queuing,
@@ -239,8 +247,6 @@ namespace OpenZ.Multiplayer
                 FactoryList = hud && hud.GhostFactoryListOpen,
                 Selected = ghostSelection.ToArray(), Routes = ghostRoutes.ToArray(), Groups = ghostGroups.ToArray()
             };
-            if (IsHost) ForwardGhostFrame(frame);
-            else SendGhostPacketToHost(DuelMessage.RoomGhostView, frame);
         }
 
         static float GhostX(float value) => Mathf.Clamp01(value / Math.Max(1, Screen.width));

@@ -39,6 +39,17 @@ namespace OpenZ
         Mesh scorchMesh; Material scorchMat; readonly List<(Vector3 p, float age, float size, float rot)> scorches = new List<(Vector3, float, float, float)>();
         public int Emitted { get; private set; }
 
+        internal void ClearReplayEffects()
+        {
+            foreach (var pool in pools.Values)
+                foreach (var slot in pool.slots) slot.active = false;
+            foreach (var effect in lights) if (effect.l) effect.l.enabled = false;
+            foreach (var beam in beams) if (beam.lr) Destroy(beam.lr.gameObject);
+            beams.Clear();
+            scorches.Clear();
+            if (scorchMesh) scorchMesh.Clear();
+        }
+
         static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
         /// <summary>HDR colour with the gain applied in LINEAR space. SetColor linearises per channel, so Hex * 1.9 became
         /// (4.1, 1.8, 0.08) in the shader and ACES turned every fireball white; (linear * gain).gamma round-trips exactly.</summary>

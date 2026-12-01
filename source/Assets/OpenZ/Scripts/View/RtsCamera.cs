@@ -165,12 +165,18 @@ namespace OpenZ
         // duel camera input capture
             void Update()
         {
+            if (ZGame.I && ZGame.I.Replay && ZGame.I.Replay.Perspective != null) return;
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return;
             if (OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost && OpenZ.Multiplayer.DuelRuntime.I.GhostFollowing) return;
             if (!Application.isPlaying) { Place(); return; }
             if (OzFpsView.HoldsCamera) return;                                                   // 1.4 fps_view: the first-person view has the camera (View/OzFpsView.cs); false while it is off
             if (targetHeight < 0) targetHeight = height;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            if (ZGame.I && ZGame.I.Replay)
+            {
+                if (UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject?.GetComponent<UnityEngine.UI.InputField>()?.isFocused == true) kb = null;
+                if (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() == true) mouse = null;
+            }
             Vector2 dir = Vector2.zero;
             if (InputLocked)
             {

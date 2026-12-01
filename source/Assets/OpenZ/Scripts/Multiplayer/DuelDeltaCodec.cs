@@ -63,9 +63,9 @@ namespace OpenZ.Multiplayer
             return Decode(payload, 0, payload.Length);
         }
 
-        internal static DuelDelta Decode(byte[] payload, int offset, int count)
+        internal static DuelDelta Decode(byte[] payload, int offset, int count, int maxPayload = DuelWire.MaxPayload)
         {
-            if (count > DuelWire.MaxPayload) throw new InvalidDataException("Delta too large.");
+            if (count > maxPayload) throw new InvalidDataException("Delta too large.");
             using (var stream = new MemoryStream(payload, offset, count, false))
             using (var reader = new BinaryReader(stream))
             {

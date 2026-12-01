@@ -162,6 +162,7 @@ namespace OpenZ
 
         void LateUpdate()
         {
+            if (game && game.Replay) return;
             if (!Enabled || game == null || game.World == null) return;
             Scan(false);                                                                          // kills made by coroutines this frame
         }

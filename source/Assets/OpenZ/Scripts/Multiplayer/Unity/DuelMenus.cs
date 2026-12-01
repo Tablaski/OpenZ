@@ -14,7 +14,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus : MonoBehaviour
     {
-        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio }
+        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote }
         Page page, builtPage;
         bool pauseWasOpen;
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
@@ -129,9 +129,10 @@ namespace OpenZ.Multiplayer
                 { page = Page.Diagnostics; dirty = true; }
                 else if (page == Page.Entry && !(R.Game && R.Game.World.GameOver) &&
                     !pauseOpen && !OzConfirm.Blocks && !IsTyping && !OzBuildKeys.TakesPriority(Keyboard.current, ChatKey) && Keyboard.current[ChatKey].wasPressedThisFrame) OpenChat();
-                else if (page != Page.Entry && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
+                else if (page != Page.Entry && page != Page.ReplayLiveNote && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
                 { page = Page.Entry; dirty = true; }
             }
+            TickReplayPage();
             FollowSetupNavigation();
             if (dirty) { dirty = false; Build(); }
             if (page == Page.Diagnostics) UpdateDiagnosticsPanel();
@@ -150,7 +151,7 @@ namespace OpenZ.Multiplayer
                 planningTime.Set(Math.Max(0, Math.Ceiling(left)) + " s");
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
-            if ((page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if ((page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
             if (unitDialog)
             {
                 var room = root.rect.size - new Vector2(32, 32);
@@ -201,7 +202,7 @@ namespace OpenZ.Multiplayer
             }
             root = Hud.Node("Duel", canvas.transform); root.Fill();
             overlayRoot = root;
-            bool framedMenu = page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage;
+            bool framedMenu = page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || OnlineRoomPage;
             if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
@@ -244,6 +245,8 @@ namespace OpenZ.Multiplayer
                     }
                 return;
             }
+            if (page == Page.ReplayViewer) { BuildReplayViewer(); return; }
+            if (page == Page.ReplayLiveNote) { BuildLiveReplayNotes(); return; }
             if (page == Page.Chat) { BuildChat(); return; }
             if (page == Page.RoomVote) { BuildMapChange(); return; }
             if (page == Page.Diagnostics) { BuildDiagnosticsPanel(); return; }
@@ -265,13 +268,14 @@ namespace OpenZ.Multiplayer
             wordmark.preserveAspect = true; wordmark.enabled = wordmark.sprite != null;
             if (!wordmark.sprite) Label(root, "OpenZ-VK", 80, 40, 370, 57, OzForkOptions.Brand);
             bool roomLobby = page == Page.Skirmish || page == Page.Lobby && R.SkirmishRoom;
-            bool inlineHeading = roomLobby || page == Page.Portfolio;
-            Label(root, page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
+            bool inlineHeading = roomLobby || page == Page.Portfolio || page == Page.ReplayLibrary;
+            Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
                 inlineHeading ? 395 : 80, inlineHeading ? 43 : 108, 800, inlineHeading ? 29 : 22, OzUi.Ink);
-            if (page != Page.Skirmish && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
+            if (page != Page.Skirmish && page != Page.ReplayLibrary && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
             if (page == Page.Connect) BuildConnect();
             else if (page == Page.Skirmish) BuildSkirmish();
             else if (page == Page.Portfolio) BuildPortfolio();
+            else if (page == Page.ReplayLibrary) BuildReplayLibrary();
             else if (page == Page.Lobby) { if (R.SkirmishRoom) BuildOnlineRoom(); else BuildLobby(); }
             else if (page == Page.Game) BuildGameMenu();
             else if (page == Page.RoomPlayers) BuildInMatchRoomPlayers();

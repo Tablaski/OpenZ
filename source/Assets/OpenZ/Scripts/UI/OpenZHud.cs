@@ -186,6 +186,7 @@ namespace OpenZ
             if (!game) game = GetComponent<ZGame>(); if (!game) game = ZGame.I; if (!game) game = FindFirstObjectByType<ZGame>();
             if (!input) input = FindFirstObjectByType<PlayerInput>();
             if (!rts) rts = FindFirstObjectByType<RtsCamera>();
+            if (game && game.Replay) { enabled = false; return false; }
             if (!game || game.World == null || !input) { Debug.LogWarning("[OpenZ HUD] no ZGame / PlayerInput in the scene: HUD off"); enabled = false; return false; }
             Bridge = new PlayerInputBridge(input);
             OzText.UiScale = OzText.SavedScale;

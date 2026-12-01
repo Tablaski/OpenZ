@@ -20,6 +20,10 @@ namespace OpenZ
                 ReplayRecorder.Toggle(game);
                 RefreshReplayRecordButton();
             };
+            replayRecordButton.OnRightClick = _ =>
+            {
+                if (ReplayRecorder.Recording(game)) Multiplayer.DuelRuntime.I?.Menus.ShowLiveReplayNotes(game);
+            };
             Hud.Label(replayRecordButton.Content, "Label", "REC", 12, OzUi.Ink).At(21, 6, OzH.C, false, 42);
             replayRecordDot = Hud.Img(replayRecordButton.Content, "Recording status", Color.white);
             replayRecordDot.rectTransform.TL(14, 24, 14, 14);
@@ -35,7 +39,7 @@ namespace OpenZ
             bool recording = ReplayRecorder.Recording(game);
             if (recording == replayRecordActive && replayRecordButton.Tooltip != null) return;
             replayRecordActive = recording;
-            replayRecordButton.Tooltip = recording ? "STOP RECORDING REPLAY" : "START RECORDING REPLAY";
+            replayRecordButton.Tooltip = recording ? "STOP RECORDING REPLAY|Right click to add a bookmark or comment." : "START RECORDING REPLAY";
             replayRecordDot.color = recording ? new Color32(245, 65, 65, 255) : new Color32(153, 62, 62, 255);
             if (recording && !replayRecordCircle) replayRecordCircle = BuildReplayRecordDot(false);
             if (!recording && !replayRecordRing) replayRecordRing = BuildReplayRecordDot(true);

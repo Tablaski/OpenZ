@@ -110,7 +110,11 @@ namespace OpenZ
         static bool GateBlueWindow() { var b = OzBlueCameo.I; return b && b.Comms != null && b.Comms.Visible; }
 
         /// <summary>The gate now: why the fog is not on screen (null = it is), and whether that moment came in with a hard cut.</summary>
-        public string GateNow(out bool cut) => OzFowGate.Decide(GateInputsNow(), out cut);
+        public string GateNow(out bool cut)
+        {
+            if (game && game.Replay) { cut = false; return null; }
+            return OzFowGate.Decide(GateInputsNow(), out cut);
+        }
 
         /// <summary>The player's RTS camera, found once (Camera.main's first, else any) and again a second later when it went.</summary>
         void GateFindCamera()

@@ -205,6 +205,7 @@ namespace OpenZ
         {
             if (mode == Mode.Level)
             {
+                if (game && game.Replay) { enabled = false; return; }
                 hud = OpenZHud.I ? OpenZHud.I : FindFirstObjectByType<OpenZHud>();
                 input = FindFirstObjectByType<PlayerInput>();
                 rts = FindFirstObjectByType<RtsCamera>();

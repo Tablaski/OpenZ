@@ -14,6 +14,12 @@ namespace OpenZ
     public class CombatAudio : MonoBehaviour
     {
         public static CombatAudio I { get; private set; }
+
+        internal void ClearReplaySounds()
+        {
+            StopAllCoroutines();
+            foreach (var audio in GetComponentsInChildren<AudioSource>()) audio.Stop();
+        }
         [Range(0, 1)] public float volume = 0.8f;
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         readonly Dictionary<(string, int), float> last = new Dictionary<(string, int), float>();

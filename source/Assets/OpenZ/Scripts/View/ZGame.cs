@@ -38,6 +38,7 @@ namespace OpenZ
         [Tooltip("Z_* unit prefabs for units created at run time (ejected crews, staged fights, factory output)")] public GameObject[] unitPrefabs;
 
         public ZWorld World { get; private set; }
+        internal Replay.ReplayPlayback Replay { get; private set; }
         public readonly Dictionary<int, UnitView> Views = new Dictionary<int, UnitView>();
         public readonly Dictionary<int, GameObject> StaticViews = new Dictionary<int, GameObject>();   // rocks, huts, crates, buildings
         /// <summary>v1.3: the entries of Views whose UnitView is active and enabled, in the order Views walks them. A dead, boarded
@@ -82,6 +83,38 @@ namespace OpenZ
             var runtimeGrid = portfolio?.MatchGrid();
             string mapJson = runtimeGrid == null ? map.text : JsonUtility.ToJson(runtimeGrid);
             if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
+            if (OpenZ.Replay.ReplayPlayback.TakePending(level) is OpenZ.Replay.ReplayEntry playback)
+            {
+                blueBot = redBot = false;
+                paused = true;
+                player = (Team)playback.Header.Seat;
+                try
+                {
+                    OzLevelStatics.NewWorld();
+                    World = ZWorld.Create(st.text, mapJson, seed, false);
+                    World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
+                    Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
+                    Replay.Initialize(this, playback);
+                    var terrain = GameObject.Find("COL_Terrain");
+                    ground = terrain ? terrain.GetComponent<Collider>() : null;
+                    BindViews();
+                    var placed = GameObject.Find("ZodObjects");
+                    if (placed)
+                    {
+                        var bound = new HashSet<GameObject>(Views.Values.Where(view => view).Select(view => view.gameObject));
+                        foreach (Transform child in placed.transform)
+                            if (child.GetComponent<UnitView>() && !bound.Contains(child.gameObject)) child.gameObject.SetActive(false);
+                    }
+                    Replay.SyncViews();
+                    StartBattlefieldViews();
+                }
+                catch (System.Exception error)
+                {
+                    Debug.LogWarning("Replay could not be opened: " + error.Message);
+                    OpenZ.Multiplayer.DuelRuntime.I?.Menus.ReplayFailed(error.Message);
+                }
+                return;
+            }
             // The demo used to force 4x here, and PlayerPrefs survive editor restarts, so one leftover demo flag made the whole game
             // run 4x. A faster demo only through the explicit pref oz_demo_speed.
             bool demo = PlayerPrefs.GetInt("oz_botmatch", 0) == 1 || CaptureKit.DemoRun;
@@ -363,6 +396,11 @@ namespace OpenZ
                 World.BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: skirmish);
                 BindStartingArmyViews(false);
             }
+            StartBattlefieldViews();
+        }
+
+        void StartBattlefieldViews()
+        {
             SetupWalkable();
             if (!GetComponent<CombatView>()) gameObject.AddComponent<CombatView>();
             if (!FindFirstObjectByType<FxManager>()) new GameObject("FxManager").AddComponent<FxManager>();
@@ -572,6 +610,7 @@ namespace OpenZ
         // duel game clock
             void Update()
         {
+            if (Replay) { Replay.Step(Time.unscaledDeltaTime); return; }
             if (SkirmishPlanningSeconds > 0 && SkirmishPlanningLeft <= 0)
             {
                 SkirmishPlanningSeconds = 0;

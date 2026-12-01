@@ -13,7 +13,7 @@ namespace OpenZ.Experimental
             or >= 449 and <= 453 or 459 or >= 468 and <= 477;
 
         public static bool ArcticIceAt(ZMapData map, int index) =>
-            ArcticIceArt(map.tiles[index]) && map.classes[index] == (int)ZClass.Ground;
+            map.tiles != null && index < map.tiles.Length && ArcticIceArt(map.tiles[index]) && map.classes[index] == (int)ZClass.Ground;
 
         // Native City layouts leave a single unpainted tile between each road and ramp.
         public static bool[] CityBridgeApproachRoads(ZMapData map)

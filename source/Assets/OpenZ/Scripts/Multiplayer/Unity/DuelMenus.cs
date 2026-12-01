@@ -14,7 +14,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus : MonoBehaviour
     {
-        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading }
+        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio }
         Page page, builtPage;
         bool pauseWasOpen;
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
@@ -148,7 +148,7 @@ namespace OpenZ.Multiplayer
                 planningTime.Set(Math.Max(0, Math.Ceiling(left)) + " s");
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
-            if ((page == Page.Skirmish || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if ((page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
             if (unitDialog)
             {
                 var room = root.rect.size - new Vector2(32, 32);
@@ -199,7 +199,7 @@ namespace OpenZ.Multiplayer
             }
             root = Hud.Node("Duel", canvas.transform); root.Fill();
             overlayRoot = root;
-            if (page == Page.Skirmish || OnlineRoomPage) root = CreateSkirmishFrame(overlayRoot);
+            if (page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
             onlineVariationLabels.Clear();
@@ -247,18 +247,19 @@ namespace OpenZ.Multiplayer
             if (page == Page.MatchRequest || page == Page.Reconnect) { BuildMatchRequestPage(); return; }
             if (BattlefieldLoading) { BuildBattlefieldLoading(); return; }
             var background = Hud.Img(overlayRoot, "Background", OzUi.GM950); background.rectTransform.Fill(); background.raycastTarget = true;
-            if (page == Page.Skirmish || OnlineRoomPage) background.transform.SetAsFirstSibling();
+            if (page == Page.Skirmish || page == Page.Portfolio || OnlineRoomPage) background.transform.SetAsFirstSibling();
             var poster = Resources.Load<Texture2D>("OpenZ/Menu/" + (R.View?.Map ?? "L02") + "_poster");
             if (poster) { var raw = Hud.Node("MissionBackground", overlayRoot).gameObject.AddComponent<RawImage>(); raw.texture = poster; raw.color = new Color(.25f, .25f, .25f, 1); raw.rectTransform.Fill(); raw.raycastTarget = false; if (page == Page.Skirmish || OnlineRoomPage) raw.transform.SetSiblingIndex(1); }
             var wordmark = Hud.Kit(root, "ForkWordmark", "Wordmarks/wm_openz_vk_menu", new OzRect(80, 4, 300, 100), null, Image.Type.Simple);
             wordmark.preserveAspect = true; wordmark.enabled = wordmark.sprite != null;
             if (!wordmark.sprite) Label(root, "OpenZ-VK", 80, 40, 370, 57, OzForkOptions.Brand);
             bool roomLobby = page == Page.Skirmish || page == Page.Lobby && R.SkirmishRoom;
-            Label(root, page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
+            Label(root, page == Page.Portfolio ? "Maps Portfolio" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
                 roomLobby ? 395 : 80, roomLobby ? 43 : 108, 800, roomLobby ? 29 : 22, OzUi.Ink);
             if (page != Page.Skirmish && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
             if (page == Page.Connect) BuildConnect();
             else if (page == Page.Skirmish) BuildSkirmish();
+            else if (page == Page.Portfolio) BuildPortfolio();
             else if (page == Page.Lobby) { if (R.SkirmishRoom) BuildOnlineRoom(); else BuildLobby(); }
             else if (page == Page.Game) BuildGameMenu();
             else if (page == Page.RoomPlayers) BuildInMatchRoomPlayers();
@@ -617,15 +618,21 @@ namespace OpenZ.Multiplayer
             yield return null;
             yield return null;
             if (page != Page.SkirmishLoading) yield break;
-            try { TrackBattlefieldLoad(map.ScenePath); }
+            try
+            {
+                if (map.IsPortfolio) Experimental.OzPortfolioKit.Pending = OzPortfolioLibrary.Find(map.Id);
+                TrackBattlefieldLoad(map.ScenePath);
+            }
             catch (Exception error)
             {
+                Experimental.OzPortfolioKit.Pending = null;
                 Debug.LogException(error);
                 localSkirmish.ReturnToLobby(LocalSkirmishHost);
                 R.ReportError("Unable to load " + map.Name + ".");
             }
             if (battlefieldLoad == null) yield break;
             yield return battlefieldLoad;
+            Experimental.OzPortfolioKit.Pending = null;
             yield return null;
             if (page == Page.SkirmishLoading) CloseOverlay();
         }
@@ -784,12 +791,15 @@ namespace OpenZ.Multiplayer
 
         static ZMapData ReadRoomGrid(string mapId)
         {
+            var portfolio = OzPortfolioLibrary.Find(mapId);
+            if (portfolio != null) return portfolio.MatchGrid();
             var grid = Resources.Load<TextAsset>("OpenZ/Maps/" + mapId + "_grid");
             return grid ? ZMapData.FromJson(grid.text) : null;
         }
 
         static bool HasSkirmishScene(OzAiMap map) =>
-            SceneUtility.GetBuildIndexByScenePath(map.ScenePath) >= 0 && Resources.Load<TextAsset>("OpenZ/Maps/" + map.Id + "_grid");
+            map != null && SceneUtility.GetBuildIndexByScenePath(map.ScenePath) >= 0 &&
+            (map.IsPortfolio || Resources.Load<TextAsset>("OpenZ/Maps/" + map.Id + "_grid"));
 
         void RoomTechRow(Transform panel, string label, int y, int original, int level, bool editable, Action<int> save, bool showButtons = true)
         {

@@ -10,6 +10,7 @@ namespace OpenZ.Experimental
     {
         void BuildVolcanicVents(ZMapData map, Func<float, float, float> baseHeight, OzAiTerrainV4.Bridge[] bridges)
         {
+            if (map.tiles?.Length != map.classes.Length) return;
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             var colors = new List<Color>();

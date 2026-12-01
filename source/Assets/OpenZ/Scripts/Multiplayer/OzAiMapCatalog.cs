@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenZ.Experimental;
+using OpenZ.Sim;
 
 namespace OpenZ
 {
@@ -12,14 +13,16 @@ namespace OpenZ
         public readonly int Number, Starts;
         public readonly bool Solo, Duel, Balanced, SoloException, ForkOriginal;
         readonly string officialScene;
-        public string Scene => officialScene ?? Id + "_Converted";
+        readonly string portfolioTemplate;
+        public string Scene => officialScene ?? (portfolioTemplate ?? Id) + "_Converted";
         public string ScenePath => (IsOfficial ? "Assets/OpenZ/Scenes/" : "Packages/org.openz.aimaps/Scenes/") + Scene + ".unity";
         public bool IsOfficial => officialScene != null;
+        internal bool IsPortfolio => portfolioTemplate != null;
         public string Group => ForkOriginal ? "OPENZ-VK" : Number == 0 ? "MULTIPLAYER" : Number > 20 ? "Z EXPANSION" : "Z ORIGINAL";
         public string Title => (Number > 0 ? Number.ToString("00") + " · " : "") + Name;
         public string Variant => IsOfficial ? "OPENZ" : OzAiTerrainV4.Active(World) ? (OzAiTerrainV5.Active ? "V5" : "V4") : "V3";
-        public OzAiMap(string id, string name, string world, string file, int number, bool solo, bool duel, bool balanced, bool soloException, bool forkOriginal = false, int starts = 2, string officialScene = null)
-        { Id=id; Name=name; World=world; File=file; Number=number; Solo=solo; Duel=duel; Balanced=balanced; SoloException=soloException; ForkOriginal=forkOriginal; Starts=starts; this.officialScene=officialScene; }
+        public OzAiMap(string id, string name, string world, string file, int number, bool solo, bool duel, bool balanced, bool soloException, bool forkOriginal = false, int starts = 2, string officialScene = null, string portfolioTemplate = null)
+        { Id=id; Name=name; World=world; File=file; Number=number; Solo=solo; Duel=duel; Balanced=balanced; SoloException=soloException; ForkOriginal=forkOriginal; Starts=starts; this.officialScene=officialScene; this.portfolioTemplate=portfolioTemplate; }
     }
 
     public static partial class OzAiMapCatalog
@@ -56,7 +59,13 @@ namespace OpenZ
 
         public static OzAiMap Find(string id) => Playable.FirstOrDefault(map => map.Id == id) ?? Array.Find(MultiplayerMaps, map => map.Id == id);
         internal static OzAiMap FindSkirmishMap(string id) =>
-            Find(id) ?? V2.FirstOrDefault(map => map.Id == id) ?? Array.Find(OfficialSkirmishMaps, map => map.Id == id);
+            Find(id) ?? V2.FirstOrDefault(map => map.Id == id) ?? Array.Find(OfficialSkirmishMaps, map => map.Id == id) ??
+            PortfolioEntry(OzPortfolioLibrary.Find(id));
+
+        internal static OzAiMap PortfolioEntry(OzPortfolioMap map) =>
+            map != null && map.Playable && OzPortfolioKit.Instance ?
+                new OzAiMap(map.id, map.title, map.grid.planet, map.id, 0, true, false, false, false,
+                    portfolioTemplate: OzPortfolioKit.Instance.For(map.grid.planet).template) : null;
         public static bool IsDuelMap(string id) => Find(id)?.Duel == true;
         internal static int LobbyPlayerCount(OzAiMap map, IReadOnlyCollection<OzAiMap> catalog) =>
             map.Starts == 8 && !catalog.Any(entry => entry.Starts == 6) ? 6 : map.Starts;

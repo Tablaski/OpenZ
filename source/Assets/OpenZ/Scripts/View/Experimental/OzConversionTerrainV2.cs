@@ -13,6 +13,7 @@ namespace OpenZ.Experimental
         public string mapId;
         public Material ground, cliff, pit, water;
         public bool bakeWithPaletteV3;
+        internal ZMapData RuntimeGrid { get; set; }
 
         public bool IsPaletteV3 { get; private set; }
         public bool IsPaletteV4 { get; private set; }
@@ -24,8 +25,20 @@ namespace OpenZ.Experimental
 
         protected void Awake()
         {
-            var asset = Resources.Load<TextAsset>("OpenZ/Maps/" + mapId + "_grid");
-            Build(ZMapData.FromJson(asset.text), true);
+            var portfolio = OzPortfolioKit.PendingFor(gameObject.scene);
+            RuntimeGrid ??= portfolio?.grid;
+            if (RuntimeGrid != null)
+            {
+                mapId = RuntimeGrid.file;
+                if (portfolio != null)
+                    foreach (Transform child in transform) child.gameObject.SetActive(false);
+                Build(RuntimeGrid, true);
+            }
+            else
+            {
+                var asset = Resources.Load<TextAsset>("OpenZ/Maps/" + mapId + "_grid");
+                Build(ZMapData.FromJson(asset.text), true);
+            }
             Physics.SyncTransforms();
         }
 
@@ -38,9 +51,9 @@ namespace OpenZ.Experimental
             var uv = new List<Vector2>(vertices.Capacity);
             var channels = new[] { new List<int>(), new List<int>(), new List<int>() };
             var bridgeSpans = BridgeSpans(map);
-            bool useV4 = render && bakeWithPaletteV3 && map.aiMap && OzAiTerrainV4.Active(map.planet);
+            bool useV4 = render && bakeWithPaletteV3 && map.aiMap && (RuntimeGrid != null || OzAiTerrainV4.Active(map.planet));
             IsPaletteV4 = useV4;
-            IsPaletteV5 = useV4 && OzAiTerrainV5.Active;
+            IsPaletteV5 = useV4 && (RuntimeGrid != null || OzAiTerrainV5.Active);
             bool arcticV5 = IsPaletteV5 && map.planet == "arctic";
             bool desertV5 = IsPaletteV5 && map.planet == "desert";
             bool clearHardBridgeShoulders = IsPaletteV5 && map.planet is "arctic" or "desert" or "volcanic";

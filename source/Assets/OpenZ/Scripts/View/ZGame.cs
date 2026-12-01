@@ -76,7 +76,12 @@ namespace OpenZ
             var dn = FindFirstObjectByType<DayNight>();
             if (dn) { dn.timeOfDay = DayNight.SunriseStart; DayNight.LevelStartTod = dn.timeOfDay; Debug.Log($"[OpenZ] day / night: level starts at sunrise (t {DayNight.SunriseStart:F3})"); }
             var st = Resources.Load<TextAsset>("OpenZ/default_settings");
-            var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
+            var portfolio = Experimental.OzPortfolioKit.PendingFor(gameObject.scene);
+            if (portfolio != null) level = portfolio.id;
+            var map = portfolio == null ? Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid") : null;
+            var runtimeGrid = portfolio?.MatchGrid();
+            string mapJson = runtimeGrid == null ? map.text : JsonUtility.ToJson(runtimeGrid);
+            if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
             // The demo used to force 4x here, and PlayerPrefs survive editor restarts, so one leftover demo flag made the whole game
             // run 4x. A faster demo only through the explicit pref oz_demo_speed.
             bool demo = PlayerPrefs.GetInt("oz_botmatch", 0) == 1 || CaptureKit.DemoRun;
@@ -246,11 +251,11 @@ namespace OpenZ
             ZWorld.ProneTargetDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                  // DV122: a kneeling / lying sniper is a smaller target, the stance a rule (Sim/ZObject.ProneTarget.cs)
             if (level == "L17") Debug.Log($"[OpenZ] L17 start crews (DV63): {(ZWorld.L17CrewsDeviation && ParkedStartOn(level) ? "ON for " + player + " (Easy)" : "off (" + OpenZDifficulty.Label(gameDifficulty) + ")")}");
             Debug.Log($"[OpenZ] driver sniping: {(ZWorld.SnipeDeviation ? "OpenZ deviation DC2 (driver-hit floor, snipers x3, open-seat snipe chance, resting crews)" : "Zod exact")}");
-            SetParkingKeepOut(map.text, level);                                                          // DV66: no vehicle parked on a lamp / sign / hydrant (ZWorld.ExitLanes.cs)
+            SetParkingKeepOut(mapJson, level);                                                          // DV66: no vehicle parked on a lamp / sign / hydrant (ZWorld.ExitLanes.cs)
             OzLevelStatics.NewWorld();
             ZWorld.CustomStatsDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && OzLevelStats.Wanted(level, demo); OzLevelStats.AtLevelStart(this, st.text);   // 1.2 item 60 DV142: UNIT STATS CUSTOM (the battlefield screen's choice, armed by the player's own DEPLOY; off in 'Zod exact', a bot match, the Unit editor): every unit of both teams is made from the Unit editor's Custom stats; OPENZ: nothing changes (View/OzLevelStats.cs, Sim/ZWorld.CustomStats.cs)
             // duel game creation
-            OpenZ.Multiplayer.DuelRuntime.PrepareGame(this); World = ZWorld.Create(st.text, map.text, seed, !skirmish && ParkedStartOn(level)); if (onlineSkirmish) World.Map.skirmish = true; OzBehaviorLibrary.AtWorldStart(this); OpenZ.Multiplayer.DuelRuntime.WorldCreated(this);
+            OpenZ.Multiplayer.DuelRuntime.PrepareGame(this); World = ZWorld.Create(st.text, mapJson, seed, !skirmish && ParkedStartOn(level)); if (onlineSkirmish) World.Map.skirmish = true; OzBehaviorLibrary.AtWorldStart(this); OpenZ.Multiplayer.DuelRuntime.WorldCreated(this);
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
@@ -440,7 +445,7 @@ namespace OpenZ
                 string n = $"{o.Type}_{o.Source.x}_{o.Source.y}";
                 int group = o.Kind == ZKind.Robot ? (o.Leader ?? o).Minions.Count + 1 : 1;
                 if (group > 1) n += $"_{o.MemberIndex}";
-                if (!byName.TryGetValue(n, out var t) && !byName.TryGetValue(OzL18Rules.SceneAlias(o), out t)) { missing++; if (o.Kind == ZKind.Vehicle && !o.IsShuttle) (noPlaced ?? (noPlaced = new List<ZObject>())).Add(o); continue; }   // a map vehicle the scene has no object for gets its own view below, so it is never invisible
+                if (!byName.TryGetValue(n, out var t) && !byName.TryGetValue(OzL18Rules.SceneAlias(o), out t)) { missing++; if (World.Map.file.StartsWith("PM", System.StringComparison.Ordinal) || o.Kind == ZKind.Vehicle && !o.IsShuttle) (noPlaced ?? (noPlaced = new List<ZObject>())).Add(o); continue; }   // runtime maps spawn their own unit views
                 t = OzHeavyTank.SceneView(t, o);                                                             // 1.2 item 110: a heavy tank placed in the level scene (v1's Z_heavy) drawn as the switch says
                 t = OzV2Units.SceneView(t, o);                                                               // 1.2 v2 units: a light tank placed in the level scene (v1's Z_light) drawn as its switch says
                 var v = t.GetComponent<UnitView>(); if (!v) v = t.gameObject.AddComponent<UnitView>();

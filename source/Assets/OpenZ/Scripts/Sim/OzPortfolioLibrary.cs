@@ -1,0 +1,152 @@
+// OpenZ-VK (GPL-3.0).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+
+namespace OpenZ.Sim
+{
+    internal static class OzPortfolioLibrary
+    {
+        const long MaximumPackageBytes = 12 * 1024 * 1024;
+        const int MaximumEntriesPerPackage = 20;
+        static Dictionary<string, OzPortfolioMap> entries;
+        static string Folder => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
+        static string MapPath(string id) => Path.Combine(Folder, id + ".json");
+        static string PreviewPath(string id) => Path.Combine(Folder, id + ".jpg");
+        internal static IEnumerable<OzPortfolioMap> Entries => EnsureLoaded().Values;
+        internal static OzPortfolioMap Find(string id) =>
+            ValidId(id) && EnsureLoaded().TryGetValue(id, out var map) ? map : null;
+
+        [Serializable]
+        sealed class Package
+        {
+            public int schema = OzPortfolioMap.CurrentSchema;
+            public OzPortfolioMap[] maps;
+        }
+
+        internal static void Save(OzPortfolioMap map)
+        {
+            if (!ValidEntry(map)) throw new InvalidDataException("This map contains unsupported data.");
+            var all = EnsureLoaded();
+            AtomicWrite(MapPath(map.id), Encoding.UTF8.GetBytes(JsonUtility.ToJson(map)));
+            all[map.id] = map;
+        }
+
+        internal static void SavePreview(OzPortfolioMap map, byte[] jpg) => AtomicWrite(PreviewPath(map.id), jpg);
+
+        internal static void RecordMatch(string id, int difficulty, int score)
+        {
+            var map = Find(id);
+            if (map == null) return;
+            map.matches++;
+            map.scores[difficulty] = Math.Max(map.scores[difficulty], score);
+            try { Save(map); }
+            catch (Exception error) { Debug.LogWarning("[Maps Portfolio] " + error.Message); }
+        }
+
+        internal static Texture2D LoadPreview(string id)
+        {
+            if (!ValidId(id)) return null;
+            try
+            {
+                string path = PreviewPath(id);
+                var file = new FileInfo(path);
+                if (!file.Exists || file.Length <= 0 || file.Length > 2 * 1024 * 1024) return null;
+                var image = new Texture2D(2, 2, TextureFormat.RGB24, false);
+                if (image.LoadImage(File.ReadAllBytes(path), true)) return image;
+                UnityEngine.Object.Destroy(image);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        internal static int Import(string path)
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists || file.Length <= 0 || file.Length > MaximumPackageBytes)
+                throw new InvalidDataException("The selected map package has an invalid size.");
+            var package = JsonUtility.FromJson<Package>(File.ReadAllText(file.FullName));
+            if (package?.schema != OzPortfolioMap.CurrentSchema || package.maps == null ||
+                package.maps.Length == 0 || package.maps.Length > MaximumEntriesPerPackage ||
+                package.maps.Any(map => !ValidEntry(map)) ||
+                package.maps.Select(map => map.id).Distinct().Count() != package.maps.Length)
+                throw new InvalidDataException("Unsupported or damaged map package.");
+            int imported = 0;
+            foreach (var map in package.maps)
+            {
+                if (Find(map.id) != null) continue;
+                map.builtWith = map.matches = 0;
+                map.favorite = false;
+                map.scores = new int[3];
+                Save(map);
+                imported++;
+            }
+            return imported;
+        }
+
+        internal static string Export(IEnumerable<string> ids, string destination)
+        {
+            var maps = ids.Distinct().Select(Find).Where(map => map != null).Select(entry =>
+                new OzPortfolioMap { id = entry.id, title = entry.title, seed = entry.seed, grid = entry.grid,
+                    factoryLevel = entry.factoryLevel, vehicleChoice = entry.vehicleChoice, fortTurrets = entry.fortTurrets }).ToArray();
+            if (maps.Length == 0 || maps.Length > MaximumEntriesPerPackage)
+                throw new InvalidDataException("Select between one and twenty maps.");
+            string path = Path.GetFullPath(destination);
+            if (!Path.GetExtension(path).Equals(".ozmap", StringComparison.OrdinalIgnoreCase)) path += ".ozmap";
+            if (File.Exists(path)) throw new IOException("A map package already exists at that location.");
+            var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Package { maps = maps }));
+            if (bytes.LongLength > MaximumPackageBytes) throw new InvalidDataException("The selected maps exceed the package limit.");
+            AtomicWrite(path, bytes, replace: false);
+            return path;
+        }
+
+        static Dictionary<string, OzPortfolioMap> EnsureLoaded()
+        {
+            if (entries != null) return entries;
+            var found = new Dictionary<string, OzPortfolioMap>(StringComparer.Ordinal);
+            if (Directory.Exists(Folder))
+                foreach (string path in Directory.EnumerateFiles(Folder, "PM*.json"))
+                {
+                    try
+                    {
+                        if (new FileInfo(path).Length > MaximumPackageBytes) continue;
+                        var map = JsonUtility.FromJson<OzPortfolioMap>(File.ReadAllText(path));
+                        if (ValidEntry(map) && Path.GetFileNameWithoutExtension(path) == map.id) found[map.id] = map;
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException)
+                    {
+                        Debug.LogWarning("[Maps Portfolio] Unable to read " + Path.GetFileName(path) + ": " + ex.Message);
+                    }
+                }
+            return entries = found;
+        }
+
+        static bool ValidId(string id) => id?.Length == 22 && id.StartsWith("PM", StringComparison.Ordinal) &&
+            id.Skip(2).All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
+
+        static bool ValidEntry(OzPortfolioMap entry) => entry?.schema == OzPortfolioMap.CurrentSchema &&
+            ValidId(entry.id) && !string.IsNullOrWhiteSpace(entry.title) && entry.title.Length <= 48 &&
+            !entry.title.Any(char.IsControl) && entry.grid?.file == entry.id && entry.grid.aiMap && entry.grid.skirmish &&
+            entry.matches >= 0 && entry.factoryLevel >= 0 && entry.factoryLevel <= 6 &&
+            entry.vehicleChoice >= 0 && entry.vehicleChoice <= 3 && entry.fortTurrets?.Length == 4 &&
+            entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
+            entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid);
+
+        static void AtomicWrite(string path, byte[] bytes, bool replace = true)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllBytes(temp, bytes);
+                if (replace && File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+    }
+}

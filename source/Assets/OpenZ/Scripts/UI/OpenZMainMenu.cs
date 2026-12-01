@@ -237,6 +237,7 @@ namespace OpenZ
 
             AddItem("PLAY SOLO", "SELECT FACTION", () => GoFaction());
             AddItem("MULTIPLAYER", "PLAY WITH FRIEND AND/OR BOTS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowConnect());
+            AddItem("MAPS PORTFOLIO", "GENERATE, SAVE AND PLAY CUSTOM MAPS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowPortfolio());
             AddItem("UNIT EDITOR", "PLAYGROUND · ALL UNITS · STATS", () => GoUnitEditor());              // 1.2 item 6: the unit editor's playground (UI/OpenZMainMenu.UnitEditor.cs, View/OzUnitEditor.cs)
             AddItem("OPTIONS", "AUDIO · SCROLL · HUD", () => ToggleSide(Side.Options));
             AddItem("CONTROLS", "THE ZOD KEY MAP", () => ToggleSide(Side.Controls));

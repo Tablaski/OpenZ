@@ -17,6 +17,7 @@ namespace OpenZ.Multiplayer
             new Dictionary<(string, bool), Texture2D>();
         OzAiMap[] skirmishOfficialMaps, skirmishAiMaps;
         string skirmishOfficialSelection, skirmishAiSelection;
+        string skirmishPortfolioSelection, pendingPortfolioSelection;
         bool skirmishShowFlyby;
         int skirmishAiSize, skirmishMapPage, skirmishSelectedSeat = -1, skirmishExtraTeam = -1;
         int skirmishDragFrame = -1;
@@ -67,6 +68,12 @@ namespace OpenZ.Multiplayer
                 localSkirmish = new MultiplayerRoom(LocalSkirmishHost, "Commander", initial.Id, allowSoloConversions: true);
                 SelectSkirmishMap(initial, initial.Starts);
             }
+            if (pendingPortfolioSelection != null)
+            {
+                var portfolio = OzAiMapCatalog.FindSkirmishMap(pendingPortfolioSelection);
+                pendingPortfolioSelection = null;
+                if (portfolio != null && portfolio.IsPortfolio) SelectSkirmishMap(portfolio, 2);
+            }
             ClearSkirmishDrag();
             skirmishTeamViewport = null;
             var map = OzAiMapCatalog.FindSkirmishMap(localSkirmish.Map);
@@ -104,6 +111,17 @@ namespace OpenZ.Multiplayer
         OzAiMap[] SkirmishAiMapsFor(int size) =>
             skirmishAiMaps.Where(map => map.Starts == size).ToArray();
 
+        static OzAiMap[] PortfolioSkirmishMaps() => OzPortfolioLibrary.Entries.Select(OzAiMapCatalog.PortfolioEntry)
+            .Where(HasSkirmishScene).OrderBy(map => map.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+
+        void SelectSkirmishPortfolio(OzAiMap[] entries)
+        {
+            var map = entries.FirstOrDefault(entry => entry.Id == skirmishPortfolioSelection) ?? entries.FirstOrDefault();
+            if (map == null) return;
+            skirmishMapPage = Array.IndexOf(entries, map) / SkirmishCardsPerPage;
+            SelectSkirmishMap(map, 2);
+        }
+
         void SelectSkirmishCatalog(bool official)
         {
             var entries = official ? skirmishOfficialMaps : SkirmishAiMapsFor(skirmishAiSize);
@@ -118,7 +136,8 @@ namespace OpenZ.Multiplayer
         void SelectSkirmishMap(OzAiMap map, int seats)
         {
             localSkirmish.SelectMap(LocalSkirmishHost, map.Id);
-            if (map.IsOfficial) skirmishOfficialSelection = map.Id;
+            if (map.IsPortfolio) skirmishPortfolioSelection = map.Id;
+            else if (map.IsOfficial) skirmishOfficialSelection = map.Id;
             else
             {
                 skirmishAiSelection = map.Id;
@@ -153,12 +172,15 @@ namespace OpenZ.Multiplayer
         void BuildSkirmishCatalog(OzAiMap selected)
         {
             var catalog = Panel("SELECT A MAP", 60, 185, 548, 780);
-            Button(catalog, "OPENZ MAPS", 24, 62, 244, () => SelectSkirmishCatalog(true),
+            var portfolio = PortfolioSkirmishMaps();
+            Button(catalog, "OPENZ MAPS", 24, 62, 152, () => SelectSkirmishCatalog(true),
                 selected.IsOfficial, skirmishOfficialMaps.Length > 0, height: 50);
-            Button(catalog, "AI MAPS", 280, 62, 244, () => SelectSkirmishCatalog(false),
-                !selected.IsOfficial, height: 50);
-            var entries = selected.IsOfficial ? skirmishOfficialMaps : SkirmishAiMapsFor(skirmishAiSize);
-            if (selected.IsOfficial) Label(catalog, "2 PLAYERS", 24, 132, 500, 18, OzUi.Muted);
+            Button(catalog, "AI MAPS", 184, 62, 125, () => SelectSkirmishCatalog(false),
+                !selected.IsOfficial && !selected.IsPortfolio, height: 50);
+            Button(catalog, "MAPS PORTFOLIO", 317, 62, 207, () => SelectSkirmishPortfolio(portfolio),
+                selected.IsPortfolio, portfolio.Length > 0, height: 50);
+            var entries = selected.IsPortfolio ? portfolio : selected.IsOfficial ? skirmishOfficialMaps : SkirmishAiMapsFor(skirmishAiSize);
+            if (selected.IsOfficial || selected.IsPortfolio) Label(catalog, "2 PLAYERS", 24, 132, 500, 18, OzUi.Muted);
             else
             {
                 Label(catalog, "PLAYERS", 24, 135, 95, 17, OzUi.Muted);
@@ -182,7 +204,7 @@ namespace OpenZ.Multiplayer
             {
                 var map = visible[i];
                 var card = Button(catalog, map.Name, 24 + i % 2 * 254, 182 + i / 2 * 170, 246,
-                    () => SelectSkirmishMap(map, selected.IsOfficial ? map.Starts : skirmishAiSize),
+                    () => SelectSkirmishMap(map, selected.IsOfficial || selected.IsPortfolio ? map.Starts : skirmishAiSize),
                     map.Id == selected.Id, height: 158);
                 card.name = "MAP " + map.Id;
                 var texture = map.IsOfficial ? GeneratedSkirmishMinimap(map.Id, fixedTeamColors: true) : SkirmishMinimap(map);
@@ -229,7 +251,14 @@ namespace OpenZ.Multiplayer
             Button(preview, "3D PREVIEW", 542, 14, 182, () => { skirmishShowFlyby = true; dirty = true; },
                 skirmishShowFlyby, height: 36);
             if (roomTechMap != map.Id) UpdateRoomMapData(map.Id);
-            if (skirmishShowFlyby)
+            if (skirmishShowFlyby && map.IsPortfolio)
+            {
+                ReleaseLobbyFlyby();
+                var image = PortfolioPreview(map.Id);
+                if (image) DrawRoomMap(preview, image, 24, 60, 700, 394, Array.Empty<int>());
+                else Label(preview, "Preview pending", 24, 240, 680, 24, OzUi.Muted);
+            }
+            else if (skirmishShowFlyby)
                 BuildLobbyFlyby(preview, map.Id, new OzRect(24, 60, 700, 394), mute: true);
             else
             {
@@ -240,7 +269,7 @@ namespace OpenZ.Multiplayer
             Label(preview, map.Name, 24, 463, 700, 28, OzUi.Ink);
             int active = map.Starts - localSkirmish.ClosedPositions.Length;
             string size = active < map.Starts ? $"{active} players · {map.Starts - active} starts closed" : $"{active} players";
-            if (!map.IsOfficial) OzAiMapBadge.Head(preview, new OzRect(24, 499, 22, 22));
+            if (!map.IsOfficial && !map.IsPortfolio) OzAiMapBadge.Head(preview, new OzRect(24, 499, 22, 22));
             Label(preview, (map.IsOfficial ? "OpenZ Maps" : "AI Maps") + " · " + size,
                 map.IsOfficial ? 24 : 52, 501, 650, 17, OzUi.Muted);
             BuildRoomMapTech(preview, 24, 535, roomMapTech, rules, true, SaveLocalRules, compact: true);

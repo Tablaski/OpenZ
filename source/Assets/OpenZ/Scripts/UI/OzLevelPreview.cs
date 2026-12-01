@@ -52,14 +52,15 @@ namespace OpenZ
             {
                 var st = Resources.Load<TextAsset>("OpenZ/default_settings");
                 var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
-                if (st == null || map == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
-                var w = ZWorld.Create(st.text, map.text, 1);
+                var portfolio = OzPortfolioLibrary.Find(level);
+                if (st == null || map == null && portfolio == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
+                var w = ZWorld.Create(st.text, portfolio == null ? map.text : JsonUtility.ToJson(portfolio.grid), 1);
                 info.Width = w.Map.width; info.Height = w.Map.height;
                 info.Zones = w.Zones.Count; info.Flags = w.Flags.Count;
                 int forts = 0;
                 foreach (var o in w.Objects) if (o.Kind == ZKind.Building && (o.Type == "fort_front" || o.Type == "fort_back")) forts++;
                 info.Forts = forts;
-                info.Mini = Bake(w, level, fixedTeamColors: fixedTeamColors);
+                info.Mini = Bake(w, level, includeUnits: portfolio != null, fixedTeamColors: fixedTeamColors);
             }
             catch (Exception e) { Debug.LogWarning($"[OpenZ Menu] {level}: could not read the map ({e.Message}), card uses its fallback facts"); info.Zones = -1; }
             return info;

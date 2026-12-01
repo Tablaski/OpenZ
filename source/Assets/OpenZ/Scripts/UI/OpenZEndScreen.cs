@@ -164,6 +164,7 @@ namespace OpenZ
         float WordmarkMid => kind == "defeat" ? OzLayout.EndWordmarkMid + 1f : OzLayout.EndWordmarkMid;
 
         // ------------------------------------------------------------------ build on demand (the level may end with any winner)
+        bool portfolioScoreRecorded;
         void Show(Team winner)
         {
             // critic L02 #5a: a second Show (a new game-over state, or a staged one) must not stack on the first
@@ -178,11 +179,21 @@ namespace OpenZ
             var W = game.World; var me = hud.Player;
             kind = W.LocalSkirmishDefeat ? "defeat" : winner == Team.Neutral ? "draw" : W.AreAllied(winner, me) ? "victory" : "defeat";
             win = kind == "victory";
+            var portfolioMap = OzPortfolioLibrary.Find(game.level);
+            if (portfolioMap != null && !portfolioScoreRecorded)
+            {
+                portfolioScoreRecorded = true;
+                int kills = OpenZMatchStats.Get(hud.Stats.Kills, me), losses = OpenZMatchStats.Get(hud.Stats.Losses, me);
+                var result = OzHighScores.Score(win, W.Time, kills, losses, W.Zones.Count(z => z.Owner == me), W.Zones.Count);
+                int difficulty = game.ShownDifficulty == GameDifficulty.Easy ? 0 : game.ShownDifficulty == GameDifficulty.Medium ? 1 : 2;
+                OzPortfolioLibrary.RecordMatch(portfolioMap.id, difficulty, result.total);
+            }
             canvas.gameObject.SetActive(true);
             post = kind == "victory" ? new OzPost("OZ_EndScreen", -45f, -0.9f, 0.35f) : kind == "defeat" ? new OzPost("OZ_EndScreen", -70f, -1.1f, 0.45f) : new OzPost("OZ_EndScreen", -60f, -1f, 0.4f);
             Color accent = win ? OzUi.Amber : kind == "defeat" ? (Color)OzUi.Alert : (Color)OzUi.Ink2;
             float cx = OzLayout.RefW * 0.5f;
             string level = OzAiMapCatalog.Find(game.level) is OzAiMap converted ? converted.Name.ToUpperInvariant() : game.level == "L19" ? "MAYHEM" : game.level == "L17" ? "THE CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameEndName : game.level == "L16" ? "THE JUNGLE" : OzVolcanic.Is(game.level) ? OzVolcanic.EndName : "THE DESERT";
+            if (portfolioMap != null) level = portfolioMap.title.ToUpperInvariant();
             string lvlCode = game.level;
             Team enemy = W.Map.skirmish
                 ? W.Objects.Where(o => o.IsFort && o.Owner != Team.Neutral && !W.AreAllied(o.Owner, me))

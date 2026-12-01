@@ -1,0 +1,127 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55bb9890f42045a1bcaa7a0eeccca37b, type: 3}
+  m_Name: PortfolioKit
+  m_EditorClassIdentifier: Assembly-CSharp::OpenZ.Experimental.OzPortfolioKit
+  biomes:
+  - name: desert
+    template: SM02
+    bridge: desert
+    ground: {fileID: 2100000, guid: a1afeb3e7c8493a42a9caa0ac9cc8152, type: 2}
+    cliff: {fileID: 2100000, guid: 5bfb960e2a920d547afe66f85ecd7e04, type: 2}
+    pit: {fileID: 2100000, guid: bafbe7fe655c72c449ff8cce7312dd0c, type: 2}
+    water: {fileID: 2100000, guid: a61630c5632c72f43a9886990bc3de55, type: 2}
+  - name: volcanic
+    template: SM07
+    bridge: desert
+    ground: {fileID: 2100000, guid: e41cadd00545aeb40920b304581d699c, type: 2}
+    cliff: {fileID: 2100000, guid: f59403e51cf1a914bafced49c80b43a3, type: 2}
+    pit: {fileID: 2100000, guid: ddd41ab599f0c164a93cfceca8bdf540, type: 2}
+    water: {fileID: 2100000, guid: 0e936355d7ed37141abe8549f222a112, type: 2}
+  - name: arctic
+    template: SM11
+    bridge: arctic
+    ground: {fileID: 2100000, guid: 2fed726d03530d84aa209d89956e3f89, type: 2}
+    cliff: {fileID: 2100000, guid: a613e6871d7f87c4785d124edf4865db, type: 2}
+    pit: {fileID: 2100000, guid: 838469000e9f8e24f96a0230f93cddd6, type: 2}
+    water: {fileID: 2100000, guid: cc80ac2849eae9a4686ceca1a915b1be, type: 2}
+  - name: jungle
+    template: SM16
+    bridge: jungle
+    ground: {fileID: 2100000, guid: 21796b2f58d678048a33ed980a1b0c11, type: 2}
+    cliff: {fileID: 2100000, guid: b7f64be87853dba40a96746a1f306dd3, type: 2}
+    pit: {fileID: 2100000, guid: afb73b54bd92d32449132229f8a74308, type: 2}
+    water: {fileID: 2100000, guid: 63668f048046d454d845cf14a5b746a6, type: 2}
+  - name: city
+    template: SM17
+    bridge: city
+    ground: {fileID: 2100000, guid: ffc392ed46545c442a77c69b0ced8b51, type: 2}
+    cliff: {fileID: 2100000, guid: 31fcb9fb0997bc14287397de2368d9fa, type: 2}
+    pit: {fileID: 2100000, guid: e38d872c906b1224dafaa3f979e1d666, type: 2}
+    water: {fileID: 2100000, guid: 132deed10900d6740918e13e92614d6f, type: 2}
+  models:
+  - name: fort
+    prefab: {fileID: 5141095439153012381, guid: d8cb27d9c2a8915419e7a63e902874de, type: 3}
+  - name: radar
+    prefab: {fileID: 8165775180416198117, guid: c60cad07b124a7a47926a51c2c5c8e19, type: 3}
+  - name: repair
+    prefab: {fileID: 2373963095987760091, guid: f2e8de024a379bd499fec0b868e9d373, type: 3}
+  - name: robot_factory
+    prefab: {fileID: 4935548462892434684, guid: 1d70df39378d2344d9b75021debd3905, type: 3}
+  - name: vehicle_factory
+    prefab: {fileID: 1938332822072264060, guid: 8c3df2b5560ff954982d8f80ec045b79, type: 3}
+  - name: flag
+    prefab: {fileID: 4742233393418556163, guid: c990542bd182a974f89d8fe1cb21402a, type: 3}
+  - name: grenades
+    prefab: {fileID: 4670053699158984388, guid: e35d5573532a8d740a91cf970d4900cf, type: 3}
+  - name: hut
+    prefab: {fileID: 2147891592100337338, guid: 2509743bc3b314c45a7f66a160fb9e5b, type: 3}
+  - name: rock_desert_0
+    prefab: {fileID: 4946025173142375995, guid: 459896a753a76cd419ee080e4e182cee, type: 3}
+  - name: rock_desert_1
+    prefab: {fileID: 7958627983506570655, guid: a9915e84e4e34104e94b018acb9676d8, type: 3}
+  - name: rock_desert_2
+    prefab: {fileID: 6284619744047644903, guid: 710fae3251563174d9884da7c4f47614, type: 3}
+  - name: rock_desert_3
+    prefab: {fileID: 3356591094759126046, guid: 2028cf5e3d43d6944b134a5ba5b827cf, type: 3}
+  - name: city_block
+    prefab: {fileID: 7285613360978983265, guid: 5596005532c05844aaa4fb47a776ba2a, type: 3}
+  - name: jeep
+    prefab: {fileID: 1277715507778124686, guid: ee69aac41aa638b4cb38c21dec1ee641, type: 3}
+  - name: light
+    prefab: {fileID: 6057777624429587825, guid: 6a04950cc23d09e4ba726b059c9af7fe, type: 3}
+  - name: medium
+    prefab: {fileID: 1826472864478054417, guid: cf885473b900e7a4599d81d9b20325b2, type: 3}
+  - name: heavy
+    prefab: {fileID: 3110744847942335285, guid: d2c1592a9332bcf49b0791e710489460, type: 3}
+  - name: apc
+    prefab: {fileID: 2785362073389279672, guid: 4f8b4305036bd044b9bd4a585acc9df9, type: 3}
+  - name: missile_launcher
+    prefab: {fileID: 7410562117000870211, guid: 8879e5cf9b01d8943b7a609c4a81de11, type: 3}
+  - name: crane
+    prefab: {fileID: 493015543455860874, guid: eae77ab23732dc5418d29a72998744c7, type: 3}
+  - name: gatling
+    prefab: {fileID: 181463057981785729, guid: 7d713f00f8ed54547b1397070344c2fd, type: 3}
+  - name: gun
+    prefab: {fileID: 3688433103899901961, guid: 5653cb0b8ba9d154eaaa8204a75d461b, type: 3}
+  - name: howitzer
+    prefab: {fileID: 8839378487390119573, guid: 7d953d4a3fc83864badcd8f1223e3316, type: 3}
+  - name: missile_cannon
+    prefab: {fileID: 4914611951385388979, guid: 502a3b910f78bd94aa8e125a568e2b2e, type: 3}
+  - name: bs01_grunt
+    prefab: {fileID: 7114273672693272970, guid: 1e6a751e35dd60146871dde31d6c64a0, type: 3}
+  - name: bs01_psycho
+    prefab: {fileID: 5725020674680948628, guid: 851dbe91d1af2aa4db2afdb2c1d7e3b3, type: 3}
+  - name: bs01_sniper
+    prefab: {fileID: 1766660349207209467, guid: b911b0b0bf29947439540f5389be2c52, type: 3}
+  - name: bs01_tough
+    prefab: {fileID: 1030752146815178134, guid: 43a744cf1f9b58e499b594930646d386, type: 3}
+  - name: bs01_pyro
+    prefab: {fileID: 167864424240085952, guid: 8cdf53c82bd7e8a4b80579d5e6644e1f, type: 3}
+  - name: bs01_laser
+    prefab: {fileID: 7114273672693272970, guid: b6cd6fc5c95711c43a2e20d961f175a3, type: 3}
+  - name: bridge_desert_intact
+    prefab: {fileID: 1668450080880143815, guid: a62587cd6cb2dc9429791038cc23f499, type: 3}
+  - name: bridge_desert_destroyed
+    prefab: {fileID: 8924973184859044920, guid: 0ff8bc47727c12540a74ff7ae82e71d8, type: 3}
+  - name: bridge_arctic_intact
+    prefab: {fileID: 7097392187525235260, guid: f01da6845add6294ba5a98ff9a147e32, type: 3}
+  - name: bridge_arctic_destroyed
+    prefab: {fileID: 473151014285688840, guid: 4f34d501d73cb644fbd17d08640fdf87, type: 3}
+  - name: bridge_city_intact
+    prefab: {fileID: 235175977382109862, guid: 6fe0b407bb77260429edc2bfeae67f54, type: 3}
+  - name: bridge_city_destroyed
+    prefab: {fileID: 2653206294672765324, guid: 36f0a3f2935715c408850da89ec6c3e6, type: 3}
+  - name: bridge_jungle_intact
+    prefab: {fileID: 7735111546857225496, guid: 32a750a938fc8d34d8f0f08bc7bcc67c, type: 3}
+  - name: bridge_jungle_destroyed
+    prefab: {fileID: 7630417620658930635, guid: 2946db8a583a8814fb69823057d5ac1f, type: 3}

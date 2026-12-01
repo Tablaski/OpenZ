@@ -1,0 +1,236 @@
+// OpenZ-VK (GPL-3.0).
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using OpenZ.Sim;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+namespace OpenZ.Experimental
+{
+    public sealed class OzPortfolioKit : ScriptableObject
+    {
+        [Serializable]
+        public sealed class Biome
+        {
+            public string name, template, bridge;
+            public Material ground, cliff, pit, water;
+        }
+
+        [Serializable]
+        public sealed class Model
+        {
+            public string name;
+            public GameObject prefab;
+        }
+
+        public Biome[] biomes;
+        public Model[] models;
+        static OzPortfolioKit instance;
+        internal static OzPortfolioKit Instance => instance ? instance : instance = Resources.Load<OzPortfolioKit>("OpenZ/PortfolioKit");
+        internal static OzPortfolioMap Pending { get; set; }
+        internal Biome For(string planet) => Array.Find(biomes, biome => biome.name == planet);
+        GameObject Prefab(string key) => Array.Find(models, model => model.name == key)?.prefab;
+        internal static string ScenePath(string template) => "Packages/org.openz.aimaps/Scenes/" + template + "_Converted.unity";
+
+        internal static OzPortfolioMap PendingFor(Scene scene) =>
+            Pending != null && scene.path == ScenePath(Instance.For(Pending.grid.planet).template) ? Pending : null;
+
+        internal void ReplaceMatchViews(Scene scene, ZMapData grid)
+        {
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.name == "ZodObjects")
+                {
+                    root.SetActive(false);
+                    root.name = "Template objects";
+                    Destroy(root);
+                }
+                else if (root.name == "OZ_TowerMounts_Baked") root.SetActive(false);
+            }
+            var maps = new GameObject("ZodObjects");
+            SceneManager.MoveGameObjectToScene(maps, scene);
+            Physics.SyncTransforms();
+            var terrain = scene.GetRootGameObjects().Select(root => root.GetComponent<OzConversionTerrainV2>()).FirstOrDefault(view => view);
+            var collider = terrain ? terrain.GetComponentInChildren<MeshCollider>() : null;
+            foreach (var entry in grid.objects)
+                if (entry.ot == 2 || entry.ot == 7) Place(entry, grid.planet, maps.transform, collider);
+            var camera = scene.GetRootGameObjects().Select(root => root.GetComponent<RtsCamera>()).FirstOrDefault(view => view);
+            if (camera)
+            {
+                var fort = grid.objects.First(obj => obj.owner == "red" && obj.kind == "building:fort_back");
+                camera.mapSizeMeters = new Vector2(grid.width * 2, grid.height * 2);
+                camera.focus = new Vector3(fort.x * 2 + 10, 0, -(fort.y * 2 + 12));
+            }
+        }
+
+        void Place(ZMapData.Obj data, string planet, Transform root, MeshCollider floor)
+        {
+            string type = data.Type, key = type;
+            int width = 1, height = 1;
+            float yaw = 0;
+            Vector3 scale = Vector3.one;
+            bool bridge = type == "bridge_vert" || type == "bridge_horz";
+            if (bridge)
+            {
+                bool vertical = type == "bridge_vert";
+                int length = 5 + data.extra_links;
+                width = vertical ? 4 : length; height = vertical ? length : 4;
+                string family = For(planet).bridge;
+                float modelLength = family == "arctic" ? 18 : family == "city" ? 12 : family == "jungle" ? 22 : 20.6f;
+                yaw = vertical ? 0 : 90;
+                scale = new Vector3(8 / 7.8f, 1, 2 * length / modelLength);
+                key = "bridge_" + family + (data.health_percent == 0 ? "_destroyed" : "_intact");
+            }
+            else switch (type)
+            {
+                case "fort_front": key = "fort"; width = 10; height = 12; yaw = 180; break;
+                case "fort_back": key = "fort"; width = 10; height = 11; break;
+                case "vehicle_factory": case "robot_factory": width = 4; height = 5; yaw = 180; break;
+                case "radar": width = 4; height = 3; yaw = 180; break;
+                case "repair": width = 5; height = 4; yaw = 180; break;
+                case "rock": key = planet == "city" ? "city_block" : "rock_desert_" + ((data.x * 13 + data.y * 17) & 3); break;
+                case "rockets": key = "grenades"; break;
+                default:
+                    if (data.ot == 5) key = "bs01_" + type;
+                    else if (data.ot == 3 || data.ot == 4) width = height = 2;
+                    if (data.ot >= 3 && data.ot <= 5 && data.owner == "blue") yaw = 180;
+                    break;
+            }
+            var prefab = Prefab(key);
+            if (!prefab) throw new InvalidOperationException("Missing runtime map model: " + key);
+            var view = Instantiate(prefab, root);
+            view.name = type + "_" + data.x + "_" + data.y;
+            var position = new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height + (type == "rock" ? 4 : 0)));
+            if (bridge) position.y = .06f;
+            else if (floor && floor.Raycast(new Ray(position + Vector3.up * 100, Vector3.down), out var hit, 200))
+                position.y = hit.point.y;
+            view.transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
+            view.transform.localScale = scale;
+            if (view.TryGetComponent<TeamPaint>(out var paint))
+            {
+                paint.Team = ZMapData.ParseOwner(data.owner);
+                paint.Apply();
+            }
+        }
+
+        internal sealed class Preview : IDisposable
+        {
+            const int Layer = 30;
+            readonly GameObject root;
+            readonly Camera camera;
+            readonly ZMapData grid;
+            readonly RenderTexture texture;
+            internal RenderTexture Texture => texture;
+            float angle, pitch = 55, zoom = 1;
+            Vector2 offset;
+
+            internal Preview(ZMapData grid)
+            {
+                this.grid = grid;
+                root = new GameObject("Maps Portfolio preview");
+                var cameraObject = new GameObject("Offscreen map camera");
+                cameraObject.transform.SetParent(root.transform, false);
+                camera = cameraObject.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.orthographic = true;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = new Color(.15f,.17f,.12f);
+                camera.cullingMask = 1 << Layer;
+                camera.farClipPlane = 900;
+                texture = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32);
+                texture.Create();
+                var lamp = new GameObject("Preview sun");
+                lamp.transform.SetParent(root.transform, false);
+                lamp.transform.rotation = Quaternion.Euler(55, -34, 0);
+                var light = lamp.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.cullingMask = 1 << Layer;
+                light.intensity = 1.65f;
+            }
+
+            internal IEnumerator Build()
+            {
+                var profile = Instance.For(grid.planet);
+                var target = new GameObject("Converted terrain");
+                target.transform.SetParent(root.transform, false);
+                target.SetActive(false);
+                var conversion = target.AddComponent<OzConversionTerrainV2>();
+                conversion.mapId = grid.file;
+                conversion.ground = profile.ground; conversion.cliff = profile.cliff;
+                conversion.pit = profile.pit; conversion.water = profile.water;
+                conversion.bakeWithPaletteV3 = true;
+                conversion.RuntimeGrid = grid;
+                target.SetActive(true);
+                if (!conversion.IsPaletteV5) throw new InvalidOperationException("V5 terrain was not constructed.");
+                var floor = target.GetComponentInChildren<MeshCollider>();
+                Physics.SyncTransforms();
+                var objects = new GameObject("Preview models");
+                objects.transform.SetParent(root.transform, false);
+                try
+                {
+                    for (int i = 0; i < grid.objects.Count; i++)
+                    {
+                        Instance.Place(grid.objects[i], grid.planet, objects.transform, floor);
+                        var model = objects.transform.GetChild(objects.transform.childCount - 1);
+                        foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
+                        if ((i & 31) == 31)
+                        {
+                            SetLayers();
+                            yield return null;
+                        }
+                    }
+                    SetLayers();
+                }
+                finally { if (floor) floor.enabled = false; }
+            }
+
+            void SetLayers()
+            {
+                foreach (var child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = Layer;
+            }
+
+            internal void Move(float yaw, float tilt, float distance, Vector2 pan)
+            {
+                angle += yaw;
+                pitch = Mathf.Clamp(pitch + tilt, 24, 83);
+                zoom = Mathf.Clamp(zoom + distance, .27f, 1.65f);
+                offset += pan;
+                Render();
+            }
+
+            internal void Render()
+            {
+                var rotation = Quaternion.Euler(pitch, angle, 0);
+                var focus = new Vector3(grid.width + offset.x, 0, -grid.height + offset.y);
+                camera.orthographicSize = (Mathf.Max(grid.width, grid.height) + 10) * zoom;
+                camera.transform.SetPositionAndRotation(focus - rotation * Vector3.forward * 370, rotation);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = texture });
+            }
+
+            internal byte[] Capture()
+            {
+                Render();
+                var previous = RenderTexture.active;
+                var image = new Texture2D(texture.width, texture.height, TextureFormat.RGB24, false);
+                try
+                {
+                    RenderTexture.active = texture;
+                    image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0, false);
+                    return image.EncodeToJPG(83);
+                }
+                finally { RenderTexture.active = previous; Destroy(image); }
+            }
+
+            public void Dispose()
+            {
+                Destroy(root);
+                texture.Release();
+                Destroy(texture);
+            }
+        }
+    }
+}

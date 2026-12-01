@@ -220,6 +220,7 @@ namespace OpenZ.Experimental
         }
         void BuildCityOutfalls(ZMapData map)
         {
+            if (map.tiles?.Length != map.classes.Length) return;
             var pipeVertices = new List<Vector3>();
             var pipeIndices = new List<int>();
             var flowVertices = new List<Vector3>();

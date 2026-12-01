@@ -1,0 +1,458 @@
+// OpenZ-VK (GPL-3.0).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+
+namespace OpenZ.Sim
+{
+    internal static class OzPortfolioGenerator
+    {
+        internal static readonly string[] Planets = { "desert", "volcanic", "arctic", "jungle", "city" };
+        static readonly string[][] Types = {
+            Array.Empty<string>(), Array.Empty<string>(),
+            new[] { "fort_front", "fort_back", "radar", "repair", "robot_factory", "vehicle_factory", "bridge_vert", "bridge_horz" },
+            new[] { "gatling", "gun", "howitzer", "missile_cannon" },
+            new[] { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" },
+            new[] { "grunt", "psycho", "sniper", "tough", "pyro", "laser" },
+            Array.Empty<string>(), new[] { "flag", "rock", "grenades", "rockets", "hut" }
+        };
+        static readonly string[] Categories = { "", "", "building", "cannon", "vehicle", "robot", "", "map_item" };
+
+        [Serializable]
+        internal sealed class Settings
+        {
+            internal int planet = -1, size = 1, shape, forts, sectors = 1, axes, bridges, openings, territoryVariety;
+            internal int wet = -1, wetPatterns, roads = -1, route, center = -1, infantry = -1, rocks = -1;
+            internal int cliffs = -1, formations, passage = 1, gates, guns = -1, vehicles = -1, depots = -1, grenades = -1;
+            internal int radars, repairs = -1, factories = -1, infrastructure;
+            internal bool advanced;
+            internal Settings Copy() => (Settings)MemberwiseClone();
+        }
+
+        internal static bool KnownObject(ZMapData.Obj obj) =>
+            obj.ot >= 2 && obj.ot < Types.Length && obj.oid >= 0 && obj.oid < Types[obj.ot].Length &&
+            obj.kind == Categories[obj.ot] + ":" + Types[obj.ot][obj.oid];
+
+        internal static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop)
+        {
+            var random = new RandomSeed(seed);
+            for (int attempt = 0; attempt < 36; attempt++)
+            {
+                stop.ThrowIfCancellationRequested();
+                var layout = new Layout(settings, random);
+                var grid = layout.Build();
+                if (!OzPortfolioMap.ValidGrid(grid) || !layout.CanReachObjectives()) continue;
+                string id = "PM" + Digest(seed).Substring(0, 20);
+                grid.file = id;
+                return new OzPortfolioMap { grid = grid, id = id, seed = seed,
+                    title = char.ToUpperInvariant(grid.planet[0]) + grid.planet.Substring(1) + " " + id.Substring(2, 5).ToUpperInvariant() };
+            }
+            throw new InvalidOperationException("No fair layout matched these settings. Try a larger map or fewer constraints.");
+        }
+
+        internal static string Digest(string value)
+        {
+            using var sha = SHA256.Create();
+            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "").ToLowerInvariant();
+        }
+
+        sealed class RandomSeed
+        {
+            uint state;
+            internal RandomSeed(string seed)
+            {
+                state = Convert.ToUInt32(Digest(seed).Substring(0, 8), 16);
+                if (state == 0) state = 0x3f247961;
+            }
+            internal int Next(int maximum)
+            {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                return (int)(state % (uint)maximum);
+            }
+        }
+
+        sealed class Layout
+        {
+            readonly Settings settings;
+            readonly RandomSeed random;
+            readonly ZMapData map;
+            readonly bool[] reserved;
+            readonly List<int> required = new List<int>();
+            readonly int w, h, cx, cy;
+            readonly bool volcanic;
+            readonly int cols, rows, axes, width, wet, roads, cliffs, rockCount, bridgeMode;
+            int fortX, fortY, botFortX, botFortY;
+
+            internal Layout(Settings settings, RandomSeed random)
+            {
+                this.settings = settings;
+                this.random = random;
+                string planet = Planets[settings.planet < 0 ? random.Next(Planets.Length) : settings.planet];
+                volcanic = planet == "volcanic";
+                int span = new[] { 96, 112, 128, 160 }[settings.size];
+                int shape = settings.shape == 0 ? random.Next(3) + 1 : settings.shape;
+                w = shape == 3 ? span - 16 : span;
+                h = shape == 2 ? span - 16 : span;
+                cx = w / 2;
+                cy = h / 2;
+                cols = new[] { 3, 5, 6 }[settings.sectors];
+                rows = settings.sectors == 2 && settings.size > 1 ? 6 : 4;
+                axes = settings.axes == 0 ? 1 << random.Next(5) : settings.axes;
+                width = settings.advanced && settings.passage == 0 ? 2 : 4;
+                wet = Choice(settings.wet, 3);
+                roads = Choice(settings.roads, 3);
+                cliffs = Choice(settings.cliffs, 3);
+                rockCount = Choice(settings.rocks, 5);
+                bridgeMode = settings.bridges == 0 ? 1 + random.Next(4) : settings.bridges;
+                map = new ZMapData { planet = planet, width = w, height = h, aiMap = true, skirmish = true,
+                    classes = new int[w * h], lava = new int[w * h], zones = new List<ZMapData.Zone>(),
+                    objects = new List<ZMapData.Obj>() };
+                reserved = new bool[w * h];
+            }
+
+            int Choice(int option, int count) => settings.advanced && option >= 0 ? option : random.Next(count);
+            bool Mask(int mask, int bit) => (mask & 1 << bit) != 0;
+            int Index(int x, int y) => x + y * w;
+            int Mirror(int i) => map.classes.Length - 1 - i;
+            static ZMapData.Obj Item(int kind, int type, int x, int y, string owner = "neutral", int tech = 1) =>
+                new ZMapData.Obj { kind = Categories[kind] + ":" + Types[kind][type], ot = kind, oid = type, x = x, y = y,
+                    owner = owner, blevel = tech - 1, health_percent = 100 };
+
+            internal ZMapData Build()
+            {
+                int spacing = settings.forts == 0 ? 1 + random.Next(4) : settings.forts;
+                fortX = spacing == 4 ? 12 : Math.Max(12, cx - 15 + random.Next(21));
+                fortY = spacing == 1 ? cy - 25 : spacing == 2 ? cy - 40 : spacing == 3 ? 9 + random.Next(5) : 10;
+                botFortX = w - fortX - 10;
+                botFortY = h - fortY - 12;
+                PaintRim();
+                CreateZones();
+                SetForts();
+                MakeTerrain();
+                MakeRoutes();
+                AddObjectives();
+                BakeTileFallback();
+                return map;
+            }
+
+            void PaintRim()
+            {
+                for (int y = 0; y < cy; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (Math.Min(Math.Min(x, w - 1 - x), y) >= 3 + (int)(2.4 * (1 + Math.Sin((x + y) * .28)))) continue;
+                    int i = Index(x, y);
+                    map.classes[i] = map.classes[Mirror(i)] = (int)ZClass.Impassable;
+                    reserved[i] = reserved[Mirror(i)] = true;
+                }
+            }
+
+            void CreateZones()
+            {
+                int[] edges = Boundaries(h, rows, settings.advanced ? settings.territoryVariety : random.Next(3));
+                var vertical = Enumerable.Range(0, rows / 2)
+                    .Select(_ => Boundaries(w, cols, settings.advanced ? settings.territoryVariety : 1)).ToArray();
+                for (int y = 0; y < rows; y++)
+                {
+                    int[] xs = y < rows / 2 ? vertical[y] : vertical[rows - 1 - y];
+                    for (int x = 0; x < cols; x++)
+                        map.zones.Add(new ZMapData.Zone { x = xs[x], y = edges[y], w = xs[x + 1] - xs[x], h = edges[y + 1] - edges[y] });
+                }
+            }
+
+            int[] Boundaries(int extent, int parts, int variation)
+            {
+                var values = new int[parts + 1];
+                values[parts] = extent;
+                for (int i = 1; i <= parts / 2; i++)
+                {
+                    if (i * 2 == parts) values[i] = extent / 2;
+                    else
+                    {
+                        int spread = variation * Math.Max(1, extent / parts / 8);
+                        values[i] = extent * i / parts + random.Next(2 * spread + 1) - spread;
+                        values[parts - i] = extent - values[i];
+                    }
+                }
+                return values;
+            }
+
+            void SetForts()
+            {
+                int chosenTech = 1 + random.Next(3);
+                var z = map.zones.First(zone => Inside(zone, fortX + 5, fortY + 6));
+                fortX = Math.Max(z.x + 3, Math.Min(fortX, z.x + z.w - 13));
+                fortY = Math.Max(z.y + 3, Math.Min(fortY, z.y + z.h - 13));
+                botFortX = w - fortX - 10;
+                botFortY = h - fortY - 12;
+                Keep(fortX - 2, fortY - 2, 14, 17);
+                map.objects.Add(Item(2, 0, fortX, fortY, "blue", chosenTech));
+                map.objects.Add(Item(2, 1, botFortX, botFortY, "red", chosenTech));
+                Pair(5, 0, fortX - 2, fortY + 13, 1, 1, owned: true);
+                Pair(5, 1, fortX + 10, fortY + 13, 1, 1, owned: true);
+                Pair(4, chosenTech > 2 ? 1 : 0, fortX + 3, fortY + 15, 2, 2, owned: true);
+                int radarX = Math.Min(w - 12, fortX + 14);
+                Pair(2, 2, radarX, fortY + 2, 4, 3, owned: true);
+                required.Add(Index(fortX + 4, fortY + 12));
+                required.Add(Index(botFortX + 4, botFortY - 2));
+            }
+
+            static bool Inside(ZMapData.Zone z, int x, int y) => x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h;
+
+            void Keep(int x, int y, int width, int height)
+            {
+                for (int j = Math.Max(0, y); j < Math.Min(h, y + height); j++)
+                for (int i = Math.Max(0, x); i < Math.Min(w, x + width); i++)
+                {
+                    int cell = Index(i, j);
+                    reserved[cell] = reserved[Mirror(cell)] = true;
+                    map.classes[cell] = map.classes[Mirror(cell)] = (int)ZClass.Ground;
+                    map.lava[cell] = map.lava[Mirror(cell)] = 0;
+                }
+            }
+
+            bool Pair(int kind, int type, int x, int y, int width, int height, bool owned = false, int tech = 1)
+            {
+                if (x < 3 || y < 3 || x + width > w - 3 || y + height > h - 3 || y + height > cy) return false;
+                Keep(x, y, width, height);
+                bool rock = kind == 7 && type == 1;
+                map.objects.Add(Item(kind, type, x, rock ? y - 2 : y, owned ? "blue" : "neutral", tech));
+                map.objects.Add(Item(kind, type, w - x - width, h - y - height - (rock ? 2 : 0), owned ? "red" : "neutral", tech));
+                return true;
+            }
+
+            void MakeTerrain()
+            {
+                int patterns = settings.advanced ? settings.wetPatterns : 1 + random.Next(7);
+                bool pools = patterns == 0 || Mask(patterns, 0);
+                bool channel = patterns == 0 || Mask(patterns, 1) || Mask(patterns, 2) ||
+                    bridgeMode >= 2 || Mask(axes, 2);
+                if (channel)
+                    Ellipse(cx - .5, cy - .5, w * (0.28 + wet * .025), 3 + wet * 2,
+                        volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
+                if (pools)
+                    for (int i = 0; i <= wet; i++)
+                        Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17), 6 + wet * 2, 4 + wet * 2,
+                            volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
+                if (Mask(patterns, 2)) Ellipse(cx - 16, cy - 8, 11, 12, volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
+                int form = settings.advanced ? settings.formations : 1 << random.Next(3);
+                for (int i = 0; i < cliffs * 2 + 1; i++)
+                {
+                    int x = 14 + random.Next(w - 28), y = 12 + random.Next(cy - 20);
+                    int rx = Mask(form, 0) ? 11 : 4 + cliffs * 2;
+                    Ellipse(x, y, rx, Mask(form, 1) ? width : 5, ZClass.Impassable);
+                }
+            }
+
+            void Ellipse(double x, double y, int rx, int ry, ZClass terrain, int lava = 0) =>
+                Ellipse(x, y, (double)rx, ry, terrain, lava);
+
+            void Ellipse(double x, double y, double rx, double ry, ZClass terrain, int lava = 0)
+            {
+                for (int j = Math.Max(3, (int)(y - ry)); j <= Math.Min(h - 4, (int)Math.Ceiling(y + ry)); j++)
+                for (int i = Math.Max(3, (int)(x - rx)); i <= Math.Min(w - 4, (int)Math.Ceiling(x + rx)); i++)
+                {
+                    int cell = Index(i, j);
+                    if (reserved[cell] || Math.Pow((i - x) / rx, 2) + Math.Pow((j - y) / ry, 2) > 1 + .13 * Math.Sin((i - j) * .8))
+                        continue;
+                    map.classes[cell] = map.classes[Mirror(cell)] = (int)terrain;
+                    map.lava[cell] = map.lava[Mirror(cell)] = lava;
+                }
+            }
+
+            void MakeRoutes()
+            {
+                int gateX = fortX + 4, gateY = fortY + 12;
+                int skirt = 7, crossY = Math.Min(cy - 7, gateY + 5);
+                Road(gateX, gateY, gateX, crossY);
+                Road(skirt, crossY, gateX, crossY);
+                Road(skirt, crossY, skirt, h - 1 - crossY);
+                Road(skirt, h - 1 - crossY, w - 1 - gateX, h - 1 - crossY);
+                if (roads > 0 || Mask(axes, 1) || settings.advanced && settings.route == 1)
+                {
+                    Road(gateX, crossY, cx - 1, crossY);
+                    if (bridgeMode == 1 && (!settings.advanced || settings.route != 2)) Road(cx - 1, crossY, cx - 1, cy + 2);
+                }
+                if (roads > 1 || Mask(axes, 3) || Mask(axes, 4))
+                    Road(gateX, crossY, w - 1 - skirt, crossY);
+                int room = Choice(settings.center, 3);
+                if (Mask(axes, 0) && bridgeMode == 1 && (!settings.advanced || settings.route != 2))
+                    Keep(cx - 3 - room * 2, cy - 4 - room * 2, 6 + room * 4, 8 + room * 4);
+                if (bridgeMode < 2) return;
+                int length = 12 + wet * 4;
+                int y = cy - length / 2;
+                foreach (int x in new[] { cx - 17, cx + 13 })
+                {
+                    map.objects.Add(Item(2, 6, x, y));
+                    var item = map.objects[map.objects.Count - 1];
+                    item.extra_links = length - 5;
+                    item.health_percent = bridgeMode >= 3 ? 0 : 100;
+                    Road(x + 1, Math.Min(y - 1, crossY), x + 1, y - 1);
+                    Road(x + 1, crossY, gateX, crossY);
+                    if (item.health_percent == 0 && x < cx) TryNear(4, 6, x - 5, y - 3, 2, 2);
+                }
+                if (bridgeMode == 3)
+                {
+                    // Opposite decks have the same opening state.
+                    int outerX = cx - 33;
+                    foreach (int x in new[] { outerX, w - outerX - 4 })
+                    {
+                        var bridge = Item(2, 6, x, y);
+                        bridge.extra_links = length - 5;
+                        map.objects.Add(bridge);
+                        Road(x + 1, crossY, x + 1, y - 1);
+                    }
+                }
+            }
+
+            void Road(int x, int y, int a, int b)
+            {
+                int sx = Math.Sign(a - x), sy = Math.Sign(b - y);
+                if (sx != 0 && sy != 0) throw new InvalidOperationException("Diagonal road.");
+                for (;; x += sx, y += sy)
+                {
+                    for (int sw = 0; sw < 2; sw++)
+                    {
+                        int tx = x + (sy != 0 ? sw : 0), ty = y + (sy == 0 ? sw : 0);
+                        if (tx < 3 || ty < 3 || tx >= w - 3 || ty >= h - 3) continue;
+                        int i = Index(tx, ty);
+                        map.classes[i] = map.classes[Mirror(i)] = (int)ZClass.Road;
+                        map.lava[i] = map.lava[Mirror(i)] = 0;
+                        reserved[i] = reserved[Mirror(i)] = true;
+                    }
+                    if (x == a && y == b) return;
+                }
+            }
+
+            void AddObjectives()
+            {
+                int neutralGuns = Choice(settings.guns, 4), neutralVehicles = Choice(settings.vehicles, 4);
+                int depots = Choice(settings.depots, 4), repairs = Choice(settings.repairs, 3), factories = 1 + Choice(settings.factories, 3);
+                int grenadeCount = 1 + Choice(settings.grenades, 4);
+                int infantry = volcanic ? 0 : Choice(settings.infantry, 5);
+                var sectors = map.zones.Take(map.zones.Count / 2).Where(z => !Inside(z, fortX + 5, fortY + 6)).ToArray();
+                for (int i = 0; i < sectors.Length; i++)
+                {
+                    var zone = sectors[i];
+                    int x = zone.x + zone.w / 2, y = zone.y + zone.h / 2;
+                    if (settings.advanced && Mask(settings.openings, 0) && zone.y + zone.h == cy)
+                        y = cy - 5;
+                    if (!TryNear(7, 0, x, y, 1, 1, zone)) continue;
+                    var flag = map.objects[map.objects.Count - 2];
+                    if (infantry > 1 && i >= sectors.Length - (infantry - 1))
+                        Island(flag.x, flag.y);
+                    else
+                    {
+                        required.Add(Index(flag.x, flag.y));
+                        required.Add(Mirror(Index(flag.x, flag.y)));
+                    }
+                }
+
+                var rear = sectors.OrderBy(z => z.y).ThenBy(z => Math.Abs(z.x + z.w / 2 - cx)).ToArray();
+                var front = rear.Reverse().ToArray();
+                int infrastructure = settings.advanced ? settings.infrastructure : random.Next(4);
+                for (int i = 0; i < factories; i++)
+                {
+                    var z = (infrastructure == 1 || infrastructure == 3 && i % 2 == 0 ? rear : front)[i % front.Length];
+                    TryNear(2, i % 2 == 0 ? 5 : 4, z.x + z.w / 3, z.y + z.h / 3, 4, 5, z, 2 + random.Next(3));
+                }
+                for (int i = 0; i < repairs; i++)
+                {
+                    var z = (infrastructure == 2 ? front : rear)[i % rear.Length];
+                    TryNear(2, 3, z.x + 5, z.y + 5, 5, 4, z);
+                }
+                if (settings.advanced && settings.radars == 1) TryNear(2, 2, cx + 13, cy - 14, 4, 3);
+                for (int i = 0; i < neutralVehicles; i++)
+                {
+                    bool race = i == 0 && settings.advanced && Mask(settings.openings, 1);
+                    int x = depots == 3 || race ? cx - 8 + i * 5 : depots == 1 ? cx + 13 + i * 4 :
+                        depots == 2 ? 18 + i % 2 * (w - 36) + i * 3 : 14 + random.Next(w - 28);
+                    int y = depots == 3 || race ? cy - 17 : depots == 2 ? cy - 23 : 10 + random.Next(cy - 20);
+                    TryNear(4, 1 + random.Next(2), x, y, 2, 2);
+                }
+                for (int i = 0; i < neutralGuns; i++) TryNear(3, random.Next(4), 16 + random.Next(w - 32), cy - 12, 2, 2);
+                for (int i = 0; i < grenadeCount; i++) TryNear(7, 2, 13 + random.Next(w - 26), cy - 5 - i * 4, 1, 1);
+                bool gates = settings.advanced && settings.gates >= 2 || settings.advanced && Mask(settings.openings, 2);
+                int layers = settings.advanced && settings.gates == 3 ? 2 : 1;
+                for (int i = 0; i < rockCount * 8 + (gates ? 4 : 0); i++)
+                {
+                    int y = gates ? cy - 18 - i % layers * 4 : 11 + random.Next(cy - 20);
+                    int x = gates ? cx + 10 + i % 8 : 10 + random.Next(w - 20);
+                    TryNear(7, 1, x, y, 1, 1);
+                }
+            }
+
+            void Island(int x, int y)
+            {
+                for (int dy = -3; dy <= 3; dy++)
+                for (int dx = -3; dx <= 3; dx++)
+                {
+                    if (Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1 || x + dx < 3 || x + dx >= w - 3 || y + dy < 3 || y + dy >= cy)
+                        continue;
+                    int index = Index(x + dx, y + dy);
+                    if (reserved[index]) continue;
+                    map.classes[index] = map.classes[Mirror(index)] = (int)ZClass.Water;
+                }
+            }
+
+            bool TryNear(int kind, int type, int x, int y, int width, int height, ZMapData.Zone zone = null, int tech = 1)
+            {
+                for (int distance = 0; distance <= 13; distance++)
+                for (int dy = -distance; dy <= distance; dy++)
+                for (int dx = -distance; dx <= distance; dx++)
+                {
+                    if (Math.Abs(dx) + Math.Abs(dy) != distance) continue;
+                    int tx = x + dx, ty = y + dy;
+                    if (tx < 3 || ty < 3 || tx + width >= w - 3 || ty + height >= cy) continue;
+                    if (zone != null && (!Inside(zone, tx, ty) || !Inside(zone, tx + width - 1, ty + height - 1))) continue;
+                    bool free = true;
+                    for (int j = ty; j < ty + height; j++)
+                    for (int i = tx; i < tx + width; i++)
+                        free &= !reserved[Index(i, j)] && map.classes[Index(i, j)] == (int)ZClass.Ground;
+                    if (free && Pair(kind, type, tx, ty, width, height, tech: tech)) return true;
+                }
+                return false;
+            }
+
+            void BakeTileFallback()
+            {
+                // Generated grids use semantic classes. No native Zod atlas indices are required for V5.
+                map.tiles = Array.Empty<int>();
+            }
+
+            internal bool CanReachObjectives()
+            {
+                var blocked = new bool[w * h];
+                foreach (var obj in map.objects.Where(o => o.kind == "map_item:rock"))
+                    blocked[Index(obj.x, obj.y + 2)] = true;
+                var seen = new bool[w * h];
+                var queue = new Queue<int>();
+                int start = required[0];
+                seen[start] = true;
+                queue.Enqueue(start);
+                while (queue.Count > 0)
+                {
+                    int i = queue.Dequeue();
+                    var (x, y) = (i % w, i / w);
+                    if (x > 0) Visit(i - 1);
+                    if (x + 1 < w) Visit(i + 1);
+                    if (y > 0) Visit(i - w);
+                    if (y + 1 < h) Visit(i + w);
+                }
+                return required.All(i => seen[i]) && map.objects.Count(o => o.kind == "map_item:flag") == map.zones.Count - 2;
+
+                void Visit(int cell)
+                {
+                    if (seen[cell] || blocked[cell] || map.classes[cell] > (int)ZClass.Road) return;
+                    seen[cell] = true;
+                    queue.Enqueue(cell);
+                }
+            }
+        }
+    }
+}

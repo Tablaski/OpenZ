@@ -52,7 +52,7 @@ namespace OpenZ.Sim
                 stop.ThrowIfCancellationRequested();
                 var layout = new Layout(settings, random);
                 var grid = layout.Build();
-                if (!OzPortfolioMap.ValidGrid(grid) || !layout.CanReachObjectives()) continue;
+                if (!OzPortfolioMap.ValidGrid(grid) || !layout.CanReachObjectives(attempt >= 12)) continue;
                 string id = "PM" + Digest(seed).Substring(0, 20);
                 grid.file = id;
                 return new OzPortfolioMap { grid = grid, id = id, seed = seed,
@@ -520,7 +520,7 @@ namespace OpenZ.Sim
                 map.tiles = Array.Empty<int>();
             }
 
-            internal bool CanReachObjectives()
+            internal bool CanReachObjectives(bool repair)
             {
                 var blocked = new bool[w * h];
                 foreach (var obj in map.objects)
@@ -539,18 +539,80 @@ namespace OpenZ.Sim
                 var seen = new bool[w * h];
                 var queue = new Queue<int>();
                 int start = required[0];
-                Visit(start);
-                while (queue.Count > 0)
+                Scan();
+                if (repair)
                 {
-                    int i = queue.Dequeue();
-                    var (x, y) = (i % w, i / w);
-                    if (x > 0) Visit(i - 1);
-                    if (x + 1 < w) Visit(i + 1);
-                    if (y > 0) Visit(i - w);
-                    if (y + 1 < h) Visit(i + w);
+                    foreach (int target in required.Skip(2).Where(index => index / w < cy))
+                    {
+                        if (Connected(target)) continue;
+                        if (!OpenAccess(target)) return false;
+                        Scan();
+                    }
                 }
-                return required.All(i => seen[i] || seen[i - 1] || seen[i - w] || seen[i - w - 1]) &&
+                return required.All(Connected) &&
                     map.objects.Count(o => o.kind == "map_item:flag") == map.zones.Count - 2;
+
+                bool Connected(int i) => seen[i] || seen[i - 1] || seen[i - w] || seen[i - w - 1];
+                void Scan()
+                {
+                    Array.Clear(seen, 0, seen.Length);
+                    Visit(start);
+                    while (queue.Count > 0)
+                    {
+                        int i = queue.Dequeue();
+                        var (x, y) = (i % w, i / w);
+                        if (x > 0) Visit(i - 1);
+                        if (x + 1 < w) Visit(i + 1);
+                        if (y > 0) Visit(i - w);
+                        if (y + 1 < h) Visit(i + w);
+                    }
+                }
+
+                bool OpenAccess(int target)
+                {
+                    // Carve the shortest viable two-tile approach around protected objects and terrain.
+                    const int unused = int.MaxValue;
+                    var costs = Enumerable.Repeat(unused, w * cy).ToArray();
+                    var parent = Enumerable.Repeat(-1, costs.Length).ToArray();
+                    var search = new LinkedList<int>();
+                    foreach (int cell in new[] { target, target - 1, target - w, target - w - 1 }) Offer(cell, -1, 0);
+                    while (search.Count > 0)
+                    {
+                        int cell = search.First.Value;
+                        search.RemoveFirst();
+                        if (seen[cell])
+                        {
+                            for (int step = cell; step >= 0; step = parent[step])
+                            {
+                                if (Dry(step) && Dry(step + 1) && Dry(step + w) && Dry(step + w + 1)) continue;
+                                for (int dy = 0; dy < 2; dy++)
+                                for (int dx = 0; dx < 2; dx++)
+                                {
+                                    int tile = step + dx + dy * w;
+                                    if (!Dry(tile)) Keep(tile % w, tile / w, 1, 1);
+                                }
+                            }
+                            return true;
+                        }
+                        foreach (int next in new[] { cell - 1, cell + 1, cell - w, cell + w }) Offer(next, cell, costs[cell]);
+                    }
+                    return false;
+
+                    void Offer(int cell, int from, int cost)
+                    {
+                        int x = cell % w, y = cell / w;
+                        if (x < 5 || x >= w - 6 || y < 5 || y >= cy - 3) return;
+                        var cells = new[] { cell, cell + 1, cell + w, cell + w + 1 };
+                        if (cells.Any(i => blocked[i] || !Dry(i) && (reserved[i] || map.lava[i] != 0))) return;
+                        bool clear = cells.All(Dry);
+                        int candidate = cost + (clear ? 0 : 1);
+                        if (candidate > 10 || candidate >= costs[cell]) return;
+                        costs[cell] = candidate;
+                        parent[cell] = from;
+                        if (clear) search.AddFirst(cell);
+                        else search.AddLast(cell);
+                    }
+                }
 
                 void Visit(int cell)
                 {

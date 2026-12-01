@@ -243,10 +243,16 @@ namespace OpenZ.Sim
             bool force = ForceSearch; ForceSearch = false;
             if (!force && DirectPathPossible(sx, sy, ex, ey, isRobot, hasExplosives)) return 0;
             if (!InSameRegion(sx, sy, ex, ey, isRobot)) return 0;
-            if (++nextThreadId == 0) nextThreadId++;
             var tiles = isRobot ? (hasExplosives ? robotNoRocks : robot) : (hasExplosives ? VGN : VG); /* 1.5 DV192 / DV193 (kit sim_notes11) */
+            int requestId = NextRequestId();
             AStarRuns++;                                                                   // DV44 path budget (ZCommit.cs): searches per tick
             points = AStar(sx, sy, ex, ey, isRobot, tiles);
+            return requestId;
+        }
+
+        internal int NextRequestId()
+        {
+            if (++nextThreadId == 0) nextThreadId++;
             return nextThreadId;
         }
 

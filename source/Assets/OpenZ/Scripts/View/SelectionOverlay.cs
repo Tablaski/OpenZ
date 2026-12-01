@@ -156,7 +156,9 @@ namespace OpenZ
             bool showPath = queuing || now - Mathf.Max(input.SelectTime, input.MarkerTime) < 3f;
             bool ghost = OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost;
             var tracked = ghost ? OpenZ.Multiplayer.DuelRuntime.I.CurrentGhostView : null;
-            foreach (var o in input.DisplaySelection)
+            var selection = input.DisplaySelection;
+            bool keepMoveRoute = selection.Count == 1 && g.World.Pathing?.TravelTimeRouting == true;
+            foreach (var o in selection)
             {
                 if (o.Destroyed || o.KillAt >= 0) continue;                                                   // KC4b: got into a vehicle / gun / troop carrier / fort (or leaving the game): no ring left on the map
                 float r = (o.Kind == ZKind.Robot ? 0.95f * OzHeroSquadView.Tall(o) : 1.9f) * OzRingClock.Pulse;   // subtle pulse (K403: on the rings' own frame clock, View/OzRingClock.cs: smooth in a fixed-step recording too); KC4b: a hero's ring grows with him
@@ -177,14 +179,15 @@ namespace OpenZ
                     Draw(ring, pa + Vector3.up * 0.1f, 0.8f, markerMat); Draw(ring, pb + Vector3.up * 0.1f, 0.8f, markerMat);
                 }
                 bool aiOrder = o.AiHelpStatus == DuelAiStatus.Ordered;
-                if (!showPath && !aiOrder) continue;
+                bool activeMoveRoute = keepMoveRoute && o.HasActiveMoveRoute;
+                if (!showPath && !aiOrder && !activeMoveRoute) continue;
                 if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.25f, 1f, .49f, .95f), 1.3f), 4);
                 var routeMaterial = aiOrder ? aiPathMat : pathMat;
                 if (o.IsShuttle && ShuttleRoute(g, o, queuing)) continue;                                   // K387: in the air (or taking off, or a Shift queue) a shuttle's route runs from the ship in the sky down to its goal (SelectionOverlay.ShuttleRoute.cs)
                 // waypoint path: current target, remaining path points, then the queued waypoints
                 var prev = g.CenterWorld(o); bool prevDeck = OnDeck(prev), d;
                 var pts = legPts; pts.Clear(); legDeck.Clear();
-                if (o.IsMoving) { pts.Add(Px(g, o.CurrentTarget.x, o.CurrentTarget.y, out d)); legDeck.Add(d); }
+                if (o.IsMoving || activeMoveRoute) { pts.Add(Px(g, o.CurrentTarget.x, o.CurrentTarget.y, out d)); legDeck.Add(d); }
                 if (o.PathPoints != null) foreach (var p in o.PathPoints) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
                 if (aiOrder && pts.Count == 0 && o.Waypoints.Count > 0)
                 {

@@ -4,7 +4,11 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots. Choose teams or free-for-all, explore AI Maps, and try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player.
 
-Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Choose the Pyro Tank or MSLR 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. In Solo and local Skirmish, try optional travel-time routing and follow the selected unit's route on the map. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.153 (1 Dec 2026)
+
+- Solo — Try Fastest Routes in the advanced options to take road and terrain speed into account on move orders. The remaining route stays on the map while one unit is selected. The option also applies to local Skirmish.
 
 ## OpenZ-VK 1.5.152 (1 Dec 2026)
 

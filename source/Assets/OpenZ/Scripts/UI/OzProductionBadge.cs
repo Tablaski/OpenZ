@@ -115,11 +115,18 @@ namespace OpenZ
         {
             if (string.IsNullOrEmpty(unit)) return "face_glyph_robot";
             bool art = OpenZUnitOverlay.TimerPortrait > 0f;
-            var key = (unit, TeamColors.Shown(team), art);                                             // swap-safe cache key
-            if (faceCache.TryGetValue(key, out var f)) return f;                                      // no per-frame string building
-            if (art && (unit == ZFlameTank.Type || UnitArt.ClassicLauncher(unit) || UnitArt.Heavy1996(unit)))
+            string variant = null;
+            if (art)
             {
-                string special = "face_" + (unit == ZFlameTank.Type ? "pyro_tank" : UnitArt.Heavy1996(unit) ? "heavy_1996" : "mslr_1996") + "_" + TeamColors.PortraitKey(team);
+                if (unit == ZFlameTank.Type) variant = "pyro_tank";
+                else if (UnitArt.Heavy1996(unit)) variant = "heavy_1996";
+                else if (UnitArt.ClassicLauncher(unit)) variant = "mslr_1996";
+            }
+            var key = (unit, TeamColors.Shown(team), art, variant);
+            if (faceCache.TryGetValue(key, out var f)) return f;                                      // no per-frame string building
+            if (variant != null)
+            {
+                string special = "face_" + variant + "_" + TeamColors.PortraitKey(team);
                 if (Get(1, special) != null || Get(2, special) != null) return faceCache[key] = special;
             }
             string k = !art ? null : "face_" + OzV2Units.FaceUnit(OzHeavyTank.FaceUnit(unit)) + "_" + TeamName(team);   // 1.2 item 66: vehicles and cannons in the team's paint too; 1.2 item 117: face_heavy_v2_* while v2 is drawn; 1.2 v2 units: face_light_v2_*
@@ -128,7 +135,7 @@ namespace OpenZ
             faceCache[key] = f;
             return f;
         }
-        static readonly Dictionary<(string, Team, bool), string> faceCache = new Dictionary<(string, Team, bool), string>();
+        static readonly Dictionary<(string, Team, bool, string), string> faceCache = new Dictionary<(string, Team, bool, string), string>();
         public const string EmblemRed = "face_emblem_red", EmblemBlue = "face_emblem_blue", IdleFort = "face_glyph_fort", IdleFactory = "face_glyph_factory";
         public static string Emblem(Team t) => TeamColors.Shown(t) == Team.Blue ? EmblemBlue : EmblemRed;
 

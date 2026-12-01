@@ -178,7 +178,7 @@ namespace OpenZ
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1f : 1f;
-                Socket("head_" + i, "head", new Vector3(side * .786f, .942f, -1.812f), Vector3.back, .13f, new[] { 1f, .84f, .6f });
+                Socket(i == 0 ? "head_L" : "head_R", "head", new Vector3(side * .786f, .942f, -1.812f), Vector3.back, .13f, new[] { 1f, .84f, .6f });
                 Socket("tail_" + i, "tail", new Vector3(side * .98f, .856f, 1.786f), Vector3.forward, .15f, new[] { 1f, .035f, .012f });
                 Socket("brake_" + i, "brake", new Vector3(side * .98f, .856f, 1.793f), Vector3.forward, .13f, new[] { 1f, .035f, .012f });
             }

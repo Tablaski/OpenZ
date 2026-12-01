@@ -55,6 +55,11 @@ namespace OpenZ
                     break;
                 case "tail":
                     Add(l, 1, pos, nrm, size, rgb, 1);                                           // tail light (lights on)
+                    if (s.lensOnly)
+                    {
+                        Add(l, 1, pos, nrm, size, rgb, 2);                                       // brake light on the same glass
+                        break;
+                    }
                     Add(l, 0, pos + nrm * (0.03f * unit), dirN, halo * 0.8f, rgb * 0.3f, 1);
                     Add(l, 1, pos, nrm, size * 1.05f, rgb, 2);                                   // + brake (brighter, bigger)
                     Add(l, 2, pos + nrm * (0.02f * unit), dirN, size * 1.7f, rgb * 0.8f, 2);

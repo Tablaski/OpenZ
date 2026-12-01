@@ -146,7 +146,7 @@ namespace OpenZ
             }
         }
 
-        static bool IsTeamPaint(Material material) => material && (material.name == "red" || material.name == "redDark");
+        static bool IsTeamPaint(Material material) => material && material.name == "red";
 
         static Material ReadableFinish(Material source, Team shown)
         {
@@ -169,7 +169,7 @@ namespace OpenZ
             // glTFast stores the tint in sRGB. Lift it in linear space and keep the original texture maps.
             Color original = gltf ? (Color)source.GetVector(GltfBaseColor) : source.GetColor(BaseColor);
             Color linear = teamPaint
-                ? Color.Lerp(TeamColors.OriginalPaint(shown), Color.white, .22f).linear * (source.name == "redDark" ? .52f : 1f)
+                ? Color.Lerp(TeamColors.OriginalPaint(shown), Color.white, .22f).linear
                 : original.linear * gain;
             Color tint = new Color(Mathf.Clamp01(linear.r), Mathf.Clamp01(linear.g), Mathf.Clamp01(linear.b), original.a).gamma;
             finish = new Material(source);
@@ -182,7 +182,7 @@ namespace OpenZ
         {
             var mounts = new List<VLSocket>();
             float scale = model.localScale.x;
-            void Socket(string id, string kind, Vector3 lens, Vector3 axis, float size, float[] rgb)
+            void Socket(string id, string kind, Vector3 lens, Vector3 axis, float size, float[] rgb, bool lensOnly = false)
             {
                 var inRoot = model.localPosition + lens * scale;
                 mounts.Add(new VLSocket
@@ -190,7 +190,7 @@ namespace OpenZ
                     id = id, kind = kind, node = Suspension, nodeScale = scale,
                     pos = new[] { lens.x, lens.y, lens.z }, root = new[] { inRoot.x, inRoot.y, inRoot.z },
                     nrm = new[] { axis.x, axis.y, axis.z }, rootNrm = new[] { axis.x, axis.y, axis.z },
-                    size = size, halo = 2.7f * size, rgb = rgb
+                    size = size, halo = 2.7f * size, rgb = rgb, lensOnly = lensOnly
                 });
             }
 
@@ -198,8 +198,9 @@ namespace OpenZ
             {
                 float side = i == 0 ? -1f : 1f;
                 Socket(i == 0 ? "head_L" : "head_R", "head", new Vector3(side * .786f, .942f, -1.812f), Vector3.back, .13f, new[] { 1f, .84f, .6f });
-                Socket("tail_" + i, "tail", new Vector3(side * .98f, .856f, 1.786f), Vector3.forward, .15f, new[] { 1f, .035f, .012f });
-                Socket("brake_" + i, "brake", new Vector3(side * .98f, .856f, 1.793f), Vector3.forward, .13f, new[] { 1f, .035f, .012f });
+                // The tail socket also lights up under braking. Keep both glows on the rear lens.
+                Socket("tail_" + i, "tail", new Vector3(side * .98f, .856f, 1.775f), Vector3.forward, .046f,
+                    new[] { 1f, .035f, .012f }, lensOnly: true);
             }
             return new VLVehicle { type = DuelUnitRoster.Heavy1996, sockets = mounts.ToArray(), headlight = template.headlight, brake = true };
         }

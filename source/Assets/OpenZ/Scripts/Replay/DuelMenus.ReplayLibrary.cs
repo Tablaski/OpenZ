@@ -212,7 +212,8 @@ namespace OpenZ.Multiplayer
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             try
             {
-                string path = ReplayWindowsFilePicker.Open();
+                string path = WindowsImportPicker.Open("Import a replay",
+                    "OpenZ-VK recordings\0*.ozreplay;*.ozreplay.partial;*.zip\0All files\0*.*\0").FirstOrDefault();
                 if (path != null) BeginReplayImport(path);
             }
             catch (IOException error) { replayStatus = error.Message; dirty = true; }
@@ -351,7 +352,7 @@ namespace OpenZ.Multiplayer
     }
 
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-    internal static class ReplayWindowsFilePicker
+    internal static class WindowsImportPicker
     {
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         sealed class OpenFileName
@@ -381,31 +382,52 @@ namespace OpenZ.Multiplayer
         [DllImport("comdlg32.dll")]
         static extern uint CommDlgExtendedError();
 
-        internal static string Open()
+        internal static string[] Open(string title, string filter, bool multiple = false)
         {
             const int capacity = 32768;
-            const uint noChangeDirectory = 0x8, pathMustExist = 0x800, fileMustExist = 0x1000, explorer = 0x80000;
+            const uint noChangeDirectory = 0x8, allowMultiSelect = 0x200, pathMustExist = 0x800, fileMustExist = 0x1000, explorer = 0x80000;
             var dialog = new OpenFileName
             {
                 Size = Marshal.SizeOf<OpenFileName>(), Owner = GetActiveWindow(), FilterIndex = 1,
-                MaxFile = capacity, Title = "Import a replay",
-                Flags = explorer | noChangeDirectory | pathMustExist | fileMustExist
+                MaxFile = capacity, Title = title,
+                Flags = explorer | noChangeDirectory | pathMustExist | fileMustExist | (multiple ? allowMultiSelect : 0u)
             };
             try
             {
-                dialog.Filter = Marshal.StringToHGlobalUni("OpenZ-VK recordings\0*.ozreplay;*.ozreplay.partial;*.zip\0All files\0*.*\0");
+                dialog.Filter = Marshal.StringToHGlobalUni(filter);
                 dialog.File = Marshal.AllocHGlobal(capacity * sizeof(char));
-                Marshal.WriteInt16(dialog.File, 0);
-                if (GetOpenFileNameW(dialog)) return Marshal.PtrToStringUni(dialog.File);
+                var buffer = new char[capacity];
+                Marshal.Copy(buffer, 0, dialog.File, capacity);
+                if (GetOpenFileNameW(dialog))
+                {
+                    if (!multiple) return new[] { Marshal.PtrToStringUni(dialog.File) };
+                    Marshal.Copy(dialog.File, buffer, 0, capacity);
+                    return ReadSelection(buffer);
+                }
                 uint error = CommDlgExtendedError();
                 if (error != 0) throw new IOException($"Windows could not open the file picker (0x{error:X}).");
-                return null;
+                return Array.Empty<string>();
             }
             finally
             {
                 Marshal.FreeHGlobal(dialog.File);
                 Marshal.FreeHGlobal(dialog.Filter);
             }
+        }
+
+        static string[] ReadSelection(char[] buffer)
+        {
+            int firstEnd = Array.IndexOf(buffer, '\0');
+            string first = new string(buffer, 0, firstEnd);
+            if (buffer[firstEnd + 1] == '\0') return new[] { first };
+            var files = new System.Collections.Generic.List<string>();
+            for (int start = firstEnd + 1; buffer[start] != '\0';)
+            {
+                int end = Array.IndexOf(buffer, '\0', start);
+                files.Add(Path.Combine(first, new string(buffer, start, end - start)));
+                start = end + 1;
+            }
+            return files.ToArray();
         }
     }
 #endif

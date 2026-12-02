@@ -12,6 +12,7 @@ namespace OpenZ.Sim
     {
         const long MaximumPackageBytes = 12 * 1024 * 1024;
         const int MaximumEntriesPerPackage = 20;
+        const int PackageSchemaWithSeparateDefaults = 2;
         static Dictionary<string, OzPortfolioMap> entries;
         static string Folder => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
         static string MapPath(string id) => Path.Combine(Folder, id + ".json");
@@ -79,7 +80,8 @@ namespace OpenZ.Sim
             if (!file.Exists || file.Length <= 0 || file.Length > MaximumPackageBytes)
                 throw new InvalidDataException("The selected map package has an invalid size.");
             var package = JsonUtility.FromJson<Package>(File.ReadAllText(file.FullName));
-            if (package?.schema != OzPortfolioMap.CurrentSchema || package.maps == null ||
+            if (package == null || (package.schema != OzPortfolioMap.CurrentSchema && package.schema != PackageSchemaWithSeparateDefaults) ||
+                package.maps == null ||
                 package.maps.Length == 0 || package.maps.Length > MaximumEntriesPerPackage ||
                 package.maps.Any(map => !ValidEntry(map)) ||
                 package.maps.Select(map => map.id).Distinct().Count() != package.maps.Length)
@@ -101,13 +103,17 @@ namespace OpenZ.Sim
         {
             var maps = ids.Distinct().Select(Find).Where(map => map != null).Select(entry =>
                 new OzPortfolioMap { id = entry.id, title = entry.title, seed = entry.seed, grid = entry.grid,
-                    factoryLevel = entry.factoryLevel, vehicleChoice = entry.vehicleChoice, fortTurrets = entry.fortTurrets }).ToArray();
+                    factoryLevel = entry.factoryLevel, vehicleFactoryLevel = entry.vehicleFactoryLevel,
+                    robotFactoryLevel = entry.robotFactoryLevel, fortLevel = entry.fortLevel,
+                    vehicleChoice = entry.vehicleChoice, startingVehicles = entry.startingVehicles, fortTurrets = entry.fortTurrets }).ToArray();
             if (maps.Length == 0 || maps.Length > MaximumEntriesPerPackage)
                 throw new InvalidDataException("Select between one and twenty maps.");
             string path = Path.GetFullPath(destination);
             if (!Path.GetExtension(path).Equals(".ozmap", StringComparison.OrdinalIgnoreCase)) path += ".ozmap";
             if (File.Exists(path)) throw new IOException("A map package already exists at that location.");
-            var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Package { maps = maps }));
+            var package = new Package { maps = maps };
+            if (maps.Any(map => map.HasSeparateDefaults)) package.schema = PackageSchemaWithSeparateDefaults;
+            var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(package));
             if (bytes.LongLength > MaximumPackageBytes) throw new InvalidDataException("The selected maps exceed the package limit.");
             AtomicWrite(path, bytes, replace: false);
             return path;
@@ -140,10 +146,16 @@ namespace OpenZ.Sim
         static bool ValidEntry(OzPortfolioMap entry) => entry?.schema == OzPortfolioMap.CurrentSchema &&
             ValidId(entry.id) && !string.IsNullOrWhiteSpace(entry.title) && entry.title.Length <= 48 &&
             !entry.title.Any(char.IsControl) && entry.grid?.file == entry.id && entry.grid.aiMap && entry.grid.skirmish &&
-            entry.matches >= 0 && entry.factoryLevel >= 0 && entry.factoryLevel <= 6 &&
+            entry.matches >= 0 && ValidTech(entry.factoryLevel) && ValidTech(entry.vehicleFactoryLevel) &&
+            ValidTech(entry.robotFactoryLevel) && ValidTech(entry.fortLevel) &&
             entry.vehicleChoice >= 0 && entry.vehicleChoice <= 4 && entry.fortTurrets?.Length == 4 &&
             entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
-            entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid);
+            entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid) &&
+            (entry.startingVehicles == null || entry.startingVehicles.Length == 0 ||
+                entry.startingVehicles.All(choice => choice >= 0 && choice <= OzPortfolioMap.VehicleTypes.Length + 1) &&
+                entry.startingVehicles.Length == OzPortfolioMap.VehicleSlots(entry.grid).Length);
+
+        static bool ValidTech(int level) => level >= 0 && level <= 6;
 
         static void AtomicWrite(string path, byte[] bytes, bool replace = true)
         {

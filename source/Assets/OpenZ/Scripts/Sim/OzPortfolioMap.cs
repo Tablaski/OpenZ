@@ -16,42 +16,116 @@ namespace OpenZ.Sim
         public int builtWith, matches;
         public bool favorite;
         public int factoryLevel, vehicleChoice;
+        public int vehicleFactoryLevel, robotFactoryLevel, fortLevel;
+        public int[] startingVehicles;
         public int[] fortTurrets = new int[4];
         public int[] scores = new int[3];
 
+        internal static readonly string[] CannonTypes = { "gatling", "gun", "howitzer", "missile_cannon" };
+        internal static readonly string[] VehicleTypes = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" };
         internal bool Playable => builtWith == TerrainVersion;
+        internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
+            startingVehicles?.Any(choice => choice != 0) == true;
+        internal bool HasMatchDefaults => HasSeparateDefaults || factoryLevel != 0 || vehicleChoice != 0 || fortTurrets.Any(choice => choice != 0);
+
+        internal (int Vehicles, int Robots, int Fort) FactoryOverrides =>
+            (vehicleFactoryLevel == 0 ? factoryLevel : vehicleFactoryLevel,
+             robotFactoryLevel == 0 ? factoryLevel : robotFactoryLevel, fortLevel);
+
+        internal OzPortfolioMap CopyForDefaults()
+        {
+            var copy = (OzPortfolioMap)MemberwiseClone();
+            (copy.vehicleFactoryLevel, copy.robotFactoryLevel, copy.fortLevel) = FactoryOverrides;
+            copy.factoryLevel = 0;
+            copy.fortTurrets = (int[])fortTurrets.Clone();
+            copy.startingVehicles = startingVehicles == null ? null : (int[])startingVehicles.Clone();
+            return copy;
+        }
+
+        internal static (int Blue, int Red)[] VehicleSlots(ZMapData map)
+        {
+            var slots = new List<(int Blue, int Red)>();
+            var red = Enumerable.Range(0, map.objects.Count)
+                .Where(i => map.objects[i].ot == 4 && map.objects[i].owner == "red").ToList();
+            for (int i = 0; i < map.objects.Count; i++)
+            {
+                var vehicle = map.objects[i];
+                if (vehicle.ot != 4 || vehicle.owner != "blue") continue;
+                int match = red.FindIndex(j => map.objects[j].x == map.width - vehicle.x - 2 &&
+                    map.objects[j].y == map.height - vehicle.y - 2);
+                slots.Add((i, match < 0 ? -1 : red[match]));
+                if (match >= 0) red.RemoveAt(match);
+            }
+            foreach (int i in red) slots.Add((-1, i));
+            return slots.ToArray();
+        }
+
+        internal int VehicleOverride(int slot) => startingVehicles != null && slot < startingVehicles.Length
+            ? startingVehicles[slot] : vehicleChoice;
+
+        static (int X, int Y) TurretTile(ZMapData.Obj fort, int slot)
+        {
+            // The blue fort faces south and the red fort faces north.
+            int mount = fort.kind == "building:fort_front" ? 3 - slot : slot;
+            return (fort.x + (mount % 2 == 0 ? 1 : 7), fort.y + (mount < 2 ? 0 : 3));
+        }
+
+        internal int OriginalTurret(string owner, int slot)
+        {
+            var fort = grid.objects.First(obj => obj.ot == 2 && obj.kind.StartsWith("building:fort_", StringComparison.Ordinal) && obj.owner == owner);
+            var (x, y) = TurretTile(fort, slot);
+            var cannon = grid.objects.FirstOrDefault(obj => obj.ot == 3 && obj.x == x && obj.y == y);
+            return cannon == null ? 1 : cannon.oid + 2;
+        }
 
         internal ZMapData MatchGrid()
         {
             var map = ZMapData.FromJson(UnityEngine.JsonUtility.ToJson(grid));
-            if (factoryLevel > 0)
-                foreach (var obj in map.objects.Where(o => o.kind == "building:robot_factory" || o.kind == "building:vehicle_factory"))
-                    obj.blevel = factoryLevel - 1;
-            if (vehicleChoice > 0)
+            var tech = FactoryOverrides;
+            foreach (var obj in map.objects)
             {
-                string kind = vehicleChoice == 2 ? "vehicle:jeep" : vehicleChoice == 3 ? "vehicle:light" : "vehicle:medium";
-                foreach (var vehicle in map.objects.Where(o => o.kind.StartsWith("vehicle:", StringComparison.Ordinal) && o.owner != "neutral").ToArray())
+                int level = obj.kind switch
                 {
-                    if (vehicleChoice == 1) map.objects.Remove(vehicle);
+                    "building:vehicle_factory" => tech.Vehicles,
+                    "building:robot_factory" => tech.Robots,
+                    "building:fort_front" or "building:fort_back" => tech.Fort,
+                    _ => 0
+                };
+                if (level > 0) obj.blevel = level - 1;
+            }
+            if (vehicleChoice != 0 || startingVehicles?.Length > 0)
+            {
+                var slots = VehicleSlots(map);
+                var originalObjects = map.objects.ToArray();
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    int choice = VehicleOverride(i);
+                    ApplyVehicle(slots[i].Blue, choice);
+                    ApplyVehicle(slots[i].Red, choice);
+                }
+
+                void ApplyVehicle(int index, int choice)
+                {
+                    if (index < 0 || choice == 0) return;
+                    var vehicle = originalObjects[index];
+                    if (choice == 1) map.objects.Remove(vehicle);
                     else
                     {
-                        vehicle.kind = kind;
-                        vehicle.oid = vehicleChoice - 2;
+                        vehicle.kind = "vehicle:" + VehicleTypes[choice - 2];
+                        vehicle.oid = choice - 2;
                     }
                 }
             }
             var forts = map.objects.Where(o => o.kind.StartsWith("building:fort_", StringComparison.Ordinal)).ToArray();
-            var mountTypes = new[] { "", "", "gatling", "gun", "howitzer", "missile_cannon" };
             foreach (var fort in forts)
             for (int i = 0; i < fortTurrets.Length; i++)
             {
                 int choice = fortTurrets[i];
                 if (choice == 0) continue;
-                int mount = fort.kind == "building:fort_front" ? 3 - i : i;
-                int x = fort.x + (mount % 2 == 0 ? 1 : 7), y = fort.y + (mount < 2 ? 0 : 3);
+                var (x, y) = TurretTile(fort, i);
                 map.objects.RemoveAll(o => o.x == x && o.y == y && o.kind.StartsWith("cannon:", StringComparison.Ordinal));
                 if (choice > 1)
-                    map.objects.Add(new ZMapData.Obj { x = x, y = y, owner = fort.owner, kind = "cannon:" + mountTypes[choice],
+                    map.objects.Add(new ZMapData.Obj { x = x, y = y, owner = fort.owner, kind = "cannon:" + CannonTypes[choice - 2],
                         ot = 3, oid = choice - 2, health_percent = 100 });
             }
             return map;

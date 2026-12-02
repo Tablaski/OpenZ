@@ -62,12 +62,13 @@ namespace OpenZ.Sim
             obj.ot >= 2 && obj.ot < Types.Length && obj.oid >= 0 && obj.oid < Types[obj.ot].Length &&
             obj.kind == Categories[obj.ot] + ":" + Types[obj.ot][obj.oid];
 
-        internal static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop)
+        internal static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop, bool fullyRandom = false)
         {
             var random = new RandomSeed(seed);
             for (int attempt = 0; attempt < 128; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
+                if (fullyRandom && attempt % 8 == 0) settings = RandomSettings(random);
                 var layout = new Layout(settings, random);
                 var grid = layout.Build();
                 if (!OzPortfolioMap.ValidGrid(grid) || !layout.CanReachObjectives(attempt >= 12)) continue;
@@ -81,6 +82,20 @@ namespace OpenZ.Sim
             }
             throw new InvalidOperationException("No fair layout matched these settings. Try a larger map or fewer constraints.");
         }
+
+        static Settings RandomSettings(RandomSeed random) => new Settings
+        {
+            advanced = true,
+            planet = random.Next(Planets.Length), size = random.Next(4), shape = 1 + random.Next(3),
+            forts = 1 + random.Next(4), sectors = random.Next(3), axes = 1 + random.Next(31),
+            bridges = random.Next(5), openings = random.Next(16), territoryVariety = random.Next(3),
+            wet = random.Next(3), wetPatterns = 1 + random.Next(7), roads = random.Next(3),
+            route = random.Next(3), center = random.Next(3), infantry = random.Next(5),
+            rocks = random.Next(5), cliffs = random.Next(3), formations = 1 + random.Next(7),
+            passage = random.Next(3), gates = random.Next(4), guns = random.Next(4), vehicles = random.Next(4),
+            depots = random.Next(5), grenades = random.Next(4), radars = random.Next(2),
+            repairs = random.Next(3), factories = random.Next(3), infrastructure = random.Next(4)
+        };
 
         internal static string Digest(string value)
         {

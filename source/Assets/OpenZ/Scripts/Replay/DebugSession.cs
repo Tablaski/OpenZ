@@ -251,7 +251,12 @@ namespace OpenZ.Replay
             report.seed = custom?.seed;
             report.generatorVersion = custom?.builtWith ?? 0;
             report.generatorFactoryLevel = custom?.factoryLevel ?? 0;
+            var generatorTech = custom?.FactoryOverrides ?? default;
+            report.generatorVehicleFactoryLevel = generatorTech.Vehicles;
+            report.generatorRobotFactoryLevel = generatorTech.Robots;
+            report.generatorFortLevel = generatorTech.Fort;
             report.generatorStartingVehicles = custom?.vehicleChoice ?? 0;
+            report.generatorStartingVehicleSlots = custom?.startingVehicles;
             report.generatorFortTurrets = custom?.fortTurrets;
             var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,

@@ -37,6 +37,15 @@ namespace OpenZ.Sim
 
         internal static void SavePreview(OzPortfolioMap map, byte[] jpg) => AtomicWrite(PreviewPath(map.id), jpg);
 
+        internal static void InvalidatePreview(OzPortfolioMap map)
+        {
+            try { File.Delete(PreviewPath(map.id)); }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("[Maps Portfolio] " + error.Message);
+            }
+        }
+
         internal static void RecordMatch(string id, int difficulty, int score)
         {
             var map = Find(id);

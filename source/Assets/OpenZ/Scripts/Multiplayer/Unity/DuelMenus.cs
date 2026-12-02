@@ -129,12 +129,13 @@ namespace OpenZ.Multiplayer
                 { page = Page.Diagnostics; dirty = true; }
                 else if (page == Page.Entry && !(R.Game && R.Game.World.GameOver) &&
                     !pauseOpen && !OzConfirm.Blocks && !IsTyping && !OzBuildKeys.TakesPriority(Keyboard.current, ChatKey) && Keyboard.current[ChatKey].wasPressedThisFrame) OpenChat();
-                else if (page != Page.Entry && page != Page.ReplayLiveNote && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
+                else if (page is not (Page.Entry or Page.ReplayLiveNote or Page.ReplayViewer) && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
                 { page = Page.Entry; dirty = true; }
             }
             TickReplayPage();
             FollowSetupNavigation();
             if (dirty) { dirty = false; Build(); }
+            if (page == Page.ReplayViewer) UpdateReplayLabels();
             if (page == Page.Diagnostics) UpdateDiagnosticsPanel();
             if ((page == Page.MatchRequest || page == Page.RoomVote) && R.MapChangeActive)
                 requestTime?.Set(Math.Ceiling(R.MapChangeSeconds) + " s");

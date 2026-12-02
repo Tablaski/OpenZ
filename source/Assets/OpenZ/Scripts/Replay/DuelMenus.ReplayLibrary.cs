@@ -336,7 +336,8 @@ namespace OpenZ.Multiplayer
             {
                 if (replayDialog != ReplayDialog.None) { replayDialog = ReplayDialog.None; dirty = true; }
                 else if (page == Page.ReplayLibrary) CloseOverlay();
-                else ToggleReplayControls();
+                else if (replayControls) ToggleReplayControls();
+                else if (replayViewer) ExitReplayPlayback();
             }
             if (page == Page.ReplayViewer) TickReplayViewer();
         }

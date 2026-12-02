@@ -74,17 +74,12 @@ namespace OpenZ.Multiplayer
             BuildReplayCommentNotification();
             BuildReplayOrders();
             replayMessage = Label(root, "", 500, 1054, 910, 16, OzUi.Amber);
-            if (!replayControls && replayDialog == ReplayDialog.None)
-            {
-                UpdateReplayLabels();
-                return;
-            }
+            if (!replayControls && replayDialog == ReplayDialog.None) return;
 
             BuildReplayTransport();
             if (replayCharts) BuildReplayCharts();
             if (replayDialog == ReplayDialog.Notes) BuildReplayNotes();
             else if (replayDialog != ReplayDialog.None) BuildReplayDialog();
-            UpdateReplayLabels();
         }
 
         void BuildReplayTransport()
@@ -346,12 +341,11 @@ namespace OpenZ.Multiplayer
             if (replayDialog == ReplayDialog.None && Keyboard.current?.spaceKey.wasPressedThisFrame == true &&
                 !(EventSystem.current && EventSystem.current.currentSelectedGameObject?.GetComponent<Button>()))
                 replayViewer.TogglePlay();
-            UpdateReplayLabels();
         }
 
         void UpdateReplayLabels()
         {
-            if (!replayViewer) return;
+            if (!replayViewer || !replayCommentNotification) return;
             long tick = replayViewer.Tick;
             if (replayPlayIcon && replayPlayIconPlaying != replayViewer.Playing)
             {
@@ -384,7 +378,8 @@ namespace OpenZ.Multiplayer
                     ghostStatus.Set(replayViewer.Entry.HasPerspective ? "FREE CAM / BOTS HAVE NO POV" : "FREE CAM ONLY / BOTS HAVE NO POV");
                 else ghostStatus.Set(replayViewer.Entry.HasPerspective ? "FREE CAMERA" : "FREE CAM ONLY / NO RECORDED POV");
                 if (hud.hudVisible) LayoutGhostBand(hud);
-                UpdateGhostCursor(hud.hudVisible ? replayViewer.Perspective : null);
+                bool inspecting = hud.input && hud.input.InspectingReplayUnits;
+                UpdateGhostCursor(hud.hudVisible && !inspecting ? replayViewer.Perspective : null);
             }
             var sample = replayViewer.InGap ? null : replayStatistics?.At(tick);
             if (replayChartValues != null)

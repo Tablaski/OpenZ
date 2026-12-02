@@ -72,7 +72,7 @@ namespace OpenZ.Sim
                 var layout = new Layout(settings, random);
                 var grid = layout.Build();
                 if (grid == null || !layout.HasEnoughRoads() || !layout.HasClearFortExits() || !OzPortfolioMap.ValidGrid(grid) ||
-                    !layout.CanReachObjectives(attempt >= 12)) continue;
+                    !layout.CanReachObjectives(attempt >= 12) || !layout.HasWorkingBridges()) continue;
                 string hash = Digest(seed);
                 string id = "PM" + hash.Substring(0, 20);
                 var words = MapNames[grid.planet];
@@ -203,7 +203,15 @@ namespace OpenZ.Sim
                 for (int y = 0; y < cy; y++)
                 for (int x = 0; x < w; x++)
                 {
-                    if (Math.Min(Math.Min(x, w - 1 - x), y) >= 3 + (int)(2.4 * (1 + Math.Sin((x + y) * .28)))) continue;
+                    double rim = map.planet switch
+                    {
+                        "city" => 4,
+                        "arctic" => 4.7 + 1.8 * Math.Sin((x + y) * .12),
+                        "jungle" => 4.4 + 1.4 * Math.Sin((x + y) * .20) + .6 * Math.Sin((x - y) * .51),
+                        "volcanic" => 5 + 2.0 * Math.Sin((x + y) * .22),
+                        _ => 4.8 + 1.8 * Math.Sin((x + y) * .26)
+                    };
+                    if (Math.Min(Math.Min(x, w - 1 - x), y) >= (int)rim) continue;
                     int i = Index(x, y);
                     map.classes[i] = map.classes[Mirror(i)] = (int)ZClass.Impassable;
                     reserved[i] = reserved[Mirror(i)] = true;
@@ -378,8 +386,17 @@ namespace OpenZ.Sim
                 {
                     if (Math.Min(Math.Min(i, w - 1 - i), Math.Min(j, h - 1 - j)) < RoadGateX + 1) continue;
                     int cell = Index(i, j);
-                    if (reserved[cell] || Math.Pow((i - x) / rx, 2) + Math.Pow((j - y) / ry, 2) > 1 + .13 * Math.Sin((i - j) * .8))
-                        continue;
+                    double dx = (i - x) / rx, dy = (j - y) / ry;
+                    double edge = map.planet switch
+                    {
+                        "city" => 1,
+                        "arctic" => 1 + .16 * Math.Sin(i * .21 + j * .12),
+                        "jungle" => 1 + .18 * Math.Sin((i - j) * .45) + .09 * Math.Sin((i + j) * .79),
+                        "volcanic" => 1 + .10 * Math.Sin(i * .31 + j * .37),
+                        _ => 1 + .13 * Math.Sin((i - j) * .8)
+                    };
+                    double shape = map.planet == "city" ? Math.Pow(dx, 4) + Math.Pow(dy, 4) : dx * dx + dy * dy;
+                    if (reserved[cell] || shape > edge) continue;
                     map.classes[cell] = map.classes[Mirror(cell)] = (int)terrain;
                     map.lava[cell] = map.lava[Mirror(cell)] = lava;
                 }
@@ -390,6 +407,8 @@ namespace OpenZ.Sim
                 var bridges = new List<ZMapData.Obj>();
                 if (bridgeMode >= 2 && !PlanBridgePair(CentralBridgeColumn, bridgeMode >= 3, bridges)) return false;
                 if (bridgeMode == 3 && !PlanBridgePair(OuterBridgeColumn, false, bridges)) return false;
+                foreach (var bridge in bridges)
+                    ReserveClearance(bridge.x, bridge.y - 2, 4, bridge.extra_links + 9, 0);
                 int gateX = fortX + 4, gateY = fortY + 12;
                 int skirt = RoadGateX, crossY = Math.Min(cy - 7, gateY + 5);
                 if (bridges.Count != 0) crossY = Math.Min(crossY, bridges.Min(bridge => bridge.y) - 2);
@@ -408,9 +427,8 @@ namespace OpenZ.Sim
                 foreach (var bridge in bridges)
                 {
                     map.objects.Add(bridge);
+                    PaintBridgeDeck(bridge);
                     Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
-                    ReserveClearance(bridge.x, bridge.y - 2, 4, 3, 0);
-                    ReserveClearance(bridge.x, bridge.y + bridge.extra_links + 4, 4, 3, 0);
                     if (bridge.health_percent == 0 && bridge.x < cx)
                         TryNear(4, 6, bridge.x - 5, bridge.y - 3, 2, 2);
                 }
@@ -430,7 +448,7 @@ namespace OpenZ.Sim
                     int first = middle, last = middle + 1;
                     while (first > 4 && WetRow(x, first - 1)) first--;
                     while (last < h - 5 && WetRow(x, last + 1)) last++;
-                    if (Enumerable.Range(first, last - first + 1).Count(row => Wet(x + 1, row) && Wet(x + 2, row)) < 4 ||
+                    if (Enumerable.Range(first, last - first + 1).Count(row => WetAt(x - 1, row) && WetAt(x + 4, row)) < 4 ||
                         last - first + 3 > 34 ||
                         !DryLanding(x, first - 2) || !DryLanding(x, last + 1)) continue;
                     int length = last - first + 3;
@@ -446,8 +464,7 @@ namespace OpenZ.Sim
                 }
                 return false;
 
-                bool WetRow(int x, int row) => Wet(x + 1, row) || Wet(x + 2, row);
-                bool Wet(int x, int y) => map.LavaAt(x, y) || map.ClassAt(x, y) is ZClass.Water or ZClass.DeepWater;
+                bool WetRow(int x, int row) => WetAt(x + 1, row) || WetAt(x + 2, row);
                 bool DryLanding(int x, int row)
                 {
                     for (int dy = 0; dy < 2; dy++)
@@ -455,6 +472,33 @@ namespace OpenZ.Sim
                         if (map.ClassAt(x + dx, row + dy) > ZClass.Road) return false;
                     return true;
                 }
+            }
+
+            bool WetAt(int x, int y) => map.LavaAt(x, y) || map.ClassAt(x, y) is ZClass.Water or ZClass.DeepWater;
+
+            void PaintBridgeDeck(ZMapData.Obj bridge)
+            {
+                for (int row = 0; row < bridge.extra_links + 5; row++)
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    int tile = Index(bridge.x + lane, bridge.y + row);
+                    map.classes[tile] = (int)(lane is 1 or 2 ? ZClass.Road : ZClass.Impassable);
+                    map.lava[tile] = 0;
+                }
+            }
+
+            internal bool HasWorkingBridges()
+            {
+                foreach (var bridge in map.objects.Where(obj => obj.kind == "building:bridge_vert"))
+                {
+                    int length = bridge.extra_links + 5;
+                    if (Enumerable.Range(1, length - 2).Count(row =>
+                        WetAt(bridge.x - 1, bridge.y + row) && WetAt(bridge.x + 4, bridge.y + row)) < 4) return false;
+                    foreach (int row in new[] { -1, 0, length - 1, length })
+                    for (int lane = 1; lane <= 2; lane++)
+                        if (map.ClassAt(bridge.x + lane, bridge.y + row) > ZClass.Road) return false;
+                }
+                return true;
             }
 
             void AddLavaCrust()
@@ -626,27 +670,9 @@ namespace OpenZ.Sim
                 bool gates = settings.gates >= 2 || settings.advanced && Mask(settings.openings, 2) ||
                     settings.gates == 0 && rockCount >= 2 && random.Next(3) != 0;
                 int layers = settings.advanced && settings.gates == 3 ? 2 : 1;
-                if (gates)
+                for (int layer = 0; gates && layer < layers && TryRoadGate(out var gate); layer++)
                 {
-                    if (TryRoadGate(out var gate))
-                    {
-                        layers--;
-                        if (neutralGuns > 0 && TryPlaceGuardGun(gate.X, gate.Y, 10, 12, 2)) neutralGuns--;
-                    }
-                    int x = Math.Min(w - 21, cx + 16), y = cy - 12;
-                    for (int barrier = 0; barrier < layers; barrier++)
-                    {
-                        int band = y - barrier * 9;
-                        int halfGap = width / 2;
-                        RockRidge(x, band, -halfGap, -7);
-                        RockRidge(x, band, halfGap, 7);
-                        for (int i = 1 - halfGap; i < halfGap; i++)
-                        {
-                            int cell = Index(x + i, band);
-                            if (!reserved[cell] && map.classes[cell] == (int)ZClass.Ground && HasDryRockSite(x + i, band))
-                                Pair(7, 1, x + i, band, 1, 1);
-                        }
-                    }
+                    if (neutralGuns > 0 && TryPlaceGuardGun(gate.X, gate.Y, 10, 12, 2)) neutralGuns--;
                 }
                 if (neutralGuns > 0 && random.Next(2) == 0)
                     foreach (var bridge in map.objects.Where(obj => obj.kind == "building:bridge_vert" &&
@@ -737,13 +763,16 @@ namespace OpenZ.Sim
 
             bool TryRoadGate(out (int X, int Y) center)
             {
-                const int depth = 3, bandWidth = 9;
+                const int depth = 3;
+                int bandWidth = 7 + width / 2;
                 center = default;
                 int approach = fortX + 4;
                 int direction = Math.Sign(cx - approach);
                 var crossCandidates = Enumerable.Range(7, 23).Select(offset => (X: approach + direction * offset, Y: mainRoadY, Vertical: false));
                 var sideCandidates = Enumerable.Range(Math.Max(12, cy - 24), Math.Min(cy - depth - 1, cy - 4) - Math.Max(12, cy - 24) + 1)
                     .Reverse().Select(y => (X: RoadGateX, Y: y, Vertical: true));
+                bool[] obstacles = null;
+                int[] before = null, targets = null;
                 foreach (var (x, y, vertical) in crossCandidates.Concat(sideCandidates))
                 {
                     if (!Enumerable.Range(-3, depth + 7).All(step => IsRoad(step, 0) && IsRoad(step, 1))) continue;
@@ -760,13 +789,22 @@ namespace OpenZ.Sim
                     }
                     if (gate.Count < 16 || !gate.Contains(Cell(0, 0)) || !gate.Contains(Cell(depth - 1, 1))) continue;
                     if (VehicleDetour(gate, Cell(-2, 0), Cell(depth + 2, 0), depth + 8)) continue;
-                    if (!DelaysOpening(gate)) continue;
+                    if (before == null)
+                    {
+                        obstacles = OpeningObstacles();
+                        before = OpeningDistances(obstacles, required[0]);
+                        targets = required.Skip(2).Where(tile => Math.Abs(tile / w - cy) <= h / 5 && before[tile] >= 0)
+                            .OrderBy(tile => before[tile]).Take(4).Append(required[1]).Where(tile => before[tile] >= 0).ToArray();
+                    }
+                    if (!DelaysOpening(gate, obstacles, before, targets)) continue;
                     foreach (int tile in gate.OrderBy(tile => tile))
                     {
                         int column = tile % w, row = tile / w;
                         map.objects.Add(Item(7, 1, column, row - 2));
                         map.objects.Add(Item(7, 1, w - column - 1, h - row - 3));
                         reserved[tile] = reserved[Mirror(tile)] = true;
+                        protectedClearance.Add(tile);
+                        protectedClearance.Add(Mirror(tile));
                     }
                     center = At(depth / 2, 0);
                     return true;
@@ -778,26 +816,30 @@ namespace OpenZ.Sim
                 return false;
             }
 
-            bool DelaysOpening(HashSet<int> gate)
+            bool[] OpeningObstacles()
             {
-                var blocked = new HashSet<int>();
-                foreach (var obj in map.objects.Where(obj => obj.ot == 2 && !obj.Type.StartsWith("bridge_", StringComparison.Ordinal)))
+                var blocked = new bool[w * h];
+                foreach (var obj in map.objects)
                 {
+                    if (obj.kind == "map_item:rock") blocked[Index(obj.x, obj.y + 2)] = true;
+                    if (obj.ot != 2 || obj.Type.StartsWith("bridge_", StringComparison.Ordinal) && obj.health_percent > 0) continue;
                     var (bw, bh) = ZWorld.BuildingSize(obj.Type, obj.extra_links);
                     for (int dy = 0; dy < bh; dy++)
-                    for (int dx = 0; dx < bw; dx++) blocked.Add(Index(obj.x + dx, obj.y + dy));
+                    for (int dx = 0; dx < bw; dx++) blocked[Index(obj.x + dx, obj.y + dy)] = true;
                 }
-                int start = required[0];
-                var before = OpeningDistances(blocked, start);
-                blocked.UnionWith(gate);
-                blocked.UnionWith(gate.Select(Mirror));
-                var after = OpeningDistances(blocked, start);
-                var targets = required.Skip(2).Where(tile => Math.Abs(tile / w - cy) <= h / 5 && before[tile] >= 0)
-                    .OrderBy(tile => before[tile]).Take(4).Append(required[1]);
-                return targets.Any(tile => before[tile] >= 0 && (after[tile] < 0 || after[tile] - before[tile] >= 5));
+                return blocked;
             }
 
-            int[] OpeningDistances(HashSet<int> blocked, int start)
+            bool DelaysOpening(HashSet<int> gate, bool[] obstacles, int[] before, int[] targets)
+            {
+                if (targets.Length == 0) return false;
+                var blocked = (bool[])obstacles.Clone();
+                foreach (int tile in gate) blocked[tile] = blocked[Mirror(tile)] = true;
+                var after = OpeningDistances(blocked, required[0]);
+                return targets.Any(tile => after[tile] < 0 || after[tile] - before[tile] >= 5);
+            }
+
+            int[] OpeningDistances(bool[] blocked, int start)
             {
                 var distances = Enumerable.Repeat(-1, w * h).ToArray();
                 var queue = new Queue<int>();
@@ -815,7 +857,7 @@ namespace OpenZ.Sim
                     }
                 }
                 return distances;
-                bool Clear(int cell) => map.classes[cell] <= (int)ZClass.Road && !blocked.Contains(cell);
+                bool Clear(int cell) => map.classes[cell] <= (int)ZClass.Road && !blocked[cell];
             }
 
             bool VehicleDetour(HashSet<int> gate, int start, int target, int maxSteps)
@@ -1005,20 +1047,7 @@ namespace OpenZ.Sim
 
             internal bool CanReachObjectives(bool repair)
             {
-                var blocked = new bool[w * h];
-                foreach (var obj in map.objects)
-                {
-                    if (obj.kind == "map_item:rock")
-                    {
-                        blocked[Index(obj.x, obj.y + 2)] = true;
-                        continue;
-                    }
-                    if (obj.ot != 2 || obj.Type.StartsWith("bridge_", StringComparison.Ordinal)) continue;
-                    var (bw, bh) = ZWorld.BuildingSize(obj.Type, obj.extra_links);
-                    for (int dy = 0; dy < bh; dy++)
-                    for (int dx = 0; dx < bw; dx++)
-                        blocked[Index(obj.x + dx, obj.y + dy)] = true;
-                }
+                var blocked = OpeningObstacles();
                 var seen = new bool[w * h];
                 var queue = new Queue<int>();
                 int start = required[0];

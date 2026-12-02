@@ -50,7 +50,13 @@ namespace OpenZ.Sim
             sight = new ZAiSight(world, team);
             orders = new ZAiOrders(world, team, tuning);
             teamPlay = new ZAiTeamPlay(world, team);
-            double openingSpread = level == ZBotDifficulty.Noob ? 4.9 : level == ZBotDifficulty.Alright ? 1.9 : .35;
+            double openingSpread = level switch
+            {
+                ZBotDifficulty.Noob => 4.9,
+                ZBotDifficulty.Alright => 1.1,
+                ZBotDifficulty.Skilled => .18,
+                _ => .08
+            };
             double opening = tuning.Opening + Occasion(0, 0, 0) * openingSpread;
             int interval = (int)Math.Round(tuning.Tactics / ZConst.TICK);
             int phase = (int)team * 3 % interval;

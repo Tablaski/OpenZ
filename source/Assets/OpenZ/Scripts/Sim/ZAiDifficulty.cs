@@ -36,13 +36,13 @@ namespace OpenZ.Sim
             new ZAiTuning(2, 3, .65, 20, 22, 5, 1.20, 8, 5, 8, .25, .45, .40, .30, .35, .25, .35, 0, 0,
                 engageRatio: .78, holdRatio: .78, reengageRatio: 1, withdrawalChance: 0, defenseCheckChance: 0, flagCheckChance: 0, approachSupportWeight: 0, retreatSafetyChance: 0,
                 advancedTacticChance: 0, earlyAssaultChance: 0, earlyAssaultStart: 300, craneAssaultChance: 0),
-            new ZAiTuning(1.35, 1.2, .22, 28, 14, 1.55, .65, 5.5, 16, 3, .72, .90, .08, .07, .10, .06, .08, .55, .75,
+            new ZAiTuning(1.35, 1.2, .22, 28, 14, 1.1, .65, 5.5, 16, 3, .72, .90, .08, .07, .10, .06, .08, .55, .75,
                 engageRatio: .86, holdRatio: .82, reengageRatio: 1.1, withdrawalChance: 1, defenseCheckChance: 1, flagCheckChance: .75, approachSupportWeight: .65, retreatSafetyChance: .75,
                 advancedTacticChance: .75, earlyAssaultChance: .12, earlyAssaultStart: 180, craneAssaultChance: .45),
-            new ZAiTuning(1, .65, .10, 32, 10, .9, .45, 5, 24, 1.5, .95, 1, 0, 0, 0, 0, 0, .85, 1,
+            new ZAiTuning(1, .65, .10, 32, 10, .30, .45, 5, 24, 1.5, .95, 1, 0, 0, 0, 0, 0, .85, 1,
                 engageRatio: .96, holdRatio: .90, reengageRatio: 1.2, withdrawalChance: 1, defenseCheckChance: 1, flagCheckChance: 1, approachSupportWeight: 1, retreatSafetyChance: .90,
                 advancedTacticChance: 1, earlyAssaultChance: .22, earlyAssaultStart: 150, craneAssaultChance: .75),
-            new ZAiTuning(.75, .25, 0, 40, 8, .55, .25, 2, 35, .5, 1, 1, 0, 0, 0, 0, 0, 1, 1,
+            new ZAiTuning(.75, .25, 0, 40, 8, .12, .25, 2, 35, .5, 1, 1, 0, 0, 0, 0, 0, 1, 1,
                 engageRatio: .96, holdRatio: .90, reengageRatio: 1.2, withdrawalChance: 1, defenseCheckChance: 1, flagCheckChance: 1, approachSupportWeight: 1, retreatSafetyChance: 1,
                 advancedTacticChance: 1, earlyAssaultChance: .30, earlyAssaultStart: 120, craneAssaultChance: 1)
         };

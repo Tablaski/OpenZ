@@ -326,11 +326,8 @@ namespace OpenZ
                     if (setting == "Rock formations" && option == 2)
                     {
                         Glyph(Marker.Flag, 240, 160, 40, Paper);
-                        for (int i = 0; i < 9; i++)
-                        {
-                            double a = i * Math.PI * 2 / 9;
-                            Glyph(Marker.Rock, 240 + (int)(95 * Math.Cos(a)), 160 + (int)(88 * Math.Sin(a)), 36, stone);
-                        }
+                        for (int i = -3; i <= 3; i++)
+                            Glyph(Marker.Rock, 240 + i * 27, 105 + Math.Abs(i) * 5, 36, stone);
                     }
                     else if (setting == "Rock gates" || setting == "Rock formations")
                     {

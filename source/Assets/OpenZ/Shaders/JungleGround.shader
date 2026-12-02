@@ -14,6 +14,7 @@ Shader "OpenZ/JungleGround"
         _BaseColor ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _OzAiTerrainProfile ("AI map terrain V4 profile", Float) = 0
         [HideInInspector] _OzAiTerrainV5 ("AI map terrain V5 detail", Float) = 0
+        [HideInInspector] _OzAiRockV5Detail ("Generated rock surface detail", Float) = 0
         _Smoothness ("Smoothness", Range(0,1)) = 0.06
         [NoScaleOffset] _Layers ("Layers: grass, verge, mud, rock, wet floor, road, swamp bed, moss top, ruin paving, cliff side (A = height)", 2DArray) = "" {}
         [NoScaleOffset] _SplatA ("Weights A: grass, verge, mud, rock", 2D) = "black" {}
@@ -63,6 +64,7 @@ Shader "OpenZ/JungleGround"
             half4 _BaseColor; half _Smoothness;
             float _OzAiTerrainProfile;
             float _OzAiTerrainV5;
+            float _OzAiRockV5Detail;
             float4 _GroundRect; float _LayerTile; float4 _FarPx; half _CraterMud;
             half4 _StudColor; float4 _StudRule; float4 _MapTiles; half _RimCutOn;
             float4 _GrassMood; float4 _GrassWarm; float4 _GrassCool; float4 _LookCal; float4 _GrassTint;
@@ -489,7 +491,7 @@ Shader "OpenZ/JungleGround"
                     if (cliff > 0)
                     {
                         half3 rock = albedo;
-                        materialHeight += cliff * V5Rock(rock, P, nrm0, _OzAiTerrainProfile, px3);
+                        materialHeight += cliff * V5Rock(rock, P, nrm0, _OzAiTerrainProfile, px3, _OzAiRockV5Detail);
                         albedo = lerp(albedo, rock, cliff);
                     }
                 }

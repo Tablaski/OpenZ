@@ -152,7 +152,7 @@ float OZAiV5Surface(inout half3 color, float2 p, float pixel, float biome, float
     return lerp(elevation + detail*.026, asphalt*.014 + detail*.039,roadWeight);
 }
 
-float V5Rock(inout half3 albedo, float3 p, float3 normalWS, float biome, float pixel)
+float V5Rock(inout half3 albedo, float3 p, float3 normalWS, float biome, float pixel, float extraDetail)
 {
     float2 wall = abs(normalWS.x) > abs(normalWS.z) ? p.zy : p.xy;
     float top = smoothstep(.40,.81,abs(normalWS.y));
@@ -162,6 +162,16 @@ float V5Rock(inout half3 albedo, float3 p, float3 normalWS, float biome, float p
     float cracks = smoothstep(.56,.76,lerp(cells,pebbles,top)) * V5Resolved(pixel, 3.2);
     float layers = (bedding - .5) * (1 - top) * V5Resolved(pixel, 3.7);
     float warmth = V5Noise(p.xz * .25 + p.y * .13);
+    float relief = 0;
+    if (extraDetail > .5)
+    {
+        float2 surface = lerp(wall, p.xz, top);
+        float strata = V5Noise(surface * float2(.51,1.42) + V5Noise(surface * .37) * 1.8);
+        float aggregate = (V5Noise(surface * 5.7) - .5) * V5Resolved(pixel, 5.7);
+        float veins = smoothstep(.50,.73,strata) * V5Resolved(pixel, 1.42);
+        albedo *= 1 + .21 * (strata - .5) + .24 * aggregate - .23 * veins;
+        relief = .064 * strata + .019 * aggregate - .047 * veins;
+    }
     half3 tint = biome < 1.5 ? half3(.77,.67,.57) : biome > 4.5 ? half3(.65,.76,.87) : half3(.74,.71,.70);
     albedo *= lerp((half3)1,tint,cracks * .62) * (1 + layers*.31 + (warmth-.5)*.15);
     if (biome < 1.5)
@@ -175,9 +185,9 @@ float V5Rock(inout half3 albedo, float3 p, float3 normalWS, float biome, float p
         float coat = smoothstep(.42,.90,normalWS.y + (packed-.39)*.34);
         half3 snow = lerp(half3(.54,.65,.72),half3(.75,.83,.87),packed);
         albedo = lerp(albedo,snow * (1 + (pebbles-.5)*.10),coat*.83);
-        return lerp(layers*.031 - cracks*.021,V5SurfaceGrain(p.xz,pixel)*.032,coat);
+        return lerp(layers*.031 - cracks*.021 + relief,V5SurfaceGrain(p.xz,pixel)*.032 + relief*.45,coat);
     }
-    return layers * .031 - cracks * .021;
+    return layers * .031 - cracks * .021 + relief;
 }
 
 #endif

@@ -92,7 +92,11 @@ namespace OpenZ.Experimental
                 case "vehicle_factory": case "robot_factory": width = 4; height = 5; yaw = 180; break;
                 case "radar": width = 4; height = 3; yaw = 180; break;
                 case "repair": width = 5; height = 4; yaw = 180; break;
-                case "rock": key = planet == "city" ? "city_block" : "rock_desert_" + ((data.x * 13 + data.y * 17) & 3); break;
+                case "rock":
+                    int variation = data.x * 13 + data.y * 17;
+                    key = planet == "city" ? "city_block" : "rock_desert_" + (variation & 3);
+                    yaw = (variation & 15) * 22.5f;
+                    break;
                 case "rockets": key = "grenades"; break;
                 default:
                     if (data.ot == 5) key = "bs01_" + type;
@@ -114,6 +118,18 @@ namespace OpenZ.Experimental
             {
                 paint.Team = ZMapData.ParseOwner(data.owner);
                 paint.Apply();
+            }
+            if (type == "rock")
+            {
+                var properties = new MaterialPropertyBlock();
+                foreach (var renderer in view.GetComponentsInChildren<Renderer>())
+                {
+                    if (!renderer.sharedMaterials.Any(material => material && material.HasProperty("_OzAiRockV5Detail"))) continue;
+                    renderer.GetPropertyBlock(properties);
+                    properties.SetFloat("_OzAiRockV5", OzAiTerrainV4.Profile(planet));
+                    properties.SetFloat("_OzAiRockV5Detail", 1);
+                    renderer.SetPropertyBlock(properties);
+                }
             }
         }
 

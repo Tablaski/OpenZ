@@ -58,7 +58,8 @@ namespace OpenZ.Experimental
             var uv = new List<Vector2>(vertices.Capacity);
             var channels = new[] { new List<int>(), new List<int>(), new List<int>() };
             var bridgeSpans = BridgeSpans(map);
-            bool useV4 = render && bakeWithPaletteV3 && map.aiMap && (RuntimeGrid != null || OzAiTerrainV4.Active(map.planet));
+            bool generatedMap = RuntimeGrid != null;
+            bool useV4 = render && bakeWithPaletteV3 && map.aiMap && (generatedMap || OzAiTerrainV4.Active(map.planet));
             IsPaletteV4 = useV4;
             IsPaletteV5 = useV4 && (RuntimeGrid != null || OzAiTerrainV5.Active);
             bool arcticV5 = IsPaletteV5 && map.planet == "arctic";
@@ -128,9 +129,12 @@ namespace OpenZ.Experimental
             if (IsPaletteV5)
             {
                 surfaceGround.SetFloat("_OzAiTerrainV5", 1);
+                if (generatedMap && surfaceGround.HasProperty("_OzAiRockV5Detail"))
+                    surfaceGround.SetFloat("_OzAiRockV5Detail", 1);
                 if (rockFace != surfaceGround && rockFace.HasProperty("_OzAiRockV5"))
                 {
                     rockFace.SetFloat("_OzAiRockV5", OzAiTerrainV4.Profile(map.planet));
+                    if (generatedMap) rockFace.SetFloat("_OzAiRockV5Detail", 1);
                     rockFace.SetTexture("_OzAiV5GroundPaint", surfaceGround.GetTexture("_BaseMap"));
                     rockFace.SetVector("_OzAiV5GroundRect", new Vector4(0, -2 * map.height, .5f / map.width, .5f / map.height));
                 }
@@ -174,7 +178,7 @@ namespace OpenZ.Experimental
                     clearance = Mathf.Max(clearance, Mathf.SmoothStep(0, 1, Mask(map, x, z, WaterUnderBridge) * 2));
                 float ridge = useV4 ? Mask(map, x, z, StraightRidge) : 0;
                 float height = Elevation(map, x, z, Mask(map, x, z, UnderBridge), clearance, ridge, wetOverride,
-                    shoulderClearance);
+                    shoulderClearance, generatedMap);
                 if (terraces?.HasTerraces == true && clearance == 0)
                     height += TerraceAdjustment(map, terraces, x, z, height);
                 return height;
@@ -269,7 +273,7 @@ namespace OpenZ.Experimental
         // World-space noise breaks straight grid edges. The centres of ordinary tiles stay near the
         // road grade, while solid tiles rise or sink according to their corresponding palette role.
         static float Elevation(ZMapData map, float x, float z, float span, float clearance, float ridge,
-            float wetOverride = -1, float shoulderClearance = 0)
+            float wetOverride = -1, float shoulderClearance = 0, bool generatedMap = false)
         {
             float warpX = (Mathf.PerlinNoise(x * .27f, z * .27f) - .5f) * .7f;
             float warpZ = (Mathf.PerlinNoise(z * .29f + 7, x * .29f) - .5f) * .7f;
@@ -277,6 +281,13 @@ namespace OpenZ.Experimental
             float wet = wetOverride >= 0 ? wetOverride : Mask(map, x + warpX, z + warpZ, Wet);
             float solid = Mask(map, x + warpX, z + warpZ, Solid);
             float road = Mask(map, x, z, Road);
+            if (generatedMap && road < .5f && wet < .5f)
+            {
+                float sx = x + warpX, sz = z + warpZ;
+                float shoulders = (Mask(map, sx - .8f, sz, Solid) + Mask(map, sx + .8f, sz, Solid) +
+                    Mask(map, sx, sz - .8f, Solid) + Mask(map, sx, sz + .8f, Solid)) * .25f;
+                solid = Mathf.Lerp(solid, shoulders, .62f);
+            }
             float outside = Mathf.Max(Mathf.Max(-x, x - map.width * 2), Mathf.Max(-z, z - map.height * 2));
             float rim = Mathf.SmoothStep(0, 1, Mathf.Max(0, outside - 1) / 9);
             float support = 0;

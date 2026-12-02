@@ -25,6 +25,7 @@ namespace OpenZ.Replay
         public string type, order, wait, reason;
         public bool mobile, destroyed;
         public int[] route;
+        public int routeRef;
 
         internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null)
         {
@@ -64,6 +65,14 @@ namespace OpenZ.Replay
             heldBy == other.heldBy && replans == other.replans && heading == other.heading && type == other.type &&
             order == other.order && wait == other.wait && reason == other.reason && mobile == other.mobile &&
             destroyed == other.destroyed && (route ?? Array.Empty<int>()).SequenceEqual(other.route ?? Array.Empty<int>());
+
+        internal DebugUnit WithRouteReference(int reference)
+        {
+            var packed = (DebugUnit)MemberwiseClone();
+            packed.route = null;
+            packed.routeRef = reference;
+            return packed;
+        }
     }
 
     [Serializable]
@@ -258,9 +267,12 @@ namespace OpenZ.Replay
     {
         [Serializable] sealed class Timeline
         {
-            public string format = "OpenZ-VK debug timeline v1";
+            public string format = "OpenZ-VK debug timeline v2";
             public TimelineFrame[] frames;
+            public TimelineRoute[] routes;
         }
+
+        [Serializable] sealed class TimelineRoute { public int[] points; }
 
         [Serializable] sealed class TimelineFrame
         {
@@ -346,6 +358,19 @@ namespace OpenZ.Replay
         {
             var result = new TimelineFrame[FramesInMemory.Length];
             var previous = new Dictionary<int, DebugUnit>();
+            var routeIds = new Dictionary<int[], int>();
+            var routes = new List<TimelineRoute>();
+            DebugUnit PackRoute(DebugUnit unit)
+            {
+                if (unit.route == null || unit.route.Length == 0) return unit;
+                if (!routeIds.TryGetValue(unit.route, out int id))
+                {
+                    id = routes.Count + 1;
+                    routeIds.Add(unit.route, id);
+                    routes.Add(new TimelineRoute { points = unit.route });
+                }
+                return unit.WithRouteReference(id);
+            }
             for (int i = 0; i < result.Length; i++)
             {
                 var frame = FramesInMemory[i];
@@ -353,15 +378,15 @@ namespace OpenZ.Replay
                 bool full = i == 0 || i % 100 == 0;
                 result[i] = new TimelineFrame {
                     tick = frame.tick, gameTime = frame.gameTime, full = full,
-                    objects = full ? frame.objects : frame.objects.Where(unit =>
-                        !previous.TryGetValue(unit.id, out var old) || !unit.SameAs(old)).ToArray(),
+                    objects = frame.objects.Where(unit => full || !previous.TryGetValue(unit.id, out var old) ||
+                        !ReferenceEquals(unit, old) && !unit.SameAs(old)).Select(PackRoute).ToArray(),
                     removed = full ? Array.Empty<int>() : previous.Keys.Where(id => !current.ContainsKey(id)).ToArray(),
                     territoryOwners = full || !frame.territoryOwners.SequenceEqual(FramesInMemory[i - 1].territoryOwners) ?
                         frame.territoryOwners : Array.Empty<int>()
                 };
                 previous = current;
             }
-            return new Timeline { frames = result };
+            return new Timeline { frames = result, routes = routes.ToArray() };
         }
 
         async Task WriteReplay(string path, ReplayHeader header, DebugReport report)

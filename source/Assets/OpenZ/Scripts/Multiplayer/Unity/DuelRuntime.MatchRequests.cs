@@ -48,7 +48,7 @@ namespace OpenZ.Multiplayer
         internal bool ConnectionInterrupted => connectionDeadline >= 0;
         internal bool MatchMenusBlocked => matchRequest != null || activeRoomVote != 0 || ConnectionInterrupted;
         internal bool MatchSuspended => MatchMenusBlocked || MatchPaused;
-        internal static bool MatchPlayPaused => Active && (I.MatchPaused || I.MapChangeActive);
+        internal static bool MatchPlayPaused => Active && (I.MatchPaused || I.MapChangeActive || I.DebugPaused);
         internal bool MapChangeActive => CurrentMatchRequest == MatchRequestKind.Map || activeRoomVote != 0;
         internal bool MapChangeOwner => SkirmishRoom ? RoomPosition == roomVoteState?.Seat : MatchRequestOwner;
         internal string MapChangeRequester => SkirmishRoom ? roomVoteState?.Name : matchRequest?.Seat == 0 ? View?.HostName : View?.GuestName;
@@ -69,10 +69,10 @@ namespace OpenZ.Multiplayer
 
         void SetMapChangePause(bool paused)
         {
-            if (Game && Game.World != null) Game.World.DuelOrdersPaused = paused || MatchPaused;
+            if (Game && Game.World != null) Game.World.DuelOrdersPaused = paused || MatchPaused || DebugPaused;
             if (Game) Game.PauseSkirmishPlanning(paused);
             if (paused) OpenZHud.I?.Production?.Close();
-            Time.timeScale = paused || MatchPaused ? 0 : 1;
+            Time.timeScale = paused || MatchPaused || DebugPaused ? 0 : 1;
         }
         internal bool MatchPaused => matchPauseSeat >= 0;
         internal bool OwnsMatchPause => matchPauseSeat == LocalSeat;
@@ -124,10 +124,10 @@ namespace OpenZ.Multiplayer
             matchPauseSeat = seat;
             if (Game && Game.World != null)
             {
-                Game.World.DuelOrdersPaused = MatchPaused;
+                Game.World.DuelOrdersPaused = MatchPlayPaused;
                 if (MatchPaused) OpenZHud.I?.Production?.Close();
             }
-            Time.timeScale = MatchPaused ? 0 : 1;
+            Time.timeScale = MatchPlayPaused ? 0 : 1;
             Menus?.Refresh();
         }
 

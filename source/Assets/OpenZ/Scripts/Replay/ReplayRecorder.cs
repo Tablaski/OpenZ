@@ -162,7 +162,7 @@ namespace OpenZ.Replay
             else newSegment = true;
         }
 
-        static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed, ZEvent[] events, DuelRuntime.GhostFrame perspective)
+        internal static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed, ZEvent[] events, DuelRuntime.GhostFrame perspective)
         {
             // The replay container owns its version. The adapter identifies its world schema in the metadata.
             IReadOnlyList<int> removals = removed != null ? removed : (IReadOnlyList<int>)Array.Empty<int>();

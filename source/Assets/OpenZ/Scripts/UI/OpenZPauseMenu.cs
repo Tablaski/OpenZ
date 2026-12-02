@@ -595,6 +595,8 @@ namespace OpenZ
             if (OzFpsView.EscTaken) esc = false;                                                     // 1.4 fps_view: Esc leaves the first-person view, never opens this menu (View/OzFpsView.cs)
             if (OzForkOptions.CaptureChatBinding()) esc = false;
             if (IsOpen && showControls && showBuildKeys && !OzConfirm.Blocks && buildKeyOptions?.Capture() == true) esc = false;
+            if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
+                (esc && OpenZ.Replay.DebugSession.For(game)?.HandleEscape(CanOpenFromEscape || IsOpen) == true)) return;
             if (Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.Playing) esc = DuelEscape(kb, esc);
             else
             {

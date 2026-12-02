@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using OpenZ.Multiplayer;
+using OpenZ.Sim;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenZ.Replay
+{
+    [DefaultExecutionOrder(-50)]
+    internal sealed partial class DebugSession : MonoBehaviour
+    {
+        static DebugSession active;
+        readonly List<DebugMark> marks = new List<DebugMark>();
+        readonly HashSet<string> categories = new HashSet<string>();
+        ZGame game;
+        OpenZHud hud;
+        ZWorld world;
+        DebugCapture capture;
+        DebugClip clip;
+        RtsCamera cameraView;
+        Camera lens;
+        DebugReport report;
+        Task<string> saving;
+        bool armed, pending, reading, oldPaused;
+        float oldScale;
+        double pressedAt = -10, noticeUntil, requestAt, playTick;
+        long firstTick, selectedTick;
+        int nextMark, selectedUnit, editArea;
+        Vector2Int? areaStart;
+        string description = "", destination = "", status, savedPath;
+        Mode mode;
+        enum Mode { Inspect, Units, Areas }
+
+        internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
+        internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug && (debug.clip != null || debug.pending);
+        internal bool Armed => armed;
+        internal bool CanOpen => armed && capture != null && clip == null && !pending && game.World != null &&
+            !game.World.GameOver && (!DuelRuntime.Active || DuelRuntime.I.CanStartDebugPause);
+
+        internal void Initialize(ZGame owner, OpenZHud ownerHud)
+        {
+            active = this;
+            game = owner;
+            hud = ownerHud;
+        }
+
+        void Update()
+        {
+            if (!game || game.World == null) return;
+            if (world != game.World)
+            {
+                Close(false);
+                ClearModels();
+                capture?.Dispose();
+                world = game.World;
+                capture = armed ? new DebugCapture(game) : null;
+                DuelRuntime.I?.DebugArmChanged();
+            }
+            if (!cameraView)
+            {
+                cameraView = FindFirstObjectByType<RtsCamera>();
+                lens = cameraView ? cameraView.GetComponent<Camera>() : null;
+            }
+            var kb = Keyboard.current;
+            if (Application.isFocused && kb != null && kb.ctrlKey.isPressed && kb.altKey.isPressed &&
+                kb.upArrowKey.wasPressedThisFrame && clip == null && !pending)
+            {
+                armed = !armed;
+                if (armed) capture = new DebugCapture(game);
+                else { capture?.Dispose(); capture = null; ClearModels(); }
+                DuelRuntime.I?.DebugArmChanged();
+                status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
+                noticeUntil = Time.unscaledTimeAsDouble + 2;
+            }
+            if (pending)
+            {
+                if (DuelRuntime.Active && DuelRuntime.I.DebugOwnsPause)
+                {
+                    if (world.TickIndex >= DuelRuntime.I.DebugPauseTick)
+                    {
+                        pending = false;
+                        report.pauseTick = DuelRuntime.I.DebugPauseTick;
+                        report.match = DuelRuntime.I.DebugMatchId;
+                    }
+                }
+                else if (!DuelRuntime.Active || DuelRuntime.I.DebugPaused || Time.unscaledTimeAsDouble - requestAt > 6)
+                {
+                    pending = false;
+                    Close(false);
+                    status = "Debug pause was not acknowledged.";
+                    noticeUntil = Time.unscaledTimeAsDouble + 3;
+                }
+            }
+            if (reading && clip != null && !pending)
+            {
+                playTick += Time.unscaledDeltaTime / ZConst.TICK;
+                selectedTick = Math.Min(report.triggerTick, (long)playTick);
+                if (selectedTick >= report.triggerTick) reading = false;
+            }
+            if (saving?.IsCompleted == true)
+            {
+                if (saving.IsCompletedSuccessfully)
+                {
+                    savedPath = saving.Result;
+                    saving = null;
+                    Close(true);
+                    status = $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
+                    noticeUntil = Time.unscaledTimeAsDouble + 8;
+                }
+                else
+                {
+                    status = "Save failed: " + saving.Exception.GetBaseException().Message;
+                    saving = null;
+                }
+            }
+        }
+
+        internal void ObserveFrame()
+        {
+            if (capture == null || clip != null || pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
+            capture.ObserveFrame();
+        }
+
+        internal void AddRoutes(long tick, DebugUnit[] units) =>
+            capture?.AddRemote(tick, units, Array.Empty<DebugEntry>());
+
+        internal bool HandleEscape(bool eligible)
+        {
+            if (!eligible || !CanOpen || Keyboard.current?.escapeKey.wasPressedThisFrame != true) return false;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - pressedAt <= .40)
+            {
+                pressedAt = -10;
+                Open();
+                return true;
+            }
+            pressedAt = now;
+            return false;
+        }
+
+        internal void Open()
+        {
+            if (!CanOpen || !lens) return;
+            if (hud.Pause && hud.Pause.IsOpen) hud.Pause.Close();
+            hud.Production?.Close();
+            oldPaused = game.paused;
+            oldScale = Time.timeScale;
+            long trigger = world.TickIndex;
+            var fragment = capture.Freeze(trigger);
+            if (fragment.FramesInMemory.Length == 0) return;
+            clip = fragment;
+            firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
+            selectedTick = trigger;
+            selectedUnit = -1;
+            editArea = 0;
+            areaStart = null;
+            nextMark = 1;
+            mode = Mode.Inspect;
+            marks.Clear();
+            categories.Clear();
+            description = "";
+            status = null;
+            savedPath = null;
+            report = new DebugReport {
+                id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
+                version = OzForkVersion.Number, build = OzForkVersion.Label,
+                map = game.level, seat = (int)game.player,
+                mode = (world.Map.skirmish ? "Skirmish" : DuelRuntime.Active ? "Multiplayer" : "Solo") +
+                    (DuelRuntime.Active ? " / " + DuelRuntime.I.DebugTransport : ""),
+                role = DuelRuntime.Active ? DuelRuntime.I.IsHost ? "Host" : "Guest" : "Local",
+                match = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null,
+                triggerTick = trigger, pauseTick = trigger, firstTick = firstTick,
+                cameraFocus = cameraView.focus, cameraHeight = cameraView.height, cameraPosition = lens.transform.position,
+                cameraRotation = lens.transform.eulerAngles, cameraFov = lens.fieldOfView,
+                droppedEntries = clip.Dropped, bots = world.Bots.Select(bot => $"{bot.Team}: {bot.Difficulty}").ToArray()
+            };
+            if (DuelRuntime.Active)
+            {
+                pending = true;
+                requestAt = Time.unscaledTimeAsDouble;
+                if (!DuelRuntime.I.StartDebugPause()) { pending = false; Close(false); }
+            }
+            else
+            {
+                game.paused = true;
+                game.PauseSkirmishPlanning(true);
+                Time.timeScale = 0f;
+            }
+        }
+
+        void Close(bool release)
+        {
+            if (clip == null) return;
+            RestoreLiveViews();
+            clip = null;
+            pending = reading = false;
+            if (DuelRuntime.Active)
+            {
+                if (release && DuelRuntime.I.DebugOwnsPause) DuelRuntime.I.EndDebugPause();
+            }
+            else if (game)
+            {
+                game.paused = oldPaused;
+                game.PauseSkirmishPlanning(false);
+                Time.timeScale = oldScale;
+            }
+        }
+
+        void Save()
+        {
+            if (saving != null) return;
+            try
+            {
+                var custom = OzPortfolioLibrary.Find(game.level);
+                var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
+                string grid = JsonUtility.ToJson(world.Map);
+                string replayGrid = custom != null ? JsonUtility.ToJson(custom.MatchGrid()) : asset ? asset.text : grid;
+                report.mapHash = DebugClip.Hash(grid);
+                report.seed = custom?.seed;
+                report.generatorVersion = custom?.builtWith ?? 0;
+                report.description = description;
+                report.categories = categories.Count > 0 ? categories.OrderBy(category => category).ToArray() : new[] { "Other" };
+                report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
+                var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
+                    game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, DebugClip.Hash(replayGrid),
+                    DuelReplica.SchemaHash, OzForkVersion.Number,
+                    world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player);
+                var skirmish = world.DebugSkirmishRules;
+                var duel = world.DuelConfiguration;
+                string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
+                    duel != null ? JsonUtility.ToJson(duel) : JsonUtility.ToJson(new SoloRules { Difficulty = game.ShownDifficulty.ToString(), Tech = world.TechBonus });
+                string folder = string.IsNullOrWhiteSpace(destination) ? Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Debug")
+                    : Path.GetFullPath(destination.Trim());
+                reading = false;
+                status = "Saving report...";
+                saving = clip.Save(folder, report, grid, configuration, header);
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+            { status = "Save failed: " + ex.Message; }
+        }
+
+        [Serializable] sealed class SoloRules { public string Difficulty; public int[] Tech; }
+
+        void Seek(long tick)
+        {
+            reading = false;
+            selectedTick = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
+            areaStart = null;
+        }
+
+        void BackToTrigger()
+        {
+            Seek(report.triggerTick);
+            cameraView.yaw = report.cameraRotation.y;
+            cameraView.FocusGhostView(report.cameraFocus, report.cameraHeight);
+            lens.fieldOfView = report.cameraFov;
+            lens.transform.SetPositionAndRotation(report.cameraPosition, Quaternion.Euler(report.cameraRotation));
+        }
+
+        void OnDestroy()
+        {
+            Close(true);
+            capture?.Dispose();
+            ClearModels();
+            if (active == this) active = null;
+        }
+    }
+}

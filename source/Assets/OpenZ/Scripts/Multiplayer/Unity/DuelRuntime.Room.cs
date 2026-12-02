@@ -196,6 +196,7 @@ namespace OpenZ.Multiplayer
 
         bool HandleRoomPacket(DuelPacket packet, SkirmishOnline.Link sender = null)
         {
+            if (HandleDebugPacket(packet, sender)) return true;
             switch (packet.Kind)
             {
                 case DuelMessage.RoomCommand:
@@ -507,6 +508,11 @@ namespace OpenZ.Multiplayer
                 case DuelMessage.MoveRoute:
                     if (!IsHost && sender.Id == 1) ReceiveMoveRoute(packet);
                     return;
+                case DuelMessage.DebugControl:
+                case DuelMessage.DebugState:
+                case DuelMessage.DebugRoutes:
+                    HandleDebugPacket(packet, sender);
+                    return;
                 case DuelMessage.Surrender:
                     if (IsHost && Playing && Game && !MapChangeActive && room.HumanTeam(RoomGuest(sender.Id)) != Team.Neutral)
                         Game.World.SurrenderSkirmish(room.HumanTeam(RoomGuest(sender.Id)));
@@ -745,7 +751,7 @@ namespace OpenZ.Multiplayer
             var links = RoomTransport.Remotes;
             if (room.Members.Count(member => member.Id != RoomHostId && !roomDeparted.Contains(int.Parse(member.Id))) != roomLinks.Count ||
                 !RoomTransport.IsTcp && links.Any(link => roomLinks.ContainsKey(link.Id) && !link.Ready)) return;
-            if (advance && game.SkirmishPlanningLeft <= 0)
+            if (advance && !DebugPaused && game.SkirmishPlanningLeft <= 0)
             {
                 game.DuelAdvance(Time.unscaledDeltaTime);
                 roomSimulationPeak = Math.Max(roomSimulationPeak, ZGame.RuleMsLastFrame);

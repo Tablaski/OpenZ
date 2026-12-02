@@ -67,6 +67,7 @@ namespace OpenZ.Sim
         public static bool Trace;
         void Log(ZObject o, string msg)
         {
+            W.DebugDecision?.Invoke(o, "Pathfinding", msg);
             if (!Trace) return;
             var l = o.PS.Log ??= new List<string>();
             l.Add($"{W.Time:F2}s ({o.CenterX},{o.CenterY}) {(o.Waypoints.Count > 0 ? o.Waypoints[0].mode + $"->({o.Waypoints[0].x},{o.Waypoints[0].y})" : "idle")}: {msg}");

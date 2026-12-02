@@ -523,8 +523,13 @@ namespace OpenZ.Sim
                 ZRuleProf.Exit(rp);
             }
             ZRuleProf.TickEnd();   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
+            DebugTick?.Invoke(this);
             AfterTickHook?.Invoke(this);                                                // 1.3 item 25: -oz-simprint only (View/OzPerfLine.cs), reads the world
         }
+
+        internal Action<ZWorld> DebugTick;
+        internal Action<ZObject, string, string> DebugDecision;
+        internal OpenZ.Multiplayer.SkirmishRules DebugSkirmishRules => skirmishRules;
 
         internal void QueuePathResult(ZObject o, int id, List<(int x, int y)> pts) => pathResults.Add((o, id, pts));
         internal void AddMissile(ZMissile m, int? weaponRange = null)

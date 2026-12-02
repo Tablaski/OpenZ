@@ -91,6 +91,22 @@ namespace OpenZ.Sim
         internal (int x, int y)? PathNextPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[0] : ((int, int)?)null;
         internal (int x, int y) PathFinalPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[cur.pfPoints.Count - 1] : (cur.x, cur.y);
 
+        internal int[] DebugRoute()
+        {
+            if (Waypoints.Count == 0 || !cur.gotPfResponse || !lastWp.Equals(Waypoints[0]))
+                return Array.Empty<int>();
+            int count = cur.pfPoints?.Count ?? 0;
+            var points = new int[(count + 1) * 2];
+            points[0] = cur.x;
+            points[1] = cur.y;
+            for (int i = 0; i < count; i++)
+            {
+                points[2 + i * 2] = cur.pfPoints[i].x;
+                points[3 + i * 2] = cur.pfPoints[i].y;
+            }
+            return points;
+        }
+
         /// <summary>Length of the rest of the current path: centre -> current point -> remaining A* points.</summary>
         internal double PathRemaining()
         {

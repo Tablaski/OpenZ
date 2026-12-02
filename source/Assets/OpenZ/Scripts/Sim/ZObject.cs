@@ -330,6 +330,7 @@ namespace OpenZ.Sim
             cur.gotPfResponse = true;
             cur.pfPoints = pts ?? new List<(int, int)>();
             cur.pathFindingId = 0;
+            World.DebugDecision?.Invoke(this, "Pathfinding", pts == null || pts.Count == 0 ? "No route points returned" : "Route calculated: " + pts.Count + " points");
             NextPathPoint();
         }
 

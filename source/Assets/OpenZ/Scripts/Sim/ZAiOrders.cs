@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace OpenZ.Sim
 {
@@ -59,40 +60,49 @@ namespace OpenZ.Sim
             return null;
         }
 
-        internal bool Send(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent = false)
+        internal bool Send(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent = false, [CallerMemberName] string reason = "")
         {
-            if (!Apply(unit, wp, planned, urgent)) return false;
+            if (!Apply(unit, wp, planned, urgent, reason)) return false;
             Record();
             return true;
         }
 
-        internal int Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned)
+        internal int Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned, [CallerMemberName] string reason = "")
         {
             int accepted = 0;
             foreach (var unit in units)
-                if (Apply(unit, wp, planned, false)) accepted++;
+                if (Apply(unit, wp, planned, false, reason)) accepted++;
             if (accepted > 0) Record();
             return accepted;
         }
 
-        bool Apply(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent)
+        bool Apply(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent, string reason)
         {
-            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id)) return false;
+            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id))
+                return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
             if (unit.Waypoints.Count > 0)
             {
                 if (!urgent && lastWaypoint.TryGetValue(unit.Id, out double last) &&
-                    world.Time - last < tuning.OrderCooldown) return false;
+                    world.Time - last < tuning.OrderCooldown) return TraceOrder(unit, wp, reason, "Order cooldown");
                 var next = unit.Waypoints[0];
                 if (next.mode == wp.mode && next.refId == wp.refId &&
-                    (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16)) return false;
+                    (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16))
+                    return TraceOrder(unit, wp, reason, "Existing order equivalent");
             }
             var validated = wp;
-            if (!world.ValidateAiWaypoint(unit, ref validated)) return false;
+            if (!world.ValidateAiWaypoint(unit, ref validated)) return TraceOrder(unit, wp, reason, "Waypoint rejected");
             command[0] = wp;
-            if (!world.SendWaypoints(team, unit, command) || unit.Waypoints.Count == 0) return false;
+            if (!world.SendWaypoints(team, unit, command) || unit.Waypoints.Count == 0)
+                return TraceOrder(unit, wp, reason, "Order not applied");
             lastWaypoint[unit.Id] = world.Time;
             planned.Add(unit.Id);
-            return true;
+            return TraceOrder(unit, wp, reason, "Order applied", true);
+        }
+
+        bool TraceOrder(ZObject unit, ZWaypoint wp, string reason, string result, bool accepted = false)
+        {
+            world.DebugDecision?.Invoke(unit, "AI 2026", $"{reason}: {wp.mode} ({wp.x},{wp.y}) target {wp.refId}: {result}");
+            return accepted;
         }
 
         internal bool Production(ZObject factory, string type)
@@ -102,6 +112,7 @@ namespace OpenZ.Sim
                 : factory.CurUnit == null ? world.StartBuilding(team, factory, type)
                 : world.RestartBuilding(team, factory, type);
             if (ok) Record();
+            world.DebugDecision?.Invoke(factory, "AI 2026", $"Production: {type ?? "stop"}: {(ok ? "applied" : "rejected")}");
             return ok;
         }
 

@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenZ.Replay;
+using OpenZ.Sim;
+using UnityEngine;
+
+namespace OpenZ.Multiplayer
+{
+    public sealed partial class DuelRuntime
+    {
+        [Serializable] sealed class DebugControl
+        {
+            public string match;
+            public int operation;
+        }
+
+        [Serializable] sealed class DebugState
+        {
+            public string match, name;
+            public int owner = -1;
+            public long tick;
+        }
+
+        [Serializable] sealed class DebugRoutes
+        {
+            public string match;
+            public long tick;
+            public DebugUnit[] units;
+        }
+
+        readonly HashSet<int> debugArmedPeers = new HashSet<int>();
+        ZWorld debugWorld;
+        DebugState debugState;
+        double debugNextSync, debugNextRoutes;
+        internal bool DebugPaused => debugState?.owner >= 0;
+        internal long DebugPauseTick => debugState?.tick ?? -1;
+        internal string DebugPauseName => debugState?.name;
+        internal string DebugMatchId => debugState?.match;
+        internal bool DebugOwnsPause => DebugPaused && debugState.owner == DebugLocalId;
+        internal bool CanRecoverDebugPause => IsHost && DebugPaused && !DebugOwnsPause &&
+            (SkirmishRoom ? RoomTransport == null || !RoomTransport.Remotes.Any(link => link.Id == debugState.owner && link.Ready) : !Connected);
+        internal string DebugTransport => RoomTransport?.IsTcp == true || peer is DuelTcpPeer ? "TCP/IP" : "Online";
+        int DebugLocalId => SkirmishRoom ? RoomTransport?.Id ?? -1 : LocalSeat;
+
+        internal bool CanStartDebugPause => Playing && Connected && Game && !Game.World.GameOver &&
+            !MatchPaused && !MatchMenusBlocked && !restartPending && !DebugPaused && !MatchGhost;
+
+        void ResetDebugNetwork()
+        {
+            if (DebugPaused && Game && Game.World != null) Game.PauseSkirmishPlanning(false);
+            debugWorld = null;
+            debugState = null;
+            debugArmedPeers.Clear();
+            debugNextSync = debugNextRoutes = 0;
+        }
+
+        void EnsureDebugMatch(ZGame game)
+        {
+            if (debugWorld == game.World) return;
+            ResetDebugNetwork();
+            debugWorld = game.World;
+            if (IsHost) debugState = new DebugState { match = Guid.NewGuid().ToString("N") };
+        }
+
+        internal void DebugArmChanged()
+        {
+            debugNextSync = 0;
+            if (!IsHost && Connected && DebugMatchId != null)
+                SendDebugControl(DebugSession.For(Game)?.Armed == true ? 1 : 0);
+        }
+
+        internal bool StartDebugPause()
+        {
+            if (!CanStartDebugPause || DebugSession.For(Game)?.Armed != true) return false;
+            EnsureDebugMatch(Game);
+            if (IsHost) { PublishDebugPause(DebugLocalId, localName); return true; }
+            return DebugMatchId != null && SendDebugControl(2);
+        }
+
+        internal void EndDebugPause()
+        {
+            if (!DebugPaused || !DebugOwnsPause && !IsHost) return;
+            if (IsHost) PublishDebugPause(-1, null);
+            else SendDebugControl(3);
+        }
+
+        bool SendDebugControl(int operation) => SendDebug(DuelMessage.DebugControl,
+            new DebugControl { match = DebugMatchId, operation = operation });
+
+        bool SendDebug(DuelMessage kind, object value, SkirmishOnline.Link recipient = null)
+        {
+            var packet = new DuelPacket(kind, System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(value)));
+            if (recipient != null) return recipient.Send(packet);
+            if (RoomTransport != null) return RoomTransport.Send(packet);
+            return peer?.Send(packet) == true;
+        }
+
+        void PublishDebugPause(int owner, string name)
+        {
+            var next = new DebugState { match = DebugMatchId, owner = owner, name = name, tick = Game.World.TickIndex };
+            ApplyDebugState(next);
+            if (owner >= 0)
+            {
+                if (SkirmishRoom) DriveRoom(Game, false);
+                else SendState(DuelMessage.Delta, false);
+            }
+            SendDebug(DuelMessage.DebugState, next);
+            debugNextSync = Now + 1;
+        }
+
+        void ApplyDebugState(DebugState state)
+        {
+            bool wasPaused = DebugPaused;
+            debugState = state;
+            if (wasPaused == DebugPaused || !Game || Game.World == null) return;
+            Game.World.DuelOrdersPaused = MatchPlayPaused;
+            Game.PauseSkirmishPlanning(DebugPaused || MapChangeActive);
+            Time.timeScale = MatchPlayPaused ? 0f : 1f;
+            if (DebugPaused) OpenZHud.I?.Production?.Close();
+        }
+
+        bool HandleDebugPacket(DuelPacket packet, SkirmishOnline.Link sender = null)
+        {
+            if (packet.Kind != DuelMessage.DebugControl && packet.Kind != DuelMessage.DebugState && packet.Kind != DuelMessage.DebugRoutes)
+                return false;
+            if (!Playing || !Game || Game.World == null || Game.World.GameOver) return true;
+            if (SkirmishRoom && sender == null) return true;
+            EnsureDebugMatch(Game);
+            if (packet.Kind == DuelMessage.DebugControl && IsHost && packet.Payload.Length <= 256)
+            {
+                int id = sender?.Id ?? 1;
+                Team team = sender == null ? (View?.TeamsSwapped == true ? Team.Blue : Team.Red) : room.HumanTeam(RoomGuest(id));
+                if (team == Team.Neutral) return true;
+                var control = ReadJson<DebugControl>(packet);
+                if (control?.match != DebugMatchId) return true;
+                switch (control.operation)
+                {
+                    case 0: debugArmedPeers.Remove(id); break;
+                    case 1: debugArmedPeers.Add(id); break;
+                    case 2:
+                        if (debugArmedPeers.Contains(id) && CanStartDebugPause)
+                        {
+                            string name = sender == null ? View?.GuestName : room.Members.FirstOrDefault(member => member.Id == RoomGuest(id)).Name;
+                            PublishDebugPause(id, name);
+                        }
+                        else SendDebug(DuelMessage.DebugState, debugState, sender);
+                        break;
+                    case 3: if (DebugPaused && debugState.owner == id) PublishDebugPause(-1, null); break;
+                }
+            }
+            else if (!IsHost && (sender == null || sender.Id == 1))
+            {
+                if (packet.Kind == DuelMessage.DebugState && packet.Payload.Length <= 512)
+                {
+                    var state = ReadJson<DebugState>(packet);
+                    if (state != null && Guid.TryParseExact(state.match, "N", out _) && state.owner >= -1 &&
+                        (state.name?.Length ?? 0) <= 64 && state.tick >= 0 &&
+                        (DebugMatchId == null || DebugMatchId == state.match))
+                    {
+                        bool first = DebugMatchId == null;
+                        ApplyDebugState(state);
+                        if (first) DebugArmChanged();
+                    }
+                }
+                else if (packet.Kind == DuelMessage.DebugRoutes && packet.Payload.Length <= 48 * 1024)
+                {
+                    var routes = ReadJson<DebugRoutes>(packet);
+                    if (routes != null && routes.match == DebugMatchId && routes.units != null &&
+                        DebugSession.For(Game) is DebugSession debug && debug.Armed)
+                        debug.AddRoutes(routes.tick, routes.units);
+                }
+            }
+            return true;
+        }
+
+        void UpdateDebugNetwork(ZGame game)
+        {
+            EnsureDebugMatch(game);
+            if (Now >= debugNextSync)
+            {
+                debugNextSync = Now + 2;
+                if (IsHost) SendDebug(DuelMessage.DebugState, debugState);
+                else if (DebugMatchId != null) SendDebugControl(DebugSession.For(game)?.Armed == true ? 1 : 0);
+            }
+            if (!IsHost || DebugPaused || debugArmedPeers.Count == 0 || Now < debugNextRoutes || QueuedSendBytes > 64 * 1024) return;
+            debugNextRoutes = Now + .2;
+            if (SkirmishRoom)
+            {
+                foreach (var link in RoomTransport.Remotes)
+                    if (link.Ready && debugArmedPeers.Contains(link.Id))
+                        SendDebugRoutes(game.World, room.HumanTeam(RoomGuest(link.Id)), link);
+            }
+            else if (debugArmedPeers.Contains(1))
+                SendDebugRoutes(game.World, View?.TeamsSwapped == true ? Team.Blue : Team.Red, null);
+        }
+
+        void SendDebugRoutes(ZWorld world, Team team, SkirmishOnline.Link recipient)
+        {
+            if (team == Team.Neutral) return;
+            // Only the recipient's own orders are sent. References to other teams stay out of the route stream.
+            var routes = new List<DebugUnit>();
+            foreach (var unit in world.Objects)
+            {
+                if (unit.Owner != team || !unit.IsUnit || unit.Destroyed || unit.Waypoints.Count == 0) continue;
+                var item = DebugUnit.Read(unit, true);
+                if (world.Get(item.target)?.Owner != team) item.target = -1;
+                if (world.Get(item.heldBy)?.Owner != team) item.heldBy = -1;
+                if (item.route.Length > 80) Array.Resize(ref item.route, 80);
+                routes.Add(item);
+            }
+            var data = new DebugRoutes { match = DebugMatchId, tick = world.TickIndex, units = routes.ToArray() };
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
+            if (payload.Length > 48 * 1024) return;
+            var packet = new DuelPacket(DuelMessage.DebugRoutes, payload);
+            if (recipient != null) recipient.Send(packet);
+            else peer?.Send(packet);
+        }
+    }
+}

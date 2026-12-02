@@ -102,6 +102,7 @@ namespace OpenZ
             void Update()
         {
             if (game && game.Replay) { ApplyGhostSelection(SpectatorView); return; }
+            if (OpenZ.Replay.DebugSession.ControlsInput(game)) return;
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return;
             var mouse = Mouse.current; var kb = Keyboard.current;
             if (mouse == null || kb == null || game == null || game.World == null) return;

@@ -197,7 +197,7 @@ namespace OpenZ.Multiplayer
         }
         string Fingerprint()
         {
-            var text = new StringBuilder("OpenZ-VK-duel-18-heavy-1996\n" + DuelReplica.SchemaHash);
+            var text = new StringBuilder("OpenZ-VK-duel-19-debug-pause\n" + DuelReplica.SchemaHash);
             text.Append(Resources.Load<TextAsset>("OpenZ/default_settings").text);
             var maps = OzLevelDef.All.Select(m => m.Id).Where(DuelRules.IsMapAllowed)
                 .Concat(OzAiMapCatalog.All.Where(m => m.Duel).Select(m => m.Id));
@@ -509,6 +509,7 @@ namespace OpenZ.Multiplayer
         void Handle(DuelPacket packet)
         {
             if (HandleRoomPacket(packet)) return;
+            if (HandleDebugPacket(packet)) return;
             switch (packet.Kind)
             {
                 case DuelMessage.DiagnosticsReport:
@@ -742,10 +743,11 @@ namespace OpenZ.Multiplayer
             if (!Active) return false;
             game.gameSpeed = 1; game.paused = false; Time.timeScale = MatchPlayPaused ? 0 : 1;
             if (!I.Playing || !I.Connected || I.MatchSuspended) return true;
+            I.UpdateDebugNetwork(game);
             if (I.SkirmishRoom) { I.DriveRoom(game); return true; }
             if (I.IsHost)
             {
-                game.DuelAdvance(Math.Min(Time.unscaledDeltaTime, Now - I.startAt));
+                if (!I.DebugPaused) game.DuelAdvance(Math.Min(Time.unscaledDeltaTime, Now - I.startAt));
                 I.perf.SimulationMaxMs = Math.Max(I.perf.SimulationMaxMs, ZGame.RuleMsLastFrame);
                 if (I.pendingEvents.Count > DuelEventCodec.MaxEvents) { I.Fail("Too many pending network events."); return true; }
                 int queuedBytes = I.QueuedSendBytes;
@@ -1090,6 +1092,7 @@ namespace OpenZ.Multiplayer
         public void ReportError(string reason) => Fail(reason);
         public void Close()
         {
+            ResetDebugNetwork();
             ClearMatchRequest();
             Array.Clear(mapRequestAvailableAt, 0, mapRequestAvailableAt.Length);
             if (savedSoloRules)

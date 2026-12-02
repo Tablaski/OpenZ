@@ -166,14 +166,20 @@ namespace OpenZ
         {
             var replay = ZGame.I ? ZGame.I.Replay : null;
             if (replay && replay.Perspective != null) return;
-            if (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused ||
+            bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
+            if (!debugCamera && (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused ||
                 (OpenZ.Multiplayer.DuelRuntime.CapturesInput &&
-                 !(replay && OpenZ.Multiplayer.DuelRuntime.I.Menus.ReplayAllowsCameraInput))) return;
+                 !(replay && OpenZ.Multiplayer.DuelRuntime.I.Menus.ReplayAllowsCameraInput)))) return;
             if (OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost && OpenZ.Multiplayer.DuelRuntime.I.GhostFollowing) return;
             if (!Application.isPlaying) { Place(); return; }
             if (OzFpsView.HoldsCamera) return;                                                   // 1.4 fps_view: the first-person view has the camera (View/OzFpsView.cs); false while it is off
             if (targetHeight < 0) targetHeight = height;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            if (debugCamera)
+            {
+                if (OpenZ.Replay.DebugSession.For(ZGame.I).EditingText) kb = null;
+                if (mouse != null && OpenZ.Replay.DebugSession.For(ZGame.I).OverPanel(mouse.position.ReadValue())) mouse = null;
+            }
             if (replay)
             {
                 if (UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject?.GetComponent<UnityEngine.UI.InputField>()?.isFocused == true) kb = null;

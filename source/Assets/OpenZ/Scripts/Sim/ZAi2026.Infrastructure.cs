@@ -4,7 +4,8 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        ZObject repairCaptureSite;
+        ZObject repairCaptureSite, exitWatcher, watchedExit;
+        double exitWatchUntil, nextExitWatch;
 
         void PlanRepairCapture()
         {
@@ -49,7 +50,7 @@ namespace OpenZ.Sim
         ZObject ObservedRepairOccupant(ZObject site)
         {
             foreach (var enemy in enemies)
-                if (enemy.IsVehicle && enemy.OnRepairPad(site.Id)) return enemy;
+                if (enemy.Kind == ZKind.Vehicle && enemy.OnRepairPad(site.Id)) return enemy;
             return null;
         }
 
@@ -64,6 +65,9 @@ namespace OpenZ.Sim
             double best = 0;
             int aimX = 0, aimY = 0;
             bool fireAtExit = false;
+            ZObject watch = null;
+            int watchX = 0, watchY = 0;
+            double watchTime = 0;
             foreach (var site in objectives)
             {
                 bool repair = site.Type == "repair";
@@ -101,6 +105,25 @@ namespace OpenZ.Sim
                         { best = value; target = site; fireAtExit = false; }
                     }
                 }
+                if (level >= ZBotDifficulty.Skilled && exitWatchUntil <= world.Time && world.Time >= nextExitWatch &&
+                    unit.Waypoints.Count == 0 && seconds > 2 && seconds < 9 && DangerousFor(unit) == null &&
+                    unit.DamageIsMissile && unit.AttackRadius >= 95)
+                {
+                    double distance = Math.Max(1, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)));
+                    double stand = unit.AttackRadius * .72;
+                    int px = distance <= stand ? unit.CenterX : x + (int)((unit.CenterX - x) * stand / distance);
+                    int py = distance <= stand ? unit.CenterY : y + (int)((unit.CenterY - y) * stand / distance);
+                    double eta = SalvageTravel(unit, px, py);
+                    if (eta + .9 < seconds && !world.EngageBarrierBetween(px, py, x, y) &&
+                        (!unit.LosActive || world.Sight.Clear(px, py, world.Sight.ExemptOf(unit), x, y, 0)) &&
+                        (watch == null || seconds < watchTime))
+                    {
+                        watch = site;
+                        watchX = px;
+                        watchY = py;
+                        watchTime = seconds;
+                    }
+                }
                 if (world.EngageBarrierBetween(unit.CenterX, unit.CenterY, x, y) ||
                     !sight.CanSee(x, y) || !unit.CanFireAtExit(x, y) ||
                     !SafeShot(unit, x, y, world.ShellScatter(unit.Type))) continue;
@@ -117,11 +140,23 @@ namespace OpenZ.Sim
                 fireAtExit = true;
             }
             if (fireAtExit) return orders.FireAtExit(unit, aimX, aimY, planned);
-            if (target == null) return false;
+            if (target == null)
+            {
+                if (watch == null || (ZAiGeometry.DistanceSquared(unit, watchX, watchY) > 24L * 24 &&
+                    !IssueMove(unit, watchX, watchY, "Cover imminent enemy exit"))) return false;
+                exitWatcher = unit;
+                watchedExit = watch;
+                exitWatchUntil = world.Time + watchTime + 1.5;
+                nextExitWatch = exitWatchUntil + 2;
+                return true;
+            }
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack && unit.Waypoints[0].refId == target.Id)
                 return true;
             return Issue(unit, target, WpMode.Attack, reason: "Interdict production or repair");
         }
+
+        bool HoldingExit(ZObject unit) => unit == exitWatcher && world.Time < exitWatchUntil &&
+            !homeThreatened && Alive(watchedExit) && HostileSite(watchedExit) && watchedExit != repairCaptureSite;
     }
 
     public sealed partial class ZObject

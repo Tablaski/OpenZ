@@ -195,7 +195,7 @@ namespace OpenZ.Sim
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit == diversionUnit && AssaultReady ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
-                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || HoldingFront(unit) || OpeningIdle(unit)) continue;
+                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || HoldingFront(unit) || HoldingExit(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);
                 if (objective != null)
                     Issue(unit, objective, mode, mode == WpMode.EnterFort ||

@@ -79,19 +79,22 @@ namespace OpenZ.Sim
                     !AllowsTactic(Tactic.FortAssault, fort.Id, (int)(world.Time / 60))) continue;
                 double defenders = FortGuards(fort);
                 double attackers = 0;
-                int fast = 0;
+                int timely = 0;
                 foreach (var unit in units)
                 {
                     if (!EligibleAssault(unit) || ZAiGeometry.DistanceSquared(unit, x, y) > 820L * 820) continue;
+                    double arrival = SalvageTravel(unit, x, y);
+                    if (arrival > (level == ZBotDifficulty.Zod ? 32 : 27)) continue;
                     attackers += Math.Max(1, ZAiCombat.Power(unit));
-                    if (unit.MoveSpeed >= 24 || unit.Type == "crane") fast++;
+                    timely++;
                 }
-                if (fast < (desperate ? 1 : 2) || attackers <= 0) continue;
+                if (timely < (desperate ? 1 : 2) || attackers <= 0) continue;
                 double opportunity = (attackers + 15) / (defenders + 15);
                 double needed = desperate ? .75 : early ? 2 : 1.45;
                 if (level == ZBotDifficulty.Alright && !desperate) needed += .15;
                 if (opportunity < needed || opportunity <= best) continue;
-                if (early && !desperate && Occasion(fort.Id, (int)(world.Time / 30), 8) >= tuning.EarlyAssaultChance)
+                if (early && !desperate && level != ZBotDifficulty.Zod &&
+                    Occasion(fort.Id, (int)(world.Time / 30), 8) >= tuning.EarlyAssaultChance)
                 {
                     nextAssault = world.Time + 15;
                     continue;
@@ -124,7 +127,7 @@ namespace OpenZ.Sim
         bool EligibleAssault(ZObject unit)
         {
             if (unit.Type == "crane") return CanAssaultWithCrane(unit) && unit.Health > unit.MaxHealth / 2;
-            return unit.MoveSpeed >= 19 && unit.Health > unit.MaxHealth / 3;
+            return unit.CanMove && unit.Health > unit.MaxHealth / 3;
         }
 
         bool CanAssaultWithCrane(ZObject crane) =>
@@ -194,7 +197,7 @@ namespace OpenZ.Sim
             double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
             double speed = AssaultSpeed(unit, distance);
             double arrival = distance / speed;
-            if (distance > 820 || world.Time + arrival + 2 < assaultArrival ||
+            if (distance > 820 || world.Time + arrival + 2 < assaultArrival || world.Time + arrival > assaultUntil + 5 ||
                 HasMissionOtherThanCombat(unit) || InWithdrawalArea(unit, x, y) || !Reachable(unit, x, y, 2)) return false;
             if (!CanSurviveFortApproach(unit, assaultFort, x, y, arrival))
                 return TrySuppressFortGuard(unit, assaultFort, x, y);
@@ -344,7 +347,7 @@ namespace OpenZ.Sim
             }
         }
 
-        static int ProductionRole(ZUnitSettings stats) => stats.attack_radius >= 175 ? 2 : stats.move_speed >= 24 ? 0 : 1;
+        static int ProductionRole(ZUnitSettings stats) => stats.attack_radius >= 175 ? 2 : stats.move_speed >= 14 ? 0 : 1;
 
         double ProductionNeed(ZObject factory, ZUnitSettings stats, double buildSeconds, ZObject enemy)
         {

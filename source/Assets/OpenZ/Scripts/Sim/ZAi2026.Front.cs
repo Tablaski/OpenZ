@@ -187,6 +187,38 @@ namespace OpenZ.Sim
             return pressure > support * 1.5;
         }
 
+        void PlanOpeningClaims()
+        {
+            if (level < ZBotDifficulty.Skilled || world.Time >= 65 || homeThreatened) return;
+            int limit = level == ZBotDifficulty.Zod ? 3 : 1;
+            for (int claim = 0; claim < limit; claim++)
+            {
+                ZObject bestUnit = null, bestFlag = null;
+                double best = 0;
+                foreach (var flag in objectives)
+                {
+                    if (flag.Type != "flag" || world.AreAllied(team, flag.Owner) ||
+                        assigned.ContainsKey(flag.Id) || !world.CanCaptureFlag(team, flag) ||
+                        FrontPressure(flag, out _) > 0) continue;
+                    double importance = FlagImportance(flag);
+                    foreach (var unit in units)
+                    {
+                        if (unit.Waypoints.Count != 0 || !CanAssignFront(unit, flag) ||
+                            ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 400L * 400 ||
+                            InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
+                        double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY);
+                        if (eta > (level == ZBotDifficulty.Zod ? 18 : 12)) continue;
+                        double score = importance / (1 + eta * .22);
+                        if (score <= best) continue;
+                        best = score;
+                        bestUnit = unit;
+                        bestFlag = flag;
+                    }
+                }
+                if (bestUnit == null || !Issue(bestUnit, bestFlag, WpMode.Move, reason: "Secure opening flag")) return;
+            }
+        }
+
         double FrontPressure(ZObject flag, out double earliest)
         {
             earliest = double.PositiveInfinity;
@@ -218,6 +250,7 @@ namespace OpenZ.Sim
         {
             if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                 unit.AttackObject != null || unit == fortReserve || unit == sortieCrew || unit == diversionUnit ||
+                HoldingSalvageOrder(unit) ||
                 OpeningIdle(unit)) return false;
             return unit.Waypoints.Count == 0 || GoingToFlag(unit, flag) ||
                 unit == frontCover && unit.Waypoints[0].mode == WpMode.Move ||

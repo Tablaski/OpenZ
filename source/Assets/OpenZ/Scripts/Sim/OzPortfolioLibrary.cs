@@ -36,6 +36,16 @@ namespace OpenZ.Sim
             all[map.id] = map;
         }
 
+        internal static bool Delete(string id)
+        {
+            var map = Find(id);
+            if (map == null) return false;
+            File.Delete(MapPath(id));
+            entries.Remove(id);
+            InvalidatePreview(map);
+            return true;
+        }
+
         internal static void SavePreview(OzPortfolioMap map, byte[] jpg) => AtomicWrite(PreviewPath(map.id), jpg);
 
         internal static void InvalidatePreview(OzPortfolioMap map)

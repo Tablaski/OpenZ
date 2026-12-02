@@ -405,8 +405,22 @@ namespace OpenZ.Sim
             bool MakeRoutes()
             {
                 var bridges = new List<ZMapData.Obj>();
-                if (bridgeMode >= 2 && !PlanBridgePair(CentralBridgeColumn, bridgeMode >= 3, bridges)) return false;
-                if (bridgeMode == 3 && !PlanBridgePair(OuterBridgeColumn, false, bridges)) return false;
+                if (bridgeMode >= 2)
+                {
+                    foreach (var central in BridgePairs(CentralBridgeColumn, bridgeMode >= 3))
+                    {
+                        if (bridgeMode == 3)
+                        {
+                            var outer = BridgePairs(OuterBridgeColumn, false)
+                                .FirstOrDefault(pair => Math.Abs(pair[0].x - central[0].x) >= 7);
+                            if (outer == null) continue;
+                            bridges.AddRange(outer);
+                        }
+                        bridges.AddRange(central);
+                        break;
+                    }
+                    if (bridges.Count == 0) return false;
+                }
                 foreach (var bridge in bridges)
                     ReserveClearance(bridge.x, bridge.y - 2, 4, bridge.extra_links + 9, 0);
                 int gateX = fortX + 4, gateY = fortY + 12;
@@ -436,13 +450,12 @@ namespace OpenZ.Sim
                 return true;
             }
 
-            bool PlanBridgePair(int preferred, bool destroyed, List<ZMapData.Obj> bridges)
+            IEnumerable<ZMapData.Obj[]> BridgePairs(int preferred, bool destroyed)
             {
-                foreach (int shift in new[] { 0, 2, -2, 4, -4, 6, -6, 8, -8 })
+                foreach (int shift in new[] { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8 })
                 {
                     int x = preferred + shift;
-                    if (x < RoadGateX || x + 6 >= cx ||
-                        bridges.Any(bridge => Math.Abs(bridge.x - x) < 7)) continue;
+                    if (x < RoadGateX || x + 6 >= cx) continue;
                     int middle = cy - 1;
                     if (!WetRow(x, middle) || !WetRow(x, middle + 1)) continue;
                     int first = middle, last = middle + 1;
@@ -453,16 +466,16 @@ namespace OpenZ.Sim
                         !DryLanding(x, first - 2) || !DryLanding(x, last + 1)) continue;
                     int length = last - first + 3;
                     int y = first - 1;
-                    foreach (var (column, row) in new[] { (x, y), (w - x - 4, h - y - length) })
+                    yield return new[] { Deck(x, y), Deck(w - x - 4, h - y - length) };
+
+                    ZMapData.Obj Deck(int column, int row)
                     {
                         var bridge = Item(2, 6, column, row);
                         bridge.extra_links = length - 5;
                         bridge.health_percent = destroyed ? 0 : 100;
-                        bridges.Add(bridge);
+                        return bridge;
                     }
-                    return true;
                 }
-                return false;
 
                 bool WetRow(int x, int row) => WetAt(x + 1, row) || WetAt(x + 2, row);
                 bool DryLanding(int x, int row)

@@ -644,7 +644,7 @@ namespace OpenZ.Sim
                 for (int y = cy - depth - 1; y >= Math.Max(12, cy - 24); y--)
                 {
                     int left = RoadGateX - 1;
-                    if (!Enumerable.Range(y - 3, depth + 6).All(row => map.ClassAt(RoadGateX, row) == ZClass.Road &&
+                    if (!Enumerable.Range(y - 3, depth + 7).All(row => map.ClassAt(RoadGateX, row) == ZClass.Road &&
                         map.ClassAt(RoadGateX + 1, row) == ZClass.Road)) continue;
                     var gate = new HashSet<int>();
                     for (int ty = y; ty < y + depth; ty++)

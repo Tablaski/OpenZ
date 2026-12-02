@@ -30,6 +30,8 @@ namespace OpenZ.Replay
             return templates.TryGetValue(ModelKey(unit), out parts) ? parts : null;
         }
 
+        bool ShowingIncident => selectedTick == report.triggerTick;
+
         bool HasHistoricalModel(DebugUnit unit) => ModelFor(unit)?.Length > 0;
 
         void LateUpdate()
@@ -43,7 +45,11 @@ namespace OpenZ.Replay
                 }
                 return;
             }
-            if (!lens) return;
+            if (!lens || ShowingIncident)
+            {
+                if (liveVisibility.Count > 0) RestoreLiveViews();
+                return;
+            }
             CacheModels(true);
             foreach (var unit in clip.At(selectedTick).objects)
             {
@@ -106,7 +112,7 @@ namespace OpenZ.Replay
                         cachedModels++;
                     }
                 }
-                if (!hideLive) continue;
+                if (!hideLive || unit?.IsUnit != true) continue;
                 foreach (var renderer in renderers)
                 {
                     if (!liveVisibility.ContainsKey(renderer)) liveVisibility.Add(renderer, renderer.forceRenderingOff);

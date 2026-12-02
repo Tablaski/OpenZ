@@ -25,7 +25,6 @@ namespace OpenZ.Replay
         public string type, order, wait, reason;
         public bool mobile, destroyed;
         public int[] route;
-        public int routeRef;
 
         internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null)
         {
@@ -59,20 +58,6 @@ namespace OpenZ.Replay
                 goalX = goalX, goalY = goalY, wait = wait, heldBy = heldBy, reason = reason, replans = replans, route = route
             };
         }
-
-        internal bool SameAs(DebugUnit other) => x == other.x && y == other.y && owner == other.owner && hp == other.hp &&
-            maxHp == other.maxHp && target == other.target && goalX == other.goalX && goalY == other.goalY &&
-            heldBy == other.heldBy && replans == other.replans && heading == other.heading && type == other.type &&
-            order == other.order && wait == other.wait && reason == other.reason && mobile == other.mobile &&
-            destroyed == other.destroyed && (route ?? Array.Empty<int>()).SequenceEqual(other.route ?? Array.Empty<int>());
-
-        internal DebugUnit WithRouteReference(int reference)
-        {
-            var packed = (DebugUnit)MemberwiseClone();
-            packed.route = null;
-            packed.routeRef = reference;
-            return packed;
-        }
     }
 
     [Serializable]
@@ -101,12 +86,13 @@ namespace OpenZ.Replay
         public int x, y, endX, endY;
         public string label;
         public bool removed;
+        public float areaHeight;
     }
 
     [Serializable]
     internal sealed class DebugReport
     {
-        public int schema = 1, seat, droppedEntries;
+        public int schema = 2, seat, droppedEntries;
         public string id, utc, match, version, build, commit, map, mapHash, seed, mode, role, description;
         public int generatorVersion, generatorFactoryLevel, generatorStartingVehicles;
         public int generatorVehicleFactoryLevel, generatorRobotFactoryLevel, generatorFortLevel;
@@ -268,23 +254,6 @@ namespace OpenZ.Replay
 
     internal sealed class DebugClip
     {
-        [Serializable] sealed class Timeline
-        {
-            public string format = "OpenZ-VK debug timeline v2";
-            public TimelineFrame[] frames;
-            public TimelineRoute[] routes;
-        }
-
-        [Serializable] sealed class TimelineRoute { public int[] points; }
-
-        [Serializable] sealed class TimelineFrame
-        {
-            public long tick;
-            public double gameTime;
-            public bool full;
-            public DebugUnit[] objects;
-            public int[] removed, territoryOwners;
-        }
         [Serializable] sealed class Entries { public DebugEntry[] entries; }
         internal readonly DebugFrame[] FramesInMemory;
         internal readonly DebugEntry[] Trace;
@@ -338,8 +307,13 @@ namespace OpenZ.Replay
                         Write(zip, "map.json", grid);
                         if (!string.IsNullOrEmpty(rules)) Write(zip, "rules.json", rules);
                         if (!string.IsNullOrEmpty(combatDynamics)) Write(zip, "combat-dynamics.json", combatDynamics);
-                        Write(zip, "timeline.json", JsonUtility.ToJson(EncodeTimeline()));
-                        Write(zip, "trace.json", JsonUtility.ToJson(new Entries { entries = Trace }));
+                        WriteCompact(zip, "timeline.bin", stream => DebugTimelineCodec.Write(stream, FramesInMemory));
+                        string trace = JsonUtility.ToJson(new Entries { entries = Trace });
+                        WriteCompact(zip, "trace.json", stream =>
+                        {
+                            using var output = new StreamWriter(stream, new UTF8Encoding(false), 4096, true);
+                            output.Write(trace);
+                        });
                         if (incidentImage?.Length > 0)
                         {
                             using var screenshot = zip.CreateEntry("incident.jpg", CompressionLevel.NoCompression).Open();
@@ -364,45 +338,30 @@ namespace OpenZ.Replay
             });
         }
 
-        Timeline EncodeTimeline()
+        static void WriteCompact(ZipArchive zip, string name, Action<Stream> encode)
         {
-            var result = new TimelineFrame[FramesInMemory.Length];
-            var previous = new Dictionary<int, DebugUnit>();
-            var routeIds = new Dictionary<int[], int>();
-            var routes = new List<TimelineRoute>();
-            DebugUnit PackRoute(DebugUnit unit)
+            using var compressed = new MemoryStream();
+            try
             {
-                if (unit.route == null || unit.route.Length == 0) return unit;
-                if (!routeIds.TryGetValue(unit.route, out int id))
-                {
-                    id = routes.Count + 1;
-                    routeIds.Add(unit.route, id);
-                    routes.Add(new TimelineRoute { points = unit.route });
-                }
-                return unit.WithRouteReference(id);
+                using var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, true);
+                encode(brotli);
             }
-            for (int i = 0; i < result.Length; i++)
+            catch (Exception ex) when (ex is PlatformNotSupportedException || ex is DllNotFoundException ||
+                ex is EntryPointNotFoundException || ex is TypeInitializationException)
             {
-                var frame = FramesInMemory[i];
-                var current = frame.objects.ToDictionary(unit => unit.id);
-                bool full = i == 0 || i % 100 == 0;
-                result[i] = new TimelineFrame {
-                    tick = frame.tick, gameTime = frame.gameTime, full = full,
-                    objects = frame.objects.Where(unit => full || !previous.TryGetValue(unit.id, out var old) ||
-                        !ReferenceEquals(unit, old) && !unit.SameAs(old)).Select(PackRoute).ToArray(),
-                    removed = full ? Array.Empty<int>() : previous.Keys.Where(id => !current.ContainsKey(id)).ToArray(),
-                    territoryOwners = full || !frame.territoryOwners.SequenceEqual(FramesInMemory[i - 1].territoryOwners) ?
-                        frame.territoryOwners : Array.Empty<int>()
-                };
-                previous = current;
+                using var fallback = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                encode(fallback);
+                return;
             }
-            return new Timeline { frames = result, routes = routes.ToArray() };
+            using var entry = zip.CreateEntry(name + ".br", CompressionLevel.NoCompression).Open();
+            compressed.Position = 0;
+            compressed.CopyTo(entry);
         }
 
         async Task WriteReplay(string path, ReplayHeader header, DebugReport report)
         {
             if (incident == null) return;
-            var writer = new ReplayWriter(path, header);
+            var writer = new ReplayWriter(path, header, CompressionLevel.Optimal);
             try
             {
                 var events = Trace.Where(item => item.tick == report.triggerTick && item.events != null)

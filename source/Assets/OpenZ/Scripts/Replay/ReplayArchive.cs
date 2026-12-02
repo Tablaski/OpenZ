@@ -232,16 +232,18 @@ namespace OpenZ.Replay
             new BlockingCollection<(long, ReplayBlockKind, Func<byte[]>)>(QueueCapacity);
         readonly string path;
         readonly ReplayHeader header;
+        readonly CompressionLevel compression;
         ReplayOutcome result;
         long resultTick;
 
         public Task Completion { get; }
         public bool CanAccept => !Completion.IsCompleted && pending.Count < QueueCapacity;
 
-        public ReplayWriter(string path, ReplayHeader header)
+        public ReplayWriter(string path, ReplayHeader header, CompressionLevel compression = CompressionLevel.Fastest)
         {
             this.path = path;
             this.header = header;
+            this.compression = compression;
             Completion = Task.Run(WriteArchive);
         }
 
@@ -276,7 +278,7 @@ namespace OpenZ.Replay
                     if (raw.Length == 0 || raw.Length > ReplayArchive.MaxPayload)
                         throw new InvalidDataException("Replay frame is too large.");
                     using var compressed = new MemoryStream();
-                    using (var codec = new DeflateStream(compressed, CompressionLevel.Fastest, true))
+                    using (var codec = new DeflateStream(compressed, compression, true))
                         codec.Write(raw, 0, raw.Length);
                     if (compressed.Length > ReplayArchive.MaxPayload || count == ReplayArchive.MaxBlocks ||
                         writer.BaseStream.Position + compressed.Length + 128 > ReplayArchive.MaxArchiveSize)

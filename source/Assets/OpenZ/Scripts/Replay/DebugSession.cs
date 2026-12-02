@@ -32,11 +32,10 @@ namespace OpenZ.Replay
         float oldScale;
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
-        int nextMark, selectedUnit, editArea;
+        int nextMark, selectedUnit;
         Vector2Int? areaStart;
-        string description = "", destination = "", status, savedPath;
-        Mode mode;
-        enum Mode { Inspect, Units, Areas }
+        string description = "", status, savedPath;
+        bool markingArea;
 
         internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
         internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug && (debug.clip != null || debug.pending);
@@ -49,7 +48,6 @@ namespace OpenZ.Replay
             active = this;
             game = owner;
             hud = ownerHud;
-            destination = PlayerPrefs.GetString(OzForkPreferences.DebugReportFolderKey, "");
         }
 
         void Update()
@@ -120,8 +118,6 @@ namespace OpenZ.Replay
                 {
                     savedPath = saving.Result;
                     saving = null;
-                    PlayerPrefs.SetString(OzForkPreferences.DebugReportFolderKey, destination.Trim());
-                    PlayerPrefs.Save();
                     Close(true, saved: true);
                     status = $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
                     noticeUntil = Time.unscaledTimeAsDouble + 8;
@@ -179,11 +175,12 @@ namespace OpenZ.Replay
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
             selectedTick = trigger;
             selectedUnit = -1;
-            editArea = 0;
             areaStart = null;
             nextMark = 1;
-            mode = Mode.Inspect;
+            markingArea = false;
             marks.Clear();
+            undoMarks.Clear();
+            redoMarks.Clear();
             categories.Clear();
             description = "";
             status = null;
@@ -243,7 +240,6 @@ namespace OpenZ.Replay
             RestoreLiveViews();
             clip = null;
             EditingText = false;
-            statistics = null;
             capturingIncidentImage = false;
             incidentImage = null;
             pending = reading = false;
@@ -267,11 +263,9 @@ namespace OpenZ.Replay
                 report.description = description;
                 report.categories = categories.Count > 0 ? categories.OrderBy(category => category).ToArray() : new[] { "Other" };
                 report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
-                string folder = string.IsNullOrWhiteSpace(destination) ? DebugDirectory
-                    : Path.GetFullPath(destination.Trim());
                 reading = false;
                 status = "Saving report...";
-                saving = SaveClip(game, clip, report, folder, incidentImage);
+                saving = SaveClip(game, clip, report, DebugDirectory, incidentImage);
             }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             { status = "Save failed: " + ex.Message; }

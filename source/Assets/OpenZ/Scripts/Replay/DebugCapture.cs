@@ -17,27 +17,45 @@ namespace OpenZ.Replay
     [Serializable]
     internal sealed class DebugUnit
     {
+        static readonly string[] OrderNames = Enum.GetValues(typeof(WpMode)).Cast<WpMode>()
+            .OrderBy(value => (int)value).Select(value => value.ToString()).ToArray();
+        static readonly string[] WaitNames = Enum.GetNames(typeof(ZPathWait));
         public int id, x, y, owner, hp, maxHp, target, goalX, goalY, heldBy, replans;
         public float heading;
         public string type, order, wait, reason;
         public bool mobile, destroyed;
         public int[] route;
 
-        internal static DebugUnit Read(ZObject unit, bool inspect)
+        internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null)
         {
-            var waypoint = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
+            bool mobile = unit.IsUnit, destroyed = unit.Destroyed;
+            inspect &= mobile;
+            var waypoint = inspect && unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
+            int owner = (int)unit.Owner;
+            float heading = unit.Dx == 0 && unit.Dy == 0 && previous != null ? previous.heading :
+                mobile ? Mathf.Atan2(unit.Dx, -unit.Dy) * Mathf.Rad2Deg : 0f;
+            var order = inspect ? OrderNames[(int)waypoint.mode + 1] : remote?.order;
+            var wait = inspect ? unit.PathPending ? "Pending" : WaitNames[(int)unit.PathWait] : remote?.wait;
+            var reason = inspect ? unit.PathState.LastOrderEnd : remote?.reason;
+            int target = inspect ? waypoint.refId : remote?.target ?? -1;
+            int goalX = inspect ? waypoint.x : remote?.goalX ?? 0;
+            int goalY = inspect ? waypoint.y : remote?.goalY ?? 0;
+            int heldBy = inspect ? unit.PathState.heldBy?.Id ?? -1 : remote?.heldBy ?? -1;
+            int replans = inspect ? unit.PathState.Repaths : remote?.replans ?? 0;
+            var route = inspect ? unit.DebugRoute(previous?.route) : remote?.route ?? Array.Empty<int>();
+            if (previous != null && previous.x == unit.CenterX && previous.y == unit.CenterY &&
+                previous.owner == owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
+                previous.type == unit.Type && previous.mobile == mobile && previous.destroyed == destroyed &&
+                previous.heading == heading && previous.order == order && previous.target == target &&
+                previous.goalX == goalX && previous.goalY == goalY && previous.wait == wait && previous.heldBy == heldBy &&
+                previous.reason == reason && previous.replans == replans && ReferenceEquals(previous.route, route))
+                return previous;
             return new DebugUnit
             {
-                id = unit.Id, x = unit.CenterX, y = unit.CenterY, owner = (int)unit.Owner,
-                hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = unit.IsUnit,
-                destroyed = unit.Destroyed, heading = Mathf.Atan2(unit.Dx, -unit.Dy) * Mathf.Rad2Deg,
-                order = inspect ? waypoint.mode.ToString() : null, target = inspect ? waypoint.refId : -1,
-                goalX = inspect ? waypoint.x : 0, goalY = inspect ? waypoint.y : 0,
-                wait = inspect ? unit.PathPending ? "Pending" : unit.PathWait.ToString() : null,
-                heldBy = inspect ? unit.PathState.heldBy?.Id ?? -1 : -1,
-                reason = inspect ? unit.PathState.LastOrderEnd : null,
-                replans = inspect ? unit.PathState.Repaths : 0,
-                route = inspect ? unit.DebugRoute() : Array.Empty<int>()
+                id = unit.Id, x = unit.CenterX, y = unit.CenterY, owner = owner,
+                hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = mobile,
+                destroyed = destroyed, heading = heading, order = order, target = target,
+                goalX = goalX, goalY = goalY, wait = wait, heldBy = heldBy, reason = reason, replans = replans, route = route
             };
         }
 
@@ -55,7 +73,6 @@ namespace OpenZ.Replay
         public double gameTime;
         public DebugUnit[] objects;
         public int[] territoryOwners;
-        [NonSerialized] internal DuelDelta state;
     }
 
     [Serializable]
@@ -94,15 +111,16 @@ namespace OpenZ.Replay
     internal sealed class DebugCapture : IDisposable
     {
         internal const int WindowTicks = 3000;
-        const int SampleTicks = 10, CheckpointTicks = 100, EntryLimit = 16000;
+        const int SampleTicks = 10, EntryLimit = 16000;
         readonly Queue<DebugFrame> frames = new Queue<DebugFrame>();
         readonly Queue<DebugEntry> entries = new Queue<DebugEntry>();
-        readonly DuelReplica.CaptureBuffer replica = new DuelReplica.CaptureBuffer();
+        Dictionary<int, DebugUnit> previousObjects = new Dictionary<int, DebugUnit>();
+        Dictionary<int, DebugUnit> nextObjects = new Dictionary<int, DebugUnit>();
         readonly ZGame game;
         readonly ZWorld world;
-        long checkpoint = -1, lastTick = -1;
+        long lastTick = -1;
         int eventCursor, dropped;
-        bool disposed, nativeReplayUnavailable;
+        bool disposed;
 
         internal DebugCapture(ZGame game)
         {
@@ -162,47 +180,32 @@ namespace OpenZ.Replay
         readonly Dictionary<int, DebugUnit> remoteUnits = new Dictionary<int, DebugUnit>();
         long remoteTick = -1;
 
-        void Sample(bool force, bool checkpointFrame = false)
+        void Sample(bool force)
         {
             long tick = world.TickIndex;
             if (tick < lastTick || !force && tick - lastTick < SampleTicks) return;
-            bool full = checkpointFrame || checkpoint < 0 || tick - checkpoint >= CheckpointTicks;
-            if (full) checkpoint = tick;
-            var units = new List<DebugUnit>(world.Objects.Count);
+            var units = new DebugUnit[world.Objects.Count];
+            int count = 0;
+            nextObjects.Clear();
             foreach (var unit in world.Objects)
             {
                 if (world.DuelIsReplica && OzFogOfWar.Covers(unit)) continue;
-                bool own = unit.Owner == game.player;
-                var record = DebugUnit.Read(unit, !world.DuelIsReplica);
-                if (world.DuelIsReplica && own)
-                {
-                    if (Math.Abs(tick - remoteTick) <= 45 && remoteUnits.TryGetValue(unit.Id, out var remote))
-                    {
-                        record.order = remote.order; record.wait = remote.wait; record.reason = remote.reason;
-                        record.route = remote.route; record.replans = remote.replans; record.heldBy = remote.heldBy;
-                        record.goalX = remote.goalX; record.goalY = remote.goalY; record.target = remote.target;
-                    }
-                    else { record.order = null; record.wait = null; }
-                }
-                units.Add(record);
+                DebugUnit remote = null;
+                if (world.DuelIsReplica && unit.Owner == game.player && Math.Abs(tick - remoteTick) <= 45)
+                    remoteUnits.TryGetValue(unit.Id, out remote);
+                previousObjects.TryGetValue(unit.Id, out var previous);
+                var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote);
+                nextObjects.Add(unit.Id, record);
+                units[count++] = record;
             }
-            DuelDelta nativeState = null;
-            if (!world.DuelIsReplica && !nativeReplayUnavailable)
-            {
-                try { nativeState = replica.CaptureDelta(world, full); }
-                catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
-                {
-                    nativeReplayUnavailable = true;
-                    Add(new DebugEntry { category = "Capture", message = "Native recording unavailable: " + ex.GetType().Name });
-                }
-            }
+            (previousObjects, nextObjects) = (nextObjects, previousObjects);
+            if (units.Length != count) Array.Resize(ref units, count);
             frames.Enqueue(new DebugFrame {
-                tick = tick, gameTime = world.Time, objects = units.ToArray(),
-                territoryOwners = world.Zones.Select(zone => (int)zone.Owner).ToArray(),
-                state = nativeState
+                tick = tick, gameTime = world.Time, objects = units,
+                territoryOwners = world.Zones.Select(zone => (int)zone.Owner).ToArray()
             });
             lastTick = tick;
-            while (frames.Count > 1 && (frames.Count > 330 || frames.Peek().tick < tick - WindowTicks - CheckpointTicks))
+            while (frames.Count > 1 && (frames.Count > 310 || frames.Peek().tick < tick - WindowTicks - SampleTicks))
                 frames.Dequeue();
             while (entries.Count > 0 && entries.Peek().tick < tick - WindowTicks) entries.Dequeue();
         }
@@ -236,9 +239,16 @@ namespace OpenZ.Replay
         internal DebugClip Freeze(long trigger)
         {
             Events();
-            if (world.TickIndex == trigger && lastTick != trigger) Sample(true, true);
+            if (world.TickIndex == trigger && lastTick != trigger) Sample(true);
+            DuelDelta incident = null;
+            if (!world.DuelIsReplica && world.TickIndex == trigger)
+            {
+                try { incident = new DuelReplica.CaptureBuffer(false).CaptureDelta(world, true); }
+                catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
+                { Add(new DebugEntry { category = "Capture", message = "Native incident state unavailable: " + ex.GetType().Name }); }
+            }
             var copy = frames.Where(frame => frame.tick <= trigger).ToArray();
-            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped);
+            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped, incident);
         }
 
         public void Dispose()
@@ -271,12 +281,14 @@ namespace OpenZ.Replay
         internal readonly DebugFrame[] FramesInMemory;
         internal readonly DebugEntry[] Trace;
         internal readonly int Dropped;
+        readonly DuelDelta incident;
 
-        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped)
+        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped, DuelDelta incident)
         {
             FramesInMemory = frames;
             Trace = trace;
             Dropped = dropped;
+            this.incident = incident;
         }
 
         internal DebugFrame At(long tick)
@@ -313,7 +325,7 @@ namespace OpenZ.Replay
                         Write(zip, "trace.json", JsonUtility.ToJson(new Entries { entries = Trace }));
                         if (File.Exists(replay))
                         {
-                            using var entry = zip.CreateEntry("recording.ozreplay", CompressionLevel.NoCompression).Open();
+                            using var entry = zip.CreateEntry("incident.ozreplay", CompressionLevel.NoCompression).Open();
                             using var source = File.OpenRead(replay);
                             await source.CopyToAsync(entry);
                         }
@@ -338,7 +350,7 @@ namespace OpenZ.Replay
             {
                 var frame = FramesInMemory[i];
                 var current = frame.objects.ToDictionary(unit => unit.id);
-                bool full = i == 0 || i % 50 == 0;
+                bool full = i == 0 || i % 100 == 0;
                 result[i] = new TimelineFrame {
                     tick = frame.tick, gameTime = frame.gameTime, full = full,
                     objects = full ? frame.objects : frame.objects.Where(unit =>
@@ -354,28 +366,15 @@ namespace OpenZ.Replay
 
         async Task WriteReplay(string path, ReplayHeader header, DebugReport report)
         {
-            int first = Array.FindIndex(FramesInMemory, frame => frame.state?.Full == true);
-            if (first < 0 || FramesInMemory[FramesInMemory.Length - 1].state == null) return;
+            if (incident == null) return;
             var writer = new ReplayWriter(path, header);
             try
             {
-                long previous = FramesInMemory[first].tick - 1;
-                for (int i = first; i < FramesInMemory.Length; i++)
-                {
-                    var frame = FramesInMemory[i];
-                    var delta = frame.state;
-                    var kind = i == first ? ReplayBlockKind.Start : delta.Full ? ReplayBlockKind.Checkpoint : ReplayBlockKind.Delta;
-                    long sequence = i - first + 1;
-                    var events = Trace.Where(item => item.events != null && item.tick > previous && item.tick <= frame.tick)
-                        .SelectMany(item => item.events).Take(DuelEventCodec.MaxEvents).ToArray();
-                    previous = frame.tick;
-                    while (!writer.TryAppend(frame.tick, kind,
-                        () => ReplayRecorder.Encode(sequence, delta.Full, delta.Changed, delta.Removed, events, null)))
-                    {
-                        if (writer.Completion.IsCompleted) await writer.Completion;
-                        await Task.Delay(5);
-                    }
-                }
+                var events = Trace.Where(item => item.tick == report.triggerTick && item.events != null)
+                    .SelectMany(item => item.events).Take(DuelEventCodec.MaxEvents).ToArray();
+                if (!writer.TryAppend(report.triggerTick, ReplayBlockKind.Start,
+                    () => ReplayRecorder.Encode(1, true, incident.Changed, null, events, null)))
+                    throw new IOException("Unable to queue the incident state.");
             }
             finally { writer.Finish(report.triggerTick, ReplayOutcome.Unknown); await writer.Completion; }
         }

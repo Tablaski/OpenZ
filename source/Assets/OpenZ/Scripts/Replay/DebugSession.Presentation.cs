@@ -34,7 +34,7 @@ namespace OpenZ.Replay
 
         void LateUpdate()
         {
-            if (clip == null || pending)
+            if (clip == null || pending || capturingIncidentImage)
             {
                 if (armed && Time.unscaledTimeAsDouble >= scanAt)
                 {

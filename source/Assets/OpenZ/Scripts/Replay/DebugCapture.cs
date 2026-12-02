@@ -318,7 +318,8 @@ namespace OpenZ.Replay
             return FramesInMemory[lo];
         }
 
-        internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header, string combatDynamics = null)
+        internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header,
+            string combatDynamics = null, byte[] incidentImage = null)
         {
             string metadata = JsonUtility.ToJson(report, true);
             return Task.Run(async () =>
@@ -339,6 +340,11 @@ namespace OpenZ.Replay
                         if (!string.IsNullOrEmpty(combatDynamics)) Write(zip, "combat-dynamics.json", combatDynamics);
                         Write(zip, "timeline.json", JsonUtility.ToJson(EncodeTimeline()));
                         Write(zip, "trace.json", JsonUtility.ToJson(new Entries { entries = Trace }));
+                        if (incidentImage?.Length > 0)
+                        {
+                            using var screenshot = zip.CreateEntry("incident.jpg", CompressionLevel.NoCompression).Open();
+                            screenshot.Write(incidentImage, 0, incidentImage.Length);
+                        }
                         if (File.Exists(replay))
                         {
                             using var entry = zip.CreateEntry("incident.ozreplay", CompressionLevel.NoCompression).Open();

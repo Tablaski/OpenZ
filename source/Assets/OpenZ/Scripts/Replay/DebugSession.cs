@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,6 +22,8 @@ namespace OpenZ.Replay
         ZWorld world;
         DebugCapture capture;
         DebugClip clip;
+        byte[] incidentImage;
+        bool capturingIncidentImage;
         RtsCamera cameraView;
         Camera lens;
         DebugReport report;
@@ -162,6 +165,7 @@ namespace OpenZ.Replay
             var fragment = capture.Freeze(trigger);
             if (fragment.FramesInMemory.Length == 0) return;
             clip = fragment;
+            incidentImage = null;
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
             selectedTick = trigger;
             selectedUnit = -1;
@@ -198,6 +202,29 @@ namespace OpenZ.Replay
                 game.PauseSkirmishPlanning(true);
                 Time.timeScale = 0f;
             }
+            if (clip != null && !Application.isBatchMode)
+            {
+                capturingIncidentImage = true;
+                StartCoroutine(CaptureIncidentImage(clip));
+            }
+        }
+
+        IEnumerator CaptureIncidentImage(DebugClip target)
+        {
+            yield return new WaitForEndOfFrame();
+            if (clip != target) yield break;
+            Texture2D image = null;
+            try
+            {
+                image = ScreenCapture.CaptureScreenshotAsTexture();
+                if (image) incidentImage = image.EncodeToJPG(75);
+            }
+            catch (Exception ex) { UnityEngine.Debug.LogWarning("Debug screenshot unavailable: " + ex.GetType().Name); }
+            finally
+            {
+                if (image) Destroy(image);
+                capturingIncidentImage = false;
+            }
         }
 
         void Close(bool release, bool saved = false)
@@ -205,6 +232,8 @@ namespace OpenZ.Replay
             if (clip == null) return;
             RestoreLiveViews();
             clip = null;
+            capturingIncidentImage = false;
+            incidentImage = null;
             pending = reading = false;
             if (DuelRuntime.Active)
             {
@@ -230,7 +259,7 @@ namespace OpenZ.Replay
                     : Path.GetFullPath(destination.Trim());
                 reading = false;
                 status = "Saving report...";
-                saving = SaveClip(game, clip, report, folder);
+                saving = SaveClip(game, clip, report, folder, incidentImage);
             }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             { status = "Save failed: " + ex.Message; }
@@ -238,7 +267,7 @@ namespace OpenZ.Replay
 
         internal static string DebugDirectory => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Debug");
 
-        internal static Task<string> SaveClip(ZGame game, DebugClip clip, DebugReport report, string directory)
+        internal static Task<string> SaveClip(ZGame game, DebugClip clip, DebugReport report, string directory, byte[] incidentImage = null)
         {
             var world = game.World;
             clip.CaptureIncident(world, report.triggerTick);
@@ -275,7 +304,7 @@ namespace OpenZ.Replay
                 nativePremiumMultiplier = ZWorld.PremiumDodgeSpeedMul,
                 nativeRunMultiplier = world.S.run_unit_speed
             };
-            return clip.Save(directory, report, grid, configuration, header, JsonUtility.ToJson(dynamics));
+            return clip.Save(directory, report, grid, configuration, header, JsonUtility.ToJson(dynamics), incidentImage);
         }
 
         [Serializable] sealed class CombatDynamics

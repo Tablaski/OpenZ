@@ -33,7 +33,7 @@ namespace OpenZ.Replay
 
         void OnGUI()
         {
-            if (!game || world == null) return;
+            if (!game || world == null || capturingIncidentImage) return;
             var previous = GUI.matrix;
             var previousDepth = GUI.depth;
             GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1));

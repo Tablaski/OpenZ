@@ -480,11 +480,11 @@ namespace OpenZ
         }
 
         /// <summary>projectile(): lands on `target` after exactly `duration` s (ballistic arc, gravity g).</summary>
-        public void Projectile(Vector3 from, Vector3 target, string kind, float duration, float g)
+        public void Projectile(Vector3 from, Vector3 target, string kind, float duration, float g, float bodyScaleMultiplier = 1f)
         {
             duration = Mathf.Max(0.05f, duration);
             var v = (target - from) / duration; v.y += g * duration / 2f;
-            var s = Emit(kind, from, v, duration, kind == "bomb" ? 0.8f : 1f);
+            var s = Emit(kind, from, v, duration, (kind == "bomb" ? 0.8f : 1f) * bodyScaleMultiplier);
             if (s != null) { s.gravity = g; s.rocketTrail = kind == "rocket"; }
         }
 

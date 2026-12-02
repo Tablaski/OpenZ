@@ -118,6 +118,12 @@ namespace OpenZ
             }
             foreach (var renderer in model.GetComponentsInChildren<Renderer>())
             {
+                if (renderer.name == "Heavy1996Hull_red")
+                {
+                    // This overlay carries the narrow paint strips along both track guards.
+                    renderer.gameObject.SetActive(false);
+                    continue;
+                }
                 var slots = renderer.sharedMaterials;
                 if (slots.Any(IsTeamPaint))
                 {
@@ -157,7 +163,7 @@ namespace OpenZ
 
             float gain = source.name switch
             {
-                "olive" or "shade" or "panel" => 4f,
+                "olive" or "shade" or "panel" => 4.6f,
                 "rimDark" or "steelShade" or "trackShade" or "track" or "rust" or "barrelBand" => 2.4f,
                 "dark" or "rim" or "steel" or "rubber" or "barrel" => 1.6f,
                 _ => 1f
@@ -198,24 +204,13 @@ namespace OpenZ
             {
                 float side = i == 0 ? -1f : 1f;
                 Socket(i == 0 ? "head_L" : "head_R", "head", new Vector3(side * .786f, .942f, -1.812f), Vector3.back, .13f, new[] { 1f, .84f, .6f });
-                // The tail socket also lights up under braking. Keep both glows on the rear lens.
-                Socket("tail_" + i, "tail", new Vector3(side * .98f, .856f, 1.775f), Vector3.forward, .046f,
-                    new[] { 1f, .035f, .012f }, lensOnly: true);
+                // The two small lenses flank the centre of each rear lamp housing.
+                Socket($"tail_{i}_inner", "tail", new Vector3(side * .924f, .856f, 1.774f), Vector3.forward, .023f,
+                    new[] { .75f, .035f, .012f }, lensOnly: true);
+                Socket($"tail_{i}_outer", "tail", new Vector3(side * 1.036f, .856f, 1.774f), Vector3.forward, .023f,
+                    new[] { .75f, .035f, .012f }, lensOnly: true);
             }
             return new VLVehicle { type = DuelUnitRoster.Heavy1996, sockets = mounts.ToArray(), headlight = template.headlight, brake = true };
-        }
-
-        public static bool Launch(Vector3 from, Vector3 impact, float delay, float speed)
-        {
-            float duration = OpenZFxPlayer.RealFlight(delay, speed);
-            const float length = 1.08f;
-            float gravity = Mathf.Min(8f, 6f / duration);
-            var terminal = (impact - from) / duration + Vector3.down * (gravity * duration * .5f);
-            var to = impact - terminal.normalized * (length * .5f);
-            var velocity = (to - from) / duration + Vector3.up * (gravity * duration * .5f);
-            if (!OpenZHeavyShells.Fly(from, velocity, gravity, duration, false, null, length)) return false;
-            OpenZHeavyShells.MuzzleBlast(from, velocity, false, true);
-            return true;
         }
 
         void LateUpdate()

@@ -473,14 +473,15 @@ namespace OpenZ
                 LegacyMatch.LaunchSound(type, classic.CenterOutlet, e.objId, au);
                 return;
             }
-            if (a.UsesHeavy1996 && OzHeavy1996Model.Launch(from, to,
-                e.end > 0 ? (float)System.Math.Max(0, e.end - game.World.Time) : delay, game.gameSpeed)) return;
             if (type == "medium") from = MechRockets.LeftMuzzle(game, av, a.Id, from);
             if (type == "missile_cannon") from = MissileCannonSalvo.LeftMuzzle(game, av, a.Id, from);  // MC1: rocket 1 from the left pod, side kick
+            if (a.UsesHeavy1996 && e.end > 0) delay = (float)System.Math.Max(0, e.end - game.World.Time);
             OpenZFxPlayer.NextSimEnd = e.end;
             try { LegacyMatch.Launch(a, type, from, to, delay, fx); }
             finally { OpenZFxPlayer.NextSimEnd = -1; }
-            if (type != "missile_cannon") LegacyMatch.LaunchSound(type, from, e.objId, au);
+            if (a.UsesHeavy1996)
+                au?.PlayFixedPitch("heavyshot", from, 1.05f, 0.1f, e.objId, .78f, "OpenZ/Audio/Sfx/heavy-tank-1", "heavy-tank-1");
+            else if (type != "missile_cannon") LegacyMatch.LaunchSound(type, from, e.objId, au);
             if (type == "tough") LegacyMatch.RocketFlight(from, to, delay, e.objId, au);
             OzSoundV3.Flight(type, from, to, delay, e.objId, au);                                      // sound_v3: mech / missile-cannon rockets + tank shells in flight               // SOUND-bundle: the bazooka rocket's roar flies with it (APC crew / fallback path)
             LegacyMatch.GunMuzzleBlast(type, from, to, delay);

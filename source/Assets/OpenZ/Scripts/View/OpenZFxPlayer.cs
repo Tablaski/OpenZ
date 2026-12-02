@@ -1231,9 +1231,11 @@ namespace OpenZ
         /// <summary>A projectile flying over the sim's missile delay (M12 projectile(): v = (target - from) / t, v.y += g t / 2) with
         /// its launch flash. Rockets: continuous exhaust flame x15, M12 smoke puffs every .05 s, LEG halo + sparkle trail. Shells:
         /// dark body, hot rear tracer, tank x2.2. Grenades: spinning grenade.glb x1.55. The sim's detonation calls Blast().</summary>
-        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false, bool straight = false, float classicMlrsLift = 0f)
+        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false,
+            bool straight = false, float classicMlrsLift = 0f, float bodyScaleMultiplier = 1f)
         {
             var spec = OpenZFxCatalog.ProjectileOf(w);
+            spec.bodyScale *= bodyScaleMultiplier;
             if (straight && w == FxWeapon.Mlrs) spec.legTrail = false;
             // the sim's missile delay (ZEvent.value = explodeTime - time) is in sim seconds; ZGame runs the sim at gameSpeed
             // (ZGame.cs:106, the bot match plays at 4x), so the flight must last delay / gameSpeed real seconds to land on the blast

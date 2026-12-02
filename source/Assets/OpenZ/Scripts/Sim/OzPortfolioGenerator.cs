@@ -405,30 +405,39 @@ namespace OpenZ.Sim
             void AddRoadLinks(int skirt, int crossY)
             {
                 int target = RoadFloor + roads * 10;
-                int left = skirt + 4, right = w - 2 - left;
                 var connectors = new List<int>();
-                foreach (int row in new[] { crossY - 12, crossY + 10, crossY - 25, crossY - 38, crossY - 51, crossY - 64 })
+                // Return each new road to the existing network. Shorter links can
+                // serve one flank when a lake or ravine leaves no dry way across.
+                var rows = Enumerable.Range(8, cy - 10).Where(row => Math.Abs(row - crossY) >= 8);
+                foreach (int row in rows.OrderBy(row => Math.Abs(row - crossY)))
                 {
                     if (RoadTiles() * 1000 >= map.classes.Length * target) break;
-                    if (row < 8 || row + 2 >= cy || connectors.Any(other => Math.Abs(row - other) < 10)) continue;
-                    foreach (var (a, b) in new[] { (left, right), (left, right - 12), (left + 12, right), (left + 12, right - 12) })
+                    if (connectors.Any(other => Math.Abs(row - other) < 9)) continue;
+                    int first = -1, a = -1, b = -1, span = Math.Min(24, w / 4) - 1;
+                    for (int x = skirt + 3; x < w - skirt - 3; x++)
                     {
-                        if (!CanLink(a, crossY, a, row) || !CanLink(a, row, b, row) || !CanLink(b, row, b, crossY)) continue;
-                        Road(a, crossY, a, row);
-                        Road(a, row, b, row);
-                        Road(b, row, b, crossY);
-                        connectors.Add(row);
-                        break;
+                        if (!CanPave(Index(x, row)) || !CanPave(Index(x, row + 1)))
+                        {
+                            first = -1;
+                            continue;
+                        }
+                        if (map.ClassAt(x, crossY) != ZClass.Road || !CanLink(x, crossY, row)) continue;
+                        if (first < 0) first = x;
+                        if (x - first <= span) continue;
+                        a = first;
+                        b = x;
+                        span = b - a;
                     }
+                    if (a < 0) continue;
+                    Road(a, crossY, a, row);
+                    Road(a, row, b, row);
+                    Road(b, row, b, crossY);
+                    connectors.Add(row);
                 }
 
-                bool CanLink(int x, int y, int a, int b)
-                {
-                    foreach (int tile in RoadCells(x, y, a, b))
-                        if (map.classes[tile] != (int)ZClass.Road &&
-                            (reserved[tile] || map.classes[tile] != (int)ZClass.Ground)) return false;
-                    return true;
-                }
+                bool CanLink(int x, int start, int end) => RoadCells(x, start, x, end).All(CanPave);
+                bool CanPave(int tile) => map.classes[tile] == (int)ZClass.Road ||
+                    !reserved[tile] && map.classes[tile] == (int)ZClass.Ground;
             }
 
             void Road(int x, int y, int a, int b)

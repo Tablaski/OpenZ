@@ -240,15 +240,8 @@ namespace OpenZ.Replay
         {
             Events();
             if (world.TickIndex == trigger && lastTick != trigger) Sample(true);
-            DuelDelta incident = null;
-            if (!world.DuelIsReplica && world.TickIndex == trigger)
-            {
-                try { incident = new DuelReplica.CaptureBuffer(false).CaptureDelta(world, true); }
-                catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
-                { Add(new DebugEntry { category = "Capture", message = "Native incident state unavailable: " + ex.GetType().Name }); }
-            }
             var copy = frames.Where(frame => frame.tick <= trigger).ToArray();
-            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped, incident);
+            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped);
         }
 
         public void Dispose()
@@ -281,14 +274,21 @@ namespace OpenZ.Replay
         internal readonly DebugFrame[] FramesInMemory;
         internal readonly DebugEntry[] Trace;
         internal readonly int Dropped;
-        readonly DuelDelta incident;
+        DuelDelta incident;
 
-        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped, DuelDelta incident)
+        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped)
         {
             FramesInMemory = frames;
             Trace = trace;
             Dropped = dropped;
-            this.incident = incident;
+        }
+
+        internal void CaptureIncident(ZWorld world, long tick)
+        {
+            if (incident != null || world.DuelIsReplica || world.TickIndex != tick) return;
+            try { incident = new DuelReplica.CaptureBuffer(false).CaptureDelta(world, true); }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
+            { UnityEngine.Debug.LogWarning("Native debug incident state unavailable: " + ex.GetType().Name); }
         }
 
         internal DebugFrame At(long tick)

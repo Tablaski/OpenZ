@@ -241,6 +241,7 @@ namespace OpenZ.Replay
         internal static Task<string> SaveClip(ZGame game, DebugClip clip, DebugReport report, string directory)
         {
             var world = game.World;
+            clip.CaptureIncident(world, report.triggerTick);
             var custom = OzPortfolioLibrary.Find(game.level);
             var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
             string grid = JsonUtility.ToJson(world.Map);

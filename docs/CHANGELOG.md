@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.178 (3 Dec 2026)
+
+- Solo + Multiplayer — Hover over the Debug Mode controls for explanations of the report categories, battlefield highlights, playback, statistics and export options.
+
 ## OpenZ-VK 1.5.177 (2 Dec 2026)
 
 - Solo + Multiplayer — After arming Debug Mode, press Tab twice to open a report. Review the capture with Replay Games-style controls, playback speeds from 0.25x to 4x, and territory and unit graphs. The report leaves more of the battlefield visible, with more room to describe what happened and a Maps category for any map.

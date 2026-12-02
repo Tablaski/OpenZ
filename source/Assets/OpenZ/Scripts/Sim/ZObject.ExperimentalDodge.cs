@@ -44,12 +44,18 @@ namespace OpenZ.Sim
                     if (expectedShot > now + .43 && expectedShot < now + cadence.Period)
                     {
                         d.nextFeint = expectedShot - .38;
+                        World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                            $"Feint deferred: enemy={enemy.Id}; anticipated_shot_s={expectedShot:F3}; retry_at_s={d.nextFeint:F3}"));
                         return false;
                     }
                 }
                 var rng = World.DuelRandom;
                 d.nextFeint = now + .85 + rng.Next(51) * .01;
-                if (rng.Next(10000) >= chance * 100) return false;
+                if (rng.Next(10000) >= chance * 100)
+                {
+                    World.DebugDecision?.Invoke(this, "Dodging", $"Feint refused: reaction chance; enemy={enemy.Id}");
+                    return false;
+                }
                 d.feintAxis = BehaviorHeading;
                 d.feintTurn = (.12 + rng.Next(36) * .01) * d.sign;
                 double nominalSwitch = now + .23 + rng.Next(9) * .01;
@@ -57,6 +63,8 @@ namespace OpenZ.Sim
                     Math.Clamp(expectedShot + .05, now + .19, now + .40) : nominalSwitch;
                 d.feintEnd = d.feintSwitch + .44 + rng.Next(21) * .01;
                 d.feintCounted = false;
+                World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                    $"Feint scheduled: enemy={enemy.Id}; axis={d.feintAxis:F3}; turn={d.feintTurn:F3}; reverse_at_s={d.feintSwitch:F3}; end_at_s={d.feintEnd:F3}"));
             }
 
             bool forward = now < d.feintSwitch;
@@ -70,9 +78,11 @@ namespace OpenZ.Sim
                     DodgeRadar && RadarApproach(x, y, enemy) > .55))
             {
                 d.feintEnd = now;
+                World.DebugDecision?.Invoke(this, "Dodging", $"Feint cancelled: heading or radar rejected; enemy={enemy.Id}; aim=({x},{y})");
                 return false;
             }
 
+            if (!forward && d.experimentalGear != -1) World.DebugDecision?.Invoke(this, "Dodging", $"Feint reversed: enemy={enemy.Id}; aim=({x},{y})");
             d.experimentalGear = forward ? 1 : -1;
             if (forward && !d.feintCounted) { d.feintCounted = true; ExperimentalFeints++; }
             SetTarget(x, y);

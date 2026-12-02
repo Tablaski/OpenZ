@@ -207,25 +207,27 @@ namespace OpenZ.Sim
             int direction = strategy == 3 ? BehaviorWeightedDirection(p, World.Rng.Next(1000000) / 1000000.0) : -1;
             if (strategy == 3 && direction < 0) return BehaviorRefuse("No enabled direction weight");
             int samples = radar ? 48 : rangeAware ? 32 : strategy == 0 || strategy == 3 ? 1 : strategy == 1 ? 9 : 24;
+            int directionDenied = 0, deviationDenied = 0, cohesionDenied = 0, obstacleDenied = 0, predictionDenied = 0;
             for (int i = 0; i < samples; i++)
             {
                 double angle = rangeAware ? heading + (i % 16) * Math.PI / 8 : strategy == 3 ? heading + direction * Math.PI / 8 : strategy == 0 ? random : strategy == 1 ? Math.Atan2(CenterY - ty, CenterX - tx) + (i == 0 ? 0 : ((i + 1) / 2) * (i % 2 == 0 ? -1 : 1) * Math.PI / 8) : heading + i * Math.PI / 12;
                 double off = WrapRadians(angle - heading), abs = Math.Abs(off);
                 var allow = abs < Math.PI / 4 ? ZBehaviorKey.Forward : abs > 3 * Math.PI / 4 ? ZBehaviorKey.Backward : ZBehaviorKey.Sideways;
-                if (strategy == 3 ? !BehaviorDirectionAllowed(p, direction) : !p.On(allow)) continue;
+                if (strategy == 3 ? !BehaviorDirectionAllowed(p, direction) : !p.On(allow)) { directionDenied++; continue; }
                 double courseLength = radar && i >= 32 ? length * .36 : rangeAware && i >= 16 ? length * .65 : length;
                 int x = (int)Math.Max(WidthPix / 2, Math.Min(World.Map.WidthPix - WidthPix / 2, CenterX + Math.Cos(angle) * courseLength));
                 int y = (int)Math.Max(HeightPix / 2, Math.Min(World.Map.HeightPix - HeightPix / 2, CenterY + Math.Sin(angle) * courseLength));
                 int ox = BehaviorDodging ? behaviorOriginX : CenterX, oy = BehaviorDodging ? behaviorOriginY : CenterY;
-                if (p[ZBehaviorKey.MaxDeviation] > 0 && Dist(x, y, ox, oy) * ZConst.PX_TO_M > p[ZBehaviorKey.MaxDeviation]) continue;
-                if (Leader != null && p[ZBehaviorKey.Cohesion] > 0 && Dist(x, y, Leader.CenterX, Leader.CenterY) * ZConst.PX_TO_M > p[ZBehaviorKey.Cohesion]) continue;
-                if (!radar && strategy != 0 && !BehaviorClearLine(x, y)) continue;
+                if (p[ZBehaviorKey.MaxDeviation] > 0 && Dist(x, y, ox, oy) * ZConst.PX_TO_M > p[ZBehaviorKey.MaxDeviation]) { deviationDenied++; continue; }
+                if (Leader != null && p[ZBehaviorKey.Cohesion] > 0 && Dist(x, y, Leader.CenterX, Leader.CenterY) * ZConst.PX_TO_M > p[ZBehaviorKey.Cohesion]) { cohesionDenied++; continue; }
+                if (!radar && strategy != 0 && !BehaviorClearLine(x, y)) { obstacleDenied++; continue; }
                 if (rangeAware)
                 {
-                    if (x == CenterX && y == CenterY || brake && abs < Math.PI / 3) continue;
+                    if (x == CenterX && y == CenterY || brake && abs < Math.PI / 3) { predictionDenied++; continue; }
                     double predicted = RangeAwareDodgeScore(x, y, tx, ty, time,
                         radius > 0 ? radius : enemy?.DamageRadius ?? 40, experimental ? attack : enemy,
                         heading, speedFactor, acceleration, pivot, boostSpeed, experimental, brake, enemy, 0, false);
+                    if (double.IsNegativeInfinity(predicted)) predictionDenied++;
                     if (predicted > best) { best = predicted; bestX = x; bestY = y; bestBend = 0; }
                     if (boostSteering && courseLength >= (fullWeave ? 32 : 16))
                     {
@@ -234,6 +236,7 @@ namespace OpenZ.Sim
                             double curved = RangeAwareDodgeScore(x, y, tx, ty, time,
                                 radius > 0 ? radius : enemy?.DamageRadius ?? 40, attack,
                                 heading, speedFactor, acceleration, pivot, boostSpeed, true, false, enemy, bend * sign, weave, routePhase);
+                            if (double.IsNegativeInfinity(curved)) predictionDenied++;
                             if (curved > best) { best = curved; bestX = x; bestY = y; bestBend = bend * sign; }
                         }
                     }
@@ -254,6 +257,8 @@ namespace OpenZ.Sim
                 if (score <= best) continue;
                 best = score; bestX = x; bestY = y;
             }
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Candidate search: directions={samples}; direction_denied={directionDenied}; deviation_denied={deviationDenied}; cohesion_denied={cohesionDenied}; obstacle_denied={obstacleDenied}; prediction_denied={predictionDenied}; radar={radar}; boost_steering={boostSteering}; requested_travel_px={length:F2}"));
             if (double.IsNegativeInfinity(best)) return BehaviorRefuse("No permitted reachable direction");
             if (BehaviorDodging)
             {

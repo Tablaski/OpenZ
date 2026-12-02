@@ -315,6 +315,16 @@ namespace OpenZ.Sim
         int skirmishEliminated;
         int skirmishEliminationEvent = -1;
         int linkedDefeatFort = -1;
+        int multiplayerHumanSeats;
+        bool MultiplayerHumansEliminated => multiplayerHumanSeats != 0 &&
+            (skirmishEliminated & multiplayerHumanSeats) == multiplayerHumanSeats;
+
+        internal void SetMultiplayerHumanSeats(IEnumerable<Team> teams)
+        {
+            multiplayerHumanSeats = 0;
+            foreach (var team in teams) multiplayerHumanSeats |= 1 << (int)team;
+        }
+
         internal Team LocalSkirmishPlayer { get; set; }
         internal bool LocalSkirmishDefeat => SkirmishEliminated(LocalSkirmishPlayer);
         internal bool IsDraw => Winner == Team.Neutral && !LocalSkirmishDefeat;
@@ -340,7 +350,7 @@ namespace OpenZ.Sim
             if (fort == null) return false;
             fort.SetHealth(0);
             UpdateObjectHealth(fort);
-            if (HasIndividualDefeatSequence || LocalSkirmishDefeat) CheckEndGame();
+            if (HasIndividualDefeatSequence || LocalSkirmishDefeat || MultiplayerHumansEliminated) CheckEndGame();
             return true;
         }
 
@@ -352,7 +362,8 @@ namespace OpenZ.Sim
                 if (HasIndividualDefeatSequence && SkirmishEliminated(team)) return;
                 bool localFort = LocalSkirmishPlayer != Team.Neutral &&
                     (team == LocalSkirmishPlayer || SkirmishAllForOne && AreAllied(team, LocalSkirmishPlayer));
-                if (HasIndividualDefeatSequence && !linked && !GameOver && !NoGameEnd && (localFort || !LocalSkirmishDefeat))
+                if (HasIndividualDefeatSequence && !linked && !GameOver && !NoGameEnd &&
+                    !MultiplayerHumansEliminated && (localFort || !LocalSkirmishDefeat))
                     skirmishEliminationEvent = Events.Count;
                 skirmishEliminated |= 1 << (int)team;
             }
@@ -377,24 +388,30 @@ namespace OpenZ.Sim
             finally { linkedDefeatFort = previousDefeatFort; }
         }
 
-        /// <summary>Every 1 s: the game ends when at most one team still owns a robot, vehicle or cannon.</summary>
+        /// <summary>Checks surviving forces every second and resolves decisive fort losses in the same tick.</summary>
         void CheckEndGame()
         {
             if (NoGameEnd) return;                                                                   // 1.2 item 6: the Unit editor's playground never ends (Sim/ZWorld.Playground.cs; off in every other world)
             if (GameOver) { if (EndFreezeDeviation) HoldAfterGameOver(); return; }
             int elimination = skirmishEliminationEvent;
             skirmishEliminationEvent = -1;
-            if (Time < nextEndCheck && elimination < 0 && !LocalSkirmishDefeat) return;
+            bool humansEliminated = MultiplayerHumansEliminated;
+            if (Time < nextEndCheck && elimination < 0 && !LocalSkirmishDefeat && !humansEliminated) return;
             if (Time >= nextEndCheck) nextEndCheck = Time + 1.0;
-            var teams = new HashSet<Team>();
-            foreach (var o in Objects) if (CountsForElimination(o)) teams.Add(o.Owner);   // fort_defender_v1 DV41
-            var winner = teams.Count == 0 ? Team.Neutral : teams.Min();
-            if (teams.Any(team => !AreAllied(winner, team)))
+            Team winner;
+            if (humansEliminated) winner = StrongestSurvivingBotAlliance();
+            else
             {
-                if (!LocalSkirmishDefeat) return;
-                winner = Team.Neutral;
+                var teams = new HashSet<Team>();
+                foreach (var o in Objects) if (CountsForElimination(o)) teams.Add(o.Owner);   // fort_defender_v1 DV41
+                winner = teams.Count == 0 ? Team.Neutral : teams.Min();
+                if (teams.Any(team => !AreAllied(winner, team)))
+                {
+                    if (!LocalSkirmishDefeat) return;
+                    winner = Team.Neutral;
+                }
+                if (LocalSkirmishDefeat && AreAllied(winner, LocalSkirmishPlayer)) winner = Team.Neutral;
             }
-            if (LocalSkirmishDefeat && AreAllied(winner, LocalSkirmishPlayer)) winner = Team.Neutral;
             GameOver = true; Winner = winner;
             if (elimination >= 0)
             {

@@ -720,7 +720,7 @@ namespace OpenZ.Multiplayer
         {
             if (IsHost)
             {
-                room.ConfigureWorld(Game.World, 19);
+                room.ConfigureWorld(Game.World, 19, endWhenHumansEliminated: true);
                 Game.DuelBindStartingViews();
                 foreach (var link in roomLinks.Values) link.AttachBattlefield(Game.World);
                 roomCapture = new DuelReplica.CaptureBuffer();

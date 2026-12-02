@@ -472,7 +472,7 @@ namespace OpenZ.Multiplayer
             ConfigureWorld(world, seed);
         }
 
-        public void ConfigureWorld(ZWorld world, int seed)
+        public void ConfigureWorld(ZWorld world, int seed, bool endWhenHumansEliminated = false)
         {
             if (!MatchLoaded || world == null || OzAiMapCatalog.FindSkirmishMap(Map)?.File != world.Map.file)
                 throw new InvalidOperationException("The loaded battlefield must match the launched room.");
@@ -486,6 +486,9 @@ namespace OpenZ.Multiplayer
             world.ConfigureSkirmishBots(Bots.Select(bot => ((Team)(bot.Position + 1), bot.Difficulty)), seed);
             world.SetSkirmishAlliances(alliances);
             world.ConfigureSkirmishRules(rules, ClosedPositions);
+            if (endWhenHumansEliminated)
+                world.SetMultiplayerHumanSeats(members.Values.Where(member => member.Seat.MayUsePlayerCommands)
+                    .Select(member => (Team)(member.Seat.Position + 1)));
         }
 
         IEnumerable<int> ActiveAlliances() => members.Values.Where(member => member.Seat.MayUsePlayerCommands)

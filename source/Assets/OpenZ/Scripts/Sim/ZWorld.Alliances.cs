@@ -154,6 +154,15 @@ namespace OpenZ.Sim
             return false;
         }
 
+        Team StrongestSurvivingBotAlliance() => Bots.Select(bot => bot.Team)
+            .Where(team => !SkirmishEliminated(team))
+            .GroupBy(team => skirmishAlliances[(int)team - 1])
+            .Select(alliance => new { Seat = alliance.Min(), Power = alliance.Average(MilitaryValue) })
+            .OrderByDescending(alliance => alliance.Power)
+            .ThenBy(alliance => alliance.Seat)
+            .Select(alliance => alliance.Seat)
+            .FirstOrDefault();
+
         public bool AreAllied(Team left, Team right)
         {
             if (left == right) return true;

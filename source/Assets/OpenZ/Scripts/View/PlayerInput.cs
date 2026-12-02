@@ -4,6 +4,7 @@ using System.Linq;
 using OpenZ.Multiplayer;
 using OpenZ.Sim;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace OpenZ
@@ -27,7 +28,8 @@ namespace OpenZ
         internal bool IsSpectator => game && game.Replay || DuelRuntime.I && DuelRuntime.I.MatchGhost;
         internal DuelRuntime.GhostFrame SpectatorView => game && game.Replay ? game.Replay.Perspective : DuelRuntime.I?.CurrentGhostView;
         internal float SpectatorFrameAge => game && game.Replay ? 0f : DuelRuntime.I?.GhostFrameAge ?? 0f;
-        internal List<ZObject> DisplaySelection => IsSpectator ? ghostSelected : Selection;
+        internal bool InspectingReplayUnits { get; private set; }
+        internal List<ZObject> DisplaySelection => IsSpectator && !InspectingReplayUnits ? ghostSelected : Selection;
         internal Dictionary<int, List<ZObject>> GhostGroups => ghostGroups;
         System.Predicate<ZObject> selPrune;
         readonly Dictionary<ZObject, List<ZWaypoint>> pending = new Dictionary<ZObject, List<ZWaypoint>>();
@@ -101,7 +103,7 @@ namespace OpenZ
         // duel input capture
             void Update()
         {
-            if (game && game.Replay) { ApplyGhostSelection(SpectatorView); return; }
+            if (game && game.Replay) { UpdateReplayInspection(); return; }
             if (OpenZ.Replay.DebugSession.ControlsInput(game)) return;
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return;
             var mouse = Mouse.current; var kb = Keyboard.current;
@@ -671,6 +673,72 @@ namespace OpenZ
 
         static bool OwnPickable(ZObject o, Team me) => o.Owner == me && !o.Destroyed && o.KillAt < 0 && (o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon);
 
+        internal void ResetReplayInspection()
+        {
+            InspectingReplayUnits = false;
+            Selection.Clear();
+            lDown = dragging = false;
+        }
+
+        void UpdateReplayInspection()
+        {
+            ApplyGhostSelection(SpectatorView);
+            if (game.Replay.InGap)
+            {
+                ResetReplayInspection();
+                return;
+            }
+            Selection.RemoveAll(selPrune ??= unit => !ReplayPickable(unit) || W.Get(unit.Id) != unit);
+            var mouse = Mouse.current;
+            if (mouse == null || !Cam || DuelRuntime.I?.Menus.ReplayAllowsCameraInput != true)
+            {
+                lDown = dragging = false;
+                return;
+            }
+            Vector2 point = mouse.position.ReadValue();
+            bool overUi = EventSystem.current?.IsPointerOverGameObject() == true || OpenZHud.I && OpenZHud.I.IsOverUi(point);
+            if (mouse.leftButton.wasPressedThisFrame && !overUi && InView(point))
+            {
+                InspectingReplayUnits = true;
+                lDown = true;
+                dragging = false;
+                boxStart = point;
+                additive = Keyboard.current?.shiftKey.isPressed == true;
+                if (!additive) Selection.Clear();
+            }
+            if (!lDown) return;
+            dragging |= (point - boxStart).sqrMagnitude > BoxSqr;
+            if (mouse.leftButton.isPressed) return;
+            if (mouse.leftButton.wasReleasedThisFrame && !overUi) CollectReplayUnits(point);
+            lDown = dragging = false;
+        }
+
+        static bool ReplayPickable(ZObject unit) => unit != null && unit.IsUnit && !unit.Destroyed && unit.KillAt < 0;
+
+        void CollectReplayUnits(Vector2 point)
+        {
+            var box = Rect.MinMaxRect(Mathf.Min(boxStart.x, point.x), Mathf.Min(boxStart.y, point.y),
+                Mathf.Max(boxStart.x, point.x), Mathf.Max(boxStart.y, point.y));
+            ZObject closest = null;
+            float distance = float.PositiveInfinity;
+            foreach (var unit in W.Objects)
+            {
+                if (!ReplayPickable(unit)) continue;
+                var bounds = ScreenRect(unit);
+                var head = PickHead(unit) ?? unit;
+                if (dragging)
+                {
+                    if (box.Overlaps(bounds) && !Selection.Contains(head)) Selection.Add(head);
+                }
+                else if (bounds.Contains(point) && (bounds.center - point).sqrMagnitude < distance)
+                {
+                    closest = head;
+                    distance = (bounds.center - point).sqrMagnitude;
+                }
+            }
+            if (closest != null && (!additive || !Selection.Remove(closest))) Selection.Add(closest);
+        }
+
         void CollectBox(Vector2 mp)
         {
             var r = Rect.MinMaxRect(Mathf.Min(boxStart.x, mp.x), Mathf.Min(boxStart.y, mp.y), Mathf.Max(boxStart.x, mp.x), Mathf.Max(boxStart.y, mp.y));
@@ -1046,7 +1114,7 @@ namespace OpenZ
         void OnGUI()
         {
             Vector2 a, b;
-            if (IsSpectator)
+            if (IsSpectator && !InspectingReplayUnits)
             {
                 var view = SpectatorView;
                 if (view == null || !view.Box || !view.HasMouse) return;

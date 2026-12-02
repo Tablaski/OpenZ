@@ -181,7 +181,8 @@ namespace OpenZ
                 foreach (var m in o.Minions) { if (m.KillAt >= 0) continue; var mp = g.Views.TryGetValue(m.Id, out var mv) ? mv.transform.position : g.CenterWorld(m); if (BoardingView.FigureAt(m, ref mp)) { OzLavaWade.Lift(ref mp, 0.2f); Draw(selRing, mp + Vector3.up * 0.25f, 0.7f * OzHeroSquadView.Tall(m), minionMat); } }   /* K431: a member still inside its carrier gets no ring, one getting out its ring at its figure */   // KC4b: a hero's size; none for a member that left the map
                 if (ghost)
                 {
-                    if (tracked != null) DrawGhostRoute(g, o, tracked);
+                    if (input.InspectingReplayUnits) DrawReplayRoute(g, o);
+                    else if (tracked != null) DrawGhostRoute(g, o, tracked);
                     continue;
                 }
                 if (o.Patrolling)
@@ -301,6 +302,37 @@ namespace OpenZ
                 previewDots.Add(Seat(game, p, .12f, OnDeck(p)));
             }
             foreach (var p in previewDots) Draw(dot, p, .15f, markerMat);
+        }
+
+        void DrawReplayRoute(ZGame game, ZObject unit)
+        {
+            if (unit.Patrolling)
+            {
+                var from = Px(game, unit.PatrolAx, unit.PatrolAy, out bool fromDeck);
+                var to = Px(game, unit.PatrolBx, unit.PatrolBy, out bool toDeck);
+                Leg(game, from, fromDeck, to, toDeck, .7f, 1.6f, .1f, .14f, markerMat);
+                Draw(ring, from + Vector3.up * .1f, .8f, markerMat);
+                Draw(ring, to + Vector3.up * .1f, .8f, markerMat);
+            }
+
+            var previous = game.CenterWorld(unit);
+            bool previousDeck = OnDeck(previous);
+            if (unit.IsMoving || unit.Waypoints.Count > 0 && unit.PathPoints?.Count > 0)
+            {
+                PathPoint(unit.CurrentTarget.x, unit.CurrentTarget.y);
+                if (unit.PathPoints != null)
+                    foreach (var point in unit.PathPoints) PathPoint(point.x, point.y);
+            }
+            foreach (var order in unit.Waypoints)
+                Draw(ring, Px(game, order.x, order.y, out _) + Vector3.up * .08f, .65f, markerMat);
+
+            void PathPoint(int x, int y)
+            {
+                var point = Px(game, x, y, out bool deck);
+                Leg(game, previous, previousDeck, point, deck, .8f, 1.2f, .1f, .12f, pathMat);
+                previous = point;
+                previousDeck = deck;
+            }
         }
 
         void DrawGhostRoute(ZGame game, ZObject unit, OpenZ.Multiplayer.DuelRuntime.GhostFrame view)

@@ -25,9 +25,11 @@ namespace OpenZ.Multiplayer
             ghostLayer.Fill();
             ghostBand = Hud.Node("Ghost controls", ghostLayer);
             Hud.Plate(ghostBand, "md", 0, OzForkOptions.Accent);
-            DrawGhostIcon(ghostBand, 14, 9, 23);
-            Label(ghostBand, title, 44, 13, 67, 17, OzForkOptions.Accent);
-            ghostStatus = Label(ghostBand, "", 115, 16, 270, 13, OzUi.Muted);
+            var wordmark = Hud.Node("OpenZ-VK", ghostBand);
+            wordmark.TL(12, 4, 82, 29);
+            OpenZHud.DrawForkWordmark(wordmark, 82, 29);
+            Label(ghostBand, title, 100, 11, 48, 15, OzForkOptions.Accent);
+            ghostStatus = Label(ghostBand, "", 14, 32, 194, 12, OzUi.Muted);
             ghostFogControl = null;
             ghostFogStatus = null;
             ghostBandWidth = 0;
@@ -146,7 +148,6 @@ namespace OpenZ.Multiplayer
             float width = besideScore ? Mathf.Min(room, maxWidth) : Mathf.Min(maxWidth, ghostLayer.rect.width - left * 2);
             float height = Mathf.Clamp(scoreHeight, 92, 122);
             var pos = new Vector2(left, y + (besideScore ? 0 : scoreHeight + 8));
-            hud.PlaceGhostWordmark(besideScore, ghostCorners[2].x, Screen.height - (pos.y + height) * scale);
             if (ghostBand.anchoredPosition != new Vector2(pos.x, -pos.y) || ghostBandWidth != width || ghostBandHeight != height)
                 ghostBand.TL(pos.x, pos.y, width, height);
             if (ghostBandWidth == width && ghostBandHeight == height) return;

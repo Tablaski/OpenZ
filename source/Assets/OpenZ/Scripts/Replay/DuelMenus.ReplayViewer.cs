@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -20,7 +21,11 @@ namespace OpenZ.Multiplayer
         ReplayStatistics replayStatistics;
         Task<ReplayStatistics> replayStatsTask;
         CancellationTokenSource replayStatsCancel;
-        OzText replayPlayLabel, replayClock, replayCommentTime, replayComment, replayMessage, replayChartValues;
+        static readonly float[] ReplaySpeeds = { .25f, .5f, .75f, 1f, 1.5f, 2f, 3f, 4f };
+        const float ReplayIconSize = 21f;
+        OzText replayClock, replayCommentTitle, replayCommentTime, replayComment, replayMessage, replayChartValues, replayOrders;
+        Image replayPlayIcon;
+        bool replayPlayIconPlaying;
         RectTransform replayCommentNotification;
         ReplayTrackGraphic replayTrack, replayTerritories, replayUnits;
 
@@ -59,13 +64,15 @@ namespace OpenZ.Multiplayer
 
         void BuildReplayViewer()
         {
-            replayPlayLabel = replayClock = replayMessage = replayChartValues = null;
+            replayClock = replayMessage = replayChartValues = null;
+            replayPlayIcon = null;
             replayTrack = replayTerritories = replayUnits = null;
             if (!replayViewer) return;
             BuildReplayGhostBand();
             Button(root, replayControls ? "HIDE CONTROLS" : "SHOW CONTROLS", 735, 1008, 221, ToggleReplayControls, height: 42);
             Button(root, "EXIT REPLAY", 967, 1008, 204, ExitReplayPlayback, height: 42);
             BuildReplayCommentNotification();
+            BuildReplayOrders();
             replayMessage = Label(root, "", 500, 1054, 910, 16, OzUi.Amber);
             if (!replayControls && replayDialog == ReplayDialog.None)
             {
@@ -73,34 +80,110 @@ namespace OpenZ.Multiplayer
                 return;
             }
 
-            var panel = Panel("REPLAY", 82, 755, 1756, 236);
-            ClipReplayText(Label(panel, replayViewer.Entry.Title, 140, 21, 960, 19, OzUi.Ink));
-            replayClock = Label(panel, "", 1452, 22, 267, 19, OzUi.Ink);
-            replayTrack = BuildReplayTrack(panel, 25, 68, 1706, 45, 0);
-            var play = Button(panel, "", 25, 129, 128, replayViewer.TogglePlay, true, height: 41);
-            replayPlayLabel = Label(play, "", 13, 11, 104, 16, OzUi.Ink);
-            replayPlayLabel.graphic.raycastTarget = false;
-            Button(panel, "PREV MARKER", 164, 129, 166, () => JumpReplayNote(false), height: 41);
-            Button(panel, "NEXT MARKER", 341, 129, 166, () => JumpReplayNote(true), height: 41);
-            Button(panel, "PREV SEGMENT", 518, 129, 177, () => replayViewer.AdjacentSegment(false), height: 41);
-            Button(panel, "NEXT SEGMENT", 706, 129, 177, () => replayViewer.AdjacentSegment(true), height: 41);
-            Button(panel, "ADD BOOKMARK", 895, 129, 186, () => OpenReplayDialog(ReplayDialog.Bookmark), height: 41);
-            Button(panel, "ADD COMMENT", 1093, 129, 186, () => OpenReplayDialog(ReplayDialog.Comment), height: 41);
-            Button(panel, "BOOKMARKS & COMMENTS", 1291, 129, 296, () => OpenReplayDialog(ReplayDialog.Notes), height: 41);
-            Button(panel, "STATS", 1598, 129, 131, () => { replayCharts = !replayCharts; dirty = true; }, replayCharts, height: 41);
-            Button(panel, replayViewer.ShowComments ? "HIDE COMMENTS" : "SHOW COMMENTS", 1393, 182, 168,
-                () => { replayViewer.ShowComments = !replayViewer.ShowComments; dirty = true; }, replayViewer.ShowComments, height: 40);
-            Button(panel, "PAUSE AT NOTES", 1572, 182, 157,
-                () => { replayViewer.PauseAtComments = !replayViewer.PauseAtComments; dirty = true; }, replayViewer.PauseAtComments, height: 40);
+            BuildReplayTransport();
             if (replayCharts) BuildReplayCharts();
             if (replayDialog == ReplayDialog.Notes) BuildReplayNotes();
             else if (replayDialog != ReplayDialog.None) BuildReplayDialog();
             UpdateReplayLabels();
         }
 
+        void BuildReplayTransport()
+        {
+            var panel = Hud.Node("Replay playback", root);
+            panel.TL(360, 878, 1200, 114);
+            Hud.Plate(panel, "md", tab: OzForkOptions.Accent);
+            ClipReplayText(Label(panel, replayViewer.Entry.Title, 15, 11, 900, 16, OzUi.Ink));
+            replayClock = Hud.Label(panel, "Replay time", "", 16, OzUi.Ink).At(1185, 11, OzH.R, false, 225);
+            replayTrack = BuildReplayTrack(panel, 15, 36, 1170, 27, 0);
+
+            var play = Button(panel, "", 15, 70, 50, replayViewer.TogglePlay, true, height: 34);
+            play.name = "Play or pause";
+            replayPlayIconPlaying = replayViewer.Playing;
+            replayPlayIcon = Hud.Icon(play, "Playback icon", replayPlayIconPlaying ? "pause" : "play",
+                14.5f, 6.5f, ReplayIconSize, OzUi.GM950);
+            Button(panel, "PREV NOTE", 74, 70, 104, () => JumpReplayNote(false), height: 34);
+            Button(panel, "NEXT NOTE", 184, 70, 104, () => JumpReplayNote(true), height: 34);
+            Button(panel, "NOTES", 294, 70, 78, () => OpenReplayDialog(ReplayDialog.Notes), height: 34);
+            Button(panel, "ADD BOOKMARK", 387, 70, 138, () => OpenReplayDialog(ReplayDialog.Bookmark), height: 34);
+            Button(panel, "ADD COMMENT", 531, 70, 128, () => OpenReplayDialog(ReplayDialog.Comment), height: 34);
+            Button(panel, "PREV SEG.", 674, 70, 99, () => replayViewer.AdjacentSegment(false), height: 34);
+            Button(panel, "NEXT SEG.", 779, 70, 99, () => replayViewer.AdjacentSegment(true), height: 34);
+            Button(panel, "STATS", 884, 70, 70, () => { replayCharts = !replayCharts; dirty = true; }, replayCharts, height: 34);
+            BuildReplaySpeedSlider(panel);
+        }
+
+        void BuildReplaySpeedSlider(RectTransform panel)
+        {
+            Label(panel, "SPEED", 970, 80, 57, 13, OzUi.Muted);
+            var sliderRoot = Hud.Node("Replay speed", panel);
+            sliderRoot.TL(1028, 70, 101, 34);
+            var target = Hud.Img(sliderRoot, "Speed slider hit area", Color.clear);
+            target.rectTransform.Fill();
+            target.raycastTarget = true;
+            Hud.Img(sliderRoot, "Speed track", OzUi.GM600).rectTransform.TL(6, 15, 89, 4);
+            var travel = Hud.Node("Speed handle travel", sliderRoot);
+            travel.Fill(6, 0, 6, 0);
+            var handle = Hud.Img(travel, "Speed handle", OzForkOptions.Accent);
+            handle.rectTransform.sizeDelta = new Vector2(12, -16);
+            var slider = sliderRoot.gameObject.AddComponent<Slider>();
+            slider.targetGraphic = handle;
+            slider.handleRect = handle.rectTransform;
+            slider.wholeNumbers = true;
+            slider.maxValue = ReplaySpeeds.Length - 1;
+            slider.SetValueWithoutNotify(Array.IndexOf(ReplaySpeeds, replayViewer.Speed));
+            var rate = Label(panel, ReplayRateLabel(), 1137, 79, 48, 15, OzUi.Ink);
+            slider.onValueChanged.AddListener(index =>
+            {
+                replayViewer.Speed = ReplaySpeeds[(int)index];
+                rate.Set(ReplayRateLabel());
+            });
+        }
+
+        string ReplayRateLabel() => replayViewer.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "x";
+
+        void BuildReplayOrders()
+        {
+            var panel = Panel("RECORDED ORDERS", 1506, 181, 386, 124);
+            replayOrders = Hud.Label(panel, "Orders", "", 15, OzUi.Ink).Body(24, 48, 338);
+            replayOrders.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 68);
+            panel.gameObject.SetActive(false);
+        }
+
+        void UpdateReplayOrders(PlayerInput input)
+        {
+            var selection = input && input.InspectingReplayUnits && !replayViewer.InGap ? input.DisplaySelection : null;
+            bool visible = selection?.Count > 0 && replayDialog == ReplayDialog.None;
+            replayOrders.rectTransform.parent.gameObject.SetActiveFast(visible);
+            if (!visible) return;
+            var rows = selection.Take(3).Select(unit =>
+            {
+                string orders = string.Join(", ", unit.Waypoints.Take(3).Select(order => ReplayOrderName(order.mode)));
+                if (unit.Waypoints.Count > 3) orders += ", ...";
+                if (orders.Length == 0) orders = unit.Patrolling ? "Patrol" : "No queued order";
+                return UnitInfo.Name(unit.Type) + " #" + unit.Id + ": " + orders;
+            });
+            string summary = string.Join("\n", rows);
+            if (selection.Count > 3) summary += "\n+" + (selection.Count - 3) + " more selected";
+            replayOrders.Set(summary);
+        }
+
+        static string ReplayOrderName(WpMode mode) => mode switch
+        {
+            WpMode.ForceMove => "Force move",
+            WpMode.CraneRepair => "Repair structure",
+            WpMode.UnitRepair => "Go for repairs",
+            WpMode.Agro => "Attack move",
+            WpMode.EnterFort => "Enter fort",
+            WpMode.PickupGrenades => "Pick up grenades",
+            _ => mode.ToString()
+        };
+
         void BuildReplayCommentNotification()
         {
-            replayCommentNotification = Panel("REPLAY COMMENT", 430, 181, 1060, 124);
+            replayCommentNotification = Hud.Node("Replay note notification", root);
+            replayCommentNotification.TL(430, 181, 1060, 124);
+            Hud.Plate(replayCommentNotification, "lg", tab: OzForkOptions.Accent);
+            replayCommentTitle = Label(replayCommentNotification, "", 24, 20, 600, 20, OzForkOptions.Accent);
             replayCommentTime = Hud.Label(replayCommentNotification, "Comment time", "", 16, OzUi.Muted)
                 .At(1036, 22, OzH.R, false, 120);
             replayComment = Hud.Label(replayCommentNotification, "Comment", "", 18, OzUi.Ink)
@@ -124,10 +207,6 @@ namespace OpenZ.Multiplayer
         void BuildReplayGhostBand()
         {
             BuildGhostBand(overlayRoot, "REPLAY");
-            if (replayViewer.Entry.Header.Mode != ReplayMode.Multiplayer)
-                Label(ghostBand, "BOTS HAVE NO POV", 14, 33, 190, 12, OzUi.Muted).graphic.raycastTarget = false;
-            else if (!replayViewer.Entry.HasPerspective)
-                Label(ghostBand, "NO RECORDED POV", 14, 33, 190, 12, OzUi.Muted).graphic.raycastTarget = false;
             if (replayViewer.Entry.HasPerspective)
             {
                 int seat = replayViewer.Entry.Header.Seat;
@@ -142,6 +221,8 @@ namespace OpenZ.Multiplayer
         void SetReplayFollow(bool follow)
         {
             replayViewer.SetFollow(follow);
+            var input = OpenZHud.I ? OpenZHud.I.input : null;
+            if (input) input.ResetReplayInspection();
             dirty = true;
         }
 
@@ -155,12 +236,11 @@ namespace OpenZ.Multiplayer
         void JumpReplayNote(bool next)
         {
             long tick = replayViewer.Tick;
-            var notes = replayViewer.Entry.Details.notes;
-            var note = next ? notes.Where(entry => entry.tick > tick).OrderBy(entry => entry.tick).FirstOrDefault() :
-                notes.Where(entry => entry.tick < tick).OrderByDescending(entry => entry.tick).FirstOrDefault();
-            if (note == null) return;
-            replayViewer.Pause();
-            replayViewer.Seek(note.tick);
+            var notes = replayViewer.Entry.Details.notes.OrderBy(note => note.tick).ToArray();
+            int selected = Array.IndexOf(notes, replayViewer.SelectedNote);
+            int index = selected >= 0 ? selected + (next ? 1 : -1) :
+                next ? Array.FindIndex(notes, note => note.tick >= tick) : Array.FindLastIndex(notes, note => note.tick <= tick);
+            if (index >= 0 && index < notes.Length) replayViewer.SeekNote(notes[index]);
         }
 
         void BuildReplayCharts()
@@ -204,6 +284,10 @@ namespace OpenZ.Multiplayer
         {
             var notes = replayViewer.Entry.Details.notes.OrderBy(note => note.tick).ToArray();
             var panel = Panel("BOOKMARKS & COMMENTS", 391, 177, 1138, 553);
+            Button(panel, replayViewer.ShowComments ? "HIDE COMMENTS" : "SHOW COMMENTS", 455, 12, 198,
+                () => { replayViewer.ShowComments = !replayViewer.ShowComments; dirty = true; }, height: 39);
+            Button(panel, replayViewer.PauseAtComments ? "PAUSE AT NOTES ON" : "PAUSE AT NOTES OFF", 665, 12, 246,
+                () => { replayViewer.PauseAtComments = !replayViewer.PauseAtComments; dirty = true; }, height: 39);
             Button(panel, "CLOSE", 922, 12, 190, () => { replayDialog = ReplayDialog.None; dirty = true; }, height: 39);
             if (notes.Length == 0) Label(panel, "No bookmarks or comments.", 35, 91, 920, 20, OzUi.Muted);
             var list = Scroll(panel, 25, 66, 1088, 465, false, Mathf.Max(465, notes.Length * 54));
@@ -211,7 +295,12 @@ namespace OpenZ.Multiplayer
             {
                 var note = notes[i];
                 int y = i * 54;
-                Button(list, ReplayPlayback.Clock(note.tick), 4, y, 108, () => replayViewer.Seek(note.tick), height: 44);
+                Button(list, ReplayPlayback.Clock(note.tick), 4, y, 108, () =>
+                {
+                    replayViewer.SeekNote(note);
+                    replayDialog = ReplayDialog.None;
+                    dirty = true;
+                }, height: 44);
                 bool recorded = replayViewer.Timeline.Archive.Locate(note.tick, out _, out _);
                 Label(list, note.comment ? "COMMENT" : "BOOKMARK", 129, y + 10, 123, 14, OzUi.Muted);
                 ClipReplayText(Label(list, recorded ? note.text : "Scene unavailable: " + note.text, 252, y + 9, 545, 16, OzUi.Ink));
@@ -264,24 +353,36 @@ namespace OpenZ.Multiplayer
         {
             if (!replayViewer) return;
             long tick = replayViewer.Tick;
-            replayPlayLabel?.Set(replayViewer.Playing ? "PAUSE" : "PLAY");
+            if (replayPlayIcon && replayPlayIconPlaying != replayViewer.Playing)
+            {
+                replayPlayIconPlaying = replayViewer.Playing;
+                Hud.SetIcon(replayPlayIcon, replayPlayIconPlaying ? "pause" : "play", ReplayIconSize);
+            }
             replayClock?.Set($"{ReplayPlayback.Clock(tick)} / {ReplayPlayback.Clock(replayViewer.Timeline.EndTick)}");
             replayMessage?.Set(replayViewer.Status ?? replayStatus);
-            var comment = !replayViewer.InGap && replayViewer.ShowComments && replayDialog == ReplayDialog.None
-                ? replayViewer.Entry.Details.notes.LastOrDefault(note => note.comment && note.tick <= tick && tick - note.tick < 500 &&
-                    replayViewer.Timeline.Archive.Locate(note.tick, out _, out _)) : null;
-            replayCommentNotification.gameObject.SetActiveFast(comment != null);
-            if (comment != null)
+            ReplayNote note = replayViewer.SelectedNote;
+            if (note != null && !replayViewer.Entry.Details.notes.Contains(note)) note = null;
+            if (note == null && !replayViewer.InGap && replayViewer.ShowComments)
+                foreach (var comment in replayViewer.Entry.Details.notes)
+                    if (comment.comment && comment.tick <= tick && tick - comment.tick < 500 &&
+                        (note == null || comment.tick >= note.tick) && replayViewer.Timeline.Archive.Locate(comment.tick, out _, out _))
+                        note = comment;
+            replayCommentNotification.gameObject.SetActiveFast(note != null && replayDialog == ReplayDialog.None);
+            if (note != null)
             {
-                replayCommentTime.Set(ReplayPlayback.Clock(comment.tick));
-                replayComment.Set(comment.text);
+                replayCommentTitle.Set(note.comment ? "REPLAY COMMENT" : "REPLAY BOOKMARK");
+                replayCommentTime.Set(ReplayPlayback.Clock(note.tick));
+                replayComment.Set(note.text);
             }
             var hud = OpenZHud.I;
+            UpdateReplayOrders(hud ? hud.input : null);
             if (ghostBand && hud && hud.GhostScorePanel)
             {
                 ghostBand.gameObject.SetActiveFast(hud.hudVisible);
-                ghostStatus.Set(replayViewer.Following ? "FOLLOWING RECORDER" :
-                    replayViewer.Entry.HasPerspective ? "FREE CAMERA" : "FREE CAM ONLY");
+                if (replayViewer.Following) ghostStatus.Set("FOLLOWING RECORDER");
+                else if (replayViewer.Entry.Header.Mode != ReplayMode.Multiplayer)
+                    ghostStatus.Set(replayViewer.Entry.HasPerspective ? "FREE CAM / BOTS HAVE NO POV" : "FREE CAM ONLY / BOTS HAVE NO POV");
+                else ghostStatus.Set(replayViewer.Entry.HasPerspective ? "FREE CAMERA" : "FREE CAM ONLY / NO RECORDED POV");
                 if (hud.hudVisible) LayoutGhostBand(hud);
                 UpdateGhostCursor(hud.hudVisible ? replayViewer.Perspective : null);
             }
@@ -352,7 +453,7 @@ namespace OpenZ.Multiplayer
                     Quad(mesh, start, rect.yMin + 10, Math.Min(rect.xMax, Math.Max(start + 2, end)), rect.yMax - 10, Recorded);
                 }
                 foreach (var note in viewer.Entry.Details.notes)
-                    Quad(mesh, X(note.tick) - 1, rect.yMin + 6, X(note.tick) + 2, rect.yMax - 6, note.comment ? (Color32)OzUi.Ink : (Color32)OzUi.Amber);
+                    Quad(mesh, X(note.tick) - 1, rect.yMin + 3, X(note.tick) + 2, rect.yMax - 3, note.comment ? (Color32)OzUi.Ink : (Color32)OzUi.Amber);
             }
             else if (statistics != null)
             {

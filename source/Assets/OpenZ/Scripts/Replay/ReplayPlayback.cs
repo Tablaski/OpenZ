@@ -29,6 +29,8 @@ namespace OpenZ.Replay
         internal bool InGap { get; private set; }
         internal bool ShowComments { get; set; } = true;
         internal bool PauseAtComments { get; set; }
+        internal float Speed { get; set; } = 1f;
+        internal ReplayNote SelectedNote { get; private set; }
         internal bool Following { get; private set; }
         internal DuelRuntime.GhostFrame Perspective => Following && !InGap ? perspective : null;
 
@@ -87,6 +89,7 @@ namespace OpenZ.Replay
             if (Timeline == null || Status?.StartsWith("Playback failed:", StringComparison.Ordinal) == true) return;
             if (!Playing && Tick >= Timeline.LastTick) Seek(Timeline.FirstTick);
             Playing = !Playing;
+            if (Playing) SelectedNote = null;
         }
 
         internal void Pause() => Playing = false;
@@ -94,7 +97,7 @@ namespace OpenZ.Replay
         internal void Step(float seconds)
         {
             if (Timeline == null || !Playing) return;
-            double targetTick = Math.Min(Timeline.LastTick, position + Math.Min(seconds, .12f) / ZConst.TICK);
+            double targetTick = Math.Min(Timeline.LastTick, position + Math.Min(seconds, .12f) * Speed / ZConst.TICK);
             if (Timeline.Archive.Locate(Tick, out _, out int oldFrame))
             {
                 int next = oldFrame + 1;
@@ -124,7 +127,18 @@ namespace OpenZ.Replay
             if (comment != null || Tick >= Timeline.LastTick) Pause();
         }
 
-        internal void Seek(long tick) => Move(tick, true);
+        internal void Seek(long tick)
+        {
+            SelectedNote = null;
+            Move(tick, true);
+        }
+
+        internal void SeekNote(ReplayNote note)
+        {
+            Pause();
+            Seek(note.tick);
+            SelectedNote = note;
+        }
 
         void Move(double tick, bool seek)
         {

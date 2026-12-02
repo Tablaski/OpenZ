@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -21,7 +20,6 @@ namespace OpenZ.Multiplayer
         ReplayStatistics replayStatistics;
         Task<ReplayStatistics> replayStatsTask;
         CancellationTokenSource replayStatsCancel;
-        static readonly float[] ReplaySpeeds = { .25f, .5f, .75f, 1f, 1.5f, 2f, 3f, 4f };
         const float ReplayIconSize = 21f;
         OzText replayClock, replayCommentTitle, replayCommentTime, replayComment, replayMessage, replayChartValues, replayOrders;
         Image replayPlayIcon;
@@ -145,18 +143,18 @@ namespace OpenZ.Multiplayer
             slider.targetGraphic = handle;
             slider.handleRect = handle.rectTransform;
             slider.wholeNumbers = true;
-            slider.maxValue = ReplaySpeeds.Length - 1;
-            slider.SetValueWithoutNotify(Array.IndexOf(ReplaySpeeds, replayViewer.Speed));
+            slider.maxValue = ReplayPlayback.Speeds.Length - 1;
+            slider.SetValueWithoutNotify(Array.IndexOf(ReplayPlayback.Speeds, replayViewer.Speed));
             var rate = Label(panel, ReplayRateLabel(), 1137, 79, 48, 15, OzUi.Ink);
             slider.onValueChanged.AddListener(index =>
             {
-                replayViewer.Speed = ReplaySpeeds[(int)index];
+                replayViewer.Speed = ReplayPlayback.Speeds[(int)index];
                 rate.Set(ReplayRateLabel());
             });
             return sliderRoot;
         }
 
-        string ReplayRateLabel() => replayViewer.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "x";
+        string ReplayRateLabel() => ReplayPlayback.RateLabel(replayViewer.Speed);
 
         void BuildReplayOrders()
         {

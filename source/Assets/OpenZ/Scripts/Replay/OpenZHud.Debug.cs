@@ -14,7 +14,7 @@ namespace OpenZ
             debugButton = HudButton.Make(cmdBar, "DebugReport", "DEBUG", new Vector2(62, OzLayout.KeyH), HudButtonKind.Key);
             debugButton.Rt.Place(new OzRect(OzLayout.CommandBar.w + 52, OzLayout.KeyY, 62, OzLayout.KeyH));
             debugButton.OnClick = _ => session.Open();
-            debugButton.Tooltip = "DEBUG REPORT|Pause and review the last 30 seconds.";
+            debugButton.Tooltip = "DEBUG REPORT|Click or press Tab twice to pause and review the last 30 seconds.";
             AddBlocker(debugButton.Rt);
             RefreshDebugButton();
         }

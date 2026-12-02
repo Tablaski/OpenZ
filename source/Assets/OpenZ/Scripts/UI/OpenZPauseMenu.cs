@@ -588,6 +588,7 @@ namespace OpenZ
             if (OzBehaviorOptions.CapturesInput || Multiplayer.DuelRuntime.CapturesInput || hud == null || game == null || game.World == null)
             {
                 duelEscapeStarted = -1;
+                OpenZ.Replay.DebugSession.For(game)?.HandleTab(false);
                 return;
             }
             var kb = Keyboard.current; var m = Mouse.current;
@@ -596,8 +597,12 @@ namespace OpenZ
             if (OzForkOptions.CaptureChatBinding()) esc = false;
             if (IsOpen && showControls && showBuildKeys && !OzConfirm.Blocks && buildKeyOptions?.Capture() == true) esc = false;
             if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
-                Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugPaused ||
-                (esc && OpenZ.Replay.DebugSession.For(game)?.HandleEscape(CanOpenFromEscape || IsOpen) == true)) return;
+                Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugPaused) return;
+            if (OpenZ.Replay.DebugSession.For(game)?.HandleTab(!IsOpen && esc && CanOpenFromEscape) == true)
+            {
+                duelEscapeStarted = -1;
+                return;
+            }
             if (Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.Playing) esc = DuelEscape(kb, esc);
             else
             {

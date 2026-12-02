@@ -29,6 +29,10 @@ namespace OpenZ.Replay
         internal bool InGap { get; private set; }
         internal bool ShowComments { get; set; } = true;
         internal bool PauseAtComments { get; set; }
+        internal static readonly float[] Speeds = { .25f, .5f, .75f, 1f, 1.5f, 2f, 3f, 4f };
+        internal static string RateLabel(float speed) =>
+            speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x";
+
         internal float Speed { get; set; } = 1f;
         internal ReplayNote SelectedNote { get; private set; }
         internal bool Following { get; private set; }

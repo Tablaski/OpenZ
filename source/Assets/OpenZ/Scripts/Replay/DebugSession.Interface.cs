@@ -18,17 +18,19 @@ namespace OpenZ.Replay
         Vector2 panelScroll;
         GUIStyle heading, label, button, marker, textArea, textField;
         const string DescriptionField = "DebugDescription", DestinationField = "DebugDestination";
-        float Scale => Mathf.Clamp(Screen.height / 850f, .65f, 1.65f);
+        float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f), Screen.width / 440f);
         float Width => Screen.width / Scale;
         float Height => Screen.height / Scale;
-        Rect Side => new Rect(Width - 346, 55, 334, Height - 155);
-        Rect Timeline => new Rect(12, Height - 91, clip == null ? Width - 24 : Width - 367, 67);
+        float SideWidth => Mathf.Clamp(Width * .25f, 268, 320);
+        float SideBottom => ShowingCharts && Width < 780 ? Charts.y - 8 : Timeline.y - 8;
+        Rect Side => new Rect(Width - SideWidth - 12, 55, SideWidth, Mathf.Clamp(SideBottom - 55, 195, 427));
         internal bool EditingText { get; private set; }
 
         internal bool OverPanel(Vector2 position)
         {
             var p = new Vector2(position.x, Screen.height - position.y) / Scale;
-            return clip != null && (Side.Contains(p) || Timeline.Contains(p)) || hud && hud.IsOverUi(position);
+            return clip != null && (Side.Contains(p) || ControlsToggle.Contains(p) ||
+                showControls && Timeline.Contains(p) || ShowingCharts && Charts.Contains(p)) || hud && hud.IsOverUi(position);
         }
 
         void OnGUI()
@@ -46,8 +48,8 @@ namespace OpenZ.Replay
                 {
                     var frame = clip.At(selectedTick);
                     Battlefield(frame);
+                    DrawPlayback();
                     ReportPanel(frame);
-                    ReplayControls();
                     string focused = GUI.GetNameOfFocusedControl();
                     EditingText = focused == DescriptionField || focused == DestinationField;
                 }
@@ -112,7 +114,7 @@ namespace OpenZ.Replay
         {
             var side = Side;
             DrawPanel(side);
-            GUI.Label(new Rect(side.x + 12, side.y + 8, 308, 23), "DEBUG REPORT", heading);
+            GUI.Label(new Rect(side.x + 12, side.y + 8, side.width - 24, 23), "DEBUG REPORT", heading);
             bool editable = saving == null;
             GUI.enabled = editable;
             GUILayout.BeginArea(new Rect(side.x + 12, side.y + 38, side.width - 24, side.height - 79));
@@ -121,17 +123,24 @@ namespace OpenZ.Replay
             GUILayout.BeginHorizontal();
             Category("Pathfinding");
             Category("Dodging");
+            Category("Maps");
             Category("Other");
             GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (capture.HasModernAi || Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugHasModernAi) Category("AI 2026");
-            if (OzAiMapCatalog.Find(game.level) != null) Category("AI Maps");
-            if (Sim.OzPortfolioLibrary.Find(game.level) != null) Category("Random Generator");
-            GUILayout.EndHorizontal();
+            bool modernAi = capture.HasModernAi || Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugHasModernAi;
+            bool aiMap = OzAiMapCatalog.Find(game.level) != null;
+            bool generatedMap = Sim.OzPortfolioLibrary.Find(game.level) != null;
+            if (modernAi || aiMap || generatedMap)
+            {
+                GUILayout.BeginHorizontal();
+                if (modernAi) Category("AI 2026");
+                if (aiMap) Category("AI Maps");
+                if (generatedMap) Category("Random Generator");
+                GUILayout.EndHorizontal();
+            }
             GUILayout.Space(5);
             GUILayout.Label("WHAT HAPPENED?", label);
             GUI.SetNextControlName(DescriptionField);
-            description = GUILayout.TextArea(description, 4000, textArea, GUILayout.MinHeight(66));
+            description = GUILayout.TextArea(description, 4000, textArea, GUILayout.Height(132));
             GUILayout.Space(5);
             GUILayout.BeginHorizontal();
             ModeButton(Mode.Inspect);
@@ -155,8 +164,11 @@ namespace OpenZ.Replay
             }
             else GUILayout.Label(mode == Mode.Units ? "Click a unit to add or remove a highlight at this time."
                 : editArea > 0 ? $"Drag a new rectangle for #{editArea} at this time." : "Drag on the map to add an area.", label);
-            GUILayout.Space(5);
-            GUILayout.Label("HIGHLIGHTS", label);
+            if (marks.Count > 0)
+            {
+                GUILayout.Space(5);
+                GUILayout.Label("HIGHLIGHTS", label);
+            }
             foreach (var group in marks.GroupBy(mark => mark.number))
             {
                 var versions = group.OrderBy(mark => mark.tick).ToArray();
@@ -181,41 +193,240 @@ namespace OpenZ.Replay
             if (!string.IsNullOrEmpty(status)) GUILayout.Label(status, label);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
-            if (GUI.Button(new Rect(side.x + 12, side.yMax - 33, 150, 25), "CANCEL", button)) Close(true);
+            float actionWidth = (side.width - 30) / 2;
+            if (GUI.Button(new Rect(side.x + 12, side.yMax - 33, actionWidth, 25), "CANCEL", button)) Close(true);
             GUI.backgroundColor = Violet;
-            if (GUI.Button(new Rect(side.x + 171, side.yMax - 33, 151, 25), "SAVE REPORT", button)) Save();
+            if (GUI.Button(new Rect(side.xMax - 12 - actionWidth, side.yMax - 33, actionWidth, 25), "SAVE REPORT", button)) Save();
             GUI.backgroundColor = Color.white;
             GUI.enabled = true;
         }
 
-        void ReplayControls()
+        static readonly Color Recorded = new Color32(157, 83, 34, 255);
+        static readonly Color TrackBacking = new Color32(23, 24, 21, 249);
+        static readonly int TimelineDragId = "Debug timeline".GetHashCode();
+        readonly bool[] shownTeams = new bool[9];
+        ReplayStatistics statistics;
+        int speedIndex;
+        bool showControls, showCharts, showTeamFilters;
+        bool ShowingCharts => showControls && showCharts;
+        float PlaybackWidth => Mathf.Min(Width - 24, 860);
+        Rect Timeline => new Rect((Width - PlaybackWidth) * .5f, Height - 154, PlaybackWidth, 86);
+        Rect ControlsToggle => new Rect((Width - 132) * .5f, Height - 60, 132, 25);
+        Rect Charts => new Rect(12, Timeline.y - 218, Mathf.Min(Width - (Width >= 780 ? SideWidth + 36 : 24), 860), 208);
+
+        void ResetPlaybackControls()
+        {
+            showControls = true;
+            showCharts = showTeamFilters = false;
+            speedIndex = Array.IndexOf(ReplayPlayback.Speeds, 1f);
+            statistics = null;
+            Array.Fill(shownTeams, true);
+            panelScroll = Vector2.zero;
+        }
+
+        void DrawPlayback()
         {
             if (clip == null) return;
-            Rect timeline = Timeline;
-            DrawPanel(timeline);
-            float left = timeline.x + 60, right = timeline.xMax - 57;
-            float radius = Math.Max(1f, report.triggerTick - firstTick);
-            GUI.Label(new Rect(timeline.x + 8, timeline.y + 5, 58, 18), Relative(firstTick), label);
-            GUI.Label(new Rect(right + 7, timeline.y + 5, 53, 18), Relative(selectedTick), label);
-            float value = GUI.HorizontalSlider(new Rect(left, timeline.y + 10, right - left, 16), selectedTick - firstTick, 0, radius);
-            if (Math.Abs(value - (selectedTick - firstTick)) > .01f) Seek(firstTick + (long)Math.Round(value));
-            if (report.bookmarkTick >= firstTick)
+            GUI.enabled = saving == null;
+            if (ReplayButton(ControlsToggle, showControls ? "HIDE CONTROLS" : "SHOW CONTROLS"))
+                showControls = !showControls;
+            if (showControls)
             {
-                float x = Mathf.Lerp(left, right, (report.bookmarkTick - firstTick) / radius);
-                Fill(new Rect(x - 1, timeline.y + 7, 3, 17), MarkColor);
+                var panel = Timeline;
+                DrawReplayPanel(panel);
+                var track = new Rect(panel.x + 10, panel.y + 27, panel.width - 20, 19);
+                DrawScrubber(track);
+
+                float x = panel.x + 10, y = panel.y + 53;
+                var play = new Rect(x, y, 55, 25);
+                var start = new Rect(x + 61, y, 84, 25);
+                var trigger = new Rect(x + 151, y, 111, 25);
+                var stats = new Rect(x + 268, y, 55, 25);
+                var playIcon = OzKit.GetTexture(Hud.IconRel(reading ? "pause" : "play", 18));
+                if (ReplayButton(play, playIcon ? "" : reading ? "PAUSE" : "PLAY", true))
+                    TogglePlayback();
+                if (playIcon) GUI.DrawTexture(new Rect(play.center.x - 9, play.center.y - 9, 18, 18), playIcon);
+                if (ReplayButton(start, "FIRST FRAME")) Seek(firstTick);
+                if (ReplayButton(trigger, "BACK TO TRIGGER")) BackToTrigger();
+                if (ReplayButton(stats, "STATS", showCharts))
+                {
+                    showCharts = !showCharts;
+                    if (showCharts && statistics == null) ReadDebugStatistics();
+                }
+
+                float speedX = x + 333;
+                float speedWidth = panel.xMax - speedX - 10;
+                float sliderX = speedWidth >= 122 ? speedX + 41 : speedX;
+                if (sliderX > speedX) GUI.Label(new Rect(speedX, y + 3, 41, 20), "SPEED", label);
+                var speedTrack = new Rect(sliderX, y + 4, panel.xMax - sliderX - 48, 17);
+                int lastSpeed = ReplayPlayback.Speeds.Length - 1;
+                Fill(new Rect(speedTrack.x + 1, speedTrack.center.y - 2, speedTrack.width - 2, 4), OzUi.GM600);
+                float handle = Mathf.Lerp(speedTrack.x + 1, speedTrack.xMax - 1, speedIndex / (float)lastSpeed);
+                Fill(new Rect(handle - 3, speedTrack.center.y - 5, 6, 10), OzUi.Amber);
+                if (TrackInput(speedTrack, lastSpeed) is long rate) speedIndex = (int)rate;
+                GUI.Label(new Rect(panel.xMax - 43, y + 3, 39, 20),
+                    ReplayPlayback.RateLabel(ReplayPlayback.Speeds[speedIndex]), label);
+
+                var mouse = Event.current.mousePosition;
+                string title = track.Contains(mouse) ? "Click or drag to jump in time." :
+                    play.Contains(mouse) ? "Play or pause (Space)." :
+                    start.Contains(mouse) ? "Jump to the start of the capture." :
+                    trigger.Contains(mouse) ? "Restore the incident time and camera." :
+                    stats.Contains(mouse) ? "Show territory and unit counts." :
+                    mouse.x >= speedX && mouse.y >= y && panel.Contains(mouse) ? "Adjust playback speed." : "DEBUG PLAYBACK";
+                GUI.Label(new Rect(x, panel.y + 5, panel.width - 137, 21), title, label);
+                GUI.Label(new Rect(panel.xMax - 123, panel.y + 5, 116, 21),
+                    Relative(selectedTick) + " / " + Relative(report.triggerTick), label);
+                if (showCharts) DrawDebugStatistics();
             }
-            float x0 = timeline.x + 10, y = timeline.y + 33;
-            if (GUI.Button(new Rect(x0, y, 56, 23), reading ? "PAUSE" : "PLAY", button))
-            {
-                if (!reading && selectedTick >= report.triggerTick) Seek(firstTick);
-                playTick = selectedTick;
-                reading = !reading;
-            }
-            if (GUI.Button(new Rect(x0 + 62, y, 101, 23), "SET BOOKMARK", button)) report.bookmarkTick = selectedTick;
-            GUI.enabled = report.bookmarkTick >= firstTick;
-            if (GUI.Button(new Rect(x0 + 169, y, 105, 23), "GO TO BOOKMARK", button)) Seek(report.bookmarkTick);
             GUI.enabled = true;
-            if (GUI.Button(new Rect(x0 + 280, y, 107, 23), "BACK TO TRIGGER", button)) BackToTrigger();
+        }
+
+        void DrawScrubber(Rect track)
+        {
+            Fill(track, TrackBacking);
+            Fill(new Rect(track.x + 1, track.center.y - 3, track.width - 2, 6), Recorded);
+            DrawSeekTrack(track);
+        }
+
+        void DrawSeekTrack(Rect track)
+        {
+            DrawPlayhead(track);
+            if (TrackInput(track, report.triggerTick - firstTick) is long offset) Seek(firstTick + offset);
+        }
+
+        long? TrackInput(Rect track, long maximum)
+        {
+            int id = GUIUtility.GetControlID(TimelineDragId, FocusType.Passive, track);
+            var e = Event.current;
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.MouseDown when GUI.enabled && e.button == 0 && track.Contains(e.mousePosition):
+                    GUIUtility.hotControl = id;
+                    GUI.FocusControl(null);
+                    return Scrub();
+                case EventType.MouseDrag when GUIUtility.hotControl == id:
+                    if (GUI.enabled) return Scrub();
+                    break;
+                case EventType.MouseUp when GUIUtility.hotControl == id && e.button == 0:
+                    GUIUtility.hotControl = 0;
+                    e.Use();
+                    break;
+            }
+            return null;
+
+            long Scrub()
+            {
+                float fraction = Mathf.InverseLerp(track.x + 1, track.xMax - 1, e.mousePosition.x);
+                e.Use();
+                return (long)Math.Round(fraction * maximum);
+            }
+        }
+
+        float TickX(Rect track, long tick) => Mathf.Lerp(track.x + 1, track.xMax - 1,
+            (float)((tick - firstTick) / (double)Math.Max(1L, report.triggerTick - firstTick)));
+
+        void DrawPlayhead(Rect track) =>
+            Fill(new Rect(TickX(track, selectedTick) - 1, track.y + 1, 2, track.height - 2), OzUi.Ink);
+
+        void ReadDebugStatistics()
+        {
+            statistics = new ReplayStatistics();
+            foreach (var frame in clip.FramesInMemory)
+            {
+                var sample = new ReplayStatistics.Sample { Tick = frame.tick };
+                foreach (var owner in frame.territoryOwners)
+                    if (owner > 0 && owner < sample.Territories.Length) sample.Territories[owner]++;
+                foreach (var unit in frame.objects)
+                    if (unit.mobile && !unit.destroyed && unit.owner > 0 && unit.owner < sample.Units.Length) sample.Units[unit.owner]++;
+                for (int team = 1; team < shownTeams.Length; team++)
+                    statistics.Teams[team] |= sample.Units[team] > 0 || sample.Territories[team] > 0;
+                statistics.Samples.Add(sample);
+            }
+        }
+
+        void DrawDebugStatistics()
+        {
+            var panel = Charts;
+            DrawReplayPanel(panel);
+            GUI.Label(new Rect(panel.x + 10, panel.y + 5, panel.width - 124, 22), "CAPTURE STATISTICS", heading);
+            if (ReplayButton(new Rect(panel.xMax - 111, panel.y + 5, 101, 23), "FILTER TEAMS", showTeamFilters))
+                showTeamFilters = !showTeamFilters;
+            float y = panel.y + 34;
+            if (showTeamFilters)
+            {
+                float cell = (panel.width - 20) / 4;
+                int slot = 0;
+                for (int team = 1; team < shownTeams.Length; team++)
+                {
+                    if (!statistics.Teams[team]) continue;
+                    var rect = new Rect(panel.x + 10 + slot % 4 * cell, y + slot / 4 * 23, cell - 4, 21);
+                    if (ReplayButton(rect, TeamColors.Name((Team)team), shownTeams[team]))
+                        shownTeams[team] = !shownTeams[team];
+                    slot++;
+                }
+                y += (slot + 3) / 4 * 23;
+            }
+            float chartHeight = (panel.yMax - y - 52) * .5f;
+            DrawChart(new Rect(panel.x + 10, y + 20, panel.width - 20, chartHeight), true);
+            DrawChart(new Rect(panel.x + 10, y + chartHeight + 42, panel.width - 20, chartHeight), false);
+        }
+
+        void DrawChart(Rect rect, bool territories)
+        {
+            string metric = territories ? "TERRITORIES HELD" : "VISIBLE MOBILE UNITS";
+            var sampleAtPlayhead = statistics.At(selectedTick);
+            string values = string.Join("  ", Enumerable.Range(1, 8)
+                .Where(team => shownTeams[team] && statistics.Teams[team])
+                .Select(team => TeamColors.Name((Team)team) + " " + Counts(sampleAtPlayhead)[team]));
+            GUI.Label(new Rect(rect.x, rect.y - 19, rect.width, 18), metric + "   " + values, label);
+            if (Event.current.type != EventType.Repaint)
+            {
+                DrawSeekTrack(rect);
+                return;
+            }
+            Fill(rect, TrackBacking);
+            int maximum = 1;
+            foreach (var sample in statistics.Samples)
+                for (int team = 1; team < shownTeams.Length; team++)
+                    if (shownTeams[team]) maximum = Math.Max(maximum, Counts(sample)[team]);
+            for (int team = 1; team < shownTeams.Length; team++)
+            {
+                if (!shownTeams[team] || !statistics.Teams[team]) continue;
+                var color = OzUi.TeamText((Team)team);
+                var previous = Point(statistics.Samples[0], team);
+                foreach (var sample in statistics.Samples)
+                {
+                    var current = Point(sample, team);
+                    Fill(new Rect(previous.x, previous.y, current.x - previous.x, 1), color);
+                    if (previous.y != current.y)
+                        Fill(new Rect(current.x, Mathf.Min(previous.y, current.y), 1, Mathf.Abs(previous.y - current.y)), color);
+                    previous = current;
+                }
+                Fill(new Rect(previous.x, previous.y, Mathf.Max(1, rect.xMax - previous.x), 1), color);
+            }
+            DrawSeekTrack(rect);
+
+            int[] Counts(ReplayStatistics.Sample sample) => territories ? sample.Territories : sample.Units;
+            Vector2 Point(ReplayStatistics.Sample sample, int team) => new Vector2(TickX(rect, sample.Tick),
+                rect.yMax - 2 - (rect.height - 4) * Counts(sample)[team] / maximum);
+        }
+
+        bool ReplayButton(Rect rect, string caption, bool selected = false)
+        {
+            var before = GUI.backgroundColor;
+            GUI.backgroundColor = selected ? OzUi.Amber : Color.white;
+            bool clicked = GUI.Button(rect, caption, button);
+            GUI.backgroundColor = before;
+            if (clicked) GUI.FocusControl(null);
+            return clicked;
+        }
+
+        static void DrawReplayPanel(Rect rect)
+        {
+            Fill(rect, OzUi.GM900);
+            Outline(rect, OzUi.GM600);
+            Fill(new Rect(rect.x, rect.y, rect.width, 2), OzUi.AmberLo);
         }
 
         string Relative(long tick) => $"{(tick - report.triggerTick) * Sim.ZConst.TICK:0.00} s";

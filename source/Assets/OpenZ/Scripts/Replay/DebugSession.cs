@@ -30,7 +30,7 @@ namespace OpenZ.Replay
         Task<string> saving;
         bool armed, pending, reading, oldPaused;
         float oldScale;
-        double pressedAt = -10, noticeUntil, playTick, nextNetworkSample;
+        double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
         int nextMark, selectedUnit, editArea;
         Vector2Int? areaStart;
@@ -107,10 +107,13 @@ namespace OpenZ.Replay
             }
             if (reading && clip != null && !pending)
             {
-                playTick += Time.unscaledDeltaTime / ZConst.TICK;
+                playTick += Time.unscaledDeltaTime * ReplayPlayback.Speeds[speedIndex] / ZConst.TICK;
                 selectedTick = Math.Min(report.triggerTick, (long)playTick);
                 if (selectedTick >= report.triggerTick) reading = false;
             }
+            if (clip != null && !pending && !capturingIncidentImage && saving == null &&
+                Application.isFocused && !EditingText && kb?.spaceKey.wasPressedThisFrame == true)
+                TogglePlayback();
             if (saving?.IsCompleted == true)
             {
                 if (saving.IsCompletedSuccessfully)
@@ -140,15 +143,20 @@ namespace OpenZ.Replay
         internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);
         internal DebugClip FreezeCompanion(long tick) => capture?.Freeze(tick);
 
-        internal bool HandleEscape(bool eligible)
+        internal bool HandleTab(bool eligible)
         {
-            if (!eligible || !CanOpen || Keyboard.current?.escapeKey.wasPressedThisFrame != true) return false;
+            if (!eligible || !CanOpen || !Application.isFocused)
+            {
+                pressedAt = double.NegativeInfinity;
+                return false;
+            }
+            if (Keyboard.current?.tabKey.wasPressedThisFrame != true) return false;
             double now = Time.unscaledTimeAsDouble;
             if (now - pressedAt <= .40)
             {
-                pressedAt = -10;
+                pressedAt = double.NegativeInfinity;
                 Open();
-                return true;
+                return clip != null;
             }
             pressedAt = now;
             return false;
@@ -157,6 +165,7 @@ namespace OpenZ.Replay
         internal void Open()
         {
             if (!CanOpen || !lens) return;
+            pressedAt = double.NegativeInfinity;
             if (hud.Pause && hud.Pause.IsOpen) hud.Pause.Close();
             hud.Production?.Close();
             oldPaused = game.paused;
@@ -165,6 +174,7 @@ namespace OpenZ.Replay
             var fragment = capture.Freeze(trigger);
             if (fragment.FramesInMemory.Length == 0) return;
             clip = fragment;
+            ResetPlaybackControls();
             incidentImage = null;
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
             selectedTick = trigger;
@@ -232,6 +242,8 @@ namespace OpenZ.Replay
             if (clip == null) return;
             RestoreLiveViews();
             clip = null;
+            EditingText = false;
+            statistics = null;
             capturingIncidentImage = false;
             incidentImage = null;
             pending = reading = false;
@@ -328,6 +340,14 @@ namespace OpenZ.Replay
             reading = false;
             selectedTick = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
             areaStart = null;
+        }
+
+        void TogglePlayback()
+        {
+            if (!reading && selectedTick >= report.triggerTick) Seek(firstTick);
+            if (firstTick == report.triggerTick) return;
+            playTick = selectedTick;
+            reading = !reading;
         }
 
         void BackToTrigger()

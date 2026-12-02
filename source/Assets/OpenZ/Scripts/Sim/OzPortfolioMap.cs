@@ -26,7 +26,6 @@ namespace OpenZ.Sim
         internal bool Playable => builtWith == TerrainVersion;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
             startingVehicles?.Any(choice => choice != 0) == true;
-        internal bool HasMatchDefaults => HasSeparateDefaults || factoryLevel != 0 || vehicleChoice != 0 || fortTurrets.Any(choice => choice != 0);
 
         internal (int Vehicles, int Robots, int Fort) FactoryOverrides =>
             (vehicleFactoryLevel == 0 ? factoryLevel : vehicleFactoryLevel,
@@ -78,7 +77,16 @@ namespace OpenZ.Sim
             return cannon == null ? 1 : cannon.oid + 2;
         }
 
-        internal ZMapData MatchGrid()
+        internal ZMapData MatchGrid(int vehicleTech = 0, int robotTech = 0)
+        {
+            var map = RecordingGrid();
+            AdaptPickups(map, vehicleTech, robotTech);
+            return map;
+        }
+
+        // The replay checkpoint stores the actual units. Keep the map fingerprint
+        // tied to the saved layout and its defaults, including for older recordings.
+        internal ZMapData RecordingGrid()
         {
             var map = ZMapData.FromJson(UnityEngine.JsonUtility.ToJson(grid));
             var tech = FactoryOverrides;
@@ -129,6 +137,52 @@ namespace OpenZ.Sim
                         ot = 3, oid = choice - 2, health_percent = 100 });
             }
             return map;
+        }
+
+        static readonly string[][] PickupVehicles =
+        {
+            new[] { "jeep" },
+            new[] { "jeep", "light", "light" },
+            new[] { "jeep", "light", "light", "medium", "medium" },
+            new[] { "light", "light", "medium", "medium", "medium" },
+            new[] { "light", "medium", "medium", "heavy", "heavy", "heavy" },
+            new[] { "light", "medium", "heavy", "heavy", "heavy", "missile_launcher", "missile_launcher" }
+        };
+
+        void AdaptPickups(ZMapData map, int vehicleOverride, int robotOverride)
+        {
+            var (vehicles, robots, fort) = map.FactoryTech();
+            if (vehicleOverride > 0 && vehicles > 0) vehicles = fort = vehicleOverride;
+            if (robotOverride > 0 && robots > 0) robots = robotOverride;
+            var random = new OzPortfolioGenerator.RandomSeed(seed ?? id ?? "");
+            var tanks = PickupVehicles[Math.Max(1, vehicles > 0 ? vehicles : fort) - 1];
+            var cannons = CannonTypes.Where(type =>
+                ZBuildLists.InList("vehicle_factory", vehicles - 1, type) ||
+                ZBuildLists.InList("robot_factory", robots - 1, type) ||
+                ZBuildLists.InList("fort_front", fort - 1, type)).ToArray();
+            Redistribute(4, VehicleTypes, tanks, obj => obj.Type != "crane" && obj.Type != "apc");
+            Redistribute(3, CannonTypes, cannons, _ => true);
+
+            void Redistribute(int category, string[] types, string[] pool, Func<ZMapData.Obj, bool> eligible)
+            {
+                if (pool.Length == 0) return;
+                int PairKey(ZMapData.Obj obj) => Math.Min(obj.y * map.width + obj.x,
+                    (map.height - 2 - obj.y) * map.width + map.width - 2 - obj.x);
+                var previous = "";
+                foreach (var pair in map.objects.Where(obj => obj.ot == category && obj.owner == "neutral" && eligible(obj))
+                    .GroupBy(PairKey).OrderBy(group => group.Key))
+                {
+                    var choices = pool.Where(type => type != previous).ToArray();
+                    if (choices.Length == 0) choices = pool;
+                    string type = choices[random.Next(choices.Length)];
+                    foreach (var obj in pair)
+                    {
+                        obj.kind = obj.Category + ":" + type;
+                        obj.oid = Array.IndexOf(types, type);
+                    }
+                    previous = type;
+                }
+            }
         }
 
         internal static bool ValidGrid(ZMapData map)

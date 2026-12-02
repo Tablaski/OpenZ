@@ -80,7 +80,9 @@ namespace OpenZ
             var portfolio = Experimental.OzPortfolioKit.PendingFor(gameObject.scene);
             if (portfolio != null) level = portfolio.id;
             var map = portfolio == null ? Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid") : null;
-            var runtimeGrid = portfolio?.MatchGrid();
+            var localSkirmish = OpenZ.Multiplayer.DuelRuntime.I?.Menus.LocalSkirmishMatch(level);
+            var portfolioRules = portfolio == null ? null : localSkirmish?.Rules;
+            var runtimeGrid = portfolio?.MatchGrid(portfolioRules?.VehicleTech ?? 0, portfolioRules?.RobotTech ?? 0);
             string mapJson = runtimeGrid == null ? map.text : JsonUtility.ToJson(runtimeGrid);
             if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
             if (OpenZ.Replay.ReplayPlayback.TakePending(level) is OpenZ.Replay.ReplayEntry playback)
@@ -119,7 +121,6 @@ namespace OpenZ
             // run 4x. A faster demo only through the explicit pref oz_demo_speed.
             bool demo = PlayerPrefs.GetInt("oz_botmatch", 0) == 1 || CaptureKit.DemoRun;
             var skirmishMap = OzAiMapCatalog.Find(level);
-            var localSkirmish = OpenZ.Multiplayer.DuelRuntime.I?.Menus.LocalSkirmishMatch(level);
             bool onlineSkirmish = OpenZ.Multiplayer.DuelRuntime.Active && OpenZ.Multiplayer.DuelRuntime.I.SkirmishRoom;
             bool skirmish = skirmishMap?.Starts >= 3 || localSkirmish != null || onlineSkirmish;
             if (skirmish)

@@ -235,17 +235,19 @@ namespace OpenZ.Multiplayer
             {
                 int y = 161 + row++ * 78;
                 bool selected = portfolioSelectMode ? portfolioSelected.Contains(map.id) : active?.id == map.id;
-                PortfolioButton(list, "", 24, y, 490, () =>
+                var entry = PortfolioButton(list, "", 24, y, 490, () =>
                 {
                     if (portfolioSelectMode && !portfolioSelected.Add(map.id)) portfolioSelected.Remove(map.id);
                     portfolioActive = map.id; portfolioRename = false; portfolioShowPreview = false;
                 }, selected, height: 66);
-                PortfolioMat(list, "Thumbnail well", 31, y + 5, 76, 56);
-                DrawPortfolioImage(list, PortfolioCandidateImage(map), 34, y + 7, 70, 52);
-                PortfolioStar(list, map, 445, y + 3);
-                Label(list, map.title, 106, y + 7, 333, 23, OzUi.Ink);
-                Label(list, PortfolioMapMeta(map) + "  |  " + map.matches + (map.matches == 1 ? " match" : " matches"), 106, y + 36, 192, 16, OzUi.Ink2);
-                Label(list, map.Playable ? "Ready to Play" : "Minimap Only", 304, y + 36, 133, 16, map.Playable ? OzUi.Go : OzUi.Ink2);
+                PortfolioMat(entry, "Thumbnail well", 7, 5, 76, 56);
+                DrawPortfolioImage(entry, PortfolioCandidateImage(map), 10, 7, 70, 52);
+                PortfolioStar(entry, map, 433, 11);
+                Hud.Label(entry, "Map name", map.title, 23, OzUi.Ink).At(92, 24, OzH.L, true, 331);
+                Hud.Label(entry, "Map details", PortfolioMapMeta(map) + "  |  " + map.matches + (map.matches == 1 ? " match" : " matches"),
+                    16, OzUi.Ink2).At(92, 44, OzH.L, true, 185);
+                Hud.Label(entry, "Map status", map.Playable ? "Ready to Play" : "Minimap Only", 16,
+                    map.Playable ? OzUi.Go : OzUi.Ink2).At(282, 44, OzH.L, true, 141);
             }
             if (maps.Length == 0)
             {
@@ -326,14 +328,14 @@ namespace OpenZ.Multiplayer
 
         void PortfolioStar(Transform parent, OzPortfolioMap map, float x, float y)
         {
-            var control = PortfolioButton(parent, "", x, y, 67, () => PortfolioAction(() =>
+            var control = PortfolioButton(parent, "", x, y, 44, () =>
             {
                 map.favorite = !map.favorite; OzPortfolioLibrary.Save(map);
-            }), height: 60);
+            }, height: 44);
             var art = Hud.Node(map.favorite ? "Remove favorite" : "Add favorite", control).gameObject.AddComponent<PortfolioStarGraphic>();
             art.color = map.favorite ? OzUi.Amber : OzUi.Muted;
             art.raycastTarget = false;
-            art.rectTransform.TL(20, 15, 27, 27);
+            art.rectTransform.TL(13, 14, 18, 18);
         }
 
         void BuildPortfolioSetup()
@@ -488,7 +490,7 @@ namespace OpenZ.Multiplayer
             "Passage width" => "Changes the amount of room around terrain obstacles.",
             "Rock gates" => "Adds one breach or several successive breaks in the rocks.",
             "Collectible guns" => "Changes the number of unclaimed defensive weapons.",
-            "Collectible tanks" => "Changes the total number of unclaimed vehicles.",
+            "Collectible tanks" => "Changes how many unclaimed tanks appear. Vehicle tech determines the mix.",
             "Vehicle depots" or "Car parks" => "Group pickups on open ground or alongside an existing road.",
             "Grenade supplies" => "Changes how many grenade caches are available.",
             "Radars" => "Keeps one per side, with an optional neutral pair.",
@@ -1163,8 +1165,7 @@ namespace OpenZ.Multiplayer
             return texture;
         }
 
-        static ZMapData PortfolioMinimapGrid(OzPortfolioMap entry) =>
-            entry.HasMatchDefaults ? entry.MatchGrid() : entry.grid;
+        static ZMapData PortfolioMinimapGrid(OzPortfolioMap entry) => entry.MatchGrid();
 
         void ForgetPortfolioMinimaps(string id)
         {

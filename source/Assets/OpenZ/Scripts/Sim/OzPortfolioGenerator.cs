@@ -71,7 +71,8 @@ namespace OpenZ.Sim
                 if (fullyRandom && attempt % 8 == 0) settings = RandomSettings(random);
                 var layout = new Layout(settings, random);
                 var grid = layout.Build();
-                if (!layout.HasClearFortExits() || !OzPortfolioMap.ValidGrid(grid) || !layout.CanReachObjectives(attempt >= 12)) continue;
+                if (!layout.HasEnoughRoads() || !layout.HasClearFortExits() || !OzPortfolioMap.ValidGrid(grid) ||
+                    !layout.CanReachObjectives(attempt >= 12)) continue;
                 string hash = Digest(seed);
                 string id = "PM" + hash.Substring(0, 20);
                 var words = MapNames[grid.planet];
@@ -109,7 +110,7 @@ namespace OpenZ.Sim
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "").ToLowerInvariant();
         }
 
-        sealed class RandomSeed
+        internal sealed class RandomSeed
         {
             uint state;
             internal RandomSeed(string seed)
@@ -138,6 +139,10 @@ namespace OpenZ.Sim
             readonly bool volcanic;
             readonly int cols, rows, axes, formations, width, wet, roads, cliffs, rockCount, bridgeMode;
             int fortX, fortY, botFortX, botFortY;
+            int RoadFloor => map.planet == "city" ? 7 : 6;
+
+            internal bool HasEnoughRoads() => RoadTiles() * 100 >= map.classes.Length * RoadFloor;
+            int RoadTiles() => map.classes.Count(tile => tile == (int)ZClass.Road);
 
             internal Layout(Settings settings, RandomSeed random)
             {
@@ -358,17 +363,19 @@ namespace OpenZ.Sim
                 Road(skirt, crossY, gateX, crossY);
                 Road(skirt, crossY, skirt, h - 1 - crossY);
                 Road(skirt, h - 1 - crossY, w - 1 - gateX, h - 1 - crossY);
-                if (roads > 0 || Mask(axes, 0) || Mask(axes, 1) || settings.advanced && settings.route == 1)
-                {
-                    Road(gateX, crossY, cx - 1, crossY);
-                    if (bridgeMode == 1 && (!settings.advanced || settings.route != 2)) Road(cx - 1, crossY, cx - 1, cy + 2);
-                }
-                if (roads > 1 || Mask(axes, 3) || Mask(axes, 4))
-                    Road(gateX, crossY, w - 1 - skirt, crossY);
+                Road(gateX, crossY, w - 1 - skirt, crossY);
+                if (bridgeMode == 1 && (!settings.advanced || settings.route != 2) &&
+                    (roads > 0 || Mask(axes, 0) || Mask(axes, 1) || settings.advanced && settings.route == 1))
+                    Road(cx - 1, crossY, cx - 1, cy + 2);
                 int room = Choice(settings.center, 3);
                 if (Mask(axes, 0) && bridgeMode == 1 && (!settings.advanced || settings.route != 2))
                     Keep(cx - 3 - room * 2, cy - 4 - room * 2, 6 + room * 4, 8 + room * 4);
-                if (bridgeMode < 2) return;
+                if (bridgeMode >= 2) MakeBridgeRoutes(gateX, crossY);
+                AddRoadLinks(skirt, crossY);
+            }
+
+            void MakeBridgeRoutes(int gateX, int crossY)
+            {
                 int length = 12 + wet * 4;
                 int y = cy - length / 2;
                 foreach (int x in new[] { cx - 17, cx + 13 })
@@ -395,7 +402,46 @@ namespace OpenZ.Sim
                 }
             }
 
+            void AddRoadLinks(int skirt, int crossY)
+            {
+                int target = RoadFloor + roads;
+                int left = skirt + 4, right = w - 2 - left;
+                var connectors = new List<int>();
+                foreach (int row in new[] { crossY - 12, crossY + 10, crossY - 25, crossY - 38, crossY - 51, crossY - 64 })
+                {
+                    if (RoadTiles() * 100 >= map.classes.Length * target) break;
+                    if (row < 8 || row + 2 >= cy || connectors.Any(other => Math.Abs(row - other) < 10)) continue;
+                    foreach (var (a, b) in new[] { (left, right), (left, right - 12), (left + 12, right), (left + 12, right - 12) })
+                    {
+                        if (!CanLink(a, crossY, a, row) || !CanLink(a, row, b, row) || !CanLink(b, row, b, crossY)) continue;
+                        Road(a, crossY, a, row);
+                        Road(a, row, b, row);
+                        Road(b, row, b, crossY);
+                        connectors.Add(row);
+                        break;
+                    }
+                }
+
+                bool CanLink(int x, int y, int a, int b)
+                {
+                    foreach (int tile in RoadCells(x, y, a, b))
+                        if (map.classes[tile] != (int)ZClass.Road &&
+                            (reserved[tile] || map.classes[tile] != (int)ZClass.Ground)) return false;
+                    return true;
+                }
+            }
+
             void Road(int x, int y, int a, int b)
+            {
+                foreach (int i in RoadCells(x, y, a, b))
+                {
+                    map.classes[i] = map.classes[Mirror(i)] = (int)ZClass.Road;
+                    map.lava[i] = map.lava[Mirror(i)] = 0;
+                    reserved[i] = reserved[Mirror(i)] = true;
+                }
+            }
+
+            IEnumerable<int> RoadCells(int x, int y, int a, int b)
             {
                 int sx = Math.Sign(a - x), sy = Math.Sign(b - y);
                 if (sx != 0 && sy != 0) throw new InvalidOperationException("Diagonal road.");
@@ -404,12 +450,7 @@ namespace OpenZ.Sim
                     for (int sw = 0; sw < 2; sw++)
                     {
                         int tx = x + (sy != 0 ? sw : 0), ty = y + (sy == 0 ? sw : 0);
-                        if (tx < 3 || ty < 3 || tx >= w - 3 || ty >= h - 3) continue;
-                        int i = Index(tx, ty);
-                        if (map.classes[i] == (int)ZClass.Road) continue;
-                        map.classes[i] = map.classes[Mirror(i)] = (int)(roads == 0 ? ZClass.Ground : ZClass.Road);
-                        map.lava[i] = map.lava[Mirror(i)] = 0;
-                        reserved[i] = reserved[Mirror(i)] = true;
+                        if (tx >= 3 && ty >= 3 && tx < w - 3 && ty < h - 3) yield return Index(tx, ty);
                     }
                     if (x == a && y == b) return;
                 }

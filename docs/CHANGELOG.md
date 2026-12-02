@@ -6,6 +6,12 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.170 (2 Dec 2026)
+
+- Maps Portfolio — Saved map rows have centered text groups and smaller favorite stars.
+- Solo — Generated maps offer a mix of unclaimed tanks and guns suited to their factory technology. Changing technology in Maps Portfolio or local Skirmish changes the equipment available to claim.
+- Map Generator — New layouts have more paved routes, including on the Sparse setting.
+
 ## OpenZ-VK 1.5.169 (2 Dec 2026)
 
 - Solo + Multiplayer — AI 2026 bots can cover important flag captures, use their factories to reinforce contested areas, and weigh fortified approaches before attacking.

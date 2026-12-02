@@ -12,7 +12,8 @@ namespace OpenZ.Sim
             double firepower = Math.Max(1, ZAiCombat.Firepower(unit));
 
             // Only units seen at this observation are candidates. The world still decides who has been eliminated.
-            if (observedOpposition > 0 && observedOpposition <= (skilled ? 3 : 1))
+            int finishThreshold = skilled ? 3 : level == ZBotDifficulty.Alright ? 2 : 1;
+            if (observedOpposition > 0 && observedOpposition <= finishThreshold)
             {
                 foreach (var target in enemies)
                 {
@@ -29,11 +30,12 @@ namespace OpenZ.Sim
                 }
             }
 
-            if (skilled && unit.HasExplosives())
+            if (tuning.AdvancedTacticChance > 0 && unit.HasExplosives())
             {
                 foreach (var fort in enemies)
                 {
-                    if (!fort.IsFort || !unit.CanAttackObject(fort) || !fort.GetCreationMovePoint(out int x, out int y) ||
+                    if (!fort.IsFort || !AllowsTactic(Tactic.FortBombardment, unit.Id, fort.Id) ||
+                        !unit.CanAttackObject(fort) || !fort.GetCreationMovePoint(out int x, out int y) ||
                         ZAiGeometry.DistanceSquared(unit, fort.CenterX, fort.CenterY) > 360L * 360) continue;
 
                     double killTime = Math.Max(unit.AttackSpeed, fort.Health / firepower);

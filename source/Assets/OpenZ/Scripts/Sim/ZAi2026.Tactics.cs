@@ -9,8 +9,8 @@ namespace OpenZ.Sim
 
         bool HandleTactics(ZObject unit)
         {
-            bool skilled = level >= ZBotDifficulty.Skilled;
-            if (skilled && InMicroFocus(unit) && HandleDriverCrossfire(unit)) return true;
+            bool micro = tuning.AdvancedTacticChance > 0 && InMicroFocus(unit);
+            if (micro && HandleDriverCrossfire(unit)) return true;
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];
@@ -24,7 +24,8 @@ namespace OpenZ.Sim
                     {
                         var threat = world.Get(withdrawal.Enemy);
                         if (threat == null || !enemies.Contains(threat)) return true;
-                        if (skilled && unit.WithinAttackRadius(threat) && SafeShot(unit, threat) &&
+                        if (AllowsTactic(Tactic.ReturnFire, unit.Id, threat.Id) &&
+                            unit.WithinAttackRadius(threat) && SafeShot(unit, threat) &&
                             HasFireSupport(unit, threat) && Engagement(unit, threat) >= tuning.ReengageRatio)
                             return StandAndFight(unit, threat, urgent: true);
                         if (CanStandAndFight(unit, threat) && !CanOpenGap(unit, threat))
@@ -39,7 +40,7 @@ namespace OpenZ.Sim
                     {
                         if (UnsupportedRobotChase(unit, target))
                         {
-                            if (skilled && InMicroFocus(unit) && TryDriverCrossfire(unit, target)) return true;
+                            if (micro && TryDriverCrossfire(unit, target)) return true;
                             return BackOut(unit, target);
                         }
                         if (ShouldWithdraw(unit, target) && BackOut(unit, target)) return true;
@@ -47,7 +48,6 @@ namespace OpenZ.Sim
                 }
             }
 
-            bool micro = skilled && InMicroFocus(unit);
             if (micro && TryBridge(unit)) return true;
             if (micro && !homeThreatened && TryAssault(unit)) return true;
             if (!unit.CanAttack()) return false;
@@ -78,12 +78,14 @@ namespace OpenZ.Sim
 
             bool standoff = unit.AttackRadius > closest.AttackRadius + 28 &&
                 CanOpenGap(unit, closest);
-            if (micro && standoff && distance < closest.AttackRadius + 12 && unit.AiWeaponReloading)
+            if (micro && standoff && distance < closest.AttackRadius + 12 && unit.AiWeaponReloading &&
+                AllowsTactic(Tactic.Standoff, unit.Id, closest.Id))
                 return TryRetreat(unit, closest, false);
-            if (micro && standoff && distance > closest.AttackRadius + 38 && TryRoadPosition(unit, closest)) return true;
-            if (unit.Waypoints.Count > 0 && !skilled) return false;
+            if (micro && standoff && distance > closest.AttackRadius + 38 &&
+                AllowsTactic(Tactic.RoadPosition, unit.Id, closest.Id) && TryRoadPosition(unit, closest)) return true;
             if (unit.Waypoints.Count > 0)
             {
+                if (!AllowsTactic(Tactic.Retarget, unit.Id, closest.Id)) return false;
                 var current = unit.Waypoints[0];
                 if (current.mode == WpMode.Attack)
                 {
@@ -259,6 +261,7 @@ namespace OpenZ.Sim
             if (AlreadyRetreating(unit, threat)) return true;
 
             bool checkSafety = Occasion(unit.Id, threat.Id, 24) < tuning.RetreatSafetyChance;
+            bool seekCover = allowCover && AllowsTactic(Tactic.RetreatCover, unit.Id, threat.Id);
 
             double dx = unit.CenterX - threat.CenterX, dy = unit.CenterY - threat.CenterY;
             double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
@@ -272,7 +275,7 @@ namespace OpenZ.Sim
                 int x = unit.CenterX + (int)(dx * 92 - dy * turn * 52);
                 int y = unit.CenterY + (int)(dy * 92 + dx * turn * 52);
                 bool cover = false;
-                if (allowCover && level >= ZBotDifficulty.Skilled)
+                if (seekCover)
                 {
                     foreach (var ally in allies)
                         if (ProvidesFireSupport(ally, unit, threat) && ZAiGeometry.DistanceSquared(ally, x, y) <= 72L * 72 &&
@@ -338,7 +341,8 @@ namespace OpenZ.Sim
                     if (!CanApproachFlag(unit, target)) continue;
                     option = WpMode.Move;
                     value = 64;
-                    if (level >= ZBotDifficulty.Skilled) value += FlagImportance(target);
+                    if (level > ZBotDifficulty.Noob)
+                        value += FlagImportance(target) * (level == ZBotDifficulty.Alright ? .65 : 1);
                     if (unit.Type == "jeep") value += 10;
                 }
                 else if (unit.IsRobot && !unit.NoAutoEnter && (target.CanBeEntered() || target.Owner == team && NeedsPassengers(target, unit)))
@@ -355,14 +359,15 @@ namespace OpenZ.Sim
                     value = 67;
                 }
                 else if (target.Type == "repair" && unit.CanBeRepaired() && !target.RepairingUnit && target.CanRepairUnit(team) &&
-                    (level < ZBotDifficulty.Skilled || DangerousFor(target) == null) && SafeRepairApproach(unit, target) &&
-                    unit.Health < unit.MaxHealth * (level >= ZBotDifficulty.Skilled ? .72 : .42) && level > ZBotDifficulty.Noob)
+                    level > ZBotDifficulty.Noob && DangerousFor(target) == null && SafeRepairApproach(unit, target) &&
+                    unit.Health < unit.MaxHealth * (level == ZBotDifficulty.Alright ? .62 : .72))
                 {
                     option = WpMode.UnitRepair;
                     value = 190 * (1 - (double)unit.Health / unit.MaxHealth);
                 }
-                else if (unit.Type == "crane" && target.CanBeRepairedByCrane(team) && level >= ZBotDifficulty.Skilled &&
-                    target.IsBridge && target.Destroyed && DangerousFor(target) == null && SafeRepairApproach(unit, target))
+                else if (unit.Type == "crane" && target.IsBridge && target.Destroyed &&
+                    AllowsTactic(Tactic.RepairBridge, unit.Id, target.Id) && target.CanBeRepairedByCrane(team) &&
+                    DangerousFor(target) == null && SafeRepairApproach(unit, target))
                 {
                     option = WpMode.CraneRepair;
                     value = 55;
@@ -370,7 +375,8 @@ namespace OpenZ.Sim
                         if (ally != unit && ally.CanMove && ZAiGeometry.DistanceSquared(ally, target.CenterX, target.CenterY) <= 180L * 180)
                         { value += 15; break; }
                 }
-                else if (level >= ZBotDifficulty.Skilled && target.IsProducer && !target.IsFort && unit.CanAttackObject(target) &&
+                else if (target.IsProducer && !target.IsFort && AllowsTactic(Tactic.RaidFactory, unit.Id, target.Id) &&
+                    unit.CanAttackObject(target) &&
                     !world.AreAllied(team, target.Owner) && target.Owner != Team.Neutral && SafeShot(unit, target) &&
                     unit.AttackRadius >= 175 && DangerousFor(target) == null)
                 {
@@ -385,9 +391,10 @@ namespace OpenZ.Sim
             return best;
         }
 
-        bool NeedsPassengers(ZObject target, ZObject unit) => level >= ZBotDifficulty.Skilled && target.Type == "apc" &&
+        bool NeedsPassengers(ZObject target, ZObject unit) => target.Type == "apc" &&
             (unit.Type == "sniper" || unit.Type == "pyro" || unit.Type == "laser") && target.CanTakePassengers(unit) &&
-            ZAiGeometry.DistanceSquared(target, unit.CenterX, unit.CenterY) <= 280L * 280;
+            ZAiGeometry.DistanceSquared(target, unit.CenterX, unit.CenterY) <= 280L * 280 &&
+            AllowsTactic(Tactic.UseApc, unit.Id, target.Id);
 
         bool SafeRepairApproach(ZObject unit, ZObject site) =>
             Occasion(unit.Id, site.Id, 25) >= tuning.RetreatSafetyChance ||
@@ -413,7 +420,7 @@ namespace OpenZ.Sim
                 bool friendlyOn = false;
                 foreach (var ally in allies)
                     if (ally.IsMobile && ally.IntersectsObject(bridge)) { friendlyOn = true; break; }
-                if (friendlyOn) continue;
+                if (friendlyOn || !AllowsTactic(Tactic.BridgeAmbush, unit.Id, bridge.Id)) continue;
                 if (enemyOn > 0 && bridge.Health <= unit.Damage)
                     return Issue(unit, bridge, WpMode.Attack);
                 if (enemyOn == 0 && TryPrepareBridge(unit, bridge)) return true;

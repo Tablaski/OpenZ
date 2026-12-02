@@ -26,7 +26,7 @@ namespace OpenZ.Sim
             if (fortReserve.Waypoints.Count != 0 && HasMissionOtherThanCombat(fortReserve)) return;
             if (planned.Contains(fortReserve.Id)) return;
             // An immediate defense is handled separately. Let a viable driver flank take priority over a preventive post.
-            if (level >= ZBotDifficulty.Skilled && InMicroFocus(fortReserve) &&
+            if (tuning.AdvancedTacticChance > 0 && InMicroFocus(fortReserve) &&
                 (driverFlanks.ContainsKey(fortReserve.Id) || TryStartDriverCrossfire(fortReserve))) return;
             if (MaintainsDefense(fortReserve, ZWaypoint.Move(reserveX, reserveY)) ||
                 IssueMove(fortReserve, reserveX, reserveY))

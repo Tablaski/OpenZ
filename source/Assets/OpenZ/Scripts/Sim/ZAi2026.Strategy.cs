@@ -33,7 +33,7 @@ namespace OpenZ.Sim
             {
                 bool ours = flag.Owner != Team.Neutral && world.AreAllied(team, flag.Owner);
                 if (ours || flag.Owner != Team.Neutral && sight.CanSee(flag.CenterX, flag.CenterY, false))
-                    territory[ours ? 0 : 1] += level >= ZBotDifficulty.Skilled ? FlagImportance(flag) : 1;
+                    territory[ours ? 0 : 1] += level > ZBotDifficulty.Noob ? FlagImportance(flag) : 1;
             }
             foreach (var fort in forts)
                 security[0] += 1 / (1 + ZAiTeamPlay.FortThreat(fort, enemies).Urgency);
@@ -47,7 +47,7 @@ namespace OpenZ.Sim
                 double span = (i + 1) / 3d;
                 forecasts[i] = (military[0] + production[0] * span + 1) / (military[1] + production[1] * span + 1);
             }
-            if (level < ZBotDifficulty.Skilled) return;
+            if (tuning.AdvancedTacticChance == 0) return;
 
             bool falling = lastTerritoryAt > 0 && land < .75 && land < lastTerritory * .90;
             if (lastTerritoryAt == 0 || world.Time - lastTerritoryAt >= 30)
@@ -70,11 +70,12 @@ namespace OpenZ.Sim
             if (world.Time < nextAssault) return;
 
             bool early = world.Time < 300;
-            if (early && !desperate && (level != ZBotDifficulty.Zod || earlyAssaultUsed || world.Time < 120)) return;
+            if (early && !desperate && (earlyAssaultUsed || world.Time < tuning.EarlyAssaultStart)) return;
             double best = 0;
             foreach (var fort in enemies)
             {
-                if (!fort.IsFort || !fort.CanEnterFort(team) || !fort.GetCreationMovePoint(out int x, out int y)) continue;
+                if (!fort.IsFort || !fort.CanEnterFort(team) || !fort.GetCreationMovePoint(out int x, out int y) ||
+                    !AllowsTactic(Tactic.FortAssault, fort.Id, (int)(world.Time / 60))) continue;
                 double defenders = FortGuards(fort);
                 double attackers = 0;
                 int fast = 0;
@@ -87,8 +88,9 @@ namespace OpenZ.Sim
                 if (fast < (desperate ? 1 : 2) || attackers <= 0) continue;
                 double opportunity = (attackers + 15) / (defenders + 15);
                 double needed = desperate ? .75 : early ? 2 : 1.45;
+                if (level == ZBotDifficulty.Alright && !desperate) needed += .15;
                 if (opportunity < needed || opportunity <= best) continue;
-                if (early && !desperate && Occasion(fort.Id, (int)(world.Time / 30), 8) >= .30)
+                if (early && !desperate && Occasion(fort.Id, (int)(world.Time / 30), 8) >= tuning.EarlyAssaultChance)
                 {
                     nextAssault = world.Time + 15;
                     continue;
@@ -120,9 +122,12 @@ namespace OpenZ.Sim
 
         bool EligibleAssault(ZObject unit)
         {
-            if (unit.Type == "crane") return level == ZBotDifficulty.Zod && unit.Health > unit.MaxHealth / 2;
+            if (unit.Type == "crane") return CanAssaultWithCrane(unit) && unit.Health > unit.MaxHealth / 2;
             return unit.MoveSpeed >= 19 && unit.Health > unit.MaxHealth / 3;
         }
+
+        bool CanAssaultWithCrane(ZObject crane) =>
+            Occasion(crane.Id, 0, (int)Tactic.CraneAssault) < tuning.CraneAssaultChance;
 
         bool AssaultReady => assaultFort != null && Alive(assaultFort) &&
             sight.CanSee(assaultFort.CenterX, assaultFort.CenterY, false);
@@ -135,7 +140,7 @@ namespace OpenZ.Sim
                     !sight.CanSee(x, y) || GateIsDefended(fort, x, y)) continue;
 
                 ZObject entrant = null;
-                double quickest = level >= ZBotDifficulty.Skilled ? 40 : 24;
+                double quickest = level >= ZBotDifficulty.Skilled ? 40 : level == ZBotDifficulty.Alright ? 30 : 24;
                 if (homeThreatened) quickest = Math.Min(quickest, homeThreat.Deadline - 2);
                 var roof = fort.FortDefenderMan;
                 double roofDamage = 0;
@@ -150,7 +155,7 @@ namespace OpenZ.Sim
                         unit.Waypoints[0].refId == fort.Id) { entrant = null; break; }
                     if (unit == sortieCrew || planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                         HasMissionOtherThanCombat(unit) || unit.Health <= roofDamage ||
-                        (unit.Type == "crane" && level != ZBotDifficulty.Zod)) continue;
+                        (unit.Type == "crane" && !CanAssaultWithCrane(unit))) continue;
                     long distanceSquared = ZAiGeometry.DistanceSquared(unit, x, y);
                     if (distanceSquared > 420L * 420) continue;
                     double distance = Math.Sqrt(distanceSquared);
@@ -270,7 +275,7 @@ namespace OpenZ.Sim
         {
             foreach (var factory in producers)
             {
-                bool advanced = level >= ZBotDifficulty.Skilled;
+                bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
                 ZObject enemy = null;
                 if (level > ZBotDifficulty.Noob)
                     foreach (var o in enemies)
@@ -329,8 +334,8 @@ namespace OpenZ.Sim
                 foreach (var target in objectives)
                     if (target.IsBridge && target.Destroyed && target.CanBeRepairedByCrane(team) &&
                         ZAiGeometry.DistanceSquared(factory, target.CenterX, target.CenterY) < 540L * 540) return true;
-                return level == ZBotDifficulty.Zod && world.Time >= 240 && strategicRatio > 1.4 &&
-                    Occasion(factory.Id, (int)(world.Time / 60), 14) < .16;
+                return world.Time >= 240 && strategicRatio > 1.4 &&
+                    Occasion(factory.Id, (int)(world.Time / 60), 14) < .16 * tuning.CraneAssaultChance;
             }
             if (Occasion(factory.Id, (int)(world.Time / 45), 13) > .30) return false;
             foreach (var other in producers)

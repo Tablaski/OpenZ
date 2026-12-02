@@ -12,7 +12,7 @@ namespace OpenZ.Sim
         readonly List<int> finishedGuards = new List<int>();
 
         bool PreciseSalvage => level == ZBotDifficulty.Zod;
-        double SalvageMargin => PreciseSalvage ? .25 : level == ZBotDifficulty.Skilled ? .65 : 1.2;
+        double SalvageMargin => PreciseSalvage ? .25 : level == ZBotDifficulty.Skilled ? .65 : .9;
 
         static bool SalvageTarget(ZObject target) => target != null && Alive(target) && target.CanBeEntered() &&
             !target.IsTowerGun && target.Type != "crane" && target.U != null && target.U.Damage > 0;

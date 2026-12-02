@@ -26,8 +26,8 @@ namespace OpenZ.Sim
             {
                 bool radarWorthDefending = site.Type == "radar" && activeRadars == 1 &&
                     (radarRule != RadarLossRule.Off || world.ModernBotFog && world.ModernBotLineOfSight);
-                bool repairWorthDefending = site.Type == "repair" && level >= ZBotDifficulty.Skilled &&
-                    site.CanRepairUnit(team) && site.RepairingUnit;
+                bool repairWorthDefending = site.Type == "repair" && site.CanRepairUnit(team) && site.RepairingUnit &&
+                    AllowsTactic(Tactic.DefendRepair, site.Id);
                 if (!radarWorthDefending && !repairWorthDefending) continue;
 
                 var threat = ZAiTeamPlay.FortThreat(site, enemies);
@@ -173,7 +173,7 @@ namespace OpenZ.Sim
             if (supportFront.Enemy == null || unit.Waypoints.Count != 0 ||
                 !teamPlay.CanRelease(unit, home, supportFront.Fort, homeThreatened) ||
                 !unit.CanAttackObject(supportFront.Enemy) || !SafeShot(unit, supportFront.Enemy)) return false;
-            int limit = level == ZBotDifficulty.Alright ? 240 : 430;
+            int limit = level == ZBotDifficulty.Alright ? 320 : 430;
             var enemy = supportFront.Enemy;
             if (ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > (long)limit * limit ||
                 !Reachable(unit, enemy.CenterX, enemy.CenterY, 5)) return false;
@@ -185,7 +185,7 @@ namespace OpenZ.Sim
         bool TryCrossfire(ZObject unit, ZObject enemy)
         {
             if (IsRobotAgainstTank(unit, enemy)) return TryDriverCrossfire(unit, enemy);
-            if (level < ZBotDifficulty.Skilled || unit.Waypoints.Count != 0 || unit.MoveSpeed < 12 ||
+            if (!AllowsTactic(Tactic.Crossfire, unit.Id, enemy.Id) || unit.Waypoints.Count != 0 || unit.MoveSpeed < 12 ||
                 flanks.TryGetValue(unit.Id, out var last) && last.Target == enemy.Id && world.Time - last.Time < 25) return false;
             bool engaged = false;
             foreach (var ally in allies)
@@ -234,7 +234,7 @@ namespace OpenZ.Sim
 
         bool TryDriverCrossfire(ZObject unit, ZObject tank)
         {
-            if (!CanFlankDriver(unit, tank) ||
+            if (!CanFlankDriver(unit, tank) || !AllowsTactic(Tactic.DriverFlank, unit.Id, tank.Id) ||
                 flanks.TryGetValue(unit.Id, out var last) && last.Target == tank.Id && world.Time - last.Time < 12)
                 return false;
             var partner = tank.AttackObject?.Leader ?? tank.AttackObject;
@@ -382,7 +382,7 @@ namespace OpenZ.Sim
                 {
                     double age = world.Time - contact.SeenAt;
                     if (!contact.Mobile || age < 1 || age > tuning.Memory) continue;
-                    double look = Math.Min(level == ZBotDifficulty.Zod ? 5 : 2.5, age);
+                    double look = Math.Min(level == ZBotDifficulty.Zod ? 5 : level == ZBotDifficulty.Skilled ? 2.5 : 1.5, age);
                     double dx = px - (contact.X + contact.Vx * look), dy = py - (contact.Y + contact.Vy * look);
                     double uncertainty = 128 + age * Math.Max(1, contact.Speed);
                     if (dx * dx + dy * dy < uncertainty * uncertainty) value += 3 * (1 - age / tuning.Memory);
@@ -463,6 +463,7 @@ namespace OpenZ.Sim
                 {
                     if (flag.Type != "flag" || world.AreAllied(team, flag.Owner) ||
                         !world.CanCaptureFlag(team, flag) || assigned.ContainsKey(flag.Id) ||
+                        !AllowsTactic(Tactic.CannonSortie, gun.Id, flag.Id) ||
                         ZAiGeometry.DistanceSquared(gun, flag.CenterX, flag.CenterY) > 104L * 104 ||
                         DangerousFor(flag) != null) continue;
                     var crew = orders.Eject(gun);
@@ -495,6 +496,7 @@ namespace OpenZ.Sim
                 bool crane = unit.Type == "crane";
                 if (!crane && unit.Type != "jeep" && unit.Type != "grunt") continue;
                 if (unit == sortieCrew || planned.Contains(unit.Id) || !InMicroFocus(unit) || unit.Health < unit.MaxHealth * .66 ||
+                    !AllowsTactic(Tactic.Diversion, unit.Id, assaultFort.Id) ||
                     HasMissionOtherThanCombat(unit) || !crane && strategicRatio < .8 ||
                     ZAiGeometry.DistanceSquared(unit, defender.CenterX, defender.CenterY) > 320L * 320) continue;
                 double dx = gateX - assaultFort.CenterX, dy = gateY - assaultFort.CenterY;

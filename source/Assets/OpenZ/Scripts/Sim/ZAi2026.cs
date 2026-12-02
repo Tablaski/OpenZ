@@ -7,6 +7,13 @@ namespace OpenZ.Sim
     /// <summary>Authoritative AI controller. It plans through observed contacts and submits normal game orders.</summary>
     internal sealed partial class ZAi2026
     {
+        enum Tactic
+        {
+            ReturnFire = 40, Standoff, RoadPosition, Retarget, RetreatCover, Crossfire, DriverFlank,
+            BridgeAmbush, CannonSortie, Diversion, FortAssault, FortBombardment, CraneAssault,
+            Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse
+        }
+
         readonly ZWorld world;
         readonly Team team;
         readonly ZBotDifficulty level;
@@ -74,7 +81,7 @@ namespace OpenZ.Sim
             }
             PlanFortSecurity();
             TryTakeOpenFort();
-            if (level >= ZBotDifficulty.Skilled)
+            if (tuning.AdvancedTacticChance > 0)
             {
                 ManageCrewSortie();
                 TryDiversion();
@@ -161,7 +168,8 @@ namespace OpenZ.Sim
                 defenseThreat = help.Enemy;
                 defenseUrgency = help.Urgency;
             }
-            defenseCommitment = Math.Min(level >= ZBotDifficulty.Skilled ? 4 : 2, 1 + (int)defenseUrgency);
+            int maxDefenders = level >= ZBotDifficulty.Skilled ? 4 : level == ZBotDifficulty.Alright ? 3 : 2;
+            defenseCommitment = Math.Min(maxDefenders, 1 + (int)defenseUrgency);
             if (defenseThreat == null && level >= ZBotDifficulty.Alright)
                 ChooseInfrastructureDefense();
 
@@ -186,7 +194,7 @@ namespace OpenZ.Sim
                 if (objective != null)
                     Issue(unit, objective, mode, mode == WpMode.EnterFort ||
                         mode == WpMode.Move && level >= ZBotDifficulty.Alright && DangerousFor(objective) != null);
-                else if (!TryExploreFlag(unit) && level >= ZBotDifficulty.Skilled) TryScout(unit);
+                else if (!TryExploreFlag(unit) && AllowsTactic(Tactic.Scout, unit.Id)) TryScout(unit);
             }
         }
 
@@ -259,6 +267,11 @@ namespace OpenZ.Sim
 
         bool IssueMove(ZObject unit, int x, int y, [CallerMemberName] string reason = "") =>
             orders.Send(unit, new ZWaypoint { mode = WpMode.Move, refId = -1, x = x, y = y }, planned, reason: reason);
+
+        // Keep the same decision across repeated reviews of the same opportunity.
+        bool AllowsTactic(Tactic tactic, int actor, int target = 0) =>
+            tuning.AdvancedTacticChance == 1 ||
+            tuning.AdvancedTacticChance > 0 && Occasion(actor, target, (int)tactic) < tuning.AdvancedTacticChance;
 
         double Occasion(int a, int b, int use)
         {

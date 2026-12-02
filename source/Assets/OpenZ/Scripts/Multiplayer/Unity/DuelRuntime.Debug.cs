@@ -20,6 +20,7 @@ namespace OpenZ.Multiplayer
             public string match, name;
             public int owner = -1;
             public long tick;
+            public bool modernAi;
         }
 
         [Serializable] sealed class DebugRoutes
@@ -32,27 +33,40 @@ namespace OpenZ.Multiplayer
         readonly HashSet<int> debugArmedPeers = new HashSet<int>();
         ZWorld debugWorld;
         DebugState debugState;
+        DebugCapture debugCompanionCapture;
+        DebugClip debugCompanionClip;
+        System.Threading.Tasks.Task<string> debugCompanionSave;
         double debugNextSync, debugNextRoutes;
+        int debugPendingOperation;
+        bool debugReleaseOnAcquire;
         internal bool DebugPaused => debugState?.owner >= 0;
         internal long DebugPauseTick => debugState?.tick ?? -1;
         internal string DebugPauseName => debugState?.name;
         internal string DebugMatchId => debugState?.match;
+        internal bool DebugHasModernAi => debugState?.modernAi == true;
         internal bool DebugOwnsPause => DebugPaused && debugState.owner == DebugLocalId;
         internal bool CanRecoverDebugPause => IsHost && DebugPaused && !DebugOwnsPause &&
             (SkirmishRoom ? RoomTransport == null || !RoomTransport.Remotes.Any(link => link.Id == debugState.owner && link.Ready) : !Connected);
         internal string DebugTransport => RoomTransport?.IsTcp == true || peer is DuelTcpPeer ? "TCP/IP" : "Online";
         int DebugLocalId => SkirmishRoom ? RoomTransport?.Id ?? -1 : LocalSeat;
+        Team DebugGuestTeam => View?.TeamSlot(1) == 0 ? Team.Red : Team.Blue;
 
         internal bool CanStartDebugPause => Playing && Connected && Game && !Game.World.GameOver &&
-            !MatchPaused && !MatchMenusBlocked && !restartPending && !DebugPaused && !MatchGhost;
+            !MatchPaused && !MatchMenusBlocked && !restartPending && !DebugPaused && !MatchGhost &&
+            (IsHost || DebugMatchId != null);
 
         void ResetDebugNetwork()
         {
             if (DebugPaused && Game && Game.World != null) Game.PauseSkirmishPlanning(false);
             debugWorld = null;
             debugState = null;
+            debugCompanionCapture?.Dispose();
+            debugCompanionCapture = null;
+            debugCompanionClip = null;
             debugArmedPeers.Clear();
             debugNextSync = debugNextRoutes = 0;
+            debugPendingOperation = 0;
+            debugReleaseOnAcquire = false;
         }
 
         void EnsureDebugMatch(ZGame game)
@@ -60,7 +74,8 @@ namespace OpenZ.Multiplayer
             if (debugWorld == game.World) return;
             ResetDebugNetwork();
             debugWorld = game.World;
-            if (IsHost) debugState = new DebugState { match = Guid.NewGuid().ToString("N") };
+            if (IsHost) debugState = new DebugState { match = Guid.NewGuid().ToString("N"),
+                modernAi = game.World.Bots.Any(bot => ZAiDifficulty.IsModern(bot.Difficulty)) };
         }
 
         internal void DebugArmChanged()
@@ -75,14 +90,30 @@ namespace OpenZ.Multiplayer
             if (!CanStartDebugPause || DebugSession.For(Game)?.Armed != true) return false;
             EnsureDebugMatch(Game);
             if (IsHost) { PublishDebugPause(DebugLocalId, localName); return true; }
-            return DebugMatchId != null && SendDebugControl(2);
+            debugReleaseOnAcquire = false;
+            debugPendingOperation = 2;
+            SendDebugControl(1);
+            SendDebugControl(2);
+            return true;
         }
 
-        internal void EndDebugPause()
+        internal void EndDebugPause(bool saved = false)
         {
             if (!DebugPaused || !DebugOwnsPause && !IsHost) return;
             if (IsHost) PublishDebugPause(-1, null);
-            else SendDebugControl(3);
+            else
+            {
+                debugPendingOperation = saved ? 4 : 3;
+                SendDebugControl(debugPendingOperation);
+            }
+        }
+
+        internal void CancelPendingDebugPause()
+        {
+            if (IsHost) return;
+            debugPendingOperation = 0;
+            debugReleaseOnAcquire = true;
+            if (DebugOwnsPause) EndDebugPause();
         }
 
         bool SendDebugControl(int operation) => SendDebug(DuelMessage.DebugControl,
@@ -98,7 +129,10 @@ namespace OpenZ.Multiplayer
 
         void PublishDebugPause(int owner, string name)
         {
-            var next = new DebugState { match = DebugMatchId, owner = owner, name = name, tick = Game.World.TickIndex };
+            var next = new DebugState { match = DebugMatchId, owner = owner, name = name, tick = Game.World.TickIndex,
+                modernAi = DebugHasModernAi };
+            if (owner >= 0 && owner != DebugLocalId) debugCompanionClip = debugCompanionCapture?.Freeze(next.tick);
+            else debugCompanionClip = null;
             ApplyDebugState(next);
             if (owner >= 0)
             {
@@ -130,7 +164,7 @@ namespace OpenZ.Multiplayer
             if (packet.Kind == DuelMessage.DebugControl && IsHost && packet.Payload.Length <= 256)
             {
                 int id = sender?.Id ?? 1;
-                Team team = sender == null ? (View?.TeamsSwapped == true ? Team.Blue : Team.Red) : room.HumanTeam(RoomGuest(id));
+                Team team = sender == null ? DebugGuestTeam : room.HumanTeam(RoomGuest(id));
                 if (team == Team.Neutral) return true;
                 var control = ReadJson<DebugControl>(packet);
                 if (control?.match != DebugMatchId) return true;
@@ -146,7 +180,14 @@ namespace OpenZ.Multiplayer
                         }
                         else SendDebug(DuelMessage.DebugState, debugState, sender);
                         break;
-                    case 3: if (DebugPaused && debugState.owner == id) PublishDebugPause(-1, null); break;
+                    case 3:
+                    case 4:
+                        if (DebugPaused && debugState.owner == id)
+                        {
+                            if (control.operation == 4) SaveDebugCompanion();
+                            PublishDebugPause(-1, null);
+                        }
+                        break;
                 }
             }
             else if (!IsHost && (sender == null || sender.Id == 1))
@@ -160,6 +201,10 @@ namespace OpenZ.Multiplayer
                     {
                         bool first = DebugMatchId == null;
                         ApplyDebugState(state);
+                        if (DebugOwnsPause && debugReleaseOnAcquire) EndDebugPause();
+                        else if (DebugOwnsPause && debugPendingOperation == 2 ||
+                            !DebugOwnsPause && debugPendingOperation >= 3 ||
+                            DebugPaused && !DebugOwnsPause && debugPendingOperation == 2) debugPendingOperation = 0;
                         if (first) DebugArmChanged();
                     }
                 }
@@ -177,11 +222,32 @@ namespace OpenZ.Multiplayer
         void UpdateDebugNetwork(ZGame game)
         {
             EnsureDebugMatch(game);
+            if (IsHost)
+            {
+                if (debugArmedPeers.Count > 0 && debugCompanionCapture == null)
+                    debugCompanionCapture = new DebugCapture(game);
+                else if (debugArmedPeers.Count == 0 && debugCompanionCapture != null && !DebugPaused)
+                {
+                    debugCompanionCapture.Dispose();
+                    debugCompanionCapture = null;
+                }
+                if (debugCompanionSave?.IsCompleted == true)
+                {
+                    var completed = debugCompanionSave;
+                    debugCompanionSave = null;
+                    DebugSession.For(game)?.CompanionSaved(completed.IsCompletedSuccessfully ? completed.Result : null,
+                        completed.Exception?.GetBaseException().Message);
+                }
+            }
             if (Now >= debugNextSync)
             {
                 debugNextSync = Now + 2;
                 if (IsHost) SendDebug(DuelMessage.DebugState, debugState);
-                else if (DebugMatchId != null) SendDebugControl(DebugSession.For(game)?.Armed == true ? 1 : 0);
+                else if (DebugMatchId != null)
+                {
+                    SendDebugControl(DebugSession.For(game)?.Armed == true ? 1 : 0);
+                    if (debugPendingOperation != 0) SendDebugControl(debugPendingOperation);
+                }
             }
             if (!IsHost || DebugPaused || debugArmedPeers.Count == 0 || Now < debugNextRoutes || QueuedSendBytes > 64 * 1024) return;
             debugNextRoutes = Now + .2;
@@ -192,7 +258,28 @@ namespace OpenZ.Multiplayer
                         SendDebugRoutes(game.World, room.HumanTeam(RoomGuest(link.Id)), link);
             }
             else if (debugArmedPeers.Contains(1))
-                SendDebugRoutes(game.World, View?.TeamsSwapped == true ? Team.Blue : Team.Red, null);
+                SendDebugRoutes(game.World, DebugGuestTeam, null);
+        }
+
+        internal void ObserveDebugCompanion(ZGame game)
+        {
+            if (game == Game && !DebugPaused) debugCompanionCapture?.ObserveFrame();
+        }
+
+        void SaveDebugCompanion()
+        {
+            var clip = debugCompanionClip;
+            if (clip == null || clip.FramesInMemory.Length == 0 || debugCompanionSave?.IsCompleted == false) return;
+            var report = new DebugReport {
+                id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
+                match = DebugMatchId, version = OzForkVersion.Number, build = OzForkVersion.Label, commit = OzForkVersion.Identity.commit,
+                map = Game.level, seat = (int)Game.player, mode = "Multiplayer / " + DebugTransport, role = "Host companion",
+                description = "Authoritative capture for a guest report. Match ID and pause tick link the two captures.",
+                firstTick = clip.FramesInMemory[0].tick, triggerTick = DebugPauseTick, pauseTick = DebugPauseTick,
+                droppedEntries = clip.Dropped, bots = Game.World.Bots.Select(bot => $"{bot.Team}: {bot.Difficulty}").ToArray(),
+                categories = Array.Empty<string>(), highlights = Array.Empty<DebugMark>()
+            };
+            debugCompanionSave = DebugSession.SaveClip(Game, clip, report, DebugSession.DebugDirectory);
         }
 
         void SendDebugRoutes(ZWorld world, Team team, SkirmishOnline.Link recipient)
@@ -202,11 +289,10 @@ namespace OpenZ.Multiplayer
             var routes = new List<DebugUnit>();
             foreach (var unit in world.Objects)
             {
-                if (unit.Owner != team || !unit.IsUnit || unit.Destroyed || unit.Waypoints.Count == 0) continue;
+                if (unit.Owner != team || !unit.IsUnit || unit.Destroyed) continue;
                 var item = DebugUnit.Read(unit, true);
                 if (world.Get(item.target)?.Owner != team) item.target = -1;
                 if (world.Get(item.heldBy)?.Owner != team) item.heldBy = -1;
-                if (item.route.Length > 80) Array.Resize(ref item.route, 80);
                 routes.Add(item);
             }
             var data = new DebugRoutes { match = DebugMatchId, tick = world.TickIndex, units = routes.ToArray() };

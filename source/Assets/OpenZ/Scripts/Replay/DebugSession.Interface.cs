@@ -54,7 +54,16 @@ namespace OpenZ.Replay
                 else
                 {
                     EditingText = false;
-                    if (runtime?.DebugPaused == true)
+                    if (pending)
+                    {
+                        Notice("WAITING FOR DEBUG PAUSE");
+                        if (GUI.Button(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST", button))
+                        {
+                            runtime?.CancelPendingDebugPause();
+                            Close(true);
+                        }
+                    }
+                    else if (runtime?.DebugPaused == true)
                     {
                         var box = new Rect((Width - 360) / 2, 20, 360, 77);
                         DrawPanel(box);
@@ -64,8 +73,6 @@ namespace OpenZ.Replay
                         if (runtime.IsHost && runtime.CanRecoverDebugPause &&
                             GUI.Button(new Rect(box.x + 226, box.y + 50, 121, 21), "RESUME MATCH", button)) runtime.EndDebugPause();
                     }
-                    else if (pending)
-                        Notice("WAITING FOR DEBUG PAUSE");
                     else if (Time.unscaledTimeAsDouble < noticeUntil)
                     {
                         Notice(status);
@@ -116,8 +123,8 @@ namespace OpenZ.Replay
             Category("Other");
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
-            if (capture.HasModernAi) Category("AI 2026");
-            if (Multiplayer.OzAiMapCatalog.Find(game.level) != null) Category("AI Maps");
+            if (capture.HasModernAi || Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugHasModernAi) Category("AI 2026");
+            if (OzAiMapCatalog.Find(game.level) != null) Category("AI Maps");
             if (Sim.OzPortfolioLibrary.Find(game.level) != null) Category("Random Generator");
             GUILayout.EndHorizontal();
             GUILayout.Space(5);
@@ -233,7 +240,7 @@ namespace OpenZ.Replay
             foreach (var unit in frame.objects)
             {
                 if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var p)) continue;
-                var team = TeamColors.Of((Sim.Team)unit.owner);
+                var team = TeamColors.Of((Team)unit.owner);
                 if (!HasHistoricalModel(unit)) Fill(new Rect(p.x - 4, p.y - 4, 8, 8), team);
                 if (unit.id == selectedUnit && mode == Mode.Inspect)
                 {

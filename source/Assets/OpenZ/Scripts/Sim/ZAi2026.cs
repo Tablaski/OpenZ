@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace OpenZ.Sim
 {
@@ -223,7 +224,7 @@ namespace OpenZ.Sim
             }
         }
 
-        bool Issue(ZObject unit, ZObject target, WpMode mode, bool mayGroup = false, bool urgent = false)
+        bool Issue(ZObject unit, ZObject target, WpMode mode, bool mayGroup = false, bool urgent = false, [CallerMemberName] string reason = "")
         {
             if (planned.Contains(unit.Id) || mode == WpMode.Attack && UnsupportedRobotChase(unit, target)) return false;
             int x = target.CenterX, y = target.CenterY;
@@ -249,15 +250,15 @@ namespace OpenZ.Sim
                     group.Add(other);
                 }
             }
-            int accepted = urgent ? (orders.Send(unit, wp, planned, urgent: true) ? 1 : 0) : orders.Send(group, wp, planned);
+            int accepted = urgent ? (orders.Send(unit, wp, planned, urgent: true, reason: reason) ? 1 : 0) : orders.Send(group, wp, planned, reason);
             if (accepted == 0) return false;
             assigned.TryGetValue(target.Id, out int count);
             assigned[target.Id] = count + accepted;
             return true;
         }
 
-        bool IssueMove(ZObject unit, int x, int y) =>
-            orders.Send(unit, new ZWaypoint { mode = WpMode.Move, refId = -1, x = x, y = y }, planned);
+        bool IssueMove(ZObject unit, int x, int y, [CallerMemberName] string reason = "") =>
+            orders.Send(unit, new ZWaypoint { mode = WpMode.Move, refId = -1, x = x, y = y }, planned, reason: reason);
 
         double Occasion(int a, int b, int use)
         {

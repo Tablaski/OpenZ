@@ -291,7 +291,8 @@ namespace OpenZ
             if (!Canvas || W == null) return;
             RefreshReplayRecordButton();
             RefreshDebugButton();
-            if (OpenZ.Replay.DebugSession.ControlsInput(game)) return;
+            if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
+                OpenZ.Multiplayer.DuelRuntime.Active && OpenZ.Multiplayer.DuelRuntime.I.DebugPaused) return;
             var m = Mouse.current; var kb = Keyboard.current;
             if (m == null) return;
             Pointer = m.position.ReadValue();

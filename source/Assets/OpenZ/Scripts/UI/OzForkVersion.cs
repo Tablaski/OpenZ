@@ -11,7 +11,7 @@ namespace OpenZ
         public const string Number = "1.5.163";
         [Serializable] public sealed class BuildIdentity { public string version, commit, builtUtc; public bool dirty; }
         static BuildIdentity identity;
-        public static string Label
+        internal static BuildIdentity Identity
         {
             get
             {
@@ -20,6 +20,15 @@ namespace OpenZ
                     try { identity = JsonUtility.FromJson<BuildIdentity>(File.ReadAllText(Path.Combine(Application.dataPath, "../FORK_BUILD.json"))) ?? new BuildIdentity(); }
                     catch { identity = new BuildIdentity(); }
                 }
+                return identity;
+            }
+        }
+
+        public static string Label
+        {
+            get
+            {
+                var identity = Identity;
                 if (string.IsNullOrEmpty(identity.builtUtc)) return "OpenZ-VK " + Number + (Application.isEditor ? " · SOURCE" : " · UNSTAMPED BUILD");
                 string commit = identity.commit ?? "unknown";
                 if (commit.Length > 10) commit = commit.Substring(0, 10);

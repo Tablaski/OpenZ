@@ -574,7 +574,7 @@ namespace OpenZ.Multiplayer
                         throw new InvalidDataException("Invalid match start time.");
                     startAt = Now + Math.Max(0, delay - PingMs / 2000d); break;
                 case DuelMessage.Command:
-                    if (!IsHost || !Game) break;
+                    if (!IsHost || !Game || DebugPaused) break;
                     if (Playing && !MatchSuspended)
                     {
                         var order = ReadJson<DuelOrder>(packet);

@@ -6,11 +6,11 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Threading.Tasks;
 using OpenZ.Multiplayer;
 using OpenZ.Sim;
 using UnityEngine;
+using CompressionLevel = System.IO.Compression.CompressionLevel;
 
 namespace OpenZ.Replay
 {
@@ -40,6 +40,12 @@ namespace OpenZ.Replay
                 route = inspect ? unit.DebugRoute() : Array.Empty<int>()
             };
         }
+
+        internal bool SameAs(DebugUnit other) => x == other.x && y == other.y && owner == other.owner && hp == other.hp &&
+            maxHp == other.maxHp && target == other.target && goalX == other.goalX && goalY == other.goalY &&
+            heldBy == other.heldBy && replans == other.replans && heading == other.heading && type == other.type &&
+            order == other.order && wait == other.wait && reason == other.reason && mobile == other.mobile &&
+            destroyed == other.destroyed && (route ?? Array.Empty<int>()).SequenceEqual(other.route ?? Array.Empty<int>());
     }
 
     [Serializable]
@@ -75,7 +81,7 @@ namespace OpenZ.Replay
     internal sealed class DebugReport
     {
         public int schema = 1, seat, droppedEntries;
-        public string id, utc, match, version, build, map, mapHash, seed, mode, role, description;
+        public string id, utc, match, version, build, commit, map, mapHash, seed, mode, role, description;
         public int generatorVersion;
         public string[] categories, bots;
         public long firstTick, triggerTick, pauseTick, bookmarkTick = -1;
@@ -95,7 +101,7 @@ namespace OpenZ.Replay
         readonly ZWorld world;
         long checkpoint = -1, lastTick = -1;
         int eventCursor, dropped;
-        bool disposed;
+        bool disposed, nativeReplayUnavailable;
 
         internal DebugCapture(ZGame game)
         {
@@ -139,14 +145,21 @@ namespace OpenZ.Replay
             eventCursor = 0;
         }
 
-        internal void AddRemote(long tick, DebugUnit[] units, DebugEntry[] trace)
+        internal void AddRemote(long tick, DebugUnit[] units)
         {
+            if (tick < remoteTick) return;
+            remoteTick = tick;
+            foreach (var unit in units)
+                if (!remoteUnits.TryGetValue(unit.id, out var previous) || previous.order != unit.order ||
+                    previous.wait != unit.wait || previous.replans != unit.replans)
+                    Add(new DebugEntry { unit = unit.id, category = "Pathfinding",
+                        message = $"{unit.order} to ({unit.goalX},{unit.goalY}): {unit.wait}, {unit.replans} replans" }, tick);
             remoteUnits.Clear();
             foreach (var unit in units) remoteUnits[unit.id] = unit;
-            foreach (var item in trace) Add(item, tick);
         }
 
         readonly Dictionary<int, DebugUnit> remoteUnits = new Dictionary<int, DebugUnit>();
+        long remoteTick = -1;
 
         void Sample(bool force, bool checkpointFrame = false)
         {
@@ -159,10 +172,10 @@ namespace OpenZ.Replay
             {
                 if (world.DuelIsReplica && OzFogOfWar.Covers(unit)) continue;
                 bool own = unit.Owner == game.player;
-                var record = DebugUnit.Read(unit, !world.DuelIsReplica || own);
+                var record = DebugUnit.Read(unit, !world.DuelIsReplica);
                 if (world.DuelIsReplica && own)
                 {
-                    if (remoteUnits.TryGetValue(unit.Id, out var remote))
+                    if (Math.Abs(tick - remoteTick) <= 45 && remoteUnits.TryGetValue(unit.Id, out var remote))
                     {
                         record.order = remote.order; record.wait = remote.wait; record.reason = remote.reason;
                         record.route = remote.route; record.replans = remote.replans; record.heldBy = remote.heldBy;
@@ -172,10 +185,20 @@ namespace OpenZ.Replay
                 }
                 units.Add(record);
             }
+            DuelDelta nativeState = null;
+            if (!world.DuelIsReplica && !nativeReplayUnavailable)
+            {
+                try { nativeState = replica.CaptureDelta(world, full); }
+                catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
+                {
+                    nativeReplayUnavailable = true;
+                    Add(new DebugEntry { category = "Capture", message = "Native recording unavailable: " + ex.GetType().Name });
+                }
+            }
             frames.Enqueue(new DebugFrame {
                 tick = tick, gameTime = world.Time, objects = units.ToArray(),
                 territoryOwners = world.Zones.Select(zone => (int)zone.Owner).ToArray(),
-                state = world.DuelIsReplica ? null : replica.CaptureDelta(world, full)
+                state = nativeState
             });
             lastTick = tick;
             while (frames.Count > 1 && (frames.Count > 330 || frames.Peek().tick < tick - WindowTicks - CheckpointTicks))
@@ -185,6 +208,9 @@ namespace OpenZ.Replay
 
         void Decision(ZObject unit, string category, string message) =>
             Add(new DebugEntry { unit = unit.Id, category = category, message = message });
+
+        internal void NetworkSample(string transport, bool connected, float ping) =>
+            Add(new DebugEntry { category = "Network", message = $"{transport}, {(connected ? "connected" : "disconnected")}, RTT {ping:0} ms" });
 
         static readonly Regex PrivateText = new Regex(@"(?:https?://|[A-Za-z]:[\\/]|/(?:home|Users)/)\S+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:token|secret|password|invite|authorization)\s*[:=]\s*\S+",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -208,6 +234,7 @@ namespace OpenZ.Replay
 
         internal DebugClip Freeze(long trigger)
         {
+            Events();
             if (world.TickIndex == trigger && lastTick != trigger) Sample(true, true);
             var copy = frames.Where(frame => frame.tick <= trigger).ToArray();
             return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped);
@@ -225,7 +252,20 @@ namespace OpenZ.Replay
 
     internal sealed class DebugClip
     {
-        [Serializable] sealed class Frames { public DebugFrame[] frames; }
+        [Serializable] sealed class Timeline
+        {
+            public string format = "OpenZ-VK debug timeline v1";
+            public TimelineFrame[] frames;
+        }
+
+        [Serializable] sealed class TimelineFrame
+        {
+            public long tick;
+            public double gameTime;
+            public bool full;
+            public DebugUnit[] objects;
+            public int[] removed, territoryOwners;
+        }
         [Serializable] sealed class Entries { public DebugEntry[] entries; }
         internal readonly DebugFrame[] FramesInMemory;
         internal readonly DebugEntry[] Trace;
@@ -268,7 +308,7 @@ namespace OpenZ.Replay
                         Write(zip, "report.json", metadata);
                         Write(zip, "map.json", grid);
                         if (!string.IsNullOrEmpty(rules)) Write(zip, "rules.json", rules);
-                        Write(zip, "timeline.json", JsonUtility.ToJson(new Frames { frames = FramesInMemory }));
+                        Write(zip, "timeline.json", JsonUtility.ToJson(EncodeTimeline()));
                         Write(zip, "trace.json", JsonUtility.ToJson(new Entries { entries = Trace }));
                         if (File.Exists(replay))
                         {
@@ -289,10 +329,32 @@ namespace OpenZ.Replay
             });
         }
 
+        Timeline EncodeTimeline()
+        {
+            var result = new TimelineFrame[FramesInMemory.Length];
+            var previous = new Dictionary<int, DebugUnit>();
+            for (int i = 0; i < result.Length; i++)
+            {
+                var frame = FramesInMemory[i];
+                var current = frame.objects.ToDictionary(unit => unit.id);
+                bool full = i == 0 || i % 50 == 0;
+                result[i] = new TimelineFrame {
+                    tick = frame.tick, gameTime = frame.gameTime, full = full,
+                    objects = full ? frame.objects : frame.objects.Where(unit =>
+                        !previous.TryGetValue(unit.id, out var old) || !unit.SameAs(old)).ToArray(),
+                    removed = full ? Array.Empty<int>() : previous.Keys.Where(id => !current.ContainsKey(id)).ToArray(),
+                    territoryOwners = full || !frame.territoryOwners.SequenceEqual(FramesInMemory[i - 1].territoryOwners) ?
+                        frame.territoryOwners : Array.Empty<int>()
+                };
+                previous = current;
+            }
+            return new Timeline { frames = result };
+        }
+
         async Task WriteReplay(string path, ReplayHeader header, DebugReport report)
         {
             int first = Array.FindIndex(FramesInMemory, frame => frame.state?.Full == true);
-            if (first < 0) return;
+            if (first < 0 || FramesInMemory[FramesInMemory.Length - 1].state == null) return;
             var writer = new ReplayWriter(path, header);
             try
             {
@@ -330,10 +392,12 @@ namespace OpenZ.Replay
             output.Write(content);
         }
 
-        internal static string Hash(string content)
+        internal static string Hash(string content) => Hash(Encoding.UTF8.GetBytes(content));
+
+        internal static string Hash(byte[] bytes)
         {
             using var sha = SHA256.Create();
-            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(content))).Replace("-", "");
+            return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
         }
     }
 }

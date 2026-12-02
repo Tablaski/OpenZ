@@ -1019,6 +1019,11 @@ namespace OpenZ.Sim
             { o.Disengage(); foreach (var m in o.Minions) m?.Disengage(); }
             Pathing?.OnOrder(o);                                                    // OpenZ pathing: group moves get their own spots
             o.CloneMinionWayPoints();
+            if (DebugDecision != null)
+            {
+                var accepted = o.Waypoints.Count > 0 ? o.Waypoints[0] : ZWaypoint.Cleared;
+                DebugDecision(o, "Order", $"{accepted.mode} to ({accepted.x},{accepted.y}), target {accepted.refId}, {o.Waypoints.Count}/{list.Count} waypoints");
+            }
             if (o.Waypoints.Count == 0) { o.StopMove(); foreach (var m in o.Minions) m.StopMove(); }
             return true;
         }

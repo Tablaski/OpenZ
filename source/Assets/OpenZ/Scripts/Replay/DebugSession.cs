@@ -27,7 +27,7 @@ namespace OpenZ.Replay
         Task<string> saving;
         bool armed, pending, reading, oldPaused;
         float oldScale;
-        double pressedAt = -10, noticeUntil, requestAt, playTick;
+        double pressedAt = -10, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
         int nextMark, selectedUnit, editArea;
         Vector2Int? areaStart;
@@ -87,13 +87,19 @@ namespace OpenZ.Replay
                         report.match = DuelRuntime.I.DebugMatchId;
                     }
                 }
-                else if (!DuelRuntime.Active || DuelRuntime.I.DebugPaused || Time.unscaledTimeAsDouble - requestAt > 6)
+                else if (!DuelRuntime.Active || DuelRuntime.I.DebugPaused)
                 {
                     pending = false;
                     Close(false);
                     status = "Debug pause was not acknowledged.";
                     noticeUntil = Time.unscaledTimeAsDouble + 3;
                 }
+            }
+            if (armed && DuelRuntime.Active && capture != null && Time.unscaledTimeAsDouble >= nextNetworkSample)
+            {
+                nextNetworkSample = Time.unscaledTimeAsDouble + 1;
+                var network = DuelRuntime.I;
+                capture.NetworkSample(network.DebugTransport, network.Connected, network.PingMs);
             }
             if (reading && clip != null && !pending)
             {
@@ -107,7 +113,7 @@ namespace OpenZ.Replay
                 {
                     savedPath = saving.Result;
                     saving = null;
-                    Close(true);
+                    Close(true, saved: true);
                     status = $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
                     noticeUntil = Time.unscaledTimeAsDouble + 8;
                 }
@@ -125,8 +131,7 @@ namespace OpenZ.Replay
             capture.ObserveFrame();
         }
 
-        internal void AddRoutes(long tick, DebugUnit[] units) =>
-            capture?.AddRemote(tick, units, Array.Empty<DebugEntry>());
+        internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);
 
         internal bool HandleEscape(bool eligible)
         {
@@ -167,7 +172,7 @@ namespace OpenZ.Replay
             savedPath = null;
             report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
-                version = OzForkVersion.Number, build = OzForkVersion.Label,
+                version = OzForkVersion.Number, build = OzForkVersion.Label, commit = OzForkVersion.Identity.commit,
                 map = game.level, seat = (int)game.player,
                 mode = (world.Map.skirmish ? "Skirmish" : DuelRuntime.Active ? "Multiplayer" : "Solo") +
                     (DuelRuntime.Active ? " / " + DuelRuntime.I.DebugTransport : ""),
@@ -181,7 +186,6 @@ namespace OpenZ.Replay
             if (DuelRuntime.Active)
             {
                 pending = true;
-                requestAt = Time.unscaledTimeAsDouble;
                 if (!DuelRuntime.I.StartDebugPause()) { pending = false; Close(false); }
             }
             else
@@ -192,7 +196,7 @@ namespace OpenZ.Replay
             }
         }
 
-        void Close(bool release)
+        void Close(bool release, bool saved = false)
         {
             if (clip == null) return;
             RestoreLiveViews();
@@ -200,7 +204,7 @@ namespace OpenZ.Replay
             pending = reading = false;
             if (DuelRuntime.Active)
             {
-                if (release && DuelRuntime.I.DebugOwnsPause) DuelRuntime.I.EndDebugPause();
+                if (release && DuelRuntime.I.DebugOwnsPause) DuelRuntime.I.EndDebugPause(saved);
             }
             else if (game)
             {
@@ -215,32 +219,48 @@ namespace OpenZ.Replay
             if (saving != null) return;
             try
             {
-                var custom = OzPortfolioLibrary.Find(game.level);
-                var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
-                string grid = JsonUtility.ToJson(world.Map);
-                string replayGrid = custom != null ? JsonUtility.ToJson(custom.MatchGrid()) : asset ? asset.text : grid;
-                report.mapHash = DebugClip.Hash(grid);
-                report.seed = custom?.seed;
-                report.generatorVersion = custom?.builtWith ?? 0;
                 report.description = description;
                 report.categories = categories.Count > 0 ? categories.OrderBy(category => category).ToArray() : new[] { "Other" };
                 report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
-                var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
-                    game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, DebugClip.Hash(replayGrid),
-                    DuelReplica.SchemaHash, OzForkVersion.Number,
-                    world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player);
-                var skirmish = world.DebugSkirmishRules;
-                var duel = world.DuelConfiguration;
-                string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
-                    duel != null ? JsonUtility.ToJson(duel) : JsonUtility.ToJson(new SoloRules { Difficulty = game.ShownDifficulty.ToString(), Tech = world.TechBonus });
-                string folder = string.IsNullOrWhiteSpace(destination) ? Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Debug")
+                string folder = string.IsNullOrWhiteSpace(destination) ? DebugDirectory
                     : Path.GetFullPath(destination.Trim());
                 reading = false;
                 status = "Saving report...";
-                saving = clip.Save(folder, report, grid, configuration, header);
+                saving = SaveClip(game, clip, report, folder);
             }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             { status = "Save failed: " + ex.Message; }
+        }
+
+        internal static string DebugDirectory => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Debug");
+
+        internal static Task<string> SaveClip(ZGame game, DebugClip clip, DebugReport report, string directory)
+        {
+            var world = game.World;
+            var custom = OzPortfolioLibrary.Find(game.level);
+            var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
+            string grid = JsonUtility.ToJson(world.Map);
+            string replayHash = custom != null ? DebugClip.Hash(JsonUtility.ToJson(custom.MatchGrid())) :
+                asset ? DebugClip.Hash(asset.bytes) : DebugClip.Hash(grid);
+            report.mapHash = DebugClip.Hash(grid);
+            report.seed = custom?.seed;
+            report.generatorVersion = custom?.builtWith ?? 0;
+            var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
+                game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
+                DuelReplica.SchemaHash, OzForkVersion.Number,
+                world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player);
+            var skirmish = world.DebugSkirmishRules;
+            var duel = world.DuelConfiguration;
+            string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
+                duel != null ? JsonUtility.ToJson(duel) : JsonUtility.ToJson(new SoloRules { Difficulty = game.ShownDifficulty.ToString(), Tech = world.TechBonus });
+            return clip.Save(directory, report, grid, configuration, header);
+        }
+
+        internal void CompanionSaved(string path, string error)
+        {
+            savedPath = path;
+            status = path == null ? "Host debug capture failed: " + error : "HOST DEBUG CAPTURE SAVED";
+            noticeUntil = Time.unscaledTimeAsDouble + 8;
         }
 
         [Serializable] sealed class SoloRules { public string Difficulty; public int[] Tech; }

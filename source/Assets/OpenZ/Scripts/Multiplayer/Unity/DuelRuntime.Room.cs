@@ -201,7 +201,7 @@ namespace OpenZ.Multiplayer
             {
                 case DuelMessage.RoomCommand:
                 case DuelMessage.RoomOrder:
-                    if (packet.Kind == DuelMessage.RoomOrder && MapChangeActive) return true;
+                    if (packet.Kind == DuelMessage.RoomOrder && (MapChangeActive || DebugPaused)) return true;
                     if (sender != null && roomLinks.TryGetValue(sender.Id, out var link) && link.Receive(packet, false) && packet.Kind == DuelMessage.RoomCommand)
                     {
                         PublishRoom();

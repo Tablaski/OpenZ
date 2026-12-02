@@ -1041,7 +1041,10 @@ namespace OpenZ.Sim
         {
             World.UnitTesting?.HealthChange(this, ref h, attackerId);
             bool was = Destroyed;
+            int previous = Health;
             Health = Math.Max(0, Math.Min(MaxHealth, h));
+            if (previous != Health)
+                World.DebugDecision?.Invoke(this, "Health", $"{previous} -> {Health}, attacker {attackerId}");
             if (was && !Destroyed) World.OnRevive(this);
             else if (!was && Destroyed) World.OnKilled(this);
         }

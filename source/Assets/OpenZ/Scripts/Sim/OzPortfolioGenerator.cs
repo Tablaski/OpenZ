@@ -354,7 +354,7 @@ namespace OpenZ.Sim
                 bool channel = patterns == 0 || Mask(patterns, 1) || Mask(patterns, 2) ||
                     bridgeMode >= 2 || Mask(axes, 2);
                 if (channel)
-                    Ellipse(cx - .5, cy - .5, w * (0.28 + wet * .025), 3 + wet * 2,
+                    Ellipse(cx - .5, cy - .5, w * ((bridgeMode == 3 ? .36 : .28) + wet * .025), 3 + wet * 2,
                         volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
                 if (pools)
                     Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17), 8 + wet * 2, 5 + wet * 2,
@@ -409,6 +409,8 @@ namespace OpenZ.Sim
                 {
                     map.objects.Add(bridge);
                     Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
+                    ReserveClearance(bridge.x, bridge.y - 2, 4, 3, 0);
+                    ReserveClearance(bridge.x, bridge.y + bridge.extra_links + 4, 4, 3, 0);
                     if (bridge.health_percent == 0 && bridge.x < cx)
                         TryNear(4, 6, bridge.x - 5, bridge.y - 3, 2, 2);
                 }
@@ -428,7 +430,8 @@ namespace OpenZ.Sim
                     int first = middle, last = middle + 1;
                     while (first > 4 && WetRow(x, first - 1)) first--;
                     while (last < h - 5 && WetRow(x, last + 1)) last++;
-                    if (last - first + 1 < 4 || last - first + 3 > 34 ||
+                    if (Enumerable.Range(first, last - first + 1).Count(row => Wet(x + 1, row) && Wet(x + 2, row)) < 4 ||
+                        last - first + 3 > 34 ||
                         !DryLanding(x, first - 2) || !DryLanding(x, last + 1)) continue;
                     int length = last - first + 3;
                     int y = first - 1;
@@ -443,7 +446,7 @@ namespace OpenZ.Sim
                 }
                 return false;
 
-                bool WetRow(int x, int row) => Wet(x + 1, row) && Wet(x + 2, row);
+                bool WetRow(int x, int row) => Wet(x + 1, row) || Wet(x + 2, row);
                 bool Wet(int x, int y) => map.LavaAt(x, y) || map.ClassAt(x, y) is ZClass.Water or ZClass.DeepWater;
                 bool DryLanding(int x, int row)
                 {
@@ -606,6 +609,12 @@ namespace OpenZ.Sim
                 for (int i = 0; i < neutralVehicles; i++)
                 {
                     bool race = i == 0 && settings.advanced && Mask(settings.openings, 1);
+                    if (i == 0 && !race && depots == 0)
+                    {
+                        var corner = rear.FirstOrDefault(zone => !usedFactoryZones.Contains(zone) &&
+                            Math.Abs(zone.x + zone.w / 2 - cx) >= w / 4 && zone.y < cy / 2);
+                        if (corner != null && TryNear(4, 1, corner.x + corner.w / 2, corner.y + corner.h / 2, 2, 2, corner)) continue;
+                    }
                     int x = depots >= 3 || race ? cx - 8 + i * 3 : depots == 1 ? cx + 13 + i * 4 :
                         depots == 2 ? 18 + i % 2 * (w - 36) + i * 3 : 14 + random.Next(w - 28);
                     int y = depots >= 3 || race ? cy - 17 : depots == 2 ? cy - 23 : 10 + random.Next(cy - 20);
@@ -614,7 +623,8 @@ namespace OpenZ.Sim
                         TryNear(4, type, x, y, 2, 2);
                 }
                 for (int i = 0; i < grenadeCount; i++) TryNear(7, 2, 13 + random.Next(w - 26), cy - 5 - i * 4, 1, 1);
-                bool gates = settings.advanced && settings.gates >= 2 || settings.advanced && Mask(settings.openings, 2);
+                bool gates = settings.gates >= 2 || settings.advanced && Mask(settings.openings, 2) ||
+                    settings.gates == 0 && rockCount >= 2 && random.Next(3) != 0;
                 int layers = settings.advanced && settings.gates == 3 ? 2 : 1;
                 if (gates)
                 {
@@ -783,8 +793,8 @@ namespace OpenZ.Sim
                 blocked.UnionWith(gate.Select(Mirror));
                 var after = OpeningDistances(blocked, start);
                 var targets = required.Skip(2).Where(tile => Math.Abs(tile / w - cy) <= h / 5 && before[tile] >= 0)
-                    .OrderBy(tile => before[tile]).Take(4);
-                return targets.Any(tile => after[tile] < 0 || after[tile] - before[tile] >= 5);
+                    .OrderBy(tile => before[tile]).Take(4).Append(required[1]);
+                return targets.Any(tile => before[tile] >= 0 && (after[tile] < 0 || after[tile] - before[tile] >= 5));
             }
 
             int[] OpeningDistances(HashSet<int> blocked, int start)
@@ -970,6 +980,11 @@ namespace OpenZ.Sim
                         free &= !reserved[Index(i, j)] && map.classes[Index(i, j)] == (int)ZClass.Ground;
                     if (!free || !Pair(kind, type, tx, ty, width, height, tech: tech)) continue;
                     if (kind == 2) ReserveClearance(tx, ty - clearance + 1, width, height + 2 * (clearance - 1), 1);
+                    if (kind == 2 && type == 3)
+                    {
+                        required.Add(Index(tx + 2, ty + 6));
+                        required.Add(Index(w - tx - width + 2, h - ty - height + 6));
+                    }
                     return true;
                 }
                 return false;

@@ -87,6 +87,7 @@ namespace OpenZ.Sim
                 enemy.Type == "howitzer" || enemy.Kind != ZKind.Vehicle && enemy.Kind != ZKind.Cannon) return false;
             if (Dist(CenterX, CenterY, enemy.CenterX, enemy.CenterY) < ExperimentalDuelGap(enemy))
             {
+                if (HasTacticalRoute) World.DebugDecision?.Invoke(this, "Dodging", "Primary route cleared: point-blank separation");
                 tactical?.Points.Clear();
                 return false; // Point-blank separation takes priority over the planned firing position.
             }
@@ -96,6 +97,9 @@ namespace OpenZ.Sim
             if (route.Enemy != enemy.Id || !TacticalFeintInProgress && (route.WorldVersion != World.Path.Version ||
                 Dist(route.EnemyX, route.EnemyY, enemy.CenterX, enemy.CenterY) > 56))
             {
+                if (route.Points.Count > 0) World.DebugDecision?.Invoke(this, "Dodging",
+                    route.Enemy != enemy.Id ? "Primary route invalidated: target changed" :
+                    route.WorldVersion != World.Path.Version ? "Primary route invalidated: path grid changed" : "Primary route invalidated: target moved");
                 route.Points.Clear();
                 if (route.Enemy != enemy.Id)
                 {
@@ -113,6 +117,7 @@ namespace OpenZ.Sim
                 route.Confinement = TacticalConfinement(TacticalOpenDirections(CenterX, CenterY, sweep: true));
                 if (route.Orbital && route.Confinement >= .5)
                 {
+                    World.DebugDecision?.Invoke(this, "Dodging", "Primary orbit invalidated: confined terrain");
                     route.Points.Clear();
                     route.Retry = World.Time;
                 }
@@ -123,7 +128,11 @@ namespace OpenZ.Sim
                 if (World.Time < route.Retry || Dist(CenterX, CenterY, enemy.CenterX, enemy.CenterY) > RangeTo(enemy) + 32)
                     return false;
                 route.Retry = World.Time + .65;
-                if (!PlanTacticalRoute(route, enemy, agro)) return false;
+                if (!PlanTacticalRoute(route, enemy, agro))
+                {
+                    World.DebugDecision?.Invoke(this, "Dodging", $"Primary route unavailable: enemy={enemy.Id}; agro={agro}");
+                    return false;
+                }
             }
 
             if (WithinAttackRadius(enemy)) Engage(enemy);
@@ -137,6 +146,7 @@ namespace OpenZ.Sim
                 route.HasSteeringAim = false;
                 route.MovedAt = World.Time;
                 TacticalRouteDodgeResumes++;
+                World.DebugDecision?.Invoke(this, "Dodging", $"Primary route resumed after dodge: enemy={enemy.Id}; waypoint={route.Index}");
             }
             if (!TacticalFeintInProgress && route.Anchor >= route.Index &&
                 Dist(CenterX, CenterY, route.Points[route.Anchor].x, route.Points[route.Anchor].y) <= 9)
@@ -154,7 +164,7 @@ namespace OpenZ.Sim
             if (!TacticalFeintInProgress && (route.Anchor < route.Index || World.Time >= route.NextAim))
             {
                 if (!AimTacticalRoute(route, enemy))
-                    return AbandonTacticalRoute(route);
+                    return AbandonTacticalRoute(route, "Secondary steering found no clear segment");
             }
             if (Dist(CenterX, CenterY, route.MovedX, route.MovedY) >= 5)
             {
@@ -162,7 +172,7 @@ namespace OpenZ.Sim
                 route.MovedX = CenterX;
                 route.MovedY = CenterY;
             }
-            if (!TacticalFeintInProgress && World.Time - route.MovedAt > .75) return AbandonTacticalRoute(route);
+            if (!TacticalFeintInProgress && World.Time - route.MovedAt > .75) return AbandonTacticalRoute(route, "No movement progress");
             tacticalDriving = true;
             try
             {
@@ -172,7 +182,11 @@ namespace OpenZ.Sim
                     (!TacticalArcEntry || route.TravelSinceFeint >= 42) &&
                     Dist(CenterX, CenterY, enemy.CenterX, enemy.CenterY) > ExperimentalDuelGap(enemy) + 12) &&
                     TryExperimentalFeint(route.Feint, enemy, agro);
-                if (feint && !continuingFeint) route.TravelSinceFeint = 0;
+                if (feint && !continuingFeint)
+                {
+                    route.TravelSinceFeint = 0;
+                    World.DebugDecision?.Invoke(this, "Dodging", $"Tactical feint started: enemy={enemy.Id}; aim=({cur.x},{cur.y}); until_s={route.Feint.feintEnd:F3}");
+                }
                 if (!feint) { SetTarget(route.AimX, route.AimY); SetVelocity(); }
                 double heading = BehaviorHeading;
                 bool moved = ProcessMove(dt, true, out _, out _);
@@ -195,14 +209,15 @@ namespace OpenZ.Sim
                 }
                 if (Math.Abs(WrapRadians(BehaviorHeading - heading)) > dt * .35 &&
                     paceSquared < 16) TacticalPivotSeconds += dt;
-                if (!moved) return AbandonTacticalRoute(route);
+                if (!moved) return AbandonTacticalRoute(route, "Movement blocked");
             }
             finally { tacticalDriving = false; }
             return true;
         }
 
-        bool AbandonTacticalRoute(TacticalRoute route)
+        bool AbandonTacticalRoute(TacticalRoute route, string reason)
         {
+            World.DebugDecision?.Invoke(this, "Dodging", $"Primary route abandoned: {reason}; enemy={route.Enemy}; waypoint={route.Index}");
             route.Points.Clear();
             route.Retry = World.Time + .2;
             StopMove();
@@ -353,6 +368,8 @@ namespace OpenZ.Sim
             route.Feint.nextFeint = World.Time + .65;
             ClearCur();
             TacticalRoutePlans++;
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Primary route committed: enemy={enemy.Id}; orbit={route.Orbital}; side={side}; confinement={route.Confinement:F3}; pressure={route.Pressure:F3}; grid_version={route.WorldVersion}; points={string.Join(" ", route.Points)}"));
         }
 
         bool TacticalShotClear(int x, int y, int tx, int ty, int range) =>
@@ -394,6 +411,7 @@ namespace OpenZ.Sim
             if (TacticalFiringWindow(goal.x, goal.y, enemy) >= 5) return;
             route.RejectedUntil = World.Time + 2;
             route.RejectedX = goal.x; route.RejectedY = goal.y;
+            World.DebugDecision?.Invoke(this, "Dodging", $"Primary route rejected: poor firing window at ({goal.x},{goal.y})");
             route.Points.Clear();
         }
 
@@ -458,6 +476,7 @@ namespace OpenZ.Sim
             int x = goal.x - (int)Math.Round(dy * weave / Math.Max(1, length));
             int y = goal.y + (int)Math.Round(dx * weave / Math.Max(1, length));
             bool safe = TacticalSegment(CenterX, CenterY, x, y) && RadarApproach(x, y, enemy) < .65;
+            bool arc = false, retained = false;
             route.HasWeaveAim = longWeave && safe && (x != goal.x || y != goal.y);
             if (!safe) (x, y) = goal;
             if (TacticalArcEntry && BehaviorHeadingSet)
@@ -469,13 +488,15 @@ namespace OpenZ.Sim
                 if (TryTacticalArc(enemy, wanted, travel, moving, arcLook, out var bend) ||
                     !moving && Behavior.On(ZBehaviorKey.Reverse) &&
                     TryTacticalArc(enemy, wanted, WrapRadians(travel + Math.PI), false, arcLook, out bend))
-                    (x, y) = bend;
+                { (x, y) = bend; arc = true; }
             }
             if (longWeave && route.HasSteeringAim && KeepTacticalSteering(route, enemy, x, y))
-                (x, y) = (route.AimX, route.AimY);
+            { (x, y) = (route.AimX, route.AimY); retained = true; }
             route.AimX = x; route.AimY = y;
             route.HasSteeringAim = true;
             route.NextAim = World.Time + (longWeave ? .26 : .19);
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Secondary aim: waypoint={anchor}; anchor=({goal.x},{goal.y}); aim=({x},{y}); weave_safe={safe}; long_weave={longWeave}; phase={route.WeavePhase:F3}; arc={arc}; retained_aim={retained}"));
             return true;
         }
 

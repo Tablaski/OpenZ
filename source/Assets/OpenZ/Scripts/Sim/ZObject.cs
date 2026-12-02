@@ -339,6 +339,8 @@ namespace OpenZ.Sim
             if (stoppable && BoxInTheWay()) return false;                                // 1.5 N29 (kit ue_boxes_range_n29, DV194): a box in the way is attacked from the weapon range, not at the contact (Sim/ZWorld.UeBoxRange.cs)
             if (!ProcessMove(dt, stoppable, out int sx, out int sy))
             {
+                World.DebugDecision?.Invoke(this, "Pathfinding",
+                    $"Movement blocked: order={PathMode}; position=({CenterX},{CenterY}); goal=({cur.x},{cur.y}); obstruction=({sx},{sy})");
                 if (sx >= 0 && sy >= 0 && DoAttackImpassableAtCoords(sx, sy)) return false; // blast the rock in the way
                 if (World.Pathing != null && World.Pathing.OnBlocked(this, sx, sy)) return false;   // OpenZ pathing: re-path before giving up
                 KillWP();
@@ -381,7 +383,7 @@ namespace OpenZ.Sim
                     NoteRadarStop(vx, vy, blockedTerrain);
                     if (BehaviorDodging)
                     {
-                        FinishBehaviorDodge();
+                        FinishBehaviorDodge(blockedTerrain ? "Radar blocked by terrain" : "Radar blocked by unit");
                         StopMove();
                         return true;
                     }
@@ -719,10 +721,10 @@ namespace OpenZ.Sim
         {
             var wp = Waypoints[0];
             if (isNew) { SetTarget(wp.x, wp.y); SetVelocity(); AttemptStartRun(); }
-            if (CalmDodgeOver()) { KillWP(); return; }                                 // b49: only with ZWorld.CalmDodgeEnds (off as shipped): the shell or grenade has gone off, the step aside ends here (ZObject.Calm.cs)
-            if (!ProcessMoveOrKillWP(dt)) return;
+            if (CalmDodgeOver()) { World.DebugDecision?.Invoke(this, "Dodging", "Finished: native blast window closed"); KillWP(); return; }
+            if (!ProcessMoveOrKillWP(dt)) { World.DebugDecision?.Invoke(this, "Dodging", "Movement blocked during dodge"); return; }
             if (!ReachedTarget()) return;
-            FinishBehaviorDodge();
+            FinishBehaviorDodge("Destination reached");
         }
 
         /// <summary>
@@ -767,19 +769,21 @@ namespace OpenZ.Sim
         public bool DodgeMissile(int tx, int ty, double timeTillExplode, ZThreatKind kind = ZThreatKind.Shell, int damage = 0, int attacker = -1, bool nearby = false, int radius = 0)
         {
             if (Behavior != null) return BehaviorDodge(tx, ty, timeTillExplode, kind, damage, attacker, nearby, radius);
-            if (nearby) return false;
-            if (Stunned) return false;                                                 // electrobot_v1 DV45: stunned, before any rand() draw
-            if (ElectroSteady) return false;                                           // DV83: the Electrobot never steps aside for a shell (before any rand() draw; ZObject.ElectroSteady.cs)
-            if (IsEvilZod) return false;                                               // DV161: nor does EvilZod (Sim/ZEvilZod.cs)
-            if (BizonHoldsCourse) { BizonDodgesHeld++; return false; }                   // 1.5 DV180 / DV181: nor does the Bizon, before any rand() draw (Sim/ZBigTanks.cs)
-            if (RamNoDodgeNow()) return false;                                         // 1.5 DV182: nor does a ramming Mammoth, before any rand() draw (Sim/ZObject.MammothRam.cs)
-            if (!CanOverwriteWP() || MoveSpeed <= 0 || RealMoveSpeed <= 0) return false;
-            if (HumanDirectOrder) return false;                                        // DV16: a direct order is not interrupted by a sidestep
-            if (ChargeNoDodgeNow()) return false;                                      // DV121: a jeep driving at a robot to run him over does not step aside (Sim/ZObject.JeepCharge.cs)
-            if (fortRush || FortRunOn) return false;                                   // boarding_nb_v1 DV34: through the fort door, no sidestep; DV102: nor in the wide ring (ZObject.FortRun.cs)
-            if (IsRobot && AttackObject != null) return false;
-            if (Owner == Team.Neutral) return false;
-            if (CalmHoldsDodge(timeTillExplode)) return false;                                      // b49: Toughs and Snipers stand and fire, the other robots do not step aside for every shell or grenade (ZObject.Calm.cs)
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Native threat: {kind}; attacker={attacker}; impact=({tx},{ty}); eta_s={timeTillExplode:F3}; damage={damage}; radius={radius}; nearby={nearby}; order={PathMode}"));
+            if (nearby) return DebugDodgeRefused("Native logic requires a direct threat");
+            if (Stunned) return DebugDodgeRefused("Stunned");                                                 // electrobot_v1 DV45: stunned, before any rand() draw
+            if (ElectroSteady) return DebugDodgeRefused("Electrobot stands firm");                                           // DV83: the Electrobot never steps aside for a shell (before any rand() draw; ZObject.ElectroSteady.cs)
+            if (IsEvilZod) return DebugDodgeRefused("Evil Zod stands firm");                                               // DV161: nor does EvilZod (Sim/ZEvilZod.cs)
+            if (BizonHoldsCourse) { BizonDodgesHeld++; return DebugDodgeRefused("Bizon holds course"); }                   // 1.5 DV180 / DV181: nor does the Bizon, before any rand() draw (Sim/ZBigTanks.cs)
+            if (RamNoDodgeNow()) return DebugDodgeRefused("Ram committed");                                         // 1.5 DV182: nor does a ramming Mammoth, before any rand() draw (Sim/ZObject.MammothRam.cs)
+            if (!CanOverwriteWP() || MoveSpeed <= 0 || RealMoveSpeed <= 0) return DebugDodgeRefused("Order protected or unit cannot move");
+            if (HumanDirectOrder) return DebugDodgeRefused("Native direct order protected");
+            if (ChargeNoDodgeNow()) return DebugDodgeRefused("Charge committed");                                      // DV121: a jeep driving at a robot to run him over does not step aside (Sim/ZObject.JeepCharge.cs)
+            if (fortRush || FortRunOn) return DebugDodgeRefused("Fort transition");                                   // boarding_nb_v1 DV34: through the fort door, no sidestep; DV102: nor in the wide ring (ZObject.FortRun.cs)
+            if (IsRobot && AttackObject != null) return DebugDodgeRefused("Robot engaged");
+            if (Owner == Team.Neutral) return DebugDodgeRefused("Neutral unit");
+            if (CalmHoldsDodge(timeTillExplode)) return DebugDodgeRefused("Native stand-and-fire or dodge timing restriction");
             double dps = DodgePlanSpeed;                                                // 1.4 DV173: RealMoveSpeed; a tank / the mech with a non-grunt driver: its dodge speed (Sim/ZObject.PremiumDodge.cs)
             double dist = timeTillExplode > Stamina ? timeTillExplode * dps : timeTillExplode * dps * World.S.run_unit_speed;
             int mDist = (int)(dist * 2.0 / 4.0), fDist = (int)(dist * 4.0 / 4.0);
@@ -788,6 +792,8 @@ namespace OpenZ.Sim
             int k = World.Rng.Next(1000); if (k == 0) k = 1000;                          // quirk 11.3 kept, minus the divide by zero
             double theta = (2 * 3.14159) * (1000.0 / k);                                // Zod's PI is 3.14159 (constants.h:46); vehicle_combat_v1 parity
             int nx = (int)(CenterX + (moveDist * Math.Cos(theta))), ny = (int)(CenterY + (moveDist * Math.Sin(theta)));   // int nx = center_x + (move_dist * cos(theta)): Zod truncates the SUM (zobject.cpp:3680-3681)
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Native {(BehaviorDodging ? "replanned" : "started")}: goal=({nx},{ny}); plan_speed={dps:F2}; travel_px={moveDist}; stamina={Stamina:F3}; premium_driver={PremiumDriven}"));
             if (Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Dodge) { var w = Waypoints[0]; w.x = nx; w.y = ny; Waypoints[0] = w; }
             else Waypoints.Insert(0, new ZWaypoint { mode = WpMode.Dodge, refId = -1, x = nx, y = ny });
             return true;
@@ -1102,9 +1108,10 @@ namespace OpenZ.Sim
         {
             if (BehaviorStartRun()) return;
             if (IsRunning) return;
-            if (World.Rng.Next(5) == 0) return;                                   // one in five we don't run
-            if (Stamina < 0.3) return;
+            if (World.Rng.Next(5) == 0) { if (BehaviorDodging) DebugDodgeBoost("Native chance rejected"); return; }
+            if (Stamina < 0.3) { if (BehaviorDodging) DebugDodgeBoost("Native stamina below minimum"); return; }
             IsRunning = true;
+            if (BehaviorDodging) DebugDodgeBoost("Native sprint started");
         }
 
         static double Dist(int ax, int ay, int bx, int by) => Math.Sqrt((double)(ax - bx) * (ax - bx) + (double)(ay - by) * (ay - by));

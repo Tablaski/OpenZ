@@ -266,7 +266,23 @@ namespace OpenZ.Replay
             var duel = world.DuelConfiguration;
             string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
                 duel != null ? JsonUtility.ToJson(duel) : JsonUtility.ToJson(new SoloRules { Difficulty = game.ShownDifficulty.ToString(), Tech = world.TechBonus });
-            return clip.Save(directory, report, grid, configuration, header);
+            var dynamics = new CombatDynamics
+            {
+                tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks).Encode(),
+                robots = world.BehaviorProfile(ZBehaviorFamily.Robots).Encode(),
+                authoritative = !world.DuelIsReplica,
+                nativePremiumDodge = ZWorld.PremiumDodgeDeviation,
+                nativePremiumMultiplier = ZWorld.PremiumDodgeSpeedMul,
+                nativeRunMultiplier = world.S.run_unit_speed
+            };
+            return clip.Save(directory, report, grid, configuration, header, JsonUtility.ToJson(dynamics));
+        }
+
+        [Serializable] sealed class CombatDynamics
+        {
+            public string tanks, robots;
+            public bool authoritative, nativePremiumDodge;
+            public double nativePremiumMultiplier, nativeRunMultiplier;
         }
 
         internal void CompanionSaved(string path, string error)

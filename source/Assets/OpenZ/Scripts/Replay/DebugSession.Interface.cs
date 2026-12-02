@@ -120,6 +120,7 @@ namespace OpenZ.Replay
             GUILayout.Label("CATEGORY", label);
             GUILayout.BeginHorizontal();
             Category("Pathfinding");
+            Category("Dodging");
             Category("Other");
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();

@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.167 (2 Dec 2026)
+
+- Solo + Multiplayer — Use the Dodging category to flag incidents involving evasive movement, boosts or combat routes. Every Debug report includes the available diagnostic data for all categories.
+
 ## OpenZ-VK 1.5.166 (2 Dec 2026)
 
 - Multiplayer — The match ends when the last human player is eliminated. In team games, the alliance with the highest average Attacking Power per surviving bot wins. In free-for-all, the surviving bot with the highest Attacking Power wins.

@@ -205,6 +205,8 @@ namespace OpenZ.Replay
                     remoteUnits.TryGetValue(unit.Id, out remote);
                 previousObjects.TryGetValue(unit.Id, out var previous);
                 var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote);
+                if (!world.DuelIsReplica && unit.BehaviorDodging)
+                    Decision(unit, "Dodging", unit.DebugDodgeMotion());
                 nextObjects.Add(unit.Id, record);
                 units[count++] = record;
             }
@@ -316,7 +318,7 @@ namespace OpenZ.Replay
             return FramesInMemory[lo];
         }
 
-        internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header)
+        internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header, string combatDynamics = null)
         {
             string metadata = JsonUtility.ToJson(report, true);
             return Task.Run(async () =>
@@ -334,6 +336,7 @@ namespace OpenZ.Replay
                         Write(zip, "report.json", metadata);
                         Write(zip, "map.json", grid);
                         if (!string.IsNullOrEmpty(rules)) Write(zip, "rules.json", rules);
+                        if (!string.IsNullOrEmpty(combatDynamics)) Write(zip, "combat-dynamics.json", combatDynamics);
                         Write(zip, "timeline.json", JsonUtility.ToJson(EncodeTimeline()));
                         Write(zip, "trace.json", JsonUtility.ToJson(new Entries { entries = Trace }));
                         if (File.Exists(replay))

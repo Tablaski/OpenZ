@@ -77,11 +77,29 @@ namespace OpenZ.Sim
             { BehaviorHeadingSet = false; BehaviorActualSpeed = 0; behaviorTurnSpeed = 0; }
         }
         bool BehaviorRefuse(string reason)
-        { BehaviorDodgeReason = reason; BehaviorRefusals++; return false; }
+        {
+            BehaviorDodgeReason = reason;
+            BehaviorRefusals++;
+            return DebugDodgeRefused(reason);
+        }
+
+        bool DebugDodgeRefused(string reason)
+        {
+            World.DebugDecision?.Invoke(this, "Dodging", "Refused: " + reason);
+            return false;
+        }
+
+        void DebugDodgeBoost(string reason)
+        {
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Boost: {reason}; running={IsRunning}; stamina={Stamina:F3}; speed={RealMoveSpeed:F2}; travel_m={BehaviorBoostDistance:F2}"));
+        }
 
         bool BehaviorDodge(int tx, int ty, double time, ZThreatKind kind, int damage, int attacker, bool nearby, int radius, bool resumed = false, bool anticipateBrake = false)
         {
             var p = Behavior; if (p == null) return false;
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Threat: {kind}; attacker={attacker}; impact=({tx},{ty}); eta_s={time:F3}; damage={damage}; radius={radius}; nearby={nearby}; reevaluation={resumed}; order={PathMode}"));
             if (!resumed) BehaviorAlerts++;
             BehaviorThreatX = tx; BehaviorThreatY = ty; BehaviorThreatUntil = World.Time + time;
             if (!p.On(ZBehaviorKey.Enabled)) return BehaviorRefuse("Dodging disabled");
@@ -140,7 +158,9 @@ namespace OpenZ.Sim
                 behaviorPending = true; behaviorPendingX = tx; behaviorPendingY = ty; behaviorPendingBlast = World.Time + time;
                 behaviorPendingKind = kind; behaviorPendingDamage = damage; behaviorPendingAttacker = attacker; behaviorPendingNearby = nearby; behaviorPendingRadius = radius;
                 behaviorPendingOrderCount = Waypoints.Count; behaviorPendingOrder = Waypoints.Count > 0 ? Waypoints[0] : ZWaypoint.Cleared;
-                BehaviorDodgeReason = "Reaction pending"; return true;
+                BehaviorDodgeReason = "Reaction pending";
+                World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant($"Reaction scheduled at {behaviorReactAt:F3}s"));
+                return true;
             }
             return BehaviorStartDodge(tx, ty, time, radius, from ?? AttackObject, anticipateBrake);
         }
@@ -267,7 +287,10 @@ namespace OpenZ.Sim
             if (!replan) experimentalBrakeUntil = brake ? World.Time + .08 : 0;
             behaviorBlastAt = World.Time + time; behaviorWasDodging = true;
             if (!p.On(ZBehaviorKey.KeepTarget)) Disengage();
-            BehaviorDodgeReason = "Dodging"; return true;
+            BehaviorDodgeReason = "Dodging";
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"{(replan ? "Replanned" : "Started")}: from=({CenterX},{CenterY}); goal=({bestX},{bestY}); strategy={strategy}; score={best:F3}; shape={BehaviorDodgeShape}; gear={dodgeCurveGear}; brake={brake}; speed_factor={speedFactor:F3}; planned_boost={boostSpeed:F3}; acceleration_factor={acceleration:F3}; pivot_factor={pivot:F3}; preferred_bend={bestBend:F3}; interrupted_order={(Waypoints.Count > 1 ? Waypoints[1].mode : WpMode.None)}"));
+            return true;
         }
 
         bool BehaviorClearLine(int x, int y)
@@ -289,6 +312,8 @@ namespace OpenZ.Sim
             {
                 behaviorWasDodging = false; behaviorFireUntil = World.Time + p[ZBehaviorKey.Settle];
                 behaviorRegroupUntil = World.Time + p[ZBehaviorKey.RegroupDelay];
+                World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                    $"Order restored or replaced: {PathMode}; fire_allowed_at_s={behaviorFireUntil:F3}; regroup_at_s={behaviorRegroupUntil:F3}"));
             }
             if (behaviorPending && World.Time >= behaviorReactAt)
             {
@@ -306,21 +331,31 @@ namespace OpenZ.Sim
                 RealMoveSpeed = MoveSpeed * tile * DamagedSpeed() * RunSpeed();
                 if (strikePace < 1.0) RealMoveSpeed *= StrikePaceNow;
                 if (previous > 0) { Dx = (float)(Dx / previous * RealMoveSpeed); Dy = (float)(Dy / previous * RealMoveSpeed); UpdatedVelocity = true; }
+                DebugDodgeBoost("Settled after reaching duration or travel limit");
             }
             bool returnToAttack = p.On(ZBehaviorKey.ResumeAttack) && Waypoints.Count > 1 &&
                 (Waypoints[1].mode == WpMode.Attack || Waypoints[1].mode == WpMode.Agro);
-            if (BehaviorDodging && ((p[ZBehaviorKey.MaxDuration] > 0 && World.Time - behaviorDodgeStart >= p[ZBehaviorKey.MaxDuration]) ||
-                (p[ZBehaviorKey.MaxDistance] > 0 && behaviorDodgeTravel * ZConst.PX_TO_M >= p[ZBehaviorKey.MaxDistance] - 1e-8) ||
-                (p.On(ZBehaviorKey.EndAfterBlast) && World.Time > behaviorBlastAt + .1) ||
-                (returnToAttack && World.Time > behaviorAttackReturnAt))) FinishBehaviorDodge();
+            if (BehaviorDodging)
+            {
+                if (p[ZBehaviorKey.MaxDuration] > 0 && World.Time - behaviorDodgeStart >= p[ZBehaviorKey.MaxDuration])
+                    FinishBehaviorDodge("Duration limit");
+                else if (p[ZBehaviorKey.MaxDistance] > 0 && behaviorDodgeTravel * ZConst.PX_TO_M >= p[ZBehaviorKey.MaxDistance] - 1e-8)
+                    FinishBehaviorDodge("Travel limit");
+                else if (p.On(ZBehaviorKey.EndAfterBlast) && World.Time > behaviorBlastAt + .1)
+                    FinishBehaviorDodge("Blast passed");
+                else if (returnToAttack && World.Time > behaviorAttackReturnAt)
+                    FinishBehaviorDodge("Resume attack");
+            }
             CheckExperimentalAnticipation();
         }
 
         bool BehaviorCombatFlow => Kind == ZKind.Vehicle && Behavior != null && Behavior.On(ZBehaviorKey.Physical) &&
             Behavior.On(ZBehaviorKey.CombatManoeuvres) && Behavior[ZBehaviorKey.CombatFlowSpeed] > 0;
 
-        void FinishBehaviorDodge()
+        void FinishBehaviorDodge(string reason)
         {
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Finished: {reason}; dodge_m={BehaviorDodgeDistance:F2}; boost_m={BehaviorBoostDistance:F2}; position=({CenterX},{CenterY})"));
             if (!BehaviorCombatFlow || Waypoints.Count < 2 ||
                 (Waypoints[1].mode != WpMode.Attack && Waypoints[1].mode != WpMode.Agro))
             { KillWP(); return; }
@@ -350,15 +385,20 @@ namespace OpenZ.Sim
         bool BehaviorStartRun()
         {
             var p = Behavior; if (p == null || !BehaviorDodging) return false;
-            if (IsRunning || !p.On(ZBehaviorKey.Boost) || BehaviorBoostExhausted) return true;
-            if (p.On(ZBehaviorKey.Endurance) && Stamina < p[ZBehaviorKey.MinStamina]) return true;
-            if (ShowDamaged && !p.On(ZBehaviorKey.DamagedBoost)) return true;
+            if (IsRunning) { DebugDodgeBoost("Already running"); return true; }
+            if (!p.On(ZBehaviorKey.Boost)) { DebugDodgeBoost("Regular boost disabled"); return true; }
+            if (BehaviorBoostExhausted) { DebugDodgeBoost("Duration or travel limit already reached"); return true; }
+            if (p.On(ZBehaviorKey.Endurance) && Stamina < p[ZBehaviorKey.MinStamina]) { DebugDodgeBoost("Below minimum stamina"); return true; }
+            if (ShowDamaged && !p.On(ZBehaviorKey.DamagedBoost)) { DebugDodgeBoost("Boost disabled while damaged"); return true; }
             if (p[ZBehaviorKey.BoostChance] == 80 ? World.Rng.Next(5) != 0 : World.Rng.Next(10000) < p[ZBehaviorKey.BoostChance] * 100)
             {
                 IsRunning = true;
                 dodgeBoostFactor = DodgeVariation(p[ZBehaviorKey.BoostVariance], unchecked(0xa68e92b1u * ++dodgeBoostRoll));
                 if (!behaviorBoostStarted) { behaviorBoostStarted = true; behaviorBoostStart = World.Time; }
+                if (World.DebugDecision != null)
+                    DebugDodgeBoost(FormattableString.Invariant($"Started; chance_pct={p[ZBehaviorKey.BoostChance]:F1}; variation={dodgeBoostFactor:F3}; multiplier={BehaviorBoostMultiplier(p):F3}"));
             }
+            else DebugDodgeBoost("Boost chance rejected");
             return true;
         }
         bool BehaviorStamina(double dt)
@@ -368,7 +408,11 @@ namespace OpenZ.Sim
             {
                 if (!BehaviorDodging || p.On(ZBehaviorKey.Endurance)) Stamina = Math.Max(0, Stamina - dt * (BehaviorDodging ? p[ZBehaviorKey.Drain] : 1));
                 if ((Stamina <= 0 && (!BehaviorDodging || p.On(ZBehaviorKey.Endurance))) ||
-                    BehaviorDodging && BehaviorBoostExhausted) IsRunning = false;
+                    BehaviorDodging && BehaviorBoostExhausted)
+                {
+                    IsRunning = false;
+                    if (BehaviorDodging) DebugDodgeBoost(Stamina <= 0 ? "Stamina exhausted" : "Duration or travel limit reached");
+                }
             }
             else Stamina = Math.Min(MaxStamina, Stamina + dt * World.S.run_recharge_rate * p[ZBehaviorKey.Recharge]);
             return true;
@@ -377,6 +421,16 @@ namespace OpenZ.Sim
         {
             var p = Behavior; if (p == null || !BehaviorDodging) return -1;
             return Math.Min(BehaviorBoostMultiplier(p) * dodgeSpeedFactor, BehaviorMapSpan / Math.Max(1, MoveSpeed) / ZConst.TICK);
+        }
+
+        internal string DebugDodgeMotion()
+        {
+            var profile = Behavior;
+            double multiplier = profile == null ? (IsRunning ? World.S.run_unit_speed : 1) *
+                (PremiumDodgeBoosted ? ZWorld.PremiumDodgeSpeedMul : 1) : BehaviorBoostMultiplier(profile);
+            var route = tactical;
+            return FormattableString.Invariant(
+                $"Motion: position=({CenterX},{CenterY}); velocity=({Dx:F2},{Dy:F2}); actual_speed={BehaviorActualSpeed:F2}; effective_speed={RealMoveSpeed:F2}; base_speed={MoveSpeed}; boost_multiplier={multiplier:F3}; running={IsRunning}; premium_driver={PremiumDriven}; damaged={ShowDamaged}; stamina={Stamina:F3}; dodge_m={BehaviorDodgeDistance:F2}; boost_m={BehaviorBoostDistance:F2}; shape={BehaviorDodgeShape}; primary_index={route?.Index ?? -1}; secondary_aim=({route?.AimX},{route?.AimY}); heading_rad={BehaviorHeading:F3}");
         }
         double BehaviorBoostMultiplier(ZBehaviorValues p)
         {

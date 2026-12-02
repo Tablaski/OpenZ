@@ -226,6 +226,8 @@ namespace OpenZ.Sim
             double proximity = distance / Math.Max(1, RangeTo(enemy));
             bool brake = !routing && BehaviorActualSpeed >= Math.Max(1, BehaviorBaseMoveSpeed) * 1.45 &&
                 sample < (proximity < .55 ? -.86 : -.64);
+            World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
+                $"Anticipated shot: enemy={enemy.Id}; cadence_s={cadence.Period:F3}; observations={cadence.Samples}; launch_in_s={until:F3}; flight_s={flight:F3}; horizon_s={horizon:F3}; following_primary_route={routing}; brake={brake}"));
             cadence.Planned = cadence.Samples;
             if (routing)
             {

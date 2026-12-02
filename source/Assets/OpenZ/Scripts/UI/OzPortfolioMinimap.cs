@@ -263,10 +263,10 @@ namespace OpenZ
                     break;
                 case "Bridges":
                 case "Vehicle route":
-                    Line(226, 31, 262, 289, 33, teal);
+                    Line(226, 55, 262, setting == "Vehicle route" ? 205 : 265, 33, teal);
                     if (setting == "Vehicle route")
                     {
-                        int y = option == 1 ? 160 : 246;
+                        int y = option == 1 ? 160 : 258;
                         Line(79, 159, 150, y, 3, ochre);
                         Line(150, y, 335, y, 3, ochre);
                         Arrow(335, y, 404, 159, ochre);
@@ -440,10 +440,12 @@ namespace OpenZ
                     Line(203, 198, 277, 122, 3, Red);
                     return;
                 }
+                int rows = (count + 3) / 4;
                 for (int i = 0; i < count; i++)
                 {
                     int columns = Math.Min(4, count - i / 4 * 4);
-                    Glyph(kind, 240 + (2 * (i % 4) - columns + 1) * 40, count <= 4 ? 160 : 111 + i / 4 * 98, 53, Tint(kind));
+                    int y = 160 + (2 * (i / 4) - rows + 1) * 39;
+                    Glyph(kind, 240 + (2 * (i % 4) - columns + 1) * 40, y, 53, Tint(kind));
                 }
             }
         }

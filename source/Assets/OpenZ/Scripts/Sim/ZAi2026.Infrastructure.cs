@@ -1,0 +1,146 @@
+using System;
+
+namespace OpenZ.Sim
+{
+    internal sealed partial class ZAi2026
+    {
+        ZObject repairCaptureSite;
+
+        void PlanRepairCapture()
+        {
+            repairCaptureSite = null;
+            if (homeThreatened || !ZWorld.RepairInPlaceDeviation) return;
+            ZObject winner = null, flag = null, station = null;
+            double best = 0;
+            foreach (var site in objectives)
+            {
+                if (site.Type != "repair" || !HostileSite(site) || !site.RepairingUnit ||
+                    !AllowsTactic(Tactic.InterdictInfrastructure, site.Id) ||
+                    site.ZoneIndex < 0 || site.ZoneIndex >= world.Zones.Count) continue;
+                var target = world.Zones[site.ZoneIndex].Flag;
+                var vehicle = ObservedRepairOccupant(site);
+                if (vehicle == null || target == null || !world.CanCaptureFlag(team, target)) continue;
+                double deadline = site.RepairTime - world.Time;
+                foreach (var unit in units)
+                {
+                    if (!CanAssignFront(unit, target) || !CanApproachFlag(unit, target) ||
+                        ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > 250L * 250) continue;
+                    double eta = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
+                    if (eta + (level == ZBotDifficulty.Zod ? .35 : .8) >= deadline) continue;
+                    double value = (FlagImportance(target) + ZAiCombat.Power(vehicle)) / (1 + eta);
+                    if (value <= best) continue;
+                    best = value;
+                    winner = unit;
+                    flag = target;
+                    station = site;
+                }
+            }
+            if (winner == null) return;
+            if (GoingToFlag(winner, flag) || Issue(winner, flag, WpMode.Move, urgent: true, reason: "Capture occupied repair station"))
+            {
+                planned.Add(winner.Id);
+                repairCaptureSite = station;
+            }
+        }
+
+        bool HostileSite(ZObject site) => site.Owner != Team.Neutral && !world.AreAllied(team, site.Owner) &&
+            sight.CanSee(site.CenterX, site.CenterY);
+
+        ZObject ObservedRepairOccupant(ZObject site)
+        {
+            foreach (var enemy in enemies)
+                if (enemy.IsVehicle && enemy.OnRepairPad(site.Id)) return enemy;
+            return null;
+        }
+
+        bool TryInterdictInfrastructure(ZObject unit)
+        {
+            if (homeThreatened || unit.AttackObject != null && unit.AttackObject.IsUnit ||
+                unit == frontCover || unit.Stunned || unit.BehaviorDodging) return false;
+            if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move &&
+                unit.Waypoints[0].refId >= 0) return false;
+
+            ZObject target = null;
+            double best = 0;
+            int aimX = 0, aimY = 0;
+            bool fireAtExit = false;
+            foreach (var site in objectives)
+            {
+                bool repair = site.Type == "repair";
+                if ((!repair && (!site.IsProducer || site.IsFort)) || site == repairCaptureSite ||
+                    ZAiGeometry.DistanceSquared(unit, site.CenterX, site.CenterY) > 480L * 480 ||
+                    !HostileSite(site) || !AllowsTactic(Tactic.InterdictInfrastructure, unit.Id, site.Id)) continue;
+                double seconds;
+                int x, y;
+                if (repair)
+                {
+                    if (!site.RepairingUnit || !site.GetRepairEntrance(out x, out y)) continue;
+                    seconds = Math.Max(0, site.RepairTime - world.Time);
+                    var occupant = ObservedRepairOccupant(site);
+                    if (occupant != null && unit.CanAttackObject(occupant) && unit.WithinAttackRadius(occupant) &&
+                        SafeShot(unit, occupant) && unit.AiWeaponWait < seconds + 1)
+                    {
+                        double value = 2.2 + Math.Min(1, unit.Damage / (double)Math.Max(1, occupant.Health));
+                        if (value > best) { best = value; target = occupant; fireAtExit = false; }
+                    }
+                }
+                else
+                {
+                    if (!site.Building || !site.GetCreationMovePoint(out x, out y) || world.UnitLimitReached(site.Owner)) continue;
+                    seconds = site.ProductionTimeLeft;
+                    if (seconds <= 18 && unit.CanAttackObject(site) && unit.WithinAttackRadius(site) && SafeShot(unit, site))
+                    {
+                        double hitAt = unit.AiWeaponWait + (unit.DamageIsMissile
+                            ? ZAiGeometry.Distance(unit, site) / Math.Max(1, unit.MissileSpeed) : 0);
+                        double duration = seconds / Math.Max(.07, 1 - site.ProductionProgress);
+                        double delay = 1.25 * duration * Math.Min(unit.Damage, site.Health) /
+                            Math.Max(1, site.MaxHealth + 1.25 * (site.MaxHealth - site.Health));
+                        double value = Math.Min(2.4, delay / 2.5);
+                        if (site.Health <= unit.Damage) value += 1;
+                        if (hitAt < seconds && value > best && value >= 1)
+                        { best = value; target = site; fireAtExit = false; }
+                    }
+                }
+                if (world.EngageBarrierBetween(unit.CenterX, unit.CenterY, x, y) ||
+                    !sight.CanSee(x, y) || !unit.CanFireAtExit(x, y) ||
+                    !SafeShot(unit, x, y, world.ShellScatter(unit.Type))) continue;
+                double flight = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) / Math.Max(1, unit.MissileSpeed);
+                double traffic = seconds + (repair ? 1.2 : .95);
+                double error = Math.Abs(flight - traffic);
+                if (error > (level == ZBotDifficulty.Zod ? .85 : .6)) continue;
+                double shotValue = (repair || site.Type == "vehicle_factory" ? 2.6 : 1.8) - error;
+                if (shotValue <= best) continue;
+                best = shotValue;
+                target = null;
+                aimX = x;
+                aimY = y;
+                fireAtExit = true;
+            }
+            if (fireAtExit) return orders.FireAtExit(unit, aimX, aimY, planned);
+            if (target == null) return false;
+            if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack && unit.Waypoints[0].refId == target.Id)
+                return true;
+            return Issue(unit, target, WpMode.Attack, reason: "Interdict production or repair");
+        }
+    }
+
+    public sealed partial class ZObject
+    {
+        internal bool CanFireAtExit(int x, int y) =>
+            CanAttack() && DamageIsMissile && MissileSpeed > 0 && DamageRadius > 0 && !Stunned &&
+            !BehaviorDodging && !BehaviorHoldFire() && !RepairWeaponsLocked && World.Time >= nextDamageTime &&
+            Kind == ZKind.Vehicle && (Type == "light" || Type == "medium" || Type == ZMTank.Type ||
+                Type == "missile_launcher" && !UsesClassicMissileLauncher) &&
+            Within(CenterX, CenterY, x, y, AttackRadius) &&
+            (!LosActive || World.Sight.Clear(CenterX, CenterY, World.Sight.ExemptOf(this), x, y, 0));
+
+        internal bool TryFireAtExit(int x, int y)
+        {
+            if (!CanFireAtExit(x, y)) return false;
+            int scatter = World.ShellScatter(Type);
+            x += BehaviorScatter(AimScatter(World.Rng.Next(scatter * 2) - scatter));
+            y += BehaviorScatter(AimScatter(World.Rng.Next(scatter * 2) - scatter));
+            return FireAtPoint(x, y, playerGiven: false);
+        }
+    }
+}

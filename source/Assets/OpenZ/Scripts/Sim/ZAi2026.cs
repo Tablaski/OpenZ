@@ -11,7 +11,7 @@ namespace OpenZ.Sim
         {
             ReturnFire = 40, Standoff, RoadPosition, Retarget, RetreatCover, Crossfire, DriverFlank,
             BridgeAmbush, CannonSortie, Diversion, FortAssault, FortBombardment, CraneAssault,
-            Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse
+            Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse, InterdictInfrastructure
         }
 
         readonly ZWorld world;
@@ -80,6 +80,7 @@ namespace OpenZ.Sim
                 EvaluateStrategy();
             }
             PlanFortSecurity();
+            ReviewCommittedAssaults();
             TryTakeOpenFort();
             if (tuning.AdvancedTacticChance > 0)
             {
@@ -87,6 +88,11 @@ namespace OpenZ.Sim
                 TryDiversion();
             }
             if (tuning.SalvageChance > 0) PlanSalvage();
+            if (level > ZBotDifficulty.Noob)
+            {
+                PlanRepairCapture();
+                PlanFront();
+            }
             Act();
             if (world.Time >= nextProduction)
             {
@@ -134,7 +140,7 @@ namespace OpenZ.Sim
                     continue;
                 }
                 if (!sight.CanSee(o.CenterX, o.CenterY, o.IsMobile)) continue;
-                if (o.Type == "flag" || o.Type == "grenades" || o.IsBridge || o.CanBeEntered() || o.IsProducer)
+                if (o.Type == "flag" || o.Type == "grenades" || o.Type == "repair" || o.IsBridge || o.CanBeEntered() || o.IsProducer)
                     objectives.Add(o);
                 if (o.Owner == Team.Neutral || (!o.IsUnit && o.Kind != ZKind.Building)) continue;
                 if (o.IsUnit || o.IsFort) enemies.Add(o);
@@ -189,7 +195,7 @@ namespace OpenZ.Sim
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit == diversionUnit && AssaultReady ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
-                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || OpeningIdle(unit)) continue;
+                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || HoldingFront(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);
                 if (objective != null)
                     Issue(unit, objective, mode, mode == WpMode.EnterFort ||

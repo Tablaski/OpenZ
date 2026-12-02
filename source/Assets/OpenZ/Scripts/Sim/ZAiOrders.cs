@@ -46,6 +46,15 @@ namespace OpenZ.Sim
             return true;
         }
 
+        internal bool FireAtExit(ZObject unit, int x, int y, HashSet<int> planned)
+        {
+            if (unit.Owner != team || planned.Contains(unit.Id) || !unit.TryFireAtExit(x, y)) return false;
+            planned.Add(unit.Id);
+            Record();
+            world.DebugDecision?.Invoke(unit, "AI 2026", $"Timed exit shot: ({x},{y})");
+            return true;
+        }
+
         internal ZObject Eject(ZObject cannon)
         {
             int firstEvent = world.Events.Count;

@@ -53,6 +53,7 @@ namespace OpenZ.Sim
             if (!unit.CanAttack()) return false;
             if (micro && TryStartDriverCrossfire(unit)) return true;
             if (TrySupportFront(unit)) return true;
+            if (micro && TryInterdictInfrastructure(unit)) return true;
             if (TryFinishOpposition(unit)) return true;
 
             ZObject closest = null;
@@ -68,6 +69,12 @@ namespace OpenZ.Sim
                 distance = d;
             }
             if (closest == null) return false;
+            if (micro && level >= ZBotDifficulty.Skilled && unit.WithinAttackRadius(closest))
+            {
+                var priority = SelectFireTarget(unit, closest);
+                if (priority != closest && Issue(unit, priority, WpMode.Attack, reason: "Prioritize group fire"))
+                    return true;
+            }
             double exchange = Engagement(unit, closest);
             if (!CanCommitAttack(unit, closest, exchange))
             {
@@ -104,6 +111,36 @@ namespace OpenZ.Sim
 
         bool InMicroFocus(ZObject unit) => !sight.ZoomLimited ||
             ZAiGeometry.DistanceSquared(unit, focusX, focusY) <= 470L * 470 || unit.AttackObject != null;
+
+        ZObject SelectFireTarget(ZObject unit, ZObject closest)
+        {
+            double best = FirePriority(unit, closest) * (level == ZBotDifficulty.Zod ? 1.15 : 1.35);
+            ZObject target = closest;
+            foreach (var enemy in enemies)
+            {
+                if (enemy == closest || !enemy.IsUnit || !unit.CanAttackObject(enemy) ||
+                    !unit.WithinAttackRadius(enemy) || !SafeShot(unit, enemy) || !CanCommitAttack(unit, enemy)) continue;
+                double score = FirePriority(unit, enemy);
+                if (score <= best) continue;
+                best = score;
+                target = enemy;
+            }
+            return target;
+        }
+
+        double FirePriority(ZObject unit, ZObject enemy)
+        {
+            double allocated = 0;
+            foreach (var ally in allies)
+                if (ally != unit && !ally.Stunned && ally.AttackObject == enemy &&
+                    ally.WithinAttackRadius(enemy) && ally.AiWeaponWait <= unit.AiWeaponWait + .5)
+                    allocated += ally.Damage * (ally.DamageIsMissile ? .7 : Math.Clamp(ally.DamageChance, .05, 1));
+            double remaining = enemy.Health - allocated;
+            if (remaining <= 0) return .15;
+            double danger = ZAiCombat.Firepower(enemy) * (enemy.WithinAttackRadius(unit) ? 1.25 : .85);
+            double stopping = Math.Clamp(unit.Damage / Math.Max(1, remaining), .15, 1.3);
+            return (1 + danger) * (.5 + stopping);
+        }
 
         double Engagement(ZObject unit, ZObject target)
         {
@@ -228,12 +265,14 @@ namespace OpenZ.Sim
             return Math.Sqrt(friendly * enemy / (own * hostile));
         }
 
-        bool SafeShot(ZObject unit, ZObject enemy)
+        bool SafeShot(ZObject unit, ZObject enemy) => SafeShot(unit, enemy.CenterX, enemy.CenterY);
+
+        bool SafeShot(ZObject unit, int x, int y, int scatter = 0)
         {
             if (!world.SkirmishFriendlyFire || unit.DamageRadius <= 0) return true;
-            int r = unit.DamageRadius + 12;
+            int r = unit.DamageRadius + 12 + scatter;
             foreach (var friend in allies)
-                if (friend != unit && ZAiGeometry.DistanceSquared(friend, enemy.CenterX, enemy.CenterY) <= (long)r * r)
+                if ((friend != unit || scatter > 0) && ZAiGeometry.DistanceSquared(friend, x, y) <= (long)r * r)
                     return false;
             return true;
         }
@@ -343,6 +382,8 @@ namespace OpenZ.Sim
                     value = 64;
                     if (level > ZBotDifficulty.Noob)
                         value += FlagImportance(target) * (level == ZBotDifficulty.Alright ? .65 : 1);
+                    else if (world.Time < 90 && distance <= 160)
+                        value += 5;
                     if (unit.Type == "jeep") value += 10;
                 }
                 else if (unit.IsRobot && !unit.NoAutoEnter && (target.CanBeEntered() || target.Owner == team && NeedsPassengers(target, unit)))
@@ -371,6 +412,8 @@ namespace OpenZ.Sim
                 {
                     option = WpMode.CraneRepair;
                     value = 55;
+                    if (level >= ZBotDifficulty.Skilled)
+                        value += Math.Clamp(CrossingBalance(target) * .2, -35, 18);
                     foreach (var ally in allies)
                         if (ally != unit && ally.CanMove && ZAiGeometry.DistanceSquared(ally, target.CenterX, target.CenterY) <= 180L * 180)
                         { value += 15; break; }
@@ -423,9 +466,33 @@ namespace OpenZ.Sim
                 if (friendlyOn || !AllowsTactic(Tactic.BridgeAmbush, unit.Id, bridge.Id)) continue;
                 if (enemyOn > 0 && bridge.Health <= unit.Damage)
                     return Issue(unit, bridge, WpMode.Attack);
+                if (enemyOn == 0 && level == ZBotDifficulty.Zod && bridge.Health <= unit.Damage &&
+                    homeThreatened && CrossingBalance(bridge) < -50 &&
+                    ZAiGeometry.DistanceSquared(home, bridge.CenterX, bridge.CenterY) < 400L * 400)
+                    return Issue(unit, bridge, WpMode.Attack, reason: "Cut threatened home crossing");
                 if (enemyOn == 0 && TryPrepareBridge(unit, bridge)) return true;
             }
             return false;
+        }
+
+        double CrossingBalance(ZObject bridge)
+        {
+            double value = 0;
+            int Side(ZObject unit) => bridge.Type == "bridge_horz"
+                ? Math.Sign(unit.CenterX - bridge.CenterX) : Math.Sign(unit.CenterY - bridge.CenterY);
+            int homeSide = Side(home);
+            foreach (var ally in allies)
+                if (ally.IsMobile && ZAiGeometry.DistanceSquared(ally, bridge.CenterX, bridge.CenterY) < 280L * 280)
+                    value += ZAiCombat.Power(ally) * (Side(ally) == homeSide ? .65 : 1.1);
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsMobile || Side(enemy) == homeSide ||
+                    ZAiGeometry.DistanceSquared(enemy, bridge.CenterX, bridge.CenterY) >= 300L * 300 ||
+                    !contacts.TryGetValue(enemy.Id, out var contact)) continue;
+                double closing = contact.Vx * (bridge.CenterX - contact.X) + contact.Vy * (bridge.CenterY - contact.Y);
+                if (closing > 0) value -= ZAiCombat.Power(enemy);
+            }
+            return value;
         }
     }
 

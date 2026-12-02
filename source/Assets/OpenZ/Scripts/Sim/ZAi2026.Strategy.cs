@@ -9,6 +9,7 @@ namespace OpenZ.Sim
         ZObject assaultFort;
         double assaultUntil, assaultArrival, nextAssault, behindSince = -1, strategicRatio = 1, lastTerritory, lastTerritoryAt;
         bool earlyAssaultUsed;
+        readonly int[] productionRoles = new int[3];
 
         void EvaluateStrategy()
         {
@@ -160,7 +161,8 @@ namespace OpenZ.Sim
                     if (distanceSquared > 420L * 420) continue;
                     double distance = Math.Sqrt(distanceSquared);
                     double arrival = distance / AssaultSpeed(unit, distance);
-                    if (arrival >= quickest || !Reachable(unit, x, y, 2)) continue;
+                    if (arrival >= quickest || !Reachable(unit, x, y, 2) ||
+                        level >= ZBotDifficulty.Alright && !CanSurviveFortApproach(unit, fort, x, y, arrival)) continue;
                     quickest = arrival;
                     entrant = unit;
                 }
@@ -191,9 +193,12 @@ namespace OpenZ.Sim
             if (!AssaultReady || !EligibleAssault(unit) || !assaultFort.GetCreationMovePoint(out int x, out int y)) return false;
             double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
             double speed = AssaultSpeed(unit, distance);
-            if (distance > 820 || world.Time + distance / speed + 2 < assaultArrival ||
+            double arrival = distance / speed;
+            if (distance > 820 || world.Time + arrival + 2 < assaultArrival ||
                 HasMissionOtherThanCombat(unit) || InWithdrawalArea(unit, x, y) || !Reachable(unit, x, y, 2)) return false;
-            return Issue(unit, assaultFort, WpMode.EnterFort, true);
+            if (!CanSurviveFortApproach(unit, assaultFort, x, y, arrival))
+                return TrySuppressFortGuard(unit, assaultFort, x, y);
+            return Issue(unit, assaultFort, WpMode.EnterFort);
         }
 
         double AssaultSpeed(ZObject unit, double distance)
@@ -273,6 +278,17 @@ namespace OpenZ.Sim
 
         void PlanProduction()
         {
+            Array.Clear(productionRoles, 0, productionRoles.Length);
+            if (level >= ZBotDifficulty.Skilled)
+            {
+                foreach (var unit in units)
+                    if (unit.CanAttack() && unit.Health > unit.MaxHealth / 3 && unit.U != null)
+                        productionRoles[ProductionRole(unit.U)]++;
+                foreach (var producer in producers)
+                    if (producer.Building && producer.CurUnit != null &&
+                        world.S.Unit(producer.CurUnit) is ZUnitSettings running && running.Damage > 0)
+                        productionRoles[ProductionRole(running)]++;
+            }
             foreach (var factory in producers)
             {
                 bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
@@ -293,6 +309,7 @@ namespace OpenZ.Sim
                 if (factory == home && fortCannonOrder != null) continue;
                 if (factory.Building && factory.CurUnit != "grunt" && factory.CurUnit != "jeep") continue;
                 if (factory.Building && factory.BFinal - world.Time <= 4) continue;
+                if (level >= ZBotDifficulty.Skilled && factory.Building && factory.ProductionProgress >= .55) continue;
                 if (Occasion(factory.Id, (int)factory.BInit, 7) < tuning.MissProduction) continue;
                 string best = null;
                 double bestValue = double.NegativeInfinity;
@@ -315,12 +332,33 @@ namespace OpenZ.Sim
                         if (stats.attack_missile_speed > 0 && !enemy.IsRobot) value *= 1.16;
                         if (stats.attack_radius > enemy.AttackRadius) value *= 1.2;
                     }
+                    if (level >= ZBotDifficulty.Skilled)
+                        value *= ProductionNeed(factory, stats, seconds, enemy);
                     if (type == factory.CurUnit) value *= 1.12;
                     if (value <= bestValue) continue;
                     bestValue = value; best = type;
                 }
-                if (best != null) orders.Production(factory, best);
+                if (best != null && orders.Production(factory, best) && level >= ZBotDifficulty.Skilled &&
+                    world.S.Unit(best) is ZUnitSettings chosen && chosen.Damage > 0)
+                    productionRoles[ProductionRole(chosen)]++;
             }
+        }
+
+        static int ProductionRole(ZUnitSettings stats) => stats.attack_radius >= 175 ? 2 : stats.move_speed >= 24 ? 0 : 1;
+
+        double ProductionNeed(ZObject factory, ZUnitSettings stats, double buildSeconds, ZObject enemy)
+        {
+            int role = ProductionRole(stats);
+            double score = 1 + .26 / (1 + productionRoles[role]);
+            var objective = frontFlag ?? (homeThreatened ? home : null);
+            if (objective == null) return score;
+            double travel = ZAiGeometry.Distance(factory, objective) / Math.Max(1, stats.move_speed);
+            double deadline = homeThreatened ? Math.Max(5, homeThreat.Deadline) :
+                FrontPressure(objective, out double arrival) > 0 ? Math.Max(7, arrival + 7) : 20;
+            double finish = buildSeconds + travel;
+            if (finish <= deadline) score *= level == ZBotDifficulty.Zod ? 1.4 : 1.25;
+            else if (enemy != null && finish > deadline * 2) score *= .88;
+            return score;
         }
 
         bool SupportProduction(ZObject factory, string type)

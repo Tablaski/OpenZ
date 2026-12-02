@@ -580,21 +580,24 @@ namespace OpenZ.Sim
             if (ReachedTarget() && !NextPathPoint()) StopMove();
         }
 
-        void FireAtFogContact(int x, int y)
+        void FireAtFogContact(int x, int y) => FireAtPoint(x, y, playerGiven: true);
+
+        bool FireAtPoint(int x, int y, bool playerGiven)
         {
             double time = World.Time;
-            if (!CanAttack() || BehaviorHoldFire() || time < nextDamageTime) return;
+            if (!CanAttack() || BehaviorHoldFire() || time < nextDamageTime) return false;
             nextDamageTime = time + AttackSpeed;
             if (!DamageIsMissile)
             {
                 World.Emit(ZEventType.Hitscan, this, null, x, y);
-                return;
+                return true;
             }
             var shell = new ZMissile { team = Owner, attackerId = Id, x = x, y = y, damage = Damage,
-                radius = DamageRadius, playerGiven = true };
+                radius = DamageRadius, playerGiven = playerGiven };
             shell.CalcExplodeTime(CenterX, CenterY, MissileSpeed, time);
             World.AddMissile(shell);
             World.Emit(ZEventType.MissileFired, this, null, x, y, (float)(shell.explodeTime - time), shell.radius);
+            return true;
         }
 
         /// <summary>zobject.cpp:2330-2479</summary>

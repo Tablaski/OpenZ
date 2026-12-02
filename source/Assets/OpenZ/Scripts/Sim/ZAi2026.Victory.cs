@@ -55,7 +55,8 @@ namespace OpenZ.Sim
                     }
                     if (killTime >= quickest || InWithdrawalArea(unit, fort.CenterX, fort.CenterY) ||
                         !unit.WithinAttackRadius(fort) || !SafeShot(unit, fort) ||
-                        incoming * killTime >= unit.Health * .65) continue;
+                        incoming * killTime + FortWeaponExposure(unit, fort, unit.CenterX, unit.CenterY, killTime) >=
+                            unit.Health * .65) continue;
                     best = fort;
                     quickest = killTime;
                 }

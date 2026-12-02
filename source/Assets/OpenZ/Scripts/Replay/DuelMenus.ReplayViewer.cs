@@ -20,7 +20,8 @@ namespace OpenZ.Multiplayer
         ReplayStatistics replayStatistics;
         Task<ReplayStatistics> replayStatsTask;
         CancellationTokenSource replayStatsCancel;
-        OzText replayPlayLabel, replayClock, replayComment, replayMessage, replayChartValues;
+        OzText replayPlayLabel, replayClock, replayCommentTime, replayComment, replayMessage, replayChartValues;
+        RectTransform replayCommentNotification;
         ReplayTrackGraphic replayTrack, replayTerritories, replayUnits;
 
         internal bool ReplayAllowsCameraInput => page == Page.ReplayViewer && replayDialog == ReplayDialog.None;
@@ -58,17 +59,20 @@ namespace OpenZ.Multiplayer
 
         void BuildReplayViewer()
         {
-            replayPlayLabel = replayClock = replayComment = replayMessage = replayChartValues = null;
+            replayPlayLabel = replayClock = replayMessage = replayChartValues = null;
             replayTrack = replayTerritories = replayUnits = null;
             if (!replayViewer) return;
             BuildReplayGhostBand();
-            Button(root, replayControls ? "HIDE CONTROLS" : "SHOW CONTROLS", replayControls ? 735 : 850, 1008, 221, ToggleReplayControls, height: 42);
-            replayComment = Label(root, "", 428, 181, 1050, 25, OzUi.Ink);
-            ClipReplayText(replayComment);
-            replayMessage = Label(root, "", 428, 216, 1050, 18, OzUi.Amber);
-            if (!replayControls && replayDialog == ReplayDialog.None) return;
-
+            Button(root, replayControls ? "HIDE CONTROLS" : "SHOW CONTROLS", 735, 1008, 221, ToggleReplayControls, height: 42);
             Button(root, "EXIT REPLAY", 967, 1008, 204, ExitReplayPlayback, height: 42);
+            BuildReplayCommentNotification();
+            replayMessage = Label(root, "", 500, 1054, 910, 16, OzUi.Amber);
+            if (!replayControls && replayDialog == ReplayDialog.None)
+            {
+                UpdateReplayLabels();
+                return;
+            }
+
             var panel = Panel("REPLAY", 82, 755, 1756, 236);
             ClipReplayText(Label(panel, replayViewer.Entry.Title, 140, 21, 960, 19, OzUi.Ink));
             replayClock = Label(panel, "", 1452, 22, 267, 19, OzUi.Ink);
@@ -94,9 +98,36 @@ namespace OpenZ.Multiplayer
             UpdateReplayLabels();
         }
 
+        void BuildReplayCommentNotification()
+        {
+            replayCommentNotification = Panel("REPLAY COMMENT", 430, 181, 1060, 124);
+            replayCommentTime = Hud.Label(replayCommentNotification, "Comment time", "", 16, OzUi.Muted)
+                .At(1036, 22, OzH.R, false, 120);
+            replayComment = Hud.Label(replayCommentNotification, "Comment", "", 18, OzUi.Ink)
+                .Body(24, 49, 1012);
+            replayComment.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 67);
+            foreach (var graphic in replayCommentNotification.GetComponentsInChildren<Graphic>())
+                graphic.raycastTarget = false;
+            if (replayComment.graphic is TMPro.TMP_Text tmp)
+            {
+                tmp.richText = false;
+                tmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+            }
+            if (replayComment.graphic is Text legacy)
+            {
+                legacy.supportRichText = false;
+                legacy.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+            replayCommentNotification.gameObject.SetActive(false);
+        }
+
         void BuildReplayGhostBand()
         {
             BuildGhostBand(overlayRoot, "REPLAY");
+            if (replayViewer.Entry.Header.Mode != ReplayMode.Multiplayer)
+                Label(ghostBand, "BOTS HAVE NO POV", 14, 33, 190, 12, OzUi.Muted).graphic.raycastTarget = false;
+            else if (!replayViewer.Entry.HasPerspective)
+                Label(ghostBand, "NO RECORDED POV", 14, 33, 190, 12, OzUi.Muted).graphic.raycastTarget = false;
             if (replayViewer.Entry.HasPerspective)
             {
                 int seat = replayViewer.Entry.Header.Seat;
@@ -236,18 +267,21 @@ namespace OpenZ.Multiplayer
             replayPlayLabel?.Set(replayViewer.Playing ? "PAUSE" : "PLAY");
             replayClock?.Set($"{ReplayPlayback.Clock(tick)} / {ReplayPlayback.Clock(replayViewer.Timeline.EndTick)}");
             replayMessage?.Set(replayViewer.Status ?? replayStatus);
-            if (replayComment != null)
+            var comment = !replayViewer.InGap && replayViewer.ShowComments && replayDialog == ReplayDialog.None
+                ? replayViewer.Entry.Details.notes.LastOrDefault(note => note.comment && note.tick <= tick && tick - note.tick < 500 &&
+                    replayViewer.Timeline.Archive.Locate(note.tick, out _, out _)) : null;
+            replayCommentNotification.gameObject.SetActiveFast(comment != null);
+            if (comment != null)
             {
-                string comment = !replayViewer.InGap && replayViewer.ShowComments
-                    ? replayViewer.Entry.Details.notes.LastOrDefault(note => note.comment && note.tick <= tick && tick - note.tick < 500 &&
-                        replayViewer.Timeline.Archive.Locate(note.tick, out _, out _))?.text : null;
-                replayComment.Set(comment ?? "");
+                replayCommentTime.Set(ReplayPlayback.Clock(comment.tick));
+                replayComment.Set(comment.text);
             }
             var hud = OpenZHud.I;
             if (ghostBand && hud && hud.GhostScorePanel)
             {
                 ghostBand.gameObject.SetActiveFast(hud.hudVisible);
-                ghostStatus.Set(replayViewer.Following ? "FOLLOWING RECORDER" : "FREE CAMERA");
+                ghostStatus.Set(replayViewer.Following ? "FOLLOWING RECORDER" :
+                    replayViewer.Entry.HasPerspective ? "FREE CAMERA" : "FREE CAM ONLY");
                 if (hud.hudVisible) LayoutGhostBand(hud);
                 UpdateGhostCursor(hud.hudVisible ? replayViewer.Perspective : null);
             }

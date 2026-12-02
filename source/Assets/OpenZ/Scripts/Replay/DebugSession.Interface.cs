@@ -237,6 +237,7 @@ namespace OpenZ.Replay
         void Battlefield(DebugFrame frame)
         {
             if (!lens) return;
+            if (Event.current.type == EventType.Repaint) DrawCombat(frame);
             foreach (var unit in frame.objects)
             {
                 if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var p)) continue;
@@ -306,6 +307,29 @@ namespace OpenZ.Replay
                 else if (picked != null) MarkUnit(picked, true);
             }
             e.Use();
+        }
+
+        void DrawCombat(DebugFrame frame)
+        {
+            foreach (var item in clip.Trace)
+            {
+                if (item.events == null || item.tick < selectedTick - 14 || item.tick > selectedTick) continue;
+                foreach (var combat in item.events)
+                {
+                    if (!Project(combat.x, combat.y, out var end)) continue;
+                    if (combat.type == Sim.ZEventType.MissileExploded)
+                    {
+                        Line(end + new Vector2(-4, 0), end + new Vector2(4, 0), Orange, 2);
+                        Line(end + new Vector2(0, -4), end + new Vector2(0, 4), Orange, 2);
+                    }
+                    else if (combat.type == Sim.ZEventType.Hitscan || combat.type == Sim.ZEventType.MissileFired ||
+                        combat.type == Sim.ZEventType.DriverShot || combat.type == Sim.ZEventType.ElectroBolt)
+                    {
+                        var source = frame.objects.FirstOrDefault(unit => unit.id == combat.objId);
+                        if (source != null && Project(source.x, source.y, out var start)) Line(start, end, Orange, 1.5f);
+                    }
+                }
+            }
         }
 
         void MarkUnit(DebugUnit unit, bool toggle)

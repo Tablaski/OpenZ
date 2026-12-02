@@ -431,6 +431,7 @@ namespace OpenZ.Multiplayer
                 {
                     int id = int.Parse(member.Id, System.Globalization.CultureInfo.InvariantCulture);
                     if (remotes.Any(link => link.Id == id) || room.Launched && !roomDeparted.Add(id)) continue;
+                    ForgetDebugPeer(id);
                     lobbyPresence.Remove(room.RosterId(member.Id));
                     if (Playing && member.Seat.MayUsePlayerCommands)
                     {

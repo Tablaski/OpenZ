@@ -8,7 +8,9 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 34;
+        public const int Schema = 35;
+        // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
+        internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
         [Serializable] public sealed class Entry { public string key, kind, value; }
         [Serializable] public sealed class Snapshot { public int schema = Schema; public string fork = OzForkVersion.Number; public List<Entry> preferences = new List<Entry>(); }
         string lastJson;

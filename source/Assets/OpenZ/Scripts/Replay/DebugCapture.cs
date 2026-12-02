@@ -82,7 +82,8 @@ namespace OpenZ.Replay
     {
         public int schema = 1, seat, droppedEntries;
         public string id, utc, match, version, build, commit, map, mapHash, seed, mode, role, description;
-        public int generatorVersion;
+        public int generatorVersion, generatorFactoryLevel, generatorStartingVehicles;
+        public int[] generatorFortTurrets;
         public string[] categories, bots;
         public long firstTick, triggerTick, pauseTick, bookmarkTick = -1;
         public Vector3 cameraFocus, cameraPosition, cameraRotation;

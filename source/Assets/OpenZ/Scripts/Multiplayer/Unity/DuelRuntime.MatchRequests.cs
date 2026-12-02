@@ -77,7 +77,7 @@ namespace OpenZ.Multiplayer
         internal bool MatchPaused => matchPauseSeat >= 0;
         internal bool OwnsMatchPause => matchPauseSeat == LocalSeat;
         internal string MatchPausePlayer => matchPauseSeat == 0 ? View?.HostName : View?.GuestName;
-        internal bool CanPauseMatch => CanRequest && !MatchSuspended && !restartPromptOpen && !restartPending;
+        internal bool CanPauseMatch => CanRequest && !MatchSuspended && !DebugPaused && !restartPromptOpen && !restartPending;
         internal double MatchRequestSeconds => Math.Max(0, matchDeadline - Now);
         internal double ReconnectSeconds => Math.Max(0, connectionDeadline - Now);
         bool CanRequest => !SkirmishRoom && Connected && Playing && Game && !Game.World.GameOver && !ConnectionInterrupted;

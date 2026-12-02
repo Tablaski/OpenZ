@@ -596,6 +596,7 @@ namespace OpenZ
             if (OzForkOptions.CaptureChatBinding()) esc = false;
             if (IsOpen && showControls && showBuildKeys && !OzConfirm.Blocks && buildKeyOptions?.Capture() == true) esc = false;
             if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
+                Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugPaused ||
                 (esc && OpenZ.Replay.DebugSession.For(game)?.HandleEscape(CanOpenFromEscape || IsOpen) == true)) return;
             if (Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.Playing) esc = DuelEscape(kb, esc);
             else

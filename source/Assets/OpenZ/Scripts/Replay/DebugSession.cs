@@ -46,6 +46,7 @@ namespace OpenZ.Replay
             active = this;
             game = owner;
             hud = ownerHud;
+            destination = PlayerPrefs.GetString(OzForkPreferences.DebugReportFolderKey, "");
         }
 
         void Update()
@@ -113,6 +114,8 @@ namespace OpenZ.Replay
                 {
                     savedPath = saving.Result;
                     saving = null;
+                    PlayerPrefs.SetString(OzForkPreferences.DebugReportFolderKey, destination.Trim());
+                    PlayerPrefs.Save();
                     Close(true, saved: true);
                     status = $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
                     noticeUntil = Time.unscaledTimeAsDouble + 8;
@@ -132,6 +135,7 @@ namespace OpenZ.Replay
         }
 
         internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);
+        internal DebugClip FreezeCompanion(long tick) => capture?.Freeze(tick);
 
         internal bool HandleEscape(bool eligible)
         {
@@ -245,6 +249,9 @@ namespace OpenZ.Replay
             report.mapHash = DebugClip.Hash(grid);
             report.seed = custom?.seed;
             report.generatorVersion = custom?.builtWith ?? 0;
+            report.generatorFactoryLevel = custom?.factoryLevel ?? 0;
+            report.generatorStartingVehicles = custom?.vehicleChoice ?? 0;
+            report.generatorFortTurrets = custom?.fortTurrets;
             var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
                 DuelReplica.SchemaHash, OzForkVersion.Number,

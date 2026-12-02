@@ -51,8 +51,9 @@ namespace OpenZ.Multiplayer
         int DebugLocalId => SkirmishRoom ? RoomTransport?.Id ?? -1 : LocalSeat;
         Team DebugGuestTeam => View?.TeamSlot(1) == 0 ? Team.Red : Team.Blue;
 
-        internal bool CanStartDebugPause => Playing && Connected && Game && !Game.World.GameOver &&
-            !MatchPaused && !MatchMenusBlocked && !restartPending && !DebugPaused && !MatchGhost &&
+        bool CanFreezeDebugMatch => Playing && Connected && Game && !Game.World.GameOver &&
+            !MatchPaused && !MatchMenusBlocked && !restartPending && !DebugPaused;
+        internal bool CanStartDebugPause => CanFreezeDebugMatch && !MatchGhost &&
             (IsHost || DebugMatchId != null);
 
         void ResetDebugNetwork()
@@ -131,7 +132,8 @@ namespace OpenZ.Multiplayer
         {
             var next = new DebugState { match = DebugMatchId, owner = owner, name = name, tick = Game.World.TickIndex,
                 modernAi = DebugHasModernAi };
-            if (owner >= 0 && owner != DebugLocalId) debugCompanionClip = debugCompanionCapture?.Freeze(next.tick);
+            if (owner >= 0 && owner != DebugLocalId) debugCompanionClip =
+                DebugSession.For(Game)?.FreezeCompanion(next.tick) ?? debugCompanionCapture?.Freeze(next.tick);
             else debugCompanionClip = null;
             ApplyDebugState(next);
             if (owner >= 0)
@@ -165,7 +167,7 @@ namespace OpenZ.Multiplayer
             {
                 int id = sender?.Id ?? 1;
                 Team team = sender == null ? DebugGuestTeam : room.HumanTeam(RoomGuest(id));
-                if (team == Team.Neutral) return true;
+                if (team == Team.Neutral || sender != null && IsMatchGhost(id)) return true;
                 var control = ReadJson<DebugControl>(packet);
                 if (control?.match != DebugMatchId) return true;
                 switch (control.operation)
@@ -173,7 +175,7 @@ namespace OpenZ.Multiplayer
                     case 0: debugArmedPeers.Remove(id); break;
                     case 1: debugArmedPeers.Add(id); break;
                     case 2:
-                        if (debugArmedPeers.Contains(id) && CanStartDebugPause)
+                        if (debugArmedPeers.Contains(id) && CanFreezeDebugMatch)
                         {
                             string name = sender == null ? View?.GuestName : room.Members.FirstOrDefault(member => member.Id == RoomGuest(id)).Name;
                             PublishDebugPause(id, name);
@@ -224,9 +226,10 @@ namespace OpenZ.Multiplayer
             EnsureDebugMatch(game);
             if (IsHost)
             {
-                if (debugArmedPeers.Count > 0 && debugCompanionCapture == null)
+                bool needsCompanion = debugArmedPeers.Count > 0 && DebugSession.For(game)?.Armed != true;
+                if (needsCompanion && debugCompanionCapture == null)
                     debugCompanionCapture = new DebugCapture(game);
-                else if (debugArmedPeers.Count == 0 && debugCompanionCapture != null && !DebugPaused)
+                else if (!needsCompanion && debugCompanionCapture != null && !DebugPaused)
                 {
                     debugCompanionCapture.Dispose();
                     debugCompanionCapture = null;
@@ -265,6 +268,8 @@ namespace OpenZ.Multiplayer
         {
             if (game == Game && !DebugPaused) debugCompanionCapture?.ObserveFrame();
         }
+
+        void ForgetDebugPeer(int id) => debugArmedPeers.Remove(id);
 
         void SaveDebugCompanion()
         {

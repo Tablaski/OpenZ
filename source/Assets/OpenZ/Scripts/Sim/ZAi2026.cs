@@ -92,6 +92,7 @@ namespace OpenZ.Sim
             {
                 PlanRepairCapture();
                 PlanFront();
+                if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
             }
             Act();
             if (world.Time >= nextProduction)

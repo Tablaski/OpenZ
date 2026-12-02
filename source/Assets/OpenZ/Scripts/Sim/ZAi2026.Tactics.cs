@@ -154,12 +154,41 @@ namespace OpenZ.Sim
         bool CanCommitAttack(ZObject unit, ZObject target, double exchange)
         {
             if (UnsupportedRobotChase(unit, target)) return false;
+            if (level >= ZBotDifficulty.Skilled && target.IsUnit &&
+                !unit.WithinAttackRadius(target) && CoveredApproach(unit, target)) return false;
             if (withdrawals.TryGetValue(unit.Id, out var withdrawal) &&
                 world.Time < withdrawal.Since + 60 &&
                 (withdrawal.Enemy == target.Id ||
                     NearWithdrawalPoint(withdrawal.X, withdrawal.Y, target.CenterX, target.CenterY)))
                 return world.Time >= withdrawal.Since + withdrawal.Delay && exchange >= tuning.ReengageRatio;
             return exchange >= tuning.EngageRatio || Occasion(unit.Id, target.Id, 3) < tuning.BadFight;
+        }
+
+        bool CoveredApproach(ZObject unit, ZObject target)
+        {
+            double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
+            double approach = Math.Clamp((distance - unit.RangeTo(target) + 12) / distance, 0, 1);
+            int x = unit.CenterX + (int)((target.CenterX - unit.CenterX) * approach);
+            int y = unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach);
+            double opposition = 0;
+            foreach (var guard in enemies)
+            {
+                if (guard == target || !guard.CanAttackObject(unit)) continue;
+                int range = guard.RangeTo(unit) + (guard.IsMobile ? Math.Min(56, guard.MoveSpeed * 4) : 0);
+                if (ZAiGeometry.DistanceSquared(guard, x, y) <= (long)range * range)
+                    opposition += ZAiCombat.Power(guard);
+            }
+            double support = ZAiCombat.Power(unit);
+            if (opposition <= support * 1.15) return false;
+            foreach (var ally in allies)
+            {
+                if (ally == unit || ally.Stunned || !ally.CanAttack() ||
+                    ally.AttackObject != null && ally.AttackObject != target) continue;
+                int reach = ally.AttackRadius + 40;
+                if (ZAiGeometry.DistanceSquared(ally, x, y) <= (long)reach * reach)
+                    support += ZAiCombat.Power(ally) * .8;
+            }
+            return opposition > support * 1.15;
         }
 
         bool ShouldWithdraw(ZObject unit, ZObject target) => tuning.WithdrawalChance > 0 &&

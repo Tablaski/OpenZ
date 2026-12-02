@@ -5,7 +5,7 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         ZObject frontFlag, frontRunner, frontCover;
-        double frontHoldUntil, nextFrontReview;
+        double frontHoldUntil, frontRallyUntil, nextFrontReview;
 
         void PlanFront()
         {
@@ -25,7 +25,7 @@ namespace OpenZ.Sim
 
             ZObject flag = null, runner = null, cover = null;
             int coverX = 0, coverY = 0;
-            double best = 0;
+            double best = 0, runnerArrival = 0, supportArrival = 0, enemyArrival = 0;
             foreach (var target in objectives)
             {
                 if (target.Type != "flag" || !world.CanCaptureFlag(team, target) ||
@@ -48,7 +48,7 @@ namespace OpenZ.Sim
 
                 ZObject escort = null;
                 int x = 0, y = 0;
-                double coverScore = 0;
+                double coverScore = 0, escortArrival = 0;
                 foreach (var unit in units)
                 {
                     if (unit == candidate || !unit.CanAttack() || !CanAssignFront(unit, target) ||
@@ -66,6 +66,7 @@ namespace OpenZ.Sim
                     x = px;
                     y = py;
                     coverScore = value;
+                    escortArrival = time;
                 }
                 if (escort == null) continue;
                 double power = ZAiCombat.Power(candidate) + ZAiCombat.Power(escort);
@@ -80,15 +81,31 @@ namespace OpenZ.Sim
                 coverX = x;
                 coverY = y;
                 best = score;
+                runnerArrival = arrival;
+                supportArrival = escortArrival;
+                enemyArrival = opponentArrival;
             }
 
             if (flag == null)
             {
                 if (frontFlag != null) ReleaseFrontOrders();
-                if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
                 return;
             }
             if (flag != frontFlag) ReleaseFrontOrders(runner, cover);
+            if (level >= ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
+                enemyArrival <= runnerArrival + 2 && supportArrival > runnerArrival + 2.5)
+            {
+                if (frontRallyUntil == 0) frontRallyUntil = world.Time + 2.5;
+                if (world.Time < frontRallyUntil)
+                {
+                    if (ZAiGeometry.DistanceSquared(cover, coverX, coverY) > 24L * 24)
+                        IssueMove(cover, coverX, coverY, "Stage support before contesting flag");
+                    frontFlag = flag;
+                    frontRunner = runner;
+                    frontCover = cover;
+                    return;
+                }
+            }
             bool running = GoingToFlag(runner, flag) ||
                 Issue(runner, flag, WpMode.Move, urgent: level == ZBotDifficulty.Zod && world.Time < 120,
                     reason: "Contested flag capture");
@@ -104,8 +121,9 @@ namespace OpenZ.Sim
         {
             foreach (var unit in units)
             {
-                if (unit.AttackObject != null || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
-                    planned.Contains(unit.Id) || unit == fortReserve || unit.Waypoints.Count == 0) continue;
+                if (homeThreatened || unit.AttackObject != null || unit.Stunned || unit.BehaviorDodging ||
+                    !unit.CanOverwriteWP() || planned.Contains(unit.Id) || unit == fortReserve ||
+                    unit == frontRunner || unit == frontCover || unit.Waypoints.Count == 0) continue;
                 var order = unit.Waypoints[0];
                 var abandoned = order.mode == WpMode.Move ? world.Get(order.refId) : null;
                 if (abandoned == null || abandoned.Type != "flag" || !objectives.Contains(abandoned) ||
@@ -174,7 +192,9 @@ namespace OpenZ.Sim
         static bool GoingToFlag(ZObject unit, ZObject flag) => unit != null && flag != null &&
             unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move && unit.Waypoints[0].refId == flag.Id;
 
-        bool HoldingFront(ZObject unit) => unit == frontCover && frontFlag != null && frontHoldUntil > world.Time &&
+        bool HoldingFront(ZObject unit) =>
+            unit == frontRunner && frontRallyUntil > world.Time ||
+            unit == frontCover && frontFlag != null && frontHoldUntil > world.Time &&
             ZAiGeometry.DistanceSquared(unit, frontFlag.CenterX, frontFlag.CenterY) <= 112L * 112;
 
         void ReleaseFrontOrders(ZObject keepRunner = null, ZObject keepCover = null)
@@ -189,7 +209,7 @@ namespace OpenZ.Sim
         void ClearFront()
         {
             frontFlag = frontRunner = frontCover = null;
-            frontHoldUntil = 0;
+            frontHoldUntil = frontRallyUntil = 0;
         }
     }
 }

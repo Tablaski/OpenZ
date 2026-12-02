@@ -11,7 +11,7 @@ namespace OpenZ.Sim
         {
             repairCaptureSite = null;
             if (homeThreatened || !ZWorld.RepairInPlaceDeviation) return;
-            ZObject winner = null, flag = null, station = null;
+            ZObject winner = null, flag = null, station = null, prize = null;
             double best = 0;
             foreach (var site in objectives)
             {
@@ -34,6 +34,7 @@ namespace OpenZ.Sim
                     winner = unit;
                     flag = target;
                     station = site;
+                    prize = vehicle;
                 }
             }
             if (winner == null) return;
@@ -41,6 +42,10 @@ namespace OpenZ.Sim
             {
                 planned.Add(winner.Id);
                 repairCaptureSite = station;
+                foreach (var unit in units)
+                    if (!planned.Contains(unit.Id) && unit.CanOverwriteWP() && unit.Waypoints.Count > 0 &&
+                        unit.Waypoints[0].mode == WpMode.Attack && unit.Waypoints[0].refId == prize.Id &&
+                        orders.Stop(unit, prize)) planned.Add(unit.Id);
             }
         }
 
@@ -103,6 +108,11 @@ namespace OpenZ.Sim
                         if (site.Health <= unit.Damage) value += 1;
                         if (hitAt < seconds && value > best && value >= 1)
                         { best = value; target = site; fireAtExit = false; }
+                    }
+                    if (site.GetCreationPoint(out int startX, out int startY))
+                    {
+                        x = (2 * x + startX) / 3;
+                        y = (2 * y + startY) / 3;
                     }
                 }
                 if (level >= ZBotDifficulty.Skilled && exitWatchUntil <= world.Time && world.Time >= nextExitWatch &&

@@ -71,7 +71,7 @@ namespace OpenZ.Sim
                 if (fullyRandom && attempt % 8 == 0) settings = RandomSettings(random);
                 var layout = new Layout(settings, random);
                 var grid = layout.Build();
-                if (!layout.HasEnoughRoads() || !layout.HasClearFortExits() || !OzPortfolioMap.ValidGrid(grid) ||
+                if (grid == null || !layout.HasEnoughRoads() || !layout.HasClearFortExits() || !OzPortfolioMap.ValidGrid(grid) ||
                     !layout.CanReachObjectives(attempt >= 12)) continue;
                 string hash = Digest(seed);
                 string id = "PM" + hash.Substring(0, 20);
@@ -141,6 +141,9 @@ namespace OpenZ.Sim
             readonly int cols, rows, axes, formations, width, wet, roads, cliffs, rockCount, bridgeMode;
             int fortX, fortY, botFortX, botFortY;
             int RoadFloor => map.planet switch { "arctic" => 70, "jungle" => 80, "city" => 75, _ => 60 };
+            int BridgeLength => 12 + wet * 4;
+            int[] CentralBridgeColumns => new[] { cx - 17, cx + 13 };
+            int[] OuterBridgeColumns => new[] { cx - 33, w - (cx - 33) - 4 };
 
             internal bool HasEnoughRoads() => RoadTiles() * 1000 >= map.classes.Length * RoadFloor;
             int RoadTiles() => map.classes.Count(tile => tile == (int)ZClass.Road);
@@ -185,7 +188,7 @@ namespace OpenZ.Sim
                 int spacing = settings.forts == 0 ? 1 + random.Next(4) : settings.forts;
                 PaintRim();
                 CreateZones();
-                SetForts(spacing);
+                if (!SetForts(spacing)) return null;
                 MakeTerrain();
                 MakeRoutes();
                 AddObjectives();
@@ -235,7 +238,7 @@ namespace OpenZ.Sim
                 return values;
             }
 
-            void SetForts(int spacing)
+            bool SetForts(int spacing)
             {
                 int chosenTech = 1 + random.Next(3);
                 double ratio = new[] { .29, .46, .64, .79 }[spacing - 1];
@@ -243,17 +246,35 @@ namespace OpenZ.Sim
                 bool west = random.Next(2) == 0;
                 int targetX = spacing == 4 ? w / 8 : cx - 5 - w / (spacing == 3 ? 7 : 12) + random.Next(13) - 6;
                 if (!west) targetX = w - targetX - 10;
+                int[] bridgeColumns = bridgeMode switch
+                {
+                    1 => Array.Empty<int>(),
+                    3 => CentralBridgeColumns.Concat(OuterBridgeColumns).ToArray(),
+                    _ => CentralBridgeColumns
+                };
+                int bridgeY = cy - BridgeLength / 2;
                 double best = double.MaxValue;
                 foreach (var zone in map.zones.Take(map.zones.Count / 2))
                 for (int y = Math.Max(7, zone.y + 2); y <= Math.Min(cy - 18, zone.y + zone.h - 12); y++)
                 for (int x = Math.Max(8, zone.x + 2); x <= Math.Min(w - 18, zone.x + zone.w - 10); x++)
                 {
+                    bool conflict = false;
+                    foreach (int bx in bridgeColumns)
+                        if (BridgeConflicts(bx, bridgeY, 4, BridgeLength, x, y, 12, y + 12) ||
+                            BridgeConflicts(bx, bridgeY, 4, BridgeLength,
+                                w - x - 10, h - y - 12, 11, h - y - 12 - ExitDepth))
+                        {
+                            conflict = true;
+                            break;
+                        }
+                    if (conflict) continue;
                     int dx = w - 2 * x - 10, dy = h - 2 * y - 12;
                     double score = Math.Abs(desired - Math.Sqrt(dx * dx + dy * dy)) + .40 * Math.Abs(x - targetX);
                     if (score >= best) continue;
                     best = score;
                     fortX = x; fortY = y;
                 }
+                if (best == double.MaxValue) return false;
                 botFortX = w - fortX - 10;
                 botFortY = h - fortY - 12;
                 Keep(fortX - 2, fortY - 2, 14, 17);
@@ -270,6 +291,7 @@ namespace OpenZ.Sim
                 Pair(2, 2, radarX, fortY + 2, 4, 3, owned: true);
                 required.Add(Index(fortX + 4, fortY + 12));
                 required.Add(Index(botFortX + 4, botFortY - 2));
+                return true;
             }
 
             internal bool HasClearFortExits()
@@ -288,14 +310,16 @@ namespace OpenZ.Sim
                     foreach (var bridge in map.objects.Where(o => o.ot == 2 && o.oid is 6 or 7))
                     {
                         var (bw, bh) = ZWorld.BuildingSize(bridge.Type, bridge.extra_links);
-                        if (bridge.x < x + FortWidth + BridgeSetback && bridge.x + bw > x - BridgeSetback &&
-                            bridge.y < Math.Max(y + depth + BridgeSetback, apron + ExitDepth) &&
-                            bridge.y + bh > Math.Min(y - BridgeSetback, apron))
-                            return false;
+                        if (BridgeConflicts(bridge.x, bridge.y, bw, bh, x, y, depth, apron)) return false;
                     }
                 }
                 return true;
             }
+
+            static bool BridgeConflicts(int bx, int by, int bw, int bh, int x, int y, int depth, int apron) =>
+                bx < x + FortWidth + BridgeSetback && bx + bw > x - BridgeSetback &&
+                by < Math.Max(y + depth + BridgeSetback, apron + ExitDepth) &&
+                by + bh > Math.Min(y - BridgeSetback, apron);
 
             static bool Inside(ZMapData.Zone z, int x, int y) => x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h;
 
@@ -379,9 +403,9 @@ namespace OpenZ.Sim
 
             void MakeBridgeRoutes(int gateX, int crossY)
             {
-                int length = 12 + wet * 4;
+                int length = BridgeLength;
                 int y = cy - length / 2;
-                foreach (int x in new[] { cx - 17, cx + 13 })
+                foreach (int x in CentralBridgeColumns)
                 {
                     map.objects.Add(Item(2, 6, x, y));
                     var item = map.objects[map.objects.Count - 1];
@@ -394,8 +418,7 @@ namespace OpenZ.Sim
                 if (bridgeMode == 3)
                 {
                     // Opposite decks have the same opening state.
-                    int outerX = cx - 33;
-                    foreach (int x in new[] { outerX, w - outerX - 4 })
+                    foreach (int x in OuterBridgeColumns)
                     {
                         var bridge = Item(2, 6, x, y);
                         bridge.extra_links = length - 5;

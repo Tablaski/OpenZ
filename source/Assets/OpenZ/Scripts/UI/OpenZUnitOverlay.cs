@@ -639,7 +639,7 @@ namespace OpenZ
             var inp = hud.input;
             var view = hud.GhostView;
             float age = hud.IsGhostViewer
-                ? view == null ? float.MaxValue : view.OrderAge + Multiplayer.DuelRuntime.I.GhostFrameAge
+                ? view == null ? float.MaxValue : view.OrderAge + inp.SpectatorFrameAge
                 : Time.unscaledTime - inp.MarkerTime;
             // 1.0 scale in 0.12 s) that fades out by OrderMarkLife and is gone
             bool on = age >= 0f && age < OrderMarkLife && order.sprite != null;

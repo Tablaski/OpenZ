@@ -74,7 +74,7 @@ namespace OpenZ
             float now = OzMotion.Now;
             if (now < nextTop) return;
             nextTop = now + .1f;
-            var mode = OzForceBarOption.ForMatch(Multiplayer.DuelRuntime.Active);
+            var mode = IsReplayViewer ? OzForceBarOption.Mode.Both : OzForceBarOption.ForMatch(Multiplayer.DuelRuntime.Active);
             bool showUnits = mode != OzForceBarOption.Mode.AttackingPower;
             bool showPower = mode != OzForceBarOption.Mode.Units;
             bool both = showUnits && showPower;
@@ -189,7 +189,7 @@ namespace OpenZ
                 SetFortProductionBoost(Team.Red, W.DuelFortLoserReduction(Team.Red));
                 SetFortProductionBoost(Team.Blue, W.DuelFortLoserReduction(Team.Blue));
             }
-            var mode = OzForceBarOption.ForMatch(W.HasDuelRules);
+            var mode = IsReplayViewer ? OzForceBarOption.Mode.Both : OzForceBarOption.ForMatch(W.HasDuelRules);
             bool valueMode = mode == OzForceBarOption.Mode.AttackingPower;
             if (forceValueMode != valueMode)
             {

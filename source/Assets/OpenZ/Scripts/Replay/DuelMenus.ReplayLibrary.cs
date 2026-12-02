@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 using OpenZ.Replay;
 using OpenZ.Sim;
@@ -58,7 +60,7 @@ namespace OpenZ.Multiplayer
             list.anchoredPosition = replayScroll;
             scroll.onValueChanged.AddListener(_ => replayScroll = list.anchoredPosition);
 
-            var hoverPreview = Hud.Node("Replay map preview", library); hoverPreview.TL(1015, 570, 308, 224);
+            var hoverPreview = Hud.Node("Replay map preview", overlayRoot);
             var previewBackground = Hud.Img(hoverPreview, "Preview backing", OzUi.GM950);
             previewBackground.rectTransform.Fill();
             var preview = Hud.Node("Minimap", hoverPreview).gameObject.AddComponent<RawImage>();
@@ -77,7 +79,21 @@ namespace OpenZ.Multiplayer
                 map.rectTransform.TL(568, 0, 390, 54);
                 map.raycastTarget = true;
                 ClipReplayText(Label(row, entry.Header.MapName, 576, 17, 369, 17, OzUi.Ink));
-                map.gameObject.AddComponent<ReplayMapHover>().Changed = inside =>
+                var hover = map.gameObject.AddComponent<ReplayMapHover>();
+                hover.Moved = screenPoint =>
+                {
+                    if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPoint, null, out var point)) return;
+                    Rect bounds = overlayRoot.rect;
+                    float scale = Mathf.Min(root.localScale.x, 1f);
+                    Vector2 size = new Vector2(308, 224) * scale;
+                    const float gap = 16;
+                    float x = point.x + gap + size.x <= bounds.xMax ? point.x + gap : point.x - gap - size.x;
+                    float y = point.y - gap - size.y >= bounds.yMin ? point.y - gap : point.y + gap + size.y;
+                    hoverPreview.localScale = Vector3.one * scale;
+                    hoverPreview.TL(Mathf.Clamp(x, bounds.xMin, bounds.xMax - size.x) - bounds.xMin,
+                        bounds.yMax - Mathf.Clamp(y, bounds.yMin + size.y, bounds.yMax), 308, 224);
+                };
+                hover.Changed = inside =>
                 {
                     if (!inside) { hoverPreview.gameObject.SetActive(false); return; }
                     string id = entry.Header.MapId;
@@ -116,7 +132,7 @@ namespace OpenZ.Multiplayer
                 page = Page.Entry; dirty = true;
             }, primary: true, enabled: available && resolved.Error == null);
             Button(library, "RENAME", 290, 727, 175, () => OpenReplayDialog(ReplayDialog.Rename, selected.Title), enabled: available);
-            Button(library, "IMPORT", 478, 727, 175, () => OpenReplayDialog(ReplayDialog.Import), enabled: replayImport == null);
+            Button(library, "IMPORT", 478, 727, 175, PickReplayToImport, enabled: replayImport == null);
             Button(library, "EXPORT", 666, 727, 175, () =>
                 OpenReplayDialog(ReplayDialog.Export, Path.Combine(ReplayRecorder.DirectoryPath, selected.Header.MatchId.ToString("N") + "-export.ozreplay")),
                 enabled: available && selected.Complete);
@@ -125,7 +141,7 @@ namespace OpenZ.Multiplayer
         }
 
         string PerspectiveSummary(ReplayEntry entry) =>
-            entry.HasPerspective ? "Recorder perspective available" : "Free Cam and team views";
+            entry.HasPerspective ? "Recorder perspective available" : "Free Cam";
 
         Texture ResolveReplayMinimap(string id)
         {
@@ -191,6 +207,27 @@ namespace OpenZ.Multiplayer
             Button(dialog, path ? title : "SAVE", 850, 182, 220, SaveReplayDialog, true);
         }
 
+        void PickReplayToImport()
+        {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            try
+            {
+                string path = ReplayWindowsFilePicker.Open();
+                if (path != null) BeginReplayImport(path);
+            }
+            catch (IOException error) { replayStatus = error.Message; dirty = true; }
+#else
+            OpenReplayDialog(ReplayDialog.Import);
+#endif
+        }
+
+        void BeginReplayImport(string path)
+        {
+            replayStatus = "Validating recording...";
+            replayImport = Task.Run(() => ReplayLibrary.Import(path));
+            dirty = true;
+        }
+
         void SaveReplayDialog()
         {
             string value = replayText.Trim().Trim('"');
@@ -208,8 +245,7 @@ namespace OpenZ.Multiplayer
                         replayStatus = "Recording exported.";
                         break;
                     case ReplayDialog.Import:
-                        replayStatus = "Validating recording...";
-                        replayImport = Task.Run(() => ReplayLibrary.Import(value));
+                        BeginReplayImport(value);
                         break;
                     case ReplayDialog.Bookmark:
                     case ReplayDialog.Comment:
@@ -299,16 +335,78 @@ namespace OpenZ.Multiplayer
             {
                 if (replayDialog != ReplayDialog.None) { replayDialog = ReplayDialog.None; dirty = true; }
                 else if (page == Page.ReplayLibrary) CloseOverlay();
-                else { replayControls = !replayControls; dirty = true; }
+                else ToggleReplayControls();
             }
             if (page == Page.ReplayViewer) TickReplayViewer();
         }
     }
 
-    internal sealed class ReplayMapHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    internal sealed class ReplayMapHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler
     {
         internal Action<bool> Changed;
-        public void OnPointerEnter(PointerEventData _) => Changed?.Invoke(true);
+        internal Action<Vector2> Moved;
+        public void OnPointerEnter(PointerEventData pointer) { Changed?.Invoke(true); Moved?.Invoke(pointer.position); }
         public void OnPointerExit(PointerEventData _) => Changed?.Invoke(false);
+        public void OnPointerMove(PointerEventData pointer) => Moved?.Invoke(pointer.position);
     }
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+    internal static class ReplayWindowsFilePicker
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        sealed class OpenFileName
+        {
+            public int Size;
+            public IntPtr Owner, Instance, Filter, CustomFilter;
+            public int MaxCustomFilter, FilterIndex;
+            public IntPtr File;
+            public int MaxFile;
+            public IntPtr FileTitle;
+            public int MaxFileTitle;
+            public string InitialDirectory, Title;
+            public uint Flags;
+            public ushort FileOffset, FileExtension;
+            public string DefaultExtension;
+            public IntPtr CustomData, Hook, Template, Reserved;
+            public uint ReservedFlags, ExtendedFlags;
+        }
+
+        [DllImport("user32.dll")]
+        static extern IntPtr GetActiveWindow();
+
+        [DllImport("comdlg32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetOpenFileNameW([In, Out] OpenFileName dialog);
+
+        [DllImport("comdlg32.dll")]
+        static extern uint CommDlgExtendedError();
+
+        internal static string Open()
+        {
+            const int capacity = 32768;
+            const uint noChangeDirectory = 0x8, pathMustExist = 0x800, fileMustExist = 0x1000, explorer = 0x80000;
+            var dialog = new OpenFileName
+            {
+                Size = Marshal.SizeOf<OpenFileName>(), Owner = GetActiveWindow(), FilterIndex = 1,
+                MaxFile = capacity, Title = "Import a replay",
+                Flags = explorer | noChangeDirectory | pathMustExist | fileMustExist
+            };
+            try
+            {
+                dialog.Filter = Marshal.StringToHGlobalUni("OpenZ-VK recordings\0*.ozreplay;*.ozreplay.partial;*.zip\0All files\0*.*\0");
+                dialog.File = Marshal.AllocHGlobal(capacity * sizeof(char));
+                Marshal.WriteInt16(dialog.File, 0);
+                if (GetOpenFileNameW(dialog)) return Marshal.PtrToStringUni(dialog.File);
+                uint error = CommDlgExtendedError();
+                if (error != 0) throw new IOException($"Windows could not open the file picker (0x{error:X}).");
+                return null;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(dialog.File);
+                Marshal.FreeHGlobal(dialog.Filter);
+            }
+        }
+    }
+#endif
 }

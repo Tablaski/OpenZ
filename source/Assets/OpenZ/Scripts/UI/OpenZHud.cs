@@ -57,8 +57,9 @@ namespace OpenZ
         public Team Player => game ? game.player : Team.Red;
         internal RectTransform GhostScorePanel => top;
         internal bool GhostFactoryListOpen => factoryListOpen;
-        internal bool IsGhostViewer => Multiplayer.DuelRuntime.I && Multiplayer.DuelRuntime.I.MatchGhost;
-        internal Multiplayer.DuelRuntime.GhostFrame GhostView => IsGhostViewer ? Multiplayer.DuelRuntime.I.CurrentGhostView : null;
+        internal bool IsReplayViewer => game && game.Replay;
+        internal bool IsGhostViewer => input && input.IsSpectator;
+        internal Multiplayer.DuelRuntime.GhostFrame GhostView => input ? input.SpectatorView : null;
         internal Team DisplayPlayer => GhostView is { } view ? (Team)(view.Seat + 1) : Player;
         /// <summary>The pause menu or the end screen owns the mouse and keyboard.</summary>
         public bool Modal => (Pause && Pause.IsOpen) || (EndScreen && EndScreen.IsShown) || Arranging || ArrangeHeld || OzUeHooks.HudModal;   // ARRANGE INTERFACE owns the mouse too, also for the moment it waits for the pause menu to close (OpenZHud.Arrange.cs); 1.2 item 6: the Unit editor's dialogs
@@ -186,7 +187,6 @@ namespace OpenZ
             if (!game) game = GetComponent<ZGame>(); if (!game) game = ZGame.I; if (!game) game = FindFirstObjectByType<ZGame>();
             if (!input) input = FindFirstObjectByType<PlayerInput>();
             if (!rts) rts = FindFirstObjectByType<RtsCamera>();
-            if (game && game.Replay) { enabled = false; return false; }
             if (!game || game.World == null || !input) { Debug.LogWarning("[OpenZ HUD] no ZGame / PlayerInput in the scene: HUD off"); enabled = false; return false; }
             Bridge = new PlayerInputBridge(input);
             OzText.UiScale = OzText.SavedScale;
@@ -217,7 +217,7 @@ namespace OpenZ
             BuildRepairKey();                                                                          // 1.2 item 10: the wrench key over the bar's R key (OpenZHud.RepairKey.cs)
             BuildFactoryList();
             BuildStoredCannons();
-            BuildMenuButton();
+            if (!IsReplayViewer) BuildMenuButton();
             BuildTouchKeys();                                                                          // touch and gamepad: the on-screen keys and their help card (OpenZHud.TouchKeys.cs)
             BuildToasts();
             Production.Build(this);
@@ -236,6 +236,7 @@ namespace OpenZ
 
         void FinishStart()
         {
+            if (IsReplayViewer) return;
             Stats.Begin(W, game);
             StartIntro();
             Debug.Log($"[OpenZ HUD] built: {buttons.Count} buttons, kit {(OzKit.Available ? "OK" : "MISSING (flat fallback)")}, text {(OzText.UsesTmp ? "TextMeshPro" : "legacy")}, "
@@ -266,9 +267,20 @@ namespace OpenZ
         const float LongClickSeconds = .5f;
         float leftPressedAt;
 
-        // duel HUD input capture
-            void Update()
+        void Update()
         {
+            if (IsReplayViewer)
+            {
+                if (!Canvas || W == null) return;
+                if (Mouse.current != null) Pointer = Mouse.current.position.ReadValue();
+                if (OzBindings.Pressed(OzAction.HideHud)) SetVisible(!hudVisible);
+                RefreshTopBar();
+                RefreshUnitPanel();
+                RefreshBottomBar();
+                RefreshFactoryList();
+                RefreshStoredCannons();
+                return;
+            }
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput) return;
             if (!Canvas || W == null) return;
             RefreshReplayRecordButton();
@@ -762,7 +774,8 @@ namespace OpenZ
             // clock (Zod: game time h:mm:ss, "!" past 9 h); PAUSED blinks 0.5 s in AMBER, SPEED xN in AMBER
             int sec = (int)W.Time;
             if (sec != lastClockSec) { lastClockSec = sec; clock.Set(OzText.Tab(UnitInfo.Clock(W.Time))); }
-            bool paused = (game.paused && (OzTacticalPause.ClockSaysPaused || !OzTacticalPause.Frozen)) || (Pause && Pause.IsOpen);
+            bool paused = IsReplayViewer ? !game.Replay.Playing :
+                (game.paused && (OzTacticalPause.ClockSaysPaused || !OzTacticalPause.Frozen)) || (Pause && Pause.IsOpen);
             string sub = W.GameOver ? "GAME OVER" : paused ? "PAUSED" : Mathf.Abs(game.gameSpeed - 1f) > 0.01f ? SpeedLabel(game.gameSpeed) : "";
             sub = OzSpeedKeys.ClockLine(sub, game, W.GameOver || paused);                               // speed keys: the new speed for 1.5 s, also at x1
             clockSub.Set(sub);
@@ -934,7 +947,7 @@ namespace OpenZ
                     portrait.Idle();
                     groupBadge.gameObject.SetActiveFast(false);
                     uName.Set("NO SELECTION"); uName.FontSize = OzLayout.UnitNameSize; uName.color = OzUi.Dim;
-                    uSub.Set("SELECT UNITS · CLICK FORT OR FACTORY TO BUILD");
+                    uSub.Set(IsReplayViewer ? "" : "SELECT UNITS · CLICK FORT OR FACTORY TO BUILD");
                     uCount.Set(""); typeIcon.Set(null, Player); typeIcon.Rt.gameObject.SetActiveFast(false); typeWell.gameObject.SetActiveFast(false);
                     uWeapon.Set("—"); uNades.Set(""); uNadeLabel.Set(""); nadeIcon.enabled = false; weaponIcon.enabled = false;
                     uHp.Set(""); uHealth.Set(0f, 0f);

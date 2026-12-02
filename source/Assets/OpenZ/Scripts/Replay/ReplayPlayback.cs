@@ -20,7 +20,6 @@ namespace OpenZ.Replay
         DuelRuntime.GhostFrame perspective;
         int current = -1;
         double position;
-        Team vision;
         readonly HashSet<int> unavailableViews = new HashSet<int>();
 
         internal ReplayEntry Entry { get; private set; }
@@ -30,14 +29,12 @@ namespace OpenZ.Replay
         internal bool InGap { get; private set; }
         internal bool ShowComments { get; set; } = true;
         internal bool PauseAtComments { get; set; }
-        internal Team Vision => vision;
         internal bool Following { get; private set; }
         internal DuelRuntime.GhostFrame Perspective => Following && !InGap ? perspective : null;
 
         internal void SetFollow(bool follow)
         {
-            Following = follow;
-            SetTeam(Team.Neutral);
+            Following = follow && Entry.HasPerspective;
             if (!follow && lens) lens.fieldOfView = originalFov;
         }
         internal string Status { get; private set; }
@@ -83,13 +80,6 @@ namespace OpenZ.Replay
                 cameraView.Place();
             }
             DuelRuntime.I?.Menus.ShowReplayPlayback();
-        }
-
-        internal void SetTeam(Team team)
-        {
-            if (vision == team) return;
-            vision = team;
-            if (OzFogOfWar.I) OzFogOfWar.I.RefreshReplayTeam(vision);
         }
 
         internal void TogglePlay()
@@ -164,7 +154,6 @@ namespace OpenZ.Replay
                 {
                     Apply(checkpoint, target, false);
                     SyncViews(true);
-                    if (vision != Team.Neutral && OzFogOfWar.I) OzFogOfWar.I.RefreshReplayTeam(vision);
                 }
                 else if (target > current)
                 {

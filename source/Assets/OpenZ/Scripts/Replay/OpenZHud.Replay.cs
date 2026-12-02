@@ -13,6 +13,7 @@ namespace OpenZ
 
         void BuildReplayRecordButton()
         {
+            if (IsReplayViewer) return;
             replayRecordButton = HudButton.Make(cmdBar, "RecordReplay", null, new Vector2(42, OzLayout.KeyH), HudButtonKind.Key);
             replayRecordButton.Rt.Place(new OzRect(OzLayout.CommandBar.w + 6, OzLayout.KeyY, 42, OzLayout.KeyH));
             replayRecordButton.OnClick = _ =>

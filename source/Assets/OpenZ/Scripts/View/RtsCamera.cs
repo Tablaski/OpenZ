@@ -162,17 +162,19 @@ namespace OpenZ
         void Start() { targetHeight = height; startingRadarPitch = pitch; Place(); }
         void OnValidate() { targetHeight = height; Place(); }
 
-        // duel camera input capture
-            void Update()
+        void Update()
         {
-            if (ZGame.I && ZGame.I.Replay && ZGame.I.Replay.Perspective != null) return;
-            if (OpenZ.Multiplayer.DuelRuntime.CapturesInput || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return;
+            var replay = ZGame.I ? ZGame.I.Replay : null;
+            if (replay && replay.Perspective != null) return;
+            if (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused ||
+                (OpenZ.Multiplayer.DuelRuntime.CapturesInput &&
+                 !(replay && OpenZ.Multiplayer.DuelRuntime.I.Menus.ReplayAllowsCameraInput))) return;
             if (OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost && OpenZ.Multiplayer.DuelRuntime.I.GhostFollowing) return;
             if (!Application.isPlaying) { Place(); return; }
             if (OzFpsView.HoldsCamera) return;                                                   // 1.4 fps_view: the first-person view has the camera (View/OzFpsView.cs); false while it is off
             if (targetHeight < 0) targetHeight = height;
             var kb = Keyboard.current; var mouse = Mouse.current;
-            if (ZGame.I && ZGame.I.Replay)
+            if (replay)
             {
                 if (UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject?.GetComponent<UnityEngine.UI.InputField>()?.isFocused == true) kb = null;
                 if (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() == true) mouse = null;

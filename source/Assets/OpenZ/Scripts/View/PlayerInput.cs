@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenZ.Multiplayer;
@@ -23,7 +24,10 @@ namespace OpenZ
         public readonly List<ZObject> Selection = new List<ZObject>();
         readonly List<ZObject> ghostSelected = new List<ZObject>();
         readonly Dictionary<int, List<ZObject>> ghostGroups = new Dictionary<int, List<ZObject>>();
-        internal List<ZObject> DisplaySelection => DuelRuntime.I && DuelRuntime.I.MatchGhost ? ghostSelected : Selection;
+        internal bool IsSpectator => game && game.Replay || DuelRuntime.I && DuelRuntime.I.MatchGhost;
+        internal DuelRuntime.GhostFrame SpectatorView => game && game.Replay ? game.Replay.Perspective : DuelRuntime.I?.CurrentGhostView;
+        internal float SpectatorFrameAge => game && game.Replay ? 0f : DuelRuntime.I?.GhostFrameAge ?? 0f;
+        internal List<ZObject> DisplaySelection => IsSpectator ? ghostSelected : Selection;
         internal Dictionary<int, List<ZObject>> GhostGroups => ghostGroups;
         System.Predicate<ZObject> selPrune;
         readonly Dictionary<ZObject, List<ZWaypoint>> pending = new Dictionary<ZObject, List<ZWaypoint>>();
@@ -70,15 +74,16 @@ namespace OpenZ
             Team team = (Team)(frame.Seat + 1);
             void Resolve(int[] ids, List<ZObject> into)
             {
-                foreach (int id in ids)
+                foreach (int id in ids ?? Array.Empty<int>())
                 {
                     var unit = W.Get(id);
                     if (unit != null && !unit.Destroyed && unit.IsUnit && unit.Owner == team && !into.Contains(unit)) into.Add(unit);
                 }
             }
             Resolve(frame.Selected, ghostSelected);
-            foreach (var group in frame.Groups)
+            foreach (var group in frame.Groups ?? Array.Empty<DuelRuntime.GhostGroup>())
             {
+                if (group == null) continue;
                 if (!ghostGroups.TryGetValue(group.Key, out var members)) ghostGroups.Add(group.Key, members = new List<ZObject>());
                 Resolve(group.Units, members);
             }
@@ -96,7 +101,7 @@ namespace OpenZ
         // duel input capture
             void Update()
         {
-            if (game && game.Replay) return;
+            if (game && game.Replay) { ApplyGhostSelection(SpectatorView); return; }
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return;
             var mouse = Mouse.current; var kb = Keyboard.current;
             if (mouse == null || kb == null || game == null || game.World == null) return;
@@ -1040,9 +1045,9 @@ namespace OpenZ
         void OnGUI()
         {
             Vector2 a, b;
-            if (DuelRuntime.I && DuelRuntime.I.MatchGhost)
+            if (IsSpectator)
             {
-                var view = DuelRuntime.I.CurrentGhostView;
+                var view = SpectatorView;
                 if (view == null || !view.Box || !view.HasMouse) return;
                 a = new Vector2(view.BoxX * Screen.width, view.BoxY * Screen.height);
                 b = new Vector2(view.MouseX * Screen.width, view.MouseY * Screen.height);

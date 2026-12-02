@@ -154,8 +154,8 @@ namespace OpenZ
             var kbd = UnityEngine.InputSystem.Keyboard.current;
             bool queuing = (kbd != null && kbd.shiftKey.isPressed) || input.Pending.Count > 0;
             bool showPath = queuing || now - Mathf.Max(input.SelectTime, input.MarkerTime) < 3f;
-            bool ghost = OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost;
-            var tracked = ghost ? OpenZ.Multiplayer.DuelRuntime.I.CurrentGhostView : null;
+            bool ghost = input.IsSpectator;
+            var tracked = input.SpectatorView;
             var selection = input.DisplaySelection;
             var preview = ghost ? null : input.UpdateMovePreview();
             bool showingPreview = preview?.Points?.Count > 0;
@@ -320,7 +320,7 @@ namespace OpenZ
             bool prevDeck = OnDeck(prev);
             foreach (var point in route.Path) DrawPoint(point, false);
             for (int i = 1; i < route.Waypoints.Length; i++) DrawPoint(route.Waypoints[i], false);
-            float age = view.OrderAge + OpenZ.Multiplayer.DuelRuntime.I.GhostFrameAge;
+            float age = view.OrderAge + input.SpectatorFrameAge;
             if (view.Queueing || age < OpenZUnitOverlay.OrderMarkLife)
                 foreach (var waypoint in route.Waypoints) Draw(ring, Px(game, waypoint.x, waypoint.y, out _) + Vector3.up * .08f, .45f, pathMat);
             if (route.Draft.Length == 0) return;

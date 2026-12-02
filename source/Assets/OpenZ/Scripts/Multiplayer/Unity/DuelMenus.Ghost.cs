@@ -18,17 +18,24 @@ namespace OpenZ.Multiplayer
         int ghostSeatMask;
         float ghostBandWidth, ghostBandHeight, ghostTargetsAt;
 
-        void BuildGhostView()
+        void BuildGhostBand(RectTransform parent, string title)
         {
             ghostSeatButtons.Clear();
-            ghostLayer = Hud.Node("Ghost overlay", root);
+            ghostLayer = Hud.Node("Spectator overlay", parent);
             ghostLayer.Fill();
             ghostBand = Hud.Node("Ghost controls", ghostLayer);
             Hud.Plate(ghostBand, "md", 0, OzForkOptions.Accent);
             DrawGhostIcon(ghostBand, 14, 9, 23);
-            Label(ghostBand, "GHOST", 44, 13, 67, 17, OzForkOptions.Accent);
+            Label(ghostBand, title, 44, 13, 67, 17, OzForkOptions.Accent);
             ghostStatus = Label(ghostBand, "", 115, 16, 270, 13, OzUi.Muted);
+            ghostFogControl = null;
+            ghostFogStatus = null;
+            ghostBandWidth = 0;
+        }
 
+        void BuildGhostView()
+        {
+            BuildGhostBand(root, "GHOST");
             var targets = R.GhostTargets;
             ghostSeatMask = TargetMask(targets);
             foreach (var target in targets)
@@ -40,8 +47,6 @@ namespace OpenZ.Multiplayer
             }
             ghostFreeButton = GhostButton("FREE CAM", "Free camera", OzForkOptions.Accent, !R.GhostFollowing,
                 () => R.SetGhostCameraMode(false));
-            ghostFogControl = null;
-            ghostFogStatus = null;
             if (R.GhostFogAvailable)
             {
                 if (R.GhostFollowing)
@@ -54,12 +59,16 @@ namespace OpenZ.Multiplayer
                     OzForkOptions.Accent, R.GhostFog, () => { R.GhostFog = !R.GhostFog; dirty = true; });
             }
 
+            BuildGhostCursor();
+            ghostTargetsAt = 0;
+            TickGhostView();
+        }
+
+        void BuildGhostCursor()
+        {
             ghostCursor = Hud.Node("Tracked player cursor", ghostLayer).gameObject.AddComponent<RawImage>();
             ghostCursor.raycastTarget = false;
             ghostCursor.enabled = false;
-            ghostBandWidth = 0;
-            ghostTargetsAt = 0;
-            TickGhostView();
         }
 
         static int TargetMask(RoomSnapshot.Human[] targets)
@@ -107,8 +116,12 @@ namespace OpenZ.Multiplayer
                 ghostFogStatus.Set(OzRadarLoss.I && OzRadarLoss.I.Fog ? "FOG ON" : "FOG OFF");
             if (showControls) LayoutGhostBand(hud);
 
-            var view = R.CurrentGhostView;
-            ghostCursor.enabled = ghostBand.gameObject.activeSelf && view != null && view.HasMouse;
+            UpdateGhostCursor(showControls ? R.CurrentGhostView : null);
+        }
+
+        void UpdateGhostCursor(DuelRuntime.GhostFrame view)
+        {
+            ghostCursor.enabled = view != null && view.HasMouse;
             if (!ghostCursor.enabled) return;
             bool arrow = string.IsNullOrEmpty(view.Cursor) || view.Cursor == "arrow";
             int frame = (int)(Time.unscaledTime / .2f) & 3;

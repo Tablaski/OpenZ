@@ -495,6 +495,21 @@ namespace OpenZ
             if (hud == null || W == null || !MapRect) return;
             if (Time.unscaledTime >= nextRefresh || (OzMotion.Now - zoneBlendAt < 0.35f)) { nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, refreshHz); RefreshObjects(); }
             DrawRadarSweeps();
+            if (hud.IsReplayViewer)
+            {
+                DrawFrustum();
+                var mouse = Mouse.current;
+                var menus = OpenZ.Multiplayer.DuelRuntime.I?.Menus;
+                if (mouse != null && hud.hudVisible && hud.game.Replay.Perspective == null && menus && menus.ReplayAllowsCameraInput &&
+                    UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() != true)
+                {
+                    var pointer = mouse.position.ReadValue();
+                    if (mouse.leftButton.wasPressedThisFrame) dragFly = OpenZHud.Contains(MapRect, pointer);
+                    if (dragFly && mouse.leftButton.isPressed && OpenZHud.Contains(MapRect, pointer)) FlyTo(pointer);
+                }
+                if (mouse == null || !mouse.leftButton.isPressed) dragFly = false;
+                return;
+            }
             var m = Mouse.current; var kb = Keyboard.current; if (m == null) return;
             Vector2 mp = hud.Pointer;
             bool modal = hud.Modal;

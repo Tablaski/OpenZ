@@ -100,7 +100,8 @@ namespace OpenZ
         {
             if (!Application.isPlaying) return;
             var g = FindFirstObjectByType<ZGame>();
-            if (g && !g.GetComponent<OzFogOfWar>()) g.gameObject.AddComponent<OzFogOfWar>();
+            if (!g || g.Replay) return;
+            if (!g.GetComponent<OzFogOfWar>()) g.gameObject.AddComponent<OzFogOfWar>();
             OzRadarLoss.Install(g);
         }
 
@@ -134,19 +135,6 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------- the match's choice
-        internal void RefreshReplayTeam(Team team)
-        {
-            if (!decided || !game || !game.Replay) return;
-            player = team;
-            wanted = team != Team.Neutral;
-            if (wanted)
-            {
-                if (mask == null) StartFog();
-                else CoverAgain();
-            }
-            else { strength = 0f; hidingNow = false; RestoreHidden(); RestoreDither(); }
-        }
-
         string WhyOff()
         {
             if (OzUeHooks.Active || OzUnitEditor.IsPlayground(SceneManager.GetActiveScene())) return "the Unit editor";

@@ -123,7 +123,7 @@ namespace OpenZ
 
         void Update()
         {
-            if (hud == null || W == null) return;
+            if (hud == null || W == null || hud.IsReplayViewer) return;
             var b = Building;
             if (b != null || showAllInWorld) UpdatePennant();
             if (b == null)

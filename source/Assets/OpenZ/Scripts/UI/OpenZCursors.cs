@@ -32,8 +32,8 @@ namespace OpenZ
         {
             if (hud == null || hud.input == null || hud.W == null) return;
             var mouse = Mouse.current;
-            bool hide = hud.IsGhostViewer && mouse != null && Multiplayer.DuelRuntime.I.Menus &&
-                Multiplayer.DuelRuntime.I.Menus.HideGhostLocalPointer(mouse.position.ReadValue());
+            var menus = Multiplayer.DuelRuntime.I?.Menus;
+            bool hide = hud.IsGhostViewer && mouse != null && menus && menus.HideGhostLocalPointer(mouse.position.ReadValue());
             if (hide && Cursor.visible) { Cursor.visible = false; hidLocalGhostPointer = true; }
             else if (!hide && hidLocalGhostPointer) { Cursor.visible = true; hidLocalGhostPointer = false; }
             string c = OzShuttleOrderAim.Cursor(Decide(), hud);                                   // K256g SHUTTLE ORDERS: NO where only shuttles would take the move and none can ever land there (View/OzShuttleOrderAim.cs)

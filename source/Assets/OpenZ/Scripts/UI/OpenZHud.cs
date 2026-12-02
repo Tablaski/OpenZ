@@ -203,9 +203,12 @@ namespace OpenZ
             Production = gameObject.AddComponent<OpenZProductionWindow>();
             Overlay = gameObject.AddComponent<OpenZUnitOverlay>();
             Cursors = gameObject.AddComponent<OpenZCursors>();
-            Pause = gameObject.AddComponent<OpenZPauseMenu>();
-            EndScreen = gameObject.AddComponent<OpenZEndScreen>();
-            Help = gameObject.AddComponent<OzHelpOverlay>();
+            if (!IsReplayViewer)
+            {
+                Pause = gameObject.AddComponent<OpenZPauseMenu>();
+                EndScreen = gameObject.AddComponent<OpenZEndScreen>();
+                Help = gameObject.AddComponent<OzHelpOverlay>();
+            }
 
             Overlay.Build(this);            // own canvas under the HUD
             BuildAlertTab();                // behind the unit panel (it slides out from under it)
@@ -225,9 +228,12 @@ namespace OpenZ
             BuildBanner();
             BuildTooltip();
             Cursors.Build(this);
-            Pause.Build(this);
-            EndScreen.Build(this);
-            Help.Build(this);
+            if (!IsReplayViewer)
+            {
+                Pause.Build(this);
+                EndScreen.Build(this);
+                Help.Build(this);
+            }
             BuildLowerPanels();                                                                        // the lower panels and the minimap step aside for the production window (OpenZHud.LowerPanels.cs)
             BuildArrange();                                                                            // ARRANGE INTERFACE: outlines, grips, RESET LAYOUT / DONE (OpenZHud.Arrange.cs)
             ApplyUiScale();

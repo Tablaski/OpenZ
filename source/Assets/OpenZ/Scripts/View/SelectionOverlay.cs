@@ -305,7 +305,8 @@ namespace OpenZ
 
         void DrawGhostRoute(ZGame game, ZObject unit, OpenZ.Multiplayer.DuelRuntime.GhostFrame view)
         {
-            var route = System.Array.Find(view.Routes, item => item.Unit == unit.Id);
+            if (view.Routes == null) return;
+            var route = System.Array.Find(view.Routes, item => item != null && item.Unit == unit.Id);
             if (route == null) return;
             if (route.Patrolling)
             {
@@ -315,7 +316,7 @@ namespace OpenZ
                 Draw(ring, from + Vector3.up * .1f, .8f, markerMat);
                 Draw(ring, to + Vector3.up * .1f, .8f, markerMat);
             }
-            if (!view.ShowRoute) return;
+            if (!view.ShowRoute || route.Path == null || route.Waypoints == null || route.Draft == null) return;
             var prev = game.CenterWorld(unit);
             bool prevDeck = OnDeck(prev);
             foreach (var point in route.Path) DrawPoint(point, false);

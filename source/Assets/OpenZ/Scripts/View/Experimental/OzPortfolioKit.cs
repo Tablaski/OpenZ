@@ -18,6 +18,16 @@ namespace OpenZ.Experimental
         {
             public string name, template, bridge;
             public Material ground, cliff, pit, water;
+            public Material rockChunkMaterial;
+            public Mesh[] rockChunks;
+            public RockStyle[] rocks;
+        }
+
+        [Serializable]
+        public sealed class RockStyle
+        {
+            public Mesh pillar, damaged;
+            public Material[] materials, damagedMaterials;
         }
 
         [Serializable]
@@ -57,7 +67,7 @@ namespace OpenZ.Experimental
             var terrain = scene.GetRootGameObjects().Select(root => root.GetComponent<OzConversionTerrainV2>()).FirstOrDefault(view => view);
             var collider = terrain ? terrain.GetComponentInChildren<MeshCollider>() : null;
             foreach (var entry in grid.objects)
-                if (entry.ot == 2 || entry.ot == 7) Place(entry, grid.planet, maps.transform, collider);
+                if (entry.ot == 2 || entry.ot == 7) Place(entry, grid, maps.transform, collider);
             var camera = scene.GetRootGameObjects().Select(root => root.GetComponent<RtsCamera>()).FirstOrDefault(view => view);
             if (camera)
             {
@@ -67,9 +77,15 @@ namespace OpenZ.Experimental
             }
         }
 
-        void Place(ZMapData.Obj data, string planet, Transform root, MeshCollider floor)
+        void Place(ZMapData.Obj data, ZMapData grid, Transform root, MeshCollider floor)
         {
+            string planet = grid.planet;
             string type = data.Type, key = type;
+            if (type == "rock")
+            {
+                PlaceRock(data, grid, For(planet), root, floor);
+                return;
+            }
             int width = 1, height = 1;
             float yaw = 0;
             Vector3 scale = Vector3.one;
@@ -92,11 +108,6 @@ namespace OpenZ.Experimental
                 case "vehicle_factory": case "robot_factory": width = 4; height = 5; yaw = 180; break;
                 case "radar": width = 4; height = 3; yaw = 180; break;
                 case "repair": width = 5; height = 4; yaw = 180; break;
-                case "rock":
-                    int variation = data.x * 13 + data.y * 17;
-                    key = planet == "city" ? "city_block" : "rock_desert_" + (variation & 3);
-                    yaw = (variation & 15) * 22.5f;
-                    break;
                 case "rockets": key = "grenades"; break;
                 default:
                     if (data.ot == 5) key = "bs01_" + type;
@@ -108,7 +119,7 @@ namespace OpenZ.Experimental
             if (!prefab) throw new InvalidOperationException("Missing runtime map model: " + key);
             var view = Instantiate(prefab, root);
             view.name = type + "_" + data.x + "_" + data.y;
-            var position = root.TransformPoint(new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height + (type == "rock" ? 4 : 0))));
+            var position = root.TransformPoint(new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height)));
             if (bridge) position.y += .06f;
             else if (floor && floor.Raycast(new Ray(position + Vector3.up * 100, Vector3.down), out var hit, 200))
                 position.y = hit.point.y;
@@ -119,17 +130,47 @@ namespace OpenZ.Experimental
                 paint.Team = ZMapData.ParseOwner(data.owner);
                 paint.Apply();
             }
-            if (type == "rock")
+        }
+
+        static void PlaceRock(ZMapData.Obj data, ZMapData grid, Biome biome, Transform root, MeshCollider floor)
+        {
+            int x = data.x, y = data.y + 2;
+            if (biome.rocks == null || biome.rocks.Length == 0)
+                throw new InvalidOperationException("Missing runtime rock models for " + biome.name);
+            var style = biome.rocks[(x + 3 * y) % biome.rocks.Length];
+            var random = new System.Random(x * 7919 + y * 104729);
+            float yaw = 90 * random.Next(4) + (float)(random.NextDouble() * 14 - 7);
+            if (biome.name == "jungle") yaw = 90 * random.Next(4);
+            var position = root.TransformPoint(new Vector3(2 * x + 1, 0, -(2 * y + 1)));
+            if (floor && floor.Raycast(new Ray(position + Vector3.up * 100, Vector3.down), out var hit, 200))
+                position.y = hit.point.y;
+            var rock = new GameObject($"rock_{data.x}_{data.y}").AddComponent<RockPillar>();
+            rock.transform.SetParent(root, false);
+            rock.transform.position = position;
+            bool isRoadGate = grid.ClassAt(x, y) == ZClass.Road;
+            rock.pillar = Part("Pillar", style.pillar, style.materials, data.health_percent > 50);
+            rock.damaged = Part("Damaged", style.damaged, style.damagedMaterials, data.health_percent is > 0 and <= 50);
+            rock.chunks = biome.rockChunks;
+            rock.chunkMaterial = biome.rockChunkMaterial;
+
+            GameObject Part(string name, Mesh mesh, Material[] materials, bool active)
             {
-                var properties = new MaterialPropertyBlock();
-                foreach (var renderer in view.GetComponentsInChildren<Renderer>())
-                {
-                    if (!renderer.sharedMaterials.Any(material => material && material.HasProperty("_OzAiRockV5Detail"))) continue;
-                    renderer.GetPropertyBlock(properties);
-                    properties.SetFloat("_OzAiRockV5", OzAiTerrainV4.Profile(planet));
-                    properties.SetFloat("_OzAiRockV5Detail", 1);
-                    renderer.SetPropertyBlock(properties);
-                }
+                var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+                part.transform.SetParent(rock.transform, false);
+                part.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+                var bounds = mesh.bounds;
+                float radiusX = Mathf.Max(Mathf.Abs(bounds.min.x), Mathf.Abs(bounds.max.x));
+                float radiusZ = Mathf.Max(Mathf.Abs(bounds.min.z), Mathf.Abs(bounds.max.z));
+                bool swap = (Mathf.RoundToInt(yaw / 90) & 1) != 0;
+                bool tightX = isRoadGate || grid.ClassAt(x - 1, y) != ZClass.Ground || grid.ClassAt(x + 1, y) != ZClass.Ground;
+                bool tightZ = isRoadGate || grid.ClassAt(x, y - 1) != ZClass.Ground || grid.ClassAt(x, y + 1) != ZClass.Ground;
+                float sx = Mathf.Min(1, ((swap ? tightZ : tightX) ? .91f : 1.24f) / Mathf.Max(.01f, radiusX));
+                float sz = Mathf.Min(1, ((swap ? tightX : tightZ) ? .91f : 1.24f) / Mathf.Max(.01f, radiusZ));
+                part.transform.localScale = new Vector3(sx, 1, sz);
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                part.GetComponent<MeshRenderer>().sharedMaterials = materials;
+                part.SetActive(active);
+                return part;
             }
         }
 
@@ -200,6 +241,7 @@ namespace OpenZ.Experimental
                     yield return null;
                 }
                 if (!conversion.IsPaletteV5) throw new InvalidOperationException("V5 terrain was not constructed.");
+                if (grid.HasLava) OzLava.AddPreviewSurface(grid, target.transform);
                 var floor = target.GetComponentInChildren<MeshCollider>();
                 terrainFloor = floor;
                 foreach (var renderer in target.GetComponentsInChildren<MeshRenderer>())
@@ -215,7 +257,7 @@ namespace OpenZ.Experimental
                     yield return null;
                     for (int i = 0; i < grid.objects.Count; i++)
                     {
-                        Instance.Place(grid.objects[i], grid.planet, objects.transform, floor);
+                        Instance.Place(grid.objects[i], grid, objects.transform, floor);
                         var model = objects.transform.GetChild(objects.transform.childCount - 1);
                         if (grid.objects[i].kind == "map_item:flag") flags.Add(model);
                         foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;

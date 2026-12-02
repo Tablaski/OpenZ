@@ -6,6 +6,12 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.175 (2 Dec 2026)
+
+- Map Generator — Roads leave more room at the battlefield edge. Bridges cross real rivers or lava with dry approaches, and repair centers leave more room at the entrance.
+- Map Generator — Neutral cannons can cover bridge approaches and narrow routes to flags. Rock barriers can slow an opening attack toward a contested objective.
+- Maps Portfolio — Generated maps use the rock models of their AI Maps biome. Lava is visible in Observe Map and in new 3D previews.
+
 ## OpenZ-VK 1.5.174 (2 Dec 2026)
 
 - Solo + Multiplayer — Removed the misplaced glowing lines beside the Heavy 1996's tracks. Its painted team markings are visible again.

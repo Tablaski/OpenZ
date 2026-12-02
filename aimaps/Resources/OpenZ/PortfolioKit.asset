@@ -20,6 +20,41 @@ MonoBehaviour:
     cliff: {fileID: 2100000, guid: 5bfb960e2a920d547afe66f85ecd7e04, type: 2}
     pit: {fileID: 2100000, guid: bafbe7fe655c72c449ff8cce7312dd0c, type: 2}
     water: {fileID: 2100000, guid: a61630c5632c72f43a9886990bc3de55, type: 2}
+    rockChunkMaterial: {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+    rockChunks:
+    - {fileID: -7158532123651215386, guid: 5ac1cebf8657ad14e8437ffbe03e2622, type: 3}
+    - {fileID: -5674596552760678562, guid: 3019698d96bf6f544b979f998df4de27, type: 3}
+    - {fileID: -5718163948783859068, guid: 11a010cba8b6aec4c86228ba5475475c, type: 3}
+    - {fileID: 6802252441899459576, guid: 4fe5c644aee1cef409fbefa60a15eb7f, type: 3}
+    - {fileID: 6176671332014792480, guid: a1e543f22117a1a408a6b9ba95ae3f69, type: 3}
+    - {fileID: -1379936920277250630, guid: e6d34329ca58b674288f3580e58efc3b, type: 3}
+    - {fileID: 7839550413550589382, guid: 680b006d52c9da84ab14548337f3c657, type: 3}
+    - {fileID: 6307622899308762421, guid: 848c8ecfc0535cc4db44321ebd564ecf, type: 3}
+    rocks:
+    - pillar: {fileID: -8062591993257962682, guid: 78202f30fb8dd484687851dcae7b7ee4, type: 3}
+      damaged: {fileID: 4381873807111726187, guid: a18aac2efd03e084489e9b810aa1a7c2, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+    - pillar: {fileID: 9063938486461676192, guid: 9134bef225d38d2489f2054665f72a15, type: 3}
+      damaged: {fileID: 4381873807111726187, guid: a18aac2efd03e084489e9b810aa1a7c2, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+    - pillar: {fileID: -8261865301836777797, guid: 976d092a65a66c347b308f3c43e81d29, type: 3}
+      damaged: {fileID: 4381873807111726187, guid: a18aac2efd03e084489e9b810aa1a7c2, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+    - pillar: {fileID: 8538795612046734696, guid: 7ada6ca5611220649b554fb13619b9ba, type: 3}
+      damaged: {fileID: 4381873807111726187, guid: a18aac2efd03e084489e9b810aa1a7c2, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 3a3f5eef4e0c283489e5cf6f391b0003, type: 2}
   - name: volcanic
     template: SM07
     bridge: desert
@@ -27,6 +62,41 @@ MonoBehaviour:
     cliff: {fileID: 2100000, guid: f59403e51cf1a914bafced49c80b43a3, type: 2}
     pit: {fileID: 2100000, guid: ddd41ab599f0c164a93cfceca8bdf540, type: 2}
     water: {fileID: 2100000, guid: 0e936355d7ed37141abe8549f222a112, type: 2}
+    rockChunkMaterial: {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+    rockChunks:
+    - {fileID: 166313179172359387, guid: e5e66b77c53f81d43a1142c3995f5037, type: 3}
+    - {fileID: 5703313995895047221, guid: 0b23ffcb0758b6540a5bdd6802e91c52, type: 3}
+    - {fileID: 6702128796229890904, guid: 8e93dc2ae063b3844b254f39d6075288, type: 3}
+    - {fileID: 6715514419251934459, guid: af19a5268c177aa47aaea8ed2be03fc7, type: 3}
+    - {fileID: 5836037505628919294, guid: a0b85bfe0c598a4468c521d5b30dd697, type: 3}
+    - {fileID: -4533784565487780177, guid: c474bea4725b5e541a46a24421a449c5, type: 3}
+    - {fileID: 5783729418828749960, guid: bd11fdc3c0fb5064caa02a713d21a3ea, type: 3}
+    - {fileID: -4151541658495350563, guid: 1d7c7a7fac032b947bd3011a67ab61cc, type: 3}
+    rocks:
+    - pillar: {fileID: 3050725083435423213, guid: 7290ff26a6fd85843a08a10a87d46825, type: 3}
+      damaged: {fileID: -6115199227380738466, guid: 10406c7a51e3a424f8b71efe22d1b33b, type: 3}
+      materials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+    - pillar: {fileID: 2829729313323746362, guid: b2b2d5b041d0bcc4099805bb6556b6e3, type: 3}
+      damaged: {fileID: -6115199227380738466, guid: 10406c7a51e3a424f8b71efe22d1b33b, type: 3}
+      materials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+    - pillar: {fileID: -1103941695674291553, guid: 46e3d72184d7fc140a9293713433c037, type: 3}
+      damaged: {fileID: -6115199227380738466, guid: 10406c7a51e3a424f8b71efe22d1b33b, type: 3}
+      materials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+    - pillar: {fileID: 4301316856989232886, guid: c2e70d1256b18e843b4a6511f856dd8c, type: 3}
+      damaged: {fileID: -6115199227380738466, guid: 10406c7a51e3a424f8b71efe22d1b33b, type: 3}
+      materials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: ab9ce49ce6e0dd54fbe0d19eaf02f647, type: 2}
   - name: arctic
     template: SM11
     bridge: arctic
@@ -34,6 +104,22 @@ MonoBehaviour:
     cliff: {fileID: 2100000, guid: a613e6871d7f87c4785d124edf4865db, type: 2}
     pit: {fileID: 2100000, guid: 838469000e9f8e24f96a0230f93cddd6, type: 2}
     water: {fileID: 2100000, guid: cc80ac2849eae9a4686ceca1a915b1be, type: 2}
+    rockChunkMaterial: {fileID: 2100000, guid: 0b147779410a03e48910cc976ca9a643, type: 2}
+    rockChunks:
+    - {fileID: 4300000, guid: 8d3c9da1e75e9cb4182ffa44a7ddfc69, type: 2}
+    rocks:
+    - pillar: {fileID: 4300000, guid: 5b707b380d505fa4abc0b888e17e7778, type: 2}
+      damaged: {fileID: 4300000, guid: c79de0091c7b60d43a7f570e9be2a32e, type: 2}
+      materials:
+      - {fileID: 2100000, guid: 0b147779410a03e48910cc976ca9a643, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 0b147779410a03e48910cc976ca9a643, type: 2}
+    - pillar: {fileID: 4300000, guid: 3cf229f8a3093584c995f486e8ed1950, type: 2}
+      damaged: {fileID: 4300000, guid: a15b20aa0a07a66478b92f6eef43f816, type: 2}
+      materials:
+      - {fileID: 2100000, guid: 0b147779410a03e48910cc976ca9a643, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 0b147779410a03e48910cc976ca9a643, type: 2}
   - name: jungle
     template: SM16
     bridge: jungle
@@ -41,6 +127,65 @@ MonoBehaviour:
     cliff: {fileID: 2100000, guid: b7f64be87853dba40a96746a1f306dd3, type: 2}
     pit: {fileID: 2100000, guid: afb73b54bd92d32449132229f8a74308, type: 2}
     water: {fileID: 2100000, guid: 63668f048046d454d845cf14a5b746a6, type: 2}
+    rockChunkMaterial: {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+    rockChunks:
+    - {fileID: -7158532123651215386, guid: 5ac1cebf8657ad14e8437ffbe03e2622, type: 3}
+    - {fileID: -5674596552760678562, guid: 3019698d96bf6f544b979f998df4de27, type: 3}
+    - {fileID: -5718163948783859068, guid: 11a010cba8b6aec4c86228ba5475475c, type: 3}
+    - {fileID: 6802252441899459576, guid: 4fe5c644aee1cef409fbefa60a15eb7f, type: 3}
+    - {fileID: 6176671332014792480, guid: a1e543f22117a1a408a6b9ba95ae3f69, type: 3}
+    - {fileID: -1379936920277250630, guid: e6d34329ca58b674288f3580e58efc3b, type: 3}
+    - {fileID: 7839550413550589382, guid: 680b006d52c9da84ab14548337f3c657, type: 3}
+    - {fileID: 6307622899308762421, guid: 848c8ecfc0535cc4db44321ebd564ecf, type: 3}
+    rocks:
+    - pillar: {fileID: -9129094837904097722, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      damaged: {fileID: -2580002385872686603, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      materials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+    - pillar: {fileID: -7064111795586000130, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      damaged: {fileID: 5110419599659845756, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      materials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+    - pillar: {fileID: -1407553281208953588, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      damaged: {fileID: 5436447568951176687, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      materials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+    - pillar: {fileID: 4055077966966130598, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      damaged: {fileID: 8153132202724900263, guid: d8d686d42b593724dbfafc75b1a0a912, type: 2}
+      materials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: b53efcec3dd0fcd4592c950919d4da23, type: 2}
+      - {fileID: 2100000, guid: 02308731151c64341882005e7809dafb, type: 2}
+      - {fileID: 2100000, guid: ae42def0d2718d54a9f86b3ebbe60dde, type: 2}
+      - {fileID: 2100000, guid: 9a0613b7338921a44ad2cabe085430af, type: 2}
   - name: city
     template: SM17
     bridge: city
@@ -48,6 +193,41 @@ MonoBehaviour:
     cliff: {fileID: 2100000, guid: 31fcb9fb0997bc14287397de2368d9fa, type: 2}
     pit: {fileID: 2100000, guid: e38d872c906b1224dafaa3f979e1d666, type: 2}
     water: {fileID: 2100000, guid: 132deed10900d6740918e13e92614d6f, type: 2}
+    rockChunkMaterial: {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+    rockChunks:
+    - {fileID: -730596832527535065, guid: 55b118eb2b95c624cb702fbdfbb6ae6f, type: 3}
+    - {fileID: -6001676226375602222, guid: 8e0c3c5da2c420e45aa8d13f63c74f2e, type: 3}
+    - {fileID: -8456591325656662779, guid: 157fe8d2d48cb1640ad1b0adf726e1af, type: 3}
+    - {fileID: 4063110663178407007, guid: 684a0fc93625f9849bd9cdaafc6a96d2, type: 3}
+    - {fileID: 2658724279154459927, guid: 144ac1deef1f5ef4fb73cd92908b7650, type: 3}
+    - {fileID: -943264614785085487, guid: 6828811b272a36c4695221c939908720, type: 3}
+    - {fileID: -9135594690099314548, guid: e4a70a7cd8aa4a446baa4d9f31781d85, type: 3}
+    - {fileID: -2141150421606209114, guid: 2d047a5110514cd4ca44cba938c634fc, type: 3}
+    rocks:
+    - pillar: {fileID: -655534069205707311, guid: ecf9c4c6024b92b4fb094a2297f5449a, type: 3}
+      damaged: {fileID: -5933384719717606324, guid: b9cb9ba3c0a060f44aac005d89c561b9, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+    - pillar: {fileID: 1409961357838241705, guid: c628c87d6323c704ca8957fc1442dc65, type: 3}
+      damaged: {fileID: -5933384719717606324, guid: b9cb9ba3c0a060f44aac005d89c561b9, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+    - pillar: {fileID: -2578079427418245895, guid: ca0a8172232f4874ab8e5fa30e9be9ad, type: 3}
+      damaged: {fileID: -5933384719717606324, guid: b9cb9ba3c0a060f44aac005d89c561b9, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+    - pillar: {fileID: 1524254532162648816, guid: e22c0fbc0ae00b541b491a7d1779794d, type: 3}
+      damaged: {fileID: -5933384719717606324, guid: b9cb9ba3c0a060f44aac005d89c561b9, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
+      damagedMaterials:
+      - {fileID: 2100000, guid: 55c1511675b20564aa51bbcec2e2c582, type: 2}
   models:
   - name: fort
     prefab: {fileID: 5141095439153012381, guid: d8cb27d9c2a8915419e7a63e902874de, type: 3}

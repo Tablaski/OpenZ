@@ -162,6 +162,8 @@ namespace OpenZ.Sim
                 ZBuildLists.InList("fort_front", fort - 1, type)).ToArray();
             var roadRocks = map.objects.Where(obj => obj.kind == "map_item:rock" &&
                 map.ClassAt(obj.x, obj.y + 2) == ZClass.Road).ToArray();
+            var narrowFlags = map.objects.Where(obj => obj.kind == "map_item:flag" &&
+                HasNarrowFlagApproach(map, obj.x, obj.y)).ToArray();
             Redistribute(4, VehicleTypes, tanks, obj => obj.Type != "crane" && obj.Type != "apc");
             Redistribute(3, CannonTypes, cannons, _ => true);
 
@@ -179,7 +181,8 @@ namespace OpenZ.Sim
                     if (choices.Length == 0) choices = pool;
                     string type = choices[random.Next(choices.Length)];
                     if (category == 3 && !hasGateGun && pool.Contains("howitzer") &&
-                        pair.Any(obj => obj.Type == "howitzer" && roadRocks.Any(rock => CoversRoadGate(obj, rock))))
+                        pair.Any(obj => obj.Type == "howitzer" && (roadRocks.Any(rock => CoversRoadGate(obj, rock)) ||
+                            narrowFlags.Any(flag => CoversFlag(obj, flag)))))
                     {
                         type = "howitzer";
                         hasGateGun = true;
@@ -199,6 +202,25 @@ namespace OpenZ.Sim
                 double distanceSquared = dx * dx + dy * dy;
                 return distanceSquared >= 10 * 10 && distanceSquared <= 12.5 * 12.5;
             }
+
+            static bool CoversFlag(ZMapData.Obj cannon, ZMapData.Obj flag)
+            {
+                int dx = cannon.x + 1 - flag.x, dy = cannon.y + 1 - flag.y;
+                int distanceSquared = dx * dx + dy * dy;
+                return distanceSquared >= 6 * 6 && distanceSquared <= 8 * 8;
+            }
+        }
+
+        internal static bool HasNarrowFlagApproach(ZMapData map, int x, int y)
+        {
+            for (int offset = -5; offset <= 5; offset++)
+            {
+                if (map.ClassAt(x, y + offset) <= ZClass.Road && map.ClassAt(x - 3, y + offset) > ZClass.Road &&
+                    map.ClassAt(x + 3, y + offset) > ZClass.Road) return true;
+                if (map.ClassAt(x + offset, y) <= ZClass.Road && map.ClassAt(x + offset, y - 3) > ZClass.Road &&
+                    map.ClassAt(x + offset, y + 3) > ZClass.Road) return true;
+            }
+            return false;
         }
 
         internal static bool ValidGrid(ZMapData map)

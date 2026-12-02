@@ -16,7 +16,7 @@ namespace OpenZ.Sim
         static Dictionary<string, OzPortfolioMap> entries;
         static string Folder => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
         static string MapPath(string id) => Path.Combine(Folder, id + ".json");
-        static string PreviewPath(string id) => Path.Combine(Folder, id + ".jpg");
+        static string PreviewPath(string id) => Path.Combine(Folder, id + ".rocks-lava.jpg");
         internal static IEnumerable<OzPortfolioMap> Entries => EnsureLoaded().Values;
         internal static OzPortfolioMap Find(string id) =>
             ValidId(id) && EnsureLoaded().TryGetValue(id, out var map) ? map : null;
@@ -50,7 +50,11 @@ namespace OpenZ.Sim
 
         internal static void InvalidatePreview(OzPortfolioMap map)
         {
-            try { File.Delete(PreviewPath(map.id)); }
+            try
+            {
+                File.Delete(PreviewPath(map.id));
+                File.Delete(Path.Combine(Folder, map.id + ".jpg"));
+            }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 Debug.LogWarning("[Maps Portfolio] " + error.Message);

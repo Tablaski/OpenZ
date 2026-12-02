@@ -88,11 +88,20 @@ namespace OpenZ.Sim
 
             if (flag == null)
             {
-                if (frontFlag != null) ReleaseFrontOrders();
+                if (frontFlag != null)
+                {
+                    if (world.Time < 120) ClearFront();
+                    else ReleaseFrontOrders();
+                }
                 return;
             }
-            if (flag != frontFlag) ReleaseFrontOrders(runner, cover);
-            if (level >= ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
+            if (flag != frontFlag)
+            {
+                if (world.Time < 120 && frontFlag != null && GoingToFlag(frontRunner, frontFlag) &&
+                    !ConfirmedOpeningThreat(frontRunner, frontFlag, out _)) return;
+                ReleaseFrontOrders(runner, cover);
+            }
+            if (world.Time >= 120 && level >= ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
                 enemyArrival <= runnerArrival + 2 && supportArrival > runnerArrival + 2.5)
             {
                 if (frontRallyUntil == 0) frontRallyUntil = world.Time + 2.5;
@@ -128,9 +137,7 @@ namespace OpenZ.Sim
                 var abandoned = order.mode == WpMode.Move ? world.Get(order.refId) : null;
                 if (abandoned == null || abandoned.Type != "flag" || !objectives.Contains(abandoned) ||
                     world.AreAllied(team, abandoned.Owner)) continue;
-                double pressure = FrontPressure(abandoned, out double opponentArrival);
-                double arrival = SalvageTravel(unit, abandoned.CenterX, abandoned.CenterY);
-                if (opponentArrival > arrival + 2 || pressure < ZAiCombat.Power(unit) * 1.45) continue;
+                if (!ConfirmedOpeningThreat(unit, abandoned, out double pressure)) continue;
                 ZObject alternate = null;
                 double best = 0;
                 foreach (var flag in objectives)
@@ -150,6 +157,34 @@ namespace OpenZ.Sim
                 if (alternate != null && Issue(unit, alternate, WpMode.Move, urgent: true,
                     reason: "Redirect opening from observed enemy advance")) return;
             }
+        }
+
+        bool ConfirmedOpeningThreat(ZObject unit, ZObject flag, out double pressure)
+        {
+            double arrival = SalvageTravel(unit, flag.CenterX, flag.CenterY);
+            pressure = 0;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || !enemy.CanAttackObject(unit)) continue;
+                double gap = ZAiGeometry.Distance(enemy, flag);
+                double reach = enemy.RangeTo(unit);
+                if (gap > reach)
+                {
+                    if (!enemy.IsMobile || gap > 420 || !contacts.TryGetValue(enemy.Id, out var observed)) continue;
+                    double closing = ((flag.CenterX - observed.X) * observed.Vx + (flag.CenterY - observed.Y) * observed.Vy) /
+                        Math.Max(1, gap);
+                    if (closing < Math.Max(2, enemy.AiTravelSpeed * .55) ||
+                        (gap - reach) / closing > Math.Min(8, arrival + 1)) continue;
+                }
+                pressure += ZAiCombat.Power(enemy);
+            }
+            double support = ZAiCombat.Power(unit);
+            foreach (var ally in allies)
+                if (ally != unit && ally.CanAttack() && !ally.Stunned &&
+                    ZAiGeometry.DistanceSquared(ally, flag.CenterX, flag.CenterY) <=
+                        (long)(ally.AttackRadius + 32) * (ally.AttackRadius + 32))
+                    support += ZAiCombat.Power(ally) * .8;
+            return pressure > support * 1.5;
         }
 
         double FrontPressure(ZObject flag, out double earliest)

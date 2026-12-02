@@ -69,7 +69,7 @@ namespace OpenZ.Sim
                         guarded = true;
                     if (ally.Kind != ZKind.Vehicle || !SalvageOrder(ally, target, WpMode.Attack)) continue;
                     if (ally.Owner == team && (hostileCrew == null || friendlyWins ||
-                        !CanDenySalvage(ally, target, hostileEta, quality, out _)))
+                        !CanDenySalvage(ally, target, hostileEta, quality, out _, out _)))
                         StopSalvage(ally, target);
                     denying |= SalvageOrder(ally, target, WpMode.Attack);
                 }
@@ -93,9 +93,9 @@ namespace OpenZ.Sim
                     {
                         Consider(unit, target, WpMode.Move, (2.5 + quality * 2) / (1 + arrive / 5), x, y, arrive);
                     }
-                    else if (CanDenySalvage(unit, target, hostileEta, quality, out double destroyTime))
+                    else if (CanDenySalvage(unit, target, hostileEta, quality, out double destroyTime, out bool trade))
                     {
-                        Consider(unit, target, WpMode.Attack, (2 + quality * 2) / (1 + destroyTime / 5));
+                        Consider(unit, target, WpMode.Attack, (2 + quality * 2) / (1 + destroyTime / 5) * (trade ? .45 : 1));
                     }
                 }
             }
@@ -215,9 +215,10 @@ namespace OpenZ.Sim
                 SalvageSurvives(unit, x, y, arrival, Math.Max(3, kill));
         }
 
-        bool CanDenySalvage(ZObject unit, ZObject target, double deadline, double quality, out double finish)
+        bool CanDenySalvage(ZObject unit, ZObject target, double deadline, double quality, out double finish, out bool trade)
         {
             finish = double.PositiveInfinity;
+            trade = false;
             if (!unit.CanAttackObject(target) || !SafeShot(unit, target)) return false;
             double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
             int range = Math.Max(1, unit.RangeTo(target) - 16);
@@ -236,7 +237,15 @@ namespace OpenZ.Sim
 
             double kill = SalvageFireTime(unit, target, arrival == 0 ? distance : range, arrival);
             finish = arrival + kill;
-            if (finish + SalvageMargin >= deadline || !SalvageSurvives(unit, x, y, arrival, kill)) return false;
+            if (finish + SalvageMargin >= deadline) return false;
+            if (!SalvageSurvives(unit, x, y, arrival, kill))
+            {
+                if (!PreciseSalvage || !unit.DamageIsMissile || unit.U == null || homeThreatened ||
+                    target.Health > unit.Damage * .65 || Value(target.U) < 2.5 * Value(unit.U) ||
+                    deadline > 4 || !SalvageSurvives(unit, x, y, arrival, Math.Max(.3, unit.AiWeaponWait - arrival)))
+                    return false;
+                trade = true;
+            }
             var opponent = unit.AttackObject;
             if (opponent == null && unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack)
                 opponent = world.Get(unit.Waypoints[0].refId);

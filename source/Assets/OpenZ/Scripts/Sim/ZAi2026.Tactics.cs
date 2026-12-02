@@ -156,6 +156,9 @@ namespace OpenZ.Sim
             if (UnsupportedRobotChase(unit, target)) return false;
             if (level >= ZBotDifficulty.Skilled && target.IsUnit &&
                 !unit.WithinAttackRadius(target) && CoveredApproach(unit, target)) return false;
+            if (level >= ZBotDifficulty.Skilled && unit.Type == "light" && target.Type == "heavy" &&
+                !unit.WithinAttackRadius(target) && target.Health > unit.Damage &&
+                !HasFireSupport(unit, target)) return false;
             if (withdrawals.TryGetValue(unit.Id, out var withdrawal) &&
                 world.Time < withdrawal.Since + 60 &&
                 (withdrawal.Enemy == target.Id ||

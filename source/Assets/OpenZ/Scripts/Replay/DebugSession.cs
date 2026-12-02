@@ -274,7 +274,7 @@ namespace OpenZ.Replay
             var custom = OzPortfolioLibrary.Find(game.level);
             var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
             string grid = JsonUtility.ToJson(world.Map);
-            string replayHash = custom != null ? DebugClip.Hash(JsonUtility.ToJson(custom.MatchGrid())) :
+            string replayHash = custom != null ? DebugClip.Hash(JsonUtility.ToJson(custom.RecordingGrid())) :
                 asset ? DebugClip.Hash(asset.bytes) : DebugClip.Hash(grid);
             report.mapHash = DebugClip.Hash(grid);
             report.seed = custom?.seed;

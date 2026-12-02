@@ -9,6 +9,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 ## OpenZ-VK 1.5.170 (2 Dec 2026)
 
 - Maps Portfolio — Saved map rows have centered text groups and smaller favorite stars.
+- Observe Map — Click or drag on the minimap to move the camera. The yellow outline tracks the current view. Adjust flag size and dotted territory borders for the preview.
 - Solo — Generated maps offer a mix of unclaimed tanks and guns suited to their factory technology. Changing technology in Maps Portfolio or local Skirmish changes the equipment available to claim.
 - Map Generator — New layouts have more paved routes, including on the Sparse setting.
 

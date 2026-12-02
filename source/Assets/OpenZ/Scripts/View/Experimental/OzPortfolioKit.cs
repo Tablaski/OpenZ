@@ -140,6 +140,7 @@ namespace OpenZ.Experimental
             readonly Camera camera;
             readonly ZMapData grid;
             readonly RenderTexture texture;
+            readonly List<Transform> flags = new();
             MeshCollider terrainFloor;
             float waterHeight = float.NegativeInfinity;
             MeshFilter borders;
@@ -147,6 +148,7 @@ namespace OpenZ.Experimental
             internal RenderTexture Texture => texture;
             internal const int PreviewWidth = 1920;
             internal float ConversionProgress { get; private set; }
+            internal int ViewRevision { get; private set; }
             float angle, pitch = 55, zoom = 1;
             Vector2 offset;
 
@@ -166,6 +168,7 @@ namespace OpenZ.Experimental
                 camera.farClipPlane = 900;
                 texture = new RenderTexture(PreviewWidth, 1080, 24, RenderTextureFormat.ARGB32)
                     { filterMode = FilterMode.Bilinear, name = "Portfolio HD preview" };
+                camera.aspect = (float)texture.width / texture.height;
                 texture.Create();
                 var lamp = new GameObject("Preview sun");
                 lamp.transform.SetParent(root.transform, false);
@@ -214,6 +217,7 @@ namespace OpenZ.Experimental
                     {
                         Instance.Place(grid.objects[i], grid.planet, objects.transform, floor);
                         var model = objects.transform.GetChild(objects.transform.childCount - 1);
+                        if (grid.objects[i].kind == "map_item:flag") flags.Add(model);
                         foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
                         SetLayers(model);
                         if ((i & 31) == 31)
@@ -248,6 +252,26 @@ namespace OpenZ.Experimental
                 zoom = 1;
                 offset = Vector2.zero;
                 Render();
+            }
+
+            internal void SetFlagSize(float size)
+            {
+                foreach (var flag in flags) flag.localScale = Vector3.one * size;
+            }
+
+            internal void CenterOn(Vector2 mapPoint)
+            {
+                offset = new Vector2((2 * mapPoint.x - 1) * grid.width, (2 * mapPoint.y - 1) * grid.height);
+                Render();
+            }
+
+            internal Vector2 MapPointAt(Vector2 viewportPoint)
+            {
+                var ray = camera.ViewportPointToRay(viewportPoint);
+                var plane = new Plane(Vector3.up, root.transform.position);
+                plane.Raycast(ray, out float distance);
+                var point = ray.GetPoint(distance) - root.transform.position;
+                return new Vector2(point.x / (2 * grid.width), 1 + point.z / (2 * grid.height));
             }
 
             internal void SetTerritoryBorders(int size)
@@ -332,6 +356,7 @@ namespace OpenZ.Experimental
                 camera.orthographicSize = (Mathf.Max(grid.width, grid.height) + 10) * zoom;
                 camera.transform.SetPositionAndRotation(focus - rotation * Vector3.forward * 370, rotation);
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = texture });
+                ViewRevision++;
             }
 
             internal byte[] Capture()

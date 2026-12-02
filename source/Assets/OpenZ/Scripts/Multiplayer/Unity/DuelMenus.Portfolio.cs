@@ -39,6 +39,8 @@ namespace OpenZ.Multiplayer
         string[] portfolioJobIds = Array.Empty<string>();
         int portfolioIndex, portfolioTab, portfolioInspection, portfolioQueuePage;
         int portfolioDefaultSlot = -1, portfolioVehiclePage;
+        int? portfolioObserverBorderSize;
+        float portfolioObserverFlagSize = 1;
         bool portfolioSelectMode, portfolioShowPreview, portfolioRename, portfolioImport, portfolioExport, portfolioMinimapMaximized, portfolioObserverReady;
         bool portfolioRandomDraw, portfolioDelete;
         int portfolioProgress;
@@ -851,7 +853,8 @@ namespace OpenZ.Multiplayer
                 {
                     PortfolioAction(() =>
                     {
-                        portfolioObserver.SetTerritoryBorders(OzMapReadabilityOptions.BorderSize);
+                        portfolioObserver.SetTerritoryBorders(portfolioObserverBorderSize ?? OzMapReadabilityOptions.BorderSize);
+                        portfolioObserver.SetFlagSize(portfolioObserverFlagSize);
                         portfolioObserver.Render();
                         portfolioObserverReady = true;
                     });
@@ -883,26 +886,48 @@ namespace OpenZ.Multiplayer
             if (map != null)
             {
                 Label(sidebar, PortfolioMapMeta(map) + "  |  " + map.grid.zones.Count + " territories", 20, 60, 315, 18, OzUi.Ink2);
-                DrawPortfolioImage(sidebar, PortfolioCandidateImage(map), 22, 107, 310, 263);
+                var minimap = DrawPortfolioImage(sidebar, PortfolioCandidateImage(map), 22, 97, 310, 205);
+                if (minimap && portfolioObserverReady && portfolioObserver != null)
+                {
+                    minimap.raycastTarget = true;
+                    var frame = Hud.Node("Camera area", minimap.transform).gameObject.AddComponent<PortfolioObserverMinimap>();
+                    frame.rectTransform.Fill();
+                    frame.raycastTarget = false;
+                    frame.CameraView = portfolioObserver;
+                    minimap.gameObject.AddComponent<PortfolioMinimapNavigation>().CameraView = portfolioObserver;
+                }
             }
-            Label(sidebar, "Left or middle drag to pan", 20, 390, 314, 18, OzUi.Ink2);
-            Label(sidebar, "Right drag to rotate and tilt", 20, 414, 314, 18, OzUi.Ink2);
-            Label(sidebar, "Mouse wheel to zoom", 20, 438, 314, 18, OzUi.Ink2);
-            Label(sidebar, OzMapReadabilityOptions.BorderLabel, 20, 477, 314, 17, OzForkOptions.Accent);
+            Label(sidebar, "Click or drag on the minimap to move", 20, 313, 314, 17, OzUi.Ink2);
+            Label(sidebar, "Left or middle drag to pan", 20, 335, 314, 17, OzUi.Ink2);
+            Label(sidebar, "Right drag to rotate and tilt", 20, 357, 314, 17, OzUi.Ink2);
+            Label(sidebar, "Mouse wheel to zoom", 20, 379, 314, 17, OzUi.Ink2);
+            Label(sidebar, "Visualization only in this preview", 20, 415, 314, 19, OzForkOptions.Accent);
+            Label(sidebar, OzMapReadabilityOptions.FlagLabel, 20, 446, 314, 16, OzUi.Ink2);
+            for (int i = 0; i < OzMapReadabilityOptions.FlagSizes.Length; i++)
+            {
+                float size = OzMapReadabilityOptions.FlagSizes[i];
+                PortfolioButton(sidebar, OzMapReadabilityOptions.FormatChoice(size) + "x", 20 + i * 64, 469, 57, () =>
+                {
+                    portfolioObserverFlagSize = size;
+                    portfolioObserver.SetFlagSize(size);
+                    portfolioObserver.Render();
+                }, portfolioObserverFlagSize == size, portfolioObserverReady, height: 34);
+            }
+            Label(sidebar, OzMapReadabilityOptions.BorderLabel, 20, 521, 314, 16, OzUi.Ink2);
             int[] sizes = { 0, 1, 2, 4 };
             for (int i = 0; i < sizes.Length; i++)
             {
                 int size = sizes[i];
-                PortfolioButton(sidebar, size == 0 ? "OFF" : "x" + size, 20 + i * 80, 505, 73, () =>
+                PortfolioButton(sidebar, size == 0 ? "OFF" : "x" + size, 20 + i * 80, 544, 73, () =>
                 {
+                    portfolioObserverBorderSize = size;
                     portfolioObserver.SetTerritoryBorders(size);
                     portfolioObserver.Render();
-                    OzMapReadabilityOptions.BorderSize = size;
-                }, OzMapReadabilityOptions.BorderSize == size, portfolioObserverReady, height: 36);
+                }, (portfolioObserverBorderSize ?? OzMapReadabilityOptions.BorderSize) == size, portfolioObserverReady, height: 34);
             }
-            PortfolioButton(sidebar, "Zoom Out", 20, 556, 151, () => portfolioObserver.Move(0, 0, .14f, Vector2.zero), enabled: portfolioObserverReady, height: 38);
-            PortfolioButton(sidebar, "Zoom In", 182, 556, 151, () => portfolioObserver.Move(0, 0, -.14f, Vector2.zero), enabled: portfolioObserverReady, height: 38);
-            PortfolioButton(sidebar, "Reset View", 20, 605, 313, () => portfolioObserver.Reset(), enabled: portfolioObserverReady, height: 38);
+            PortfolioButton(sidebar, "Zoom Out", 20, 605, 100, () => portfolioObserver.Move(0, 0, .14f, Vector2.zero), enabled: portfolioObserverReady, height: 38);
+            PortfolioButton(sidebar, "Zoom In", 127, 605, 100, () => portfolioObserver.Move(0, 0, -.14f, Vector2.zero), enabled: portfolioObserverReady, height: 38);
+            PortfolioButton(sidebar, "Reset View", 234, 605, 100, () => portfolioObserver.Reset(), enabled: portfolioObserverReady, height: 38);
             PortfolioButton(panel, portfolioObserveBack == PortfolioPage.Build ? "Return to Build Queue" : "Return to Portfolio",
                 1490, 740, 284, () => OpenPortfolioPage(portfolioObserveBack));
         }
@@ -1345,6 +1370,93 @@ namespace OpenZ.Multiplayer
             else cameraView?.Move(0, 0, 0, -e.delta * .3f);
         }
         public void OnScroll(PointerEventData e) => cameraView?.Move(0, 0, -e.scrollDelta.y * .06f, Vector2.zero);
+    }
+
+    internal sealed class PortfolioMinimapNavigation : MonoBehaviour, IPointerDownHandler, IDragHandler
+    {
+        internal OzPortfolioKit.Preview CameraView;
+
+        public void OnPointerDown(PointerEventData e) => MoveCamera(e);
+        public void OnDrag(PointerEventData e) => MoveCamera(e);
+
+        void MoveCamera(PointerEventData e)
+        {
+            var area = (RectTransform)transform;
+            if (e.button != PointerEventData.InputButton.Left ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(area, e.position, e.pressEventCamera, out var point) ||
+                !area.rect.Contains(point)) return;
+            CameraView.CenterOn(Rect.PointToNormalized(area.rect, point));
+        }
+    }
+
+    internal sealed class PortfolioObserverMinimap : MaskableGraphic
+    {
+        static readonly Vector2[] Corners = { Vector2.zero, Vector2.right, Vector2.one, Vector2.up };
+        readonly List<Vector2> footprint = new(8);
+        readonly List<Vector2> clipped = new(8);
+        internal OzPortfolioKit.Preview CameraView;
+        int revision = -1;
+
+        void LateUpdate()
+        {
+            if (CameraView == null || revision == CameraView.ViewRevision) return;
+            revision = CameraView.ViewRevision;
+            SetVerticesDirty();
+        }
+
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            if (CameraView == null) return;
+            footprint.Clear();
+            foreach (var corner in Corners) footprint.Add(CameraView.MapPointAt(corner));
+            Clip(Vector2.right, 0);
+            Clip(Vector2.left, -1);
+            Clip(Vector2.up, 0);
+            Clip(Vector2.down, -1);
+            if (footprint.Count < 3) return;
+            DrawOutline(OzUi.GM950, 3.5f);
+            DrawOutline(OzUi.AmberHi, 1.8f);
+
+            void Clip(Vector2 inward, float edge)
+            {
+                if (footprint.Count == 0) return;
+                clipped.Clear();
+                var previous = footprint[footprint.Count - 1];
+                float last = Vector2.Dot(previous, inward) - edge;
+                foreach (var next in footprint)
+                {
+                    float distance = Vector2.Dot(next, inward) - edge;
+                    if ((distance >= 0) != (last >= 0))
+                        clipped.Add(Vector2.Lerp(previous, next, last / (last - distance)));
+                    if (distance >= 0) clipped.Add(next);
+                    previous = next;
+                    last = distance;
+                }
+                footprint.Clear();
+                footprint.AddRange(clipped);
+            }
+
+            void DrawOutline(Color32 tint, float width)
+            {
+                var rect = rectTransform.rect;
+                for (int i = 0; i < footprint.Count; i++)
+                {
+                    var a = Rect.NormalizedToPoint(rect, footprint[i]);
+                    var b = Rect.NormalizedToPoint(rect, footprint[(i + 1) % footprint.Count]);
+                    var delta = b - a;
+                    if (delta.sqrMagnitude < .01f) continue;
+                    var normal = Vector2.Perpendicular(delta.normalized) * (width * .5f);
+                    int start = mesh.currentVertCount;
+                    mesh.AddVert(a - normal, tint, Vector2.zero);
+                    mesh.AddVert(a + normal, tint, Vector2.zero);
+                    mesh.AddVert(b + normal, tint, Vector2.zero);
+                    mesh.AddVert(b - normal, tint, Vector2.zero);
+                    mesh.AddTriangle(start, start + 1, start + 2);
+                    mesh.AddTriangle(start, start + 2, start + 3);
+                }
+            }
+        }
     }
 
     internal sealed class PortfolioSettingHover : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler

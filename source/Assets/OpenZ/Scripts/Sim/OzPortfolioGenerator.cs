@@ -139,9 +139,9 @@ namespace OpenZ.Sim
             readonly bool volcanic;
             readonly int cols, rows, axes, formations, width, wet, roads, cliffs, rockCount, bridgeMode;
             int fortX, fortY, botFortX, botFortY;
-            int RoadFloor => map.planet == "city" ? 7 : 6;
+            int RoadFloor => map.planet switch { "arctic" => 70, "jungle" => 80, "city" => 75, _ => 60 };
 
-            internal bool HasEnoughRoads() => RoadTiles() * 100 >= map.classes.Length * RoadFloor;
+            internal bool HasEnoughRoads() => RoadTiles() * 1000 >= map.classes.Length * RoadFloor;
             int RoadTiles() => map.classes.Count(tile => tile == (int)ZClass.Road);
 
             internal Layout(Settings settings, RandomSeed random)
@@ -404,12 +404,12 @@ namespace OpenZ.Sim
 
             void AddRoadLinks(int skirt, int crossY)
             {
-                int target = RoadFloor + roads;
+                int target = RoadFloor + roads * 10;
                 int left = skirt + 4, right = w - 2 - left;
                 var connectors = new List<int>();
                 foreach (int row in new[] { crossY - 12, crossY + 10, crossY - 25, crossY - 38, crossY - 51, crossY - 64 })
                 {
-                    if (RoadTiles() * 100 >= map.classes.Length * target) break;
+                    if (RoadTiles() * 1000 >= map.classes.Length * target) break;
                     if (row < 8 || row + 2 >= cy || connectors.Any(other => Math.Abs(row - other) < 10)) continue;
                     foreach (var (a, b) in new[] { (left, right), (left, right - 12), (left + 12, right), (left + 12, right - 12) })
                     {
@@ -452,7 +452,7 @@ namespace OpenZ.Sim
                         int tx = x + (sy != 0 ? sw : 0), ty = y + (sy == 0 ? sw : 0);
                         if (tx >= 3 && ty >= 3 && tx < w - 3 && ty < h - 3) yield return Index(tx, ty);
                     }
-                    if (x == a && y == b) return;
+                    if (x == a && y == b) yield break;
                 }
             }
 

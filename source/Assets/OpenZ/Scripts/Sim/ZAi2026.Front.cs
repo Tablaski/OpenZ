@@ -176,7 +176,10 @@ namespace OpenZ.Sim
                     if (closing < Math.Max(2, enemy.AiTravelSpeed * .55) ||
                         (gap - reach) / closing > Math.Min(8, arrival + 1)) continue;
                 }
-                pressure += ZAiCombat.Power(enemy);
+                double power = ZAiCombat.Power(enemy);
+                if (enemy.Damage >= unit.Health * .95 && enemy.Health > unit.Damage * 2)
+                    power *= 1.35;
+                pressure += power;
             }
             double support = ZAiCombat.Power(unit);
             foreach (var ally in allies)

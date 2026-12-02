@@ -118,12 +118,6 @@ namespace OpenZ
             }
             foreach (var renderer in model.GetComponentsInChildren<Renderer>())
             {
-                if (renderer.name == "Heavy1996Hull_red")
-                {
-                    // This overlay carries the narrow paint strips along both track guards.
-                    renderer.gameObject.SetActive(false);
-                    continue;
-                }
                 var slots = renderer.sharedMaterials;
                 if (slots.Any(IsTeamPaint))
                 {

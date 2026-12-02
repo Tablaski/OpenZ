@@ -61,7 +61,7 @@ namespace OpenZ.Multiplayer
             portfolioObserverReady = false;
         }
 
-        void ClosePortfolioPopup()
+        void HandlePortfolioBack()
         {
             if (portfolioMinimapMaximized) SetPortfolioMinimapMaximized(false);
             else if (portfolioImport || portfolioExport || portfolioRename || portfolioDefaultTab != null)
@@ -70,6 +70,13 @@ namespace OpenZ.Multiplayer
                 portfolioDefaultTab = null;
                 dirty = true;
             }
+            else LeavePortfolio();
+        }
+
+        void LeavePortfolio()
+        {
+            ClosePortfolioObserver();
+            CloseOverlay();
         }
 
         void ReleasePortfolioViews()
@@ -126,7 +133,7 @@ namespace OpenZ.Multiplayer
                     if (i == current) ReelLine(root, "Current step", x, 154, 142, 3, OzForkOptions.Accent);
                 }
             }
-            PortfolioButton(root, "Main Menu", 1620, 111, 240, () => { ClosePortfolioObserver(); CloseOverlay(); });
+            PortfolioButton(root, "Main Menu", 1620, 111, 240, LeavePortfolio);
             if (portfolioMinimapMaximized && portfolioPage == PortfolioPage.Library && OzPortfolioLibrary.Find(portfolioActive) is OzPortfolioMap selected)
                 BuildPortfolioMaximizedMinimap(selected);
             else switch (portfolioPage)
@@ -178,6 +185,7 @@ namespace OpenZ.Multiplayer
         {
             bool selected = primary && (title.Length == 0 || title == "HELD");
             var border = Hud.Img(parent, title, selected ? OzForkOptions.Accent : primary ? (Color)OzUi.Amber : PortfolioBorder);
+            border.raycastTarget = true;
             var rect = border.rectTransform.TL(x, y, width, height);
             var face = Hud.Img(rect, "Button face", selected ? new Color32(64, 53, 48, 255) :
                 primary ? new Color32(217, 168, 92, 255) : new Color32(44, 49, 40, 255));

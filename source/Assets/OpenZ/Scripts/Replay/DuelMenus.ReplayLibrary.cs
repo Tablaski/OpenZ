@@ -79,7 +79,7 @@ namespace OpenZ.Multiplayer
                 map.rectTransform.TL(568, 0, 390, 54);
                 map.raycastTarget = true;
                 ClipReplayText(Label(row, entry.Header.MapName, 576, 17, 369, 17, OzUi.Ink));
-                var hover = map.gameObject.AddComponent<ReplayMapHover>();
+                var hover = map.gameObject.AddComponent<ReplayPointerHover>();
                 hover.Moved = screenPoint =>
                 {
                     if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPoint, null, out var point)) return;
@@ -343,7 +343,7 @@ namespace OpenZ.Multiplayer
         }
     }
 
-    internal sealed class ReplayMapHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler
+    internal sealed class ReplayPointerHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler
     {
         internal Action<bool> Changed;
         internal Action<Vector2> Moved;

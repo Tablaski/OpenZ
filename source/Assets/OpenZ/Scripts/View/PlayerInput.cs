@@ -690,7 +690,7 @@ namespace OpenZ
             }
             Selection.RemoveAll(selPrune ??= unit => !ReplayPickable(unit) || W.Get(unit.Id) != unit);
             var mouse = Mouse.current;
-            if (mouse == null || !Cam || DuelRuntime.I?.Menus.ReplayAllowsCameraInput != true)
+            if (mouse == null || !Cam || DuelRuntime.I?.Menus.ReplayAllowsUnitInspection != true)
             {
                 lDown = dragging = false;
                 return;

@@ -18,17 +18,17 @@ namespace OpenZ.Multiplayer
         int ghostSeatMask;
         float ghostBandWidth, ghostBandHeight, ghostTargetsAt;
 
-        void BuildGhostBand(RectTransform parent, string title)
+        void BuildGhostBand(RectTransform parent, string title, Color accent)
         {
             ghostSeatButtons.Clear();
             ghostLayer = Hud.Node("Spectator overlay", parent);
             ghostLayer.Fill();
             ghostBand = Hud.Node("Ghost controls", ghostLayer);
-            Hud.Plate(ghostBand, "md", 0, OzForkOptions.Accent);
+            Hud.Plate(ghostBand, "md", 0, accent);
             var wordmark = Hud.Node("OpenZ-VK", ghostBand);
             wordmark.TL(12, 4, 82, 29);
             OpenZHud.DrawForkWordmark(wordmark, 82, 29);
-            Label(ghostBand, title, 100, 11, 48, 15, OzForkOptions.Accent);
+            Label(ghostBand, title, 100, 11, 48, 15, accent);
             ghostStatus = Label(ghostBand, "", 14, 32, 194, 12, OzUi.Muted);
             ghostFogControl = null;
             ghostFogStatus = null;
@@ -37,7 +37,7 @@ namespace OpenZ.Multiplayer
 
         void BuildGhostView()
         {
-            BuildGhostBand(root, "GHOST");
+            BuildGhostBand(root, "GHOST", OzForkOptions.Accent);
             var targets = R.GhostTargets;
             ghostSeatMask = TargetMask(targets);
             foreach (var target in targets)
@@ -87,7 +87,8 @@ namespace OpenZ.Multiplayer
             bg.rectTransform.Fill();
             bg.raycastTarget = true;
             Hud.Border(rect, active || seat ? tint : OzUi.Ink2, active ? 2f : 1f);
-            var label = Hud.Label(rect, "Label", caption, seat ? 14 : 12, OzUi.Ink).FillParent(OzH.C);
+            var label = Hud.Label(rect, "Label", caption, seat ? 14 : 12, OzUi.Ink).FillParent(OzH.C, 4, 3, 4, 3);
+            FitButtonLabel(label);
             label.graphic.raycastTarget = false;
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = bg;

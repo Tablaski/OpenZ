@@ -165,12 +165,17 @@ namespace OpenZ
         void Update()
         {
             var replay = ZGame.I ? ZGame.I.Replay : null;
-            if (replay && replay.Perspective != null) return;
             bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
-            if (!debugCamera && (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused ||
-                (OpenZ.Multiplayer.DuelRuntime.CapturesInput &&
-                 !(replay && OpenZ.Multiplayer.DuelRuntime.I.Menus.ReplayAllowsCameraInput)))) return;
-            if (OpenZ.Multiplayer.DuelRuntime.I && OpenZ.Multiplayer.DuelRuntime.I.MatchGhost && OpenZ.Multiplayer.DuelRuntime.I.GhostFollowing) return;
+            if (replay)
+            {
+                if (replay.Perspective != null || OpenZ.Multiplayer.DuelRuntime.I?.Menus.ReplayAllowsCameraInput != true) return;
+            }
+            else
+            {
+                if (!debugCamera && (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused || OpenZ.Multiplayer.DuelRuntime.CapturesInput)) return;
+                var duel = OpenZ.Multiplayer.DuelRuntime.I;
+                if (duel && duel.MatchGhost && duel.GhostFollowing) return;
+            }
             if (!Application.isPlaying) { Place(); return; }
             if (OzFpsView.HoldsCamera) return;                                                   // 1.4 fps_view: the first-person view has the camera (View/OzFpsView.cs); false while it is off
             if (targetHeight < 0) targetHeight = height;
@@ -186,7 +191,7 @@ namespace OpenZ
                 if (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() == true) mouse = null;
             }
             Vector2 dir = Vector2.zero;
-            if (InputLocked)
+            if (!replay && InputLocked)
             {
                 if ((kb != null && kb.anyKey.isPressed) || (mouse != null && Mathf.Abs(mouse.scroll.ReadValue().y) > 0.01f)) LockedInputs++;
                 kb = null; mouse = null; flying = false;
@@ -217,7 +222,7 @@ namespace OpenZ
                 bool rightScroll = OzRightDrag.Scrolling(mouse);                                                 // 1.4 RIGHT-DRAG SCROLL: a right press dragged past a few pixels moves the map as the middle drag does (View/OzRightDrag.cs); off (default): never
                 if (rightScroll && !mouse.middleButton.isPressed) MiddleDrag(mouse.delta.ReadValue());
                 if (startMouse.x < 0) startMouse = p; else if (!mouseMoved && (p - startMouse).sqrMagnitude > 16f) mouseMoved = true;
-                if (mouseMoved && !flying && !OpenZHud.ArrangingNow && !mouse.middleButton.isPressed && !rightScroll && p.x >= 0 && p.y >= 0 && p.x <= Screen.width && p.y <= Screen.height)
+                if ((replay || mouseMoved) && !flying && !OpenZHud.ArrangingNow && !mouse.middleButton.isPressed && !rightScroll && p.x >= 0 && p.y >= 0 && p.x <= Screen.width && p.y <= Screen.height)
                 {
                     if (p.x < edgePx) dir.x -= 1; else if (p.x > Screen.width - edgePx) dir.x += 1;
                     if (p.y < edgePx) dir.y -= 1; else if (p.y > Screen.height - edgePx) dir.y += 1;

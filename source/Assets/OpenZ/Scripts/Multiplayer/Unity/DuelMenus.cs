@@ -1413,32 +1413,54 @@ namespace OpenZ.Multiplayer
         public void LeaveMatch() { Leave(); }
         RectTransform Panel(string title, float x, float y, float w, float h)
         {
-            var panel = Hud.Node(title, root); panel.TL(x, y, w, h); Hud.Plate(panel, "lg", 0, LobbyStyle ? (Color)OzUi.AmberLo : OzForkOptions.Accent);
-            Label(panel, title, 24, 20, w - 48, 20, title.Contains("⚠") ? OzUi.AlertText : LobbyStyle ? (Color)OzUi.Amber : OzForkOptions.Accent); return panel;
+            var panel = Hud.Node(title, root); panel.TL(x, y, w, h);
+            var plate = Hud.Plate(panel, "lg", 0, AmberMenuStyle ? (Color)OzUi.AmberLo : OzForkOptions.Accent);
+            if (page == Page.ReplayViewer) plate.raycastTarget = true;
+            Label(panel, title, 24, 20, w - 48, 20, title.Contains("⚠") ? OzUi.AlertText : AmberMenuStyle ? (Color)OzUi.Amber : OzForkOptions.Accent); return panel;
         }
-        bool LobbyStyle => page is Page.Lobby or Page.Skirmish ||
+        bool AmberMenuStyle => page is Page.Lobby or Page.Skirmish or Page.ReplayLibrary or Page.ReplayViewer or Page.ReplayLiveNote ||
             R.Planning || ZGame.I && ZGame.I.SkirmishPlanningSeconds > 0;
         static OzText Label(Transform parent, string text, float x, float y, float width, float size, Color color) => Hud.Label(parent, text, text, size, color).At(x, y, OzH.L, false, width);
         RectTransform Button(Transform parent, string text, float x, float y, float w, Action action, bool primary = false,
             bool enabled = true, float height = 46, bool centered = false, bool alignLeft = false, float rightPadding = 114, bool showSelection = false)
         {
             var b = HudButton.Make(parent, text, text, new Vector2(w, height), HudButtonKind.Large, w < 120 ? 12 : 17, .08f, primary ? HudButtonStyle.Primary : HudButtonStyle.Normal);
-            if (!primary) b.LabelColor = LobbyStyle ? (Color)OzUi.Ink : OzForkOptions.Accent;
+            if (!primary) b.LabelColor = AmberMenuStyle ? (Color)OzUi.Ink : OzForkOptions.Accent;
             b.Rt.TL(x, y, w, height);
             b.Interactable = enabled || primary && showSelection && OnlineRoomPage && R.HostedRoom == null;
             b.Refresh();
-            if (b.Label?.graphic is TMPro.TMP_Text fitted) { fitted.enableAutoSizing = true; fitted.fontSizeMin = 10; fitted.fontSizeMax = w < 120 ? 12 : 17; }
+            b.Label?.FillParent(OzH.C, 8, 3, 8, 3);
             if (text == "AI MAPS")
             {
-                b.Label.FillParent(OzH.C, 30, 0, 0, 0);
+                b.Label.FillParent(OzH.C, 30, 3, 8, 3);
                 OzAiMapBadge.Head(b.Content, new OzRect(w * 0.5f - 57, (height - 24) * 0.5f, 24, 24));
             }
-            if (height > 70 && b.Label != null && !centered) b.Label.rectTransform.TL(3, height - 28, w - 6, 26);
-            if (alignLeft) b.Label.FillParent(OzH.L, 16, 0, rightPadding, 0);
+            if (height > 70 && b.Label != null && !centered) b.Label.rectTransform.TL(8, height - 28, w - 16, 24);
+            if (alignLeft) b.Label.FillParent(OzH.L, 16, 3, rightPadding, 3);
+            FitButtonLabel(b.Label);
             b.Bg.raycastTarget = true;
             var ui = b.Rt.gameObject.AddComponent<Button>(); ui.targetGraphic = b.Bg; ui.interactable = enabled;
             ui.onClick.AddListener(() => { try { action(); } catch (Exception error) { Debug.LogException(error); R.ReportError(error.Message); } });
             return b.Rt;
+        }
+        static void FitButtonLabel(OzText label)
+        {
+            if (label?.graphic is TMPro.TMP_Text tmp)
+            {
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = 10;
+                tmp.fontSizeMax = label.Size;
+                tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                tmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+            }
+            else if (label?.graphic is Text legacy)
+            {
+                legacy.resizeTextForBestFit = true;
+                legacy.resizeTextMinSize = 10;
+                legacy.resizeTextMaxSize = Mathf.RoundToInt(label.Size);
+                legacy.horizontalOverflow = HorizontalWrapMode.Wrap;
+                legacy.verticalOverflow = VerticalWrapMode.Truncate;
+            }
         }
         InputField Input(Transform parent, string caption, float x, float y, float w, string value, Action<string> change, int max)
         {

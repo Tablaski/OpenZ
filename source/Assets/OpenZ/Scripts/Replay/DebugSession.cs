@@ -310,7 +310,8 @@ namespace OpenZ.Replay
                 nativePremiumMultiplier = ZWorld.PremiumDodgeSpeedMul,
                 nativeRunMultiplier = world.S.run_unit_speed
             };
-            return clip.Save(directory, report, grid, configuration, header, JsonUtility.ToJson(dynamics), incidentImage);
+            string brotli = Path.Combine(Application.streamingAssetsPath, DebugBrotli.FolderName);
+            return clip.Save(directory, report, grid, configuration, header, JsonUtility.ToJson(dynamics), incidentImage, brotli);
         }
 
         [Serializable] sealed class CombatDynamics

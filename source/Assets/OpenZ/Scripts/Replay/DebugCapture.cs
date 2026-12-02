@@ -288,7 +288,7 @@ namespace OpenZ.Replay
         }
 
         internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header,
-            string combatDynamics = null, byte[] incidentImage = null)
+            string combatDynamics = null, byte[] incidentImage = null, string brotliDirectory = null)
         {
             string metadata = JsonUtility.ToJson(report, true);
             return Task.Run(async () =>
@@ -307,9 +307,9 @@ namespace OpenZ.Replay
                         Write(zip, "map.json", grid);
                         if (!string.IsNullOrEmpty(rules)) Write(zip, "rules.json", rules);
                         if (!string.IsNullOrEmpty(combatDynamics)) Write(zip, "combat-dynamics.json", combatDynamics);
-                        WriteCompact(zip, "timeline.bin", stream => DebugTimelineCodec.Write(stream, FramesInMemory));
+                        WriteCompact(zip, "timeline.bin", brotliDirectory, stream => DebugTimelineCodec.Write(stream, FramesInMemory));
                         string trace = JsonUtility.ToJson(new Entries { entries = Trace });
-                        WriteCompact(zip, "trace.json", stream =>
+                        WriteCompact(zip, "trace.json", brotliDirectory, stream =>
                         {
                             using var output = new StreamWriter(stream, new UTF8Encoding(false), 4096, true);
                             output.Write(trace);
@@ -338,19 +338,27 @@ namespace OpenZ.Replay
             });
         }
 
-        static void WriteCompact(ZipArchive zip, string name, Action<Stream> encode)
+        static void WriteCompact(ZipArchive zip, string name, string brotliDirectory, Action<Stream> encode)
         {
+            using var raw = new MemoryStream();
+            encode(raw);
+            if (DebugBrotli.TryCompress(brotliDirectory, raw.GetBuffer(), (int)raw.Length, out var packed))
+            {
+                using var nativeEntry = zip.CreateEntry(name + ".br", CompressionLevel.NoCompression).Open();
+                nativeEntry.Write(packed.Array, packed.Offset, packed.Count);
+                return;
+            }
             using var compressed = new MemoryStream();
             try
             {
                 using var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, true);
-                encode(brotli);
+                raw.WriteTo(brotli);
             }
             catch (Exception ex) when (ex is PlatformNotSupportedException || ex is DllNotFoundException ||
                 ex is EntryPointNotFoundException || ex is TypeInitializationException)
             {
                 using var fallback = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
-                encode(fallback);
+                raw.WriteTo(fallback);
                 return;
             }
             using var entry = zip.CreateEntry(name + ".br", CompressionLevel.NoCompression).Open();

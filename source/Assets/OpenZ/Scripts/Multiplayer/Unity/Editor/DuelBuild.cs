@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using OpenZ.Replay;
 using OpenZ.Sim;
 
 namespace OpenZ.Multiplayer.Editor
@@ -30,6 +31,11 @@ namespace OpenZ.Multiplayer.Editor
             int outputOption = Array.IndexOf(args, "-oz-duel-output");
             string outputFolder = outputOption >= 0 && outputOption + 1 < args.Length ? Path.GetFullPath(args[outputOption + 1]) : Path.Combine(root, "builds", "OpenZ-Release");
             string output = Path.Combine(outputFolder, "openz-vk.exe");
+            string brotli = Environment.GetEnvironmentVariable("OPENZ_DEBUG_BROTLI_DIR");
+            string[] brotliFiles = { DebugBrotli.EncoderName, "brotlicommon.dll", "LICENSE.brotli" };
+            if (!string.IsNullOrEmpty(brotli))
+                foreach (string file in brotliFiles)
+                    if (!File.Exists(Path.Combine(brotli, file))) throw new FileNotFoundException("Missing debug Brotli file.", file);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             OpenZ.EditorTools.OpenZBuild.IncludeRuntimeShaders();
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -54,7 +60,6 @@ namespace OpenZ.Multiplayer.Editor
                 });
             }
             finally { PlayerSettings.bundleVersion = previousVersion; }
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(output), "BUILD_RESULT.txt"), report.summary.result + "\nErrors: " + report.summary.totalErrors + "\n" + output);
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Duel player build failed: " + report.summary.result);
             string notices = Path.Combine(Application.dataPath, "../Packages/org.openz.datachannel/Third Party Notices.txt");
             File.Copy(notices, Path.Combine(Path.GetDirectoryName(output), "WebRTC Third Party Notices.txt"), true);
@@ -66,6 +71,16 @@ namespace OpenZ.Multiplayer.Editor
                 "Double-click Open Unit Editor.bat to open the combat playground directly.\r\n" +
                 "Keep this folder inside the complete OpenZ-VK player folder; it shares the game runtime.\r\n" +
                 "The editor is also available as UNIT EDITOR in the game's main menu.\r\n");
+            if (!string.IsNullOrEmpty(brotli))
+            {
+                string libraryDirectory = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(output) + "_Data",
+                    "StreamingAssets", DebugBrotli.FolderName);
+                Directory.CreateDirectory(libraryDirectory);
+                foreach (string file in brotliFiles)
+                    File.Copy(Path.Combine(brotli, file), Path.Combine(libraryDirectory, file), true);
+            }
+            File.WriteAllText(Path.Combine(outputFolder, "BUILD_RESULT.txt"),
+                report.summary.result + "\nErrors: " + report.summary.totalErrors + "\n" + output);
             Debug.Log("[OpenZ Duel] Built " + output);
         }
         public static void ValidateScriptBindings()

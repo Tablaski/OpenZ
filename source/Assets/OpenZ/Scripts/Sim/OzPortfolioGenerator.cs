@@ -129,7 +129,7 @@ namespace OpenZ.Sim
 
         sealed class Layout
         {
-            const int FortWidth = 10, ExitDepth = 6, BridgeSetback = 4;
+            const int FortWidth = 10, ExitDepth = 6, BridgeSetback = 4, RoadGateX = 7;
             readonly Settings settings;
             readonly RandomSeed random;
             readonly ZMapData map;
@@ -361,7 +361,7 @@ namespace OpenZ.Sim
             void MakeRoutes()
             {
                 int gateX = fortX + 4, gateY = fortY + 12;
-                int skirt = 7, crossY = Math.Min(cy - 7, gateY + 5);
+                int skirt = RoadGateX, crossY = Math.Min(cy - 7, gateY + 5);
                 Road(gateX, gateY, gateX, crossY);
                 Road(skirt, crossY, gateX, crossY);
                 Road(skirt, crossY, skirt, h - 1 - crossY);
@@ -476,6 +476,7 @@ namespace OpenZ.Sim
                 int infantry = volcanic || !settings.advanced ? 0 : Math.Max(0, settings.infantry);
                 var sectors = map.zones.Take(map.zones.Count / 2).Where(z => !Inside(z, fortX + 5, fortY + 6)).ToArray();
                 int infantryTargets = infantry, shelteredFlags = 0;
+                bool hasFacingFlags = false;
                 for (int i = 0; i < sectors.Length; i++)
                 {
                     var zone = sectors[i];
@@ -484,7 +485,9 @@ namespace OpenZ.Sim
                     int y = zone.y + zone.h / 2 + random.Next(2 * dy + 1) - dy;
                     if (settings.advanced && Mask(settings.openings, 0) && zone.y + zone.h == cy)
                         y = cy - 5;
-                    if (!TryNear(7, 0, x, y, 1, 1, zone) && !PlaceFlagOnApproach(zone, x, y)) continue;
+                    bool facing = !hasFacingFlags && zone.y + zone.h == cy && TryFacingFlags(zone);
+                    if (!facing && !TryNear(7, 0, x, y, 1, 1, zone) && !PlaceFlagOnApproach(zone, x, y)) continue;
+                    hasFacingFlags |= facing;
                     var flag = map.objects[map.objects.Count - 2];
                     if (infantryTargets > 0 && Island(flag.x, flag.y))
                         infantryTargets--;
@@ -502,7 +505,7 @@ namespace OpenZ.Sim
                 }
 
                 var rear = sectors.OrderBy(z => z.y).ThenBy(z => Math.Abs(z.x + z.w / 2 - cx)).ToArray();
-                var front = rear.Reverse().ToArray();
+                var front = sectors.OrderByDescending(z => z.y).ThenBy(z => Math.Abs(z.x + z.w / 2 - cx)).ToArray();
                 int infrastructure = settings.advanced ? settings.infrastructure : random.Next(4);
                 var usedFactoryZones = new HashSet<ZMapData.Zone>();
                 for (int i = 0; i < factories; i++)
@@ -533,13 +536,16 @@ namespace OpenZ.Sim
                     if (depots < 3 || !TryNear(4, type, x, y, 2, 2, roadside: true))
                         TryNear(4, type, x, y, 2, 2);
                 }
-                for (int i = 0; i < neutralGuns; i++) TryNear(3, random.Next(4), 16 + random.Next(w - 32), cy - 12, 2, 2);
                 for (int i = 0; i < grenadeCount; i++) TryNear(7, 2, 13 + random.Next(w - 26), cy - 5 - i * 4, 1, 1);
                 bool gates = settings.advanced && settings.gates >= 2 || settings.advanced && Mask(settings.openings, 2);
                 int layers = settings.advanced && settings.gates == 3 ? 2 : 1;
                 if (gates)
                 {
-                    if (TryRoadGate()) layers--;
+                    if (TryRoadGate(out int gateY))
+                    {
+                        layers--;
+                        if (neutralGuns > 0 && TryPlaceGateGun(gateY)) neutralGuns--;
+                    }
                     int x = Math.Min(w - 21, cx + 16), y = cy - 12;
                     for (int barrier = 0; barrier < layers; barrier++)
                     {
@@ -555,8 +561,10 @@ namespace OpenZ.Sim
                         }
                     }
                 }
+                for (int i = 0; i < neutralGuns; i++) TryNear(3, random.Next(4), 16 + random.Next(w - 32), cy - 12, 2, 2);
                 int rockBudget = new[] { 0, 40, 100, 145, 275 }[rockCount];
                 int bands = Mask(formations, 0) ? 4 : 7;
+                int span = map.planet switch { "desert" => 17, "arctic" => 17, "city" => 15, "volcanic" => 11, _ => 9 };
                 for (int i = 0; i < bands && rockBudget > 0; i++)
                 {
                     int x = 14 + random.Next(w - 28), y = 10 + random.Next(cy - 18);
@@ -564,7 +572,8 @@ namespace OpenZ.Sim
                     int count = (rockBudget + bands - i - 1) / (bands - i);
                     for (int n = 0; n < count; n++)
                     {
-                        int along = n % 15 - 7, across = n / 15 + Math.Abs(along) / 4;
+                        int along = n % span - span / 2;
+                        int across = n / span + (map.planet == "city" ? 0 : Math.Abs(along) / 4);
                         int tx = x + (vertical ? across : along), ty = y + (vertical ? along : across);
                         if (tx < 3 || tx >= w - 3 || ty < 3 || ty >= cy - 1) continue;
                         int cell = Index(tx, ty);
@@ -575,14 +584,45 @@ namespace OpenZ.Sim
                 }
             }
 
-            bool TryRoadGate()
+            bool TryFacingFlags(ZMapData.Zone zone)
             {
-                const int roadX = 7, depth = 3, width = 8;
+                for (int y = cy - 7; y >= Math.Max(zone.y + 2, cy - 16); y--)
+                for (int x = cx - 3; x <= cx + 2; x++)
+                {
+                    if (!Inside(zone, x, y) || reserved[Index(x, y)] ||
+                        map.ClassAt(x, y) != ZClass.Ground || !FlagHasRockClearance(x, y)) continue;
+                    // This central pair has a two-tile vehicle lane between the approaches.
+                    if (Enumerable.Range(y, h - 2 * y).Any(row => map.ClassAt(cx - 1, row) > ZClass.Road ||
+                        map.ClassAt(cx, row) > ZClass.Road)) continue;
+                    if (!Pair(7, 0, x, y, 1, 1)) continue;
+                    ReserveClearance(cx - 1, y, 2, h - 2 * y, 0);
+                    return true;
+                }
+                return false;
+            }
+
+            bool TryPlaceGateGun(int gateY)
+            {
+                for (int y = gateY - 2; y <= Math.Min(gateY + 2, cy - 3); y++)
+                for (int x = RoadGateX + 10; x <= RoadGateX + 11; x++)
+                {
+                    int tile = Index(x, y);
+                    var footprint = new[] { tile, tile + 1, tile + w, tile + w + 1 };
+                    if (footprint.Any(i => reserved[i] || map.classes[i] != (int)ZClass.Ground)) continue;
+                    if (Pair(3, 2, x, y, 2, 2)) return true;
+                }
+                return false;
+            }
+
+            bool TryRoadGate(out int gateCenterY)
+            {
+                const int depth = 3, width = 8;
+                gateCenterY = 0;
                 for (int y = cy - depth - 1; y >= Math.Max(12, cy - 24); y--)
                 {
-                    int left = roadX - 1;
-                    if (!Enumerable.Range(y - 3, depth + 6).All(row => map.ClassAt(roadX, row) == ZClass.Road &&
-                        map.ClassAt(roadX + 1, row) == ZClass.Road)) continue;
+                    int left = RoadGateX - 1;
+                    if (!Enumerable.Range(y - 3, depth + 6).All(row => map.ClassAt(RoadGateX, row) == ZClass.Road &&
+                        map.ClassAt(RoadGateX + 1, row) == ZClass.Road)) continue;
                     var gate = new HashSet<int>();
                     for (int ty = y; ty < y + depth; ty++)
                     for (int tx = left; tx < left + width; tx++)
@@ -592,9 +632,9 @@ namespace OpenZ.Sim
                             (!reserved[tile] || map.classes[tile] == (int)ZClass.Road) && HasDryRockSite(tx, ty))
                             gate.Add(tile);
                     }
-                    if (gate.Count < 16 || !gate.Contains(Index(roadX, y)) || !gate.Contains(Index(roadX + 1, y + depth - 1))) continue;
+                    if (gate.Count < 16 || !gate.Contains(Index(RoadGateX, y)) || !gate.Contains(Index(RoadGateX + 1, y + depth - 1))) continue;
                     int direct = depth + 4;
-                    if (VehicleDetour(gate, roadX, y - 2, y + depth + 2, direct + 4)) continue;
+                    if (VehicleDetour(gate, RoadGateX, y - 2, y + depth + 2, direct + 4)) continue;
                     foreach (int tile in gate.OrderBy(tile => tile))
                     {
                         int x = tile % w, row = tile / w;
@@ -602,6 +642,7 @@ namespace OpenZ.Sim
                         map.objects.Add(Item(7, 1, w - x - 1, h - row - 3));
                         reserved[tile] = reserved[Mirror(tile)] = true;
                     }
+                    gateCenterY = y + depth / 2;
                     return true;
                 }
                 return false;

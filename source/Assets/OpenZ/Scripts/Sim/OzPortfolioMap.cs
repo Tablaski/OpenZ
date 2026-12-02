@@ -160,6 +160,8 @@ namespace OpenZ.Sim
                 ZBuildLists.InList("vehicle_factory", vehicles - 1, type) ||
                 ZBuildLists.InList("robot_factory", robots - 1, type) ||
                 ZBuildLists.InList("fort_front", fort - 1, type)).ToArray();
+            var roadRocks = map.objects.Where(obj => obj.kind == "map_item:rock" &&
+                map.ClassAt(obj.x, obj.y + 2) == ZClass.Road).ToArray();
             Redistribute(4, VehicleTypes, tanks, obj => obj.Type != "crane" && obj.Type != "apc");
             Redistribute(3, CannonTypes, cannons, _ => true);
 
@@ -169,12 +171,19 @@ namespace OpenZ.Sim
                 int PairKey(ZMapData.Obj obj) => Math.Min(obj.y * map.width + obj.x,
                     (map.height - 2 - obj.y) * map.width + map.width - 2 - obj.x);
                 var previous = "";
+                bool hasGateGun = false;
                 foreach (var pair in map.objects.Where(obj => obj.ot == category && obj.owner == "neutral" && eligible(obj))
                     .GroupBy(PairKey).OrderBy(group => group.Key))
                 {
                     var choices = pool.Where(type => type != previous).ToArray();
                     if (choices.Length == 0) choices = pool;
                     string type = choices[random.Next(choices.Length)];
+                    if (category == 3 && !hasGateGun && pool.Contains("howitzer") &&
+                        pair.Any(obj => obj.Type == "howitzer" && roadRocks.Any(rock => CoversRoadGate(obj, rock))))
+                    {
+                        type = "howitzer";
+                        hasGateGun = true;
+                    }
                     foreach (var obj in pair)
                     {
                         obj.kind = obj.Category + ":" + type;
@@ -182,6 +191,13 @@ namespace OpenZ.Sim
                     }
                     previous = type;
                 }
+            }
+
+            static bool CoversRoadGate(ZMapData.Obj cannon, ZMapData.Obj rock)
+            {
+                double dx = cannon.x + .5 - rock.x, dy = cannon.y - 1.5 - rock.y;
+                double distanceSquared = dx * dx + dy * dy;
+                return distanceSquared >= 10 * 10 && distanceSquared <= 12.5 * 12.5;
             }
         }
 

@@ -376,6 +376,7 @@ namespace OpenZ.Multiplayer
                     {
                         var box = Hud.Img(panel, options[i] + " checkbox", OzUi.GM500);
                         box.rectTransform.TL(x, y + 10, 24, 24);
+                        box.raycastTarget = true;
                         var mark = Hud.Img(box.transform, "Checked", OzUi.Amber);
                         mark.rectTransform.Fill(4, 4, 4, 4);
                         mark.raycastTarget = false;
@@ -790,6 +791,7 @@ namespace OpenZ.Multiplayer
             portfolioActive = map.id;
             OpenPortfolioPage(PortfolioPage.Observe);
             yield return null;
+            if (page != Page.Portfolio || portfolioPage != PortfolioPage.Observe) yield break;
             IEnumerator work = null;
             try { portfolioObserver = new OzPortfolioKit.Preview(map.MatchGrid()); work = portfolioObserver.Build(); }
             catch (Exception error) { PortfolioFailure(error); }

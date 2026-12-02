@@ -16,9 +16,10 @@ namespace OpenZ.Replay
         static readonly Color RouteColor = new Color(.21f, .94f, 1);
         static readonly Color Panel = new Color(.08f, .08f, .075f, .98f);
         Vector2 panelScroll;
-        GUIStyle heading, label, button, marker, textArea, textField;
+        GUIStyle heading, label, button, marker, textArea, textField, playbackLabel;
         const string DescriptionField = "DebugDescription", DestinationField = "DebugDestination";
-        float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f), Screen.width / 440f);
+        float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f),
+            Mathf.Min(Screen.width / 440f, Screen.height / 640f));
         float Width => Screen.width / Scale;
         float Height => Screen.height / Scale;
         float SideWidth => Mathf.Clamp(Width * .25f, 268, 320);
@@ -97,6 +98,7 @@ namespace OpenZ.Replay
             heading.normal.textColor = Ink;
             label = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = true };
             label.normal.textColor = Ink;
+            playbackLabel = new GUIStyle(label) { wordWrap = false, clipping = TextClipping.Clip };
             button = new GUIStyle(GUI.skin.button) { fontSize = 11, fontStyle = FontStyle.Bold, clipping = TextClipping.Clip };
             marker = new GUIStyle(label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false };
             textArea = new GUIStyle(GUI.skin.textArea) { wordWrap = true, fontSize = 13 };
@@ -274,7 +276,7 @@ namespace OpenZ.Replay
                     trigger.Contains(mouse) ? "Restore the incident time and camera." :
                     stats.Contains(mouse) ? "Show territory and unit counts." :
                     mouse.x >= speedX && mouse.y >= y && panel.Contains(mouse) ? "Adjust playback speed." : "DEBUG PLAYBACK";
-                GUI.Label(new Rect(x, panel.y + 5, panel.width - 137, 21), title, label);
+                GUI.Label(new Rect(x, panel.y + 5, panel.width - 137, 21), title, playbackLabel);
                 GUI.Label(new Rect(panel.xMax - 123, panel.y + 5, 116, 21),
                     Relative(selectedTick) + " / " + Relative(report.triggerTick), label);
                 if (showCharts) DrawDebugStatistics();
@@ -379,7 +381,7 @@ namespace OpenZ.Replay
             string values = string.Join("  ", Enumerable.Range(1, 8)
                 .Where(team => shownTeams[team] && statistics.Teams[team])
                 .Select(team => TeamColors.Name((Team)team) + " " + Counts(sampleAtPlayhead)[team]));
-            GUI.Label(new Rect(rect.x, rect.y - 19, rect.width, 18), metric + "   " + values, label);
+            GUI.Label(new Rect(rect.x, rect.y - 19, rect.width, 18), metric + "   " + values, playbackLabel);
             if (Event.current.type != EventType.Repaint)
             {
                 DrawSeekTrack(rect);

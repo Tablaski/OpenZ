@@ -459,6 +459,8 @@ namespace OpenZ.Sim
                 {
                     if ((map.planet == "city" || volcanic) && bridgeMode >= 2)
                         DrawThroughChannel(wetClass, hot);
+                    else if (map.planet == "arctic" && bridgeMode == 1)
+                        Ellipse(cx + w * .23, cy - 6, w * .19, h * .19, wetClass);
                     else if (transverseCrossings)
                         Ellipse(cx - .5, cy - .5, 5 + wet + basin, h * (.31 + .025 * wet), wetClass, hot);
                     else
@@ -468,7 +470,7 @@ namespace OpenZ.Sim
                 if ((pools || !channel) && (map.planet != "city" || bridgeMode == 1) && !(volcanic && bridgeMode >= 2))
                     Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17),
                         8 + wet * 2 + basin, 5 + wet * 2, wetClass, hot);
-                if (map.planet == "arctic")
+                if (map.planet == "arctic" && bridgeMode >= 2)
                     Ellipse(cx + w * .18, cy * .56, w * .22, h * .11, wetClass);
                 if (volcanic && bridgeMode == 1)
                     Ellipse(cx - w * .18, cy * .6, w * .16, h * .09, wetClass, hot);
@@ -1697,9 +1699,9 @@ namespace OpenZ.Sim
 
 
             bool TryNear(int kind, int type, int x, int y, int width, int height, ZMapData.Zone zone = null,
-                int tech = 1, Func<int,int,bool> acceptable = null, bool owned = false)
+                int tech = 1, Func<int,int,bool> acceptable = null, bool owned = false, int maximumDistance = 13)
             {
-                for (int distance = 0; distance <= 13; distance++)
+                for (int distance = 0; distance <= maximumDistance; distance++)
                 for (int dy = -distance; dy <= distance; dy++)
                 for (int dx = -distance; dx <= distance; dx++)
                 {

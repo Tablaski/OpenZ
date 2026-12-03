@@ -287,7 +287,8 @@ namespace OpenZ.Sim
                 var fort = map.objects.First(o => o.kind == "building:fort_front");
                 var zone = OwnershipSector(fort);
                 return TryNear(2, 2, fortX + 5, fortY - 5, 4, 3, zone, owned: true,
-                    acceptable: (x, y) => x > zone.x && y > zone.y && x + 5 < zone.x + zone.w && y + 4 < zone.y + zone.h);
+                    acceptable: (x, y) => x > zone.x && y > zone.y &&
+                        x + 4 < zone.x + zone.w && y + 3 < zone.y + zone.h, maximumDistance: 19);
             }
 
             bool HasParallelRoadClearance() => HasParallelRoadClearance(out _);

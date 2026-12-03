@@ -9,6 +9,7 @@ namespace OpenZ.Sim
         string fortCannonOrder;
         double nextFortReview, exposureSince = -1;
         int reserveX, reserveY;
+        bool gateReservePriority;
         readonly HashSet<int> cornerDefenders = new();
 
         void PlanFortSecurity()
@@ -21,7 +22,7 @@ namespace OpenZ.Sim
                 ReviewFortExposure(gateX, gateY);
                 PlanFortCannon(gateX, gateY);
             }
-            if (homeThreatened || fortReserve == null || !Alive(fortReserve) ||
+            if (homeThreatened && !gateReservePriority || fortReserve == null || !Alive(fortReserve) ||
                 fortReserve.Owner != team || !Commandable(fortReserve) || !fortReserve.CanAttack() ||
                 fortReserve.Stunned || fortReserve.BehaviorDodging || fortReserve.AttackObject != null ||
                 !fortReserve.CanOverwriteWP()) return;
@@ -81,7 +82,9 @@ namespace OpenZ.Sim
 
             int cornerX = 0, cornerY = 0;
             double cornerRisk = ExposedCorner(gateX, gateY, out cornerX, out cornerY);
-            bool guardCorner = cornerRisk > 0 && cornerRisk >= gateRisk;
+            double gateDeadline = level == ZBotDifficulty.Zod ? GateApproachDeadline(gateX, gateY) : double.PositiveInfinity;
+            gateReservePriority = gateDeadline <= 30 && gateDeadline <= homeThreat.BombardmentDeadline;
+            bool guardCorner = !gateReservePriority && cornerRisk > 0 && cornerRisk >= gateRisk;
             if (!guardCorner && gateRisk <= 0) return;
 
             // Leave small opening armies free unless danger is already close.
@@ -94,12 +97,17 @@ namespace OpenZ.Sim
                     planned.Contains(unit.Id) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
                     unit.AttackObject != null) continue;
                 int x, y;
-                if (guardCorner ? !TryCornerPost(unit, home, cornerX, cornerY, out x, out y) :
-                    !TryReservePoint(unit, gateX, gateY, out x, out y)) continue;
+                bool post = guardCorner ? TryCornerPost(unit, home, cornerX, cornerY, out x, out y) :
+                    gateReservePriority ? TryGateInterceptPost(unit, gateX, gateY, out x, out y) :
+                    TryReservePoint(unit, gateX, gateY, out x, out y);
+                if (!post) continue;
                 double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
-                double eta = distance / Math.Max(1, unit.AiTravelSpeed);
+                double eta = gateReservePriority ? SalvageTravel(unit, x, y, before: horizon * .55) :
+                    distance / Math.Max(1, unit.AiTravelSpeed);
                 if (eta > horizon * .55) continue;
                 double value = ZAiCombat.Power(unit) / (1 + eta / 6);
+                if (gateReservePriority)
+                    value *= eta <= gateDeadline ? 1.35 : .65 / (1 + eta - gateDeadline);
                 value *= (unit == previous ? 1.2 : 1) *
                     (1 - tuning.FortRankingError * .5 * Occasion(unit.Id, home.Id, 33));
                 if (value <= score) continue;
@@ -108,6 +116,42 @@ namespace OpenZ.Sim
                 reserveX = x;
                 reserveY = y;
             }
+        }
+
+        double GateApproachDeadline(int x, int y)
+        {
+            double deadline = double.PositiveInfinity;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || !enemy.CanMove || enemy.Stunned || !home.CanEnterFort(enemy.Owner)) continue;
+                long square = ZAiGeometry.DistanceSquared(enemy, x, y);
+                if (square > 370L * 370) continue;
+                double distance = Math.Sqrt(square);
+                if (distance > 112 &&
+                    (!contacts.TryGetValue(enemy.Id, out var contact) ||
+                     (x - enemy.CenterX) * contact.Vx + (y - enemy.CenterY) * contact.Vy <= distance * 2))
+                    continue;
+                using var grid = world.Path.Kind(world.GridKindOf(enemy));
+                if (!world.Path.InSameRegion(enemy.CenterX, enemy.CenterY, x, y, enemy.IsRobot)) continue;
+                double arrival = Math.Max(0, distance - 20) / Math.Max(1, enemy.AiTravelSpeed);
+                deadline = Math.Min(deadline, arrival);
+            }
+            return deadline;
+        }
+
+        bool TryGateInterceptPost(ZObject unit, int gateX, int gateY, out int x, out int y)
+        {
+            double dx = gateX - home.CenterX, dy = gateY - home.CenterY;
+            double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            int side = (unit.CenterX - gateX) * -dy + (unit.CenterY - gateY) * dx < 0 ? -1 : 1;
+            for (int i = 0; i < 2; i++)
+            {
+                int shoulder = (i == 0 ? side : -side) * 40;
+                x = gateX + (int)((dx * 24 - dy * shoulder) / length);
+                y = gateY + (int)((dy * 24 + dx * shoulder) / length);
+                if (Reachable(unit, x, y) && !world.EngageBarrierBetween(x, y, gateX, gateY)) return true;
+            }
+            return TryReservePoint(unit, gateX, gateY, out x, out y);
         }
 
         double ExposedCorner(int gateX, int gateY, out int bestX, out int bestY)

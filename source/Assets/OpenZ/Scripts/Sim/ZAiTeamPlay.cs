@@ -16,16 +16,23 @@ namespace OpenZ.Sim
         internal readonly struct Threat
         {
             internal readonly ZObject Fort, Enemy;
-            internal readonly double Urgency, Deadline;
-            internal Threat(ZObject fort, ZObject enemy, double urgency, double deadline = double.PositiveInfinity)
-            { Fort = fort; Enemy = enemy; Urgency = urgency; Deadline = deadline; }
+            internal readonly double Urgency, Deadline, BombardmentDeadline;
+            internal Threat(ZObject fort, ZObject enemy, double urgency, double deadline = double.PositiveInfinity,
+                double bombardmentDeadline = double.PositiveInfinity)
+            {
+                Fort = fort;
+                Enemy = enemy;
+                Urgency = urgency;
+                Deadline = deadline;
+                BombardmentDeadline = bombardmentDeadline;
+            }
         }
 
         internal static Threat FortThreat(ZObject fort, List<ZObject> visibleEnemies)
         {
             if (fort == null) return default;
             ZObject first = null;
-            double urgency = 0, priority = 0, deadline = double.PositiveInfinity;
+            double urgency = 0, priority = 0, deadline = double.PositiveInfinity, bombardmentPower = 0;
             bool hasGate = fort.GetCreationMovePoint(out int gateX, out int gateY) && fort.IsFort;
             foreach (var enemy in visibleEnemies)
             {
@@ -39,7 +46,8 @@ namespace OpenZ.Sim
                     if (distance > Math.Max(120, enemy.AttackRadius + 45) && closing <= 0) continue;
                 }
                 double entry = Math.Max(0, distance - 40) / Math.Max(1, enemy.MoveSpeed);
-                double pressure = enemy.CanAttack() ? ZAiCombat.Firepower(enemy) * 28 / Math.Max(1, fort.Health) : 0;
+                double firepower = enemy.CanAttack() ? ZAiCombat.Firepower(enemy) : 0;
+                double pressure = firepower * 28 / Math.Max(1, fort.Health);
                 double value = 1 / (1 + entry / 12) + pressure;
                 if (attacking) value += 1;
                 if (enemy.IsMoving && enemy.CanMove) value *= 1.2;
@@ -53,13 +61,18 @@ namespace OpenZ.Sim
                         eta = Math.Max(0, toGate - 20) / Math.Max(1, Math.Max(enemy.AiTravelSpeed, enemy.RealMoveSpeed));
                 }
                 if (fort.IsFort && enemy.CanAttackObject(fort) && (attacking || enemy.WithinAttackRadius(fort)))
-                    eta = Math.Min(eta, Math.Max(1, fort.Health) / Math.Max(1, ZAiCombat.Firepower(enemy)));
+                {
+                    // This lower bound assumes all these guns can fire immediately and keep firing.
+                    bombardmentPower += firepower;
+                    eta = Math.Min(eta, Math.Max(1, fort.Health) / Math.Max(1, firepower));
+                }
                 if (eta > deadline || eta == deadline && value <= priority) continue;
                 deadline = eta;
                 priority = value;
                 first = enemy;
             }
-            return new Threat(fort, first, urgency, deadline);
+            double bombardment = bombardmentPower > 0 ? Math.Max(1, fort.Health) / bombardmentPower : double.PositiveInfinity;
+            return new Threat(fort, first, urgency, Math.Min(deadline, bombardment), bombardment);
         }
 
         internal Threat Relief(List<ZObject> forts, List<ZObject> visibleEnemies, ZAiTuning tuning,

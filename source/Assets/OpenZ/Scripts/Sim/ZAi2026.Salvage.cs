@@ -200,12 +200,9 @@ namespace OpenZ.Sim
             return eta;
         }
 
-        double SalvageTravel(ZObject unit, int x, int y, bool boarding = false)
+        double SalvageTravel(ZObject unit, int x, int y, bool boarding = false, double before = double.PositiveInfinity)
         {
             if (x < 0 || y < 0 || x >= world.Map.WidthPix || y >= world.Map.HeightPix) return double.PositiveInfinity;
-            using var grid = world.Path.Kind(world.GridKindOf(unit));
-            bool direct = world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, x, y, unit.IsRobot, false);
-            if (!direct && !Reachable(unit, x, y, boarding ? 4 : 0)) return double.PositiveInfinity;
             double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
             if (boarding) distance = Math.Max(0, distance - 8);
             double startTerrain = world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY);
@@ -214,7 +211,14 @@ namespace OpenZ.Sim
             double speed = Math.Max(1, (unit.RealMoveSpeed > 0 && !unit.IsRunning
                 ? unit.RealMoveSpeed / Math.Max(.25, startTerrain) : unit.MoveSpeed) * terrain);
             if (boarding && distance <= unit.MoveSpeed * unit.Stamina) distance *= .8;
-            return distance * (direct ? 1 : 1.65) / speed + ZConst.TICK;
+            double straightTime = distance / speed + ZConst.TICK;
+            if (straightTime >= before) return double.PositiveInfinity;
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            if (world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, x, y, unit.IsRobot, false))
+                return straightTime;
+            double detourTime = distance * 1.65 / speed + ZConst.TICK;
+            return detourTime >= before || !Reachable(unit, x, y, boarding ? 4 : 0)
+                ? double.PositiveInfinity : detourTime;
         }
 
         bool TrySalvageGuard(ZObject unit, ZObject target, ZObject boarder, double deadline,

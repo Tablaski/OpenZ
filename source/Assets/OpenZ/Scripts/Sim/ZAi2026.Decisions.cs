@@ -133,22 +133,37 @@ namespace OpenZ.Sim
         {
             double damage = 0;
             const int steps = 4;
+            int startX = unit.CenterX, startY = unit.CenterY;
+            int left = Math.Min(startX, x), right = Math.Max(startX, x);
+            int top = Math.Min(startY, y), bottom = Math.Max(startY, y);
+            Span<(int X, int Y, double Time)> samples = stackalloc (int, int, double)[steps + 1];
+            for (int step = 0; step <= steps; step++)
+                samples[step] = (startX + (x - startX) * step / steps, startY + (y - startY) * step / steps,
+                    duration * step / steps);
+            double predictionTime = Math.Min(duration, 2);
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
                 double firstShot = enemy.AiWeaponWait;
+                if (firstShot > duration) continue;
                 int reach = enemy.RangeTo(unit);
                 contacts.TryGetValue(enemy.Id, out var contact);
-                for (int step = 0; step <= steps; step++)
+                int enemyX = enemy.CenterX, enemyY = enemy.CenterY;
+                int futureX = enemyX + (int)(predictionTime * contact.Vx);
+                int futureY = enemyY + (int)(predictionTime * contact.Vy);
+                // Every sampled enemy position lies between its current and predicted endpoints.
+                if (Math.Max(enemyX, futureX) < (long)left - reach || Math.Min(enemyX, futureX) > (long)right + reach ||
+                    Math.Max(enemyY, futureY) < (long)top - reach || Math.Min(enemyY, futureY) > (long)bottom + reach)
+                    continue;
+                long reachSquared = (long)reach * reach;
+                foreach (var (px, py, time) in samples)
                 {
-                    double time = duration * step / steps;
                     if (time < firstShot) continue;
-                    int px = unit.CenterX + (x - unit.CenterX) * step / steps;
-                    int py = unit.CenterY + (y - unit.CenterY) * step / steps;
-                    int ex = enemy.CenterX + (int)(Math.Min(time, 2) * contact.Vx);
-                    int ey = enemy.CenterY + (int)(Math.Min(time, 2) * contact.Vy);
+                    double lookAhead = Math.Min(time, 2);
+                    int ex = enemyX + (int)(lookAhead * contact.Vx);
+                    int ey = enemyY + (int)(lookAhead * contact.Vy);
                     long dx = (long)px - ex, dy = (long)py - ey;
-                    if (dx * dx + dy * dy > (long)reach * reach ||
+                    if (dx * dx + dy * dy > reachSquared ||
                         world.EngageBarrierBetween(ex, ey, px, py) ||
                         enemy.LosActive && !world.Sight.Clear(ex, ey, world.Sight.ExemptOf(enemy), px, py, 0)) continue;
                     damage += ZAiCombat.Firepower(enemy) * Math.Max(.2, enemy.AttackSpeed);

@@ -5,7 +5,24 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        readonly List<(ZObject Unit, double FirstHit, double Damage, double Firepower, int X, int Y)> siegeFire = new(8);
+        readonly struct SiegeShooter
+        {
+            public readonly ZObject Unit;
+            public readonly double FirstHit, Damage, Firepower;
+            public readonly int X, Y;
+
+            public SiegeShooter(ZObject unit, double firstHit, double damage, double firepower, int x, int y)
+            {
+                Unit = unit;
+                FirstHit = firstHit;
+                Damage = damage;
+                Firepower = firepower;
+                X = x;
+                Y = y;
+            }
+        }
+
+        List<SiegeShooter> siegeFire = new(16), bestSiegeFire = new(16);
         readonly Dictionary<ZObject, (ZWaypoint Order, int X, int Y, double CheckedAt)> siegeMoves = new();
         readonly Dictionary<ZObject, (int X, int Y, double Until)> stalledSiegePositions = new();
         readonly HashSet<ZObject> siegeCrew = new();
@@ -20,10 +37,9 @@ namespace OpenZ.Sim
             siegeCrew.Clear();
             ReviewSiegeProgress();
 
-            ZObject target = null, defendedFort = null;
+            ZObject target = null;
             double best = double.PositiveInfinity;
             int gunLimit = 4;
-            bool sustained = false;
             if (world.Time >= 75 && strategicRatio >= 1.12 && !EmergencyAtHome)
                 foreach (var fort in enemies)
                 {
@@ -39,31 +55,27 @@ namespace OpenZ.Sim
                 }
 
             if (target != null)
-            {
-                EstimateSiegeFire(target, defendedFort, sustained ? (target == defendedFort ? 240 : 45) : 42,
-                    advance: true, gunLimit: gunLimit, sustained: sustained);
-                if (siegeFire.Count >= 2)
-                    foreach (var shooter in siegeFire)
+                foreach (var shooter in bestSiegeFire)
+                {
+                    var unit = shooter.Unit;
+                    if (unit.WithinAttackRadius(target))
                     {
-                        var unit = shooter.Unit;
-                        if (unit.WithinAttackRadius(target))
-                        {
-                            if (!SalvageOrder(unit, target, WpMode.Attack) &&
-                                !Issue(unit, target, WpMode.Attack, reason: "Concentrate fire on the fort")) continue;
-                        }
-                        else
-                        {
-                            var move = ZWaypoint.Move(shooter.X, shooter.Y);
-                            if (!MaintainsDefense(unit, move) &&
-                                !IssueMove(unit, move.x, move.y, "Take a covered position for fort fire")) continue;
-                            if (!siegeMoves.TryGetValue(unit, out var previous) || !previous.Order.Equals(move))
-                                siegeMoves[unit] = (move, unit.CenterX, unit.CenterY, world.Time);
-                        }
-                        planned.Add(unit.Id);
-                        siegeCrew.Add(unit);
-                        if (siegeCrew.Count == gunLimit) break;
+                        if (!SalvageOrder(unit, target, WpMode.Attack) &&
+                            !Issue(unit, target, WpMode.Attack, reason: "Concentrate fire on the fort")) continue;
                     }
-            }
+                    else
+                    {
+                        var move = ZWaypoint.Move(shooter.X, shooter.Y);
+                        if (!MaintainsDefense(unit, move) &&
+                            !IssueMove(unit, move.x, move.y, "Take a covered position for fort fire")) continue;
+                        if (!siegeMoves.TryGetValue(unit, out var previous) || !previous.Order.Equals(move))
+                            siegeMoves[unit] = (move, unit.CenterX, unit.CenterY, world.Time);
+                    }
+                    planned.Add(unit.Id);
+                    siegeCrew.Add(unit);
+                    if (siegeCrew.Count == gunLimit) break;
+                }
+            bestSiegeFire.Clear();
             siegeTarget = siegeCrew.Count != 0 ? target : null;
 
             releasedSiegeUnits.Clear();
@@ -86,9 +98,9 @@ namespace OpenZ.Sim
                 if (score >= best) return;
                 best = score;
                 target = option;
-                defendedFort = fort;
                 gunLimit = guns;
-                sustained = advantage;
+                // Retain every eligible shooter in case the first orders cannot be issued.
+                (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
             }
         }
 
@@ -214,8 +226,9 @@ namespace OpenZ.Sim
                     !entering && (!unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) ||
                     !EligibleAssault(unit) || InWithdrawalArea(unit, x, y) ||
                     ZAiGeometry.DistanceSquared(unit, x, y) > 420L * 420) continue;
-                double eta = SalvageTravel(unit, x, y, boarding: true);
-                if (eta >= (entering ? limit : arrival) ||
+                double deadline = entering ? limit : arrival;
+                double eta = SalvageTravel(unit, x, y, boarding: true, before: deadline);
+                if (eta >= deadline ||
                     !CanSurviveFortApproach(unit, fort, x, y, eta, entering ? .9 : .55, suppressed))
                     continue;
                 if (suppressed != null && GateStillCovered(fort, suppressed, unit, x, y, eta)) continue;
@@ -270,7 +283,7 @@ namespace OpenZ.Sim
                 }
                 if (damage >= unit.Health * .8) continue;
                 double firepower = ZAiCombat.Firepower(unit);
-                siegeFire.Add((unit, impact, firepower * unit.AttackSpeed, firepower, x, y));
+                siegeFire.Add(new SiegeShooter(unit, impact, firepower * unit.AttackSpeed, firepower, x, y));
             }
             siegeFire.Sort((left, right) =>
             {
@@ -299,7 +312,8 @@ namespace OpenZ.Sim
             if (target.IsFort && !unit.HasExplosives() ||
                 ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > (long)approach * approach) return false;
             double angle = Math.Atan2(unit.CenterY - target.CenterY, unit.CenterX - target.CenterX);
-            int range = Math.Max(1, unit.RangeTo(target) - 16);
+            int reach = unit.RangeTo(target);
+            int range = Math.Max(1, reach - 16);
             int wallOffset = target.ReachToWalls ? Math.Min(target.WidthPix, target.HeightPix) / 2 : 0;
             int arc = sustained ? 2 : 1;
             for (int bearing = -arc; bearing <= arc; bearing++)
@@ -307,21 +321,28 @@ namespace OpenZ.Sim
                 double direction = angle + bearing * Math.PI / 5;
                 int px = target.CenterX + (int)(Math.Cos(direction) * (range + wallOffset));
                 int py = target.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
-                if (!unit.InPlannedReach(target, px, py, unit.RangeTo(target)) ||
+                if (!unit.InPlannedReach(target, px, py, reach) ||
                     world.EngageBarrierBetween(px, py, target.CenterX, target.CenterY) ||
                     unit.LosActive && !world.Sight.ClearFrom(px, py, world.Sight.ExemptOf(unit), target) ||
                     stalledSiegePositions.TryGetValue(unit, out var blocked) &&
                         Math.Abs(blocked.X - px) + Math.Abs(blocked.Y - py) <= 48)
                     continue;
-                if (sustained && siegeFire.Exists(assigned => Math.Abs(assigned.X - px) + Math.Abs(assigned.Y - py) < 40))
+                if (sustained && SiegePositionInUse(px, py))
                     continue;
-                double time = SalvageTravel(unit, px, py);
+                double time = SalvageTravel(unit, px, py, before: arrival);
                 if (time >= arrival) continue;
                 arrival = time;
                 x = px;
                 y = py;
             }
             return arrival < horizon;
+        }
+
+        bool SiegePositionInUse(int x, int y)
+        {
+            foreach (var assigned in siegeFire)
+                if (Math.Abs(assigned.X - x) + Math.Abs(assigned.Y - y) < 40) return true;
+            return false;
         }
 
         bool TryFinishOpposition(ZObject unit, bool immediateFortOnly = false)

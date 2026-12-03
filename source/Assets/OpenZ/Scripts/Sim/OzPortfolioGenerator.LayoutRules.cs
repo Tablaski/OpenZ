@@ -25,7 +25,8 @@ namespace OpenZ.Sim
                 Breach,      // Clearing a tactical rock formation changes an opening.
                 Depot        // A stockpile or concentrated industrial site is an opening prize.
             }
-            enum Landform { Basins, Branches, IceIslets, IslandChain, LavaTongues, LavaRiver, InlandLava, Canal, InlandCanal }
+            enum Landform { Basins, Branches, IceIslets, MarshIslets, IslandChain, IslandCrosses, MarshReach, JungleShelf,
+                LavaTongues, LavaRiver, InlandLava, Canal, InlandCanal }
             enum Axis { Straight, Offset, Transverse }
             enum Links { Belt, Elbows, Junctions }
             enum RockLayout { Passes, Boundaries, Enclosures }
@@ -35,6 +36,8 @@ namespace OpenZ.Sim
             Links links;
             RockLayout rockLayout;
             bool transverseCrossings => axis == Axis.Transverse;
+            bool UsesIslandHubs => landform is Landform.IslandChain or Landform.IslandCrosses;
+            bool UsesInfantryIsland => landform is Landform.IceIslets or Landform.MarshIslets;
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
@@ -63,7 +66,7 @@ namespace OpenZ.Sim
                 composition = settings.advanced && !randomizedSettings && settings.route == 1 ? Composition.Spine :
                     settings.advanced && !randomizedSettings && settings.route == 2 ? Composition.OffsetBanks :
                     compatible[random.Next(compatible.Count)];
-                axis = bridgeMode == 2 && (map.planet is "arctic" or "desert" or "jungle") && random.Next(3) == 0
+                axis = bridgeMode == 2 && !volcanic && random.Next(3) == 0
                     ? Axis.Transverse : random.Next(2) == 0 ? Axis.Straight : Axis.Offset;
                 if (settings.advanced && !randomizedSettings && settings.route != 0)
                     axis = settings.route == 1 ? Axis.Straight : Axis.Offset;
@@ -72,19 +75,23 @@ namespace OpenZ.Sim
                 landform = map.planet switch
                 {
                     "volcanic" => bridgeMode == 1 ? Landform.LavaTongues : bridgeMode >= 3 ? Landform.InlandLava : Landform.LavaRiver,
+                    "arctic" or "city" or "desert" when randomizedSettings && bridgeMode == 2 && w >= 110 && h >= 104 &&
+                        cols <= 4 && random.Next(map.planet == "arctic" ? 3 : 6) == 0 =>
+                            random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain,
                     "city" when bridgeMode >= 2 => bridgeMode >= 3 ? Landform.InlandCanal : Landform.Canal,
-                    "arctic" when randomizedSettings && bridgeMode == 2 && w >= 110 && h >= 104 &&
-                        cols <= 4 && random.Next(3) == 0 => Landform.IslandChain,
                     "arctic" when settings.advanced && settings.infantry > 0 ||
                         randomizedSettings && random.Next(3) != 0 => Landform.IceIslets,
                     "arctic" => Landform.Basins,
+                    "jungle" when randomizedSettings && transverseCrossings => Landform.MarshReach,
+                    "jungle" when randomizedSettings && random.Next(3) == 0 => Landform.MarshIslets,
+                    "jungle" when randomizedSettings && random.Next(3) == 0 => Landform.JungleShelf,
                     _ => random.Next(2) == 0 ? Landform.Basins : Landform.Branches
                 };
             }
 
             void SelectCrossingSites()
             {
-                if (landform == Landform.IslandChain) axis = Axis.Offset;
+                if (UsesIslandHubs) axis = Axis.Offset;
             }
 
             readonly struct Footprint
@@ -129,6 +136,54 @@ namespace OpenZ.Sim
             readonly List<HashSet<int>> wetRegions = new();
             readonly List<Footprint> islandHubs = new();
             readonly HashSet<int> frozenShore = new();
+            readonly Dictionary<int, int> jungleCliffArt = new();
+
+            bool DrawJungleShelf()
+            {
+                var sites = new List<(int Along, int Across, int Length, bool Vertical)>();
+                foreach (bool vertical in new[] { false, true })
+                {
+                    int acrossLimit = vertical ? w - 9 : cy - 8;
+                    int alongLimit = vertical ? cy - 3 : w - 9;
+                    for (int across = 9; across < acrossLimit; across++)
+                    {
+                        int run = 0;
+                        for (int along = 9; along < alongLimit; along++)
+                        {
+                            int Cell(int offset) => vertical ? Index(across + offset, along) : Index(along, across + offset);
+                            bool road = map.classes[Cell(0)] == (int)ZClass.Road && map.classes[Cell(1)] == (int)ZClass.Road;
+                            bool clear = road && new[] { -6, -5, -4, -3, -2, 3, 4, 5, 6, 7 }.All(offset =>
+                                !reserved[Cell(offset)] && map.classes[Cell(offset)] == (int)ZClass.Ground);
+                            run = clear ? run + 1 : 0;
+                            if (run is 11 or 15 or 19) sites.Add((along - run + 1, across, run, vertical));
+                        }
+                    }
+                }
+                if (sites.Count == 0) return false;
+                var site = sites.OrderByDescending(option => option.Length).ThenBy(_ => random.Next(10000)).First();
+                int down = site.Vertical ? 75 : 77, up = site.Vertical ? 70 : 74;
+                for (int n = 0; n < site.Length; n++)
+                {
+                    int depth = n > 2 && n < site.Length - 3 ? 5 : 4;
+                    DrawGully(-1 - depth);
+                    DrawGully(3);
+
+                    void DrawGully(int first)
+                    {
+                        for (int across = 0; across < depth; across++)
+                        {
+                            int side = site.Across + first + across, along = site.Along + n;
+                            int tile = site.Vertical ? Index(side, along) : Index(along, side);
+                            int art = across == 0 ? down : across == depth - 1 ? up : OzPortfolioMap.GeneratedJungleRavineFloor;
+                            jungleCliffArt.Add(tile, art);
+                            jungleCliffArt.Add(Mirror(tile), art == down ? up : art == up ? down : art);
+                            reserved[tile] = reserved[Mirror(tile)] = true;
+                            map.classes[tile] = map.classes[Mirror(tile)] = (int)ZClass.Impassable;
+                        }
+                    }
+                }
+                return true;
+            }
 
             void DrawIslandChain()
             {
@@ -169,6 +224,18 @@ namespace OpenZ.Sim
                 var link = Item(2, 7, left.Right - 1, cy - 2);
                 link.extra_links = sideways - 5;
                 bridges.Add(link);
+                if (landform == Landform.IslandCrosses)
+                {
+                    int west = left.X - 1;
+                    while (west > 6 && WetAt(west, cy - 1) && WetAt(west, cy)) west--;
+                    int length = left.X - west + 1;
+                    if (length is < 7 or > 34) return false;
+                    var approach = Item(2, 7, west, cy - 2);
+                    var opposite = Item(2, 7, w - west - length, cy - 2);
+                    approach.extra_links = opposite.extra_links = length - 5;
+                    bridges.Add(approach);
+                    bridges.Add(opposite);
+                }
                 return bridges.All(bridge =>
                 {
                     var box = Bounds(bridge);
@@ -184,6 +251,8 @@ namespace OpenZ.Sim
                 int column = left.X + left.W / 2 - 1;
                 Road(column, left.Y, column, left.Bottom - 2);
                 Road(column, cy - 1, left.Right - 1, cy - 1);
+                if (landform == Landform.IslandCrosses)
+                    Road(left.X, cy - 1, column, cy - 1);
             }
 
             void FreezeShore()
@@ -219,9 +288,9 @@ namespace OpenZ.Sim
                 }
             }
 
-            bool HasArcticIslandObjectives()
+            bool HasIslandObjectives()
             {
-                if (map.planet != "arctic") return true;
+                if (map.planet != "arctic" && !UsesInfantryIsland && !UsesIslandHubs) return true;
                 var land = map.classes.Select(c => c <= (int)ZClass.Road).ToArray();
                 foreach (var bridge in Bridges)
                 {
@@ -266,7 +335,7 @@ namespace OpenZ.Sim
                         queue.Enqueue(tile);
                     }
                 }
-                return landform != Landform.IslandChain || hubs == 2;
+                return !UsesIslandHubs || hubs == 2;
             }
 
             bool TrimUnservedRoadEnds()
@@ -389,10 +458,11 @@ namespace OpenZ.Sim
             bool HasCityCanalOutlets()
             {
                 if (map.planet != "city" || bridgeMode < 2) return true;
-                for (int x = 0; x < w; x++)
-                    if (WetAt(x, 0) || WetAt(x, h - 1)) return false;
-                int[] mouth = Enumerable.Range(1, h - 2).Where(y => WetAt(0, y)).ToArray();
-                if (landform == Landform.InlandCanal) return mouth.Length == 0;
+                int size = transverseCrossings ? w : h, length = transverseCrossings ? h : w;
+                for (int i = 0; i < length; i++)
+                    if (transverseCrossings ? WetAt(0, i) || WetAt(w - 1, i) : WetAt(i, 0) || WetAt(i, h - 1)) return false;
+                int[] mouth = Enumerable.Range(1, size - 2).Where(i => transverseCrossings ? WetAt(i, 0) : WetAt(0, i)).ToArray();
+                if (landform == Landform.InlandCanal || UsesIslandHubs) return mouth.Length == 0;
                 return mouth.Length is >= 2 and <= 3 && mouth[mouth.Length - 1] - mouth[0] == mouth.Length - 1;
             }
 
@@ -408,7 +478,7 @@ namespace OpenZ.Sim
                         if (wet[DeckTile(bridge, -1, row)] != 1 || wet[DeckTile(bridge, 4, row)] != 1) continue;
                         for (int lane = 0; lane < 4; lane++) wet[DeckTile(bridge, lane, row)] = 2;
                     }
-                bool throughRequired = landform is Landform.Canal or Landform.LavaRiver;
+                bool throughRequired = landform is Landform.Canal or Landform.LavaRiver or Landform.MarshReach;
                 var region = new List<int>();
                 var queue = new Queue<int>();
                 bool through = false;
@@ -421,8 +491,8 @@ namespace OpenZ.Sim
                     while (queue.TryDequeue(out int tile))
                     {
                         int x = tile % w;
-                        west |= x == 0;
-                        east |= x == w - 1;
+                        west |= transverseCrossings ? tile / w == 0 : x == 0;
+                        east |= transverseCrossings ? tile / w == h - 1 : x == w - 1;
                         if (x != 0) Offer(tile - 1);
                         if (x != w - 1) Offer(tile + 1);
                         Offer(tile - w);
@@ -477,6 +547,21 @@ namespace OpenZ.Sim
                     }
                 }
                 return pending.Count == 0;
+            }
+
+            bool TerrainChangesApproach(HashSet<int> relief)
+            {
+                var blocked = OpeningObstacles();
+                var targets = OpeningPrizes().Where(obj => relief.Any(tile =>
+                    Math.Abs(tile % w - obj.x) + Math.Abs(tile / w - obj.y) <= 23)).ToArray();
+                foreach (int start in required.Take(2))
+                {
+                    var actual = TravelDistances(blocked, new[] { start }, weighted: true);
+                    var level = TravelDistances(blocked, new[] { start }, weighted: true, driedTerrain: relief);
+                    if (targets.Any(obj => AccessCost(level, obj.x, obj.y) >= 0 &&
+                        AccessCost(actual, obj.x, obj.y) - AccessCost(level, obj.x, obj.y) >= 25)) return true;
+                }
+                return false;
             }
 
             bool HasActiveCenter()

@@ -35,7 +35,7 @@ namespace OpenZ.Experimental
                         int from = origin + col * step;
                         if (Face(map, from, vertical) != -1) continue;
                         int end = col + 1;
-                        while (end < width - 1 && end - col <= 12 && IsBasinFloor(map.classes[origin + end * step]))
+                        while (end < width - 1 && end - col <= 12 && IsBasinFloor(map, origin + end * step))
                             end++;
                         if (end - col < 3 || end - col > 12 || end >= width - 1 ||
                             Face(map, origin + end * step, vertical) != 1) continue;
@@ -97,8 +97,9 @@ namespace OpenZ.Experimental
             assigned[index] = true;
         }
 
-        static bool IsBasinFloor(int type) =>
-            type == (int)ZClass.Ground || type == (int)ZClass.Water || type == (int)ZClass.DeepWater;
+        static bool IsBasinFloor(ZMapData map, int index) =>
+            map.classes[index] is (int)ZClass.Ground or (int)ZClass.Water or (int)ZClass.DeepWater ||
+            map.classes[index] == (int)ZClass.Impassable && map.tiles[index] == OzPortfolioMap.GeneratedJungleRavineFloor;
 
         static int Face(ZMapData map, int index, bool vertical)
         {

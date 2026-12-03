@@ -11,6 +11,7 @@ namespace OpenZ.Sim
         internal const int CurrentSchema = 1;
         internal const int TerrainVersion = 5;
         internal const int GeneratedIceTile = 246;
+        internal const int GeneratedJungleRavineFloor = -2;
         public int schema = CurrentSchema;
         public string id, title, seed;
         public string generationStyle;
@@ -278,10 +279,15 @@ namespace OpenZ.Sim
         static bool ValidTerrainArt(ZMapData map)
         {
             if (map.tiles == null || map.tiles.Length == 0) return true;
-            if (map.planet != "arctic" || map.tiles.Length != map.classes.Length) return false;
+            if (map.tiles.Length != map.classes.Length || map.planet is not ("arctic" or "jungle")) return false;
             for (int tile = 0; tile < map.tiles.Length; tile++)
-                if (map.tiles[tile] != 0 && (map.tiles[tile] != GeneratedIceTile || map.classes[tile] != (int)ZClass.Ground))
-                    return false;
+            {
+                int art = map.tiles[tile];
+                if (art == 0) continue;
+                bool valid = map.planet == "arctic" ? art == GeneratedIceTile && map.classes[tile] == (int)ZClass.Ground :
+                    art is GeneratedJungleRavineFloor or 75 or 70 or 77 or 74 && map.classes[tile] == (int)ZClass.Impassable;
+                if (!valid) return false;
+            }
             return true;
         }
     }

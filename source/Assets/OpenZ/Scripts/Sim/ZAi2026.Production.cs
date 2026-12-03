@@ -76,7 +76,7 @@ namespace OpenZ.Sim
             double nextValue = 0, restartValue = 0;
             foreach (string type in available)
             {
-                if (!CanPlanFactoryUnit(factory, type) || Excluded(type)) continue;
+                if (!CanPlanFactoryUnit(factory, type) || Excluded(type) || boarding && type != "grunt") continue;
                 var stats = world.S.Unit(type);
                 if (stats == null) continue;
                 if (current == null && advanced && enemy == null && SupportProduction(factory, type))
@@ -172,7 +172,7 @@ namespace OpenZ.Sim
 
         bool NeedsBoardingCrews(ZObject factory)
         {
-            if (world.Time >= 135 || !factory.GetCreationMovePoint(out int x, out int y) ||
+            if (EmergencyAtHome || world.Time >= 135 || !factory.GetCreationMovePoint(out int x, out int y) ||
                 world.S.Unit("grunt") is not ZUnitSettings grunt) return false;
             int need = 0;
             double ready = factory.BuildTimeModified(grunt.build_time);

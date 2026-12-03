@@ -7,7 +7,7 @@ namespace OpenZ.Sim
     {
         ZObject fortReserve;
         string fortCannonOrder;
-        double nextFortReview, exposureSince = -1;
+        double nextFortReview, nextCounterattack, exposureSince = -1;
         int reserveX, reserveY;
         bool gateReservePriority;
         readonly HashSet<int> cornerDefenders = new();
@@ -22,6 +22,7 @@ namespace OpenZ.Sim
                 ReviewFortExposure(gateX, gateY);
                 PlanFortCannon(gateX, gateY);
             }
+            if (level == ZBotDifficulty.Zod) PlanFortCounterattack(gateX, gateY);
             if (homeThreatened && !gateReservePriority || fortReserve == null || !Alive(fortReserve) ||
                 fortReserve.Owner != team || !Commandable(fortReserve) || !fortReserve.CanAttack() ||
                 fortReserve.Stunned || fortReserve.BehaviorDodging || fortReserve.AttackObject != null ||
@@ -83,7 +84,11 @@ namespace OpenZ.Sim
             int cornerX = 0, cornerY = 0;
             double cornerRisk = ExposedCorner(gateX, gateY, out cornerX, out cornerY);
             double gateDeadline = level == ZBotDifficulty.Zod ? GateApproachDeadline(gateX, gateY) : double.PositiveInfinity;
-            gateReservePriority = gateDeadline <= 30 && gateDeadline <= homeThreat.BombardmentDeadline;
+            bool imminentEntry = gateDeadline <= 30 && gateDeadline <= homeThreat.BombardmentDeadline;
+            bool keepGateCovered = level == ZBotDifficulty.Zod && cornerRisk > 0 && staticPower == 0 &&
+                units.Count >= 2 && homeThreat.BombardmentDeadline > 15;
+            gateReservePriority = imminentEntry || keepGateCovered;
+            if (keepGateCovered) gateRisk = Math.Max(28, gateRisk);
             bool guardCorner = !gateReservePriority && cornerRisk > 0 && cornerRisk >= gateRisk;
             if (!guardCorner && gateRisk <= 0) return;
 
@@ -152,6 +157,48 @@ namespace OpenZ.Sim
                 if (Reachable(unit, x, y) && !world.EngageBarrierBetween(x, y, gateX, gateY)) return true;
             }
             return TryReservePoint(unit, gateX, gateY, out x, out y);
+        }
+
+        void PlanFortCounterattack(int gateX, int gateY)
+        {
+            if (!homeThreatened || units.Count < 2 || world.Time < nextCounterattack) return;
+            nextCounterattack = world.Time + .75;
+            // A corner sortie needs a unit left at the entrance, or an existing gun covering it.
+            if (gateReservePriority && (fortReserve == null || !Alive(fortReserve) || fortReserve.Owner != team)) return;
+
+            ZObject defender = null, target = null;
+            double best = 0;
+            foreach (var attacker in enemies)
+            {
+                if (attacker.AttackObject != home || attacker == defenseThreat || !attacker.CanAttack() ||
+                    ZAiGeometry.DistanceSquared(attacker, gateX, gateY) <= 128L * 128) continue;
+                bool engaged = false;
+                foreach (var ally in allies)
+                    if (ally.AttackObject == attacker || SalvageOrder(ally, attacker, WpMode.Attack))
+                    {
+                        engaged = true;
+                        break;
+                    }
+                if (engaged) continue;
+
+                double deadline = Math.Min(18, homeThreat.BombardmentDeadline);
+                foreach (var unit in units)
+                {
+                    if (unit == fortReserve || unit == sortieCrew || IsFrontCover(unit) ||
+                        planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                        HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) || unit.AttackObject != null ||
+                        !unit.CanAttackObject(attacker) || !SafeShot(unit, attacker) ||
+                        ZAiGeometry.DistanceSquared(unit, attacker.CenterX, attacker.CenterY) > 400L * 400) continue;
+                    double time = TimeToFire(unit, attacker, deadline);
+                    if (time > deadline || !CanCommitAttack(unit, attacker)) continue;
+                    double score = ZAiCombat.Firepower(attacker) / (1 + time);
+                    if (score <= best) continue;
+                    defender = unit;
+                    target = attacker;
+                    best = score;
+                }
+            }
+            if (defender != null) Issue(defender, target, WpMode.Attack, reason: "Counterattack a fort bombardment");
         }
 
         double ExposedCorner(int gateX, int gateY, out int bestX, out int bestY)

@@ -10,7 +10,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 - Solo + Multiplayer — Zod anticipates reinforcements from enemy factories and positions units to cover threatened production flags before an attack arrives. Skilled estimates reinforcements from the units it sees leaving factories.
 - Solo + Multiplayer — Zod can shell a factory to delay a dangerous unit when a capture or local fight offers no better use for the shooter.
-- Solo + Multiplayer — AI 2026 compares how quickly opponents can enter its fort or destroy it with their combined fire. Zod sends its reserve toward the entrance when entry is the more urgent threat.
+- Solo + Multiplayer — AI 2026 compares how quickly opponents can enter its fort or destroy it with their combined fire. Zod can cover the entrance and counterattack a vulnerable bombardment force at the same time.
 
 ## OpenZ-VK 1.5.191 (3 Dec 2026)
 

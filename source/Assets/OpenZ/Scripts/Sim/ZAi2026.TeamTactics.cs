@@ -143,6 +143,22 @@ namespace OpenZ.Sim
             double speed = Math.Max(1, unit.AiTravelSpeed);
             double approach = Math.Max(0, ZAiGeometry.Distance(unit, defenseThreat) - unit.RangeTo(defenseThreat));
             bool inRange = unit.WithinAttackRadius(defenseThreat);
+            bool cornerBombardment = level == ZBotDifficulty.Zod && fort && defenseFort == home &&
+                defenseThreat.AttackObject == home &&
+                ZAiGeometry.DistanceSquared(defenseThreat, gateX, gateY) > 128L * 128;
+            if (cornerBombardment && unit == fortReserve && gateReservePriority)
+            {
+                eta = double.PositiveInfinity;
+                if (!TryGateInterceptPost(unit, gateX, gateY, out int holdX, out int holdY)) return false;
+                eta = SalvageTravel(unit, holdX, holdY);
+                order = ZWaypoint.Move(holdX, holdY);
+                return !double.IsInfinity(eta);
+            }
+            if (cornerBombardment && !CanCommitAttack(unit, defenseThreat))
+            {
+                eta = double.PositiveInfinity;
+                return false;
+            }
             if (SafeShot(unit, defenseThreat) &&
                 (fort && inRange ||
                     !UnsupportedRobotChase(unit, defenseThreat) &&

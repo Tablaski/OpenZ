@@ -255,6 +255,7 @@ namespace OpenZ.Replay
                 "Defend a production flag" => "Defend factory flag",
                 "Screen a threatened production front" => "Screen factory front",
                 "Delay a dangerous enemy reinforcement" => "Delay dangerous reinforcement",
+                "Counterattack a fort bombardment" => "Counterattack fort bombardment",
                 "Suppress the gate together" => "Suppress gate defenses",
                 _ => null
             };

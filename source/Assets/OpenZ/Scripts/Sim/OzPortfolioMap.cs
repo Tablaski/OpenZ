@@ -16,6 +16,7 @@ namespace OpenZ.Sim
         public string id, title, seed;
         public string generationStyle;
         public string generationPlan;
+        public CannonGuard[] cannonGuards;
         public ZMapData grid;
         public int builtWith, matches;
         public bool favorite;
@@ -27,6 +28,13 @@ namespace OpenZ.Sim
         public int[] scores = new int[3];
 
         internal static readonly string[] CannonTypes = { "gatling", "gun", "howitzer", "missile_cannon" };
+        internal static readonly int[] CannonAttackRadius = { 120, 128, 200, 144 };
+        [Serializable]
+        internal sealed class CannonGuard
+        {
+            public int cannonX, cannonY, engagementX, engagementY, protectedX, protectedY;
+            public bool besideFlag;
+        }
         internal static readonly string[] VehicleTypes = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" };
         internal bool Playable => builtWith == TerrainVersion;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
@@ -185,8 +193,20 @@ namespace OpenZ.Sim
                 {
                     var choices = pool.Where(type => type != previous).ToArray();
                     if (choices.Length == 0) choices = pool;
+                    if (category == 3 && cannonGuards?.Length > 0)
+                    {
+                        var guard = cannonGuards.FirstOrDefault(site => site != null &&
+                            pair.Any(obj => obj.x == site.cannonX && obj.y == site.cannonY));
+                        if (guard != null)
+                        {
+                            var covering = pool.Where(candidate => WithinCannonReach(Array.IndexOf(CannonTypes, candidate),
+                                guard.cannonX + 1, guard.cannonY + 1, guard.engagementX, guard.engagementY)).ToArray();
+                            if (covering.Length > 0) choices = covering;
+                        }
+                    }
                     string type = choices[random.Next(choices.Length)];
-                    if (category == 3 && !hasGateGun && pool.Contains("howitzer") &&
+                    if (category == 3 && !hasGateGun &&
+                        (cannonGuards?.Length > 0 ? choices : pool).Contains("howitzer") &&
                         pair.Any(obj => obj.Type == "howitzer" && (roadRocks.Any(rock => CoversRoadGate(obj, rock)) ||
                             narrowFlags.Any(flag => CoversFlag(obj, flag)))))
                     {
@@ -215,6 +235,32 @@ namespace OpenZ.Sim
                 int distanceSquared = dx * dx + dy * dy;
                 return distanceSquared >= 6 * 6 && distanceSquared <= 8 * 8;
             }
+        }
+
+        internal static bool WithinCannonReach(int type, int x, int y, int targetX, int targetY, bool effectiveEdge = false)
+        {
+            int dx = 16 * (targetX - x) + 8, dy = 16 * (targetY - y) + 8;
+            int range = CannonAttackRadius[type], distance = dx * dx + dy * dy;
+            return distance <= range * range && (!effectiveEdge || distance * 25 >= range * range * 16);
+        }
+
+        internal bool ValidCannonGuards()
+        {
+            if (cannonGuards == null || cannonGuards.Length == 0) return true;
+            if (cannonGuards.Length > grid.zones.Count / 2) return false;
+            var sites = new HashSet<(int X, int Y)>();
+            foreach (var guard in cannonGuards)
+            {
+                if (guard == null || !InBounds(guard.engagementX, guard.engagementY) ||
+                    !InBounds(guard.protectedX, guard.protectedY) || !sites.Add((guard.cannonX, guard.cannonY))) return false;
+                var cannon = grid.objects.FirstOrDefault(o =>
+                    o.ot == 3 && o.owner == "neutral" && o.x == guard.cannonX && o.y == guard.cannonY);
+                if (cannon == null || !WithinCannonReach(cannon.oid, cannon.x + 1, cannon.y + 1,
+                    guard.engagementX, guard.engagementY, effectiveEdge: true)) return false;
+            }
+            return true;
+
+            bool InBounds(int x, int y) => x >= 0 && x < grid.width && y >= 0 && y < grid.height;
         }
 
         internal static bool HasNarrowFlagApproach(ZMapData map, int x, int y)

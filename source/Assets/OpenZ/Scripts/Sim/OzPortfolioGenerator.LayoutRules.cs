@@ -188,10 +188,13 @@ namespace OpenZ.Sim
             void DrawIslandChain()
             {
                 bool openLake = map.planet == "arctic";
-                Ellipse(cx - .5, cy - .5, w * (openLake ? .41 : .34), h * (openLake ? .255 : .205), ZClass.Water);
-                int centre = cx - Math.Min(openLake ? 25 : 23, w / 6);
-                int depth = (openLake ? 14 : 12) + wet;
-                var island = new Footprint(centre - 10, cy - depth, 20, 2 * depth);
+                bool crossroads = landform == Landform.IslandCrosses;
+                Ellipse(cx - .5, cy - .5, w * (crossroads || openLake ? .41 : .34),
+                    h * (crossroads || openLake ? .255 : .205), ZClass.Water);
+                int centre = cx - (crossroads ? Math.Min(29, w / 5) : Math.Min(openLake ? 25 : 23, w / 6));
+                int depth = (crossroads ? 17 : openLake ? 14 : 12) + wet;
+                int islandWidth = crossroads ? 26 : 20;
+                var island = new Footprint(centre - islandWidth / 2, cy - depth, islandWidth, 2 * depth);
                 islandHubs.Add(island);
                 islandHubs.Add(new Footprint(w - island.Right, h - island.Bottom, island.W, island.H));
                 for (int y = island.Y; y < island.Bottom; y++)
@@ -375,6 +378,7 @@ namespace OpenZ.Sim
                         MarkApproach(box.X + box.W / 2 - 1, obj.oid == 1 ? box.Y - 2 : box.Bottom);
                     }
                 }
+                foreach (var site in guardSites) MarkApproach(site.TargetX, site.TargetY);
                 foreach (var bridge in Bridges)
                 {
                     for (int row = 0; row < bridge.extra_links + 4; row++)

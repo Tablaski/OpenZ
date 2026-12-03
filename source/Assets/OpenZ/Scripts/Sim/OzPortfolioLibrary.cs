@@ -165,6 +165,7 @@ namespace OpenZ.Sim
             entry.vehicleChoice >= 0 && entry.vehicleChoice <= 4 && entry.fortTurrets?.Length == 4 &&
             entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
             entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid) &&
+            entry.ValidCannonGuards() &&
             (entry.startingVehicles == null || entry.startingVehicles.Length == 0 ||
                 entry.startingVehicles.All(choice => choice >= 0 && choice <= OzPortfolioMap.VehicleTypes.Length + 1) &&
                 entry.startingVehicles.Length == OzPortfolioMap.VehicleSlots(entry.grid).Length);

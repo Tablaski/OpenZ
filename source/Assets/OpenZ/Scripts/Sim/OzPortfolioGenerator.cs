@@ -97,6 +97,7 @@ namespace OpenZ.Sim
                 {
                     grid = grid, id = id, seed = seed, authoredPickups = true, generationStyle = layout.Style,
                     generationPlan = layout.Plan,
+                    cannonGuards = layout.CannonGuards(),
                     title = words.First[first] + " " + words.Second[second]
                 };
             }
@@ -990,7 +991,8 @@ namespace OpenZ.Sim
                         TryRoad(RoadCells(x, before, x, after));
                     }
                 }
-                bool needsFrontage = transverseCrossings || UsesIslandHubs || map.planet == "arctic" && cols == 6;
+                bool needsFrontage = transverseCrossings || UsesIslandHubs || landform == Landform.MarshIslets ||
+                    map.planet == "arctic" && cols == 6;
                 if (HasEnoughRoads() && !needsFrontage) return true;
                 int[] nearRoad = needsFrontage ? RoadDistances(OpeningObstacles()) : null;
                 foreach (var zone in map.zones.Where(OwnsNorthCopy))
@@ -1272,7 +1274,7 @@ namespace OpenZ.Sim
                     var islandSector = sectors.First(z => islandHubs.Any(hub => hub.Contains(flags[z].x, flags[z].y)));
                     var flag = flags[islandSector];
                     if (!PlaceFactory(islandSector, 4, mustBeOnIsland: true) &&
-                        !TryPlaceGuardGun(flag.x, flag.y, 5, 10, 2, islandSector))
+                        !TryPlaceGuardGun(flag.x, flag.y, 2, islandSector))
                     {
                         populationFailure = "usable robot production or cannon frontage on an island hub";
                         return false;
@@ -1323,7 +1325,7 @@ namespace OpenZ.Sim
                         if (zone.w * zone.h <= SmallSectorLimit) valuable.Add(zone);
                         continue;
                     }
-                    if (guns > 0 && TryPlaceGuardGun(flag.x, flag.y, 5, 10, random.Next(4), zone))
+                    if (guns > 0 && TryPlaceGuardGun(flag.x, flag.y, random.Next(4), zone))
                     {
                         guns--;
                         valuable.Add(zone);
@@ -1651,7 +1653,7 @@ namespace OpenZ.Sim
                     if (usableReserves >= 2 || usableReserves == 1 && zone.w * zone.h <= SmallSectorLimit) continue;
                     if (occupants.Any(o => o.owner == "neutral" && o.ot == 3 &&
                         Math.Abs(o.x + 1 - flag.x) + Math.Abs(o.y + 1 - flag.y) <= 13 &&
-                        ClearGuardLane(o.x + 1, o.y + 1, flag.x, flag.y) &&
+                        IsGuardGun(o) &&
                         !OccludesFort(o.x + 1, o.y + 1))) continue;
                     if (occupants.Any(o => o.owner == "neutral" && o.kind == "building:radar" &&
                         NearFlag(o.x + 2, o.y + 1) && Reachable(o.x + 2, o.y + 3))) continue;
@@ -1823,48 +1825,111 @@ namespace OpenZ.Sim
                 return false;
             }
 
-            bool TryPlaceGuardGun(int targetX, int targetY, int minRange, int maxRange, int type, ZMapData.Zone zone)
+            bool TryPlaceGuardGun(int flagX, int flagY, int type, ZMapData.Zone zone)
             {
-                maxRange = Math.Min(maxRange, new[] { 7, 8, 12, 9 }[type]);
-                for (int range = maxRange; range >= minRange; range--)
-                for (int dy = -3; dy <= 3; dy++)
-                foreach (int side in new[] { 1, -1 })
+                if (!ProducerSafe(zone)) return false;
+                var blocked = OpeningObstacles();
+                int flag = Index(flagX, flagY);
+                var bridgeMouths = Bridges.SelectMany(BridgeMouths).ToArray();
+                var approaches = new List<(int Tile, int Protected, bool Flag)>();
+                int[][] deployments = new[] { "blue", "red" }.Select(owner =>
+                    TravelDistances(blocked, OpeningUnits(owner, infantry: true), vehicle: false, weighted: true, swim: true)).ToArray();
+                foreach (var mouth in bridgeMouths)
                 {
-                    int x = targetX + side * range - 1, y = targetY + dy - 1;
-                    if (x < 6 || y < 5 || x + 3 >= w - 5 || y + 3 >= cy ||
-                        range * range + dy * dy > maxRange * maxRange) continue;
-                    if (!Inside(zone, x, y) || !Inside(zone, x + 1, y + 1) || !ProducerSafe(zone) ||
-                        !CannonBelongsToSector(x, y, zone)) continue;
-                    if (!KeepsObjectClearance(new Footprint(x, y, 2, 2), 3) ||
-                        !KeepsObjectClearance(new Footprint(w - x - 2, h - y - 2, 2, 2), 3)) continue;
-                    int tile = Index(x, y);
-                    var footprint = new[] { tile, tile + 1, tile + w, tile + w + 1 };
-                    if (footprint.Any(i => reserved[i] || map.classes[i] != (int)ZClass.Ground)) continue;
-                    if (!ClearGuardLane(x + 1, y + 1, targetX, targetY)) continue;
-                    if (!Pair(3, type, x, y, 2, 2)) continue;
-                    guardSites.Add((map.objects[map.objects.Count - 2], targetX, targetY));
-                    foreach (int cell in GuardLane(x + 1, y + 1, targetX, targetY))
+                    int x = mouth.X + mouth.W / 2 - 1, y = mouth.Y + mouth.H / 2 - 1;
+                    if (Math.Abs(x - flagX) + Math.Abs(y - flagY) > 20) continue;
+                    AddApproaches(Index(x, y), needsRoad: true, isFlag: false);
+                }
+                foreach (var factory in map.objects.Where(o => o.ot == 2 && o.oid is 4 or 5 && Inside(zone, o.x, o.y)))
+                    AddApproaches(Index(factory.x + 2, factory.y + 5), needsRoad: true, isFlag: false);
+                AddApproaches(flag, needsRoad: false, isFlag: true);
+
+                var junctions = approaches.Where(aim => aim.Flag && IsPavedJunction(aim.Tile))
+                    .Select(aim => (aim.Tile, aim.Protected, Flag: false)).ToArray();
+                foreach (var aim in approaches.Where(aim => !aim.Flag).Concat(junctions)
+                    .Concat(approaches.Where(aim => aim.Flag)).Distinct())
+                {
+                    int ax = aim.Tile % w, ay = aim.Tile / w;
+                    int reach = (OzPortfolioMap.CannonAttackRadius[type] + 15) / 16;
+                    for (int y = Math.Max(zone.y, ay - reach - 1); y < Math.Min(zone.y + zone.h - 1, ay + reach); y++)
+                    for (int x = Math.Max(zone.x, ax - reach - 1); x < Math.Min(zone.x + zone.w - 1, ax + reach); x++)
                     {
-                        protectedGunFrontage.Add(cell);
-                        protectedGunFrontage.Add(Mirror(cell));
+                        if (x < 6 || y < 5 || x + 3 >= w - 5 || y + 3 >= cy ||
+                            !OzPortfolioMap.WithinCannonReach(type, x + 1, y + 1, ax, ay, effectiveEdge: true)) continue;
+                        int dx = x + 1 - flagX, dy = y + 1 - flagY;
+                        if (aim.Flag && dx * dx + dy * dy > 20) continue;
+                        if (!aim.Flag && Math.Abs(dx) + Math.Abs(dy) > 19) continue;
+                        var box = new Footprint(x, y, 2, 2);
+                        if (bridgeMouths.Any(mouth => mouth.Gap(box) < 5) || !CannonBelongsToSector(x, y, zone) ||
+                            !KeepsObjectClearance(box, 3) ||
+                            !KeepsObjectClearance(new Footprint(w - x - 2, h - y - 2, 2, 2), 3)) continue;
+                        int tile = Index(x, y);
+                        var footprint = new[] { tile, tile + 1, tile + w, tile + w + 1 };
+                        if (footprint.Any(i => reserved[i] || map.classes[i] != (int)ZClass.Ground)) continue;
+                        var shot = GuardLane(x + 1, y + 1, ax, ay).Append(aim.Tile).ToArray();
+                        if (shot.Any(i => BlocksGuardFire(i, blocked)) || !Pair(3, type, x, y, 2, 2)) continue;
+                        guardSites.Add((map.objects[map.objects.Count - 2], ax, ay, aim.Protected, aim.Flag));
+                        foreach (int cell in shot) Protect(cell);
+                        for (int iy = y - 3; iy <= y + 4; iy++)
+                        for (int ix = x - 3; ix <= x + 4; ix++) Protect(Index(ix, iy));
+                        return true;
                     }
-                    for (int iy = y - 3; iy <= y + 4; iy++)
-                    for (int ix = x - 3; ix <= x + 4; ix++)
-                    {
-                        int cell = Index(ix, iy);
-                        protectedGunFrontage.Add(cell);
-                        protectedGunFrontage.Add(Mirror(cell));
-                    }
-                    return true;
                 }
                 return false;
+
+                void Protect(int cell)
+                {
+                    protectedGunFrontage.Add(cell);
+                    protectedGunFrontage.Add(Mirror(cell));
+                }
+
+                void AddApproaches(int target, bool needsRoad, bool isFlag)
+                {
+                    // Walk both deployment routes back from what the gun protects.
+                    // The gun needs an engagement point before the attacker arrives.
+                    foreach (int[] distance in deployments)
+                    {
+                        int tile = target;
+                        for (int step = 0; step < 20 && distance[tile] > 0; step++)
+                        {
+                            int x = tile % w;
+                            if (step >= 5 && Math.Abs(x - target % w) + Math.Abs(tile / w - target / w) >= 5 &&
+                                (!needsRoad || map.classes[tile] == (int)ZClass.Road))
+                                approaches.Add((tile, target, isFlag));
+                            int next = new[] { tile - w, tile + w, x > 0 ? tile - 1 : -1, x < w - 1 ? tile + 1 : -1 }
+                                .Where(i => i >= 0 && i < distance.Length && distance[i] >= 0 && distance[i] < distance[tile])
+                                .DefaultIfEmpty(-1).First();
+                            if (next < 0) break;
+                            tile = next;
+                        }
+                    }
+                }
+
+                bool IsPavedJunction(int tile)
+                {
+                    if (map.classes[tile] != (int)ZClass.Road) return false;
+                    int x = tile % w, y = tile / w;
+                    return new[] { (-1, 0), (1, 0), (0, -1), (0, 1) }.Count(direction =>
+                        Enumerable.Range(1, 3).All(step =>
+                            map.ClassAt(x + step * direction.Item1, y + step * direction.Item2) == ZClass.Road)) >= 3;
+                }
             }
 
-            readonly List<(ZMapData.Obj Gun, int TargetX, int TargetY)> guardSites = new();
+            readonly List<(ZMapData.Obj Gun, int TargetX, int TargetY, int Protected, bool Flag)> guardSites = new();
             readonly HashSet<int> protectedGunFrontage = new();
 
-            bool ClearGuardLane(int x, int y, int targetX, int targetY) =>
-                GuardLane(x, y, targetX, targetY).All(tile => map.classes[tile] <= (int)ZClass.Road);
+            internal OzPortfolioMap.CannonGuard[] CannonGuards() => guardSites.Select(site => new OzPortfolioMap.CannonGuard
+            {
+                cannonX = site.Gun.x, cannonY = site.Gun.y, engagementX = site.TargetX, engagementY = site.TargetY,
+                protectedX = site.Protected % w, protectedY = site.Protected / w, besideFlag = site.Flag
+            }).ToArray();
+
+            bool IsGuardGun(ZMapData.Obj gun) => guardSites.Any(site => site.Gun == gun ||
+                gun.x == w - site.Gun.x - 2 && gun.y == h - site.Gun.y - 2);
+
+            bool BlocksGuardFire(int tile, bool[] blocked) => blocked[tile] ||
+                map.classes[tile] == (int)ZClass.Impassable && map.lava[tile] == 0 &&
+                (!jungleCliffArt.TryGetValue(tile, out int art) || art != OzPortfolioMap.GeneratedJungleRavineFloor);
 
             IEnumerable<int> GuardLane(int x, int y, int targetX, int targetY)
             {
@@ -1882,13 +1947,19 @@ namespace OpenZ.Sim
                 if (guardSites.Count == 0) return true;
                 var blocked = OpeningObstacles();
                 int[][] infantry = new[] { "blue", "red" }.Select(owner =>
-                    TravelDistances(blocked, OpeningUnits(owner, infantry: true), vehicle: false, swim: true)).ToArray();
-                foreach (var (gun, x, y) in guardSites)
+                    TravelDistances(blocked, OpeningUnits(owner, infantry: true), vehicle: false, weighted: true, swim: true)).ToArray();
+                foreach (var (gun, x, y, defended, _) in guardSites)
                 {
                     var lane = GuardLane(gun.x + 1, gun.y + 1, x, y);
-                    if (lane.Any(tile => blocked[tile] || map.classes[tile] > (int)ZClass.Road)) return false;
+                    if (!OzPortfolioMap.WithinCannonReach(gun.oid, gun.x + 1, gun.y + 1, x, y, effectiveEdge: true) ||
+                        lane.Append(Index(x, y)).Any(tile => BlocksGuardFire(tile, blocked) ||
+                            BlocksGuardFire(Mirror(tile), blocked))) return false;
                     int at = Index(gun.x, gun.y);
                     if (!infantry.All(route => route[at] >= 0 && route[Mirror(at)] >= 0)) return false;
+                    int aim = Index(x, y);
+                    var continuation = TravelDistances(blocked, new[] { aim }, vehicle: false, weighted: true, swim: true);
+                    if (continuation[defended] < 0 || !infantry.Any(route => route[aim] >= 0 && route[defended] >= 0 &&
+                        route[aim] + continuation[defended] <= route[defended] + 8 * 5)) return false;
                 }
                 return true;
             }
@@ -2092,6 +2163,21 @@ namespace OpenZ.Sim
                         islandFlags.Add(map.objects[map.objects.Count - 1]);
                     }
                     return true;
+                }
+                if (landform == Landform.MarshIslets)
+                {
+                    for (int y = Math.Max(12, zone.y + marginY); y < Math.Min(cy - 6, zone.y + zone.h - marginY); y++)
+                    for (int x = Math.Max(12, zone.x + marginX); x < Math.Min(w - 12, zone.x + zone.w - marginX); x++)
+                    {
+                        if (map.ClassAt(x, y) != ZClass.Ground || reserved[Index(x, y)] ||
+                            !FlagKeepsBridgeClearance(x, y) || !FlagKeepsBridgeClearance(w - 1 - x, h - 1 - y) ||
+                            !Enumerable.Range(y - 5, 11).Any(row => Enumerable.Range(x - 6, 13).Any(column => WetAt(column, row))) ||
+                            !CanHostFactory(x, y) || !Island(x, y) || !Pair(7, 0, x, y, 1, 1)) continue;
+                        flag = map.objects[map.objects.Count - 2];
+                        islandFlags.Add(flag);
+                        islandFlags.Add(map.objects[map.objects.Count - 1]);
+                        return true;
+                    }
                 }
                 return false;
 

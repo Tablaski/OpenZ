@@ -7,9 +7,9 @@ namespace OpenZ.Sim
     {
         readonly List<(ZObject Unit, double FirstHit, double Damage, double Firepower)> siegeFire = new(8);
 
-        bool PlanEndgame()
+        bool PlanEndgame(double horizon)
         {
-            double deadline = homeThreatened ? Math.Min(18, homeThreat.Deadline - 2) : 18;
+            double deadline = homeThreatened ? Math.Min(horizon, homeThreat.Deadline - 2) : horizon;
             if (deadline <= 0) return false;
             ZObject target = null, entrant = null, screenedFort = null;
             double best = deadline;
@@ -17,7 +17,7 @@ namespace OpenZ.Sim
             {
                 if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y) ||
                     !sight.CanSee(fort.CenterX, fort.CenterY)) continue;
-                if (fort.CanEnterFort(team) && sight.CanSee(x, y))
+                if (fort.CanEnterFort(team) && sight.CanSee(x, y) && !GateIsDefended(fort, x, y))
                 {
                     var runner = FastestFortEntrant(fort, x, y, best, out double arrival);
                     if (runner != null)
@@ -93,11 +93,25 @@ namespace OpenZ.Sim
                 if (eta >= (entering ? limit : arrival) ||
                     !CanSurviveFortApproach(unit, fort, x, y, eta, entering ? .9 : .55, suppressed))
                     continue;
+                if (suppressed != null && GateStillCovered(fort, suppressed, unit, x, y, eta)) continue;
                 arrival = eta;
                 best = unit;
                 if (entering) return best;
             }
             return best;
+        }
+
+        bool GateStillCovered(ZObject fort, ZObject suppressed, ZObject entrant, int x, int y, double arrival)
+        {
+            foreach (var guard in enemies)
+            {
+                if (guard == suppressed || !world.AreAllied(guard.Owner, fort.Owner) || !GuardsGate(guard, fort, x, y) ||
+                    !guard.CanAttackObject(entrant) || guard.AiWeaponWait > arrival) continue;
+                int range = guard.RangeTo(entrant);
+                if (ZAiGeometry.DistanceSquared(guard, x, y) <= (long)range * range &&
+                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y)) return true;
+            }
+            return false;
         }
 
         double EstimateSiegeFire(ZObject target, ZObject fort, double horizon)

@@ -91,15 +91,24 @@ namespace OpenZ.Sim
                 nextStrategy = world.Time + tuning.Strategy;
                 EvaluateStrategy();
             }
-            PlanFortSecurity();
             ReviewCommittedAssaults();
-            if (level != ZBotDifficulty.Zod || !PlanEndgame()) TryTakeOpenFort();
+            bool immediateFinish = level == ZBotDifficulty.Zod && PlanEndgame(6);
+            if (level != ZBotDifficulty.Zod)
+            {
+                PlanFortSecurity();
+                TryTakeOpenFort();
+            }
             if (tuning.AdvancedTacticChance > 0)
             {
                 ManageCrewSortie();
                 TryDiversion();
             }
             if (tuning.SalvageChance > 0) PlanSalvage();
+            if (level == ZBotDifficulty.Zod)
+            {
+                if (!immediateFinish && !PlanEndgame(18)) TryTakeOpenFort();
+                PlanFortSecurity();
+            }
             if (level > ZBotDifficulty.Noob)
             {
                 PlanRepairCapture();

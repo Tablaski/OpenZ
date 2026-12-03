@@ -71,7 +71,7 @@ namespace OpenZ.Sim
             // Dense configured layouts have more constraints on dry territory frontage.
             // Keep their explicit settings and search more candidate foundations.
             int attemptLimit = fullyRandom ? 384 :
-                settings.size >= 2 && settings.sectors == 2 ? 1200 : 256;
+                settings.size >= 2 && settings.sectors == 2 ? 1200 : settings.planet == 2 ? 576 : 256;
             for (int attempt = 0; attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();

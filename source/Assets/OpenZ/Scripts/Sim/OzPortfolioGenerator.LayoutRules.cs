@@ -390,7 +390,7 @@ namespace OpenZ.Sim
                     {
                         var box = Bounds(obj);
                         MarkApproach(box.X + box.W / 2 - 1, obj.oid == 1 ? box.Y - 2 : box.Bottom,
-                            limit: obj.oid < 2 ? 12 : 8);
+                            essential: obj.oid < 2);
                     }
                 }
                 foreach (var bridge in Bridges)
@@ -401,7 +401,7 @@ namespace OpenZ.Sim
                         retained[tile] = retained[OppositeSquare(tile)] = true;
                     }
                     foreach (var mouth in BridgeMouths(bridge))
-                        MarkApproach(mouth.X + 1, mouth.Y + 1, limit: 12);
+                        MarkApproach(mouth.X + 1, mouth.Y + 1, essential: true);
                 }
 
                 var degree = new int[paved.Length];
@@ -465,7 +465,7 @@ namespace OpenZ.Sim
                     new[] { tile - w, tile + w, tile % w > 0 ? tile - 1 : -1, tile % w < w - 2 ? tile + 1 : -1 }
                         .Where(ValidSquare);
 
-                void MarkApproach(int x, int y, int limit = 8)
+                void MarkApproach(int x, int y, bool essential = false)
                 {
                     int at = Index(x, y);
                     var seen = new HashSet<int>();
@@ -473,12 +473,12 @@ namespace OpenZ.Sim
                     foreach (int start in new[] { at, at - 1, at - w, at - w - 1 }) Visit(start, 0);
                     while (queue.TryDequeue(out var entry))
                     {
-                        if (paved[entry.Tile])
+                        if (paved[entry.Tile] && (essential || LeadsTo(x, y, entry.Tile)))
                         {
                             retained[entry.Tile] = retained[OppositeSquare(entry.Tile)] = true;
                             return;
                         }
-                        if (entry.Steps == limit) continue;
+                        if (entry.Steps == (essential ? 12 : 8)) continue;
                         foreach (int next in RoadNeighbours(entry.Tile)) Visit(next, entry.Steps + 1);
                     }
 
@@ -487,6 +487,22 @@ namespace OpenZ.Sim
                         if (ValidSquare(tile) && seen.Add(tile) && Square(tile).All(cell => CanPaveDry(cell) && !blocked[cell]))
                             queue.Enqueue((tile, steps));
                     }
+                }
+
+                bool LeadsTo(int x, int y, int tile)
+                {
+                    int[] branches = RoadNeighbours(tile).Where(next => paved[next]).ToArray();
+                    if (branches.Length != 1) return branches.Length > 0;
+                    int direction = tile - branches[0];
+                    // A nearby target beside or behind a road tip does not require the
+                    // tip itself. Leave room to approach the same target from the lane.
+                    return direction switch
+                    {
+                        1 => x >= tile % w + 1 && Math.Abs(y - tile / w) <= 3,
+                        -1 => x <= tile % w && Math.Abs(y - tile / w) <= 3,
+                        _ when direction > 0 => y >= tile / w + 1 && Math.Abs(x - tile % w) <= 3,
+                        _ => y <= tile / w && Math.Abs(x - tile % w) <= 3
+                    };
                 }
             }
 

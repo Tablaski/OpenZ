@@ -14,6 +14,7 @@ namespace OpenZ.Replay
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
         const string DescriptionField = "DebugDescription";
+        string hoverHelp;
         float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f),
             Mathf.Min(Screen.width / 530f, Screen.height / 840f));
         float Width => Screen.width / Scale;
@@ -61,6 +62,7 @@ namespace OpenZ.Replay
             GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1));
             GUI.depth = -200;
             PrepareStyles();
+            hoverHelp = null;
             try
             {
                 var runtime = Multiplayer.DuelRuntime.Active ? Multiplayer.DuelRuntime.I : null;
@@ -154,29 +156,39 @@ namespace OpenZ.Replay
         {
             var box = new Rect(Width - 235, 39, 223, 28);
             DrawReplayPanel(box);
-            GUI.Label(new Rect(box.x + 9, box.y + 4, box.width - 18, 20), new GUIContent(text, help), label);
+            HelpLabel(new Rect(box.x + 9, box.y + 4, box.width - 18, 20), text, help, label);
         }
 
         bool HelpButton(Rect rect, string caption, string help, GUIStyle style = null)
         {
             style ??= button;
-            var content = new GUIContent(caption, help);
+            var content = new GUIContent(caption);
             int originalSize = style.fontSize;
             while (style.fontSize > 11 && style.CalcSize(content).x > rect.width)
                 style.fontSize--;
             bool clicked = GUI.Button(rect, content, style);
+            HelpArea(rect, help);
             style.fontSize = originalSize;
             if (clicked) GUI.FocusControl(null);
             return clicked;
         }
 
-        static void HelpArea(Rect rect, string help) =>
-            GUI.Label(rect, new GUIContent("", help), GUIStyle.none);
+        void HelpArea(Rect rect, string help)
+        {
+            if (Event.current.type == EventType.Repaint && rect.Contains(Event.current.mousePosition))
+                hoverHelp = help;
+        }
+
+        void HelpLabel(Rect rect, string text, string help, GUIStyle style)
+        {
+            GUI.Label(rect, text, style);
+            HelpArea(rect, help);
+        }
 
         void DrawHoverHelp()
         {
-            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(GUI.tooltip)) return;
-            var content = new GUIContent(GUI.tooltip);
+            if (string.IsNullOrEmpty(hoverHelp)) return;
+            var content = new GUIContent(hoverHelp);
             float width = Mathf.Clamp(hoverLabel.CalcSize(content).x, 135, 305);
             float height = hoverLabel.CalcHeight(content, width);
             var mouse = Event.current.mousePosition;
@@ -192,14 +204,14 @@ namespace OpenZ.Replay
             var side = Side;
             DrawReplayPanel(side);
             var grip = new Rect(side.x + 3, side.y + 3, side.width - 6, 33);
-            GUI.Label(new Rect(side.x + 14, side.y + 7, side.width - 28, 26),
-                new GUIContent("DEBUG REPORT", "Drag the title bar to move the report."), heading);
+            HelpLabel(new Rect(side.x + 14, side.y + 7, side.width - 28, 26),
+                "DEBUG REPORT", "Drag the title bar to move the report.", heading);
             DragReport(grip, side);
 
             float x = side.x + 14, width = side.width - 28;
             GUI.enabled = saving == null;
-            GUI.Label(new Rect(x, side.y + 44, width, 20),
-                new GUIContent("CATEGORY", "Select any categories that describe the issue."), playbackLabel);
+            HelpLabel(new Rect(x, side.y + 44, width, 20),
+                "CATEGORY", "Select any categories that describe the issue.", playbackLabel);
             float cell = (width - 18) / 4;
             Category(new Rect(x, side.y + 67, cell, 29), "Pathfinding", "Report a wrong route, a stuck unit, or an unreachable destination.");
             Category(new Rect(x + (cell + 6), side.y + 67, cell, 29), "Dodging", "Report a unit's reaction to incoming fire or an attempted dodge.");
@@ -224,7 +236,7 @@ namespace OpenZ.Replay
 
             float descriptionY = side.y + (modernAi || aiMap || generatedMap ? 139 : 104);
             const string descriptionHelp = "Describe what you did, what you expected, and what happened. Mention the units or locations involved.";
-            GUI.Label(new Rect(x, descriptionY, width, 22), new GUIContent("WHAT HAPPENED?", descriptionHelp), playbackLabel);
+            HelpLabel(new Rect(x, descriptionY, width, 22), "WHAT HAPPENED?", descriptionHelp, playbackLabel);
             var field = new Rect(x, descriptionY + 25, width, side.yMax - descriptionY - 144);
             Fill(field, OzUi.GM950);
             Outline(field, EditingText ? OzUi.Amber : OzUi.GM600);
@@ -256,7 +268,7 @@ namespace OpenZ.Replay
             GUI.enabled = editable;
 
             if (!string.IsNullOrEmpty(status))
-                GUI.Label(new Rect(x, side.yMax - 49, width, 18), new GUIContent(status, status), playbackLabel);
+                HelpLabel(new Rect(x, side.yMax - 49, width, 18), status, status, playbackLabel);
             float footerWidth = (width - 8) / 2;
             if (HelpButton(new Rect(x, side.yMax - 32, footerWidth, 27), "CANCEL", "Discard this draft and return to the match."))
                 Close(true);
@@ -272,11 +284,11 @@ namespace OpenZ.Replay
             if (unit == null) return;
             var panel = UnitOrders;
             DrawReplayPanel(panel);
-            GUI.Label(new Rect(panel.x + 12, panel.y + 7, panel.width - 24, 21), "RECORDED ORDER", heading);
+            GUI.Label(new Rect(panel.x + 12, panel.y + 5, panel.width - 24, 26), "RECORDED ORDER", heading);
             string unitName = UnitInfo.Name(unit.type);
             var order = unit.order ?? "Order unavailable";
-            GUI.Label(new Rect(panel.x + 12, panel.y + 32, panel.width - 24, 22),
-                new GUIContent($"{unitName} #{unit.id}: {order}", $"{unitName} #{unit.id}: {order}"), playbackLabel);
+            string recordedOrder = $"{unitName} #{unit.id}: {order}";
+            HelpLabel(new Rect(panel.x + 12, panel.y + 32, panel.width - 24, 22), recordedOrder, recordedOrder, playbackLabel);
             bool marked = CurrentUnitMark(unit.id) is DebugMark current && !current.removed;
             GUI.enabled = saving == null;
             if (HelpButton(new Rect(panel.x + 12, panel.y + 64, 155, 28), marked ? "REMOVE HIGHLIGHT" : "HIGHLIGHT UNIT",
@@ -371,8 +383,8 @@ namespace OpenZ.Replay
 
                 float speedX = x + 310;
                 float speedWidth = panel.xMax - speedX - 10;
-                float sliderX = speedWidth >= 122 ? speedX + 41 : speedX;
-                if (sliderX > speedX) GUI.Label(new Rect(speedX, y + 3, 41, 20), "SPEED", label);
+                float sliderX = speedWidth >= 134 ? speedX + 52 : speedX;
+                if (sliderX > speedX) GUI.Label(new Rect(speedX, y + 3, 52, 20), "SPEED", playbackLabel);
                 var speedTrack = new Rect(sliderX, y + 4, panel.xMax - sliderX - 48, 17);
                 int lastSpeed = ReplayPlayback.Speeds.Length - 1;
                 Fill(new Rect(speedTrack.x + 1, speedTrack.center.y - 2, speedTrack.width - 2, 4), OzUi.GM600);
@@ -384,9 +396,9 @@ namespace OpenZ.Replay
                     ReplayPlayback.RateLabel(ReplayPlayback.Speeds[speedIndex]), label);
 
                 GUI.Label(new Rect(x, panel.y + 5, panel.width - 137, 21), "DEBUG PLAYBACK", playbackLabel);
-                GUI.Label(new Rect(panel.xMax - 123, panel.y + 5, 116, 21),
-                    new GUIContent(Relative(selectedTick) + " / " + Relative(report.triggerTick),
-                        "The first number is the current time relative to the incident at 0.00 s."), label);
+                HelpLabel(new Rect(panel.xMax - 123, panel.y + 5, 116, 21),
+                    Relative(selectedTick) + " / " + Relative(report.triggerTick),
+                    "The first number is the current time relative to the incident at 0.00 s.", label);
             }
             GUI.enabled = true;
         }
@@ -692,8 +704,9 @@ namespace OpenZ.Replay
             try
             {
                 var delta = to - from;
-                GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, from);
-                Fill(new Rect(from.x, from.y - thickness / 2, delta.magnitude, thickness), color);
+                float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+                GUI.matrix = before * Matrix4x4.TRS(new Vector3(from.x, from.y, 0), Quaternion.Euler(0, 0, angle), Vector3.one);
+                Fill(new Rect(0, -thickness / 2, delta.magnitude, thickness), color);
             }
             finally { GUI.matrix = before; }
         }

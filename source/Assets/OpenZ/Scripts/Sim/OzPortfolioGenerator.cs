@@ -462,7 +462,12 @@ namespace OpenZ.Sim
                     if ((map.planet == "city" || volcanic) && bridgeMode >= 2)
                         DrawThroughChannel(wetClass, hot);
                     else if (map.planet == "arctic" && bridgeMode == 1)
-                        Ellipse(cx + w * .23, cy - 6, w * .19, h * .19, wetClass);
+                    {
+                        if (rows == 6)
+                            Ellipse(cx + w / 6, cy - 4, w * .10, h * .32, wetClass);
+                        else
+                            Ellipse(cx + w * .23, cy - 6, w * .19, h * .19, wetClass);
+                    }
                     else if (transverseCrossings)
                         Ellipse(cx - .5, cy - .5, 5 + wet + basin, h * (.31 + .025 * wet), wetClass, hot);
                     else
@@ -476,7 +481,9 @@ namespace OpenZ.Sim
                     Ellipse(cx + w * .18, cy * .56, w * .22, h * .11, wetClass);
                 if (volcanic && bridgeMode == 1)
                     Ellipse(cx - w * .18, cy * .6, w * .16, h * .09, wetClass, hot);
-                if (!UsesCanalBypass && (Mask(patterns, 2) || composition is Composition.Confluence or Composition.Marsh or Composition.Lagoon))
+                bool narrowArcticLakes = map.planet == "arctic" && bridgeMode == 1 && rows == 6;
+                if (!UsesCanalBypass && !narrowArcticLakes &&
+                    (Mask(patterns, 2) || composition is Composition.Confluence or Composition.Marsh or Composition.Lagoon))
                 {
                     int branchX = cx + (random.Next(2) == 0 ? -1 : 1) * (w / 7 + random.Next(6));
                     Ellipse(branchX, cy - 7, 9 + wet, 8 + wet * 2, wetClass, hot);

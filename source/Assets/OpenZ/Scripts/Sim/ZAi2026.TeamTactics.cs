@@ -11,6 +11,7 @@ namespace OpenZ.Sim
 
         readonly List<(ZObject Unit, ZWaypoint Order, double Score)> defenseCandidates =
             new List<(ZObject Unit, ZWaypoint Order, double Score)>();
+        readonly Dictionary<int, (ZWaypoint Order, double Until)> defenseCommitments = new();
         ZObject bridgeShooter, preparedBridge;
         double bridgeShotBefore, bridgePlanExpires;
         ZObject sortieCrew, sortieCannon, sortieFlag, diversionUnit;
@@ -45,6 +46,7 @@ namespace OpenZ.Sim
             if (defenseThreat == null)
             {
                 respondingTo = null;
+                defenseCommitments.Clear();
                 return;
             }
             bool fort = defenseFort.IsFort;
@@ -52,6 +54,7 @@ namespace OpenZ.Sim
             {
                 respondingTo = defenseFort;
                 respondAt = world.Time + (fort ? tuning.FortReaction : 0);
+                defenseCommitments.Clear();
             }
             if (world.Time + 1e-6 < respondAt) return;
 
@@ -71,6 +74,8 @@ namespace OpenZ.Sim
                         (defenseFort != home || unit.Waypoints[0].mode != WpMode.EnterFort)) continue;
 
                 if (!TryDefenseOrder(unit, fort, gateX, gateY, out var order, out double eta)) continue;
+                if (level == ZBotDifficulty.Zod && fort)
+                    KeepEffectiveDefense(unit, gateX, gateY, ref order, ref eta);
                 // Lower profiles can overestimate the usefulness of a slower defender.
                 double error = (fort ? tuning.FortRankingError : 0) * Occasion(unit.Id, defenseFort.Id, 31);
                 double score = eta * (1 + error) + error * 4 - (MaintainsDefense(unit, order) ? .75 : 0);
@@ -86,11 +91,50 @@ namespace OpenZ.Sim
             {
                 var unit = candidate.Unit;
                 var order = candidate.Order;
-                if (!MaintainsDefense(unit, order) && !orders.Send(unit, order, planned, urgent: fort)) continue;
+                if (!MaintainsDefense(unit, order))
+                {
+                    if (!orders.Send(unit, order, planned, urgent: fort,
+                        reason: fort ? "Defend fort approach" : nameof(RespondToDefense))) continue;
+                    if (level == ZBotDifficulty.Zod && fort)
+                        defenseCommitments[unit.Id] = (order, world.Time + 1.5);
+                }
                 planned.Add(unit.Id);
                 withdrawals.Remove(unit.Id);
                 if (++committed >= defenseCommitment) break;
             }
+        }
+
+        void KeepEffectiveDefense(ZObject unit, int gateX, int gateY, ref ZWaypoint order, ref double eta)
+        {
+            if (!defenseCommitments.TryGetValue(unit.Id, out var previous) || MaintainsDefense(unit, order) ||
+                !MaintainsDefense(unit, previous.Order)) return;
+            double deadline = defenseFort == home ? homeThreat.Deadline : double.PositiveInfinity;
+            bool immediateStop = order.mode == WpMode.Attack && unit.WithinAttackRadius(defenseThreat) &&
+                unit.AiWeaponWait <= Math.Min(.5, deadline) && (unit.Damage >= defenseThreat.Health || deadline <= 3);
+            if (immediateStop) return;
+
+            var old = previous.Order;
+            double before;
+            if (old.mode == WpMode.Attack)
+            {
+                var target = world.Get(old.refId);
+                if (target == null || !enemies.Contains(target) || !unit.CanAttackObject(target) ||
+                    !SafeShot(unit, target) || target != defenseThreat && (deadline <= 8 ||
+                        ZAiGeometry.DistanceSquared(target, gateX, gateY) > 160L * 160)) return;
+                before = TimeToFire(unit, target, Math.Max(eta + 1.5, 3));
+            }
+            else
+            {
+                before = MaintainsDefense(unit, old) && unit.Waypoints.Count == 0 ? 0 :
+                    SalvageTravel(unit, old.x, old.y);
+                if (ZAiGeometry.DistanceSquared(defenseThreat, gateX, gateY) > 100L * 100 &&
+                    !unit.InPlannedReach(defenseThreat, old.x, old.y, unit.RangeTo(defenseThreat)))
+                    before += 1;
+            }
+            double tolerance = world.Time < previous.Until ? 1.5 : .6;
+            if (double.IsInfinity(before) || before > deadline || before > eta + tolerance) return;
+            order = old;
+            eta = before;
         }
 
         bool TryDefenseOrder(ZObject unit, bool fort, int gateX, int gateY, out ZWaypoint order, out double eta)
@@ -108,7 +152,10 @@ namespace OpenZ.Sim
             {
                 order = new ZWaypoint { mode = WpMode.Attack, refId = defenseThreat.Id,
                     x = defenseThreat.CenterX, y = defenseThreat.CenterY, attackTo = true };
-                eta = (inRange ? 0 : approach / speed) + unit.AiWeaponWait;
+                eta = level == ZBotDifficulty.Zod && fort
+                    ? TimeToFire(unit, defenseThreat, defenseFort == home ? homeThreat.Deadline : 30)
+                    : (inRange ? 0 : approach / speed) + unit.AiWeaponWait;
+                if (fort && double.IsInfinity(eta)) eta = (inRange ? 0 : approach / speed) + unit.AiWeaponWait;
                 if (!fort || inRange || defenseFort != home || eta <= homeThreat.Deadline) return true;
             }
 

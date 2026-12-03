@@ -17,6 +17,54 @@ namespace OpenZ.Sim
         ZObject frontRunner => primaryFront.Runner;
         ZObject frontCover => primaryFront.Cover;
         readonly List<(ZObject Unit, double Arrival)> frontRunners = new(3);
+        double nextProductionFlagReview;
+
+        void HoldProductionFlag()
+        {
+            if (EmergencyAtHome || world.Time < nextProductionFlagReview) return;
+            nextProductionFlagReview = world.Time + .75;
+            ZObject defender = null, intruder = null;
+            double best = 0;
+            foreach (var flag in world.Flags)
+            {
+                if (flag.Owner != team) continue;
+                int factories = 0;
+                foreach (var site in flag.LinkedObjects)
+                    if (site.Owner == team && site.IsProducer && !site.IsFort && Alive(site)) factories++;
+                if (factories == 0) continue;
+                foreach (var enemy in enemies)
+                {
+                    if (!enemy.IsUnit || !enemy.IsMobile || enemy.IsShuttle || !enemy.CanMove || enemy.Stunned ||
+                        !world.CanCaptureFlag(enemy.Owner, flag)) continue;
+                    double gap = ZAiGeometry.Distance(enemy, flag);
+                    if (gap > 225) continue;
+                    if (gap > 60 && (!contacts.TryGetValue(enemy.Id, out var observed) ||
+                        (flag.CenterX - observed.X) * observed.Vx + (flag.CenterY - observed.Y) * observed.Vy <= gap * 2))
+                        continue;
+                    double arrival = SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
+                    if (arrival > 9) continue;
+                    foreach (var unit in units)
+                    {
+                        if (planned.Contains(unit.Id) || IsFrontCover(unit) || unit == fortReserve || unit == sortieCrew ||
+                            siegeCrew.Contains(unit) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                            HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
+                            !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy) ||
+                            ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > 360L * 360) continue;
+                        double shot = TimeToFire(unit, enemy, arrival + 1);
+                        if (shot > arrival + 1 || !unit.WithinAttackRadius(enemy) && !CanCommitAttack(unit, enemy))
+                            continue;
+                        double value = factories * (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
+                            (1 + shot + arrival * .3);
+                        if (value <= best) continue;
+                        best = value;
+                        defender = unit;
+                        intruder = enemy;
+                    }
+                }
+            }
+            if (defender != null && !SalvageOrder(defender, intruder, WpMode.Attack))
+                Issue(defender, intruder, WpMode.Attack, reason: "Defend a production flag");
+        }
 
         void PlanFront()
         {

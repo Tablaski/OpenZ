@@ -228,13 +228,24 @@ namespace OpenZ.Sim
                 if (stats == null || stats.Damage <= 0 ||
                     !FindFortCannonSpot(type, gateX, gateY, out _, out _)) continue;
                 double seconds = Math.Max(1, home.BuildTimeModified(stats.build_time));
+                if (level == ZBotDifficulty.Zod && HomeCannonReadyAfter(seconds) > homeThreat.Deadline &&
+                    EmergencyAtHome) continue;
                 double value = stats.Damage * Math.Min(300, stats.attack_radius) /
-                    (Math.Max(.2, stats.attack_speed) * Math.Sqrt(seconds));
+                    (Math.Max(.2, stats.attack_speed) * (level == ZBotDifficulty.Zod ? seconds : Math.Sqrt(seconds)));
                 if (value <= bestValue) continue;
                 best = type;
                 bestValue = value;
             }
             if (best != null && orders.QueueProduction(home, best)) fortCannonOrder = best;
+        }
+
+        double HomeCannonReadyAfter(double buildSeconds)
+        {
+            double time = home.ProductionTimeLeft + buildSeconds + tuning.Strategy;
+            foreach (string queued in home.Queue)
+                if (world.S.Unit(queued) is ZUnitSettings stats)
+                    time += home.BuildTimeModified(stats.build_time);
+            return time;
         }
 
         bool FindFortCannonSpot(string type, int gateX, int gateY, out int bestX, out int bestY)

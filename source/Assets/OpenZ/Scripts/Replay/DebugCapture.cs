@@ -252,6 +252,7 @@ namespace OpenZ.Replay
                 "Take the winning fort route" => "Attack fort entrance",
                 "Concentrate fire on the fort" => "Concentrate fire on the fort",
                 "Take a covered position for fort fire" => "Position for fort fire",
+                "Defend a production flag" => "Defend factory flag",
                 "Suppress the gate together" => "Suppress gate defenses",
                 _ => null
             };

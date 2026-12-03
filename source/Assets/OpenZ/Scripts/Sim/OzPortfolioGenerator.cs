@@ -693,8 +693,8 @@ namespace OpenZ.Sim
                 var connectors = new List<int>();
                 // Return each new road to the existing network. Shorter links can
                 // serve one flank when a lake or ravine leaves no dry way across.
-                var rows = Enumerable.Range(RoadGateX, cy - RoadGateX - 2).Where(row => Math.Abs(row - crossY) >= 8);
-                foreach (int row in rows.OrderBy(row => Math.Abs(row - crossY)))
+                var linkRows = Enumerable.Range(RoadGateX, cy - RoadGateX - 2).Where(row => Math.Abs(row - crossY) >= 8);
+                foreach (int row in linkRows.OrderBy(row => Math.Abs(row - crossY)))
                 {
                     if (RoadTiles() * 10000 >= map.classes.Length * target) break;
                     if (connectors.Any(other => Math.Abs(row - other) < 9)) continue;

@@ -404,23 +404,17 @@ namespace OpenZ.Multiplayer
                         "Lock the camera in a\nwider overhead view.", "Hide unseen enemies and\nlock the camera wide." };
                     Label(panel, help[i], 32 + i * 259, 281, 235, 16, OzUi.Muted).Body(32 + i * 259, 281, 235);
                 }
-                Label(panel, "WIDER HOWITZER SPREAD", 30, 330, 750, 20, OzUi.Amber);
-                Label(panel, "On: only howitzers fire with wider spread, on the ground or mounted on a fort.", 30, 365, 790, 16, OzUi.Muted);
-                Button(panel, "OFF", 851, 329, 97, () => { rules.NerfedHowitzers = false; save(rules); }, !rules.NerfedHowitzers, editable, showSelection: true);
-                Button(panel, "ON", 959, 329, 97, () => { rules.NerfedHowitzers = true; save(rules); }, rules.NerfedHowitzers, editable, showSelection: true);
                 if (!rules.FreeForAll)
                 {
-                    Label(panel, "FRIENDLY FIRE", 30, 412, 740, 20, OzUi.Amber);
-                    Label(panel, "On: explosions can damage your units and your allies.", 30, 448, 740, 16, OzUi.Muted);
-                    Button(panel, "OFF", 851, 411, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
-                    Button(panel, "ON", 959, 411, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
-                }
-                if (!rules.FreeForAll)
-                {
-                    Label(panel, "ALL FOR ONE", 30, 489, 740, 20, OzUi.Amber);
-                    Label(panel, AllForOneDescription, 30, 521, 740, 16, OzUi.Muted);
-                    Button(panel, "OFF", 851, 488, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
-                    Button(panel, "ON", 959, 488, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
+                    Label(panel, "FRIENDLY FIRE", 30, 330, 740, 20, OzUi.Amber);
+                    Label(panel, "On: explosions can damage your units and your allies.", 30, 366, 740, 16, OzUi.Muted);
+                    Button(panel, "OFF", 851, 329, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
+                    Button(panel, "ON", 959, 329, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
+
+                    Label(panel, "ALL FOR ONE", 30, 407, 740, 20, OzUi.Amber);
+                    Label(panel, AllForOneDescription, 30, 439, 740, 16, OzUi.Muted);
+                    Button(panel, "OFF", 851, 406, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
+                    Button(panel, "ON", 959, 406, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
                 }
                 profileChoices?.SetAsLastSibling();
                 return;
@@ -1101,12 +1095,7 @@ namespace OpenZ.Multiplayer
             Label(fort, "Off: the full boost applies as soon as you trail. Check the same army score above the field.", 24, 234, 808, 15, OzUi.Muted);
             Label(fort, "Example: 500% × an enemy’s +25% territorial speed gives the fort +125% speed.", 24, 257, 808, 15, OzUi.Muted);
 
-            var artillery = Panel("NERFED HOWITZERS", 80, 553, 1740, 59);
-            Label(artillery, "On: only howitzers fire with wider spread, on the ground or mounted on a fort.", 310, 22, 1150, 16, OzUi.Muted);
-            Button(artillery, rules.NerfedHowitzers ? "ON" : "OFF", 1560, 10, 155,
-                () => { rules.NerfedHowitzers = !rules.NerfedHowitzers; EditLobbyRules(rules); }, rules.NerfedHowitzers, editable, 38);
-
-            var player = Panel("PLAYER BALANCING", 80, 623, 1740, 142);
+            var player = Panel("PLAYER BALANCING", 80, 553, 1740, 142);
             Label(player, "Set build times and starting units for one player.", 24, 55, 425, 16, OzUi.Muted);
             Button(player, "OFF", 24, 85, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
                 !rules.HandicapEnabled, editable, 42).name = "PLAYER BALANCING OFF";

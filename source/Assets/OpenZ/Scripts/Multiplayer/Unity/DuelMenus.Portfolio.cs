@@ -50,6 +50,7 @@ namespace OpenZ.Multiplayer
 
         void OpenPortfolioPage(PortfolioPage next)
         {
+            if (next != PortfolioPage.Draw && portfolioSoundSource) portfolioSoundSource.Stop();
             if (next != PortfolioPage.Observe) ClosePortfolioObserver();
             portfolioMinimapMaximized = false;
             portfolioPage = next;
@@ -85,6 +86,7 @@ namespace OpenZ.Multiplayer
 
         void LeavePortfolio()
         {
+            if (portfolioSoundSource) portfolioSoundSource.Stop();
             ClosePortfolioObserver();
             CloseOverlay();
         }
@@ -92,6 +94,9 @@ namespace OpenZ.Multiplayer
         void ReleasePortfolioViews()
         {
             ClosePortfolioObserver();
+            if (portfolioSoundSource) Destroy(portfolioSoundSource);
+            foreach (var clip in portfolioSounds.Values)
+                Destroy(clip);
             portfolioBuildingView?.Dispose();
             portfolioBuildingView = null;
             foreach (var texture in portfolioPosters.Values.Concat(portfolioExamples.Values)
@@ -551,6 +556,7 @@ namespace OpenZ.Multiplayer
             portfolioRollStart = Time.unscaledTime;
             portfolioStatus = "";
             OpenPortfolioPage(PortfolioPage.Draw);
+            PlayPortfolioSound(PortfolioSound.Spin);
             portfolioRoll = StartCoroutine(DrawPortfolioBatch(Guid.NewGuid().ToString("N"), portfolioSettings.Copy(), rolling, portfolioRandomDraw));
         }
 
@@ -562,11 +568,19 @@ namespace OpenZ.Multiplayer
                 return Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None, fullyRandom,
                     allowFlankOnly: slot == 0));
             }).ToArray();
+            float nextTick = portfolioRollStart + .12f;
             for (int i = 0; i < rolling.Count; i++)
             {
                 var task = tasks[i];
                 while (!task.IsCompleted || Time.unscaledTime < portfolioRollStart + 1.05f + i * .42f)
+                {
+                    if (Time.unscaledTime >= nextTick)
+                    {
+                        PlayPortfolioSound(PortfolioSound.ReelTick);
+                        nextTick = Time.unscaledTime + .10f;
+                    }
                     yield return null;
+                }
                 int slot = rolling[i];
                 if (task.Status == TaskStatus.RanToCompletion)
                 {
@@ -574,6 +588,7 @@ namespace OpenZ.Multiplayer
                     portfolioLandedAt[slot] = Time.unscaledTime;
                 }
                 else portfolioErrors[slot] = task.Exception?.GetBaseException().Message ?? "Generation interrupted.";
+                PlayPortfolioSound(PortfolioSound.ReelStop);
                 PortfolioRefresh();
             }
             portfolioRoll = null;
@@ -630,7 +645,12 @@ namespace OpenZ.Multiplayer
                 else Label(card, "NO VALID MAP", 19, captionY, 286, 18, OzUi.Muted);
                 const int holdWidth = 122;
                 PortfolioButton(panel, held ? "HELD" : "HOLD", x, cardY + cardHeight + 10, holdWidth, () =>
-                    { if (!portfolioKeep.Add(map.id)) portfolioKeep.Remove(map.id); dirty = true; }, held, map != null);
+                {
+                    bool locked = portfolioKeep.Add(map.id);
+                    if (!locked) portfolioKeep.Remove(map.id);
+                    PlayPortfolioSound(locked ? PortfolioSound.Hold : PortfolioSound.Release);
+                    dirty = true;
+                }, held, map != null);
                 PortfolioExpandButton(panel, x + holdWidth + 8, cardY + cardHeight + 10, cardWidth - holdWidth - 8,
                     true, map != null, () => portfolioInspection = slot);
             }
@@ -645,6 +665,7 @@ namespace OpenZ.Multiplayer
 
         void SetPortfolioMinimapMaximized(bool maximized)
         {
+            if (maximized && portfolioSoundSource) portfolioSoundSource.Stop();
             portfolioMinimapMaximized = maximized;
             dirty = true;
         }

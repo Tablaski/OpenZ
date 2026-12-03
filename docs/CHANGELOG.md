@@ -8,7 +8,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 ## OpenZ-VK 1.5.197 (4 Dec 2026)
 
-- Solo + Multiplayer — Zod waits for covering fire before entering contested ground and calls for help when reinforcements can arrive in time to change the fight. It can return fire when an enemy can cut off its retreat.
+- Solo + Multiplayer — Zod waits for covering fire before entering contested ground and calls for help when reinforcements can arrive in time to change the fight. It looks for a new escape route when a retreat stalls and can return fire when it is trapped.
 
 ## OpenZ-VK 1.5.196 (4 Dec 2026)
 

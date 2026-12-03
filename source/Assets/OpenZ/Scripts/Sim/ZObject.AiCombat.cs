@@ -60,6 +60,9 @@ namespace OpenZ.Sim
             if (v.Owner == Team.Neutral || a.Owner == Team.Neutral || AreAllied(a.Owner, v.Owner)) return;
             if (Time < v.helpNext) return;
             v.helpNext = Time + HelpCooldown;
+            // Zod's planner checks the response time and combat value before moving a helper.
+            foreach (var bot in Bots)
+                if (bot.Team == v.Owner && !bot.Ignored && bot.Difficulty == ZBotDifficulty.Zod) return;
             HelpCalls++;
             var sq = v.Leader ?? v;
             foreach (var u in Objects)

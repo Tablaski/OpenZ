@@ -29,15 +29,17 @@ namespace OpenZ.Sim
                             unit.WithinAttackRadius(threat) && SafeShot(unit, threat) &&
                             HasFireSupport(unit, threat) && Engagement(unit, threat) >= tuning.ReengageRatio)
                             return StandAndFight(unit, threat, urgent: true);
-                        bool canEscape = level == ZBotDifficulty.Zod
-                            ? CanEscapeAlong(unit, threat, waypoint.x, waypoint.y, covered: true)
-                            : CanOpenGap(unit, threat);
-                        if (CanStandAndFight(unit, threat) && !canEscape)
-                            return StandAndFight(unit, threat);
-                        if (level == ZBotDifficulty.Zod && world.Time - withdrawal.ReviewedAt >= 1.25)
+                        if (level != ZBotDifficulty.Zod)
+                        {
+                            if (CanStandAndFight(unit, threat) && !CanOpenGap(unit, threat))
+                                return StandAndFight(unit, threat);
+                            return true;
+                        }
+                        if (world.Time - withdrawal.ReviewedAt >= 1.25)
                         {
                             double gap = ZAiGeometry.Distance(unit, threat);
-                            if (gap <= withdrawal.Gap + 1 && threat.WithinAttackRadius(unit))
+                            if (threat.WithinAttackRadius(unit) && (gap <= withdrawal.Gap + 1 ||
+                                !CanEscapeAlong(unit, threat, waypoint.x, waypoint.y, covered: true)))
                             {
                                 if (TryRetreat(unit, threat, true, replaceStalled: true))
                                 {

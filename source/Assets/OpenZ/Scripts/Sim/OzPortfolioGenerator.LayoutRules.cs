@@ -14,6 +14,7 @@ namespace OpenZ.Sim
             enum Composition { Spine, OffsetBanks, Crossroads, Flanks, Lagoon, Confluence, Repair, Marsh, Breach, Depot }
             Composition composition;
             bool transverseCrossings;
+            bool lagoonIsland;
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
@@ -32,12 +33,14 @@ namespace OpenZ.Sim
                 if (bridgeMode >= 2) compatible.Add(Composition.Confluence);
                 if (bridgeMode >= 3) compatible.Add(Composition.Repair);
                 if (rockCount > 0) compatible.Add(Composition.Breach);
-                composition = settings.advanced && settings.route == 1 ? Composition.Spine :
-                    settings.advanced && settings.route == 2 ? Composition.OffsetBanks :
+                composition = settings.advanced && !randomizedSettings && settings.route == 1 ? Composition.Spine :
+                    settings.advanced && !randomizedSettings && settings.route == 2 ? Composition.OffsetBanks :
                     compatible[random.Next(compatible.Count)];
                 transverseCrossings = bridgeMode >= 2 && !volcanic && map.planet != "city" &&
                     composition is Composition.OffsetBanks or Composition.Confluence or Composition.Lagoon &&
                     random.Next(2) == 0;
+                lagoonIsland = w >= 104 && h >= 104 && bridgeMode == 2 && composition == Composition.Lagoon &&
+                    !transverseCrossings && fortY + 12 < cy - 15 && botFortY > cy + 14;
             }
 
             readonly struct Footprint
@@ -181,10 +184,29 @@ namespace OpenZ.Sim
             {
                 centralSector = null;
                 const int depth = 8;
-                if (!randomizedSettings || rows == 6 || bridgeMode != 1 ||
+                if (!randomizedSettings || rows == 6 || bridgeMode != 1 && !lagoonIsland ||
                     composition is not (Composition.Spine or Composition.Lagoon) || fortY + 12 >= cy - depth ||
                     cy - depth - edges[rows / 2 - 1] < 8) return 0;
                 return depth;
+            }
+
+            IEnumerable<ZMapData.Obj> LagoonSpans()
+            {
+                if (!lagoonIsland) yield break;
+                int x = cx - 2, first = cy - 7;
+                while (first > 4 && WetAt(x + 1, first - 1) && WetAt(x + 2, first - 1)) first--;
+                int y = first - 1, length = cy - 6 - y;
+                if (length is < 7 or > 34 || y < 5 ||
+                    Enumerable.Range(x, 4).Any(column => map.ClassAt(column, y - 4) > ZClass.Road)) yield break;
+                var span = Item(2, 6, x, y);
+                var opposite = Item(2, 6, x, h - y - length);
+                span.extra_links = opposite.extra_links = length - 5;
+                if (new[] { span, opposite }.Any(bridge => new[] { (fortX, fortY, 12, fortY + 12),
+                    (botFortX, botFortY, 11, botFortY - ExitDepth) }.Any(fort =>
+                        BridgeConflicts(bridge.x, bridge.y, 4, length, fort.Item1, fort.Item2, fort.Item3, fort.Item4))))
+                    yield break;
+                yield return span;
+                yield return opposite;
             }
 
             bool OwnsNorthCopy(ZMapData.Zone zone)
@@ -260,11 +282,11 @@ namespace OpenZ.Sim
                 return true;
             }
 
-            void AddStartingRadar()
+            bool AddStartingRadar()
             {
                 var fort = map.objects.First(o => o.kind == "building:fort_front");
                 var zone = OwnershipSector(fort);
-                TryNear(2, 2, fortX + 5, fortY - 5, 4, 3, zone, owned: true,
+                return TryNear(2, 2, fortX + 5, fortY - 5, 4, 3, zone, owned: true,
                     acceptable: (x, y) => x > zone.x && y > zone.y && x + 5 < zone.x + zone.w && y + 4 < zone.y + zone.h);
             }
 
@@ -344,6 +366,28 @@ namespace OpenZ.Sim
                         (box.X - 1, box.Y + 1, box.Right, box.Y + 1);
                     if (Math.Max(Math.Abs(ax - x), Math.Abs(ay - y)) < 8 ||
                         Math.Max(Math.Abs(bx - x), Math.Abs(by - y)) < 8) return false;
+                }
+                return true;
+            }
+
+            bool KeepsObjectClearance(Footprint box, int kind)
+            {
+                if (kind == 7) return true;
+                int gap = kind == 3 ? 2 : 1;
+                var buffered = box.Inflate(gap);
+                for (int y = buffered.Y; y < buffered.Bottom; y++)
+                for (int x = buffered.X; x < buffered.Right; x++)
+                    if (map.ClassAt(x, y) == ZClass.Road) return false;
+                foreach (var other in map.objects)
+                {
+                    if (other.ot == 5 || other.kind == "map_item:grenades") continue;
+                    var bounds = Bounds(other);
+                    int separation = kind == 3 && other.ot == 2 && other.oid is 6 or 7 ? 3 :
+                        other.ot == 3 && kind != 3 ? 2 : gap;
+                    if (box.Gap(bounds) < separation) return false;
+                    if (kind == 3 && other.ot == 3 &&
+                        (box.X - bounds.X) * (box.X - bounds.X) + (box.Y - bounds.Y) * (box.Y - bounds.Y) < 12 * 12)
+                        return false;
                 }
                 return true;
             }

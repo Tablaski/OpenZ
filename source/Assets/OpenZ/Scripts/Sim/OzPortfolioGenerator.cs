@@ -68,7 +68,11 @@ namespace OpenZ.Sim
             var draws = new RandomSeed(seed);
             var rejections = new Dictionary<string, int>();
             if (fullyRandom) settings = RandomSettings(draws);
-            for (int attempt = 0; attempt < (fullyRandom ? 384 : 192); attempt++)
+            // Dense Arctic layouts must fit the fixed territory count around substantial
+            // water. Keep their explicit settings and search more candidate foundations.
+            int attemptLimit = fullyRandom ? 384 :
+                settings.planet == 2 && settings.size >= 2 && settings.sectors == 2 ? 1200 : 192;
+            for (int attempt = 0; attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
                 if (fullyRandom && attempt > 0 && attempt % 8 == 0)
@@ -764,7 +768,7 @@ namespace OpenZ.Sim
                     Road(Math.Clamp(w - 2 - skirt, RoadGateX, w - RoadGateX - 2), crossY,
                         Math.Clamp(w - 2 - skirt, RoadGateX, w - RoadGateX - 2), h - 2 - crossY);
                 }
-                if (composition != Composition.Flanks || bridges.Count != 0)
+                if (!transverseCrossings && (composition != Composition.Flanks || bridges.Count != 0))
                 {
                     int farBank = w - 2 - skirt;
                     if (links == Links.Elbows && !transverseCrossings &&
@@ -800,14 +804,17 @@ namespace OpenZ.Sim
                         }
                         else Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
                     }
-                    else if (bridge.y + 1 != crossY && bridge.y < cy)
+                    else if (bridge.y < cy)
                     {
                         int y = bridge.y + 1;
-                        int left = bridge.x - 3, right = bridge.x + bridge.extra_links + 7;
-                        Road(left, crossY, left, y);
-                        Road(left, y, bridge.x - 1, y);
-                        Road(right, crossY, right, y);
-                        Road(bridge.x + bridge.extra_links + 5, y, right, y);
+                        int west = Math.Min(skirt, w - skirt - 2), east = w - west - 2;
+                        Road(west, y, bridge.x, y);
+                        Road(bridge.x + bridge.extra_links + 4, y, east, y);
+                        if (y != crossY)
+                        {
+                            Road(west, crossY, west, y);
+                            Road(east, crossY, east, y);
+                        }
                     }
                 }
                 return true;

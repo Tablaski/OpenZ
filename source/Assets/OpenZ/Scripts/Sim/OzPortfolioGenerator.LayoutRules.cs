@@ -45,8 +45,9 @@ namespace OpenZ.Sim
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
-            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}/{(rockProfile == RockProfile.Fissures &&
-                rockFissures.Count == 0 ? RockProfile.Masses : rockProfile)}";
+            RockProfile RealizedRockProfile => rockProfile == RockProfile.Fissures && rockFissures.Count == 0
+                ? RockProfile.Masses : rockProfile;
+            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}/{RealizedRockProfile}";
             bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
             int RockDensityFloor => map.planet switch
             {

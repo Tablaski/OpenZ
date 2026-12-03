@@ -190,7 +190,19 @@ namespace OpenZ.Sim
         {
             double weight = tuning.ApproachSupportWeight;
             double exchange = ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled);
+            if (level == ZBotDifficulty.Zod)
+                exchange = AdjustForDuelReference(unit, target, exchange) *
+                    GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
             return weight == 0 ? exchange : exchange * (1 + weight * (LocalSupport(unit, target) - 1));
+        }
+
+        double GrenadeFirepowerMultiplier(ZObject unit, ZObject target)
+        {
+            if (!unit.IsRobot || (unit.Grenades <= 0 && (unit.Leader?.Grenades ?? 0) <= 0) ||
+                ZWorld.GrenadeRuleDeviation && target.IsRobot && unit.Type != "grunt") return 1;
+            double burst = world.S.grenade_damage * ZConst.MAX_UNIT_HEALTH * (target.IsMobile ? .42 : .60) /
+                Math.Max(.2, world.S.grenade_attack_speed);
+            return Math.Clamp(burst / Math.Max(1, ZAiCombat.Firepower(unit)), 1, 24);
         }
 
         bool CanCommitAttack(ZObject unit, ZObject target) => CanCommitAttack(unit, target, Engagement(unit, target));

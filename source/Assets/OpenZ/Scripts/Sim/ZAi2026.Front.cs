@@ -293,6 +293,44 @@ namespace OpenZ.Sim
             return pressure > support * 1.5;
         }
 
+        double nextGrenadeClaim;
+
+        void PlanGrenadeClaims()
+        {
+            if (world.Time >= 125 || world.Time < nextGrenadeClaim || EmergencyAtHome) return;
+            nextGrenadeClaim = world.Time + .65;
+            ZObject runner = null, prize = null;
+            double best = 0;
+            foreach (var box in objectives)
+            {
+                if (box.Type != "grenades" || box.Grenades <= 0 || assigned.ContainsKey(box.Id)) continue;
+                double opposition = double.PositiveInfinity;
+                foreach (var contender in enemies)
+                    if (contender.CanPickupGrenades() && !contender.IsMinion)
+                        opposition = Math.Min(opposition, BoardEta(contender, box, hostile: true));
+                foreach (var unit in units)
+                {
+                    if (!unit.CanPickupGrenades() || planned.Contains(unit.Id) || IsFrontCover(unit) ||
+                        unit == fortReserve || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
+                        unit.AttackObject != null || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) continue;
+                    if (unit.Waypoints.Count != 0 && unit.Waypoints[0].refId >= 0 &&
+                        world.Get(unit.Waypoints[0].refId) is ZObject flag && flag.Type == "flag" &&
+                        ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 68L * 68) continue;
+                    double eta = SalvageTravel(unit, box.CenterX, box.CenterY, boarding: true,
+                        before: Math.Min(15, opposition + .25));
+                    if (double.IsInfinity(eta) || RouteDamage(unit, box.CenterX, box.CenterY, eta + .5) >= unit.Health * .3)
+                        continue;
+                    double score = (unit.Type == "grunt" ? 1.25 : 1) *
+                        Math.Min(20, box.Grenades) / (1 + eta * .22);
+                    if (score <= best) continue;
+                    best = score;
+                    runner = unit;
+                    prize = box;
+                }
+            }
+            if (runner != null) Issue(runner, prize, WpMode.PickupGrenades, reason: "Secure grenades for the first fights");
+        }
+
         void PlanOpeningClaims()
         {
             if (level < ZBotDifficulty.Skilled || world.Time >= 65 || EmergencyAtHome) return;

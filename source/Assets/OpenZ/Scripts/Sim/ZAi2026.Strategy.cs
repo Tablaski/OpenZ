@@ -337,6 +337,7 @@ namespace OpenZ.Sim
                 if (Occasion(factory.Id, (int)factory.BInit, 7) < tuning.MissProduction) continue;
                 string best = null;
                 double bestValue = double.NegativeInfinity;
+                bool firstWave = level == ZBotDifficulty.Zod && world.Time < 95 && factory.IsFort && factory.BuiltCount == 0;
                 foreach (string type in world.ProductionUnits(factory))
                 {
                     if (factory == home && ZBuildLists.IsCannon(type)) continue;
@@ -349,7 +350,9 @@ namespace OpenZ.Sim
                     }
                     if (stats.Damage <= 0) continue;
                     double seconds = Math.Max(1, factory.BuildTimeModified(stats.build_time));
-                    double value = Value(stats) / Math.Pow(seconds, enemy != null ? .92 : advanced ? .55 : .72);
+                    double value = Value(stats) / Math.Pow(seconds, firstWave ? 1.40 : enemy != null ? .92 : advanced ? .55 : .72);
+                    if (firstWave && ZBuildLists.IsRobot(type) && type != "tough" && type != "pyro")
+                        value *= .73;
                     if (type == "grunt" || type == "psycho") value *= advanced ? .65 : .9;
                     if (advanced && enemy != null)
                     {

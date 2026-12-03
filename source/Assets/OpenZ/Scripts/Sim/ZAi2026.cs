@@ -116,6 +116,7 @@ namespace OpenZ.Sim
                 if (level == ZBotDifficulty.Zod) PlanFrontDefense();
                 PlanFront();
                 if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
+                if (level == ZBotDifficulty.Zod) PlanGrenadeClaims();
                 PlanOpeningClaims();
                 if (level == ZBotDifficulty.Zod) HoldProductionFlag();
             }

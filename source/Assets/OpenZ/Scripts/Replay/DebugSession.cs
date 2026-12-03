@@ -77,15 +77,7 @@ namespace OpenZ.Replay
             }
             var kb = Keyboard.current;
             if (Application.isFocused && kb != null && kb.ctrlKey.isPressed && kb.altKey.isPressed &&
-                kb.upArrowKey.wasPressedThisFrame && clip == null && !pending)
-            {
-                armed = !armed;
-                if (armed) capture = new DebugCapture(game);
-                else { capture?.Dispose(); capture = null; ClearModels(); }
-                DuelRuntime.I?.DebugArmChanged();
-                status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
-                noticeUntil = Time.unscaledTimeAsDouble + 2;
-            }
+                kb.upArrowKey.wasPressedThisFrame) ToggleArmed();
             if (pending)
             {
                 if (DuelRuntime.Active && DuelRuntime.I.DebugOwnsPause)
@@ -142,6 +134,18 @@ namespace OpenZ.Replay
         {
             if (capture == null || clip != null || pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
             capture.ObserveFrame();
+        }
+
+        internal void ToggleArmed()
+        {
+            if (!game || world == null || clip != null || pending || world.GameOver) return;
+            armed = !armed;
+            pressedAt = double.NegativeInfinity;
+            if (armed) capture = new DebugCapture(game);
+            else { capture?.Dispose(); capture = null; ClearModels(); }
+            DuelRuntime.I?.DebugArmChanged();
+            status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
+            noticeUntil = Time.unscaledTimeAsDouble + 2;
         }
 
         internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);

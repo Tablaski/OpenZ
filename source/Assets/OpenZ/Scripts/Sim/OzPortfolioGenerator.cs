@@ -604,6 +604,7 @@ namespace OpenZ.Sim
                 int skirt = random.Next(2) == 0 ? inset : w - inset - 2;
                 sideRoad = skirt;
                 int crossY = Math.Min(cy - 7, gateY + 4 + random.Next(5));
+                if (transverseCrossings) crossY = bridges.Min(bridge => bridge.y) + 1;
                 if (bridges.Count != 0 && !transverseCrossings && !UsesCanalBypass)
                     crossY = Math.Min(crossY, bridges.Min(bridge => bridge.y) - 2);
                 if (!UsesCanalBypass && bridgeMode >= 2 && (volcanic || map.planet == "city"))
@@ -633,6 +634,12 @@ namespace OpenZ.Sim
                     Road(flank, hinge, flank, h - 2 - crossY);
                     Road(flank, h - 2 - crossY, w - 2 - distributorX, h - 2 - crossY);
                 }
+                if (transverseCrossings)
+                {
+                    Road(skirt, crossY, skirt, h - 2 - crossY);
+                    Road(Math.Clamp(w - 2 - skirt, RoadGateX, w - RoadGateX - 2), crossY,
+                        Math.Clamp(w - 2 - skirt, RoadGateX, w - RoadGateX - 2), h - 2 - crossY);
+                }
                 if (composition != Composition.Flanks || bridges.Count != 0)
                     Road(distributorX, crossY, Math.Clamp(w - 2 - skirt, RoadGateX, w - RoadGateX - 2), crossY);
                 int room = Choice(settings.center, 3);
@@ -658,7 +665,7 @@ namespace OpenZ.Sim
                         }
                         else Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
                     }
-                    else if (bridge.y < cy)
+                    else if (bridge.y + 1 != crossY && bridge.y < cy)
                     {
                         int y = bridge.y + 1;
                         int left = bridge.x - 3, right = bridge.x + bridge.extra_links + 7;
@@ -884,6 +891,8 @@ namespace OpenZ.Sim
                     int across = x == a ? 1 : w;
                     ClearShoulder(i - across);
                     ClearShoulder(i + across);
+                    ClearShoulder(i - 2 * across);
+                    ClearShoulder(i + 2 * across);
                 }
 
                 void ClearShoulder(int tile)
@@ -1203,7 +1212,7 @@ namespace OpenZ.Sim
                 int rim = map.planet == "desert" ? 12 : 9;
                 if (x < Math.Max(rim, zone.x + mx) || x >= Math.Min(w - rim, zone.x + zone.w - mx) ||
                     y < Math.Max(rim, zone.y + my) || y >= Math.Min(h - rim, zone.y + zone.h - my)) return false;
-                if (!FlagKeepsBridgeClearance(x, y)) return false;
+                if (!FlagKeepsBridgeClearance(x, y) || !FlagKeepsBridgeClearance(w - 1 - x, h - 1 - y)) return false;
                 if (zone == centralSector) return true;
                 for (int dy = -2; dy <= 2; dy++)
                 for (int dx = -2; dx <= 2; dx++)
@@ -1323,7 +1332,7 @@ namespace OpenZ.Sim
             {
                 int longest = Math.Max(blue, red);
                 return blue >= 0 && red >= 0 && zone.w * zone.h <= SmallSectorLimit &&
-                    longest <= (w + h) * 2 && Math.Abs(blue - red) <= Math.Max(50, longest / 3);
+                    longest <= 65 * 5 && Math.Abs(blue - red) <= Math.Max(8 * 5, longest / 5);
             }
 
             static bool Adjacent(ZMapData.Zone a, ZMapData.Zone b) =>
@@ -1469,7 +1478,8 @@ namespace OpenZ.Sim
                     int x = targetX + side * range - 1, y = targetY + dy - 1;
                     if (x < 6 || y < 5 || x + 3 >= w - 5 || y + 3 >= cy ||
                         range * range + dy * dy > maxRange * maxRange) continue;
-                    if (!Inside(zone, x, y) || !Inside(zone, x + 1, y + 1) || !ProducerSafe(zone)) continue;
+                    if (!Inside(zone, x, y) || !Inside(zone, x + 1, y + 1) || !ProducerSafe(zone) ||
+                        !CannonBelongsToSector(x, y, zone)) continue;
                     if (!KeepsObjectClearance(new Footprint(x, y, 2, 2), 3) ||
                         !KeepsObjectClearance(new Footprint(w - x - 2, h - y - 2, 2, 2), 3)) continue;
                     int tile = Index(x, y);

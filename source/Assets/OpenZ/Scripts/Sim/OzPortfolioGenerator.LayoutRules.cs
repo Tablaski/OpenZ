@@ -36,7 +36,7 @@ namespace OpenZ.Sim
                 composition = settings.advanced && !randomizedSettings && settings.route == 1 ? Composition.Spine :
                     settings.advanced && !randomizedSettings && settings.route == 2 ? Composition.OffsetBanks :
                     compatible[random.Next(compatible.Count)];
-                transverseCrossings = bridgeMode >= 2 && !volcanic && map.planet != "city" &&
+                transverseCrossings = bridgeMode == 2 && !volcanic && map.planet != "city" &&
                     composition is Composition.OffsetBanks or Composition.Confluence or Composition.Lagoon &&
                     random.Next(2) == 0;
                 lagoonIsland = w >= 104 && h >= 104 && bridgeMode == 2 && composition == Composition.Lagoon &&
@@ -451,6 +451,14 @@ namespace OpenZ.Sim
                         Math.Max(Math.Abs(bx - x), Math.Abs(by - y)) < 8) return false;
                 }
                 return true;
+            }
+
+            bool CannonBelongsToSector(int x, int y, ZMapData.Zone zone)
+            {
+                var otherSector = OwnershipSector(Item(3, 0, w - x - 2, h - y - 2));
+                return OwnershipSector(Item(3, 0, x, y)) == zone && otherSector != null && otherSector != zone &&
+                    !map.objects.Any(o => o.ot == 3 && o.owner == "neutral" &&
+                        (OwnershipSector(o) == zone || OwnershipSector(o) == otherSector));
             }
 
             bool KeepsObjectClearance(Footprint box, int kind)

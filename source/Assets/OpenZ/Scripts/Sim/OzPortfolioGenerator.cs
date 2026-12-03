@@ -878,19 +878,32 @@ namespace OpenZ.Sim
                     if (TryRoad(RoadCells(a, crossY, a, row).Concat(RoadCells(a, row, b, row))
                         .Concat(RoadCells(b, row, b, crossY)))) connectors.Add(row);
                 }
-                if (HasEnoughRoads()) return true;
-                foreach (var zone in map.zones.Where(z => z.y < cy))
+                if (HasEnoughRoads() && !transverseCrossings) return true;
+                int[] nearRoad = transverseCrossings ? RoadDistances(OpeningObstacles()) : null;
+                foreach (var zone in map.zones.Where(OwnsNorthCopy))
                 {
-                    if (HasEnoughRoads()) break;
+                    if (!transverseCrossings && HasEnoughRoads()) break;
+                    if (nearRoad != null && ZoneHasRoadSite(zone, nearRoad)) continue;
                     int y = Math.Clamp(zone.y + zone.h / 2, RoadGateX, cy - 3);
                     int centre = zone.x + zone.w / 2;
                     foreach (int x in new[] { centre, centre - zone.w / 4, centre + zone.w / 4 })
                     {
                         if (!CanLink(x, crossY, y) || map.ClassAt(x, crossY) != ZClass.Road) continue;
-                        if (TryRoad(RoadCells(x, crossY, x, y))) break;
+                        if (!TryRoad(RoadCells(x, crossY, x, y))) continue;
+                        if (nearRoad != null) nearRoad = RoadDistances(OpeningObstacles());
+                        break;
                     }
                 }
                 return HasEnoughRoads();
+
+                bool ZoneHasRoadSite(ZMapData.Zone zone, int[] distance)
+                {
+                    for (int y = zone.y + 2; y < Math.Min(cy, zone.y + zone.h - 2); y += 2)
+                    for (int x = zone.x + 2; x < zone.x + zone.w - 2; x += 2)
+                        if (map.ClassAt(x, y) == ZClass.Ground && FlagSite(zone, x, y) &&
+                            AccessCost(distance, x, y) is >= 0 and <= 12) return true;
+                    return false;
+                }
 
                 bool TryRoad(IEnumerable<int> path)
                 {

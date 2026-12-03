@@ -559,7 +559,8 @@ namespace OpenZ.Multiplayer
             var tasks = rolling.Select(slot =>
             {
                 string candidate = seed + "-" + (slot + 1);
-                return Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None, fullyRandom));
+                return Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None, fullyRandom,
+                    allowFlankOnly: slot == 0));
             }).ToArray();
             for (int i = 0; i < rolling.Count; i++)
             {

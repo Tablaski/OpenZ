@@ -64,6 +64,38 @@ namespace OpenZ.Sim
                 return new Footprint(item.x, item.y, ow, oh);
             }
 
+            bool InJunction(Footprint obj) => obj.Intersects(new Footprint(cx - 14, cy - 14, 28, 28));
+
+            bool HasBiomeCoverage()
+            {
+                int minimum = map.planet switch { "arctic" => 17, "jungle" => 5, "volcanic" => bridgeMode >= 2 ? 9 : 6, _ => 0 };
+                int area = volcanic ? map.lava.Count(tile => tile > 0) : map.classes.Count(tile =>
+                    tile is (int)ZClass.Water or (int)ZClass.DeepWater);
+                return area * 100 >= map.classes.Length * minimum;
+            }
+
+            bool HasActiveCenter()
+            {
+                if (Bridges.Any(bridge => Bounds(bridge).DistanceSquared(cx, cy) <= 24 * 24)) return true;
+                var blocked = OpeningObstacles();
+                int[][] starts = required.Take(2).Select(start => TravelDistances(blocked, new[] { start }, weighted: true)).ToArray();
+                var flags = map.objects.Where(o => o.kind == "map_item:flag" &&
+                    Math.Abs(o.x - cx) <= w * .23 && Math.Abs(o.y - cy) <= h * .24).ToArray();
+                foreach (var a in flags.Where(o => o.y < cy))
+                foreach (var b in flags.Where(o => o.y >= cy))
+                {
+                    int dx = Math.Abs(a.x - b.x), dy = b.y - a.y;
+                    if (Math.Max(dx, dy) is < 8 or > 34 || Math.Min(dx, dy) > 10) continue;
+                    int first = AccessCost(starts[0], a.x, a.y), second = AccessCost(starts[1], b.x, b.y);
+                    if (first < 0 || second < 0 || Math.Abs(first - second) > 8 * 5) continue;
+                    int ia = Index(a.x, a.y);
+                    var positions = new[] { ia, ia - 1, ia - w, ia - w - 1 };
+                    int link = AccessCost(TravelDistances(blocked, positions, weighted: true), b.x, b.y);
+                    if (link is >= 0 and <= 50 * 5) return true;
+                }
+                return false;
+            }
+
             ZMapData.Zone OwnershipSector(ZMapData.Obj obj) => map.zones.FirstOrDefault(zone =>
                 obj.x >= zone.x && obj.x <= zone.x + zone.w && obj.y >= zone.y && obj.y <= zone.y + zone.h);
 

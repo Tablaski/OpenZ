@@ -1400,6 +1400,7 @@ namespace OpenZ.Sim
 
             readonly List<(int X, int Y, bool Vertical, RockLayout Form)> plannedRockSites = new();
             readonly HashSet<int> pickupClearance = new();
+            readonly HashSet<int> rockFissures = new();
 
             void PlanRockSites()
             {
@@ -1487,7 +1488,7 @@ namespace OpenZ.Sim
                     if (budget <= 0) break;
                     int widthAcross = Math.Clamp(maximum / 7 + width / 2, 8, 30);
                     int depth = Math.Clamp(maximum / widthAcross + 2, 3, 12);
-                    var group = PlanMass(x, y, vertical, widthAcross, depth, form, blocked);
+                    var group = PlanMass(x, y, vertical, widthAcross, depth, form, blocked, out var fissure);
                     if (group.Count < 12 || !HasBody(group, vertical) ||
                         (form != RockLayout.Boundaries && CanDriveAroundWall(group, blocked, x, y, vertical)) ||
                         !DelaysOpening(group, blocked) ||
@@ -1501,12 +1502,20 @@ namespace OpenZ.Sim
                         blocked[tile] = blocked[Mirror(tile)] = true;
                     }
                     rockFormations.Add(group);
+                    if (fissure != null)
+                        foreach (int tile in fissure)
+                        {
+                            rockFissures.Add(tile);
+                            rockFissures.Add(Mirror(tile));
+                        }
                     budget -= group.Count;
                 }
             }
 
-            HashSet<int> PlanMass(int x, int y, bool vertical, int breadth, int depth, RockLayout form, bool[] blocked)
+            HashSet<int> PlanMass(int x, int y, bool vertical, int breadth, int depth, RockLayout form, bool[] blocked,
+                out HashSet<int> fissure)
             {
+                fissure = null;
                 var cells = new HashSet<int>();
                 int phase = random.Next(4);
                 for (int along = 0; along < depth; along++)
@@ -1547,7 +1556,11 @@ namespace OpenZ.Sim
                         seam.Add(tile);
                         if (cells.Contains(Cell(across - 1, along)) && cells.Contains(Cell(across + 1, along))) walled++;
                     }
-                    if (walled >= 4) cells.ExceptWith(seam);
+                    if (walled >= 4)
+                    {
+                        cells.ExceptWith(seam);
+                        fissure = seam;
+                    }
                 }
                 return cells;
 
@@ -1560,7 +1573,7 @@ namespace OpenZ.Sim
                 bool CanPlace(int tile)
                 {
                     if (tile < 0 || blocked[tile] || !CanPaveDry(tile) || protectedClearance.Contains(tile) ||
-                        protectedGunFrontage.Contains(tile) || pickupClearance.Contains(tile)) return false;
+                        protectedGunFrontage.Contains(tile) || pickupClearance.Contains(tile) || rockFissures.Contains(tile)) return false;
                     int tx = tile % w, ty = tile / w;
                     if (NearFort(tx, ty, fortX, fortY, fortY + 12) ||
                         NearFort(tx, ty, botFortX, botFortY, botFortY - ExitDepth)) return false;

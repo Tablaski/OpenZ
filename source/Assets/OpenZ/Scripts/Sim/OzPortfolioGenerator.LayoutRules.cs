@@ -45,7 +45,8 @@ namespace OpenZ.Sim
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
-            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}/{rockProfile}";
+            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}/{(rockProfile == RockProfile.Fissures &&
+                rockFissures.Count == 0 ? RockProfile.Masses : rockProfile)}";
             bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
             int RockDensityFloor => map.planet switch
             {
@@ -600,13 +601,13 @@ namespace OpenZ.Sim
                 while (queue.TryDequeue(out int tile))
                 {
                     int steps = access[tile] + 1;
-                    if (steps > 14) continue;
+                    if (steps > 12) continue;
                     if (tile % w > 0) Visit(tile - 1, steps);
                     if (tile % w < w - 1) Visit(tile + 1, steps);
                     Visit(tile - w, steps);
                     Visit(tile + w, steps);
                 }
-                int limit = Math.Max(105, w * h / 106);
+                int limit = Math.Max(72, w * h / 170);
                 return Covered(9, w / 4, 9, h - 9) && Covered(w * 3 / 4, w - 9, 9, h - 9) &&
                     Covered(9, w - 9, 9, h / 4) && Covered(9, w - 9, h * 3 / 4, h - 9);
 

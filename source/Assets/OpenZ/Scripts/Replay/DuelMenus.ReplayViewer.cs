@@ -370,9 +370,12 @@ namespace OpenZ.Multiplayer
                 replayStatsTask = null;
                 dirty = true;
             }
-            if (replayDialog == ReplayDialog.None && Keyboard.current?.spaceKey.wasPressedThisFrame == true &&
-                !(EventSystem.current && EventSystem.current.currentSelectedGameObject?.GetComponent<Button>()))
-                replayViewer.TogglePlay();
+            if (replayDialog == ReplayDialog.None && Keyboard.current?.spaceKey.wasPressedThisFrame == true)
+            {
+                var events = EventSystem.current;
+                var selected = events ? events.currentSelectedGameObject : null;
+                if (!selected || !selected.TryGetComponent<Button>(out _)) replayViewer.TogglePlay();
+            }
         }
 
         void UpdateReplayLabels()

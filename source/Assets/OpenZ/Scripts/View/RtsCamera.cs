@@ -187,8 +187,13 @@ namespace OpenZ
             }
             if (replay)
             {
-                if (UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject?.GetComponent<UnityEngine.UI.InputField>()?.isFocused == true) kb = null;
-                if (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() == true) mouse = null;
+                var events = UnityEngine.EventSystems.EventSystem.current;
+                if (events)
+                {
+                    var selected = events.currentSelectedGameObject;
+                    if (selected && selected.TryGetComponent<UnityEngine.UI.InputField>(out var field) && field.isFocused) kb = null;
+                    if (events.IsPointerOverGameObject()) mouse = null;
+                }
             }
             Vector2 dir = Vector2.zero;
             if (!replay && InputLocked)

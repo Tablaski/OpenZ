@@ -74,6 +74,8 @@ namespace OpenZ
         sealed class Mark
         {
             public RectTransform rt; public Image glow, brackets, barFrame, barFill, barLost, badge, chipBg, chipBar, star, nade; public RectTransform bar, chip; public OzText label;
+            public RectTransform intentChip;
+            public OzText intentLabel;
             public int group = -2;
             // 1.2 item 2 round 3: who is aboard a shuttle, on its name chip (UI/OpenZUnitOverlay.ShuttleAboard.cs; built for the first shuttle)
             public RectTransform tail; public Image tailDiv; public OzRoundFace tailFace0, tailFace1; public OzText tailCount;
@@ -208,7 +210,7 @@ namespace OpenZ
                 bool split = SquadSplit(u);
                 Draw(r, sf, u, BracketColor(u), 1, u == hover, groupOf.TryGetValue(u, out var g) ? g : -1, !split, 1f, false, u == hover ? pointed : null);
                 DrawFarMembers(cam, sf, BracketColor(u), 1);
-                if (split) DrawSquadBars(cam, sf, u, 1f, u == hover ? pointed : null);
+                if (split) DrawSquadBars(cam, sf, u, 1f, u == hover ? pointed : null, selected: true);
                 if (u == hover) HoverRectLog(u, r);
             }
             if (hover != null && !sel.Contains(hover) && UnitRect(cam, hover, out var hr))
@@ -522,7 +524,8 @@ namespace OpenZ
 
         /// <summary>pointed = the squad member under the pointer (null = none): the shared bar of the members still together shows
         /// its health while the pointer is on one of them.</summary>
-        void DrawSquadBars(Camera cam, float sf, ZObject u, float alpha, ZObject pointed = null, bool always = false)
+        void DrawSquadBars(Camera cam, float sf, ZObject u, float alpha, ZObject pointed = null, bool always = false,
+            bool selected = false)
         {
             sqCore.Clear(); sqApart.Clear();
             foreach (var m in sqAll) (apartIds.Contains(m.Id) ? sqApart : sqCore).Add(m);
@@ -530,12 +533,12 @@ namespace OpenZ
             if (sqCore.Count > 0)
             {
                 sqPts.Clear(); foreach (var m in sqCore) sqPts.Add(ViewPos(m));
-                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(u), 1.9f * OzHeroSquadView.Tall(u), out var cr)) Draw(cr, sf, sqCore.Contains(u) ? u : sqCore[0], default, 0, false, -1, true, alpha, true, pointed != null && sqCore.Contains(pointed) ? pointed : null, always);
+                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(u), 1.9f * OzHeroSquadView.Tall(u), out var cr)) Draw(cr, sf, sqCore.Contains(u) ? u : sqCore[0], default, 0, false, -1, true, alpha, true, pointed != null && sqCore.Contains(pointed) ? pointed : null, always, selected);
             }
             foreach (var m in sqApart)
             {
                 sqPts.Clear(); sqPts.Add(ViewPos(m));
-                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(m), 1.9f * OzHeroSquadView.Tall(m), out var mr)) { Draw(mr, sf, m, default, 0, false, -1, true, alpha, true, m == pointed ? m : null, always); MemberBars++; }
+                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(m), 1.9f * OzHeroSquadView.Tall(m), out var mr)) { Draw(mr, sf, m, default, 0, false, -1, true, alpha, true, m == pointed ? m : null, always, selected); MemberBars++; }
             }
         }
 
@@ -558,7 +561,8 @@ namespace OpenZ
         /// own health (every squad member has its own), never the leader's in its place. The star and the grenade icon stay the
         /// squad's (o).</summary>
         // 1.4 radar_enemy_bars DV172: always = a mark of HEALTH BARS ON EVERY DAMAGED UNIT (its bar, grenade icon and star only): all of it fades with an enemy's bar.
-        void Draw(Rect screen, float sf, ZObject o, Color bracket, int brackets, bool hovered, int group, bool bar, float alpha, bool barOnly = false, ZObject hpOf = null, bool always = false)
+        void Draw(Rect screen, float sf, ZObject o, Color bracket, int brackets, bool hovered, int group, bool bar, float alpha,
+            bool barOnly = false, ZObject hpOf = null, bool always = false, bool selected = false)
         {
             var m = NextMark();
             var ho = hpOf != null && !hpOf.Destroyed && hpOf.MaxHealth > 0 ? hpOf : o;                        // whose health the bar shows
@@ -624,9 +628,34 @@ namespace OpenZ
                 if (m.chipBar.color != tc) m.chipBar.color = tc;
                 m.star.enabled = own; if (own) m.star.rectTransform.Place(new OzRect(9 + tw + 3, (OzLayout.HoverChipH - 7) * 0.5f, 7, 7));
             }
+            DrawDebugIntent(m, ho, drawBar && (brackets == 1 || selected), chipOn);
             bool showGroup = group >= 0 && OzKit.Available;
             m.badge.enabled = showGroup;
             if (showGroup && m.group != group) { m.group = group; m.badge.sprite = OzKit.GetSprite("Badges/badge_" + group + "_sm"); }
+        }
+
+        void DrawDebugIntent(Mark mark, ZObject unit, bool eligible, bool aboveName)
+        {
+            var debug = eligible && unit.IsUnit && !OzFogOfWar.Covers(unit) ? Replay.DebugSession.For(game) : null;
+            string intent = debug?.ShowsLiveIntents == true ? debug.LastIntent(unit.Id) : null;
+            if (intent == null)
+            {
+                mark.intentChip.SetActiveFast(false);
+                return;
+            }
+            if (!mark.intentChip)
+            {
+                mark.intentChip = Hud.Node("Debug intent", mark.rt);
+                Hud.Img(mark.intentChip, "Backing", new Color32(23, 24, 21, 249)).rectTransform.Fill();
+                mark.intentLabel = Hud.Label(mark.intentChip, "Text", "", 14, Replay.DebugSession.IntentInk, 0, OzStyle.Plain)
+                    .FillParent(OzH.C);
+                mark.intentLabel.rectTransform.Fill(6, 0, 6, 0);
+            }
+            mark.intentChip.SetActiveFast(true);
+            mark.intentLabel.Set(intent);
+            float y = aboveName ? mark.chip.anchoredPosition.y + OzLayout.HoverChipH : OzLayout.HpBarGap + OzLayout.HpBarH;
+            mark.intentChip.Anchor(new Vector2(.5f, 1), new Vector2(.5f, 0), new Vector2(0, y + 3),
+                new Vector2(Mathf.Ceil(mark.intentLabel.preferredWidth) + 12, 20));
         }
 
         /// <summary></summary>

@@ -105,6 +105,7 @@ namespace OpenZ.Sim
                 return TraceOrder(unit, wp, reason, "Order not applied");
             lastWaypoint[unit.Id] = world.Time;
             planned.Add(unit.Id);
+            world.DebugAiOrder?.Invoke(unit, reason);
             return TraceOrder(unit, wp, reason, "Order applied", true);
         }
 

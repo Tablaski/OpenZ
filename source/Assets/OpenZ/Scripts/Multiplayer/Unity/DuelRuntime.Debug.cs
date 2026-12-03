@@ -295,7 +295,7 @@ namespace OpenZ.Multiplayer
             foreach (var unit in world.Objects)
             {
                 if (unit.Owner != team || !unit.IsUnit || unit.Destroyed) continue;
-                var item = DebugUnit.Read(unit, true);
+                var item = DebugUnit.Read(unit, true, describeTarget: false);
                 if (world.Get(item.target)?.Owner != team) item.target = -1;
                 if (world.Get(item.heldBy)?.Owner != team) item.heldBy = -1;
                 routes.Add(item);

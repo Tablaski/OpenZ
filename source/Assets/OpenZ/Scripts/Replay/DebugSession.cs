@@ -17,6 +17,7 @@ namespace OpenZ.Replay
         static DebugSession active;
         readonly List<DebugMark> marks = new List<DebugMark>();
         readonly HashSet<string> categories = new HashSet<string>();
+        readonly List<int> selectedUnits = new List<int>();
         ZGame game;
         OpenZHud hud;
         ZWorld world;
@@ -40,6 +41,12 @@ namespace OpenZ.Replay
         internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
         internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug && (debug.clip != null || debug.pending);
         internal bool Armed => armed;
+        internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
+        internal static readonly Color IntentInk = new Color32(255, 232, 118, 255);
+        bool showIntents;
+        internal bool ShowsLiveIntents => armed && showIntents && clip == null && !pending && capture != null &&
+            (!DuelRuntime.Active || !DuelRuntime.I.DebugPaused);
+        internal string LastIntent(int id) => capture?.LastIntent(id);
         internal bool CanOpen => armed && capture != null && clip == null && !pending && game.World != null &&
             !game.World.GameOver && (!DuelRuntime.Active || DuelRuntime.I.CanStartDebugPause);
 
@@ -48,6 +55,7 @@ namespace OpenZ.Replay
             active = this;
             game = owner;
             hud = ownerHud;
+            showIntents = PlayerPrefs.GetInt(ShowIntentsKey, 1) != 0;
         }
 
         void Update()
@@ -175,6 +183,7 @@ namespace OpenZ.Replay
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
             selectedTick = trigger;
             selectedUnit = -1;
+            selectedUnits.Clear();
             areaStart = null;
             nextMark = 1;
             markingArea = false;

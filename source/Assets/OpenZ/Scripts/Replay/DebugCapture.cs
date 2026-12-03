@@ -22,11 +22,12 @@ namespace OpenZ.Replay
         static readonly string[] WaitNames = Enum.GetNames(typeof(ZPathWait));
         public int id, x, y, owner, hp, maxHp, target, goalX, goalY, heldBy, replans;
         public float heading;
-        public string type, order, wait, reason;
+        public string type, order, wait, reason, intent;
         public bool mobile, destroyed;
         public int[] route;
 
-        internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null)
+        internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null,
+            string aiIntent = null, bool describeTarget = true)
         {
             bool mobile = unit.IsUnit, destroyed = unit.Destroyed;
             inspect &= mobile;
@@ -35,6 +36,7 @@ namespace OpenZ.Replay
             float heading = unit.Dx == 0 && unit.Dy == 0 && previous != null ? previous.heading :
                 mobile ? Mathf.Atan2(unit.Dx, -unit.Dy) * Mathf.Rad2Deg : 0f;
             var order = inspect ? OrderNames[(int)waypoint.mode + 1] : remote?.order;
+            var intent = inspect && !destroyed ? DescribeIntent(unit, waypoint, aiIntent, describeTarget) : remote?.intent;
             var wait = inspect ? unit.PathPending ? "Pending" : WaitNames[(int)unit.PathWait] : remote?.wait;
             var reason = inspect ? unit.PathState.LastOrderEnd : remote?.reason;
             int target = inspect ? waypoint.refId : remote?.target ?? -1;
@@ -46,7 +48,7 @@ namespace OpenZ.Replay
             if (previous != null && previous.x == unit.CenterX && previous.y == unit.CenterY &&
                 previous.owner == owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
                 previous.type == unit.Type && previous.mobile == mobile && previous.destroyed == destroyed &&
-                previous.heading == heading && previous.order == order && previous.target == target &&
+                previous.heading == heading && previous.order == order && previous.target == target && previous.intent == intent &&
                 previous.goalX == goalX && previous.goalY == goalY && previous.wait == wait && previous.heldBy == heldBy &&
                 previous.reason == reason && previous.replans == replans && ReferenceEquals(previous.route, route))
                 return previous;
@@ -54,8 +56,32 @@ namespace OpenZ.Replay
             {
                 id = unit.Id, x = unit.CenterX, y = unit.CenterY, owner = owner,
                 hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = mobile,
-                destroyed = destroyed, heading = heading, order = order, target = target,
+                destroyed = destroyed, heading = heading, order = order, target = target, intent = intent,
                 goalX = goalX, goalY = goalY, wait = wait, heldBy = heldBy, reason = reason, replans = replans, route = route
+            };
+        }
+
+        static string DescribeIntent(ZObject unit, ZWaypoint waypoint, string aiIntent, bool describeTarget)
+        {
+            if (waypoint.mode == WpMode.Dodge) return "Dodge";
+            if (aiIntent != null) return aiIntent;
+            if (unit.BehaviorRetreating) return "Retreat";
+            var target = describeTarget ? unit.World.Get(waypoint.refId) : null;
+            string Attack(ZObject enemy) => enemy?.IsFort == true ? "Attack fort" :
+                enemy?.Kind == ZKind.Building ? "Attack building" : "Attack";
+            return waypoint.mode switch
+            {
+                WpMode.Attack or WpMode.Agro => Attack(target),
+                WpMode.Enter => target?.Owner == Team.Neutral && target.IsUnit ? "Rush to unclaimed unit" : "Board unit",
+                WpMode.EnterFort => "Enter enemy fort",
+                WpMode.CraneRepair => "Repair building",
+                WpMode.UnitRepair => "Go for repairs",
+                WpMode.PickupGrenades => "Pick up grenades",
+                WpMode.Move or WpMode.ForceMove when target?.Type == "flag" => "Capture flag",
+                WpMode.Move or WpMode.ForceMove when waypoint.sprint => "Sprint",
+                WpMode.Move or WpMode.ForceMove when waypoint.fightOnWay => "Attack move",
+                WpMode.Move or WpMode.ForceMove => "Move",
+                _ => unit.AttackObject != null ? Attack(describeTarget ? unit.AttackObject : null) : "Idle"
             };
         }
     }
@@ -110,6 +136,7 @@ namespace OpenZ.Replay
         const int SampleTicks = 10, EntryLimit = 16000;
         readonly Queue<DebugFrame> frames = new Queue<DebugFrame>();
         readonly Queue<DebugEntry> entries = new Queue<DebugEntry>();
+        readonly Dictionary<int, (ZWaypoint Waypoint, Team Owner, string Label)> aiIntents = new();
         Dictionary<int, DebugUnit> previousObjects = new Dictionary<int, DebugUnit>();
         Dictionary<int, DebugUnit> nextObjects = new Dictionary<int, DebugUnit>();
         readonly ZGame game;
@@ -125,12 +152,14 @@ namespace OpenZ.Replay
             eventCursor = world.Events.Count;
             world.DebugTick += AtTick;
             world.DebugDecision += Decision;
+            world.DebugAiOrder += AcceptedAiOrder;
             Application.logMessageReceived += SystemMessage;
             Sample(true);
         }
 
         internal long Length => frames.Count == 0 ? 0 : lastTick - frames.Peek().tick;
         internal bool HasModernAi => world.Bots.Any(bot => ZAiDifficulty.IsModern(bot.Difficulty));
+        internal string LastIntent(int id) => previousObjects.TryGetValue(id, out var unit) ? unit.intent : null;
 
         void AtTick(ZWorld _) => Events();
 
@@ -190,7 +219,7 @@ namespace OpenZ.Replay
                 if (world.DuelIsReplica && unit.Owner == game.player && Math.Abs(tick - remoteTick) <= 45)
                     remoteUnits.TryGetValue(unit.Id, out remote);
                 previousObjects.TryGetValue(unit.Id, out var previous);
-                var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote);
+                var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote, ActiveAiIntent(unit));
                 if (!world.DuelIsReplica && unit.BehaviorDodging)
                     Decision(unit, "Dodging", unit.DebugDodgeMotion());
                 nextObjects.Add(unit.Id, record);
@@ -208,8 +237,36 @@ namespace OpenZ.Replay
             while (entries.Count > 0 && entries.Peek().tick < tick - WindowTicks) entries.Dequeue();
         }
 
-        void Decision(ZObject unit, string category, string message) =>
+        void AcceptedAiOrder(ZObject unit, string reason)
+        {
+            string label = reason switch
+            {
+                "TryRetreat" => "Retreat",
+                "TryCrossfire" => "Set up crossfire",
+                "Suppress fort turret" => "Suppress fort turret",
+                "Cover contested flag" => "Cover contested flag",
+                "Stage support before contesting flag" => "Stage flag support",
+                _ => null
+            };
+            if (label != null) aiIntents[unit.Id] = (unit.Waypoints[0], unit.Owner, label);
+        }
+
+        string ActiveAiIntent(ZObject unit)
+        {
+            var leader = unit.Leader ?? unit;
+            if (!aiIntents.TryGetValue(leader.Id, out var intent)) return null;
+            int index = leader.BehaviorDodging ? 1 : 0;
+            if (leader.Owner == intent.Owner && !leader.Destroyed && index < leader.Waypoints.Count &&
+                leader.Waypoints[index].Equals(intent.Waypoint)) return intent.Label;
+            aiIntents.Remove(leader.Id);
+            return null;
+        }
+
+        void Decision(ZObject unit, string category, string message)
+        {
+            if (category == "Order") aiIntents.Remove(unit.Id);
             Add(new DebugEntry { unit = unit.Id, category = category, message = message });
+        }
 
         internal void NetworkSample(string transport, bool connected, float ping) =>
             Add(new DebugEntry { category = "Network", message = $"{transport}, {(connected ? "connected" : "disconnected")}, RTT {ping:0} ms" });
@@ -248,6 +305,7 @@ namespace OpenZ.Replay
             disposed = true;
             world.DebugTick -= AtTick;
             world.DebugDecision -= Decision;
+            world.DebugAiOrder -= AcceptedAiOrder;
             Application.logMessageReceived -= SystemMessage;
         }
     }

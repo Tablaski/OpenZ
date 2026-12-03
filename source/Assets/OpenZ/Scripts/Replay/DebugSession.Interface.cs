@@ -12,7 +12,7 @@ namespace OpenZ.Replay
         static readonly Color Ink = OzUi.Ink;
         static readonly Color MarkColor = new Color(.90f, 1, .10f);
         static readonly Color Panel = OzUi.GM900;
-        GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel;
+        GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
         const string DescriptionField = "DebugDescription";
         float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f),
             Mathf.Min(Screen.width / 530f, Screen.height / 840f));
@@ -48,7 +48,8 @@ namespace OpenZ.Replay
         internal bool OverPanel(Vector2 position)
         {
             var p = new Vector2(position.x, Screen.height - position.y) / Scale;
-            return clip != null && (Side.Contains(p) || UnitOrdersShown && UnitOrders.Contains(p) || ControlsToggle.Contains(p) ||
+            return clip != null && (Side.Contains(p) || UnitOrdersShown && UnitOrders.Contains(p) ||
+                ControlsToggle.Contains(p) || IntentToggle.Contains(p) ||
                 showControls && Timeline.Contains(p)) || hud && hud.IsOverUi(position);
         }
 
@@ -130,6 +131,8 @@ namespace OpenZ.Replay
             panelFace = new GUIStyle { border = new RectOffset(14, 14, 14, 14) };
             panelFace.normal.background = OzKit.GetTexture("Panels/panel_md");
             marker = new GUIStyle(label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            intentLabel = new GUIStyle(marker) { clipping = TextClipping.Clip, padding = new RectOffset(6, 6, 1, 1) };
+            intentLabel.normal.textColor = IntentInk;
             textArea = new GUIStyle(label) { alignment = TextAnchor.UpperLeft, padding = new RectOffset(10, 10, 8, 8),
                 clipping = TextClipping.Clip, richText = false };
 
@@ -315,7 +318,8 @@ namespace OpenZ.Replay
         bool showControls;
         float PlaybackWidth => Mathf.Min(Width - 24, 860);
         Rect Timeline => new Rect((Width - PlaybackWidth) * .5f, Height - 154, PlaybackWidth, 86);
-        Rect ControlsToggle => new Rect((Width - 150) * .5f, Height - 62, 150, 28);
+        Rect ControlsToggle => new Rect((Width - 286) * .5f, Height - 62, 150, 28);
+        Rect IntentToggle => new Rect(ControlsToggle.xMax + 8, ControlsToggle.y, 128, 28);
 
         void ResetPlaybackControls()
         {
@@ -330,6 +334,14 @@ namespace OpenZ.Replay
             if (ReplayButton(ControlsToggle, showControls ? "HIDE CONTROLS" : "SHOW CONTROLS",
                 showControls ? "Hide the playback bar for a clearer view of the battlefield." : "Show the playback bar."))
                 showControls = !showControls;
+            if (HelpButton(IntentToggle, showIntents ? "INTENTS ON" : "INTENTS OFF",
+                "Show recorded intents for selected units. Shift-click to add or remove a unit.",
+                showIntents ? selectedButton : button))
+            {
+                showIntents = !showIntents;
+                PlayerPrefs.SetInt(ShowIntentsKey, showIntents ? 1 : 0);
+                PlayerPrefs.Save();
+            }
             if (showControls)
             {
                 var panel = Timeline;
@@ -460,8 +472,11 @@ namespace OpenZ.Replay
                     if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var p)) continue;
                     if (!ShowingIncident && !HasHistoricalModel(unit))
                         Fill(new Rect(p.x - 4, p.y - 4, 8, 8), TeamColors.Of((Team)unit.owner));
-                    if (unit.id == selectedUnit && !markingArea)
+                    if (!markingArea && selectedUnits.Contains(unit.id))
+                    {
                         Outline(new Rect(p.x - 12, p.y - 12, 24, 24), Ink, 2);
+                        if (showIntents) DrawRecordedIntent(unit, p);
+                    }
                 }
 
                 foreach (var mark in marks.Where(item => item.tick <= selectedTick).GroupBy(item => item.number)
@@ -496,8 +511,30 @@ namespace OpenZ.Replay
                 float square = (point - e.mousePosition).sqrMagnitude;
                 if (square < distance) { picked = unit; distance = square; }
             }
-            selectedUnit = picked?.id ?? -1;
+            if (!e.shift) selectedUnits.Clear();
+            if (picked != null)
+            {
+                if (!selectedUnits.Remove(picked.id)) selectedUnits.Add(picked.id);
+            }
+            selectedUnit = selectedUnits.Count > 0 ? selectedUnits[selectedUnits.Count - 1] : -1;
             e.Use();
+        }
+
+        void DrawRecordedIntent(DebugUnit unit, Vector2 point)
+        {
+            if (point.x < 0 || point.x > Width || point.y < 0 || point.y > Height) return;
+            var bar = new Rect(point.x - 20, point.y - 19, 40, 5);
+            if (unit.maxHp > 0)
+            {
+                Fill(bar, TrackBacking);
+                Fill(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * Mathf.Clamp01(unit.hp / (float)unit.maxHp), 3),
+                    OzUi.HpBar);
+            }
+            var text = new GUIContent(unit.intent ?? "Intent unavailable");
+            float width = Mathf.Ceil(intentLabel.CalcSize(text).x) + 2;
+            var chip = new Rect(Mathf.Clamp(point.x - width * .5f, 0, Width - width), bar.y - 23, width, 20);
+            Fill(chip, TrackBacking);
+            GUI.Label(chip, text, intentLabel);
         }
 
         bool ReadAreaInput(bool onUi)

@@ -529,6 +529,7 @@ namespace OpenZ.Sim
 
         internal Action<ZWorld> DebugTick;
         internal Action<ZObject, string, string> DebugDecision;
+        internal Action<ZObject, string> DebugAiOrder;
         internal OpenZ.Multiplayer.SkirmishRules DebugSkirmishRules => skirmishRules;
 
         internal void QueuePathResult(ZObject o, int id, List<(int x, int y)> pts) => pathResults.Add((o, id, pts));

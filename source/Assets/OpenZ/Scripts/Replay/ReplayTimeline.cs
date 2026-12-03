@@ -35,7 +35,8 @@ namespace OpenZ.Replay
             int length = reader.ReadInt32();
             if (length < 25 || length > data.Length - sizeof(int) - sizeof(ushort))
                 throw new InvalidDataException("Invalid replay state length.");
-            var delta = DuelDeltaCodec.Decode(data, sizeof(int), length, ReplayArchive.MaxPayload);
+            var delta = DuelDeltaCodec.Decode(data, sizeof(int), length, ReplayArchive.MaxPayload,
+                ReplayArchive.MaxPayload / (2 * sizeof(int)));
             var block = Archive.Blocks[index];
             if (delta.Full != (block.Kind != ReplayBlockKind.Delta) || delta.Sequence != index + 1L ||
                 delta.Baseline != index || !delta.Changed.TryGetValue(0, out var clock) || clock.Length < 25)

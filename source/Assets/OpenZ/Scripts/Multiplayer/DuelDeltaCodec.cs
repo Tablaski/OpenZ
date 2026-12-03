@@ -63,7 +63,8 @@ namespace OpenZ.Multiplayer
             return Decode(payload, 0, payload.Length);
         }
 
-        internal static DuelDelta Decode(byte[] payload, int offset, int count, int maxPayload = DuelWire.MaxPayload)
+        internal static DuelDelta Decode(byte[] payload, int offset, int count, int maxPayload = DuelWire.MaxPayload,
+            int maxEntities = MaxEntities)
         {
             if (count > maxPayload) throw new InvalidDataException("Delta too large.");
             using (var stream = new MemoryStream(payload, offset, count, false))
@@ -74,7 +75,7 @@ namespace OpenZ.Multiplayer
                 if (full > 1 || delta.Sequence <= 0 || delta.Baseline < 0 || delta.Baseline >= delta.Sequence)
                     throw new InvalidDataException("Invalid delta sequence.");
                 delta.Full = full == 1;
-                int changed = Count(reader);
+                int changed = Count(reader, maxEntities, 2 * sizeof(int));
                 for (int i = 0; i < changed; i++)
                 {
                     int id = reader.ReadInt32(), length = reader.ReadInt32();
@@ -82,7 +83,7 @@ namespace OpenZ.Multiplayer
                         throw new InvalidDataException("Invalid entity record.");
                     delta.Changed.Add(id, reader.ReadBytes(length));
                 }
-                int removed = Count(reader);
+                int removed = Count(reader, maxEntities, sizeof(int));
                 if (delta.Full && removed != 0) throw new InvalidDataException("Full state cannot contain removals.");
                 if (removed > 0)
                 {
@@ -99,10 +100,12 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        static int Count(BinaryReader reader)
+        static int Count(BinaryReader reader, int maxEntities, int minimumRecordSize)
         {
             int count = reader.ReadInt32();
-            if (count < 0 || count > MaxEntities) throw new InvalidDataException("Invalid entity count.");
+            var stream = reader.BaseStream;
+            if (count < 0 || count > maxEntities || count > (stream.Length - stream.Position) / minimumRecordSize)
+                throw new InvalidDataException("Invalid entity count.");
             return count;
         }
     }

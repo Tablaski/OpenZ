@@ -11,7 +11,20 @@ namespace OpenZ.Sim
         {
             const int ParallelGap = 6, ParallelLength = 8, ExitGunSetback = 20, ExitTowerSetback = 21;
             const int LandingDepth = 4;
-            enum Composition { Spine, OffsetBanks, Crossroads, Flanks, Lagoon, Confluence, Repair, Marsh, Breach, Depot }
+            // These names describe the contest, and remain stable in saved maps.
+            enum Composition
+            {
+                Spine,       // The opening follows a principal axis to the shared front.
+                OffsetBanks, // Fronts meet across staggered approaches.
+                Crossroads,  // Junctions split movement between valuable destinations.
+                Flanks,      // Outer sectors carry the main reinforcements or prizes.
+                Lagoon,      // Island landings or a circuit around a major lake shape the front.
+                Confluence,  // Several banks or crossing approaches meet.
+                Repair,      // Restoring a broken crossing changes the network.
+                Marsh,       // Slow ground separates alternate dry approaches.
+                Breach,      // Clearing a tactical rock formation changes an opening.
+                Depot        // A stockpile or concentrated industrial site is an opening prize.
+            }
             enum Landform { Basins, Branches, IceIslets, LavaTongues, LavaRiver, LavaLoop, Canal, CanalRing }
             enum Axis { Straight, Offset, Transverse }
             enum Links { Belt, Elbows, Junctions }
@@ -47,7 +60,7 @@ namespace OpenZ.Sim
                 composition = settings.advanced && !randomizedSettings && settings.route == 1 ? Composition.Spine :
                     settings.advanced && !randomizedSettings && settings.route == 2 ? Composition.OffsetBanks :
                     compatible[random.Next(compatible.Count)];
-                axis = bridgeMode == 2 && map.planet is "arctic" or "desert" or "jungle" && random.Next(3) == 0
+                axis = bridgeMode == 2 && (map.planet is "arctic" or "desert" or "jungle") && random.Next(3) == 0
                     ? Axis.Transverse : random.Next(2) == 0 ? Axis.Straight : Axis.Offset;
                 if (settings.advanced && !randomizedSettings && settings.route != 0)
                     axis = settings.route == 1 ? Axis.Straight : Axis.Offset;
@@ -109,6 +122,15 @@ namespace OpenZ.Sim
                 map.classes[tile] is (int)ZClass.Water or (int)ZClass.DeepWater;
 
             readonly List<HashSet<int>> wetRegions = new();
+
+            bool HasCityCanalOutlets()
+            {
+                if (map.planet != "city" || bridgeMode < 2) return true;
+                for (int x = 0; x < w; x++)
+                    if (WetAt(x, 0) || WetAt(x, h - 1)) return false;
+                int[] mouth = Enumerable.Range(1, h - 2).Where(y => WetAt(0, y)).ToArray();
+                return mouth.Length is >= 2 and <= 3 && mouth[mouth.Length - 1] - mouth[0] == mouth.Length - 1;
+            }
 
             bool KeepConnectedTerrain()
             {

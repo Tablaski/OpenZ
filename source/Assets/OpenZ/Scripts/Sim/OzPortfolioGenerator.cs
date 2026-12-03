@@ -180,7 +180,8 @@ namespace OpenZ.Sim
             string territoryFailure;
             int RoadFloor => map.planet switch { "arctic" => 450, "volcanic" => 550, "city" => 650, _ => 525 };
             int CrossWidth => transverseCrossings ? h : w;
-            int CentralBridgeColumn => CrossWidth / 2 - Math.Min(17, CrossWidth / 7 + 2);
+            int CentralBridgeColumn => CrossWidth / 2 - (lagoonIsland ? Math.Min(30, CrossWidth / 4) :
+                Math.Min(17, CrossWidth / 7 + 2));
             int OuterBridgeColumn => CrossWidth / 2 - Math.Min(39, CrossWidth / 4 + 5);
 
             bool HasEnoughRoads() => RoadTiles() * 10000 >= map.classes.Length * RoadFloor;
@@ -245,6 +246,7 @@ namespace OpenZ.Sim
                     return Reject("Arctic islets with open water around them");
                 if (!MakeRoutes()) return Reject("the crossing or primary road plan");
                 if (!KeepConnectedTerrain()) return Reject("connected biome terrain");
+                if (!HasCityCanalOutlets()) return Reject("contained canal outlets");
                 if (volcanic) AddLavaCrust();
                 if (!HasBiomeCoverage()) return Reject("biome terrain coverage");
                 if (!CreateZones()) return Reject("territory or parallel-road clearance");
@@ -996,7 +998,39 @@ namespace OpenZ.Sim
                         break;
                     }
                 }
+                if (!HasEnoughRoads()) AddBankLinks();
                 return HasEnoughRoads();
+
+                void AddBankLinks()
+                {
+                    // Extend reachable dry road ends into their local sectors. This also
+                    // serves shore sectors when a straight distributor meets a lake.
+                    var candidates = new List<(int[] Cells, int Gain)>();
+                    foreach (var zone in map.zones.Where(OwnsNorthCopy))
+                    {
+                        int left = Math.Max(RoadGateX, zone.x + 2), right = Math.Min(w - RoadGateX - 2, zone.x + zone.w - 3);
+                        int top = Math.Max(RoadGateX, zone.y + 2), bottom = Math.Min(cy - 2, zone.y + zone.h - 3);
+                        for (int y = top; y <= bottom; y++)
+                        for (int x = left; x <= right; x++)
+                        {
+                            int entrance = Index(x, y);
+                            if (map.classes[entrance] != (int)ZClass.Road) continue;
+                            foreach (var (a, b) in new[] { (left, y), (right, y), (x, top), (x, bottom) })
+                            {
+                                if (Math.Abs(a - x) + Math.Abs(b - y) < 8) continue;
+                                var path = RoadCells(x, y, a, b).ToArray();
+                                if (!path.All(CanPave)) continue;
+                                int gain = path.Count(tile => map.classes[tile] == (int)ZClass.Ground);
+                                if (gain >= 16) candidates.Add((path, gain));
+                            }
+                        }
+                    }
+                    foreach (var candidate in candidates.OrderByDescending(c => c.Gain).Take(20))
+                    {
+                        if (HasEnoughRoads()) return;
+                        TryRoad(candidate.Cells);
+                    }
+                }
 
                 bool ZoneHasRoadSite(ZMapData.Zone zone, int[] distance)
                 {

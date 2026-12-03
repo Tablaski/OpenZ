@@ -12,9 +12,11 @@ namespace OpenZ.Sim
         internal const int TerrainVersion = 5;
         public int schema = CurrentSchema;
         public string id, title, seed;
+        public string generationStyle;
         public ZMapData grid;
         public int builtWith, matches;
         public bool favorite;
+        public bool authoredPickups;
         public int factoryLevel, vehicleChoice;
         public int vehicleFactoryLevel, robotFactoryLevel, fortLevel;
         public int[] startingVehicles;
@@ -80,7 +82,8 @@ namespace OpenZ.Sim
         internal ZMapData MatchGrid(int vehicleTech = 0, int robotTech = 0)
         {
             var map = RecordingGrid();
-            AdaptPickups(map, vehicleTech, robotTech);
+            if (!authoredPickups || FactoryOverrides != (0, 0, 0) || vehicleTech > 0 || robotTech > 0)
+                AdaptPickups(map, vehicleTech, robotTech);
             return map;
         }
 

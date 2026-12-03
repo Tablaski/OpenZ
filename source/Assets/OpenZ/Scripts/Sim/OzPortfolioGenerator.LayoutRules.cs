@@ -1,0 +1,192 @@
+// OpenZ-VK (GPL-3.0).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace OpenZ.Sim
+{
+    internal static partial class OzPortfolioGenerator
+    {
+        sealed partial class Layout
+        {
+            const int ParallelGap = 6, ParallelLength = 8, ExitGunSetback = 20, ExitTowerSetback = 21;
+            const int LandingDepth = 4;
+            enum Composition { Spine, OffsetBanks, Crossroads, Flanks, Lagoon, Confluence, Repair, Marsh, Breach, Depot }
+            Composition composition;
+            bool transverseCrossings;
+            internal string Style => composition.ToString();
+            bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
+            int RockDensityFloor => map.planet switch
+            {
+                "desert" => 243, "volcanic" => 202, "city" => 226, _ => 90
+            };
+
+            void SelectComposition()
+            {
+                var compatible = new List<Composition> { Composition.Spine, Composition.OffsetBanks, Composition.Crossroads,
+                    Composition.Flanks, Composition.Depot };
+                if (map.planet == "arctic") compatible.Add(Composition.Lagoon);
+                if (map.planet == "jungle") compatible.Add(Composition.Marsh);
+                if (bridgeMode >= 2) compatible.Add(Composition.Confluence);
+                if (bridgeMode >= 3) compatible.Add(Composition.Repair);
+                if (rockCount > 0) compatible.Add(Composition.Breach);
+                composition = settings.advanced && settings.route == 1 ? Composition.Spine :
+                    settings.advanced && settings.route == 2 ? Composition.OffsetBanks :
+                    compatible[random.Next(compatible.Count)];
+                transverseCrossings = bridgeMode >= 2 && !volcanic && map.planet != "city" &&
+                    composition is Composition.OffsetBanks or Composition.Confluence or Composition.Lagoon &&
+                    random.Next(2) == 0;
+            }
+
+            readonly struct Footprint
+            {
+                internal readonly int X, Y, W, H;
+                internal int Right => X + W;
+                internal int Bottom => Y + H;
+                internal Footprint(int x, int y, int width, int height) => (X, Y, W, H) = (x, y, width, height);
+                internal bool Contains(int x, int y) => x >= X && x < Right && y >= Y && y < Bottom;
+                internal bool Intersects(Footprint other) => X < other.Right && other.X < Right && Y < other.Bottom && other.Y < Bottom;
+                internal int Gap(Footprint other) => Math.Max(
+                    Math.Max(X - other.Right, other.X - Right), Math.Max(Y - other.Bottom, other.Y - Bottom));
+                internal Footprint Inflate(int space) => new Footprint(X - space, Y - space, W + space * 2, H + space * 2);
+                internal int DistanceSquared(int x, int y)
+                {
+                    int dx = Math.Max(0, Math.Max(X - x, x - Right)), dy = Math.Max(0, Math.Max(Y - y, y - Bottom));
+                    return dx * dx + dy * dy;
+                }
+            }
+
+            static Footprint Bounds(ZMapData.Obj item)
+            {
+                if (item.kind == "map_item:rock") return new Footprint(item.x, item.y + 2, 1, 1);
+                var (ow, oh) = item.ot == 2 ? ZWorld.BuildingSize(item.Type, item.extra_links) :
+                    item.ot is 3 or 4 ? (2, 2) : (1, 1);
+                return new Footprint(item.x, item.y, ow, oh);
+            }
+
+            ZMapData.Zone OwnershipSector(ZMapData.Obj obj) => map.zones.FirstOrDefault(zone =>
+                obj.x >= zone.x && obj.x <= zone.x + zone.w && obj.y >= zone.y && obj.y <= zone.y + zone.h);
+
+            Footprint ExitLane(ZMapData.Obj fort) => fort.oid == 0 ?
+                new Footprint(fort.x + 3, fort.y + 12, 4, ExitDepth) :
+                new Footprint(fort.x + 3, fort.y - ExitDepth, 4, ExitDepth);
+
+            int SectorSetbackSquared(ZMapData.Zone zone, Footprint lane)
+            {
+                // In the game the complete cannon footprint must fit one tile inside the producing sector.
+                int dx = Math.Max(0, Math.Max(zone.x + 2 - lane.Right, lane.X - (zone.x + zone.w - 2)));
+                int dy = Math.Max(0, Math.Max(zone.y + 2 - lane.Bottom, lane.Y - (zone.y + zone.h - 2)));
+                return dx * dx + dy * dy;
+            }
+
+            bool ProducerSafe(ZMapData.Zone zone) => map.objects.Where(o => o.ot == 2 && o.oid < 2)
+                .All(fort => OwnershipSector(fort) == zone || SectorSetbackSquared(zone, ExitLane(fort)) >= ExitGunSetback * ExitGunSetback);
+
+            bool HasSafeFortArtillery()
+            {
+                var forts = map.objects.Where(o => o.ot == 2 && o.oid < 2).ToArray();
+                var producers = map.objects.Where(o => o.ot == 2 && (o.oid < 2 || o.oid is 4 or 5)).Select(OwnershipSector).Distinct().ToArray();
+                if (producers.Contains(null) || producers.Any(zone => !ProducerSafe(zone))) return false;
+                foreach (var fort in forts)
+                {
+                    var lane = ExitLane(fort);
+                    if (map.objects.Any(o => o.ot == 3 && o.owner == "neutral" &&
+                        lane.DistanceSquared(o.x + 1, o.y + 1) < ExitGunSetback * ExitGunSetback)) return false;
+                    foreach (var other in forts.Where(o => o != fort))
+                    foreach (int ox in new[] { 2, 8 })
+                    foreach (int oy in new[] { 1, 4 })
+                        if (lane.DistanceSquared(other.x + ox, other.y + oy) < ExitTowerSetback * ExitTowerSetback) return false;
+                }
+                return true;
+            }
+
+            void AddStartingRadar()
+            {
+                var fort = map.objects.First(o => o.kind == "building:fort_front");
+                var zone = OwnershipSector(fort);
+                TryNear(2, 2, fortX + 5, fortY - 5, 4, 3, zone, owned: true,
+                    acceptable: (x, y) => x > zone.x && y > zone.y && x + 5 < zone.x + zone.w && y + 4 < zone.y + zone.h);
+            }
+
+            bool HasParallelRoadClearance()
+            {
+                var territories = new int[w * h];
+                for (int id = 0; id < map.zones.Count; id++)
+                {
+                    var zone = map.zones[id];
+                    for (int y = zone.y; y < zone.y + zone.h; y++)
+                        Array.Fill(territories, id, Index(zone.x, y), zone.w);
+                }
+                return Scan(true, h, w) && Scan(false, w, h);
+
+                bool Scan(bool horizontal, int lanes, int length)
+                {
+                    var runs = new Dictionary<(int Left, int Right, bool Territory), (int Position, int Length)>();
+                    for (int column = 0; column < length; column++)
+                    {
+                        int last = -1;
+                        for (int row = 0; row < lanes; row++)
+                        {
+                            if (!Paved(row, column)) continue;
+                            int start = row;
+                            while (row + 1 < lanes && Paved(row + 1, column)) row++;
+                            if (row == start) continue;
+                            if (last >= 0)
+                            {
+                                int gap = start - last - 1;
+                                bool same = territories[Tile(last, column)] == territories[Tile(start, column)];
+                                if (gap > 0 && (gap < ParallelGap && Sustained(last, start, false, column) ||
+                                    same && Sustained(last, start, true, column))) return false;
+                            }
+                            last = row;
+                        }
+                    }
+                    return true;
+
+                    bool Sustained(int left, int right, bool territory, int position)
+                    {
+                        var key = (left, right, territory);
+                        runs.TryGetValue(key, out var previous);
+                        int current = previous.Length > 0 && previous.Position == position - 1 ? previous.Length + 1 : 1;
+                        runs[key] = (position, current);
+                        return current >= ParallelLength;
+                    }
+                    int Tile(int a, int b) => horizontal ? Index(b, a) : Index(a, b);
+                    bool Paved(int a, int b) => map.classes[Tile(a, b)] == (int)ZClass.Road;
+                }
+            }
+
+            IEnumerable<ZMapData.Obj> Bridges => map.objects.Where(o => o.ot == 2 && o.oid is 6 or 7);
+
+            static IEnumerable<Footprint> BridgeMouths(ZMapData.Obj bridge)
+            {
+                var box = Bounds(bridge);
+                if (bridge.oid == 6)
+                {
+                    yield return new Footprint(box.X, box.Y - LandingDepth, box.W, LandingDepth);
+                    yield return new Footprint(box.X, box.Bottom, box.W, LandingDepth);
+                }
+                else
+                {
+                    yield return new Footprint(box.X - LandingDepth, box.Y, LandingDepth, box.H);
+                    yield return new Footprint(box.Right, box.Y, LandingDepth, box.H);
+                }
+            }
+
+            bool FlagKeepsBridgeClearance(int x, int y)
+            {
+                var flag = new Footprint(x, y, 1, 1);
+                foreach (var bridge in Bridges)
+                {
+                    var box = Bounds(bridge);
+                    if (flag.Gap(box) < 4) return false;
+                    var (ax, ay, bx, by) = bridge.oid == 6 ? (box.X + 1, box.Y - 1, box.X + 1, box.Bottom) :
+                        (box.X - 1, box.Y + 1, box.Right, box.Y + 1);
+                    if (Math.Max(Math.Abs(ax - x), Math.Abs(ay - y)) < 8 ||
+                        Math.Max(Math.Abs(bx - x), Math.Abs(by - y)) < 8) return false;
+                }
+                return true;
+            }
+        }
+    }
+}

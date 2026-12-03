@@ -1916,7 +1916,7 @@ namespace OpenZ.Sim
                 var objectives = OpeningPrizes().Where(o => gate.Any(tile =>
                     Math.Abs(tile % w - o.x) + Math.Abs(tile / w - o.y) <= 23))
                     .Select(o => (o.x, o.y, Limit: Math.Abs(o.y - cy) <= h / 5 ? contestLimit : openingLimit))
-                    .Append((required[1] % w, required[1] / w, contestLimit)).ToArray();
+                    .Append((x: required[1] % w, y: required[1] / w, Limit: contestLimit)).ToArray();
                 var candidates = objectives.Where(site =>
                     AccessCost(before, site.x, site.y) <= site.Limit &&
                     Sufficient(AccessCost(before, site.x, site.y), AccessCost(after, site.x, site.y), 8, 30)).ToArray();

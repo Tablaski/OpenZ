@@ -1058,17 +1058,20 @@ namespace OpenZ.Sim
                 foreach (int tile in formation) stops[tile] = stops[Mirror(tile)] = true;
                 var infantry = map.objects.Where(o => o.ot == 5 && o.owner == "blue").Select(o => Index(o.x, o.y));
                 var entering = TravelDistances(stops, infantry, vehicle: false);
-                var contact = formation.SelectMany(tile => new[] { tile - 1, tile + 1, tile - w, tile + w })
+                var contacts = formation.SelectMany(tile => new[] { tile - 1, tile + 1, tile - w, tile + w })
                     .Distinct().Where(tile => tile / w < cy - 1 && entering[tile] is >= 3 and <= 65)
-                    .OrderBy(tile => entering[tile]).FirstOrDefault();
-                if (contact == 0) return false;
-                var fromContact = TravelDistances(stops, new[] { contact }, vehicle: false);
-                return TryNear(7, 2, contact % w, contact / w, 1, 1, acceptable: (x, y) =>
+                    .OrderBy(tile => entering[tile]).Take(4);
+                foreach (int contact in contacts)
                 {
-                    int tile = Index(x, y);
-                    return fromContact[tile] is >= 1 and <= 8 && entering[tile] >= 0 &&
-                        entering[tile] < entering[contact] && entering[tile] + fromContact[tile] <= entering[contact] + 3;
-                });
+                    var fromContact = TravelDistances(stops, new[] { contact }, vehicle: false);
+                    if (TryNear(7, 2, contact % w, contact / w, 1, 1, acceptable: (x, y) =>
+                    {
+                        int tile = Index(x, y);
+                        return fromContact[tile] is >= 1 and <= 8 && entering[tile] >= 0 &&
+                            entering[tile] < entering[contact] && entering[tile] + fromContact[tile] <= entering[contact] + 3;
+                    })) return true;
+                }
+                return false;
             }
 
             bool TryFacingFlags(ZMapData.Zone zone)
@@ -1124,8 +1127,10 @@ namespace OpenZ.Sim
                 const int depth = 3;
                 int bandWidth = 7 + width / 2;
                 int approach = fortX + 4;
-                int direction = Math.Sign(cx - approach);
-                var crossCandidates = Enumerable.Range(7, 23).Select(offset => (X: approach + direction * offset, Y: mainRoadY, Vertical: false));
+                var crossCandidates = Enumerable.Range(8, 24)
+                    .SelectMany(offset => new[] { (X: approach + offset, Y: mainRoadY, Vertical: false),
+                        (X: approach - offset, Y: mainRoadY, Vertical: false) })
+                    .Where(site => site.X >= 7 && site.X < w - 9);
                 var sideCandidates = Enumerable.Range(Math.Max(12, cy - 24), Math.Min(cy - depth - 1, cy - 4) - Math.Max(12, cy - 24) + 1)
                     .Reverse().Select(y => (X: sideRoad, Y: y, Vertical: true));
                 var obstacles = OpeningObstacles();
@@ -1140,11 +1145,12 @@ namespace OpenZ.Sim
                         if (tx < 4 || ty < 4 || tx >= w - 4 || ty >= cy - 2) continue;
                         int tile = Index(tx, ty);
                         if (!protectedClearance.Contains(tile) && map.classes[tile] <= (int)ZClass.Road &&
-                            (!reserved[tile] || map.classes[tile] == (int)ZClass.Road) && HasDryRockSite(tx, ty))
+                            (!reserved[tile] || map.classes[tile] == (int)ZClass.Road) &&
+                            !NearFort(tx, ty, fortX, fortY) && !NearFort(tx, ty, botFortX, botFortY))
                             gate.Add(tile);
                     }
+                    gate = LargestConnectedPocket(gate);
                     if (gate.Count < 16 || !gate.Contains(Cell(0, 0)) || !gate.Contains(Cell(depth - 1, 1))) continue;
-                    if (VehicleDetour(gate, Cell(-2, 0), Cell(depth + 2, 0), depth + 8)) continue;
                     if (!DelaysOpening(gate, obstacles) || !TryBreachSupply(gate, obstacles)) continue;
                     foreach (int tile in gate.OrderBy(tile => tile))
                     {
@@ -1245,28 +1251,6 @@ namespace OpenZ.Sim
                 bool CanEnter(int tile) => tile >= 0 && tile < w * h && Clear(tile) &&
                     (!vehicle || tile < w * (h - 1) && tile % w < w - 1 && Clear(tile + 1) && Clear(tile + w) && Clear(tile + w + 1));
                 bool Clear(int cell) => map.classes[cell] <= (int)ZClass.Road && !blocked[cell];
-            }
-
-            bool VehicleDetour(HashSet<int> gate, int start, int target, int maxSteps)
-            {
-                var seen = new HashSet<int> { start };
-                var queue = new Queue<(int Tile, int Steps)>();
-                queue.Enqueue((start, 0));
-                while (queue.TryDequeue(out var step))
-                {
-                    if (step.Tile == target) return true;
-                    if (step.Steps == maxSteps) continue;
-                    foreach (int next in new[] { step.Tile - 1, step.Tile + 1, step.Tile - w, step.Tile + w })
-                    {
-                        if (next % w < 2 || next % w >= w - 2 || next / w < 2 || next / w >= h - 2 ||
-                            !Clear(next) || !Clear(next + 1) || !Clear(next + w) || !Clear(next + w + 1) ||
-                            !seen.Add(next)) continue;
-                        queue.Enqueue((next, step.Steps + 1));
-                    }
-                }
-                return false;
-
-                bool Clear(int tile) => map.classes[tile] <= (int)ZClass.Road && !gate.Contains(tile);
             }
 
             bool PlaceFlagOnApproach(ZMapData.Zone zone, int x, int y)

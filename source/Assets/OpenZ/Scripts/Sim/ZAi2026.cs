@@ -107,6 +107,7 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod)
             {
                 if (!immediateFinish && !PlanEndgame(18)) TryTakeOpenFort();
+                PlanRangedFinish();
                 PlanFortSecurity();
             }
             if (level > ZBotDifficulty.Noob)

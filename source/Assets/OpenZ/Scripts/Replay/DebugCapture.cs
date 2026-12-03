@@ -251,6 +251,7 @@ namespace OpenZ.Replay
                 "Cover a threatened ally" => "Cover ally",
                 "Take the winning fort route" => "Attack fort entrance",
                 "Concentrate fire on the fort" => "Concentrate fire on the fort",
+                "Take a covered position for fort fire" => "Position for fort fire",
                 "Suppress the gate together" => "Suppress gate defenses",
                 _ => null
             };

@@ -131,7 +131,8 @@ namespace OpenZ.Sim
 
         double RouteDamage(ZObject unit, int x, int y, double duration)
         {
-            double damage = 0;
+            double damage = 0, crewDamage = 0;
+            int crewHealth = level == ZBotDifficulty.Zod && unit.CanBeSniped() ? unit.Drivers[0] : 0;
             const int steps = 4;
             int startX = unit.CenterX, startY = unit.CenterY;
             int left = Math.Min(startX, x), right = Math.Max(startX, x);
@@ -144,7 +145,8 @@ namespace OpenZ.Sim
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
-                double firstShot = enemy.AiWeaponWait;
+                double ready = enemy.AiWeaponWait;
+                double firstShot = ready;
                 if (firstShot > duration) continue;
                 int reach = enemy.RangeTo(unit);
                 contacts.TryGetValue(enemy.Id, out var contact);
@@ -156,9 +158,11 @@ namespace OpenZ.Sim
                     Math.Max(enemyY, futureY) < (long)top - reach || Math.Min(enemyY, futureY) > (long)bottom + reach)
                     continue;
                 long reachSquared = (long)reach * reach;
+                double driverRate = crewHealth > 0 ? enemy.AiDriverDamagePerSecond(unit) : 0;
+                double halfStep = driverRate > 0 ? duration / (2 * steps) : 0;
                 foreach (var (px, py, time) in samples)
                 {
-                    if (time < firstShot) continue;
+                    if (time + halfStep < ready || time < firstShot && driverRate <= 0) continue;
                     double lookAhead = Math.Min(time, 2);
                     int ex = enemyX + (int)(lookAhead * contact.Vx);
                     int ey = enemyY + (int)(lookAhead * contact.Vy);
@@ -166,11 +170,21 @@ namespace OpenZ.Sim
                     if (dx * dx + dy * dy > reachSquared ||
                         world.EngageBarrierBetween(ex, ey, px, py) ||
                         enemy.LosActive && !world.Sight.Clear(ex, ey, world.Sight.ExemptOf(enemy), px, py, 0)) continue;
-                    damage += ZAiCombat.Firepower(enemy) * Math.Max(.2, enemy.AttackSpeed);
-                    firstShot = time + Math.Max(.2, enemy.AttackSpeed);
+                    if (driverRate > 0)
+                    {
+                        double exposure = Math.Max(0, Math.Min(duration, time + halfStep) -
+                            Math.Max(ready, time - halfStep));
+                        crewDamage += driverRate * exposure;
+                    }
+                    if (time >= firstShot)
+                    {
+                        damage += ZAiCombat.Firepower(enemy) * Math.Max(.2, enemy.AttackSpeed);
+                        firstShot = time + Math.Max(.2, enemy.AttackSpeed);
+                    }
                 }
             }
-            return damage;
+            // Hull damage and loss of the driver can each take a unit out of the fight.
+            return crewHealth > 0 ? Math.Max(damage, crewDamage / crewHealth * unit.Health) : damage;
         }
 
         void CoordinateCombatSupport()

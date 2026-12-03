@@ -154,13 +154,22 @@ namespace OpenZ.Sim
             return (fx * ax + fy * ay) / (fl * al) <= -Math.Cos(ZWorld.RearDeg * Math.PI / 180.0 * 0.5) + 1e-9;   // inside the rear cone
         }
 
+        // Estimate driver exposure without firing or updating the rear-hit diagnostics.
+        internal double AiDriverDamagePerSecond(ZObject target)
+        {
+            if (Stunned || !CanSnipe || DamageIsMissile || Grenades > 0 || (Leader?.Grenades ?? 0) > 0 ||
+                !target.CanBeSniped()) return 0;
+            return Math.Clamp(HitChance() * BehaviorAccuracy, 0, 1) * SnipeChanceAt(target, countRear: false) *
+                World.DriverHitDamage(this, target) / Math.Max(ZConst.TICK, AttackSpeed);
+        }
+
         /// <summary>DV27: Zod's snipe chance, x RearSnipeFactor (capped) for a hit from behind.</summary>
-        double SnipeChanceAt(ZObject t)
+        double SnipeChanceAt(ZObject t, bool countRear = true)
         {
             double sc = RestSnipeChance(t, SnipeChanceAgainst(t));                                                   // veterancy_v1 DV12: veteran crews stay buttoned up (x0.25)
             sc = ChargeSnipeChance(t, sc);                                                                           // DV121: a Laser / hero aims at the driver of a vehicle that drives at him from close (Sim/ZObject.JeepCharge.cs)
             if (!ZWorld.ExposedDriverDeviation || !t.HitFromBehind(this)) return sc;
-            if (ZWorld.RearHitsCounted < int.MaxValue) ZWorld.RearHitsCounted++;
+            if (countRear && ZWorld.RearHitsCounted < int.MaxValue) ZWorld.RearHitsCounted++;
             return Math.Min(ZWorld.RearSnipeCap, sc * ZWorld.RearSnipeFactor);
         }
 

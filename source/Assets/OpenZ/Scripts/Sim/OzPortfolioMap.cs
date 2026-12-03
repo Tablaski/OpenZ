@@ -13,6 +13,7 @@ namespace OpenZ.Sim
         public int schema = CurrentSchema;
         public string id, title, seed;
         public string generationStyle;
+        public string generationPlan;
         public ZMapData grid;
         public int builtWith, matches;
         public bool favorite;

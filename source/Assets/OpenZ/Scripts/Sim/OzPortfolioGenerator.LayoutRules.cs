@@ -12,20 +12,31 @@ namespace OpenZ.Sim
             const int ParallelGap = 6, ParallelLength = 8, ExitGunSetback = 20, ExitTowerSetback = 21;
             const int LandingDepth = 4;
             enum Composition { Spine, OffsetBanks, Crossroads, Flanks, Lagoon, Confluence, Repair, Marsh, Breach, Depot }
+            enum Landform { Basins, Branches, IceIslets, LavaTongues, LavaRiver, LavaLoop, Canal, CanalRing }
+            enum Axis { Straight, Offset, Transverse }
+            enum Links { Belt, Elbows, Junctions }
+            enum RockLayout { Passes, Boundaries, Enclosures }
             Composition composition;
-            bool transverseCrossings;
+            Landform landform;
+            Axis axis;
+            Links links;
+            RockLayout rockLayout;
+            bool transverseCrossings => axis == Axis.Transverse;
             bool lagoonIsland;
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
+            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}";
             bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
             int RockDensityFloor => map.planet switch
             {
                 "desert" => 243, "volcanic" => 202, "city" => 226, _ => 90
             };
 
-            void SelectComposition()
+            void SelectPlan()
             {
+                // The composition expresses the intended contest. Each factor below
+                // chooses how that contest is laid out, subject to physical constraints.
                 var compatible = new List<Composition> { Composition.Spine, Composition.OffsetBanks, Composition.Crossroads,
                     Composition.Flanks, Composition.Depot };
                 if (map.planet == "arctic") compatible.Add(Composition.Lagoon);
@@ -36,10 +47,25 @@ namespace OpenZ.Sim
                 composition = settings.advanced && !randomizedSettings && settings.route == 1 ? Composition.Spine :
                     settings.advanced && !randomizedSettings && settings.route == 2 ? Composition.OffsetBanks :
                     compatible[random.Next(compatible.Count)];
-                transverseCrossings = bridgeMode == 2 && !volcanic && map.planet != "city" &&
-                    composition is Composition.OffsetBanks or Composition.Confluence or Composition.Lagoon &&
-                    random.Next(2) == 0;
-                lagoonIsland = w >= 104 && h >= 104 && bridgeMode == 2 && composition == Composition.Lagoon &&
+                axis = bridgeMode == 2 && map.planet is "arctic" or "desert" or "jungle" && random.Next(3) == 0
+                    ? Axis.Transverse : random.Next(2) == 0 ? Axis.Straight : Axis.Offset;
+                if (settings.advanced && !randomizedSettings && settings.route != 0)
+                    axis = settings.route == 1 ? Axis.Straight : Axis.Offset;
+                links = (Links)random.Next(3);
+                rockLayout = (RockLayout)random.Next(3);
+                landform = map.planet switch
+                {
+                    "volcanic" => bridgeMode == 1 ? Landform.LavaTongues : bridgeMode == 4 ? Landform.LavaLoop : Landform.LavaRiver,
+                    "city" when bridgeMode >= 2 => bridgeMode == 4 ? Landform.CanalRing : Landform.Canal,
+                    "arctic" when bridgeMode == 1 || random.Next(3) != 0 => Landform.IceIslets,
+                    _ => random.Next(2) == 0 ? Landform.Basins : Landform.Branches
+                };
+            }
+
+            void SelectCrossingSites()
+            {
+                lagoonIsland = landform == Landform.IceIslets && links == Links.Junctions &&
+                    w >= 104 && h >= 104 && bridgeMode == 2 &&
                     !transverseCrossings && fortY + 12 < cy - 15 && botFortY > cy + 14;
             }
 
@@ -82,6 +108,8 @@ namespace OpenZ.Sim
             bool IsWetTile(int tile) => map.lava[tile] > 0 ||
                 map.classes[tile] is (int)ZClass.Water or (int)ZClass.DeepWater;
 
+            readonly List<HashSet<int>> wetRegions = new();
+
             bool KeepConnectedTerrain()
             {
                 int minimum = map.planet switch { "desert" => 100, "volcanic" => 110, "arctic" => 170, "jungle" => 130, _ => 150 };
@@ -97,7 +125,6 @@ namespace OpenZ.Sim
                 bool throughRequired = map.planet == "city" && bridgeMode >= 2 || volcanic && bridgeMode >= 2;
                 var region = new List<int>();
                 var queue = new Queue<int>();
-                int retained = 0;
                 bool through = false;
                 for (int first = 0; first < wet.Length; first++)
                 {
@@ -117,7 +144,7 @@ namespace OpenZ.Sim
                     }
                     if (region.Count >= minimum)
                     {
-                        retained++;
+                        wetRegions.Add(new HashSet<int>(region));
                         through |= east && west;
                         continue;
                     }
@@ -137,24 +164,33 @@ namespace OpenZ.Sim
                         queue.Enqueue(tile);
                     }
                 }
-                return retained > 0 && (!throughRequired || through && retained == 1);
+                return wetRegions.Count > 0 && (!throughRequired || through && wetRegions.Count == 1);
             }
 
-            bool HasMeaningfulMarsh()
+            bool HasMeaningfulWetTerrain()
             {
-                var flags = map.objects.Where(o => o.kind == "map_item:flag" && !islandFlags.Contains(o)).ToArray();
+                var flags = map.objects.Where(o => o.kind == "map_item:flag" && !islandFlags.Contains(o))
+                    .Select(o => Index(o.x, o.y)).ToArray();
+                int[] targets = required.Take(2).Concat(flags).ToArray();
+                var bridges = Bridges.ToArray();
                 var blocked = OpeningObstacles();
-                foreach (int start in required.Take(2))
+                var pending = wetRegions.Where(region => !bridges.Any(bridge =>
+                    Enumerable.Range(1, bridge.extra_links + 3).Count(row =>
+                        region.Contains(DeckTile(bridge, -1, row)) && region.Contains(DeckTile(bridge, 4, row))) >= 4)).ToList();
+                foreach (int start in targets)
                 {
-                    var current = TravelDistances(blocked, new[] { start }, weighted: true);
-                    var dry = TravelDistances(blocked, new[] { start }, weighted: true, dryWetTerrain: true);
-                    foreach (var flag in flags)
+                    if (pending.Count == 0) break;
+                    var entries = new[] { start, start - 1, start - w, start - w - 1 };
+                    var current = TravelDistances(blocked, entries, weighted: true);
+                    for (int i = pending.Count - 1; i >= 0; i--)
                     {
-                        int withMarsh = AccessCost(current, flag.x, flag.y), without = AccessCost(dry, flag.x, flag.y);
-                        if (without >= 0 && withMarsh - without >= 25) return true;
+                        var dry = TravelDistances(blocked, entries, weighted: true, driedTerrain: pending[i]);
+                        if (targets.Any(target => AccessCost(dry, target % w, target / w) >= 0 &&
+                            AccessCost(current, target % w, target / w) - AccessCost(dry, target % w, target / w) >= 25))
+                            pending.RemoveAt(i);
                     }
                 }
-                return false;
+                return pending.Count == 0;
             }
 
             bool HasActiveCenter()

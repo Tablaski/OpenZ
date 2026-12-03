@@ -69,8 +69,8 @@ namespace OpenZ.Sim
             if (micro && !homeThreatened && TryAssault(unit)) return true;
             if (!unit.CanAttack()) return false;
             if (micro && TryStartDriverCrossfire(unit)) return true;
-            if (level == ZBotDifficulty.Zod &&
-                (TryFinishOpposition(unit, immediateFortOnly: true) || ChooseLocalAction(unit, micro))) return true;
+            if (level == ZBotDifficulty.Zod && TryFinishOpposition(unit, immediateFortOnly: true)) return true;
+            if (ChooseLocalAction(unit, micro)) return true;
             if (TrySupportFront(unit)) return true;
             if (micro && TryInterdictInfrastructure(unit)) return true;
             if (TryFinishOpposition(unit)) return true;
@@ -158,11 +158,31 @@ namespace OpenZ.Sim
 
         double CommittedFire(ZObject unit, ZObject enemy, double deadline)
         {
-            double damage = 0;
+            double damage = level == ZBotDifficulty.Zod ?
+                IncomingFriendlyFire(world.PendingMissiles, enemy, deadline) +
+                IncomingFriendlyFire(world.QueuedMissiles, enemy, deadline) : 0;
             foreach (var ally in allies)
                 if (ally != unit && !ally.Stunned && ally.AttackObject == enemy &&
                     ally.WithinAttackRadius(enemy) && ally.AiWeaponWait <= deadline)
                     damage += ally.Damage * (ally.DamageIsMissile ? .7 : Math.Clamp(ally.DamageChance, .05, 1));
+            return damage;
+        }
+
+        double IncomingFriendlyFire(IReadOnlyList<ZMissile> shots, ZObject target, double deadline)
+        {
+            double damage = 0;
+            contacts.TryGetValue(target.Id, out var contact);
+            foreach (var shot in shots)
+            {
+                double time = shot.explodeTime - world.Time;
+                if (time < 0 || time > deadline || shot.team == Team.Neutral || !world.AreAllied(team, shot.team) ||
+                    shot.debris || shot.onlyId >= 0 && shot.onlyId != target.Id) continue;
+                double x = target.CenterX + contact.Vx * time - shot.x;
+                double y = target.CenterY + contact.Vy * time - shot.y;
+                double radius = shot.radius + Math.Min(target.WidthPix, target.HeightPix) * .5;
+                double distance = Math.Sqrt(x * x + y * y);
+                if (radius > 0 && distance < radius) damage += shot.damage * (1 - distance / radius);
+            }
             return damage;
         }
 

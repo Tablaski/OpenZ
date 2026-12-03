@@ -52,9 +52,22 @@ namespace OpenZ.Sim
                 {
                     double eta = BoardEta(ally, target, hostile: false);
                     if (eta > SalvageHorizon) continue;
-                    friendlyEta = Math.Min(friendlyEta, eta);
-                    if (SalvageOrder(ally, target, WpMode.Enter)) claimEta = Math.Min(claimEta, eta);
-                    if (ally.Owner != team || eta >= ownEta || !SalvageAvailable(ally)) continue;
+                    bool claiming = SalvageOrder(ally, target, WpMode.Enter);
+                    if (claiming)
+                    {
+                        if (PreciseSalvage && ally.Owner == team && eta > hostileEta + SalvageMargin &&
+                            !planned.Contains(ally.Id))
+                        {
+                            StopSalvage(ally, target);
+                            continue;
+                        }
+                        claimEta = Math.Min(claimEta, eta);
+                    }
+                    bool available = ally.Owner == team && SalvageAvailable(ally);
+                    if (claiming || available || !PreciseSalvage) friendlyEta = Math.Min(friendlyEta, eta);
+                    if (!available || eta >= ownEta) continue;
+                    if (PreciseSalvage && hostileCrew == null &&
+                        (2 + quality * 2) / (1 + eta / 5) < BestOpeningFlagScore(ally)) continue;
                     capturer = ally;
                     ownEta = eta;
                 }
@@ -126,7 +139,9 @@ namespace OpenZ.Sim
                 var unit = world.Get(entry.Key);
                 var guard = entry.Value;
                 bool stillGuarding = unit != null && Alive(unit) && unit.Owner == team;
-                if (stillGuarding && SalvageTarget(guard.Target) && world.Time < guard.Until && !homeThreatened &&
+                if (stillGuarding && SalvageTarget(guard.Target) && world.Time < guard.Until && !EmergencyAtHome &&
+                    (!PreciseSalvage || !sight.CanSee(guard.Target.CenterX, guard.Target.CenterY) ||
+                        FastestHostileBoarder(guard.Target, out _) != null) &&
                     IncomingSalvageDamage(unit, unit.CenterX, unit.CenterY) * 2 < unit.Health * .65) continue;
                 if (stillGuarding && SalvageOrder(unit, guard.Target, WpMode.Move))
                 {

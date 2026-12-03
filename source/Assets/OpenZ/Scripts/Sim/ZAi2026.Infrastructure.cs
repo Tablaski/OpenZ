@@ -61,8 +61,8 @@ namespace OpenZ.Sim
 
         bool TryInterdictInfrastructure(ZObject unit)
         {
-            if (homeThreatened || unit.AttackObject != null && unit.AttackObject.IsUnit ||
-                unit == frontCover || unit.Stunned || unit.BehaviorDodging) return false;
+            if (EmergencyAtHome || unit.AttackObject != null && unit.AttackObject.IsUnit ||
+                IsFrontCover(unit) || unit.Stunned || unit.BehaviorDodging) return false;
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move &&
                 unit.Waypoints[0].refId >= 0) return false;
 

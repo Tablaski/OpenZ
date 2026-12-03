@@ -248,7 +248,10 @@ namespace OpenZ.Replay
                 "Stage support before contesting flag" => "Stage flag support",
                 "Capture evaluated against local threats" => "Capture flag",
                 "Delay production before capture" => "Delay factory production",
-                "Cover a threatened withdrawal" => "Cover withdrawal",
+                "Cover a threatened ally" => "Cover ally",
+                "Take the winning fort route" => "Attack fort entrance",
+                "Concentrate fire on the fort" => "Concentrate fire on the fort",
+                "Suppress the gate together" => "Suppress gate defenses",
                 _ => null
             };
             if (label != null) aiIntents[unit.Id] = (unit.Waypoints[0], unit.Owner, label);

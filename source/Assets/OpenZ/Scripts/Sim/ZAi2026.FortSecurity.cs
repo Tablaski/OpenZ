@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
@@ -8,6 +9,7 @@ namespace OpenZ.Sim
         string fortCannonOrder;
         double nextFortReview, exposureSince = -1;
         int reserveX, reserveY;
+        readonly HashSet<int> cornerDefenders = new();
 
         void PlanFortSecurity()
         {
@@ -66,7 +68,8 @@ namespace OpenZ.Sim
             foreach (var ally in allies)
             {
                 if (ally.Kind == ZKind.Cannon && ally.CanAttack() && ally.AttackRadius > 0 &&
-                    ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius)
+                    ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius &&
+                    !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, gateX, gateY))
                     staticPower += ZAiCombat.Power(ally);
             }
             double needed = pressure * (.65 + .35 * (1 - home.Health / (double)Math.Max(1, home.MaxHealth)));
@@ -115,7 +118,8 @@ namespace OpenZ.Sim
             {
                 int x = home.LocX + ((side & 1) == 0 ? 0 : home.WidthPix);
                 int y = home.LocY + ((side & 2) == 0 ? 0 : home.HeightPix);
-                double risk = 0;
+                double risk = 0, coveredThreat = 0, cover = 0;
+                cornerDefenders.Clear();
                 foreach (var contact in contacts.Values)
                 {
                     if (contact.Power <= 0 || contact.AttackRange <= 0 ||
@@ -135,16 +139,21 @@ namespace OpenZ.Sim
                     if (distance > contact.AttackRange && !contact.Mobile) continue;
                     double eta = (distance - firingDistance) / Math.Max(1, contact.Speed);
                     if (eta >= tuning.FortHorizon) continue;
-                    double cover = 0;
+                    bool covered = false;
                     foreach (var ally in allies)
                         if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
                             ZAiGeometry.DistanceSquared(ally, fireX, fireY) <= (long)ally.AttackRadius * ally.AttackRadius &&
                             !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, fireX, fireY))
-                            cover += ZAiCombat.Power(ally);
+                        {
+                            covered = true;
+                            if (cornerDefenders.Add(ally.Id)) cover += ZAiCombat.Power(ally);
+                        }
                     double threat = contact.Power * (1 - .65 * eta / tuning.FortHorizon) *
                         (1 - age / tuning.Memory);
-                    risk += Math.Max(0, threat - cover);
+                    if (covered) coveredThreat += threat;
+                    else risk += threat;
                 }
+                risk += Math.Max(0, coveredThreat - cover);
                 if (risk <= worst) continue;
                 worst = risk;
                 bestX = x;

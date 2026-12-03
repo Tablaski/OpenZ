@@ -25,8 +25,9 @@ namespace OpenZ.Sim
 
         bool ChooseLocalAction(ZObject unit, bool micro)
         {
-            if (unit == frontCover || unit == fortReserve || HoldingFront(unit)) return false;
+            if (IsFrontCover(unit) || unit == fortReserve || HoldingFront(unit)) return false;
             var current = unit.Waypoints.Count == 0 ? ZWaypoint.Cleared : unit.Waypoints[0];
+            if (level == ZBotDifficulty.Noob && (current.mode != WpMode.None || OpeningIdle(unit))) return false;
             localChoices.Clear();
 
             foreach (var target in objectives)
@@ -38,8 +39,10 @@ namespace OpenZ.Sim
                 bool alreadyGoing = GoingToFlag(unit, target);
                 if (!alreadyGoing && assigned.ContainsKey(target.Id)) continue;
                 double eta = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
-                if (eta > 8) continue;
-                double damage = RouteDamage(unit, target.CenterX, target.CenterY, eta + 1);
+                if (eta > tuning.CaptureHorizon) continue;
+                double damage = level >= ZBotDifficulty.Skilled ?
+                    RouteDamage(unit, target.CenterX, target.CenterY, eta + 1) : 0;
+                if (level < ZBotDifficulty.Skilled && !CanApproachFlag(unit, target)) continue;
                 if (damage >= unit.Health * .40) continue;
                 double score = (2 + FlagImportance(target) * .10) / (1 + eta / 6) *
                     (1 - damage / Math.Max(1, unit.Health));
@@ -54,10 +57,10 @@ namespace OpenZ.Sim
                     if (!enemy.IsUnit || !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy) ||
                         ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
                             (long)(unit.AttackRadius + 96) * (unit.AttackRadius + 96)) continue;
-                    double eta = TimeToFire(unit, enemy, 3);
-                    if (eta > 3 || !CanCommitAttack(unit, enemy)) continue;
+                    double eta = TimeToFire(unit, enemy, tuning.FightHorizon);
+                    if (eta > tuning.FightHorizon || !CanCommitAttack(unit, enemy)) continue;
                     double health = Math.Max(1, enemy.Health);
-                    double remaining = health - CommittedFire(unit, enemy, eta + .5);
+                    double remaining = health - (level >= ZBotDifficulty.Skilled ? CommittedFire(unit, enemy, eta + .5) : 0);
                     double shotValue = remaining > 0 ? Math.Clamp(unit.Damage / remaining, .1, 1) : 0;
                     double danger = enemy.CanAttackObject(unit) && enemy.WithinAttackRadius(unit)
                         ? Math.Min(3, ZAiCombat.Firepower(enemy) * 5 / Math.Max(1, unit.Health) * 4)
@@ -155,30 +158,24 @@ namespace OpenZ.Sim
             return damage;
         }
 
-        void RelieveWithdrawal()
+        void CoordinateCombatSupport()
         {
-            if (homeThreatened) return;
+            if (EmergencyAtHome) return;
             ZObject helper = null, pursuer = null;
             double best = 0;
             foreach (var unit in units)
             {
-                if (!withdrawals.TryGetValue(unit.Id, out var withdrawal) || world.Time - withdrawal.Since > 4 ||
-                    unit.Waypoints.Count == 0) continue;
-                var retreat = unit.Waypoints[0];
-                if (retreat.mode != WpMode.Move || retreat.refId >= 0 ||
-                    retreat.x != withdrawal.RetreatX || retreat.y != withdrawal.RetreatY) continue;
-                var threat = world.Get(withdrawal.Enemy);
+                var threat = ThreatNeedingSupport(unit);
                 if (threat == null || !enemies.Contains(threat) || !threat.WithinAttackRadius(unit) ||
-                    !threat.CanAttackObject(unit) || HasFireSupport(unit, threat)) continue;
+                    !threat.CanAttackObject(unit)) continue;
                 double deadline = threat.AiWeaponWait + Math.Max(0, Math.Ceiling(unit.Health /
                     (double)Math.Max(1, threat.Damage)) - 1) * threat.AttackSpeed;
                 if (deadline <= .25 || deadline > 8) continue;
                 foreach (var ally in units)
                 {
-                    if (ally == unit || ally == sortieCrew || ally == frontCover || ally == fortReserve ||
+                    if (ally == unit || ally == sortieCrew || IsFrontCover(ally) || ally == fortReserve ||
                         planned.Contains(ally.Id) || ally.Stunned || ally.BehaviorDodging || !ally.CanOverwriteWP() ||
-                        HasMissionOtherThanCombat(ally) || HoldingSalvageOrder(ally) ||
-                        ally.AttackObject != null && ally.AttackObject != threat ||
+                        HasMissionOtherThanCombat(ally) || HoldingSalvageOrder(ally) || ally.AttackObject != null ||
                         !ally.CanAttackObject(threat) || !SafeShot(ally, threat)) continue;
                     var allyOrder = ally.Waypoints.Count == 0 ? ZWaypoint.Cleared : ally.Waypoints[0];
                     if (allyOrder.mode == WpMode.Move && allyOrder.refId >= 0 &&
@@ -187,7 +184,8 @@ namespace OpenZ.Sim
                     double shot = TimeToFire(ally, threat, deadline);
                     if (ally.DamageIsMissile)
                         shot += ZAiGeometry.Distance(ally, threat) / Math.Max(1, ally.MissileSpeed);
-                    if (shot >= deadline || !CanCommitAttack(ally, threat)) continue;
+                    if (shot >= deadline || CommittedFire(ally, threat, shot) >= threat.Health ||
+                        !CanCommitAttack(ally, threat)) continue;
                     double score = Math.Min(1, ally.Damage / (double)Math.Max(1, threat.Health)) *
                         ZAiCombat.Power(unit) / (1 + shot);
                     if (score <= best) continue;
@@ -196,7 +194,23 @@ namespace OpenZ.Sim
                     pursuer = threat;
                 }
             }
-            if (helper != null) Issue(helper, pursuer, WpMode.Attack, urgent: true, reason: "Cover a threatened withdrawal");
+            if (helper != null) Issue(helper, pursuer, WpMode.Attack, urgent: true, reason: "Cover a threatened ally");
+        }
+
+        ZObject ThreatNeedingSupport(ZObject unit)
+        {
+            if (withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time - withdrawal.Since <= 4 &&
+                unit.Waypoints.Count != 0)
+            {
+                var retreat = unit.Waypoints[0];
+                if (retreat.mode == WpMode.Move && retreat.refId < 0 &&
+                    retreat.x == withdrawal.RetreatX && retreat.y == withdrawal.RetreatY)
+                    return world.Get(withdrawal.Enemy);
+            }
+            if (level != ZBotDifficulty.Zod) return null;
+            if (unit.AttackObject is ZObject engaged && enemies.Contains(engaged) &&
+                Engagement(unit, engaged) < tuning.EngageRatio) return engaged;
+            return null;
         }
     }
 }

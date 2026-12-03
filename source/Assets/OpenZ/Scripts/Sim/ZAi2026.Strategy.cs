@@ -190,9 +190,7 @@ namespace OpenZ.Sim
         bool GateIsDefended(ZObject fort, int x, int y)
         {
             foreach (var enemy in enemies)
-            {
-                if (GuardsGate(enemy, fort, x, y)) return true;
-            }
+                if (world.AreAllied(enemy.Owner, fort.Owner) && GuardsGate(enemy, fort, x, y)) return true;
             return false;
         }
 
@@ -308,15 +306,20 @@ namespace OpenZ.Sim
             foreach (var factory in producers)
             {
                 bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
-                ZObject enemy = null;
+                ZObject enemy = null, capturer = null;
+                double closest = double.PositiveInfinity, captureAt = double.PositiveInfinity;
                 if (level > ZBotDifficulty.Noob)
                     foreach (var o in enemies)
                         if (o.IsMobile && ZAiGeometry.DistanceSquared(o, factory.CenterX, factory.CenterY) < 240L * 240 &&
                             world.GetZoneIndex(o.CenterX, o.CenterY) == factory.ZoneIndex)
-                        { enemy = o; break; }
-                if (enemy != null && !factory.IsFort && CaptureImminent(factory, enemy) &&
-                    Occasion(factory.Id, enemy.Id, 9) < tuning.CancelChance &&
-                    (!factory.Building || factory.BFinal - world.Time > 4))
+                        {
+                            double distance = ZAiGeometry.Distance(o, factory);
+                            if (distance < closest) { closest = distance; enemy = o; }
+                            if (!factory.IsFort && CaptureImminent(factory, o, out double arrival) && arrival < captureAt)
+                            { capturer = o; captureAt = arrival; }
+                        }
+                if (capturer != null && Occasion(factory.Id, capturer.Id, 9) < tuning.CancelChance &&
+                    (!factory.Building || factory.ProductionTimeLeft > Math.Max(4, captureAt)))
                 {
                     if (factory.Queue.Count > 0 && advanced) orders.CancelLast(factory);
                     if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
@@ -368,10 +371,19 @@ namespace OpenZ.Sim
             double score = 1 + .26 / (1 + productionRoles[role]);
             bool intercept = homeThreatened && (level != ZBotDifficulty.Zod ||
                 !double.IsInfinity(homeThreat.Deadline));
-            var objective = level == ZBotDifficulty.Zod && intercept ? home :
-                frontFlag ?? (homeThreatened ? home : null);
+            var objective = frontFlag ?? (homeThreatened ? home : null);
+            if (level == ZBotDifficulty.Zod)
+            {
+                if (intercept) objective = home;
+                else if (secondaryFront.Flag != null && (objective == null ||
+                    ZAiGeometry.Distance(factory, secondaryFront.Flag) < ZAiGeometry.Distance(factory, objective)))
+                    objective = secondaryFront.Flag;
+            }
             if (objective == null) return score;
             double travel = ZAiGeometry.Distance(factory, objective) / Math.Max(1, stats.move_speed);
+            if (level == ZBotDifficulty.Zod && factory.GetCreationMovePoint(out int x, out int y) &&
+                !world.Path.DirectPathPossible(x, y, objective.CenterX, objective.CenterY,
+                    ZBuildLists.IsRobot(stats.name), false)) travel *= 1.65;
             double deadline = intercept && (level != ZBotDifficulty.Zod || objective == home)
                 ? Math.Max(level == ZBotDifficulty.Zod ? 0 : 5, homeThreat.Deadline) :
                 FrontPressure(objective, out double arrival) > 0 ? Math.Max(7, arrival + 7) : 20;
@@ -402,15 +414,18 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool CaptureImminent(ZObject factory, ZObject enemy)
+        bool CaptureImminent(ZObject factory, ZObject enemy, out double time)
         {
-            if (!enemy.CanMove || factory.ZoneIndex < 0 || factory.ZoneIndex >= world.Zones.Count) return false;
+            time = double.PositiveInfinity;
+            if (!enemy.CanMove || enemy.IsShuttle || factory.ZoneIndex < 0 || factory.ZoneIndex >= world.Zones.Count) return false;
             var flag = world.Zones[factory.ZoneIndex].Flag;
             if (flag == null || !world.CanCaptureFlag(enemy.Owner, flag)) return false;
-            double time = ZAiGeometry.Distance(flag, enemy) / Math.Max(1, enemy.MoveSpeed);
+            time = level == ZBotDifficulty.Zod ? SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true) :
+                ZAiGeometry.Distance(flag, enemy) / Math.Max(1, enemy.MoveSpeed);
             if (time > 7) return false;
             foreach (var ally in allies)
-                if (ally.CanAttackObject(enemy) && ally.WithinAttackRadius(enemy) &&
+                if (!ally.Stunned && ally.AiWeaponWait <= time &&
+                    ally.CanAttackObject(enemy) && ally.WithinAttackRadius(enemy) &&
                     ZAiCombat.Exchange(ally, enemy, level >= ZBotDifficulty.Skilled) > 1.2) return false;
             return true;
         }

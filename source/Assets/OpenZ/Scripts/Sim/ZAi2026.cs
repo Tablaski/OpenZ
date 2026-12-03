@@ -40,7 +40,10 @@ namespace OpenZ.Sim
         ZObject respondingTo;
         double respondAt;
         ZObject productionFront, productionThreat;
+        ZObject productionSecondary;
         Team productionFrontOwner;
+        bool EmergencyAtHome => homeThreatened &&
+            (level != ZBotDifficulty.Zod || homeThreat.Deadline <= 16 || homeThreat.Enemy?.AttackObject == home);
 
         internal ZAi2026(ZWorld world, Team team, int seed, ZBotDifficulty level)
         {
@@ -82,7 +85,7 @@ namespace OpenZ.Sim
             orders.BeginCycle();
             ChooseDefense();
             RespondToDefense();
-            if (level == ZBotDifficulty.Zod) RelieveWithdrawal();
+            if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             if (world.Time >= nextStrategy)
             {
                 nextStrategy = world.Time + tuning.Strategy;
@@ -90,7 +93,7 @@ namespace OpenZ.Sim
             }
             PlanFortSecurity();
             ReviewCommittedAssaults();
-            TryTakeOpenFort();
+            if (level != ZBotDifficulty.Zod || !PlanEndgame()) TryTakeOpenFort();
             if (tuning.AdvancedTacticChance > 0)
             {
                 ManageCrewSortie();
@@ -107,11 +110,12 @@ namespace OpenZ.Sim
             Act();
             bool needsChanged = level == ZBotDifficulty.Zod &&
                 (frontFlag != productionFront || (frontFlag?.Owner ?? Team.Neutral) != productionFrontOwner ||
-                    defenseThreat != productionThreat);
+                    secondaryFront.Flag != productionSecondary || defenseThreat != productionThreat);
             if (needsChanged || world.Time >= nextProduction)
             {
                 nextProduction = world.Time + Math.Max(.6, tuning.Tactics * 2);
                 productionFront = frontFlag;
+                productionSecondary = secondaryFront.Flag;
                 productionFrontOwner = frontFlag?.Owner ?? Team.Neutral;
                 productionThreat = defenseThreat;
                 PlanProduction();

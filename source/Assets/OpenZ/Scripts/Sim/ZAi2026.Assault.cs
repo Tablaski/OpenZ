@@ -17,20 +17,23 @@ namespace OpenZ.Sim
                 double arrival = SalvageTravel(unit, order.x, order.y);
                 if (arrival <= homeThreat.Deadline - 2 || !homeThreatened)
                 {
-                    if (arrival <= 2 || CanSurviveFortApproach(unit, fort, order.x, order.y, arrival, .9)) continue;
+                    if (level != ZBotDifficulty.Zod && arrival <= 2 ||
+                        CanSurviveFortApproach(unit, fort, order.x, order.y, arrival, .9)) continue;
                 }
                 if (orders.Stop(unit, fort)) planned.Add(unit.Id);
             }
         }
 
-        bool CanSurviveFortApproach(ZObject unit, ZObject fort, int x, int y, double arrival, double limit = .7)
+        bool CanSurviveFortApproach(ZObject unit, ZObject fort, int x, int y, double arrival, double limit = .7,
+            ZObject suppressed = null)
         {
             if (double.IsInfinity(arrival)) return false;
             double duration = Math.Max(arrival, Math.Min(arrival * 1.65, SalvageTravel(unit, x, y)));
             double damage = FortWeaponExposure(unit, fort, x, y, duration);
             foreach (var guard in enemies)
             {
-                if (!guard.IsUnit || !world.AreAllied(guard.Owner, fort.Owner) || !guard.CanAttackObject(unit)) continue;
+                if (guard == suppressed || !guard.IsUnit || !world.AreAllied(guard.Owner, fort.Owner) ||
+                    !guard.CanAttackObject(unit)) continue;
                 double exposure = 0;
                 double range = guard.RangeTo(unit);
                 double intercept = 0;

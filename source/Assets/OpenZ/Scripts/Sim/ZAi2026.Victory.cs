@@ -1,9 +1,144 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
+        readonly List<(ZObject Unit, double FirstHit, double Damage, double Firepower)> siegeFire = new(8);
+
+        bool PlanEndgame()
+        {
+            double deadline = homeThreatened ? Math.Min(18, homeThreat.Deadline - 2) : 18;
+            if (deadline <= 0) return false;
+            ZObject target = null, entrant = null, screenedFort = null;
+            double best = deadline;
+            foreach (var fort in enemies)
+            {
+                if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y) ||
+                    !sight.CanSee(fort.CenterX, fort.CenterY)) continue;
+                if (fort.CanEnterFort(team) && sight.CanSee(x, y))
+                {
+                    var runner = FastestFortEntrant(fort, x, y, best, out double arrival);
+                    if (runner != null)
+                    {
+                        target = fort;
+                        entrant = runner;
+                        screenedFort = null;
+                        best = arrival;
+                    }
+                }
+
+                double finish = EstimateSiegeFire(fort, fort, best);
+                if (finish < best && siegeFire.Count >= 2)
+                {
+                    target = fort;
+                    entrant = null;
+                    screenedFort = fort;
+                    best = finish;
+                }
+                if (!fort.CanEnterFort(team) || !sight.CanSee(x, y)) continue;
+                foreach (var guard in enemies)
+                {
+                    if (guard.Kind != ZKind.Cannon || !world.AreAllied(fort.Owner, guard.Owner) ||
+                        !GuardsGate(guard, fort, x, y)) continue;
+                    double suppression = EstimateSiegeFire(guard, fort, best);
+                    if (suppression >= best || siegeFire.Count < 2) continue;
+                    var runner = FastestFortEntrant(fort, x, y, best - suppression, out double arrival, guard);
+                    if (runner == null) continue;
+                    target = guard;
+                    entrant = null;
+                    screenedFort = fort;
+                    best = suppression + arrival;
+                }
+            }
+
+            if (target == null) return false;
+            if (entrant != null)
+            {
+                if (entrant.Waypoints.Count != 0 && entrant.Waypoints[0].mode == WpMode.EnterFort &&
+                    entrant.Waypoints[0].refId == target.Id) return true;
+                return Issue(entrant, target, WpMode.EnterFort, urgent: true, reason: "Take the winning fort route");
+            }
+
+            EstimateSiegeFire(target, screenedFort, best + 1);
+            int committed = 0;
+            foreach (var shooter in siegeFire)
+            {
+                var unit = shooter.Unit;
+                bool alreadyFiring = unit.Waypoints.Count != 0 && unit.Waypoints[0].mode == WpMode.Attack &&
+                    unit.Waypoints[0].refId == target.Id;
+                if (!alreadyFiring && !Issue(unit, target, WpMode.Attack, reason: target == screenedFort ?
+                    "Concentrate fire on the fort" : "Suppress the gate together")) continue;
+                planned.Add(unit.Id);
+                if (++committed == 4) break;
+            }
+            return committed > 0;
+        }
+
+        ZObject FastestFortEntrant(ZObject fort, int x, int y, double limit, out double arrival,
+            ZObject suppressed = null)
+        {
+            arrival = limit;
+            ZObject best = null;
+            foreach (var unit in units)
+            {
+                bool entering = unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.EnterFort &&
+                    unit.Waypoints[0].refId == fort.Id;
+                if (planned.Contains(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
+                    !entering && (!unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) ||
+                    !EligibleAssault(unit) || InWithdrawalArea(unit, x, y) ||
+                    ZAiGeometry.DistanceSquared(unit, x, y) > 420L * 420) continue;
+                double eta = SalvageTravel(unit, x, y, boarding: true);
+                if (eta >= (entering ? limit : arrival) ||
+                    !CanSurviveFortApproach(unit, fort, x, y, eta, entering ? .9 : .55, suppressed))
+                    continue;
+                arrival = eta;
+                best = unit;
+                if (entering) return best;
+            }
+            return best;
+        }
+
+        double EstimateSiegeFire(ZObject target, ZObject fort, double horizon)
+        {
+            siegeFire.Clear();
+            if (horizon <= 0) return double.PositiveInfinity;
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
+                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                    !unit.CanAttackObject(target) || !unit.WithinAttackRadius(target) || !SafeShot(unit, target)) continue;
+                double impact = unit.AiWeaponWait + (unit.DamageIsMissile ?
+                    ZAiGeometry.Distance(unit, target) / Math.Max(1, unit.MissileSpeed) : 0);
+                if (impact >= horizon) continue;
+                double damage = FortWeaponExposure(unit, fort, unit.CenterX, unit.CenterY, horizon);
+                foreach (var guard in enemies)
+                    if (guard.IsUnit && world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
+                        guard.WithinAttackRadius(unit))
+                        damage += ZAiCombat.Firepower(guard) * horizon;
+                if (damage >= unit.Health * .8) continue;
+                double firepower = ZAiCombat.Firepower(unit);
+                siegeFire.Add((unit, impact, firepower * unit.AttackSpeed, firepower));
+            }
+            siegeFire.Sort((left, right) =>
+            {
+                int order = left.FirstHit.CompareTo(right.FirstHit);
+                return order != 0 ? order : left.Unit.Id.CompareTo(right.Unit.Id);
+            });
+            double remaining = target.Health, last = 0, rate = 0;
+            for (int i = 0; i < Math.Min(4, siegeFire.Count); i++)
+            {
+                var shooter = siegeFire[i];
+                if (rate > 0 && last + remaining / rate < shooter.FirstHit) return last + remaining / rate;
+                remaining -= rate * (shooter.FirstHit - last) + shooter.Damage;
+                if (remaining <= 0) return shooter.FirstHit;
+                last = shooter.FirstHit;
+                rate += shooter.Firepower;
+            }
+            return rate > 0 ? last + remaining / rate : double.PositiveInfinity;
+        }
+
         bool TryFinishOpposition(ZObject unit, bool immediateFortOnly = false)
         {
             bool skilled = level >= ZBotDifficulty.Skilled;

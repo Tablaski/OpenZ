@@ -294,8 +294,7 @@ namespace OpenZ.Sim
                 {
                     map.zones.Clear();
                     DrawTerritoryBoundaries(attempt);
-                    if (map.zones.All(zone => zone.w >= 8 && zone.h >= 8 &&
-                        zone.w * 3 <= 2 * w && zone.h * 3 <= 2 * h) && HasParallelRoadClearance()) return true;
+                    if (UsableTerritoryRectangles() && FortsStayInOwnTerritories() && AlignTerritoriesWithRoads()) return true;
                 }
                 return false;
             }
@@ -309,16 +308,16 @@ namespace OpenZ.Sim
                     .Select(_ => Boundaries(w, cols, variation)).ToArray();
                 for (int i = 1; i < edges.Length / 2; i++)
                 {
-                    if (edges[i] < fortY || edges[i] >= fortY + 12) continue;
-                    edges[i] = edges[i] - fortY <= fortY + 12 - edges[i] ? fortY - 1 : fortY + 12;
+                    if (edges[i] < fortY || edges[i] > fortY + 12) continue;
+                    edges[i] = edges[i] - fortY <= fortY + 12 - edges[i] ? fortY - 1 : fortY + 13;
                     edges[rows - i] = h - edges[i];
                 }
                 int fortRow = Array.FindLastIndex(edges, edge => edge <= fortY);
                 int[] fortEdges = vertical[fortRow];
                 for (int i = 1; i < cols; i++)
                 {
-                    if (fortEdges[i] < fortX || fortEdges[i] >= fortX + FortWidth) continue;
-                    fortEdges[i] = fortEdges[i] - fortX <= fortX + FortWidth - fortEdges[i] ? fortX - 1 : fortX + FortWidth;
+                    if (fortEdges[i] < fortX || fortEdges[i] > fortX + FortWidth) continue;
+                    fortEdges[i] = fortEdges[i] - fortX <= fortX + FortWidth - fortEdges[i] ? fortX - 1 : fortX + FortWidth + 1;
                 }
                 int centreDepth = ReserveCentralSector(edges);
                 for (int y = 0; y < rows; y++)
@@ -835,27 +834,28 @@ namespace OpenZ.Sim
                         span = b - a;
                     }
                     if (a < 0) continue;
-                    var added = RoadCells(a, crossY, a, row).Concat(RoadCells(a, row, b, row))
-                        .Concat(RoadCells(b, row, b, crossY)).SelectMany(i => new[] { i, Mirror(i) })
-                        .Distinct().Where(i => map.classes[i] == (int)ZClass.Ground).ToArray();
-                    foreach (int i in added) map.classes[i] = (int)ZClass.Road;
-                    if (!HasParallelRoadClearance())
-                    {
-                        foreach (int i in added) map.classes[i] = (int)ZClass.Ground;
-                        continue;
-                    }
-                    foreach (int i in added) reserved[i] = true;
-                    connectors.Add(row);
+                    if (TryRoad(RoadCells(a, crossY, a, row).Concat(RoadCells(a, row, b, row))
+                        .Concat(RoadCells(b, row, b, crossY)))) connectors.Add(row);
                 }
                 if (HasEnoughRoads()) return true;
                 foreach (var zone in map.zones.Where(z => z.y < cy))
                 {
                     if (HasEnoughRoads()) break;
-                    int x = zone.x + zone.w / 2;
                     int y = Math.Clamp(zone.y + zone.h / 2, RoadGateX, cy - 3);
-                    if (!CanLink(x, crossY, y) || map.ClassAt(x, crossY) != ZClass.Road) continue;
-                    var added = RoadCells(x, crossY, x, y).SelectMany(i => new[] { i, Mirror(i) }).Distinct()
+                    int centre = zone.x + zone.w / 2;
+                    foreach (int x in new[] { centre, centre - zone.w / 4, centre + zone.w / 4 })
+                    {
+                        if (!CanLink(x, crossY, y) || map.ClassAt(x, crossY) != ZClass.Road) continue;
+                        if (TryRoad(RoadCells(x, crossY, x, y))) break;
+                    }
+                }
+                return HasEnoughRoads();
+
+                bool TryRoad(IEnumerable<int> path)
+                {
+                    var added = path.SelectMany(i => new[] { i, Mirror(i) }).Distinct()
                         .Where(i => map.classes[i] == (int)ZClass.Ground).ToArray();
+                    if (added.Length < 4) return false;
                     foreach (int i in added) map.classes[i] = (int)ZClass.Road;
                     bool valid = HasParallelRoadClearance();
                     foreach (int i in added)
@@ -863,8 +863,8 @@ namespace OpenZ.Sim
                         if (valid) reserved[i] = true;
                         else map.classes[i] = (int)ZClass.Ground;
                     }
+                    return valid;
                 }
-                return HasEnoughRoads();
 
                 bool CanLink(int x, int start, int end) => RoadCells(x, start, x, end).All(CanPave);
                 bool CanPave(int tile) => map.classes[tile] == (int)ZClass.Road ||

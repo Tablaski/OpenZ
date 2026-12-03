@@ -290,7 +290,17 @@ namespace OpenZ.Sim
                     acceptable: (x, y) => x > zone.x && y > zone.y && x + 5 < zone.x + zone.w && y + 4 < zone.y + zone.h);
             }
 
-            bool HasParallelRoadClearance()
+            bool HasParallelRoadClearance() => HasParallelRoadClearance(out _);
+
+            readonly struct ParallelConflict
+            {
+                internal readonly bool Horizontal;
+                internal readonly int First, Second, Along;
+                internal ParallelConflict(bool horizontal, int first, int second, int along) =>
+                    (Horizontal, First, Second, Along) = (horizontal, first, second, along);
+            }
+
+            bool HasParallelRoadClearance(out ParallelConflict conflict)
             {
                 var territories = new int[w * h];
                 for (int id = 0; id < map.zones.Count; id++)
@@ -299,7 +309,10 @@ namespace OpenZ.Sim
                     for (int y = zone.y; y < zone.y + zone.h; y++)
                         Array.Fill(territories, id, Index(zone.x, y), zone.w);
                 }
-                return Scan(true, h, w) && Scan(false, w, h);
+                ParallelConflict found = default;
+                bool result = Scan(true, h, w) && Scan(false, w, h);
+                conflict = found;
+                return result;
 
                 bool Scan(bool horizontal, int lanes, int length)
                 {
@@ -318,7 +331,11 @@ namespace OpenZ.Sim
                                 int gap = start - last - 1;
                                 bool same = territories[Tile(last, column)] == territories[Tile(start, column)];
                                 if (gap > 0 && (gap < ParallelGap && Sustained(last, start, false, column) ||
-                                    same && Sustained(last, start, true, column))) return false;
+                                    same && Sustained(last, start, true, column)))
+                                {
+                                    found = new ParallelConflict(horizontal, last, start, column - ParallelLength / 2);
+                                    return false;
+                                }
                             }
                             last = row;
                         }
@@ -337,6 +354,71 @@ namespace OpenZ.Sim
                     bool Paved(int a, int b) => map.classes[Tile(a, b)] == (int)ZClass.Road;
                 }
             }
+
+            bool AlignTerritoriesWithRoads()
+            {
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    if (HasParallelRoadClearance(out var conflict)) return true;
+                    if (conflict.Second - conflict.First - 1 < ParallelGap || centralSector != null ||
+                        !MoveRoadBoundary(conflict) || !UsableTerritoryRectangles() || !FortsStayInOwnTerritories())
+                        return false;
+                }
+                return HasParallelRoadClearance();
+            }
+
+            bool MoveRoadBoundary(ParallelConflict conflict)
+            {
+                int extent = conflict.Horizontal ? h : w;
+                int split = (conflict.First + conflict.Second + 1) / 2;
+                var room = map.zones.First(zone => Contains(zone, conflict.First, conflict.Along));
+                if (!Contains(room, conflict.Second, conflict.Along)) return false;
+                int start = conflict.Horizontal ? room.y : room.x;
+                int end = start + (conflict.Horizontal ? room.h : room.w);
+                int[] borders = { start, end };
+                foreach (int previous in borders.Where(border => border != 0 && border != extent && border * 2 != extent)
+                    .OrderBy(border => Math.Abs(split - border)))
+                {
+                    if (conflict.Horizontal && (previous < cy) != (split < cy)) continue;
+                    var lower = map.zones.Where(zone => End(zone) == previous && SameStrip(zone, room)).ToArray();
+                    var upper = map.zones.Where(zone => Start(zone) == previous && SameStrip(zone, room)).ToArray();
+                    if (lower.Length == 0 || upper.Length == 0 ||
+                        lower.Any(zone => split - Start(zone) < 8) || upper.Any(zone => End(zone) - split < 8)) continue;
+                    var changes = new Dictionary<ZMapData.Zone, (int Start, int End)>();
+                    foreach (var zone in lower) Add(zone, Start(zone), split);
+                    foreach (var zone in upper) Add(zone, split, End(zone));
+                    foreach (var entry in changes)
+                    {
+                        if (conflict.Horizontal) (entry.Key.y, entry.Key.h) = (entry.Value.Start, entry.Value.End - entry.Value.Start);
+                        else (entry.Key.x, entry.Key.w) = (entry.Value.Start, entry.Value.End - entry.Value.Start);
+                    }
+                    return true;
+
+                    void Add(ZMapData.Zone zone, int left, int right)
+                    {
+                        var opposite = map.zones.First(other => other.x == w - zone.x - zone.w && other.y == h - zone.y - zone.h &&
+                            other.w == zone.w && other.h == zone.h);
+                        changes[zone] = (left, right);
+                        changes[opposite] = (extent - right, extent - left);
+                    }
+                }
+                return false;
+
+                int Start(ZMapData.Zone z) => conflict.Horizontal ? z.y : z.x;
+                int End(ZMapData.Zone z) => Start(z) + (conflict.Horizontal ? z.h : z.w);
+                bool Contains(ZMapData.Zone z, int across, int along) =>
+                    conflict.Horizontal ? Inside(z, along, across) : Inside(z, across, along);
+                bool SameStrip(ZMapData.Zone a, ZMapData.Zone b) => conflict.Horizontal || a.y == b.y && a.h == b.h;
+            }
+
+            bool UsableTerritoryRectangles() => map.zones.All(zone => zone.w >= 8 && zone.h >= 8 &&
+                zone.w * 3 <= 2 * w && zone.h * 3 <= 2 * h);
+
+            bool FortsStayInOwnTerritories() => map.objects.Where(o => o.ot == 2 && o.oid < 2).All(fort =>
+            {
+                var zone = OwnershipSector(fort);
+                return zone != null && Inside(zone, fort.x, fort.y) && Inside(zone, fort.x + FortWidth - 1, fort.y + 11);
+            });
 
             IEnumerable<ZMapData.Obj> Bridges => map.objects.Where(o => o.ot == 2 && o.oid is 6 or 7);
 

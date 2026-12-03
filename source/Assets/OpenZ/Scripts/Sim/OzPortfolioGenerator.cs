@@ -473,7 +473,7 @@ namespace OpenZ.Sim
                     Ellipse(cx + w * .18, cy * .56, w * .22, h * .11, wetClass);
                 if (volcanic && bridgeMode == 1)
                     Ellipse(cx - w * .18, cy * .6, w * .16, h * .09, wetClass, hot);
-                if (Mask(patterns, 2) || composition is Composition.Confluence or Composition.Marsh or Composition.Lagoon)
+                if (!UsesCanalBypass && (Mask(patterns, 2) || composition is Composition.Confluence or Composition.Marsh or Composition.Lagoon))
                 {
                     int branchX = cx + (random.Next(2) == 0 ? -1 : 1) * (w / 7 + random.Next(6));
                     Ellipse(branchX, cy - 7, 9 + wet, 8 + wet * 2, wetClass, hot);
@@ -592,7 +592,11 @@ namespace OpenZ.Sim
                 {
                     var box = Bounds(bridge);
                     ReserveClearance(box.X, box.Y, box.W, box.H, 0);
-                    foreach (var mouth in BridgeMouths(bridge)) ReserveClearance(mouth.X, mouth.Y, mouth.W, mouth.H, 0);
+                    foreach (var mouth in BridgeMouths(bridge))
+                    {
+                        Keep(mouth.X, mouth.Y, mouth.W, mouth.H);
+                        ReserveClearance(mouth.X, mouth.Y, mouth.W, mouth.H, 0);
+                    }
                 }
                 int gateX = fortX + 4, gateY = fortY + 12;
                 int inset = RoadGateX + (Mask(axes, 3) ? 0 : random.Next(5));
@@ -601,6 +605,9 @@ namespace OpenZ.Sim
                 int crossY = Math.Min(cy - 7, gateY + 4 + random.Next(5));
                 if (bridges.Count != 0 && !transverseCrossings && !UsesCanalBypass)
                     crossY = Math.Min(crossY, bridges.Min(bridge => bridge.y) - 2);
+                if (!UsesCanalBypass && bridgeMode >= 2 && (volcanic || map.planet == "city"))
+                    while (crossY >= RoadGateX && Enumerable.Range(RoadGateX, w - 2 * RoadGateX - 1).Any(x =>
+                        WetAt(x, crossY) || WetAt(x, crossY + 1))) crossY--;
                 if (crossY < RoadGateX) return false;
                 mainRoadY = crossY;
                 int distributorX = gateX;
@@ -677,14 +684,15 @@ namespace OpenZ.Sim
                     while (first > 4 && WetRow(x, first - 1)) first--;
                     while (last < along - 5 && WetRow(x, last + 1)) last++;
                     if (Enumerable.Range(first, last - first + 1).Count(row => Wet(x - 1, row) && Wet(x + 4, row)) < 4 ||
-                        last - first + 3 > 34 ||
-                        !DryLanding(x, first - 4) || !DryLanding(x, last + 1)) continue;
+                        last - first + 3 > 34 || first < LandingDepth + 4 || last + LandingDepth >= along - 3) continue;
                     int length = last - first + 3;
                     int y = first - 1;
                     int otherX = across - x - 4, otherY = along - y - length;
                     var firstDeck = Deck(x, y);
                     var secondDeck = Deck(otherX, otherY);
-                    if (otherX - x < 18 || HitsFort(firstDeck) || HitsFort(secondDeck)) continue;
+                    if (otherX - x < 18 || HitsFort(firstDeck) || HitsFort(secondDeck) ||
+                        BridgeMouths(firstDeck).Concat(BridgeMouths(secondDeck)).Any(mouth =>
+                            map.objects.Any(o => mouth.Intersects(Bounds(o))))) continue;
                     yield return new[] { firstDeck, secondDeck };
 
                     bool HitsFort(ZMapData.Obj bridge)
@@ -705,14 +713,6 @@ namespace OpenZ.Sim
 
                 bool Wet(int column, int row) => transverseCrossings ? WetAt(row, column) : WetAt(column, row);
                 bool WetRow(int x, int row) => Wet(x + 1, row) || Wet(x + 2, row);
-                bool DryLanding(int x, int row)
-                {
-                    for (int dy = 0; dy < 4; dy++)
-                    for (int dx = -1; dx <= 4; dx++)
-                        if ((transverseCrossings ? map.ClassAt(row + dy, x + dx) : map.ClassAt(x + dx, row + dy)) > ZClass.Road)
-                            return false;
-                    return true;
-                }
             }
 
             bool WetAt(int x, int y) => map.LavaAt(x, y) || map.ClassAt(x, y) is ZClass.Water or ZClass.DeepWater;

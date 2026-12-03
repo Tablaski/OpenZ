@@ -75,13 +75,14 @@ namespace OpenZ.Sim
 
             // Keep at least half the mobile force available for other objectives and fort defense.
             int budget = Math.Min(6, units.Count / 2);
-            int axes = Math.Min(defensiveAxes.Count, tuning.FrontCapacity);
+            int axes = Math.Min(Math.Min(defensiveAxes.Count, tuning.FrontCapacity), budget);
             for (int i = 0; i < axes && nextFrontScreen.Count < budget; i++)
             {
                 var axis = defensiveAxes[i];
                 int limit = Math.Min(3, budget - nextFrontScreen.Count - (axes - i - 1));
+                int minimum = axis.Threat != null && axis.Threat.attack_damage_radius >= 45 ? 2 : 1;
                 double cover = 0;
-                for (int slot = 0; slot < limit && cover < axis.Pressure * 1.15; slot++)
+                for (int slot = 0; slot < limit && (slot < minimum || cover < axis.Pressure * 1.15); slot++)
                 {
                     if (!AddScreenUnit(axis.Flag, axis.Threat, slot, out double power)) break;
                     cover += power;
@@ -169,7 +170,7 @@ namespace OpenZ.Sim
             foreach (var ally in allies)
             {
                 if (ally == unit || ally.Stunned || !ally.CanAttack()) continue;
-                int supportRange = Math.Max(110, ally.AttackRadius + 24);
+                int supportRange = Math.Max(70, ally.AttackRadius);
                 if (ZAiGeometry.DistanceSquared(ally, flag.CenterX, flag.CenterY) > (long)supportRange * supportRange) continue;
                 if (ally.Waypoints.Count > 0 && ally.Waypoints[0].mode == WpMode.Move &&
                     ZAiGeometry.DistanceSquared(flag, ally.Waypoints[0].x, ally.Waypoints[0].y) >

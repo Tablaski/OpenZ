@@ -237,13 +237,15 @@ namespace OpenZ.Sim
                 (long)(unit.AttackRadius + 250) * (unit.AttackRadius + 250)) return false;
             double angle = Math.Atan2(unit.CenterY - fort.CenterY, unit.CenterX - fort.CenterX);
             int range = Math.Max(1, unit.RangeTo(fort) - 16);
+            int wallOffset = fort.ReachToWalls ? Math.Min(fort.WidthPix, fort.HeightPix) / 2 : 0;
             for (int bearing = -1; bearing <= 1; bearing++)
             {
                 double direction = angle + bearing * Math.PI / 5;
-                int px = fort.CenterX + (int)(Math.Cos(direction) * range);
-                int py = fort.CenterY + (int)(Math.Sin(direction) * range);
-                if (world.EngageBarrierBetween(px, py, fort.CenterX, fort.CenterY) ||
-                    unit.LosActive && !world.Sight.Clear(px, py, world.Sight.ExemptOf(unit), fort.CenterX, fort.CenterY, 0))
+                int px = fort.CenterX + (int)(Math.Cos(direction) * (range + wallOffset));
+                int py = fort.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
+                if (!unit.InPlannedReach(fort, px, py, unit.RangeTo(fort)) ||
+                    world.EngageBarrierBetween(px, py, fort.CenterX, fort.CenterY) ||
+                    unit.LosActive && !world.Sight.ClearFrom(px, py, world.Sight.ExemptOf(unit), fort))
                     continue;
                 double time = SalvageTravel(unit, px, py);
                 if (time >= arrival) continue;

@@ -86,21 +86,7 @@ namespace OpenZ.Sim
             {
                 var unit = candidate.Unit;
                 var order = candidate.Order;
-                if (!MaintainsDefense(unit, order))
-                {
-                    int replaced = unit.Waypoints.Count == 0 ? -1 : unit.Waypoints[0].refId;
-                    if (!orders.Send(unit, order, planned, urgent: fort)) continue;
-                    if (replaced >= 0 && assigned.TryGetValue(replaced, out int previous))
-                    {
-                        if (previous == 1) assigned.Remove(replaced);
-                        else assigned[replaced] = previous - 1;
-                    }
-                    if (order.refId >= 0)
-                    {
-                        assigned.TryGetValue(order.refId, out int current);
-                        assigned[order.refId] = current + 1;
-                    }
-                }
+                if (!MaintainsDefense(unit, order) && !orders.Send(unit, order, planned, urgent: fort)) continue;
                 planned.Add(unit.Id);
                 withdrawals.Remove(unit.Id);
                 if (++committed >= defenseCommitment) break;

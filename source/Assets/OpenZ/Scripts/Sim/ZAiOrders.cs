@@ -10,6 +10,7 @@ namespace OpenZ.Sim
         readonly ZWorld world;
         readonly Team team;
         readonly ZAiTuning tuning;
+        readonly Dictionary<int, int> assigned = new();
         readonly Dictionary<int, double> lastWaypoint = new Dictionary<int, double>();
         readonly List<int> expired = new List<int>();
         readonly ZWaypoint[] command = new ZWaypoint[1];
@@ -17,9 +18,40 @@ namespace OpenZ.Sim
 
         internal int Actions { get; private set; }
         internal double FirstActionAt { get; private set; } = -1;
+        internal IReadOnlyDictionary<int, int> Assigned => assigned;
         internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning)
         {
             this.world = world; this.team = team; this.tuning = tuning;
+        }
+
+        int ObjectiveClaim(ZObject unit)
+        {
+            if (unit.Waypoints.Count == 0) return -1;
+            var order = unit.Waypoints[0];
+            return order.mode switch
+            {
+                WpMode.Move when world.Get(order.refId)?.Type == "flag" => order.refId,
+                WpMode.Enter or WpMode.PickupGrenades or WpMode.UnitRepair or WpMode.CraneRepair => order.refId,
+                _ => -1
+            };
+        }
+
+        internal void ResetClaims() => assigned.Clear();
+        internal void ObserveClaim(ZObject unit) => UpdateClaim(-1, ObjectiveClaim(unit));
+
+        void UpdateClaim(int before, int after)
+        {
+            if (before == after) return;
+            if (before >= 0 && assigned.TryGetValue(before, out int previous))
+            {
+                if (previous == 1) assigned.Remove(before);
+                else assigned[before] = previous - 1;
+            }
+            if (after >= 0)
+            {
+                assigned.TryGetValue(after, out int current);
+                assigned[after] = current + 1;
+            }
         }
 
         internal void BeginCycle()
@@ -40,7 +72,9 @@ namespace OpenZ.Sim
 
         internal bool Stop(ZObject unit, ZObject previousTarget)
         {
+            int before = ObjectiveClaim(unit);
             if (!world.SendStop(team, unit)) return false;
+            UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.AttackObject == previousTarget) unit.Disengage();
             Record();
             return true;
@@ -100,8 +134,12 @@ namespace OpenZ.Sim
             }
             var validated = wp;
             if (!world.ValidateAiWaypoint(unit, ref validated)) return TraceOrder(unit, wp, reason, "Waypoint rejected");
+            int before = ObjectiveClaim(unit);
             command[0] = wp;
-            if (!world.SendWaypoints(team, unit, command) || unit.Waypoints.Count == 0)
+            if (!world.SendWaypoints(team, unit, command))
+                return TraceOrder(unit, wp, reason, "Order not applied");
+            UpdateClaim(before, ObjectiveClaim(unit));
+            if (unit.Waypoints.Count == 0)
                 return TraceOrder(unit, wp, reason, "Order not applied");
             lastWaypoint[unit.Id] = world.Time;
             planned.Add(unit.Id);

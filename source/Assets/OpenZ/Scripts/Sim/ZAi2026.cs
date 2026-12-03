@@ -28,7 +28,7 @@ namespace OpenZ.Sim
         readonly Dictionary<int, Contact> contacts = new Dictionary<int, Contact>();
         readonly List<int> forgotten = new List<int>();
         readonly HashSet<int> planned = new HashSet<int>();
-        readonly Dictionary<int, int> assigned = new Dictionary<int, int>();
+        IReadOnlyDictionary<int, int> assigned => orders.Assigned;
         readonly List<ZObject> group = new List<ZObject>(4);
         ZObject home, defenseFort, defenseThreat;
         ZAiTeamPlay.Threat supportFront;
@@ -39,6 +39,8 @@ namespace OpenZ.Sim
         ZAiTeamPlay.Threat homeThreat;
         ZObject respondingTo;
         double respondAt;
+        ZObject productionFront, productionThreat;
+        Team productionFrontOwner;
 
         internal ZAi2026(ZWorld world, Team team, int seed, ZBotDifficulty level)
         {
@@ -80,6 +82,7 @@ namespace OpenZ.Sim
             orders.BeginCycle();
             ChooseDefense();
             RespondToDefense();
+            if (level == ZBotDifficulty.Zod) RelieveWithdrawal();
             if (world.Time >= nextStrategy)
             {
                 nextStrategy = world.Time + tuning.Strategy;
@@ -102,9 +105,15 @@ namespace OpenZ.Sim
                 PlanOpeningClaims();
             }
             Act();
-            if (world.Time >= nextProduction)
+            bool needsChanged = level == ZBotDifficulty.Zod &&
+                (frontFlag != productionFront || (frontFlag?.Owner ?? Team.Neutral) != productionFrontOwner ||
+                    defenseThreat != productionThreat);
+            if (needsChanged || world.Time >= nextProduction)
             {
                 nextProduction = world.Time + Math.Max(.6, tuning.Tactics * 2);
+                productionFront = frontFlag;
+                productionFrontOwner = frontFlag?.Owner ?? Team.Neutral;
+                productionThreat = defenseThreat;
                 PlanProduction();
             }
         }
@@ -113,7 +122,7 @@ namespace OpenZ.Sim
         {
             sight.Observe();
             units.Clear(); producers.Clear(); forts.Clear(); objectives.Clear(); allies.Clear(); enemies.Clear(); infrastructure.Clear();
-            assigned.Clear(); planned.Clear();
+            orders.ResetClaims(); planned.Clear();
             home = null;
             observedOpposition = 0;
             foreach (var o in world.Objects)
@@ -137,12 +146,7 @@ namespace OpenZ.Sim
                     if (own && Commandable(o))
                     {
                         units.Add(o);
-                        if (o.Waypoints.Count > 0 && o.Waypoints[0].refId >= 0)
-                        {
-                            int id = o.Waypoints[0].refId;
-                            assigned.TryGetValue(id, out int count);
-                            assigned[id] = count + 1;
-                        }
+                        orders.ObserveClaim(o);
                     }
                     if (o.Type == "repair" || o.Type == "apc" || o.IsBridge) objectives.Add(o);
                     continue;
@@ -272,11 +276,8 @@ namespace OpenZ.Sim
                     group.Add(other);
                 }
             }
-            int accepted = urgent ? (orders.Send(unit, wp, planned, urgent: true, reason: reason) ? 1 : 0) : orders.Send(group, wp, planned, reason);
-            if (accepted == 0) return false;
-            assigned.TryGetValue(target.Id, out int count);
-            assigned[target.Id] = count + accepted;
-            return true;
+            return urgent ? orders.Send(unit, wp, planned, urgent: true, reason: reason) :
+                orders.Send(group, wp, planned, reason) > 0;
         }
 
         bool IssueMove(ZObject unit, int x, int y, [CallerMemberName] string reason = "") =>

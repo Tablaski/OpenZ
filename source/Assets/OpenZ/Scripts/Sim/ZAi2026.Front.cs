@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
@@ -6,6 +7,7 @@ namespace OpenZ.Sim
     {
         ZObject frontFlag, frontRunner, frontCover;
         double frontHoldUntil, frontRallyUntil, nextFrontReview;
+        readonly List<(ZObject Unit, double Arrival)> frontRunners = new(3);
 
         void PlanFront()
         {
@@ -33,57 +35,43 @@ namespace OpenZ.Sim
                 double pressure = FrontPressure(target, out double opponentArrival);
                 if (pressure <= 0) continue;
 
-                ZObject candidate = null;
-                double arrival = level == ZBotDifficulty.Alright ? 9 : 15;
+                frontRunners.Clear();
+                double limit = level == ZBotDifficulty.Alright ? 9 : 15;
+                int runnerCount = level == ZBotDifficulty.Zod ? 3 : 1;
                 foreach (var unit in units)
                 {
                     if (!CanAssignFront(unit, target) || InWithdrawalArea(unit, target.CenterX, target.CenterY) ||
                         ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > 400L * 400) continue;
                     double time = SalvageTravel(unit, target.CenterX, target.CenterY);
-                    if (time >= arrival) continue;
-                    arrival = time;
-                    candidate = unit;
+                    if (time >= limit) continue;
+                    int slot = 0;
+                    while (slot < frontRunners.Count && frontRunners[slot].Arrival <= time) slot++;
+                    if (slot >= runnerCount) continue;
+                    frontRunners.Insert(slot, (unit, time));
+                    if (frontRunners.Count > runnerCount) frontRunners.RemoveAt(runnerCount);
                 }
-                if (candidate == null) continue;
-
-                ZObject escort = null;
-                int x = 0, y = 0;
-                double coverScore = 0, escortArrival = 0;
-                foreach (var unit in units)
+                foreach (var (candidate, arrival) in frontRunners)
                 {
-                    if (unit == candidate || !unit.CanAttack() || !CanAssignFront(unit, target) ||
-                        ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > 360L * 360 ||
-                        InWithdrawalArea(unit, target.CenterX, target.CenterY)) continue;
-                    double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
-                    double back = Math.Min(64, unit.AttackRadius * .4);
-                    int px = target.CenterX + (int)((unit.CenterX - target.CenterX) * back / distance);
-                    int py = target.CenterY + (int)((unit.CenterY - target.CenterY) * back / distance);
-                    double time = SalvageTravel(unit, px, py);
-                    if (time > Math.Min(opponentArrival + 4, arrival + 5)) continue;
-                    double value = ZAiCombat.Power(unit) / (1 + time * .12);
-                    if (value <= coverScore) continue;
-                    escort = unit;
-                    x = px;
-                    y = py;
-                    coverScore = value;
-                    escortArrival = time;
+                    double minimumPower = pressure * (opponentArrival < arrival ? 1.12 : .80);
+                    var escort = FindFrontCover(target, candidate, Math.Min(opponentArrival + 4, arrival + 5),
+                        minimumPower, out int x, out int y, out double escortArrival);
+                    if (escort == null) continue;
+                    double power = ZAiCombat.Power(candidate) + ZAiCombat.Power(escort);
+                    if (power < minimumPower) continue;
+                    double score = FlagImportance(target) / (1 + arrival * .13) *
+                        Math.Clamp(power / pressure, .8, 1.45);
+                    if (target == frontFlag) score *= 1.22;
+                    if (score <= best) continue;
+                    flag = target;
+                    runner = candidate;
+                    cover = escort;
+                    coverX = x;
+                    coverY = y;
+                    best = score;
+                    runnerArrival = arrival;
+                    supportArrival = escortArrival;
+                    enemyArrival = opponentArrival;
                 }
-                if (escort == null) continue;
-                double power = ZAiCombat.Power(candidate) + ZAiCombat.Power(escort);
-                if (power < pressure * (opponentArrival < arrival ? 1.12 : .80)) continue;
-                double score = FlagImportance(target) / (1 + arrival * .13) *
-                    Math.Clamp(power / pressure, .8, 1.45);
-                if (target == frontFlag) score *= 1.22;
-                if (score <= best) continue;
-                flag = target;
-                runner = candidate;
-                cover = escort;
-                coverX = x;
-                coverY = y;
-                best = score;
-                runnerArrival = arrival;
-                supportArrival = escortArrival;
-                enemyArrival = opponentArrival;
             }
 
             if (flag == null)
@@ -124,6 +112,38 @@ namespace OpenZ.Sim
             frontFlag = flag;
             frontRunner = runner;
             frontCover = cover;
+        }
+
+        ZObject FindFrontCover(ZObject flag, ZObject runner, double deadline, double minimumPower,
+            out int x, out int y, out double arrival)
+        {
+            ZObject best = null;
+            x = y = 0;
+            arrival = 0;
+            double bestScore = 0;
+            double runnerPower = ZAiCombat.Power(runner);
+            foreach (var unit in units)
+            {
+                if (unit == runner || !unit.CanAttack() || !CanAssignFront(unit, flag) ||
+                    ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 360L * 360 ||
+                    InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
+                double power = ZAiCombat.Power(unit);
+                if (level == ZBotDifficulty.Zod && runnerPower + power < minimumPower) continue;
+                double distance = Math.Max(1, ZAiGeometry.Distance(unit, flag));
+                double back = Math.Min(64, unit.AttackRadius * .4);
+                int px = flag.CenterX + (int)((unit.CenterX - flag.CenterX) * back / distance);
+                int py = flag.CenterY + (int)((unit.CenterY - flag.CenterY) * back / distance);
+                double time = SalvageTravel(unit, px, py);
+                if (time > deadline) continue;
+                double score = power / (1 + time * .12);
+                if (score <= bestScore) continue;
+                best = unit;
+                bestScore = score;
+                x = px;
+                y = py;
+                arrival = time;
+            }
+            return best;
         }
 
         void RedirectOpening()

@@ -4,16 +4,16 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        bool TryFinishOpposition(ZObject unit)
+        bool TryFinishOpposition(ZObject unit, bool immediateFortOnly = false)
         {
             bool skilled = level >= ZBotDifficulty.Skilled;
             ZObject best = null;
-            double quickest = 60;
+            double quickest = immediateFortOnly ? 8 : 60;
             double firepower = Math.Max(1, ZAiCombat.Firepower(unit));
 
             // Only units seen at this observation are candidates. The world still decides who has been eliminated.
             int finishThreshold = skilled ? 3 : level == ZBotDifficulty.Alright ? 2 : 1;
-            if (observedOpposition > 0 && observedOpposition <= finishThreshold)
+            if (!immediateFortOnly && observedOpposition > 0 && observedOpposition <= finishThreshold)
             {
                 foreach (var target in enemies)
                 {
@@ -42,10 +42,11 @@ namespace OpenZ.Sim
                     double incoming = 0;
                     foreach (var guard in enemies)
                     {
-                        if (!GuardsGate(guard, fort, x, y)) continue;
+                        if (!world.AreAllied(guard.Owner, fort.Owner) || !GuardsGate(guard, fort, x, y)) continue;
                         bool returnsFire = guard.CanAttackObject(unit) && guard.WithinAttackRadius(unit);
                         if (returnsFire) incoming += ZAiCombat.Firepower(guard);
-                        if (!unit.CanAttackObject(guard) || !SafeShot(unit, guard) || !unit.WithinAttackRadius(guard)) continue;
+                        if (immediateFortOnly || !unit.CanAttackObject(guard) ||
+                            !SafeShot(unit, guard) || !unit.WithinAttackRadius(guard)) continue;
                         double suppression = Math.Max(unit.AttackSpeed, guard.Health / firepower);
                         double exchange = Engagement(unit, guard);
                         if (suppression >= quickest || !CanCommitAttack(unit, guard, exchange) ||

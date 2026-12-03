@@ -97,16 +97,11 @@ namespace OpenZ.Sim
                 {
                     if (!site.Building || !site.GetCreationMovePoint(out x, out y) || world.UnitLimitReached(site.Owner)) continue;
                     seconds = site.ProductionTimeLeft;
-                    if (seconds <= 18 && unit.CanAttackObject(site) && unit.WithinAttackRadius(site) && SafeShot(unit, site))
+                    if (TryFactoryShot(unit, site, out double delay))
                     {
-                        double hitAt = unit.AiWeaponWait + (unit.DamageIsMissile
-                            ? ZAiGeometry.Distance(unit, site) / Math.Max(1, unit.MissileSpeed) : 0);
-                        double duration = seconds / Math.Max(.07, 1 - site.ProductionProgress);
-                        double delay = 1.25 * duration * Math.Min(unit.Damage, site.Health) /
-                            Math.Max(1, site.MaxHealth + 1.25 * (site.MaxHealth - site.Health));
                         double value = Math.Min(2.4, delay / 2.5);
                         if (site.Health <= unit.Damage) value += 1;
-                        if (hitAt < seconds && value > best && value >= 1)
+                        if (value > best && value >= 1)
                         { best = value; target = site; fireAtExit = false; }
                     }
                     if (site.GetCreationPoint(out int startX, out int startY))
@@ -117,7 +112,7 @@ namespace OpenZ.Sim
                 }
                 if (level >= ZBotDifficulty.Skilled && exitWatchUntil <= world.Time && world.Time >= nextExitWatch &&
                     unit.Waypoints.Count == 0 && seconds > 2 && seconds < 9 && DangerousFor(unit) == null &&
-                    unit.DamageIsMissile && unit.AttackRadius >= 95)
+                    unit.SupportsExitShot && unit.AttackRadius >= 95)
                 {
                     double distance = Math.Max(1, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)));
                     double stand = unit.AttackRadius * .72;
@@ -165,17 +160,36 @@ namespace OpenZ.Sim
             return Issue(unit, target, WpMode.Attack, reason: "Interdict production or repair");
         }
 
+        bool TryFactoryShot(ZObject unit, ZObject site, out double delay)
+        {
+            delay = 0;
+            double seconds = site.ProductionTimeLeft;
+            if (!site.Building || seconds <= 0 || seconds > 18 || !unit.CanAttackObject(site) ||
+                !unit.WithinAttackRadius(site) || !SafeShot(unit, site)) return false;
+            double hitAt = unit.AiWeaponWait + (unit.DamageIsMissile
+                ? ZAiGeometry.Distance(unit, site) / Math.Max(1, unit.MissileSpeed) : 0);
+            if (hitAt >= seconds) return false;
+            double duration = seconds / Math.Max(.07, 1 - site.ProductionProgress);
+            delay = 1.25 * duration * Math.Min(unit.Damage, site.Health) /
+                Math.Max(1, site.MaxHealth + 1.25 * (site.MaxHealth - site.Health));
+            return true;
+        }
+
         bool HoldingExit(ZObject unit) => unit == exitWatcher && world.Time < exitWatchUntil &&
-            !homeThreatened && Alive(watchedExit) && HostileSite(watchedExit) && watchedExit != repairCaptureSite;
+            !homeThreatened && Alive(watchedExit) && HostileSite(watchedExit) && watchedExit != repairCaptureSite &&
+            (watchedExit.Type == "repair" ? watchedExit.RepairingUnit :
+                watchedExit.Building && !world.UnitLimitReached(watchedExit.Owner));
     }
 
     public sealed partial class ZObject
     {
-        internal bool CanFireAtExit(int x, int y) =>
-            CanAttack() && DamageIsMissile && MissileSpeed > 0 && DamageRadius > 0 && !Stunned &&
-            !BehaviorDodging && !BehaviorHoldFire() && !RepairWeaponsLocked && World.Time >= nextDamageTime &&
+        internal bool SupportsExitShot => CanAttack() && DamageIsMissile && MissileSpeed > 0 && DamageRadius > 0 &&
             Kind == ZKind.Vehicle && (Type == "light" || Type == "medium" || Type == ZMTank.Type ||
-                Type == "missile_launcher" && !UsesClassicMissileLauncher) &&
+                Type == "missile_launcher" && !UsesClassicMissileLauncher);
+
+        internal bool CanFireAtExit(int x, int y) =>
+            SupportsExitShot && !Stunned && !BehaviorDodging && !BehaviorHoldFire() && !RepairWeaponsLocked &&
+            World.Time >= nextDamageTime &&
             Within(CenterX, CenterY, x, y, AttackRadius) &&
             (!LosActive || World.Sight.Clear(CenterX, CenterY, World.Sight.ExemptOf(this), x, y, 0));
 

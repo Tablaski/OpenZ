@@ -5,7 +5,8 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        readonly Dictionary<int, (int Enemy, int X, int Y, int RetreatX, int RetreatY, double Since, double Delay)> withdrawals = new();
+        readonly Dictionary<int, (int Enemy, int X, int Y, int RetreatX, int RetreatY, double Since, double Delay,
+            double Gap, double ReviewedAt)> withdrawals = new();
 
         bool HandleTactics(ZObject unit)
         {
@@ -30,6 +31,22 @@ namespace OpenZ.Sim
                             return StandAndFight(unit, threat, urgent: true);
                         if (CanStandAndFight(unit, threat) && !CanOpenGap(unit, threat))
                             return StandAndFight(unit, threat);
+                        if (level == ZBotDifficulty.Zod && world.Time - withdrawal.ReviewedAt >= 1.25)
+                        {
+                            double gap = ZAiGeometry.Distance(unit, threat);
+                            if (gap <= withdrawal.Gap + 1 && threat.WithinAttackRadius(unit))
+                            {
+                                if (TryRetreat(unit, threat, true, replaceStalled: true))
+                                {
+                                    withdrawal.RetreatX = unit.Waypoints[0].x;
+                                    withdrawal.RetreatY = unit.Waypoints[0].y;
+                                }
+                                else if (CanStandAndFight(unit, threat)) return StandAndFight(unit, threat, urgent: true);
+                            }
+                            withdrawal.Gap = gap;
+                            withdrawal.ReviewedAt = world.Time;
+                            withdrawals[unit.Id] = withdrawal;
+                        }
                         return true;
                     }
                 }
@@ -52,6 +69,8 @@ namespace OpenZ.Sim
             if (micro && !homeThreatened && TryAssault(unit)) return true;
             if (!unit.CanAttack()) return false;
             if (micro && TryStartDriverCrossfire(unit)) return true;
+            if (level == ZBotDifficulty.Zod &&
+                (TryFinishOpposition(unit, immediateFortOnly: true) || ChooseLocalAction(unit, micro))) return true;
             if (TrySupportFront(unit)) return true;
             if (micro && TryInterdictInfrastructure(unit)) return true;
             if (TryFinishOpposition(unit)) return true;
@@ -130,16 +149,21 @@ namespace OpenZ.Sim
 
         double FirePriority(ZObject unit, ZObject enemy)
         {
-            double allocated = 0;
-            foreach (var ally in allies)
-                if (ally != unit && !ally.Stunned && ally.AttackObject == enemy &&
-                    ally.WithinAttackRadius(enemy) && ally.AiWeaponWait <= unit.AiWeaponWait + .5)
-                    allocated += ally.Damage * (ally.DamageIsMissile ? .7 : Math.Clamp(ally.DamageChance, .05, 1));
-            double remaining = enemy.Health - allocated;
+            double remaining = enemy.Health - CommittedFire(unit, enemy, unit.AiWeaponWait + .5);
             if (remaining <= 0) return .15;
             double danger = ZAiCombat.Firepower(enemy) * (enemy.WithinAttackRadius(unit) ? 1.25 : .85);
             double stopping = Math.Clamp(unit.Damage / Math.Max(1, remaining), .15, 1.3);
             return (1 + danger) * (.5 + stopping);
+        }
+
+        double CommittedFire(ZObject unit, ZObject enemy, double deadline)
+        {
+            double damage = 0;
+            foreach (var ally in allies)
+                if (ally != unit && !ally.Stunned && ally.AttackObject == enemy &&
+                    ally.WithinAttackRadius(enemy) && ally.AiWeaponWait <= deadline)
+                    damage += ally.Damage * (ally.DamageIsMissile ? .7 : Math.Clamp(ally.DamageChance, .05, 1));
+            return damage;
         }
 
         double Engagement(ZObject unit, ZObject target)
@@ -215,8 +239,9 @@ namespace OpenZ.Sim
             {
                 if (enemy == threat) continue;
                 bool pursuing = enemy.AttackObject == unit || enemy.AttackObject?.Leader == unit ||
-                    enemy.Waypoints.Count > 0 && enemy.Waypoints[0].refId == unit.Id &&
-                    enemy.Waypoints[0].mode is WpMode.Attack or WpMode.Agro;
+                    contacts.TryGetValue(enemy.Id, out var contact) &&
+                    (unit.CenterX - contact.X) * contact.Vx + (unit.CenterY - contact.Y) * contact.Vy >
+                        ZAiGeometry.Distance(enemy, unit) * enemy.AiTravelSpeed * .35;
                 if (pursuing && enemy.CanAttackObject(unit) &&
                     ZAiGeometry.Distance(unit, enemy) <= enemy.RangeTo(unit) + 36 &&
                     speed <= enemy.AiTravelSpeed * 1.05) return false;
@@ -266,7 +291,8 @@ namespace OpenZ.Sim
                 (previous.Enemy == threat.Id || NearWithdrawalPoint(previous.X, previous.Y, threat.CenterX, threat.CenterY)))
                 delay = Math.Min(48, previous.Delay * 2);
             var retreat = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
-            withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay);
+            withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay,
+                ZAiGeometry.Distance(unit, threat), world.Time);
             return true;
         }
 
@@ -325,10 +351,10 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover)
+        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false)
         {
             if (!CanOpenGap(unit, threat)) return false;
-            if (AlreadyRetreating(unit, threat)) return true;
+            if (!replaceStalled && AlreadyRetreating(unit, threat)) return true;
 
             bool checkSafety = Occasion(unit.Id, threat.Id, 24) < tuning.RetreatSafetyChance;
             bool seekCover = allowCover && AllowsTactic(Tactic.RetreatCover, unit.Id, threat.Id);
@@ -344,6 +370,8 @@ namespace OpenZ.Sim
             {
                 int x = unit.CenterX + (int)(dx * 92 - dy * turn * 52);
                 int y = unit.CenterY + (int)(dy * 92 + dx * turn * 52);
+                if (replaceStalled && Math.Abs(unit.Waypoints[0].x - x) <= 16 &&
+                    Math.Abs(unit.Waypoints[0].y - y) <= 16) continue;
                 bool cover = false;
                 if (seekCover)
                 {
@@ -356,6 +384,11 @@ namespace OpenZ.Sim
                         }
                 }
                 if (!Reachable(unit, x, y)) continue;
+                if (level == ZBotDifficulty.Zod)
+                {
+                    double eta = SalvageTravel(unit, x, y);
+                    if (double.IsInfinity(eta) || RouteDamage(unit, x, y, eta) >= unit.Health * .85) continue;
+                }
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
@@ -366,7 +399,8 @@ namespace OpenZ.Sim
                 leastExposure = exposure;
                 best = value; bestX = x; bestY = y;
             }
-            if (best == double.NegativeInfinity || !IssueMove(unit, bestX, bestY)) return false;
+            if (best == double.NegativeInfinity ||
+                !orders.Send(unit, ZWaypoint.Move(bestX, bestY), planned, urgent: replaceStalled, reason: nameof(TryRetreat))) return false;
             unit.Disengage();
             foreach (var member in unit.Minions) member.Disengage();
             return true;

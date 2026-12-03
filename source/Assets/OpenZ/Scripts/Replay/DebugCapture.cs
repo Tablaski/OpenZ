@@ -246,6 +246,9 @@ namespace OpenZ.Replay
                 "Suppress fort turret" => "Suppress fort turret",
                 "Cover contested flag" => "Cover contested flag",
                 "Stage support before contesting flag" => "Stage flag support",
+                "Capture evaluated against local threats" => "Capture flag",
+                "Delay production before capture" => "Delay factory production",
+                "Cover a threatened withdrawal" => "Cover withdrawal",
                 _ => null
             };
             if (label != null) aiIntents[unit.Id] = (unit.Waypoints[0], unit.Owner, label);

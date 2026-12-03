@@ -6,6 +6,7 @@ namespace OpenZ.Sim
     {
         readonly double[] military = new double[2], territory = new double[2], production = new double[2], security = new double[2];
         readonly double[] forecasts = new double[3];
+        readonly double[] outputByDeadline = new double[3];
         ZObject assaultFort;
         double assaultUntil, assaultArrival, nextAssault, behindSince = -1, strategicRatio = 1, lastTerritory, lastTerritoryAt;
         bool earlyAssaultUsed;
@@ -15,11 +16,13 @@ namespace OpenZ.Sim
         {
             Array.Clear(military, 0, 2); Array.Clear(territory, 0, 2);
             Array.Clear(production, 0, 2); Array.Clear(security, 0, 2);
+            Array.Clear(outputByDeadline, 0, outputByDeadline.Length);
             foreach (var a in allies) military[0] += ZAiCombat.Power(a);
-            foreach (var producer in producers) production[0] += Output(producer, 90);
+            foreach (var producer in producers) AssessOutput(producer);
             foreach (var o in world.Objects)
                 if (o.Owner != team && o.Owner != Team.Neutral && world.AreAllied(team, o.Owner) && Alive(o) && o.IsProducer)
-                    production[0] += Output(o, 90);
+                    AssessOutput(o);
+            production[0] = outputByDeadline[2];
             foreach (var item in contacts.Values)
             {
                 double confidence = Math.Max(0, 1 - (world.Time - item.SeenAt) / tuning.Memory);
@@ -46,7 +49,8 @@ namespace OpenZ.Sim
             for (int i = 0; i < forecasts.Length; i++)
             {
                 double span = (i + 1) / 3d;
-                forecasts[i] = (military[0] + production[0] * span + 1) / (military[1] + production[1] * span + 1);
+                double usableOutput = level == ZBotDifficulty.Zod ? outputByDeadline[i] : production[0] * span;
+                forecasts[i] = (military[0] + usableOutput + 1) / (military[1] + production[1] * span + 1);
             }
             if (tuning.AdvancedTacticChance == 0) return;
 
@@ -112,6 +116,14 @@ namespace OpenZ.Sim
 
         static double Ratio(double[] value) => Math.Min(3, (value[0] + 1) / (value[1] + 1));
 
+        void AssessOutput(ZObject producer)
+        {
+            outputByDeadline[2] += Output(producer, 90);
+            if (level != ZBotDifficulty.Zod) return;
+            outputByDeadline[0] += Output(producer, 30);
+            outputByDeadline[1] += Output(producer, 60);
+        }
+
         double FortGuards(ZObject fort)
         {
             double sum = 0;
@@ -163,7 +175,8 @@ namespace OpenZ.Sim
                     long distanceSquared = ZAiGeometry.DistanceSquared(unit, x, y);
                     if (distanceSquared > 420L * 420) continue;
                     double distance = Math.Sqrt(distanceSquared);
-                    double arrival = distance / AssaultSpeed(unit, distance);
+                    double arrival = level == ZBotDifficulty.Zod ? SalvageTravel(unit, x, y) :
+                        distance / AssaultSpeed(unit, distance);
                     if (arrival >= quickest || !Reachable(unit, x, y, 2) ||
                         level >= ZBotDifficulty.Alright && !CanSurviveFortApproach(unit, fort, x, y, arrival)) continue;
                     quickest = arrival;
@@ -353,10 +366,14 @@ namespace OpenZ.Sim
         {
             int role = ProductionRole(stats);
             double score = 1 + .26 / (1 + productionRoles[role]);
-            var objective = frontFlag ?? (homeThreatened ? home : null);
+            bool intercept = homeThreatened && (level != ZBotDifficulty.Zod ||
+                !double.IsInfinity(homeThreat.Deadline));
+            var objective = level == ZBotDifficulty.Zod && intercept ? home :
+                frontFlag ?? (homeThreatened ? home : null);
             if (objective == null) return score;
             double travel = ZAiGeometry.Distance(factory, objective) / Math.Max(1, stats.move_speed);
-            double deadline = homeThreatened ? Math.Max(5, homeThreat.Deadline) :
+            double deadline = intercept && (level != ZBotDifficulty.Zod || objective == home)
+                ? Math.Max(level == ZBotDifficulty.Zod ? 0 : 5, homeThreat.Deadline) :
                 FrontPressure(objective, out double arrival) > 0 ? Math.Max(7, arrival + 7) : 20;
             double finish = buildSeconds + travel;
             if (finish <= deadline) score *= level == ZBotDifficulty.Zod ? 1.4 : 1.25;

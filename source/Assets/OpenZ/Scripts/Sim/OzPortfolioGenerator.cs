@@ -1008,11 +1008,12 @@ namespace OpenZ.Sim
                         TryRoad(RoadCells(x, before, x, after));
                     }
                 }
-                if (HasEnoughRoads() && !transverseCrossings) return true;
-                int[] nearRoad = transverseCrossings ? RoadDistances(OpeningObstacles()) : null;
+                bool needsFrontage = transverseCrossings || map.planet == "arctic" && cols == 6;
+                if (HasEnoughRoads() && !needsFrontage) return true;
+                int[] nearRoad = needsFrontage ? RoadDistances(OpeningObstacles()) : null;
                 foreach (var zone in map.zones.Where(OwnsNorthCopy))
                 {
-                    if (!transverseCrossings && HasEnoughRoads()) break;
+                    if (!needsFrontage && HasEnoughRoads()) break;
                     if (nearRoad != null && ZoneHasRoadSite(zone, nearRoad)) continue;
                     int y = Math.Clamp(zone.y + zone.h / 2, RoadGateX, cy - 3);
                     int centre = zone.x + zone.w / 2;
@@ -1023,6 +1024,8 @@ namespace OpenZ.Sim
                         if (nearRoad != null) nearRoad = RoadDistances(OpeningObstacles());
                         break;
                     }
+                    if (nearRoad != null && !ZoneHasRoadSite(zone, nearRoad) && AddFlagFrontage(zone, nearRoad))
+                        nearRoad = RoadDistances(OpeningObstacles());
                 }
                 if (!HasEnoughRoads()) AddBankLinks();
                 return HasEnoughRoads();
@@ -1069,6 +1072,44 @@ namespace OpenZ.Sim
                     for (int x = zone.x + 2; x < zone.x + zone.w - 2; x += 2)
                         if (map.ClassAt(x, y) == ZClass.Ground && FlagSite(zone, x, y) &&
                             AccessCost(distance, x, y) is >= 0 and <= 12) return true;
+                    return false;
+                }
+
+                bool AddFlagFrontage(ZMapData.Zone zone, int[] distance)
+                {
+                    var sites = new List<int>();
+                    for (int y = Math.Max(9, zone.y + 3); y < Math.Min(cy, zone.y + zone.h - 3); y++)
+                    for (int x = Math.Max(9, zone.x + 3); x < Math.Min(w - 9, zone.x + zone.w - 3); x++)
+                    {
+                        int tile = Index(x, y);
+                        if (distance[tile] is > 12 and <= 35 && CanPave(tile) && FlagSite(zone, x, y))
+                            sites.Add(tile);
+                    }
+                    foreach (int site in sites.OrderBy(tile => distance[tile]).Take(8))
+                    {
+                        var lane = new List<int>();
+                        int tile = site;
+                        for (int step = 0; distance[tile] > 0; step++)
+                        {
+                            if (step >= 8)
+                            {
+                                lane.Add(tile);
+                                lane.Add(tile + 1);
+                                lane.Add(tile + w);
+                                lane.Add(tile + w + 1);
+                            }
+                            int previous = tile;
+                            foreach (int next in new[] { tile - w, tile + w, tile - 1, tile + 1 })
+                            {
+                                if (next < 0 || next >= distance.Length || Math.Abs(next % w - tile % w) > 1 ||
+                                    distance[next] != distance[tile] - 1) continue;
+                                tile = next;
+                                break;
+                            }
+                            if (tile == previous) break;
+                        }
+                        if (distance[tile] == 0 && TryRoad(lane)) return true;
+                    }
                     return false;
                 }
 

@@ -484,7 +484,7 @@ namespace OpenZ.Sim
                     PaintBridgeDeck(bridge);
                     Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
                 }
-                AddRoadLinks(inset, crossY);
+                AddRoadLinks(inset, crossY, rows == 6 ? 34 : 0);
                 return true;
             }
 
@@ -587,9 +587,9 @@ namespace OpenZ.Sim
                 }
             }
 
-            void AddRoadLinks(int skirt, int crossY)
+            void AddRoadLinks(int skirt, int crossY, int densityAllowance)
             {
-                int target = RoadFloor + roads * 10;
+                int target = RoadFloor + roads * 10 + densityAllowance;
                 var connectors = new List<int>();
                 // Return each new road to the existing network. Shorter links can
                 // serve one flank when a lake or ravine leaves no dry way across.
@@ -769,11 +769,17 @@ namespace OpenZ.Sim
                 }
 
                 // Big or quiet sectors need a destination that can actually reinforce the battle.
+                int lightSectors = sectors.Length / 4;
                 foreach (var zone in sectors.Where(z => !valuable.Contains(z)).OrderByDescending(z => z.w * z.h))
                 {
                     var flag = flags[zone];
-                    if (zone.w * zone.h <= SmallSectorLimit && cy - flag.y <= h / 4 && !islandFlags.Contains(flag)) continue;
-                    PlaceFactory(zone, production.Count % 2 == 0 ? 5 : 4);
+                    if (lightSectors > 0 && zone.w * zone.h <= SmallSectorLimit &&
+                        cy - flag.y <= h / 5 && !islandFlags.Contains(flag))
+                    {
+                        lightSectors--;
+                        continue;
+                    }
+                    PlaceFactory(zone, production.Count % 2 == 0 && !islandFlags.Contains(flag) ? 5 : 4);
                 }
                 foreach (var zone in production.Keys.Take(repairs))
                     PlaceAsset(zone, flags[zone], 2, 3, 5, 4);
@@ -978,6 +984,7 @@ namespace OpenZ.Sim
                         NearFlag(o.x + 2, o.y + 1) && Reachable(o.x + 2, o.y + 3))) continue;
                     if (bridges.Any(bridge => UsefulLanding(bridge, bridge.y - 2) ||
                         UsefulLanding(bridge, bridge.y + bridge.extra_links + 5))) continue;
+                    if (HasStrategicShortcut(zone, flag, roads, blocked)) continue;
 
                     // Light sectors are compact and contestable, with few adjacent light sectors.
                     int longest = Math.Max(blue, red);
@@ -1005,6 +1012,37 @@ namespace OpenZ.Sim
                 bool Adjacent(ZMapData.Zone a, ZMapData.Zone b) =>
                     (a.x + a.w == b.x || b.x + b.w == a.x) && Math.Max(a.y, b.y) < Math.Min(a.y + a.h, b.y + b.h) ||
                     (a.y + a.h == b.y || b.y + b.h == a.y) && Math.Max(a.x, b.x) < Math.Min(a.x + a.w, b.x + b.w);
+            }
+
+            bool HasStrategicShortcut(ZMapData.Zone zone, ZMapData.Obj flag, int[] roads, bool[] blocked)
+            {
+                var landings = new List<int>();
+                AddLanding(Enumerable.Range(zone.x, zone.w).Select(x => Index(x, zone.y - 2)), zone.y >= 2);
+                AddLanding(Enumerable.Range(zone.x, zone.w).Select(x => Index(x, zone.y + zone.h)), zone.y + zone.h < h - 1);
+                AddLanding(Enumerable.Range(zone.y, zone.h).Select(y => Index(zone.x - 2, y)), zone.x >= 2);
+                AddLanding(Enumerable.Range(zone.y, zone.h).Select(y => Index(zone.x + zone.w, y)), zone.x + zone.w < w - 1);
+                if (landings.Count < 2) return false;
+                var closed = (bool[])blocked.Clone();
+                for (int y = zone.y; y < zone.y + zone.h; y++)
+                    Array.Fill(closed, true, Index(zone.x, y), zone.w);
+                for (int i = 0; i < landings.Count - 1; i++)
+                {
+                    var open = OpeningDistances(blocked, landings[i]);
+                    var alternate = OpeningDistances(closed, landings[i]);
+                    foreach (int target in landings.Skip(i + 1))
+                        if (open[target] is >= 0 and <= 42 && (alternate[target] < 0 || alternate[target] - open[target] >= 8))
+                            return true;
+                }
+                return false;
+
+                void AddLanding(IEnumerable<int> edge, bool exists)
+                {
+                    if (!exists) return;
+                    int landing = edge.Where(tile => roads[tile] == 0 &&
+                        Math.Abs(tile % w - flag.x) + Math.Abs(tile / w - flag.y) <= 16)
+                        .OrderBy(tile => Math.Abs(tile % w - flag.x) + Math.Abs(tile / w - flag.y)).FirstOrDefault();
+                    if (landing > 0) landings.Add(landing);
+                }
             }
 
             bool FortSectorServed(ZMapData.Zone zone, bool[] blocked)

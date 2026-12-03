@@ -54,7 +54,7 @@ namespace OpenZ.Sim
             internal int wet = -1, wetPatterns, roads = -1, route, center = -1, infantry = -1, rocks = -1;
             internal int cliffs = -1, formations, passage = 1, gates, guns = -1, vehicles = -1, depots = -1, grenades = -1;
             internal int radars, repairs = -1, factories = -1, infrastructure;
-            internal bool advanced;
+            internal bool advanced, randomized;
             internal Settings Copy() => (Settings)MemberwiseClone();
         }
 
@@ -98,7 +98,7 @@ namespace OpenZ.Sim
 
         static Settings RandomSettings(RandomSeed random, Settings foundation = null) => new Settings
         {
-            advanced = true,
+            advanced = true, randomized = true,
             planet = foundation?.planet ?? random.Next(Planets.Length), size = foundation?.size ?? random.Next(4),
             shape = foundation?.shape ?? 1 + random.Next(3),
             forts = 1 + random.Next(4), sectors = random.Next(3), axes = 1 + random.Next(31),
@@ -156,9 +156,11 @@ namespace OpenZ.Sim
             readonly List<HashSet<int>> rockFormations = new();
             readonly int w, h, cx, cy;
             readonly bool volcanic;
+            bool randomizedSettings => settings.randomized;
             readonly int cols, rows, axes, formations, width, wet, roads, cliffs, rockCount, bridgeMode;
             int fortX, fortY, botFortX, botFortY, mainRoadY, sideRoad;
             internal string Failure { get; private set; }
+            string territoryFailure;
             int RoadFloor => map.planet switch { "arctic" => 450, "volcanic" => 550, "city" => 650, _ => 525 };
             int CrossWidth => transverseCrossings ? h : w;
             int CentralBridgeColumn => CrossWidth / 2 - Math.Min(17, CrossWidth / 7 + 2);
@@ -229,13 +231,13 @@ namespace OpenZ.Sim
                 AddStartingRadar();
                 if (!PopulateTerritories()) return Reject("objective placement");
                 if (!CanReachObjectives(true)) return Reject("objective access");
-                if (!HasTerritoryValue()) return Reject("territory value");
+                if (!HasTerritoryValue()) return Reject(territoryFailure);
                 if (!HasSafeFortArtillery()) return Reject("fort artillery setbacks");
                 AddRockFormations();
                 if (!HasUsefulRockFormations()) return Reject("rock density or breach routes");
                 if (!OzPortfolioMap.ValidGrid(map) || !CanReachObjectives(false)) return Reject("final objective access");
                 if (!HasWorkingBridges()) return Reject("final crossing access");
-                if (!HasTerritoryValue()) return Reject("final territory value");
+                if (!HasTerritoryValue()) return Reject(territoryFailure);
                 BakeTileFallback();
                 return map;
             }
@@ -726,6 +728,23 @@ namespace OpenZ.Sim
                     foreach (int i in added) reserved[i] = true;
                     connectors.Add(row);
                 }
+                if (HasEnoughRoads()) return true;
+                foreach (var zone in map.zones.Where(z => z.y < cy))
+                {
+                    if (HasEnoughRoads()) break;
+                    int x = zone.x + zone.w / 2;
+                    int y = Math.Clamp(zone.y + zone.h / 2, RoadGateX, cy - 3);
+                    if (!CanLink(x, crossY, y) || map.ClassAt(x, crossY) != ZClass.Road) continue;
+                    var added = RoadCells(x, crossY, x, y).SelectMany(i => new[] { i, Mirror(i) }).Distinct()
+                        .Where(i => map.classes[i] == (int)ZClass.Ground).ToArray();
+                    foreach (int i in added) map.classes[i] = (int)ZClass.Road;
+                    bool valid = HasParallelRoadClearance();
+                    foreach (int i in added)
+                    {
+                        if (valid) reserved[i] = true;
+                        else map.classes[i] = (int)ZClass.Ground;
+                    }
+                }
                 return HasEnoughRoads();
 
                 bool CanLink(int x, int start, int end) => RoadCells(x, start, x, end).All(CanPave);
@@ -829,7 +848,7 @@ namespace OpenZ.Sim
                 var front = rear.Reverse().ToArray();
                 var scarce = sectors.OrderBy(z => Math.Abs(flags[z].y - cy) + Math.Abs(flags[z].x - cx) / 2).ToArray();
 
-                if (depots >= 3 && tanks > 0)
+                if ((depots >= 3 || composition == Composition.Depot) && tanks > 0)
                 {
                     var yard = scarce.OrderByDescending(zone => zone.w * zone.h).First();
                     var flag = flags[yard];
@@ -838,7 +857,6 @@ namespace OpenZ.Sim
                     {
                         int type = i == 0 && Mask(settings.openings, 1) ? 5 : 1 + random.Next(3);
                         if (!PlaceAsset(yard, flag, 4, type, 2, 2)) break;
-                        valuable.Add(yard);
                         tanks = Math.Max(0, tanks - 1);
                     }
                     if (map.objects.Count(o => o.ot == 4 && o.owner == "neutral" && o.oid != 6 && Inside(yard, o.x, o.y)) >= 4)
@@ -868,7 +886,7 @@ namespace OpenZ.Sim
                         tanks == 1 && Mask(settings.openings, 1) ? 5 : 1 + random.Next(3), 2, 2))
                     {
                         tanks--;
-                        valuable.Add(zone);
+                        if (zone.w * zone.h <= SmallSectorLimit) valuable.Add(zone);
                         continue;
                     }
                     if (guns > 0 && TryPlaceGuardGun(flag.x, flag.y, 5, 10, random.Next(4), zone))
@@ -892,9 +910,13 @@ namespace OpenZ.Sim
                         lightSectors.Add(zone);
                         continue;
                     }
-                    if (!PlaceFactory(zone, production.Count % 2 == 0 && !islandFlags.Contains(flag) ? 5 : 4) &&
-                        (!settings.advanced || settings.vehicles < 0))
-                        PlaceAsset(zone, flag, 4, 1, 2, 2);
+                    if (PlaceFactory(zone, production.Count % 2 == 0 && !islandFlags.Contains(flag) ? 5 : 4)) continue;
+                    if (!settings.advanced || settings.vehicles < 0 || randomizedSettings)
+                    {
+                        int reserves = map.objects.Count(o => o.ot == 4 && o.owner == "neutral" && o.oid != 6 && Inside(zone, o.x, o.y));
+                        for (int i = reserves; i < (zone.w * zone.h <= SmallSectorLimit ? 1 : 2); i++)
+                            if (!PlaceAsset(zone, flag, 4, 1 + random.Next(3), 2, 2)) break;
+                    }
                 }
                 foreach (var zone in production.Keys.Take(repairs))
                     PlaceAsset(zone, flags[zone], 2, 3, 5, 4);
@@ -1065,7 +1087,8 @@ namespace OpenZ.Sim
             {
                 int tile = Index(x, y), best = int.MaxValue;
                 foreach (int candidate in new[] { tile, tile - 1, tile - w, tile - w - 1 })
-                    if (distance[candidate] >= 0) best = Math.Min(best, distance[candidate]);
+                    if (candidate >= 0 && candidate < distance.Length && distance[candidate] >= 0)
+                        best = Math.Min(best, distance[candidate]);
                 return best == int.MaxValue ? -1 : best;
             }
 
@@ -1076,6 +1099,7 @@ namespace OpenZ.Sim
 
             internal bool HasTerritoryValue()
             {
+                territoryFailure = "territory road access";
                 var blocked = OpeningObstacles();
                 var roads = RoadDistances(blocked);
                 int[][] travel = required.Take(2).Select(start => TravelDistances(blocked, new[] { start }, weighted: true)).ToArray();
@@ -1096,10 +1120,12 @@ namespace OpenZ.Sim
                     if (flagsHere.Length + fortsHere.Length != 1) return false;
                     if (fortsHere.Length == 1)
                     {
+                        territoryFailure = "fort-sector coverage";
                         if (!FortSectorServed(zone, blocked)) return false;
                         continue;
                     }
 
+                    territoryFailure = "distinct neutral territory roles";
                     var flag = flagsHere[0];
                     int blue = AccessCost(travel[0], flag.x, flag.y);
                     int red = AccessCost(travel[1], flag.x, flag.y);
@@ -1141,6 +1167,7 @@ namespace OpenZ.Sim
                                 Reachable(crane.x + 1, crane.y + 1)));
                     }
                 }
+                territoryFailure = "the production and light-sector mix";
                 return production >= 4 && factoryKinds.Count == 2 && flagOnly.Count <= flags.Length / 4 &&
                     flagOnly.All(zone => flagOnly.Count(other => Adjacent(zone, other)) <= 1);
 
@@ -1198,12 +1225,14 @@ namespace OpenZ.Sim
                 int dry = 0, unserved = 0;
                 bool blue = zone.y < cy;
                 int exitX = blue ? fortX : botFortX, exitY = blue ? fortY + 12 : botFortY - ExitDepth;
+                var services = map.objects.Where(o => o.ot == 2 && o.oid is 2 or 3 or 4 or 5 && OwnershipSector(o) == zone)
+                    .Select(o => Bounds(o).Inflate(2)).ToArray();
                 for (int y = zone.y; y < zone.y + zone.h; y++)
                 for (int x = zone.x; x < zone.x + zone.w; x++)
                 {
                     if (!Dry(x, y)) continue;
                     dry++;
-                    if (map.ClassAt(x, y) != ZClass.Road &&
+                    if (map.ClassAt(x, y) != ZClass.Road && !services.Any(e => e.Contains(x, y)) &&
                         (x < exitX - 2 || x >= exitX + FortWidth + 2 || y < exitY - 2 || y >= exitY + ExitDepth + 2))
                         continue;
                     int tile = Index(x, y);
@@ -1470,8 +1499,8 @@ namespace OpenZ.Sim
 
             void ReserveClearance(int x, int y, int width, int height, int margin)
             {
-                for (int dy = -margin; dy < height + margin; dy++)
-                for (int dx = -margin; dx < width + margin; dx++)
+                for (int dy = Math.Max(-margin, -y); dy < Math.Min(height + margin, h - y); dy++)
+                for (int dx = Math.Max(-margin, -x); dx < Math.Min(width + margin, w - x); dx++)
                 {
                     int tile = Index(x + dx, y + dy);
                     reserved[tile] = reserved[Mirror(tile)] = true;

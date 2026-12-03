@@ -101,12 +101,16 @@ namespace OpenZ.Sim
                     if (unit.Kind != ZKind.Vehicle || !unit.CanAttack() ||
                         ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > SalvageRadius * SalvageRadius ||
                         !SalvageAvailable(unit)) continue;
+                    bool canGuard = false;
                     if (double.IsPositiveInfinity(friendlyEta) && TrySalvageGuard(unit, target, hostileCrew, hostileEta,
-                        out int x, out int y, out double arrive))
+                        out int x, out int y, out double arrive, out double stopBoarding))
                     {
-                        Consider(unit, target, WpMode.Move, (2.5 + quality * 2) / (1 + arrive / 5), x, y, arrive);
+                        canGuard = true;
+                        double guardTime = PreciseSalvage ? stopBoarding : arrive;
+                        Consider(unit, target, WpMode.Move, (2.5 + quality * 2) / (1 + guardTime / 5), x, y, arrive);
                     }
-                    else if (CanDenySalvage(unit, target, hostileEta, quality, out double destroyTime, out bool trade))
+                    if ((!canGuard || PreciseSalvage) &&
+                        CanDenySalvage(unit, target, hostileEta, quality, out double destroyTime, out bool trade))
                     {
                         Consider(unit, target, WpMode.Attack, (2 + quality * 2) / (1 + destroyTime / 5) * (trade ? .45 : 1));
                     }
@@ -214,7 +218,7 @@ namespace OpenZ.Sim
         }
 
         bool TrySalvageGuard(ZObject unit, ZObject target, ZObject boarder, double deadline,
-            out int x, out int y, out double arrival)
+            out int x, out int y, out double arrival, out double stopBoarding)
         {
             double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
             x = target.CenterX + (int)((unit.CenterX - target.CenterX) * 52 / distance);
@@ -224,8 +228,9 @@ namespace OpenZ.Sim
             // Leave the hull clear for incoming friendly crew while covering the enemy approach.
             double stop = Math.Max(arrival, deadline - Math.Max(0, reach - 52) / Math.Max(1, boarder.MoveSpeed));
             double kill = SalvageFireTime(unit, boarder, reach, stop);
+            stopBoarding = stop + kill;
             return unit.AttackObject == null && reach > 64 && unit.CanAttackObject(boarder) &&
-                arrival + 2 + SalvageMargin < deadline && stop + kill + SalvageMargin < deadline &&
+                arrival + 2 + SalvageMargin < deadline && stopBoarding + SalvageMargin < deadline &&
                 unit.AiSalvageLine(x, y, target) && SafeShot(unit, boarder) &&
                 SalvageSurvives(unit, x, y, arrival, Math.Max(3, kill));
         }

@@ -301,9 +301,31 @@ namespace OpenZ.Sim
                 {
                     map.zones.Clear();
                     DrawTerritoryBoundaries(attempt);
-                    if (UsableTerritoryRectangles() && FortsStayInOwnTerritories() && AlignTerritoriesWithRoads()) return true;
+                    if (UsableTerritoryRectangles() && FortsStayInOwnTerritories() && AlignTerritoriesWithRoads() &&
+                        HasGroundForFlags()) return true;
                 }
                 return false;
+            }
+
+            bool HasGroundForFlags()
+            {
+                var fortZone = map.zones.First(zone => Inside(zone, fortX, fortY));
+                foreach (var zone in map.zones.Where(OwnsNorthCopy))
+                {
+                    if (zone == fortZone) continue;
+                    if (iceIslets.Any(tile => Inside(zone, tile % w, tile / w))) continue;
+                    bool found = false;
+                    for (int y = Math.Max(9, zone.y + 3); !found && y < Math.Min(cy, zone.y + zone.h - 3); y++)
+                    for (int x = Math.Max(9, zone.x + 3); x < Math.Min(w - 9, zone.x + zone.w - 3); x++)
+                    {
+                        if (map.ClassAt(x, y) != ZClass.Ground || reserved[Index(x, y)] ||
+                            !FlagSite(zone, x, y) || !FlagHasRockClearance(x, y)) continue;
+                        found = true;
+                        break;
+                    }
+                    if (!found) return false;
+                }
+                return true;
             }
 
             void DrawTerritoryBoundaries(int attempt)
@@ -471,8 +493,11 @@ namespace OpenZ.Sim
                     else if (map.planet == "arctic" && bridgeMode == 1)
                     {
                         if (rows == 6)
-                            // Keep usable dry frontage across the rear of the two wide lakes.
-                            Ellipse(cx + w * .20, cy - 2, w * .146, h * .245, wetClass);
+                        {
+                            // Narrow lakes follow inter-sector seams, leaving usable land
+                            // on either bank for flags and the routes between them.
+                            Ellipse(cx + w / 6, cy - 1, w * .103, h * .36, wetClass);
+                        }
                         else
                             Ellipse(cx + w * .23, cy - 6, w * .19, h * .19, wetClass);
                     }

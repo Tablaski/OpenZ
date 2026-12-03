@@ -68,10 +68,10 @@ namespace OpenZ.Sim
             var draws = new RandomSeed(seed);
             var rejections = new Dictionary<string, int>();
             if (fullyRandom) settings = RandomSettings(draws);
-            // Dense Arctic layouts must fit the fixed territory count around substantial
-            // water. Keep their explicit settings and search more candidate foundations.
+            // Dense configured layouts have more constraints on dry territory frontage.
+            // Keep their explicit settings and search more candidate foundations.
             int attemptLimit = fullyRandom ? 384 :
-                settings.planet == 2 && settings.size >= 2 && settings.sectors == 2 ? 1200 : 192;
+                settings.size >= 2 && settings.sectors == 2 ? 1200 : 256;
             for (int attempt = 0; attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
@@ -263,12 +263,12 @@ namespace OpenZ.Sim
                 if (!HasSafeFortArtillery()) return Reject("fort artillery setbacks");
                 AddRockFormations();
                 if (!HasUsefulRockFormations()) return Reject("rock density or breach routes");
+                BakeTileFallback();
                 if (!OzPortfolioMap.ValidGrid(map) || !CanReachObjectives()) return Reject("final objective access");
                 if (!HasWorkingBridges()) return Reject("final crossing access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
                 if (!HasMeaningfulWetTerrain()) return Reject("a gameplay role for each water or lava region");
                 if (!allowFlankOnly && !HasActiveCenter()) return Reject("an active centre");
-                BakeTileFallback();
                 return map;
             }
 
@@ -973,7 +973,7 @@ namespace OpenZ.Sim
                         TryRoad(RoadCells(x, before, x, after));
                     }
                 }
-                bool needsFrontage = transverseCrossings || map.planet == "arctic" && cols == 6;
+                bool needsFrontage = transverseCrossings || landform == Landform.IslandChain || map.planet == "arctic" && cols == 6;
                 if (HasEnoughRoads() && !needsFrontage) return true;
                 int[] nearRoad = needsFrontage ? RoadDistances(OpeningObstacles()) : null;
                 foreach (var zone in map.zones.Where(OwnsNorthCopy))
@@ -1379,6 +1379,13 @@ namespace OpenZ.Sim
                     if (map.ClassAt(sideRoad, y) == ZClass.Road)
                         plannedRockSites.Add((sideRoad, y, true, RockLayout.Passes));
                 plannedRockSites.AddRange(territorialSites.Where(site => site.Form != rockLayout).OrderBy(_ => random.Next(10000)).Take(10));
+                foreach (var zone in map.zones.Where(OwnsNorthCopy))
+                {
+                    if (zone.w < 14 || zone.h < 10) continue;
+                    int x = zone.x + zone.w / 2, y = Math.Min(cy - 4, zone.y + zone.h / 2);
+                    plannedRockSites.Add((x, y, true, RockLayout.Boundaries));
+                    plannedRockSites.Add((x, y, false, RockLayout.Enclosures));
+                }
             }
 
             void AddRockFormations()
@@ -1390,7 +1397,7 @@ namespace OpenZ.Sim
                     : new[] { 0, 20, 50, 80, 140 }[rockCount];
                 int maximum = RequireRockDensity ? budget : Math.Min(budget, 24 + 24 * rockCount);
                 var blocked = OpeningObstacles();
-                foreach (var (x, y, vertical, form) in plannedRockSites.Take(34))
+                foreach (var (x, y, vertical, form) in plannedRockSites.Distinct().Take(60))
                 {
                     stop.ThrowIfCancellationRequested();
                     if (budget <= 0) break;
@@ -2080,7 +2087,7 @@ namespace OpenZ.Sim
                 // Generated grids normally use semantic classes. Arctic ice uses existing native art.
                 map.tiles = frozenShore.Count == 0 ? Array.Empty<int>() : new int[w * h];
                 foreach (int tile in frozenShore)
-                    if (map.classes[tile] == (int)ZClass.Ground) map.tiles[tile] = 246;
+                    if (map.classes[tile] == (int)ZClass.Ground) map.tiles[tile] = OzPortfolioMap.GeneratedIceTile;
             }
 
             internal bool CanReachObjectives()

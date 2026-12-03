@@ -99,6 +99,7 @@ namespace OpenZ
             var zones = TerritoryIndices(map);
             var ownership = new Color32?[map.zones.Count];
             var sites = new List<Site>(Sites(map));
+            bool arctic = map.planet == "arctic" && map.tiles?.Length == map.classes.Length;
             foreach (var site in sites)
                 if (site.Kind == Marker.Fort)
                     ownership[zones[(int)site.Y * map.width + (int)site.X]] = Tint(site.Kind, site.Item.owner);
@@ -107,7 +108,9 @@ namespace OpenZ
             for (int x = 0; x < map.width; x++)
             {
                 int index = x + y * map.width, type = map.classes[index], lava = map.LavaKind(x, y);
-                Color32 color = lava == 2 ? new Color32(241, 130, 41, 255) : lava == 1 ? new Color32(173, 66, 34, 255) : palette[type];
+                bool ice = arctic && map.tiles[index] == OzPortfolioMap.GeneratedIceTile;
+                Color32 color = lava == 2 ? new Color32(241, 130, 41, 255) : lava == 1 ? new Color32(173, 66, 34, 255) :
+                    ice ? new Color32(129, 199, 215, 255) : palette[type];
                 if (ownership[zones[index]] is Color32 side) color = Color32.Lerp(color, side, .18f);
                 int grain = (Noise(x / 4, y / 4) + Noise(x, y) - 255) / 18;
                 bool west = x > 0 && map.classes[index - 1] != type;

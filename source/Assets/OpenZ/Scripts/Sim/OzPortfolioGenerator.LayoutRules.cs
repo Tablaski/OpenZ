@@ -75,7 +75,9 @@ namespace OpenZ.Sim
                     "city" when bridgeMode >= 2 => bridgeMode >= 3 ? Landform.InlandCanal : Landform.Canal,
                     "arctic" when randomizedSettings && bridgeMode == 2 && w >= 110 && h >= 104 &&
                         cols <= 4 && random.Next(3) == 0 => Landform.IslandChain,
-                    "arctic" when bridgeMode == 1 || random.Next(3) != 0 => Landform.IceIslets,
+                    "arctic" when settings.advanced && settings.infantry > 0 ||
+                        randomizedSettings && random.Next(3) != 0 => Landform.IceIslets,
+                    "arctic" => Landform.Basins,
                     _ => random.Next(2) == 0 ? Landform.Basins : Landform.Branches
                 };
             }
@@ -132,7 +134,8 @@ namespace OpenZ.Sim
             {
                 Ellipse(cx - .5, cy - .5, w * .41, h * .255, ZClass.Water);
                 int centre = cx - Math.Min(25, w / 6);
-                var island = new Footprint(centre - 10, cy - 13, 20, 26);
+                int depth = 14 + wet;
+                var island = new Footprint(centre - 10, cy - depth, 20, 2 * depth);
                 islandHubs.Add(island);
                 islandHubs.Add(new Footprint(w - island.Right, h - island.Bottom, island.W, island.H));
                 for (int y = island.Y; y < island.Bottom; y++)
@@ -371,7 +374,7 @@ namespace OpenZ.Sim
                             retained[entry.Tile] = retained[OppositeSquare(entry.Tile)] = true;
                             return;
                         }
-                        if (entry.Steps == 7) continue;
+                        if (entry.Steps == 12) continue;
                         foreach (int next in RoadNeighbours(entry.Tile)) Visit(next, entry.Steps + 1);
                     }
 

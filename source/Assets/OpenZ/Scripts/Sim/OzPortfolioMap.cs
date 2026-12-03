@@ -10,6 +10,7 @@ namespace OpenZ.Sim
     {
         internal const int CurrentSchema = 1;
         internal const int TerrainVersion = 5;
+        internal const int GeneratedIceTile = 246;
         public int schema = CurrentSchema;
         public string id, title, seed;
         public string generationStyle;
@@ -232,7 +233,7 @@ namespace OpenZ.Sim
             if (map == null || !OzPortfolioGenerator.Planets.Contains(map.planet) ||
                 map.width < 64 || map.width > 192 || map.height < 64 || map.height > 192 ||
                 map.classes?.Length != map.width * map.height || map.classes.Any(c => c < 0 || c > 4) ||
-                map.tiles != null && map.tiles.Length != 0 ||
+                !ValidTerrainArt(map) ||
                 map.heroes != null && map.heroes.Count != 0 ||
                 map.lava != null && map.lava.Length != 0 && (map.lava.Length != map.classes.Length || map.lava.Any(l => l < 0 || l > 2)) ||
                 map.objects == null || map.objects.Count > 5000 || map.zones == null || map.zones.Count < 2 || map.zones.Count > 64)
@@ -272,6 +273,16 @@ namespace OpenZ.Sim
                 }
             }
             return forts.Count == 2;
+        }
+
+        static bool ValidTerrainArt(ZMapData map)
+        {
+            if (map.tiles == null || map.tiles.Length == 0) return true;
+            if (map.planet != "arctic" || map.tiles.Length != map.classes.Length) return false;
+            for (int tile = 0; tile < map.tiles.Length; tile++)
+                if (map.tiles[tile] != 0 && (map.tiles[tile] != GeneratedIceTile || map.classes[tile] != (int)ZClass.Ground))
+                    return false;
+            return true;
         }
     }
 }

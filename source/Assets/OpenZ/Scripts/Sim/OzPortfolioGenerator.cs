@@ -654,7 +654,13 @@ namespace OpenZ.Sim
                 int room = Choice(settings.center, 3);
                 if (Mask(axes, 0) && bridgeMode == 1 && (!settings.advanced || settings.route != 2))
                     Keep(cx - 3 - room * 2, cy - 4 - room * 2, 6 + room * 4, 8 + room * 4);
-                if (bridgeMode == 1 && (!settings.advanced || settings.route != 2) &&
+                if (WantsCentralSector && bridgeMode == 1)
+                {
+                    // Opposed approaches stop before the shared capture ground.
+                    Keep(cx - 5, cy - 4, 10, 8);
+                    Road(cx - 1, crossY, cx - 1, cy - 5);
+                }
+                else if (bridgeMode == 1 && (!settings.advanced || settings.route != 2) &&
                     (roads > 0 || Mask(axes, 0) || Mask(axes, 1) || settings.route == 1))
                 {
                     int axis = composition == Composition.OffsetBanks ? cx + (skirt < cx ? 6 : -8) : cx - 1;

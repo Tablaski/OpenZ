@@ -184,11 +184,12 @@ namespace OpenZ.Sim
             {
                 centralSector = null;
                 const int depth = 8;
-                if (!randomizedSettings || rows == 6 || bridgeMode != 1 && !lagoonIsland ||
-                    composition is not (Composition.Spine or Composition.Lagoon) || fortY + 12 >= cy - depth ||
-                    cy - depth - edges[rows / 2 - 1] < 8) return 0;
+                if (!WantsCentralSector || cy - depth - edges[rows / 2 - 1] < 8) return 0;
                 return depth;
             }
+
+            bool WantsCentralSector => randomizedSettings && rows != 6 && (bridgeMode == 1 || lagoonIsland) &&
+                composition is Composition.Spine or Composition.Lagoon && fortY + 12 < cy - 8;
 
             IEnumerable<ZMapData.Obj> LagoonSpans()
             {
@@ -222,7 +223,8 @@ namespace OpenZ.Sim
                 for (int x = cx - distance; x <= cx + distance; x++)
                 {
                     if (Math.Abs(x - cx) + Math.Abs(y - cy) != distance || !FlagSite(centralSector, x, y) ||
-                        map.ClassAt(x, y) != ZClass.Ground || reserved[Index(x, y)] ||
+                        map.ClassAt(x, y) != ZClass.Ground || protectedClearance.Contains(Index(x, y)) ||
+                        map.objects.Any(o => Bounds(o).Inflate(1).Contains(x, y)) ||
                         !FlagHasRockClearance(x, y) || AccessCost(roads, x, y) is < 0 or > 12) continue;
                     var flag = Item(7, 0, x, y);
                     if (!CentralFlagIsFair(blocked, flag)) continue;

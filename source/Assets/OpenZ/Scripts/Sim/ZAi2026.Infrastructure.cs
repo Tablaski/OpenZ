@@ -69,7 +69,7 @@ namespace OpenZ.Sim
             ZObject target = null;
             double best = 0;
             int aimX = 0, aimY = 0;
-            bool fireAtExit = false;
+            bool fireAtExit = false, delayDangerousBuild = false;
             ZObject watch = null;
             int watchX = 0, watchY = 0;
             double watchTime = 0;
@@ -90,7 +90,12 @@ namespace OpenZ.Sim
                         SafeShot(unit, occupant) && unit.AiWeaponWait < seconds + 1)
                     {
                         double value = 2.2 + Math.Min(1, unit.Damage / (double)Math.Max(1, occupant.Health));
-                        if (value > best) { best = value; target = occupant; fireAtExit = false; }
+                        if (value > best)
+                        {
+                            best = value;
+                            target = occupant;
+                            fireAtExit = delayDangerousBuild = false;
+                        }
                     }
                 }
                 else
@@ -99,10 +104,19 @@ namespace OpenZ.Sim
                     seconds = site.ProductionTimeLeft;
                     if (TryFactoryShot(unit, site, out double delay))
                     {
+                        if (level == ZBotDifficulty.Zod && CaptureBeforeOutput(unit, site, seconds)) continue;
+                        bool highImpact = level == ZBotDifficulty.Zod && delay >= 3 &&
+                            DangerousBuild(site) && DangerousFor(unit) == null;
                         double value = Math.Min(2.4, delay / 2.5);
                         if (site.Health <= unit.Damage) value += 1;
+                        if (highImpact) value += .55;
                         if (value > best && value >= 1)
-                        { best = value; target = site; fireAtExit = false; }
+                        {
+                            best = value;
+                            target = site;
+                            fireAtExit = false;
+                            delayDangerousBuild = highImpact;
+                        }
                     }
                     if (site.GetCreationPoint(out int startX, out int startY))
                     {
@@ -157,7 +171,25 @@ namespace OpenZ.Sim
             }
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack && unit.Waypoints[0].refId == target.Id)
                 return true;
-            return Issue(unit, target, WpMode.Attack, reason: "Interdict production or repair");
+            return Issue(unit, target, WpMode.Attack, reason: delayDangerousBuild ?
+                "Delay a dangerous enemy reinforcement" : "Interdict production or repair");
+        }
+
+        bool DangerousBuild(ZObject site)
+        {
+            if (site.CurUnit == null || world.S.Unit(site.CurUnit) is not ZUnitSettings stats ||
+                stats.move_speed <= 0 || stats.attack_radius < 128 || stats.attack_missile_speed <= 0)
+                return false;
+            return Value(stats) >= Value(world.S.Unit("heavy")) * .8;
+        }
+
+        bool CaptureBeforeOutput(ZObject unit, ZObject site, double deadline)
+        {
+            var flag = world.ZoneOf(site)?.Flag;
+            if (flag == null || !world.CanCaptureFlag(team, flag) ||
+                assigned.TryGetValue(flag.Id, out int sent) && sent > 0 && !GoingToFlag(unit, flag)) return false;
+            double arrival = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: deadline - .5);
+            return arrival + .5 < deadline && ForecastAllowsAdvance(unit, flag, arrival) && CanApproachFlag(unit, flag);
         }
 
         bool TryFactoryShot(ZObject unit, ZObject site, out double delay)

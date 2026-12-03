@@ -29,11 +29,11 @@ namespace OpenZ.Sim
             {
                 double confidence = Math.Max(0, 1 - (world.Time - item.SeenAt) / tuning.Memory);
                 military[1] += item.Power * confidence;
-                if (level >= ZBotDifficulty.Skilled || !item.Producer) continue;
+                if (!item.Producer) continue;
                 var expected = world.S.Unit(item.Type == "robot_factory" ? "tough" : "light");
                 if (expected != null) production[1] += confidence * 90 / Math.Max(1, expected.build_time) * Value(expected);
             }
-            if (level >= ZBotDifficulty.Skilled) production[1] = RefreshEnemyProduction();
+            if (level >= ZBotDifficulty.Skilled) RefreshEnemyProduction();
 
             foreach (var flag in world.Flags)
             {
@@ -52,7 +52,9 @@ namespace OpenZ.Sim
             {
                 double span = level >= ZBotDifficulty.Skilled ? ForecastWindows[i] / 90d : (i + 1) / 3d;
                 double usableOutput = level == ZBotDifficulty.Zod ? outputByDeadline[i] : production[0] * span;
-                double hostileOutput = level >= ZBotDifficulty.Skilled ? enemyOutputByDeadline[i] : production[1] * span;
+                double expectedOutput = production[1] * span;
+                double hostileOutput = level >= ZBotDifficulty.Skilled ?
+                    Math.Max(expectedOutput, enemyOutputByDeadline[i]) : expectedOutput;
                 forecasts[i] = (military[0] + usableOutput + 1) / (military[1] + hostileOutput + 1);
             }
             if (tuning.AdvancedTacticChance == 0) return;

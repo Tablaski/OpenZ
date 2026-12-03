@@ -12,7 +12,7 @@ namespace OpenZ.Sim
 
         void PlanFrontDefense()
         {
-            if (EmergencyAtHome || world.Time < 85)
+            if (EmergencyAtHome || world.Time < 85 || siegeCrew.Count != 0 && observedOpposition <= 3)
             {
                 if (frontScreen.Count == 0) return;
                 nextFrontScreen.Clear();
@@ -60,7 +60,7 @@ namespace OpenZ.Sim
                 double value = FlagImportance(flag);
                 double live = FrontPressure(flag, out _);
                 var forecast = ReinforcementsAt(flag);
-                if (live <= 0 && forecast.First > 32) continue;
+                if (live <= 0 && forecast.First > 24) continue;
                 double pressure = live + .65 * forecast.Near + .15 * (forecast.Soon - forecast.Near);
                 if (pressure <= 0) continue;
                 double longTerm = Math.Min(pressure, Math.Max(0, forecast.Later - forecast.Soon));
@@ -114,7 +114,7 @@ namespace OpenZ.Sim
                     ScreenContains(nextFrontScreen, unit)) continue;
                 if (unit.Waypoints.Count != 0 && unit.Waypoints[0].mode == WpMode.Move &&
                     unit.Waypoints[0].refId >= 0 && world.Get(unit.Waypoints[0].refId) is ZObject target &&
-                    ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) <= 65L * 65) continue;
+                    target.Type == "flag" && !world.AreAllied(team, target.Owner)) continue;
                 if (unit.AttackObject != null && ZAiGeometry.DistanceSquared(unit, x, y) > 80L * 80) continue;
                 double travel = SalvageTravel(unit, x, y, before: 12);
                 if (travel >= 12) continue;

@@ -51,7 +51,7 @@ namespace OpenZ.Sim
             }
         }
 
-        double RefreshEnemyProduction()
+        void RefreshEnemyProduction()
         {
             reinforcements.Clear();
             frontForecasts.Clear();
@@ -84,7 +84,6 @@ namespace OpenZ.Sim
                 int order = a.Time.CompareTo(b.Time);
                 return order != 0 ? order : a.Factory.CompareTo(b.Factory);
             });
-            double output = 0;
             int kept = 0;
             for (int index = 0; index < reinforcements.Count; index++)
             {
@@ -95,14 +94,12 @@ namespace OpenZ.Sim
                     if (enemyProductionSlots[owner] <= 0) continue;
                     enemyProductionSlots[owner] -= entry.Slots;
                 }
-                if (entry.Time <= 90) output += entry.Power;
                 for (int i = 0; i < ForecastWindows.Length; i++)
                     if (entry.Time <= ForecastWindows[i]) enemyOutputByDeadline[i] += entry.Power;
                 if (kept != index) reinforcements[kept] = entry;
                 kept++;
             }
             if (kept < reinforcements.Count) reinforcements.RemoveRange(kept, reinforcements.Count - kept);
-            return output;
         }
 
         void ReadCommittedProduction(ZObject factory)

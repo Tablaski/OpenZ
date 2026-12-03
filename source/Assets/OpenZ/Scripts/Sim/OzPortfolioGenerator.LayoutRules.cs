@@ -26,22 +26,26 @@ namespace OpenZ.Sim
                 Depot        // A stockpile or concentrated industrial site is an opening prize.
             }
             enum Landform { Basins, Branches, IceIslets, MarshIslets, IslandChain, IslandCrosses, MarshReach, JungleShelf,
+                FlankOases, FlankRiver, OasisIslets,
                 LavaTongues, LavaRiver, InlandLava, Canal, InlandCanal }
             enum Axis { Straight, Offset, Transverse }
             enum Links { Belt, Elbows, Junctions }
             enum RockLayout { Passes, Boundaries, Enclosures }
+            enum RockProfile { Masses, Ribs, Fissures }
             Composition composition;
             Landform landform;
             Axis axis;
             Links links;
             RockLayout rockLayout;
+            RockProfile rockProfile;
             bool transverseCrossings => axis == Axis.Transverse;
             bool UsesIslandHubs => landform is Landform.IslandChain or Landform.IslandCrosses;
-            bool UsesInfantryIsland => landform is Landform.IceIslets or Landform.MarshIslets;
+            bool UsesInfantryIsland => landform is Landform.IceIslets or Landform.MarshIslets or Landform.OasisIslets;
+            bool UsesFlankWater => landform is Landform.FlankOases or Landform.FlankRiver or Landform.OasisIslets;
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
-            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}";
+            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}/{rockProfile}";
             bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
             int RockDensityFloor => map.planet switch
             {
@@ -82,16 +86,21 @@ namespace OpenZ.Sim
                     "arctic" when settings.advanced && settings.infantry > 0 ||
                         randomizedSettings && random.Next(3) != 0 => Landform.IceIslets,
                     "arctic" => Landform.Basins,
+                    "desert" when randomizedSettings && bridgeMode == 1 && random.Next(3) != 0 =>
+                        random.Next(3) == 0 ? Landform.OasisIslets : Landform.FlankOases,
+                    "desert" when randomizedSettings && w >= 98 && h >= 90 && random.Next(3) == 0 => Landform.FlankRiver,
                     "jungle" when randomizedSettings && transverseCrossings => Landform.MarshReach,
                     "jungle" when randomizedSettings && random.Next(3) == 0 => Landform.MarshIslets,
                     "jungle" when randomizedSettings && random.Next(3) == 0 => Landform.JungleShelf,
                     _ => random.Next(2) == 0 ? Landform.Basins : Landform.Branches
                 };
+                rockProfile = (RockProfile)random.Next(3);
             }
 
             void SelectCrossingSites()
             {
                 if (UsesIslandHubs) axis = Axis.Offset;
+                if (landform == Landform.FlankRiver) axis = Axis.Offset;
             }
 
             readonly struct Footprint
@@ -346,6 +355,8 @@ namespace OpenZ.Sim
             {
                 var blocked = OpeningObstacles();
                 var paved = new bool[w * h];
+                var cannonClearance = map.objects.Where(o => o.ot == 3 && o.owner == "neutral")
+                    .Select(o => Bounds(o).Inflate(2)).ToArray();
                 ReadPavement();
                 // Close short, dry gaps where an axial road points at another paved lane.
                 foreach (int start in Enumerable.Range(0, paved.Length).Where(tile => paved[tile]))
@@ -361,6 +372,7 @@ namespace OpenZ.Sim
                         if (Math.Abs(direction) == 1 && start / w != target / w) break;
                         var cells = Enumerable.Range(1, step - 1).SelectMany(n => Square(start + n * direction)).Distinct();
                         if (!cells.All(tile => CanPaveDry(tile) && !blocked[tile] &&
+                            !cannonClearance.Any(box => box.Contains(tile % w, tile / w)) &&
                             (!reserved[tile] || map.classes[tile] == (int)ZClass.Road))) break;
                         if (TryDryRoad(cells)) ReadPavement();
                         break;
@@ -375,10 +387,10 @@ namespace OpenZ.Sim
                     else if (obj.ot == 2 && obj.oid < 6)
                     {
                         var box = Bounds(obj);
-                        MarkApproach(box.X + box.W / 2 - 1, obj.oid == 1 ? box.Y - 2 : box.Bottom);
+                        MarkApproach(box.X + box.W / 2 - 1, obj.oid == 1 ? box.Y - 2 : box.Bottom,
+                            limit: obj.oid < 2 ? 12 : 8);
                     }
                 }
-                foreach (var site in guardSites) MarkApproach(site.TargetX, site.TargetY);
                 foreach (var bridge in Bridges)
                 {
                     for (int row = 0; row < bridge.extra_links + 4; row++)
@@ -387,7 +399,7 @@ namespace OpenZ.Sim
                         retained[tile] = retained[OppositeSquare(tile)] = true;
                     }
                     foreach (var mouth in BridgeMouths(bridge))
-                        MarkApproach(mouth.X + 1, mouth.Y + 1);
+                        MarkApproach(mouth.X + 1, mouth.Y + 1, limit: 12);
                 }
 
                 var degree = new int[paved.Length];
@@ -405,9 +417,25 @@ namespace OpenZ.Sim
                     foreach (int next in RoadNeighbours(tile))
                         if (paved[next] && --degree[next] <= 1 && !retained[next]) leaves.Enqueue(next);
                 }
+                // Cycles without a destination also survive leaf trimming.
+                var served = new bool[paved.Length];
+                var network = new Queue<int>();
+                for (int tile = 0; tile < paved.Length; tile++)
+                    if (paved[tile] && retained[tile])
+                    {
+                        served[tile] = true;
+                        network.Enqueue(tile);
+                    }
+                while (network.TryDequeue(out int tile))
+                    foreach (int next in RoadNeighbours(tile))
+                        if (paved[next] && !served[next])
+                        {
+                            served[next] = true;
+                            network.Enqueue(next);
+                        }
                 var keep = new bool[paved.Length];
                 for (int tile = 0; tile < paved.Length; tile++)
-                    if (paved[tile])
+                    if (served[tile])
                         foreach (int cell in Square(tile)) keep[cell] = keep[Mirror(cell)] = true;
                 for (int tile = 0; tile < keep.Length; tile++)
                     if (!keep[tile] && map.classes[tile] == (int)ZClass.Road)
@@ -435,7 +463,7 @@ namespace OpenZ.Sim
                     new[] { tile - w, tile + w, tile % w > 0 ? tile - 1 : -1, tile % w < w - 2 ? tile + 1 : -1 }
                         .Where(ValidSquare);
 
-                void MarkApproach(int x, int y)
+                void MarkApproach(int x, int y, int limit = 8)
                 {
                     int at = Index(x, y);
                     var seen = new HashSet<int>();
@@ -448,7 +476,7 @@ namespace OpenZ.Sim
                             retained[entry.Tile] = retained[OppositeSquare(entry.Tile)] = true;
                             return;
                         }
-                        if (entry.Steps == 12) continue;
+                        if (entry.Steps == limit) continue;
                         foreach (int next in RoadNeighbours(entry.Tile)) Visit(next, entry.Steps + 1);
                     }
 
@@ -552,6 +580,55 @@ namespace OpenZ.Sim
                     }
                 }
                 return pending.Count == 0;
+            }
+
+            internal bool HasServedFlanks()
+            {
+                var blocked = OpeningObstacles();
+                var access = Enumerable.Repeat(-1, w * h).ToArray();
+                var queue = new Queue<int>();
+                foreach (var obj in map.objects)
+                {
+                    if (obj.kind != "map_item:flag" && obj.ot is not (2 or 3 or 4)) continue;
+                    var box = Bounds(obj).Inflate(1);
+                    for (int y = Math.Max(0, box.Y); y < Math.Min(h, box.Bottom); y++)
+                    for (int x = Math.Max(0, box.X); x < Math.Min(w, box.Right); x++)
+                        Visit(Index(x, y), 0);
+                }
+                for (int tile = 0; tile < access.Length; tile++)
+                    if (map.classes[tile] == (int)ZClass.Road) Visit(tile, 0);
+                while (queue.TryDequeue(out int tile))
+                {
+                    int steps = access[tile] + 1;
+                    if (steps > 14) continue;
+                    if (tile % w > 0) Visit(tile - 1, steps);
+                    if (tile % w < w - 1) Visit(tile + 1, steps);
+                    Visit(tile - w, steps);
+                    Visit(tile + w, steps);
+                }
+                int limit = Math.Max(105, w * h / 106);
+                return Covered(9, w / 4, 9, h - 9) && Covered(w * 3 / 4, w - 9, 9, h - 9) &&
+                    Covered(9, w - 9, 9, h / 4) && Covered(9, w - 9, h * 3 / 4, h - 9);
+
+                bool Covered(int left, int right, int top, int bottom)
+                {
+                    var unserved = new HashSet<int>();
+                    for (int y = top; y < bottom; y++)
+                    for (int x = left; x < right; x++)
+                    {
+                        int tile = Index(x, y);
+                        if (access[tile] < 0 && Dry(tile)) unserved.Add(tile);
+                    }
+                    return LargestConnectedPocket(unserved).Count <= limit;
+                }
+
+                bool Dry(int tile) => tile >= 0 && tile < access.Length && !blocked[tile] && CanPaveDry(tile);
+                void Visit(int tile, int steps)
+                {
+                    if (!Dry(tile) || access[tile] >= 0) return;
+                    access[tile] = steps;
+                    queue.Enqueue(tile);
+                }
             }
 
             bool TerrainChangesApproach(HashSet<int> relief)

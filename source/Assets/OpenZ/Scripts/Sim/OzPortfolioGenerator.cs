@@ -186,7 +186,7 @@ namespace OpenZ.Sim
             string populationFailure;
             int RoadFloor => map.planet switch { "arctic" => 450, "volcanic" => 550, "city" => 650, _ => 525 };
             int CrossWidth => transverseCrossings ? h : w;
-            int CentralBridgeColumn => CrossWidth / 2 - Math.Min(17, CrossWidth / 7 + 2);
+            int CentralBridgeColumn => landform == Landform.FlankRiver ? w / 5 : CrossWidth / 2 - Math.Min(17, CrossWidth / 7 + 2);
             int OuterBridgeColumn => CrossWidth / 2 - Math.Min(39, CrossWidth / 4 + 5);
 
             bool HasEnoughRoads() => RoadTiles() * 10000 >= map.classes.Length * RoadFloor;
@@ -271,6 +271,7 @@ namespace OpenZ.Sim
                 if (!OzPortfolioMap.ValidGrid(map) || !CanReachObjectives()) return Reject("final objective access");
                 if (!HasWorkingBridges()) return Reject("final crossing access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
+                if (!HasServedFlanks()) return Reject("useful roads or objectives in peripheral ground");
                 if (!HasMeaningfulWetTerrain()) return Reject("a gameplay role for each water or lava region");
                 if (jungleCliffArt.Count != 0 && !TerrainChangesApproach(jungleCliffArt.Keys.ToHashSet()))
                     return Reject("an elevated route with a consequential flank detour");
@@ -492,7 +493,8 @@ namespace OpenZ.Sim
                 ZClass wetClass = volcanic ? ZClass.Impassable : ZClass.Water;
                 int hot = volcanic ? 2 : 0;
                 int basin = map.planet switch { "arctic" => Math.Max(5, h / 18), "jungle" => 3, "desert" => 0, _ => 2 };
-                if (channel)
+                if (UsesFlankWater) DrawDesertFlankWater();
+                else if (channel)
                 {
                     if (UsesIslandHubs)
                         DrawIslandChain();
@@ -519,7 +521,7 @@ namespace OpenZ.Sim
                         Ellipse(cx - .5, cy - .5, w * ((bridgeMode >= 3 ? .36 : .31) + wet * .025),
                             3 + wet * 2 + basin, wetClass, hot);
                 }
-                if (!volcanic && !UsesIslandHubs && landform != Landform.MarshReach &&
+                if (!volcanic && !UsesIslandHubs && !UsesFlankWater && landform != Landform.MarshReach &&
                     (pools || !channel) && (map.planet != "city" || bridgeMode == 1))
                     Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17),
                         8 + wet * 2 + basin, 5 + wet * 2, wetClass, hot);
@@ -531,7 +533,8 @@ namespace OpenZ.Sim
                     Ellipse(cx + side * w * .20, cy - h * .12, 12 + wet, 8 + wet, wetClass);
                 }
                 bool narrowArcticLakes = map.planet == "arctic" && bridgeMode == 1 && rows == 6;
-                if (!volcanic && !UsesIslandHubs && landform is not (Landform.InlandCanal or Landform.MarshReach) && !narrowArcticLakes &&
+                if (!volcanic && !UsesIslandHubs && !UsesFlankWater &&
+                    landform is not (Landform.InlandCanal or Landform.MarshReach) && !narrowArcticLakes &&
                     (Mask(patterns, 2) || landform == Landform.Branches))
                 {
                     int branchX = cx + (random.Next(2) == 0 ? -1 : 1) * (w / 7 + random.Next(6));
@@ -548,6 +551,31 @@ namespace OpenZ.Sim
                 if (map.planet == "jungle" && Mask(formations, 2))
                     Ellipse(cx + w / 6, cy - 8 - random.Next(6), w / 9, 3, ZClass.Impassable);
                 if (map.planet == "arctic") FreezeShore();
+            }
+
+            void DrawDesertFlankWater()
+            {
+                if (landform != Landform.FlankRiver)
+                {
+                    int x = fortX + FortWidth / 2 < cx ? w * 4 / 5 : w / 5;
+                    int y = Math.Clamp(h * 3 / 10 + random.Next(9) - 4, 17, cy - 11);
+                    Ellipse(x, y, 10 + 3 * wet + (landform == Landform.OasisIslets ? 3 : 0), 7 + wet, ZClass.Water);
+                    return;
+                }
+                int left = w / 9, right = w * 4 / 9;
+                int phase = random.Next(7);
+                for (int x = left; x <= right; x++)
+                {
+                    double t = (double)(x - left) / (right - left);
+                    int centre = h / 3 + (int)Math.Round(5 * Math.Sin(t * 6 + phase));
+                    int radius = 3 + (int)Math.Round(Math.Sin(t * Math.PI) * (3 + wet));
+                    for (int y = centre - radius; y <= centre + radius; y++)
+                    {
+                        int tile = Index(x, y);
+                        if (!reserved[tile])
+                            map.classes[tile] = map.classes[Mirror(tile)] = (int)ZClass.Water;
+                    }
+                }
             }
 
             void ReserveCentralGround()
@@ -799,7 +827,7 @@ namespace OpenZ.Sim
             IEnumerable<ZMapData.Obj[]> BridgePairs(int preferred, bool destroyed)
             {
                 int across = CrossWidth, along = transverseCrossings ? w : h;
-                int centre = along / 2;
+                int centre = landform == Landform.FlankRiver ? h / 3 : along / 2;
                 foreach (int shift in new[] { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8 })
                 {
                     int x = preferred + shift;
@@ -981,17 +1009,7 @@ namespace OpenZ.Sim
                     if (TryRoad(RoadCells(a, crossY, a, row).Concat(RoadCells(a, row, b, row))
                         .Concat(RoadCells(b, row, b, crossY)))) connectors.Add(row);
                 }
-                if (links == Links.Junctions)
-                {
-                    // Grow short branches on both sides of the distributor, away from its centre.
-                    foreach (int x in new[] { w / 6, w / 3, 2 * w / 3, 5 * w / 6 })
-                    {
-                        if (map.ClassAt(x, crossY) != ZClass.Road) continue;
-                        int before = Math.Max(RoadGateX, crossY - 7), after = Math.Min(cy - 2, crossY + 7);
-                        TryRoad(RoadCells(x, before, x, after));
-                    }
-                }
-                bool needsFrontage = transverseCrossings || UsesIslandHubs || landform == Landform.MarshIslets ||
+                bool needsFrontage = randomizedSettings || transverseCrossings || UsesIslandHubs || UsesInfantryIsland ||
                     map.planet == "arctic" && cols == 6;
                 if (HasEnoughRoads() && !needsFrontage) return true;
                 int[] nearRoad = needsFrontage ? RoadDistances(OpeningObstacles()) : null;
@@ -1381,6 +1399,7 @@ namespace OpenZ.Sim
             }
 
             readonly List<(int X, int Y, bool Vertical, RockLayout Form)> plannedRockSites = new();
+            readonly HashSet<int> pickupClearance = new();
 
             void PlanRockSites()
             {
@@ -1455,14 +1474,23 @@ namespace OpenZ.Sim
                     : new[] { 0, 20, 50, 80, 140 }[rockCount];
                 int maximum = RequireRockDensity ? budget : Math.Min(budget, 24 + 24 * rockCount);
                 var blocked = OpeningObstacles();
+                foreach (var obj in map.objects.Where(o => o.ot == 4 && o.owner == "neutral" && o.oid != 6))
+                {
+                    var box = Bounds(obj).Inflate(3);
+                    for (int row = Math.Max(0, box.Y); row < Math.Min(h, box.Bottom); row++)
+                    for (int column = Math.Max(0, box.X); column < Math.Min(w, box.Right); column++)
+                        pickupClearance.Add(Index(column, row));
+                }
                 foreach (var (x, y, vertical, form) in plannedRockSites.Distinct().Take(60))
                 {
                     stop.ThrowIfCancellationRequested();
                     if (budget <= 0) break;
-                    int widthAcross = Math.Clamp(maximum / 7 + width / 2, 8, 24);
-                    int depth = Math.Clamp(maximum / widthAcross + 2, 3, 11);
-                    var group = PlanMass(x, y, vertical, widthAcross, depth, form);
-                    if (group.Count < 12 || !HasBody(group, vertical) || !DelaysOpening(group, blocked) ||
+                    int widthAcross = Math.Clamp(maximum / 7 + width / 2, 8, 30);
+                    int depth = Math.Clamp(maximum / widthAcross + 2, 3, 12);
+                    var group = PlanMass(x, y, vertical, widthAcross, depth, form, blocked);
+                    if (group.Count < 12 || !HasBody(group, vertical) ||
+                        (form != RockLayout.Boundaries && CanDriveAroundWall(group, blocked, x, y, vertical)) ||
+                        !DelaysOpening(group, blocked) ||
                         !TryBreachSupply(group, blocked)) continue;
                     foreach (int tile in group.OrderBy(tile => tile))
                     {
@@ -1477,7 +1505,7 @@ namespace OpenZ.Sim
                 }
             }
 
-            HashSet<int> PlanMass(int x, int y, bool vertical, int breadth, int depth, RockLayout form)
+            HashSet<int> PlanMass(int x, int y, bool vertical, int breadth, int depth, RockLayout form, bool[] blocked)
             {
                 var cells = new HashSet<int>();
                 int phase = random.Next(4);
@@ -1485,24 +1513,113 @@ namespace OpenZ.Sim
                 for (int across = -breadth / 2; across <= breadth / 2; across++)
                 {
                     int edge = Math.Abs(across) * 3 / Math.Max(1, breadth / 2);
-                    int bend = form == RockLayout.Passes ? 0 : (int)Math.Round(2 * Math.Sin((across + phase) * .28));
+                    int bend = (form == RockLayout.Passes && rockProfile == RockProfile.Masses ? 0 : 2);
+                    int contour = (int)Math.Round(bend * Math.Sin((across + phase) * .28));
                     bool arm = form == RockLayout.Enclosures && Math.Abs(across) >= breadth / 2 - 3;
                     int thickness = form == RockLayout.Passes || arm ? depth : Math.Max(3, depth / 2);
+                    if (rockProfile == RockProfile.Ribs)
+                        thickness += Math.Abs(across + phase) % 7 is 1 or 2 or 3 ? 2 : -1;
                     if (along < edge + (Math.Abs(across + phase) % 4 == 0 ? 1 : 0) ||
                         along + edge >= thickness + 1) continue;
-                    int trace = along + bend;
-                    int tx = x + (vertical ? across : trace), ty = y + (vertical ? trace : across);
-                    if (tx < 3 || tx >= w - 3 || ty < 4 || ty >= cy - 2) continue;
-                    int tile = Index(tx, ty);
-                    if (protectedClearance.Contains(tile) || map.classes[tile] > (int)ZClass.Road ||
-                        protectedGunFrontage.Contains(tile) ||
-                        settings.advanced && settings.gates == 1 && map.classes[tile] == (int)ZClass.Road ||
-                        reserved[tile] && map.classes[tile] != (int)ZClass.Road || map.lava[tile] != 0 ||
-                        NearFort(tx, ty, fortX, fortY) || NearFort(tx, ty, botFortX, botFortY) ||
-                        rockFormations.Any(other => other.Contains(tile) || other.Contains(Mirror(tile)))) continue;
-                    cells.Add(tile);
+                    int tile = Cell(across, along + contour);
+                    if (CanPlace(tile)) cells.Add(tile);
                 }
-                return LargestConnectedPocket(cells);
+                cells = LargestConnectedPocket(cells);
+                for (int along = 1; along <= Math.Min(6, depth - 1); along++)
+                {
+                    FillShoulder(along, -1);
+                    FillShoulder(along, 1);
+                }
+                if (rockProfile == RockProfile.Fissures && breadth >= 14 && depth >= 6)
+                {
+                    int across = phase % 2 == 0 ? -4 : 4;
+                    var seam = new HashSet<int>();
+                    int walled = 0;
+                    for (int along = -2; along <= depth + 2; along++)
+                    {
+                        if (along is 2 or 5 or 8)
+                        {
+                            seam.Add(Cell(across, along));
+                            across += along == 5 ? -1 : 1;
+                        }
+                        int tile = Cell(across, along);
+                        if (tile < 0 || !CanPaveDry(tile) || blocked[tile]) { seam.Clear(); break; }
+                        seam.Add(tile);
+                        if (cells.Contains(Cell(across - 1, along)) && cells.Contains(Cell(across + 1, along))) walled++;
+                    }
+                    if (walled >= 4) cells.ExceptWith(seam);
+                }
+                return cells;
+
+                int Cell(int across, int along)
+                {
+                    int tx = x + (vertical ? across : along), ty = y + (vertical ? along : across);
+                    return tx < 3 || tx >= w - 3 || ty < 4 || ty >= cy - 2 ? -1 : Index(tx, ty);
+                }
+
+                bool CanPlace(int tile)
+                {
+                    if (tile < 0 || blocked[tile] || !CanPaveDry(tile) || protectedClearance.Contains(tile) ||
+                        protectedGunFrontage.Contains(tile) || pickupClearance.Contains(tile)) return false;
+                    int tx = tile % w, ty = tile / w;
+                    if (NearFort(tx, ty, fortX, fortY, fortY + 12) ||
+                        NearFort(tx, ty, botFortX, botFortY, botFortY - ExitDepth)) return false;
+                    return map.classes[tile] == (int)ZClass.Road ? !settings.advanced || settings.gates != 1 : !reserved[tile];
+                }
+
+                void FillShoulder(int along, int side)
+                {
+                    int edge = breadth / 2 + 1;
+                    while (edge > 0 && !cells.Contains(Cell(edge * side, along))) edge--;
+                    if (!cells.Contains(Cell(edge * side, along))) return;
+                    var gap = new List<int>();
+                    for (int distance = 1; distance <= 8; distance++)
+                    {
+                        int tile = Cell((edge + distance) * side, along);
+                        if (tile < 0) return;
+                        if (!CanPaveDry(tile) || blocked[tile])
+                        {
+                            cells.UnionWith(gap);
+                            return;
+                        }
+                        if (!CanPlace(tile)) return;
+                        gap.Add(tile);
+                    }
+                }
+            }
+
+            bool CanDriveAroundWall(HashSet<int> wall, bool[] blocked, int originX, int originY, bool vertical)
+            {
+                int minAlong = wall.Min(tile => vertical ? tile / w : tile % w);
+                int maxAlong = wall.Max(tile => vertical ? tile / w : tile % w);
+                int minAcross = wall.Min(tile => vertical ? tile % w : tile / w) - 5;
+                int maxAcross = wall.Max(tile => vertical ? tile % w : tile / w) + 5;
+                int origin = vertical ? originX : originY;
+                var seen = new HashSet<(int Across, int Along)>();
+                var queue = new Queue<(int Across, int Along)>();
+                for (int across = origin - 3; across <= origin + 2; across++)
+                    Visit(across, minAlong - 2);
+                while (queue.TryDequeue(out var position))
+                {
+                    if (position.Along == maxAlong + 2 && Math.Abs(position.Across - origin) <= 3) return true;
+                    Visit(position.Across - 1, position.Along);
+                    Visit(position.Across + 1, position.Along);
+                    Visit(position.Across, position.Along - 1);
+                    Visit(position.Across, position.Along + 1);
+                }
+                return false;
+
+                void Visit(int across, int along)
+                {
+                    if (across < minAcross || across > maxAcross || along < minAlong - 2 || along > maxAlong + 2)
+                        return;
+                    int x = vertical ? across : along, y = vertical ? along : across;
+                    if (x < 0 || x + 1 >= w || y < 0 || y + 1 >= h) return;
+                    int cell = Index(x, y);
+                    if (new[] { cell, cell + 1, cell + w, cell + w + 1 }.Any(tile =>
+                        !CanPaveDry(tile) || blocked[tile] || wall.Contains(tile)) || !seen.Add((across, along))) return;
+                    queue.Enqueue((across, along));
+                }
             }
 
             bool HasBody(HashSet<int> cells, bool vertical)
@@ -2202,8 +2319,12 @@ namespace OpenZ.Sim
                 }
             }
 
-            bool NearFort(int x, int y, int fx, int fy) =>
-                x >= fx - 9 && x < fx + FortWidth + 9 && y >= fy - 9 && y < fy + 21;
+            bool NearFort(int x, int y, int fx, int fy, int exit)
+            {
+                var body = new Footprint(fx, fy, FortWidth, 12);
+                var apron = new Footprint(fx, exit, FortWidth, ExitDepth);
+                return body.Inflate(9).Contains(x, y) || apron.DistanceSquared(x, y) < 14 * 14;
+            }
 
             bool FlagHasRockClearance(int x, int y)
             {

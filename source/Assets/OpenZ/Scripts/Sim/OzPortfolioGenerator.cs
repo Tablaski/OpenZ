@@ -660,7 +660,7 @@ namespace OpenZ.Sim
                         return false;
                     var changed = (bool[])opening.Clone();
                     bool ruined = bridge.health_percent == 0;
-                    for (int row = bridge.y; row < bridge.y + length; row++)
+                    for (int row = 0; row < length; row++)
                     for (int lane = 1; lane <= 2; lane++)
                         changed[DeckTile(bridge, lane, row)] = !ruined;
                     int from = DeckTile(bridge, 1, -2);
@@ -669,8 +669,36 @@ namespace OpenZ.Sim
                     int closed = OpeningDistances(ruined ? opening : changed, from)[to];
                     if (open < 0 || closed >= 0 && closed - open < 8) return false;
                     if (!ruined && OpeningDistances(changed, required[0])[required[1]] < 0) return false;
+                    if (ruined && !HasRepairCrane(bridge, opening, from, to)) return false;
+                }
+                if (bridges.All(bridge => bridge.health_percent == 0))
+                {
+                    int driveable = 0;
+                    for (int y = 0; y < h - 1; y++)
+                    for (int x = 0; x < w - 1; x++)
+                    {
+                        int tile = Index(x, y);
+                        if (Dry(tile) && Dry(tile + 1) && Dry(tile + w) && Dry(tile + w + 1)) driveable++;
+                    }
+                    foreach (int start in required.Take(2))
+                        if (OpeningDistances(opening, start).Count(cost => cost >= 0) * 5 < driveable * 3) return false;
+                    bool Dry(int tile) => !opening[tile] && map.classes[tile] <= (int)ZClass.Road;
                 }
                 return true;
+            }
+
+            bool HasRepairCrane(ZMapData.Obj bridge, bool[] opening, int from, int to)
+            {
+                var span = Bounds(bridge);
+                bool nearFort = required.Take(2).Any(tile => span.DistanceSquared(tile % w, tile / w) <= 16 * 16);
+                int reach = (nearFort ? 24 : 14) * 5;
+                foreach (var crane in map.objects.Where(o => o.ot == 4 && o.oid == 6 &&
+                    span.DistanceSquared(o.x, o.y) <= (reach / 3) * (reach / 3)))
+                {
+                    var travel = TravelDistances(opening, new[] { Index(crane.x, crane.y) }, weighted: true);
+                    if (travel[from] is >= 0 && travel[from] <= reach || travel[to] is >= 0 && travel[to] <= reach) return true;
+                }
+                return false;
             }
 
             void AddLavaCrust()

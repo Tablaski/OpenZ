@@ -6,6 +6,10 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         readonly List<LocalChoice> localChoices = new(8);
+        readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
+        const double SupportDamageMargin = 1.15;
+
+        static double SupportSafetyMargin(double arrival) => 1.75 + Math.Min(1.75, arrival * .20);
 
         readonly struct LocalChoice
         {
@@ -190,7 +194,7 @@ namespace OpenZ.Sim
         void CoordinateCombatSupport()
         {
             if (EmergencyAtHome) return;
-            ZObject helper = null, pursuer = null;
+            ZObject helper = null, partner = null, pursuer = null;
             double best = 0;
             foreach (var unit in units)
             {
@@ -199,7 +203,11 @@ namespace OpenZ.Sim
                     !threat.CanAttackObject(unit)) continue;
                 double deadline = threat.AiWeaponWait + Math.Max(0, Math.Ceiling(unit.Health /
                     (double)Math.Max(1, threat.Damage)) - 1) * threat.AttackSpeed;
-                if (deadline <= .25 || deadline > 8) continue;
+                bool coordinated = level == ZBotDifficulty.Zod;
+                if (coordinated && threat.Stunned) continue;
+                if (coordinated) deadline = Math.Min(12, TimeBeforeNeutralized(unit, threat));
+                if (deadline <= .25 || !coordinated && deadline > 8) continue;
+                reliefShooters.Clear();
                 foreach (var ally in units)
                 {
                     if (ally == unit || ally == sortieCrew || IsFrontCover(ally) || ally == fortReserve ||
@@ -213,17 +221,92 @@ namespace OpenZ.Sim
                     double shot = TimeToFire(ally, threat, deadline);
                     if (ally.DamageIsMissile)
                         shot += ZAiGeometry.Distance(ally, threat) / Math.Max(1, ally.MissileSpeed);
-                    if (shot >= deadline || CommittedFire(ally, threat, shot) >= threat.Health ||
+                    if (shot >= deadline || coordinated && shot + SupportSafetyMargin(shot) >= deadline ||
+                        CommittedFire(ally, threat, shot) >= threat.Health) continue;
+                    if (coordinated ? !ally.WithinAttackRadius(threat) && CoveredApproach(ally, threat) :
                         !CanCommitAttack(ally, threat)) continue;
                     double score = Math.Min(1, ally.Damage / (double)Math.Max(1, threat.Health)) *
                         ZAiCombat.Power(unit) / (1 + shot);
+                    if (coordinated)
+                    {
+                        reliefShooters.Add((ally, shot, ExpectedCombatFirepower(ally, threat), score));
+                        continue;
+                    }
                     if (score <= best) continue;
                     best = score;
                     helper = ally;
                     pursuer = threat;
                 }
+                if (!coordinated || reliefShooters.Count == 0) continue;
+                reliefShooters.Sort((a, b) =>
+                {
+                    int score = b.Score.CompareTo(a.Score);
+                    return score != 0 ? score : a.Unit.Id.CompareTo(b.Unit.Id);
+                });
+                double returnFire = unit.AttackObject == threat && unit.WithinAttackRadius(threat)
+                    ? ExpectedCombatFirepower(unit, threat) * Math.Max(0, deadline - unit.AiWeaponWait) : 0;
+                double needed = Math.Max(0, threat.Health * SupportDamageMargin - returnFire);
+                int limit = Math.Min(6, reliefShooters.Count);
+                for (int i = 0; i < limit; i++)
+                {
+                    var first = reliefShooters[i];
+                    double firstDamage = ReliefDamage(first.Unit, threat, first.Shot, first.Firepower, deadline);
+                    if (firstDamage >= needed)
+                    {
+                        if (first.Score > best)
+                        {
+                            best = first.Score;
+                            helper = first.Unit;
+                            partner = null;
+                            pursuer = threat;
+                        }
+                        continue;
+                    }
+                    for (int j = i + 1; j < limit; j++)
+                    {
+                        var second = reliefShooters[j];
+                        double score = (first.Score + second.Score) * .55;
+                        if (score <= best || firstDamage +
+                            ReliefDamage(second.Unit, threat, second.Shot, second.Firepower, deadline) < needed) continue;
+                        best = score;
+                        helper = first.Unit;
+                        partner = second.Unit;
+                        pursuer = threat;
+                    }
+                }
             }
-            if (helper != null) Issue(helper, pursuer, WpMode.Attack, urgent: true, reason: "Cover a threatened ally");
+            if (helper != null && Issue(helper, pursuer, WpMode.Attack, urgent: true, reason: "Cover a threatened ally") &&
+                partner != null) Issue(partner, pursuer, WpMode.Attack, urgent: true, reason: "Concentrate relief fire");
+        }
+
+        double ExpectedCombatFirepower(ZObject attacker, ZObject target) =>
+            ZAiCombat.Firepower(attacker) * GrenadeFirepowerMultiplier(attacker, target) *
+            (1 - ZAiCombat.Avoidance(target, attacker)) * AdjustForDuelReference(attacker, target, 1);
+
+        double TimeBeforeNeutralized(ZObject unit, ZObject threat)
+        {
+            double incoming = ExpectedCombatFirepower(threat, unit);
+            double crew = unit.CanBeSniped() ? threat.AiDriverDamagePerSecond(unit) : 0;
+            foreach (var other in enemies)
+            {
+                if (other == threat || other.Stunned ||
+                    (other.AttackObject != unit && other.AttackObject?.Leader != unit) ||
+                    !other.WithinAttackRadius(unit) || !other.CanAttackObject(unit)) continue;
+                incoming += ExpectedCombatFirepower(other, unit);
+                if (unit.CanBeSniped()) crew += other.AiDriverDamagePerSecond(unit);
+            }
+            double life = unit.Health / Math.Max(1, incoming);
+            return crew > 0 ? Math.Min(life, unit.Drivers[0] / crew) : life;
+        }
+
+        static double ReliefDamage(ZObject helper, ZObject threat, double shot, double firepower, double deadline)
+        {
+            double duration = deadline - shot - SupportSafetyMargin(shot);
+            if (duration <= 0) return 0;
+            if (helper.IsElectroWeapon && threat.CanBeStunned() &&
+                ZElectro.Seconds(ZElectro.StunTicks) >= duration + SupportSafetyMargin(shot))
+                return threat.Health * SupportDamageMargin;
+            return firepower * duration;
         }
 
         ZObject ThreatNeedingSupport(ZObject unit)
@@ -239,6 +322,9 @@ namespace OpenZ.Sim
             if (level != ZBotDifficulty.Zod) return null;
             if (unit.AttackObject is ZObject engaged && enemies.Contains(engaged) &&
                 Engagement(unit, engaged) < tuning.EngageRatio) return engaged;
+            foreach (var enemy in enemies)
+                if ((enemy.AttackObject == unit || enemy.AttackObject?.Leader == unit) &&
+                    enemy.WithinAttackRadius(unit) && Engagement(unit, enemy) < tuning.EngageRatio) return enemy;
             return null;
         }
     }

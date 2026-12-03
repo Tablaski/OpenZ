@@ -100,7 +100,7 @@ namespace OpenZ.Sim
             {
                 if (target.Type != "flag" || target == other.Flag || !world.CanCaptureFlag(team, target) ||
                     world.AreAllied(team, target.Owner)) continue;
-                double pressure = FrontPressure(target, out double opponentArrival);
+                double pressure = FrontPressure(target, out double opponentArrival, out var contact);
                 if (pressure <= 0) continue;
                 if (level >= ZBotDifficulty.Skilled)
                 {
@@ -130,10 +130,16 @@ namespace OpenZ.Sim
                     var escort = FindFrontCover(front, target, candidate, Math.Min(opponentArrival + 4, arrival + 5),
                         minimumPower, out int x, out int y, out double escortArrival);
                     if (escort == null) continue;
-                    if (level == ZBotDifficulty.Zod && escortArrival > arrival + 1 &&
-                        !ForecastAllowsAdvance(candidate, target, arrival)) continue;
                     double power = ZAiCombat.Power(candidate) + ZAiCombat.Power(escort);
                     if (power < minimumPower) continue;
+                    if (level == ZBotDifficulty.Zod)
+                    {
+                        escortArrival = Math.Max(escortArrival, escort.AiWeaponWait);
+                        if (escort.DamageIsMissile && contact != null)
+                            escortArrival += Math.Sqrt(ZAiGeometry.DistanceSquared(contact, x, y)) / Math.Max(1, escort.MissileSpeed);
+                        if (contact != null && opponentArrival <= arrival + 2 &&
+                            !CanTakeJointFight(candidate, escort, contact, target)) continue;
+                    }
                     double score = FlagImportance(target) / (1 + arrival * .13) *
                         Math.Clamp(power / pressure, .8, 1.45);
                     if (target == front.Flag) score *= 1.22;
@@ -166,7 +172,18 @@ namespace OpenZ.Sim
                     !ConfirmedOpeningThreat(front.Runner, front.Flag, out _)) return;
                 ReleaseFrontOrders(front, runner, cover);
             }
-            if (world.Time >= 120 && level >= ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
+            bool coverInPosition = ZAiGeometry.DistanceSquared(cover, coverX, coverY) <= 24L * 24;
+            bool coverReady = coverInPosition && cover.AiWeaponWait <= .10;
+            if (level == ZBotDifficulty.Zod && enemyArrival <= runnerArrival + 2 && !coverReady &&
+                supportArrival + SupportSafetyMargin(supportArrival) > runnerArrival)
+            {
+                if (GoingToFlag(runner, flag)) orders.Stop(runner, flag);
+                planned.Add(runner.Id);
+                if (!coverInPosition) IssueMove(cover, coverX, coverY, "Stage support before contesting flag");
+                SetFront(front, flag, runner, cover, coverX, coverY);
+                return;
+            }
+            if (world.Time >= 120 && level == ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
                 enemyArrival <= runnerArrival + 2 && supportArrival > runnerArrival + 2.5)
             {
                 if (front.RallyUntil == 0) front.RallyUntil = world.Time + 2.5;
@@ -196,6 +213,32 @@ namespace OpenZ.Sim
             front.CoverX = x;
             front.CoverY = y;
         }
+
+        bool CanTakeJointFight(ZObject runner, ZObject cover, ZObject enemy, ZObject objective)
+        {
+            double incoming = enemy.CanAttackObject(runner) ? ExpectedCombatFirepower(enemy, runner) : 0;
+            double coveringFire = 0, cleanup = 0;
+            foreach (var guard in enemies)
+            {
+                if (guard == enemy || guard.Stunned || !guard.CanAttackObject(runner) ||
+                    !Alive(guard) || !guard.IsUnit) continue;
+                int reach = guard.RangeTo(runner) + (guard.IsMobile ? 32 : 0);
+                if (ZAiGeometry.DistanceSquared(guard, objective.CenterX, objective.CenterY) > (long)reach * reach ||
+                    world.EngageBarrierBetween(guard.CenterX, guard.CenterY, objective.CenterX, objective.CenterY)) continue;
+                coveringFire += ExpectedCombatFirepower(guard, runner);
+                cleanup += guard.Health / Math.Max(1, JointFirepower(runner, cover, guard));
+            }
+            if (coveringFire <= 0 && (cover.IsElectroWeapon || runner.IsElectroWeapon) && enemy.CanBeStunned())
+                return true;
+            double first = enemy.Health / Math.Max(1, JointFirepower(runner, cover, enemy));
+            double initialDamage = (incoming + coveringFire) * (first * SupportDamageMargin + SupportSafetyMargin(first));
+            if (initialDamage >= runner.Health) return false;
+            return initialDamage + coveringFire * cleanup * SupportDamageMargin < runner.Health + cover.Health * .75;
+        }
+
+        double JointFirepower(ZObject first, ZObject second, ZObject target) =>
+            (first.CanAttackObject(target) ? ExpectedCombatFirepower(first, target) : 0) +
+            (second.CanAttackObject(target) ? ExpectedCombatFirepower(second, target) : 0);
 
         ZObject FindFrontCover(FrontAssignment front, ZObject flag, ZObject runner, double deadline, double minimumPower,
             out int x, out int y, out double arrival)

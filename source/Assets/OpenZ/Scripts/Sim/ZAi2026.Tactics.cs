@@ -29,7 +29,10 @@ namespace OpenZ.Sim
                             unit.WithinAttackRadius(threat) && SafeShot(unit, threat) &&
                             HasFireSupport(unit, threat) && Engagement(unit, threat) >= tuning.ReengageRatio)
                             return StandAndFight(unit, threat, urgent: true);
-                        if (CanStandAndFight(unit, threat) && !CanOpenGap(unit, threat))
+                        bool canEscape = level == ZBotDifficulty.Zod
+                            ? CanEscapeAlong(unit, threat, waypoint.x, waypoint.y, covered: true)
+                            : CanOpenGap(unit, threat);
+                        if (CanStandAndFight(unit, threat) && !canEscape)
                             return StandAndFight(unit, threat);
                         if (level == ZBotDifficulty.Zod && world.Time - withdrawal.ReviewedAt >= 1.25)
                         {
@@ -389,8 +392,9 @@ namespace OpenZ.Sim
 
         bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false)
         {
-            if (!CanOpenGap(unit, threat)) return false;
-            if (!replaceStalled && AlreadyRetreating(unit, threat)) return true;
+            if (level != ZBotDifficulty.Zod && !CanOpenGap(unit, threat)) return false;
+            if (!replaceStalled && AlreadyRetreating(unit, threat) && (level != ZBotDifficulty.Zod ||
+                CanEscapeAlong(unit, threat, unit.Waypoints[0].x, unit.Waypoints[0].y, covered: true))) return true;
 
             bool checkSafety = Occasion(unit.Id, threat.Id, 24) < tuning.RetreatSafetyChance;
             bool seekCover = allowCover && AllowsTactic(Tactic.RetreatCover, unit.Id, threat.Id);
@@ -420,11 +424,7 @@ namespace OpenZ.Sim
                         }
                 }
                 if (!Reachable(unit, x, y)) continue;
-                if (level == ZBotDifficulty.Zod)
-                {
-                    double eta = SalvageTravel(unit, x, y);
-                    if (double.IsInfinity(eta) || RouteDamage(unit, x, y, eta) >= unit.Health * .85) continue;
-                }
+                if (level == ZBotDifficulty.Zod && !CanEscapeAlong(unit, threat, x, y, cover)) continue;
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
@@ -440,6 +440,31 @@ namespace OpenZ.Sim
             unit.Disengage();
             foreach (var member in unit.Minions) member.Disengage();
             return true;
+        }
+
+        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered)
+        {
+            double eta = SalvageTravel(unit, x, y);
+            if (double.IsInfinity(eta) || RouteDamage(unit, x, y, eta) >= unit.Health * .85) return false;
+            if (!threat.CanMove || threat.Stunned) return true;
+            double pursuerEta = SalvageTravel(threat, x, y);
+            if (double.IsInfinity(pursuerEta)) return true;
+            double destinationGap = Math.Sqrt(ZAiGeometry.DistanceSquared(threat, x, y));
+            double projectedGap = destinationGap * Math.Max(0, 1 - (eta + .75) / Math.Max(.01, pursuerEta));
+            double safeGap = Math.Min(threat.RangeTo(unit) + 12, ZAiGeometry.Distance(threat, unit) + 12);
+            if (projectedGap >= safeGap) return true;
+            if (!covered) return false;
+            double deadline = Math.Min(eta, TimeBeforeNeutralized(unit, threat));
+            double damage = 0;
+            foreach (var ally in allies)
+            {
+                if (!ProvidesFireSupport(ally, unit, threat) || !ally.WithinAttackRadius(threat)) continue;
+                double shot = ally.AiWeaponWait + (ally.DamageIsMissile ?
+                    ZAiGeometry.Distance(ally, threat) / Math.Max(1, ally.MissileSpeed) : 0);
+                damage += ReliefDamage(ally, threat, shot, ExpectedCombatFirepower(ally, threat), deadline);
+                if (damage >= threat.Health * SupportDamageMargin) return true;
+            }
+            return false;
         }
 
         double RetreatExposure(ZObject unit, ZObject pursuer, int x, int y)

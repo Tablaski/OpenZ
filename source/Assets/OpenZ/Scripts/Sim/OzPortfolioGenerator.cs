@@ -1209,6 +1209,8 @@ namespace OpenZ.Sim
                 int[] roads = RoadDistances(obstacles);
                 if (centralSector != null && !PlaceCentralFlag(obstacles, roads)) return false;
                 var flags = new Dictionary<ZMapData.Zone, ZMapData.Obj>();
+                var valuable = new HashSet<ZMapData.Zone>();
+                var production = new Dictionary<ZMapData.Zone, ZMapData.Obj>();
                 int islandSlots = volcanic || !settings.advanced ? 0 : Math.Max(0, settings.infantry);
                 bool naturalIslandFlag = false;
                 bool hasFacingFlags = false;
@@ -1221,6 +1223,16 @@ namespace OpenZ.Sim
                         TryPlaceNaturalIslandFlag(zone, roads, out var islandFlag))
                     {
                         flags.Add(zone, islandFlag);
+                        if (UsesIslandHubs)
+                        {
+                            if (!PlaceFactory(zone, 4, mustBeOnIsland: true) &&
+                                !TryPlaceGuardGun(islandFlag.x, islandFlag.y, 2, zone))
+                            {
+                                populationFailure = "usable robot production or cannon frontage on an island hub";
+                                return false;
+                            }
+                            valuable.Add(zone);
+                        }
                         naturalIslandFlag = true;
                         if (islandSlots > 0) islandSlots--;
                         continue;
@@ -1262,25 +1274,11 @@ namespace OpenZ.Sim
                 int depots = Choice(settings.depots, 5), repairs = Choice(settings.repairs, 3);
                 bool neutralRadar = settings.advanced && settings.radars == 1;
                 int infrastructure = settings.advanced ? settings.infrastructure : random.Next(4);
-                var valuable = new HashSet<ZMapData.Zone>();
-                var production = new Dictionary<ZMapData.Zone, ZMapData.Obj>();
                 var rear = sectors.OrderBy(z => z.y).ThenByDescending(z => Math.Abs(z.x + z.w / 2 - cx)).ToArray();
                 var front = rear.Reverse().ToArray();
                 var scarce = composition == Composition.Flanks || links == Links.Junctions
                     ? sectors.OrderByDescending(z => Math.Abs(flags[z].x - cx)).ThenBy(z => Math.Abs(flags[z].y - cy)).ToArray()
                     : sectors.OrderBy(z => Math.Abs(flags[z].y - cy) + Math.Abs(flags[z].x - cx) / 2).ToArray();
-                if (UsesIslandHubs)
-                {
-                    var islandSector = sectors.First(z => islandHubs.Any(hub => hub.Contains(flags[z].x, flags[z].y)));
-                    var flag = flags[islandSector];
-                    if (!PlaceFactory(islandSector, 4, mustBeOnIsland: true) &&
-                        !TryPlaceGuardGun(flag.x, flag.y, 2, islandSector))
-                    {
-                        populationFailure = "usable robot production or cannon frontage on an island hub";
-                        return false;
-                    }
-                    valuable.Add(islandSector);
-                }
 
                 if ((depots >= 3 || composition == Composition.Depot) && tanks > 0)
                 {
@@ -2184,7 +2182,8 @@ namespace OpenZ.Sim
                 bool CanHostFactory(int x, int y)
                 {
                     factorySites ??= FactorySites().ToArray();
-                    return factorySites.Any(site => Math.Abs(site.X - x) + Math.Abs(site.Y - y) is >= 5 and <= 18);
+                    return factorySites.Any(site => Math.Abs(site.X - x) + Math.Abs(site.Y - y) <= 18 &&
+                        !new Footprint(site.X - 2, site.Y - 2, 4, 5).Inflate(2).Contains(x, y));
                 }
 
                 IEnumerable<(int X, int Y)> FactorySites()
@@ -2194,7 +2193,8 @@ namespace OpenZ.Sim
                     {
                         if (column < 7 || column + 4 > w - 7 || row < 7 ||
                             InJunction(new Footprint(column, row, 4, 5)) ||
-                            !AssetHasRoad(roads, column, row, 4, 5) || !HasBuildingClearance(column, row, 4, 5, 2)) continue;
+                            !AssetHasRoad(roads, column, row, 4, 5) || !HasBuildingClearance(column, row, 4, 5, 2) ||
+                            !KeepsObjectClearance(new Footprint(column, row, 4, 5), 2)) continue;
                         if (UsesIslandHubs && !islandHubs.Any(hub => hub.Contains(column, row) && hub.Contains(column + 3, row + 4)))
                             continue;
                         yield return (column + 2, row + 2);

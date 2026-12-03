@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenZ.Sim
+{
+    internal sealed partial class ZAi2026
+    {
+        readonly double[] productionOpposition = new double[duelResults.GetLength(1)];
+        readonly int[] productionByType = new int[duelResults.GetLength(0)];
+        readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
+
+        void CountProductionMatchups()
+        {
+            Array.Clear(productionByType, 0, productionByType.Length);
+            foreach (var unit in units)
+                if (unit.Health > unit.MaxHealth / 3) CountProductionType(unit.Type);
+            foreach (var factory in producers)
+            {
+                CountProductionType(factory.CurUnit);
+                foreach (string type in factory.Queue) CountProductionType(type);
+            }
+        }
+
+        void CountProductionType(string type)
+        {
+            int index = ProductionDuelIndex(type);
+            if (index >= 0) productionByType[index]++;
+        }
+
+        int ProductionDuelIndex(string type)
+        {
+            int index = DuelTypeIndex(type);
+            if (index < 0 || type == "heavy" && world.UseHeavy1996) return -1;
+            var kind = ZBuildLists.IsRobot(type) ? ZKind.Robot :
+                ZBuildLists.IsCannon(type) ? ZKind.Cannon : ZKind.Vehicle;
+            if (world.BehaviorForType(kind, type)?.On(ZBehaviorKey.Enabled) == true) return -1;
+            return world.ClassicMissileLauncher && type == "missile_launcher" ? 14 : index;
+        }
+
+        void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced)
+        {
+            // In legacy mode the current unit also occupies a slot as the implicit repeat order.
+            bool repeatOnly = !ZWorld.FifoQueueDeviation && factory.Queue.Count == 1 &&
+                factory.Queue[0] == factory.CurUnit;
+            if (factory.Queue.Count != 0 && !repeatOnly) return;
+            double remaining = factory.Building ? factory.ProductionTimeLeft : 0;
+            if (remaining > 6 && productionReviews.TryGetValue(factory, out var previous) &&
+                previous.Start == factory.BInit && world.Time < previous.Review) return;
+            productionReviews[factory] = (factory.BInit, world.Time + 2.5);
+
+            var available = world.ProductionUnits(factory);
+            bool better = false, mobile = false, gruntAvailable = false;
+            foreach (string type in available)
+            {
+                if (world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0) continue;
+                gruntAvailable |= type == "grunt";
+                mobile |= !ZBuildLists.IsCannon(type);
+                if (CanPlanFactoryUnit(factory, type) && !LowTechProduction(type) && type != "apc") better = true;
+            }
+            bool boarding = gruntAvailable && NeedsBoardingCrews(factory);
+            bool Excluded(string type) => type == "gatling" && mobile ||
+                better && (type == "jeep" || type == "grunt" && !boarding);
+
+            var focus = ProductionFocus(factory, enemy);
+            double deadline = PrepareProductionOpposition(focus);
+            if (enemy != null && defenseFort == home && homeThreat.Deadline <= 35)
+                deadline = Math.Min(deadline, homeThreat.Deadline);
+
+            bool firstWave = world.Time < 95 && factory.IsFort && factory.BuiltCount == 0;
+            double exponent = firstWave ? 1.40 : enemy != null ? .92 : advanced ? .55 : .72;
+            var current = factory.Building ? world.S.Unit(factory.CurUnit) : null;
+            double currentMerit = current != null ? ProductionMerit(factory, current, remaining, enemy, board: boarding) : 0;
+            double currentTime = current != null ? factory.BuildTimeModified(current.build_time) : 0;
+            double keepValue = DeliveryScore(currentMerit, remaining, deadline, exponent);
+            string bestNext = null, bestRestart = null;
+            double nextValue = 0, restartValue = 0;
+            foreach (string type in available)
+            {
+                if (!CanPlanFactoryUnit(factory, type) || Excluded(type)) continue;
+                var stats = world.S.Unit(type);
+                if (stats == null) continue;
+                if (current == null && advanced && enemy == null && SupportProduction(factory, type))
+                {
+                    RecordZodProduction(factory, type, queue: false);
+                    return;
+                }
+                if (stats.Damage <= 0) continue;
+                double seconds = Math.Max(1, factory.BuildTimeModified(stats.build_time));
+                double merit = ProductionMerit(factory, stats, seconds, enemy, board: boarding);
+                double after = DeliveryScore(merit, remaining + seconds, deadline, exponent);
+                if (type == factory.CurUnit) after *= 1.12;
+                if (after > nextValue) { bestNext = type; nextValue = after; }
+                if (type == factory.CurUnit) continue;
+                double instead = DeliveryScore(merit, seconds, deadline, exponent) +
+                    DeliveryScore(currentMerit, seconds + currentTime, deadline, exponent);
+                if (instead > restartValue) { bestRestart = type; restartValue = instead; }
+            }
+
+            if (current == null)
+            {
+                if (bestNext != null) RecordZodProduction(factory, bestNext, queue: false);
+                return;
+            }
+            // Reordering the same two units exposes the opportunity cost of discarded build time.
+            if (bestRestart != null && (Excluded(current.name) || restartValue > (keepValue + nextValue) * 1.12))
+                RecordZodProduction(factory, bestRestart, queue: false);
+            else if (remaining <= 9 && bestNext != null && bestNext != current.name)
+                RecordZodProduction(factory, bestNext, queue: true);
+        }
+
+        bool CanPlanFactoryUnit(ZObject factory, string type) => factory != home || !ZBuildLists.IsCannon(type);
+
+        static bool LowTechProduction(string type) => type is "grunt" or "jeep" or "gatling";
+
+        void RecordZodProduction(ZObject factory, string type, bool queue)
+        {
+            if (!(queue ? orders.QueueProduction(factory, type) : orders.Production(factory, type))) return;
+            CountProductionType(type);
+            if (world.S.Unit(type) is ZUnitSettings stats && stats.Damage > 0) productionRoles[ProductionRole(stats)]++;
+        }
+
+        ZObject ProductionFocus(ZObject factory, ZObject enemy)
+        {
+            if (enemy != null || homeThreatened && homeThreat.Deadline <= 24) return factory;
+            if (secondaryFront.Flag != null && (frontFlag == null ||
+                ZAiGeometry.Distance(factory, secondaryFront.Flag) < ZAiGeometry.Distance(factory, frontFlag)))
+                return secondaryFront.Flag;
+            return frontFlag ?? factory;
+        }
+
+        double PrepareProductionOpposition(ZObject focus)
+        {
+            Array.Clear(productionOpposition, 0, productionOpposition.Length);
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.IsMinion || !enemy.CanAttack()) continue;
+                int index = DuelUnitIndex(enemy);
+                if (index < 0) continue;
+                long distance = ZAiGeometry.DistanceSquared(enemy, focus.CenterX, focus.CenterY);
+                if (distance > 520L * 520) continue;
+                productionOpposition[index] += ZAiCombat.Power(enemy) / (1 + distance / (260d * 260));
+            }
+            var forecast = ReinforcementsAt(focus);
+            int lead = ProductionDuelIndex(forecast.LeadThreat?.name);
+            if (lead >= 0) productionOpposition[lead] += Math.Min(Value(forecast.LeadThreat), forecast.Soon) * .75;
+            return forecast.LeadAt;
+        }
+
+        double ProductionMerit(ZObject factory, ZUnitSettings stats, double seconds, ZObject enemy, bool board)
+        {
+            double merit = Value(stats) * ProductionNeed(factory, stats, seconds, enemy);
+            if (stats.name == "grunt" && board) return merit * 2.5;
+            int own = ProductionDuelIndex(stats.name);
+            if (own < 0) return merit;
+            double measured = 0, total = 0;
+            for (int i = 0; i < productionOpposition.Length; i++)
+            {
+                int edge = duelResults[own, i];
+                if (edge == NoDuelReference) continue;
+                double weight = productionOpposition[i];
+                total += weight;
+                measured += edge * weight;
+            }
+            if (total <= 0) return merit;
+            double advantage = measured / (100 * total);
+            if (advantage > 0) advantage /= Math.Sqrt(1 + productionByType[own]);
+            return merit * (1 + advantage);
+        }
+
+        static double DeliveryScore(double merit, double seconds, double deadline, double exponent) =>
+            merit / (Math.Pow(12 + seconds, exponent) * (1 + Math.Max(0, seconds - deadline) / 75));
+
+        bool NeedsBoardingCrews(ZObject factory)
+        {
+            if (world.Time >= 135 || !factory.GetCreationMovePoint(out int x, out int y) ||
+                world.S.Unit("grunt") is not ZUnitSettings grunt) return false;
+            int need = 0;
+            double ready = factory.BuildTimeModified(grunt.build_time);
+            foreach (var prize in objectives)
+            {
+                if (!SalvageTarget(prize) || prize.Kind != ZKind.Vehicle ||
+                    ZAiGeometry.DistanceSquared(prize, x, y) > 400L * 400 ||
+                    !world.Path.InSameRegion(x, y, prize.CenterX, prize.CenterY, true)) continue;
+                FastestHostileBoarder(prize, out double opponentArrival);
+                if (opponentArrival > ready) need++;
+            }
+            if (need < 4) return false;
+            foreach (var unit in units)
+                if (unit.IsRobot && !unit.NoAutoEnter && ZAiGeometry.DistanceSquared(unit, x, y) <= 400L * 400)
+                    need--;
+            foreach (var producer in producers)
+                if (producer.Building && producer.ProductionTimeLeft <= ready && producer.CurUnit is "grunt" or "psycho" &&
+                    ZAiGeometry.DistanceSquared(producer, x, y) <= 400L * 400) need--;
+            return need > 0;
+        }
+    }
+}

@@ -478,9 +478,14 @@ namespace OpenZ.Sim
         public ZBehaviorValues BehaviorFor(ZObject o)
         {
             if (o == null || o.IsFortDefender || o.IsEvilZod) return null;
-            ZBehaviorProfile p = o.IsRobot ? robotBehavior : o.Kind == ZKind.Vehicle && ZBehaviorSchema.IsTank(o.Type) ? tankBehavior : null;
+            return BehaviorForType(o.Kind, o.Type);
+        }
+
+        internal ZBehaviorValues BehaviorForType(ZKind kind, string type)
+        {
+            ZBehaviorProfile p = kind == ZKind.Robot ? robotBehavior : kind == ZKind.Vehicle && ZBehaviorSchema.IsTank(type) ? tankBehavior : null;
             if (p == null) return null;
-            if (!behaviorCache.TryGetValue(o.Type, out var v)) behaviorCache[o.Type] = v = p.Resolve(o.Type);
+            if (!behaviorCache.TryGetValue(type, out var v)) behaviorCache[type] = v = p.Resolve(type);
             return v;
         }
         public void WriteBehavior(System.IO.BinaryWriter writer)

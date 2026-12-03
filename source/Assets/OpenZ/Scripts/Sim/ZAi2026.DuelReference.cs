@@ -35,7 +35,12 @@ namespace OpenZ.Sim
         {
             if (unit.IsHero || unit.UsesHeavy1996 || unit.Stunned || unit.Behavior?.On(ZBehaviorKey.Enabled) == true) return -1;
             if (unit.UsesClassicMissileLauncher) return 14;
-            return unit.Type switch
+            return DuelTypeIndex(unit.Type);
+        }
+
+        static int DuelTypeIndex(string type)
+        {
+            return type switch
             {
                 "grunt" => 0,
                 "psycho" => 1,

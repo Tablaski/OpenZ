@@ -92,7 +92,7 @@ namespace OpenZ.Sim
             planet = foundation?.planet ?? random.Next(Planets.Length), size = foundation?.size ?? random.Next(4),
             shape = foundation?.shape ?? 1 + random.Next(3),
             forts = 1 + random.Next(4), sectors = random.Next(3), axes = 1 + random.Next(31),
-            bridges = random.Next(5), openings = random.Next(16), territoryVariety = random.Next(3),
+            bridges = new[] { 1, 2, 4 }[random.Next(3)], openings = random.Next(16), territoryVariety = random.Next(3),
             wet = random.Next(3), wetPatterns = RandomWetPattern(random), roads = random.Next(3),
             route = random.Next(3), center = random.Next(3), infantry = random.Next(5) == 4 ? 1 : 0,
             guns = random.Next(4), vehicles = random.Next(4),
@@ -143,10 +143,11 @@ namespace OpenZ.Sim
             readonly List<int> required = new List<int>();
             readonly HashSet<int> protectedClearance = new();
             readonly HashSet<ZMapData.Obj> islandFlags = new();
+            readonly List<HashSet<int>> rockFormations = new();
             readonly int w, h, cx, cy;
             readonly bool volcanic;
             readonly int cols, rows, axes, formations, width, wet, roads, cliffs, rockCount, bridgeMode;
-            int fortX, fortY, botFortX, botFortY, mainRoadY;
+            int fortX, fortY, botFortX, botFortY, mainRoadY, sideRoad;
             int RoadFloor => map.planet switch { "arctic" => 70, "jungle" => 80, "city" => 75, _ => 60 };
             int CentralBridgeColumn => cx - Math.Min(17, w / 7 + 2);
             int OuterBridgeColumn => cx - Math.Min(33, w / 4 + 1);
@@ -202,6 +203,7 @@ namespace OpenZ.Sim
                 CreateZones();
                 if (!PopulateTerritories() || !CanReachObjectives(true) || !HasTerritoryValue()) return null;
                 AddRockFormations();
+                if (!HasUsefulRockFormations()) return null;
                 BakeTileFallback();
                 return map;
             }
@@ -368,19 +370,30 @@ namespace OpenZ.Sim
                 bool pools = Mask(patterns, 0);
                 bool channel = patterns == 0 || Mask(patterns, 1) || Mask(patterns, 2) ||
                     bridgeMode >= 2 || Mask(axes, 2);
+                ZClass wetClass = volcanic ? ZClass.Impassable : ZClass.Water;
+                int hot = volcanic ? 2 : 0;
+                int basin = map.planet == "arctic" ? 4 : map.planet == "desert" ? -1 : 0;
                 if (channel)
-                    Ellipse(cx - .5, cy - .5, w * ((bridgeMode == 3 ? .36 : .28) + wet * .025), 3 + wet * 2,
-                        volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
+                    Ellipse(cx - .5, cy - .5, w * ((bridgeMode == 3 ? .36 : .28) + wet * .025),
+                        3 + wet * 2 + basin, wetClass, hot);
                 if (pools || !channel)
-                    Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17), 8 + wet * 2, 5 + wet * 2,
-                        volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
-                if (Mask(patterns, 2)) Ellipse(cx - 16, cy - 8, 11, 12, volcanic ? ZClass.Impassable : ZClass.Water, volcanic ? 2 : 0);
+                    Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17),
+                        8 + wet * 2 + basin, 5 + wet * 2, wetClass, hot);
+                if (Mask(patterns, 2))
+                {
+                    int branchX = cx + (random.Next(2) == 0 ? -1 : 1) * (w / 7 + random.Next(6));
+                    Ellipse(branchX, cy - 7, 9 + wet, 8 + wet * 2, wetClass, hot);
+                    if (map.planet is "arctic" or "city" or "volcanic")
+                        Ellipse(branchX, cy - 11, 12, 4 + wet, wetClass, hot);
+                }
                 for (int i = 0; i < cliffs * 2 + 1; i++)
                 {
                     int x = 14 + random.Next(w - 28), y = 12 + random.Next(cy - 20);
                     int rx = Mask(formations, 0) ? 11 : 4 + cliffs * 2;
                     Ellipse(x, y, rx, Mask(formations, 1) ? 2 : 5, ZClass.Impassable);
                 }
+                if (map.planet == "jungle" && Mask(formations, 2))
+                    Ellipse(cx + w / 6, cy - 8 - random.Next(6), w / 9, 3, ZClass.Impassable);
             }
 
             void Ellipse(double x, double y, int rx, int ry, ZClass terrain, int lava = 0) =>
@@ -416,12 +429,13 @@ namespace OpenZ.Sim
                 {
                     foreach (var central in BridgePairs(CentralBridgeColumn, bridgeMode >= 3))
                     {
-                        if (bridgeMode == 3)
+                        bool extraCrossing = bridgeMode == 3 || Mask(axes, 2) && Mask(axes, 4);
+                        if (extraCrossing)
                         {
-                            var outer = BridgePairs(OuterBridgeColumn, false)
-                                .FirstOrDefault(pair => Math.Abs(pair[0].x - central[0].x) >= 7);
-                            if (outer == null) continue;
-                            bridges.AddRange(outer);
+                            var outer = BridgePairs(OuterBridgeColumn, bridgeMode == 4)
+                                .FirstOrDefault(pair => Math.Abs(pair[0].x - central[0].x) >= 12);
+                            if (outer == null && bridgeMode == 3) continue;
+                            if (outer != null) bridges.AddRange(outer);
                         }
                         bridges.AddRange(central);
                         break;
@@ -431,7 +445,9 @@ namespace OpenZ.Sim
                 foreach (var bridge in bridges)
                     ReserveClearance(bridge.x, bridge.y - 2, 4, bridge.extra_links + 9, 0);
                 int gateX = fortX + 4, gateY = fortY + 12;
-                int skirt = Mask(axes, 3) ? RoadGateX : RoadGateX + random.Next(5);
+                int inset = RoadGateX + (Mask(axes, 3) ? 0 : random.Next(5));
+                int skirt = random.Next(2) == 0 ? inset : w - inset - 2;
+                sideRoad = skirt;
                 int crossY = Math.Min(cy - 7, gateY + 4 + random.Next(5));
                 if (bridges.Count != 0) crossY = Math.Min(crossY, bridges.Min(bridge => bridge.y) - 2);
                 if (crossY < gateY) return false;
@@ -439,25 +455,36 @@ namespace OpenZ.Sim
                 Road(gateX, gateY, gateX, crossY);
                 Road(skirt, crossY, gateX, crossY);
                 int hinge = cy - 1;
-                int flank = bridgeMode == 1 && settings.route == 2 ? Math.Max(RoadGateX, skirt - 5) : skirt;
+                int flank = bridgeMode == 1 && settings.route == 2 ? skirt + Math.Sign(cx - skirt) * 5 : skirt;
                 Road(skirt, crossY, skirt, hinge);
                 if (flank != skirt) Road(skirt, hinge, flank, hinge);
                 Road(flank, hinge, flank, h - 2 - crossY);
                 Road(flank, h - 2 - crossY, w - 2 - gateX, h - 2 - crossY);
                 Road(gateX, crossY, w - 1 - skirt, crossY);
-                if (bridgeMode == 1 && (!settings.advanced || settings.route != 2) &&
-                    (roads > 0 || Mask(axes, 0) || Mask(axes, 1) || settings.advanced && settings.route == 1))
-                    Road(cx - 1, crossY, cx - 1, cy + 2);
+                int staging = fortX + (fortX + 5 < cx ? 12 : -4);
+                if (fortY >= RoadGateX + 3 && staging >= RoadGateX && staging < w - RoadGateX - 1)
+                {
+                    Road(gateX, crossY, staging, crossY);
+                    Road(staging, crossY, staging, fortY - 3);
+                    Road(staging, fortY - 3, gateX, fortY - 3);
+                }
                 int room = Choice(settings.center, 3);
                 if (Mask(axes, 0) && bridgeMode == 1 && (!settings.advanced || settings.route != 2))
                     Keep(cx - 3 - room * 2, cy - 4 - room * 2, 6 + room * 4, 8 + room * 4);
+                if (bridgeMode == 1 && (!settings.advanced || settings.route != 2) &&
+                    (roads > 0 || Mask(axes, 0) || Mask(axes, 1) || settings.route == 1))
+                {
+                    int axis = Mask(axes, 1) && settings.route != 1 ? cx + (skirt < cx ? 5 : -7) : cx - 1;
+                    Road(axis, crossY, axis, cy - 1);
+                    Road(axis, cy - 1, w - axis - 2, cy - 1);
+                }
                 foreach (var bridge in bridges)
                 {
                     map.objects.Add(bridge);
                     PaintBridgeDeck(bridge);
                     Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
                 }
-                AddRoadLinks(skirt, crossY);
+                AddRoadLinks(inset, crossY);
                 return true;
             }
 
@@ -519,7 +546,10 @@ namespace OpenZ.Sim
 
             internal bool HasWorkingBridges()
             {
-                foreach (var bridge in map.objects.Where(obj => obj.kind == "building:bridge_vert"))
+                var bridges = map.objects.Where(obj => obj.kind == "building:bridge_vert").ToArray();
+                if (bridges.Length == 0) return true;
+                var opening = OpeningObstacles();
+                foreach (var bridge in bridges)
                 {
                     int length = bridge.extra_links + 5;
                     if (Enumerable.Range(1, length - 2).Count(row =>
@@ -527,6 +557,17 @@ namespace OpenZ.Sim
                     foreach (int row in new[] { -1, 0, length - 1, length })
                     for (int lane = 1; lane <= 2; lane++)
                         if (map.ClassAt(bridge.x + lane, bridge.y + row) > ZClass.Road) return false;
+                    var changed = (bool[])opening.Clone();
+                    bool ruined = bridge.health_percent == 0;
+                    for (int row = bridge.y; row < bridge.y + length; row++)
+                    for (int lane = 1; lane <= 2; lane++)
+                        changed[Index(bridge.x + lane, row)] = !ruined;
+                    int from = Index(bridge.x + 1, bridge.y - 2);
+                    int to = Index(bridge.x + 1, bridge.y + length);
+                    int open = OpeningDistances(ruined ? changed : opening, from)[to];
+                    int closed = OpeningDistances(ruined ? opening : changed, from)[to];
+                    if (open < 0 || closed >= 0 && closed - open < 8) return false;
+                    if (!ruined && OpeningDistances(changed, required[0])[required[1]] < 0) return false;
                 }
                 return true;
             }
@@ -627,10 +668,8 @@ namespace OpenZ.Sim
                 var fortZone = map.zones.First(zone => Inside(zone, fortX, fortY));
                 var sectors = map.zones.Take(map.zones.Count / 2).Where(zone => zone != fortZone).ToArray();
                 var bridges = map.objects.Where(o => o.kind == "building:bridge_vert").ToArray();
-                foreach (var bridge in bridges.Where(o => o.health_percent == 0 && o.y < cy))
+                foreach (var bridge in bridges.Where(o => o.health_percent == 0 && o.x < cx))
                 {
-                    if (bridge.x >= cx && bridges.Any(o => o.health_percent == 0 && o.x < cx && o.x + bridge.x == w - 4))
-                        continue;
                     if (!TryNear(4, 6, bridge.x - 3, bridge.y - 5, 2, 2,
                         acceptable: (x, y) => Math.Abs(x - bridge.x - 1) + Math.Abs(y - bridge.y) <= 12))
                         return false;
@@ -776,7 +815,7 @@ namespace OpenZ.Sim
                 var targets = required.Skip(2).Where(tile => before[tile] is >= 0 and <= 45)
                     .OrderBy(tile => before[tile]).Take(8).Append(required[1]).Where(tile => before[tile] >= 0).ToArray();
                 int span = map.planet switch { "desert" => 17, "arctic" => 17, "city" => 15, "volcanic" => 11, _ => 9 };
-                int bands = Mask(formations, 0) ? 5 : 8;
+                int bands = Mask(formations, 0) ? 12 : 9;
                 for (int i = 0; i < bands && rockBudget > 0; i++)
                 {
                     stop.ThrowIfCancellationRequested();
@@ -795,6 +834,7 @@ namespace OpenZ.Sim
                         if (!reserved[cell] && map.classes[cell] == (int)ZClass.Ground && HasDryRockSite(tx, ty))
                             formation.Add(cell);
                     }
+                    formation = LargestRockGroup(formation);
                     if (formation.Count < 8 || !DelaysOpening(formation, obstacles, before, targets) ||
                         !TryBreachSupply(formation, obstacles)) continue;
                     foreach (int tile in formation.OrderBy(tile => tile))
@@ -803,8 +843,50 @@ namespace OpenZ.Sim
                         obstacles[tile] = obstacles[Mirror(tile)] = true;
                     }
                     rockBudget -= formation.Count;
+                    rockFormations.Add(formation);
                     before = OpeningDistances(obstacles, required[0]);
                 }
+            }
+
+            HashSet<int> LargestRockGroup(HashSet<int> cells)
+            {
+                var remaining = new HashSet<int>(cells);
+                var largest = new HashSet<int>();
+                while (remaining.Count > 0)
+                {
+                    int first = remaining.Min();
+                    var group = new HashSet<int> { first };
+                    var queue = new Queue<int>();
+                    remaining.Remove(first);
+                    queue.Enqueue(first);
+                    while (queue.TryDequeue(out int tile))
+                        foreach (int next in new[] { tile - 1, tile + 1, tile - w, tile + w })
+                            if (remaining.Remove(next)) { group.Add(next); queue.Enqueue(next); }
+                    if (group.Count > largest.Count) largest = group;
+                }
+                return largest;
+            }
+
+            bool HasUsefulRockFormations()
+            {
+                if (rockFormations.Count == 0) return true;
+                var blocked = OpeningObstacles();
+                var intact = OpeningDistances(blocked, required[0]);
+                var flags = map.objects.Where(o => o.kind == "map_item:flag" && !islandFlags.Contains(o)).ToArray();
+                foreach (var formation in rockFormations)
+                {
+                    var cleared = (bool[])blocked.Clone();
+                    foreach (int tile in formation) cleared[tile] = cleared[Mirror(tile)] = false;
+                    var open = OpeningDistances(cleared, required[0]);
+                    int openFort = open[required[1]], intactFort = intact[required[1]];
+                    if (openFort >= 0 && (intactFort < 0 || intactFort - openFort >= 5)) continue;
+                    if (!flags.Any(flag =>
+                    {
+                        int before = AccessCost(open, flag.x, flag.y), after = AccessCost(intact, flag.x, flag.y);
+                        return before is >= 0 and <= 45 && (after < 0 || after - before >= 5);
+                    })) return false;
+                }
+                return true;
             }
 
             int SmallSectorLimit => Math.Min(650, w * h / 18);
@@ -879,7 +961,11 @@ namespace OpenZ.Sim
                     var flagsHere = flags.Where(o => Inside(zone, o.x, o.y)).ToArray();
                     var fortsHere = occupants.Where(o => o.ot == 2 && o.oid < 2).ToArray();
                     if (flagsHere.Length + fortsHere.Length != 1) return false;
-                    if (fortsHere.Length == 1) continue;
+                    if (fortsHere.Length == 1)
+                    {
+                        if (!FortSectorServed(zone, blocked)) return false;
+                        continue;
+                    }
 
                     var flag = flagsHere[0];
                     int blue = AccessCost(travel[0], flag.x, flag.y);
@@ -931,6 +1017,51 @@ namespace OpenZ.Sim
                 bool Adjacent(ZMapData.Zone a, ZMapData.Zone b) =>
                     (a.x + a.w == b.x || b.x + b.w == a.x) && Math.Max(a.y, b.y) < Math.Min(a.y + a.h, b.y + b.h) ||
                     (a.y + a.h == b.y || b.y + b.h == a.y) && Math.Max(a.x, b.x) < Math.Min(a.x + a.w, b.x + b.w);
+            }
+
+            bool FortSectorServed(ZMapData.Zone zone, bool[] blocked)
+            {
+                var depth = Enumerable.Repeat(-1, w * h).ToArray();
+                var queue = new Queue<int>();
+                int dry = 0, unserved = 0;
+                bool blue = zone.y < cy;
+                int exitX = blue ? fortX : botFortX, exitY = blue ? fortY + 12 : botFortY - ExitDepth;
+                for (int y = zone.y; y < zone.y + zone.h; y++)
+                for (int x = zone.x; x < zone.x + zone.w; x++)
+                {
+                    if (!Dry(x, y)) continue;
+                    dry++;
+                    if (map.ClassAt(x, y) != ZClass.Road &&
+                        (x < exitX - 2 || x >= exitX + FortWidth + 2 || y < exitY - 2 || y >= exitY + ExitDepth + 2))
+                        continue;
+                    int tile = Index(x, y);
+                    depth[tile] = 0;
+                    queue.Enqueue(tile);
+                }
+                while (queue.TryDequeue(out int tile))
+                {
+                    int x = tile % w, y = tile / w;
+                    if (depth[tile] == 12) continue;
+                    Visit(x - 1, y); Visit(x + 1, y); Visit(x, y - 1); Visit(x, y + 1);
+                    void Visit(int tx, int ty)
+                    {
+                        if (!Dry(tx, ty)) return;
+                        int next = Index(tx, ty);
+                        if (depth[next] >= 0) return;
+                        depth[next] = depth[tile] + 1;
+                        queue.Enqueue(next);
+                    }
+                }
+                for (int y = zone.y; y < zone.y + zone.h; y++)
+                for (int x = zone.x; x < zone.x + zone.w; x++)
+                    if (Dry(x, y) && depth[Index(x, y)] < 0) unserved++;
+                if (unserved * 4 > dry) return false;
+                var remaining = new HashSet<int>();
+                for (int y = zone.y; y < zone.y + zone.h; y++)
+                for (int x = zone.x; x < zone.x + zone.w; x++)
+                    if (Dry(x, y) && depth[Index(x, y)] < 0) remaining.Add(Index(x, y));
+                return LargestRockGroup(remaining).Count <= 120;
+                bool Dry(int x, int y) => Inside(zone, x, y) && map.ClassAt(x, y) <= ZClass.Road && !blocked[Index(x, y)];
             }
 
             bool TryBreachSupply(HashSet<int> formation, bool[] obstacles)
@@ -1009,7 +1140,7 @@ namespace OpenZ.Sim
                 int direction = Math.Sign(cx - approach);
                 var crossCandidates = Enumerable.Range(7, 23).Select(offset => (X: approach + direction * offset, Y: mainRoadY, Vertical: false));
                 var sideCandidates = Enumerable.Range(Math.Max(12, cy - 24), Math.Min(cy - depth - 1, cy - 4) - Math.Max(12, cy - 24) + 1)
-                    .Reverse().SelectMany(y => Enumerable.Range(RoadGateX, 5).Select(x => (X: x, Y: y, Vertical: true)));
+                    .Reverse().Select(y => (X: sideRoad, Y: y, Vertical: true));
                 bool[] obstacles = null;
                 int[] before = null, targets = null;
                 foreach (var (x, y, vertical) in crossCandidates.Concat(sideCandidates))
@@ -1045,6 +1176,7 @@ namespace OpenZ.Sim
                         protectedClearance.Add(tile);
                         protectedClearance.Add(Mirror(tile));
                     }
+                    rockFormations.Add(gate);
                     center = At(depth / 2, 0);
                     return true;
 

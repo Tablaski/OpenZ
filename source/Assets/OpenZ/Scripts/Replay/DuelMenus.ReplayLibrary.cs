@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -20,7 +21,8 @@ namespace OpenZ.Multiplayer
         ReplayEntry replaySelected;
         ReplayDialog replayDialog;
         string replayText = "", replayStatus = "";
-        Task<Guid> replayImport;
+        Task<(Guid[] Imported, string[] Errors)> replayImport;
+        readonly Dictionary<Guid, int> recentReplayImports = new();
         long replayNoteTick;
         ReplayNote replayEditing;
         Vector2 replayScroll;
@@ -39,7 +41,9 @@ namespace OpenZ.Multiplayer
         {
             try
             {
-                replayEntries = ReplayLibrary.Entries().OrderByDescending(entry => entry.Header.CreatedUtc).ToArray();
+                replayEntries = ReplayLibrary.Entries()
+                    .OrderBy(entry => recentReplayImports.TryGetValue(entry.Header.MatchId, out int index) ? index : int.MaxValue)
+                    .ThenByDescending(entry => entry.Header.CreatedUtc).ToArray();
                 replaySelected = replayEntries.FirstOrDefault(entry => entry.Header.MatchId == select) ?? replayEntries.FirstOrDefault();
             }
             catch (Exception ex) when (ReplayLibrary.IsFileError(ex)) { replayStatus = ex.Message; }
@@ -49,12 +53,14 @@ namespace OpenZ.Multiplayer
         {
             Button(root, "MAIN MENU", 1610, 37, 238, () => { replayStatus = ""; CloseOverlay(); });
             var library = Panel("RECORDED MATCHES", 72, 131, 1776, 810);
-            Label(library, "REPLAY NAME", 45, 70, 510, 16, OzUi.Muted);
-            Label(library, "MAP", 600, 70, 365, 16, OzUi.Muted);
-            Label(library, "MODE", 990, 70, 155, 16, OzUi.Muted);
-            Label(library, "RESULT", 1163, 70, 155, 16, OzUi.Muted);
-            Label(library, "RECORDED", 1335, 70, 225, 16, OzUi.Muted);
-            Label(library, "DURATION", 1581, 70, 150, 16, OzUi.Muted);
+            Label(library, "REPLAY NAME", 44, 70, 410, 16, OzUi.Muted);
+            Label(library, "FORMAT", 490, 70, 154, 16, OzUi.Muted);
+            Label(library, "MAP", 651, 70, 275, 16, OzUi.Muted);
+            Label(library, "MODE", 942, 70, 131, 16, OzUi.Muted);
+            Label(library, "RESULT", 1082, 70, 135, 16, OzUi.Muted);
+            Label(library, "RECORDED", 1231, 70, 214, 16, OzUi.Muted);
+            Label(library, "DURATION", 1454, 70, 131, 16, OzUi.Muted);
+            Label(library, "VIEWED", 1611, 70, 101, 16, OzUi.Muted);
             var list = Scroll(library, 24, 105, 1728, 460, false, Mathf.Max(460, 58 * replayEntries.Length));
             var scroll = list.parent.GetComponent<ScrollRect>();
             list.anchoredPosition = replayScroll;
@@ -74,11 +80,14 @@ namespace OpenZ.Multiplayer
                 int y = i * 58;
                 Action select = () => { replaySelected = entry; replayStatus = ""; dirty = true; };
                 var row = Button(list, "", 0, y, 1728, select, entry == replaySelected, height: 54);
-                ClipReplayText(Label(row, entry.Title, 20, 15, 530, 20, OzUi.Ink));
+                bool imported = !string.IsNullOrEmpty(entry.Details.importFile);
+                ClipReplayText(Label(row, entry.Title, 20, imported ? 5 : 15, 433, 19, OzUi.Ink));
+                if (imported) ClipReplayText(Label(row, entry.Details.importFile, 20, 30, 433, 14, OzUi.Ink2));
+                ClipReplayText(Label(row, entry.SourceLabel, 466, 17, 151, 16, OzUi.Ink));
                 var map = Hud.Img(row, "Map hover area", Color.clear);
-                map.rectTransform.TL(568, 0, 390, 54);
+                map.rectTransform.TL(622, 0, 286, 54);
                 map.raycastTarget = true;
-                ClipReplayText(Label(row, entry.Header.MapName, 576, 17, 369, 17, OzUi.Ink));
+                ClipReplayText(Label(row, entry.Header.MapName, 627, 17, 277, 17, OzUi.Ink));
                 var hover = map.gameObject.AddComponent<ReplayPointerHover>();
                 hover.Moved = screenPoint =>
                 {
@@ -109,10 +118,12 @@ namespace OpenZ.Multiplayer
                     }
                     hoverPreview.gameObject.SetActive(true);
                 };
-                Label(row, entry.Mode, 966, 17, 161, 17, OzUi.Ink);
-                Label(row, entry.Complete ? entry.Outcome.ToString() : "Incomplete", 1139, 17, 161, 17, OzUi.Ink);
-                Label(row, entry.Header.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), 1311, 17, 220, 17, OzUi.Ink);
-                Label(row, ReplayPlayback.Clock(entry.Duration), 1557, 17, 143, 17, OzUi.Ink);
+                ClipReplayText(Label(row, entry.Mode, 918, 17, 132, 16, OzUi.Ink));
+                ClipReplayText(Label(row, entry.Details.importKind == ReplayImportKind.DebugZip ? "Incident" :
+                    entry.Complete ? entry.Outcome.ToString() : "Incomplete", 1058, 17, 135, 16, OzUi.Ink));
+                Label(row, entry.Header.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), 1207, 17, 214, 16, OzUi.Ink);
+                Label(row, ReplayPlayback.Clock(entry.Duration), 1430, 17, 127, 16, OzUi.Ink);
+                if (entry.Details.viewed) ReplayViewedCheck(list, y);
             }
 
             var selected = replaySelected;
@@ -121,23 +132,41 @@ namespace OpenZ.Multiplayer
             if (available)
             {
                 ClipReplayText(Label(library, selected.Title, 32, 588, 875, 27, OzUi.Ink));
-                Label(library, $"{selected.Segments} recorded segment(s)  |  OpenZ-VK {selected.Header.Build}  |  {PerspectiveSummary(selected)}",
+                string capture = selected.Details.importKind == ReplayImportKind.DebugZip ? "Incident snapshot" :
+                    $"{selected.Segments} recorded segment(s)";
+                Label(library, $"{capture}  |  OpenZ-VK {selected.Header.Build}  |  {PerspectiveSummary(selected)}",
                     32, 630, 975, 17, OzUi.Muted);
                 if (resolved.Error != null) Label(library, resolved.Error, 32, 667, 980, 17, OzUi.AlertText);
             }
-            else Label(library, "Record a match with REC or import an .ozreplay file.", 54, 185, 910, 22, OzUi.Muted);
+            else Label(library, "Record a match with REC or import recordings and debug ZIPs.", 54, 185, 910, 22, OzUi.Muted);
             Button(library, "PLAY REPLAY", 32, 727, 245, () =>
             {
                 ReplayPlayback.Open(selected, resolved.Scene, resolved.Map);
                 page = Page.Entry; dirty = true;
             }, primary: true, enabled: available && resolved.Error == null);
             Button(library, "RENAME", 290, 727, 175, () => OpenReplayDialog(ReplayDialog.Rename, selected.Title), enabled: available);
-            Button(library, "IMPORT", 478, 727, 175, PickReplayToImport, enabled: replayImport == null);
+            Button(library, "IMPORT FILES", 478, 727, 175, PickReplayToImport, enabled: replayImport == null);
             Button(library, "EXPORT", 666, 727, 175, () =>
                 OpenReplayDialog(ReplayDialog.Export, Path.Combine(ReplayRecorder.DirectoryPath, selected.Header.MatchId.ToString("N") + "-export.ozreplay")),
                 enabled: available && selected.Complete);
-            Label(root, replayStatus, 74, 975, 1760, 19, OzUi.Amber);
+            ClipReplayText(Label(root, replayStatus, 74, 975, 1760, 19, OzUi.Amber));
             if (replayDialog != ReplayDialog.None) BuildReplayDialog();
+        }
+
+        static void ReplayViewedCheck(RectTransform list, int y)
+        {
+            var check = Hud.Node("Viewed check mark", list);
+            check.TL(1611, y + 16, 25, 22);
+            Stroke(3, 10, 9, -42);
+            Stroke(8, 16, 19, 47);
+
+            void Stroke(float x, float top, float length, float angle)
+            {
+                var line = Hud.Img(check, "Check stroke", OzUi.AmberHi);
+                line.rectTransform.TL(x, top, length, 3);
+                line.rectTransform.localRotation = Quaternion.Euler(0, 0, angle);
+                line.raycastTarget = false;
+            }
         }
 
         string PerspectiveSummary(ReplayEntry entry) =>
@@ -178,7 +207,12 @@ namespace OpenZ.Multiplayer
                 tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
                 tmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
             }
-            if (text.graphic is Text legacy) legacy.supportRichText = false;
+            if (text.graphic is Text legacy)
+            {
+                legacy.supportRichText = false;
+                legacy.horizontalOverflow = HorizontalWrapMode.Wrap;
+                legacy.verticalOverflow = VerticalWrapMode.Truncate;
+            }
         }
 
         void OpenReplayDialog(ReplayDialog dialog, string value = "", ReplayNote note = null)
@@ -212,9 +246,9 @@ namespace OpenZ.Multiplayer
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             try
             {
-                string path = WindowsImportPicker.Open("Import a replay",
-                    "OpenZ-VK recordings\0*.ozreplay;*.ozreplay.partial;*.zip\0All files\0*.*\0").FirstOrDefault();
-                if (path != null) BeginReplayImport(path);
+                string[] paths = WindowsImportPicker.Open("Import replays or debug ZIPs",
+                    "OpenZ-VK recordings and debug ZIPs\0*.ozreplay;*.ozreplay.partial;*.obz;*.zip\0All files\0*.*\0", multiple: true);
+                if (paths.Length > 0) BeginReplayImport(paths);
             }
             catch (IOException error) { replayStatus = error.Message; dirty = true; }
 #else
@@ -222,10 +256,21 @@ namespace OpenZ.Multiplayer
 #endif
         }
 
-        void BeginReplayImport(string path)
+        void BeginReplayImport(params string[] paths)
         {
-            replayStatus = "Validating recording...";
-            replayImport = Task.Run(() => ReplayLibrary.Import(path));
+            replayStatus = $"Validating {paths.Length} file(s)...";
+            replayImport = Task.Run(() =>
+            {
+                var imported = new List<Guid>();
+                var errors = new List<string>();
+                foreach (string path in paths)
+                {
+                    try { imported.Add(ReplayLibrary.Import(path)); }
+                    catch (Exception ex) when (ReplayLibrary.IsFileError(ex))
+                    { errors.Add(Path.GetFileName(path) + ": " + ex.Message); }
+                }
+                return (imported.ToArray(), errors.ToArray());
+            });
             dirty = true;
         }
 
@@ -318,8 +363,16 @@ namespace OpenZ.Multiplayer
             {
                 if (replayImport.IsCompletedSuccessfully)
                 {
-                    ReloadReplayEntries(replayImport.Result);
-                    replayStatus = "Recording imported.";
+                    var result = replayImport.Result;
+                    if (result.Imported.Length > 0)
+                    {
+                        recentReplayImports.Clear();
+                        foreach (Guid id in result.Imported) recentReplayImports.Add(id, recentReplayImports.Count);
+                        replayScroll = Vector2.zero;
+                        ReloadReplayEntries(result.Imported[0]);
+                    }
+                    replayStatus = $"{result.Imported.Length} imported.";
+                    if (result.Errors.Length > 0) replayStatus += $" {result.Errors.Length} failed. {result.Errors[0]}";
                 }
                 else replayStatus = replayImport.Exception?.GetBaseException().Message ?? "Import cancelled.";
                 replayImport = null;

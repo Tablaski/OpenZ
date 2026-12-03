@@ -33,6 +33,14 @@ namespace OpenZ.Multiplayer
         internal void ShowReplayPlayback()
         {
             replayViewer = ZGame.I.Replay;
+            var entry = replayViewer.Entry;
+            if (!entry.Details.viewed)
+            {
+                entry.Details.viewed = true;
+                try { ReplayLibrary.Save(entry); }
+                catch (Exception ex) when (ReplayLibrary.IsFileError(ex))
+                { Debug.LogWarning("Could not save replay viewed status: " + ex.Message); }
+            }
             replayDialog = ReplayDialog.None;
             replayControls = true;
             replayCharts = replayFilter = false;
@@ -43,7 +51,6 @@ namespace OpenZ.Multiplayer
             replayStatsCancel?.Dispose();
             replayStatsCancel = new CancellationTokenSource();
             var token = replayStatsCancel.Token;
-            var entry = replayViewer.Entry;
             replayStatsTask = Task.Run(() => ReplayStatistics.Read(entry, token), token);
             page = Page.ReplayViewer;
             dirty = true;
@@ -69,7 +76,7 @@ namespace OpenZ.Multiplayer
             if (!replayViewer) return;
             BuildReplayGhostBand();
             Button(root, replayControls ? "HIDE CONTROLS" : "SHOW CONTROLS", 735, 1008, 221, ToggleReplayControls, height: 42);
-            Button(root, "EXIT REPLAY", 967, 1008, 204, ExitReplayPlayback, height: 42);
+            Button(root, "BACK TO REPLAYS", 967, 1008, 235, ExitReplayPlayback, height: 42);
             BuildReplayCommentNotification();
             BuildReplayOrders();
             replayMessage = Label(root, "", 500, 1054, 910, 16, OzUi.Amber);

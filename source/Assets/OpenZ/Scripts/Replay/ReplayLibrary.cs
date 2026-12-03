@@ -25,7 +25,12 @@ namespace OpenZ.Replay
         public string title;
         public bool resultsAdded;
         public List<ReplayNote> notes = new List<ReplayNote>();
+        public ReplayImportKind importKind;
+        public string importFile;
+        public bool viewed;
     }
+
+    internal enum ReplayImportKind { Recording, ReplayPackage, DebugZip }
 
     internal sealed class ReplayEntry
     {
@@ -39,6 +44,12 @@ namespace OpenZ.Replay
         internal string Title => string.IsNullOrWhiteSpace(Details.title) ? Header.MapName + " - " + Mode : Details.title;
         internal string Mode => Header.Mode == ReplayMode.Solo ? "Solo Play" : Header.Mode.ToString();
         internal long Duration => Math.Max(0, End - First);
+        internal string SourceLabel => Details.importKind switch
+        {
+            ReplayImportKind.DebugZip => "Debug ZIP",
+            ReplayImportKind.ReplayPackage => "Replay package",
+            _ => "OZReplay"
+        };
     }
 
     internal static class ReplayLibrary
@@ -146,7 +157,8 @@ namespace OpenZ.Replay
                     using (var output = zip.CreateEntry("recording.ozreplay", System.IO.Compression.CompressionLevel.NoCompression).Open())
                         archive.CopyTo(output);
                     using var writer = new StreamWriter(zip.CreateEntry("details.json").Open(), new UTF8Encoding(false));
-                    writer.Write(JsonUtility.ToJson(entry.Details));
+                    writer.Write(JsonUtility.ToJson(new ReplayDetails { title = entry.Details.title,
+                        resultsAdded = entry.Details.resultsAdded, notes = entry.Details.notes }));
                 }
                 File.Move(temporary, destination);
             }
@@ -163,22 +175,36 @@ namespace OpenZ.Replay
                 using var signature = new BinaryReader(input, Encoding.UTF8, true);
                 bool package = signature.ReadInt32() == 0x04034b50;
                 input.Position = 0;
-                ReplayDetails details = null;
+                var details = new ReplayDetails();
                 using (var output = new FileStream(staging, FileMode.CreateNew))
                 {
                     if (package)
                     {
                         using var zip = new ZipArchive(input, ZipArchiveMode.Read, true);
-                        var archive = zip.GetEntry("recording.ozreplay");
-                        var metadata = zip.GetEntry("details.json");
-                        if (archive == null || metadata == null || zip.Entries.Count != 2)
-                            throw new InvalidDataException("Invalid replay package.");
-                        using (Stream recording = archive.Open()) CopyBounded(recording, output, ReplayArchive.MaxArchiveSize);
-                        using Stream notes = metadata.Open();
-                        details = ReadDetails(notes);
+                        var report = UniqueEntry(zip, "report.json");
+                        if (report != null)
+                        {
+                            var incident = UniqueEntry(zip, "incident.ozreplay");
+                            if (incident == null) throw new InvalidDataException("This debug ZIP has no embedded replay. Use the host's report.");
+                            CopyReplay(incident, output);
+                            details.importKind = ReplayImportKind.DebugZip;
+                        }
+                        else
+                        {
+                            var recording = UniqueEntry(zip, "recording.ozreplay");
+                            var metadata = UniqueEntry(zip, "details.json");
+                            if (recording == null || metadata == null || zip.Entries.Count != 2)
+                                throw new InvalidDataException("Invalid replay package.");
+                            CopyReplay(recording, output);
+                            using Stream notes = metadata.Open();
+                            details = ReadDetails(notes);
+                            details.importKind = ReplayImportKind.ReplayPackage;
+                        }
                     }
                     else CopyBounded(input, output, ReplayArchive.MaxArchiveSize);
                 }
+                details.importFile = Path.GetFileName(source);
+                details.viewed = false;
                 Guid id;
                 using (var timeline = new ReplayTimeline(staging))
                 {
@@ -188,11 +214,31 @@ namespace OpenZ.Replay
                 string destination = Path.Combine(ReplayRecorder.DirectoryPath, id.ToString("N") + ".ozreplay");
                 if (File.Exists(destination)) throw new InvalidDataException("This recording is already in your library.");
                 File.Move(staging, destination);
-                try { if (details != null) Save(new ReplayEntry { Path = destination, Details = details }); }
+                try { Save(new ReplayEntry { Path = destination, Details = details }); }
                 catch { File.Delete(destination); throw; }
                 return id;
             }
             finally { File.Delete(staging); }
+        }
+
+        static ZipArchiveEntry UniqueEntry(ZipArchive zip, string name)
+        {
+            ZipArchiveEntry found = null;
+            foreach (var entry in zip.Entries)
+                if (string.Equals(entry.FullName, name, StringComparison.Ordinal))
+                {
+                    if (found != null) throw new InvalidDataException("Duplicate entry in replay ZIP.");
+                    found = entry;
+                }
+            return found;
+        }
+
+        static void CopyReplay(ZipArchiveEntry entry, Stream destination)
+        {
+            if (entry.Length <= 0 || entry.Length > ReplayArchive.MaxArchiveSize)
+                throw new InvalidDataException("Invalid embedded replay size.");
+            using var recording = entry.Open();
+            CopyBounded(recording, destination, ReplayArchive.MaxArchiveSize);
         }
 
         static void CopyBounded(Stream source, Stream destination, long limit)

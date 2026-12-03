@@ -769,17 +769,22 @@ namespace OpenZ.Sim
                 }
 
                 // Big or quiet sectors need a destination that can actually reinforce the battle.
-                int lightSectors = sectors.Length / 4;
+                var opening = OpeningObstacles();
+                var rushRoutes = required.Take(2).Select(start => TravelDistances(opening, new[] { start }, weighted: true)).ToArray();
+                var lightSectors = new List<ZMapData.Zone>();
                 foreach (var zone in sectors.Where(z => !valuable.Contains(z)).OrderByDescending(z => z.w * z.h))
                 {
                     var flag = flags[zone];
-                    if (lightSectors > 0 && zone.w * zone.h <= SmallSectorLimit &&
-                        cy - flag.y <= h / 5 && !islandFlags.Contains(flag))
+                    if (lightSectors.Count < sectors.Length / 4 && !islandFlags.Contains(flag) &&
+                        IsLightContest(zone, AccessCost(rushRoutes[0], flag.x, flag.y), AccessCost(rushRoutes[1], flag.x, flag.y)) &&
+                        lightSectors.All(other => !Adjacent(zone, other)))
                     {
-                        lightSectors--;
+                        lightSectors.Add(zone);
                         continue;
                     }
-                    PlaceFactory(zone, production.Count % 2 == 0 && !islandFlags.Contains(flag) ? 5 : 4);
+                    if (!PlaceFactory(zone, production.Count % 2 == 0 && !islandFlags.Contains(flag) ? 5 : 4) &&
+                        (!settings.advanced || settings.vehicles < 0))
+                        PlaceAsset(zone, flag, 4, 1, 2, 2);
                 }
                 foreach (var zone in production.Keys.Take(repairs))
                     PlaceAsset(zone, flags[zone], 2, 3, 5, 4);
@@ -987,9 +992,7 @@ namespace OpenZ.Sim
                     if (HasStrategicShortcut(zone, flag, roads, blocked)) continue;
 
                     // Light sectors are compact and contestable, with few adjacent light sectors.
-                    int longest = Math.Max(blue, red);
-                    if (blue < 0 || red < 0 || zone.w * zone.h > SmallSectorLimit ||
-                        longest > (w + h) * 2 || Math.Abs(blue - red) > Math.Max(50, longest / 3)) return false;
+                    if (!IsLightContest(zone, blue, red)) return false;
                     flagOnly.Add(zone);
 
                     bool NearFlag(int x, int y) => Math.Abs(x - flag.x) + Math.Abs(y - flag.y) <= 18;
@@ -1009,10 +1012,18 @@ namespace OpenZ.Sim
                 bool OccludesFort(int x, int y) =>
                     Math.Abs(x - fortX - 4) + Math.Abs(y - fortY - 14) < 20 ||
                     Math.Abs(x - botFortX - 4) + Math.Abs(y - botFortY + 3) < 20;
-                bool Adjacent(ZMapData.Zone a, ZMapData.Zone b) =>
-                    (a.x + a.w == b.x || b.x + b.w == a.x) && Math.Max(a.y, b.y) < Math.Min(a.y + a.h, b.y + b.h) ||
-                    (a.y + a.h == b.y || b.y + b.h == a.y) && Math.Max(a.x, b.x) < Math.Min(a.x + a.w, b.x + b.w);
             }
+
+            bool IsLightContest(ZMapData.Zone zone, int blue, int red)
+            {
+                int longest = Math.Max(blue, red);
+                return blue >= 0 && red >= 0 && zone.w * zone.h <= SmallSectorLimit &&
+                    longest <= (w + h) * 2 && Math.Abs(blue - red) <= Math.Max(50, longest / 3);
+            }
+
+            static bool Adjacent(ZMapData.Zone a, ZMapData.Zone b) =>
+                (a.x + a.w == b.x || b.x + b.w == a.x) && Math.Max(a.y, b.y) < Math.Min(a.y + a.h, b.y + b.h) ||
+                (a.y + a.h == b.y || b.y + b.h == a.y) && Math.Max(a.x, b.x) < Math.Min(a.x + a.w, b.x + b.w);
 
             bool HasStrategicShortcut(ZMapData.Zone zone, ZMapData.Obj flag, int[] roads, bool[] blocked)
             {

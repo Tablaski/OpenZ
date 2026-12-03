@@ -806,16 +806,14 @@ namespace OpenZ.Sim
                 bool gates = settings.gates >= 2 || settings.advanced && Mask(settings.openings, 2) ||
                     settings.gates == 0 && Mask(formations, 1) && rockCount >= 2;
                 int layers = settings.advanced && settings.gates == 3 ? 2 : 1;
-                for (int layer = 0; gates && rockCount > 0 && layer < layers && TryRoadGate(out _); layer++) { }
+                for (int layer = 0; gates && rockCount > 0 && layer < layers; layer++)
+                    if (!TryRoadGate()) break;
                 if (rockCount == 0) return;
                 int rockBudget = new[] { 0, 40, 100, 145, 275 }[rockCount];
                 var obstacles = OpeningObstacles();
-                int[] before = OpeningDistances(obstacles, required[0]);
                 var flags = map.objects.Where(o => o.kind == "map_item:flag" && o.y < cy).ToArray();
-                var targets = required.Skip(2).Where(tile => before[tile] is >= 0 and <= 45)
-                    .OrderBy(tile => before[tile]).Take(8).Append(required[1]).Where(tile => before[tile] >= 0).ToArray();
                 int span = map.planet switch { "desert" => 17, "arctic" => 17, "city" => 15, "volcanic" => 11, _ => 9 };
-                int bands = Mask(formations, 0) ? 12 : 9;
+                int bands = Mask(formations, 0) ? 15 : 10;
                 for (int i = 0; i < bands && rockBudget > 0; i++)
                 {
                     stop.ThrowIfCancellationRequested();
@@ -834,8 +832,8 @@ namespace OpenZ.Sim
                         if (!reserved[cell] && map.classes[cell] == (int)ZClass.Ground && HasDryRockSite(tx, ty))
                             formation.Add(cell);
                     }
-                    formation = LargestRockGroup(formation);
-                    if (formation.Count < 8 || !DelaysOpening(formation, obstacles, before, targets) ||
+                    formation = LargestConnectedPocket(formation);
+                    if (formation.Count < 8 || !DelaysOpening(formation, obstacles) ||
                         !TryBreachSupply(formation, obstacles)) continue;
                     foreach (int tile in formation.OrderBy(tile => tile))
                     {
@@ -844,11 +842,10 @@ namespace OpenZ.Sim
                     }
                     rockBudget -= formation.Count;
                     rockFormations.Add(formation);
-                    before = OpeningDistances(obstacles, required[0]);
                 }
             }
 
-            HashSet<int> LargestRockGroup(HashSet<int> cells)
+            HashSet<int> LargestConnectedPocket(HashSet<int> cells)
             {
                 var remaining = new HashSet<int>(cells);
                 var largest = new HashSet<int>();
@@ -871,20 +868,11 @@ namespace OpenZ.Sim
             {
                 if (rockFormations.Count == 0) return true;
                 var blocked = OpeningObstacles();
-                var intact = OpeningDistances(blocked, required[0]);
-                var flags = map.objects.Where(o => o.kind == "map_item:flag" && !islandFlags.Contains(o)).ToArray();
                 foreach (var formation in rockFormations)
                 {
                     var cleared = (bool[])blocked.Clone();
                     foreach (int tile in formation) cleared[tile] = cleared[Mirror(tile)] = false;
-                    var open = OpeningDistances(cleared, required[0]);
-                    int openFort = open[required[1]], intactFort = intact[required[1]];
-                    if (openFort >= 0 && (intactFort < 0 || intactFort - openFort >= 5)) continue;
-                    if (!flags.Any(flag =>
-                    {
-                        int before = AccessCost(open, flag.x, flag.y), after = AccessCost(intact, flag.x, flag.y);
-                        return before is >= 0 and <= 45 && (after < 0 || after - before >= 5);
-                    })) return false;
+                    if (!DelaysOpening(formation, cleared)) return false;
                 }
                 return true;
             }
@@ -1060,7 +1048,7 @@ namespace OpenZ.Sim
                 for (int y = zone.y; y < zone.y + zone.h; y++)
                 for (int x = zone.x; x < zone.x + zone.w; x++)
                     if (Dry(x, y) && depth[Index(x, y)] < 0) remaining.Add(Index(x, y));
-                return LargestRockGroup(remaining).Count <= 120;
+                return LargestConnectedPocket(remaining).Count <= 120;
                 bool Dry(int x, int y) => Inside(zone, x, y) && map.ClassAt(x, y) <= ZClass.Road && !blocked[Index(x, y)];
             }
 
@@ -1071,7 +1059,7 @@ namespace OpenZ.Sim
                 var infantry = map.objects.Where(o => o.ot == 5 && o.owner == "blue").Select(o => Index(o.x, o.y));
                 var entering = TravelDistances(stops, infantry, vehicle: false);
                 var contact = formation.SelectMany(tile => new[] { tile - 1, tile + 1, tile - w, tile + w })
-                    .Distinct().Where(tile => tile / w < cy - 1 && entering[tile] is >= 3 and <= 36)
+                    .Distinct().Where(tile => tile / w < cy - 1 && entering[tile] is >= 3 and <= 65)
                     .OrderBy(tile => entering[tile]).FirstOrDefault();
                 if (contact == 0) return false;
                 var fromContact = TravelDistances(stops, new[] { contact }, vehicle: false);
@@ -1131,18 +1119,16 @@ namespace OpenZ.Sim
                 return true;
             }
 
-            bool TryRoadGate(out (int X, int Y) center)
+            bool TryRoadGate()
             {
                 const int depth = 3;
                 int bandWidth = 7 + width / 2;
-                center = default;
                 int approach = fortX + 4;
                 int direction = Math.Sign(cx - approach);
                 var crossCandidates = Enumerable.Range(7, 23).Select(offset => (X: approach + direction * offset, Y: mainRoadY, Vertical: false));
                 var sideCandidates = Enumerable.Range(Math.Max(12, cy - 24), Math.Min(cy - depth - 1, cy - 4) - Math.Max(12, cy - 24) + 1)
                     .Reverse().Select(y => (X: sideRoad, Y: y, Vertical: true));
-                bool[] obstacles = null;
-                int[] before = null, targets = null;
+                var obstacles = OpeningObstacles();
                 foreach (var (x, y, vertical) in crossCandidates.Concat(sideCandidates))
                 {
                     if (!Enumerable.Range(-3, depth + 7).All(step => IsRoad(step, 0) && IsRoad(step, 1))) continue;
@@ -1159,14 +1145,7 @@ namespace OpenZ.Sim
                     }
                     if (gate.Count < 16 || !gate.Contains(Cell(0, 0)) || !gate.Contains(Cell(depth - 1, 1))) continue;
                     if (VehicleDetour(gate, Cell(-2, 0), Cell(depth + 2, 0), depth + 8)) continue;
-                    if (before == null)
-                    {
-                        obstacles = OpeningObstacles();
-                        before = OpeningDistances(obstacles, required[0]);
-                        targets = required.Skip(2).Where(tile => Math.Abs(tile / w - cy) <= h / 5 && before[tile] >= 0)
-                            .OrderBy(tile => before[tile]).Take(4).Append(required[1]).Where(tile => before[tile] >= 0).ToArray();
-                    }
-                    if (!DelaysOpening(gate, obstacles, before, targets) || !TryBreachSupply(gate, obstacles)) continue;
+                    if (!DelaysOpening(gate, obstacles) || !TryBreachSupply(gate, obstacles)) continue;
                     foreach (int tile in gate.OrderBy(tile => tile))
                     {
                         int column = tile % w, row = tile / w;
@@ -1177,7 +1156,6 @@ namespace OpenZ.Sim
                         protectedClearance.Add(Mirror(tile));
                     }
                     rockFormations.Add(gate);
-                    center = At(depth / 2, 0);
                     return true;
 
                     (int X, int Y) At(int along, int across) => vertical ? (x + across, y + along) : (x + along, y + across);
@@ -1202,13 +1180,31 @@ namespace OpenZ.Sim
                 return blocked;
             }
 
-            bool DelaysOpening(HashSet<int> gate, bool[] obstacles, int[] before, int[] targets)
+            bool DelaysOpening(HashSet<int> gate, bool[] obstacles)
             {
-                if (targets.Length == 0) return false;
                 var blocked = (bool[])obstacles.Clone();
                 foreach (int tile in gate) blocked[tile] = blocked[Mirror(tile)] = true;
+                var before = OpeningDistances(obstacles, required[0]);
                 var after = OpeningDistances(blocked, required[0]);
-                return targets.Any(tile => after[tile] < 0 || after[tile] - before[tile] >= 5);
+                if (required.Any(tile => AccessCost(after, tile % w, tile / w) < 0)) return false;
+                if (Delayed(before[required[1]], after[required[1]])) return true;
+                var flags = map.objects.Where(o => o.kind == "map_item:flag" && !islandFlags.Contains(o) &&
+                    gate.Any(tile => Math.Abs(tile % w - o.x) + Math.Abs(tile / w - o.y) <= 23)).ToArray();
+                if (flags.Any(o => AccessCost(before, o.x, o.y) is >= 0 and <= 65 &&
+                    Delayed(AccessCost(before, o.x, o.y), AccessCost(after, o.x, o.y)))) return true;
+                foreach (var from in flags.Where(o => o.y < cy && AccessCost(before, o.x, o.y) is >= 0 and <= 65))
+                {
+                    if (flags.Length < 2) break;
+                    var positions = new[] { Index(from.x, from.y), Index(from.x - 1, from.y),
+                        Index(from.x, from.y - 1), Index(from.x - 1, from.y - 1) };
+                    var open = TravelDistances(obstacles, positions);
+                    var intact = TravelDistances(blocked, positions);
+                    if (flags.Any(to => AccessCost(open, to.x, to.y) is >= 0 and <= 40 &&
+                        Delayed(AccessCost(open, to.x, to.y), AccessCost(intact, to.x, to.y)))) return true;
+                }
+                return false;
+
+                bool Delayed(int open, int intact) => open >= 0 && intact >= open + 5;
             }
 
             int[] OpeningDistances(bool[] blocked, int start) => TravelDistances(blocked, new[] { start });

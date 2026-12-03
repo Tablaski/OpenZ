@@ -309,17 +309,17 @@ namespace OpenZ.Sim
             foreach (var ally in allies)
                 if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
                     ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius) return;
-            bool mobileOption = false;
+            bool betterThanGatling = false;
             if (level == ZBotDifficulty.Zod)
                 foreach (string type in world.ProductionUnits(home))
-                    if (!ZBuildLists.IsCannon(type) && world.S.Unit(type) is ZUnitSettings mobile && mobile.Damage > 0)
-                    { mobileOption = true; break; }
+                    if (type != "gatling" && world.S.Unit(type) is ZUnitSettings alternative && alternative.Damage > 0)
+                    { betterThanGatling = true; break; }
             string best = null;
             double bestValue = 0;
             foreach (string type in world.ProductionUnits(home))
             {
                 if (!ZBuildLists.IsCannon(type)) continue;
-                if (type == "gatling" && mobileOption) continue;
+                if (type == "gatling" && betterThanGatling) continue;
                 if (type == home.CurUnit || home.Queue.Contains(type)) return;
                 var stats = world.S.Unit(type);
                 if (stats == null || stats.Damage <= 0 ||

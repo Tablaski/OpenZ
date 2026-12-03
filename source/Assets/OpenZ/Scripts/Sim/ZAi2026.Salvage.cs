@@ -170,14 +170,14 @@ namespace OpenZ.Sim
                 unit.Waypoints[0].mode == WpMode.Agro ||
                 unit.Waypoints[0].mode == WpMode.Attack && !HoldingSalvageOrder(unit));
 
-        ZObject FastestHostileBoarder(ZObject target, out double quickest)
+        ZObject FastestHostileBoarder(ZObject target, out double quickest, double horizon = SalvageHorizon)
         {
             ZObject best = null;
             quickest = double.PositiveInfinity;
             foreach (var unit in enemies)
             {
                 double eta = BoardEta(unit, target, hostile: true);
-                if (eta >= quickest || eta > SalvageHorizon) continue;
+                if (eta >= quickest || eta > horizon) continue;
                 best = unit; quickest = eta;
             }
             return best;

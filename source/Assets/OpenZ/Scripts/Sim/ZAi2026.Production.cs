@@ -58,7 +58,7 @@ namespace OpenZ.Sim
                 if (CanPlanFactoryUnit(factory, type) && !LowTechProduction(type) && type != "apc") better = true;
             }
             bool boarding = gruntAvailable && NeedsBoardingCrews(factory);
-            bool Excluded(string type) => type == "gatling" && mobile ||
+            bool Excluded(string type) => type == "gatling" && (mobile || better) ||
                 better && (type == "jeep" || type == "grunt" && !boarding);
 
             var focus = ProductionFocus(factory, enemy);
@@ -181,15 +181,16 @@ namespace OpenZ.Sim
                 if (!SalvageTarget(prize) || prize.Kind != ZKind.Vehicle ||
                     ZAiGeometry.DistanceSquared(prize, x, y) > 400L * 400 ||
                     !world.Path.InSameRegion(x, y, prize.CenterX, prize.CenterY, true)) continue;
-                FastestHostileBoarder(prize, out double opponentArrival);
-                if (opponentArrival > ready) need++;
+                double arrive = ready + Math.Sqrt(ZAiGeometry.DistanceSquared(prize, x, y)) / Math.Max(1, grunt.move_speed);
+                FastestHostileBoarder(prize, out double opponentArrival, arrive);
+                if (opponentArrival > arrive) need++;
             }
             if (need < 4) return false;
             foreach (var unit in units)
                 if (unit.IsRobot && !unit.NoAutoEnter && ZAiGeometry.DistanceSquared(unit, x, y) <= 400L * 400)
                     need--;
             foreach (var producer in producers)
-                if (producer.Building && producer.ProductionTimeLeft <= ready && producer.CurUnit is "grunt" or "psycho" &&
+                if (producer.Building && producer.ProductionTimeLeft <= ready && (producer.CurUnit is "grunt" or "psycho") &&
                     ZAiGeometry.DistanceSquared(producer, x, y) <= 400L * 400) need--;
             return need > 0;
         }

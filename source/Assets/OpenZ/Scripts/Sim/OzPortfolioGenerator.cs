@@ -182,6 +182,7 @@ namespace OpenZ.Sim
             int fortX, fortY, botFortX, botFortY, mainRoadY, sideRoad;
             internal string Failure { get; private set; }
             string territoryFailure;
+            string populationFailure;
             int RoadFloor => map.planet switch { "arctic" => 450, "volcanic" => 550, "city" => 650, _ => 525 };
             int CrossWidth => transverseCrossings ? h : w;
             int CentralBridgeColumn => CrossWidth / 2 - Math.Min(17, CrossWidth / 7 + 2);
@@ -255,7 +256,7 @@ namespace OpenZ.Sim
                 if (!CompleteRoads()) return Reject("road coverage");
                 if (!HasClearFortExits()) return Reject("fort exit clearance");
                 if (!AddStartingRadar()) return Reject("the starting radar and its frontage");
-                if (!PopulateTerritories()) return Reject("objective placement");
+                if (!PopulateTerritories()) return Reject(populationFailure ?? "objective placement");
                 if (!TrimUnservedRoadEnds()) return Reject("roads serving a destination");
                 if (!HasBiomeCoverage() || !HasIslandObjectives()) return Reject("playable island objectives");
                 if (!CanReachObjectives()) return Reject("objective access");
@@ -523,6 +524,11 @@ namespace OpenZ.Sim
                         8 + wet * 2 + basin, 5 + wet * 2, wetClass, hot);
                 if (map.planet == "arctic" && bridgeMode >= 2 && !UsesIslandHubs)
                     Ellipse(cx + w * .18, cy * .56, w * .22, h * .11, wetClass);
+                if (landform == Landform.MarshIslets)
+                {
+                    int side = fortX + 5 < cx ? 1 : -1;
+                    Ellipse(cx + side * w * .20, cy - h * .12, 12 + wet, 8 + wet, wetClass);
+                }
                 bool narrowArcticLakes = map.planet == "arctic" && bridgeMode == 1 && rows == 6;
                 if (!volcanic && !UsesIslandHubs && landform is not (Landform.InlandCanal or Landform.MarshReach) && !narrowArcticLakes &&
                     (Mask(patterns, 2) || landform == Landform.Branches))
@@ -1221,7 +1227,11 @@ namespace OpenZ.Sim
                     if (!facing && !TryNear(7, 0, x, y, 1, 1, zone, acceptable: (tx, ty) =>
                         FlagSite(zone, tx, ty) && AccessCost(roads, tx, ty) is >= 0 and <= 12))
                     {
-                        if (!PlaceFlagOnApproach(zone, x, y)) return false;
+                        if (!PlaceFlagOnApproach(zone, x, y))
+                        {
+                            populationFailure = "a usable ground flag in every territory";
+                            return false;
+                        }
                     }
                     hasFacingFlags |= facing;
                     var flag = map.objects[map.objects.Count - 2];
@@ -1238,7 +1248,11 @@ namespace OpenZ.Sim
                         RequirePair(flag.x, flag.y, 1, 1);
                     }
                 }
-                if (!naturalIslandFlag && (UsesInfantryIsland || UsesIslandHubs)) return false;
+                if (!naturalIslandFlag && (UsesInfantryIsland || UsesIslandHubs))
+                {
+                    populationFailure = "an island flag with reachable production nearby";
+                    return false;
+                }
 
                 int factoryType = random.Next(2);
                 int factories = 2 + Choice(settings.factories, 3);
@@ -1258,7 +1272,11 @@ namespace OpenZ.Sim
                     var islandSector = sectors.First(z => islandHubs.Any(hub => hub.Contains(flags[z].x, flags[z].y)));
                     var flag = flags[islandSector];
                     if (!PlaceFactory(islandSector, 4, mustBeOnIsland: true) &&
-                        !TryPlaceGuardGun(flag.x, flag.y, 5, 10, 2, islandSector)) return false;
+                        !TryPlaceGuardGun(flag.x, flag.y, 5, 10, 2, islandSector))
+                    {
+                        populationFailure = "usable robot production or cannon frontage on an island hub";
+                        return false;
+                    }
                     valuable.Add(islandSector);
                 }
 
@@ -2038,6 +2056,7 @@ namespace OpenZ.Sim
                 if (!ProducerSafe(zone)) return false;
                 int marginX = Math.Max(3, zone.w * 15 / 100), marginY = Math.Max(3, zone.h * 15 / 100);
                 var sites = new List<int>();
+                (int X, int Y)[] factorySites = null;
                 for (int y = Math.Max(12, zone.y + marginY); y < Math.Min(cy - 2, zone.y + zone.h - marginY); y++)
                 for (int x = Math.Max(12, zone.x + marginX); x < Math.Min(w - 12, zone.x + zone.w - marginX); x++)
                 {
@@ -2046,7 +2065,8 @@ namespace OpenZ.Sim
                     if (UsesIslandHubs)
                     {
                         if (islandHubs.Any(hub => hub.Inflate(-2).Contains(x, y)) && !reserved[tile] &&
-                            map.ClassAt(x, y) == ZClass.Ground && AccessCost(roads, x, y) is >= 0 and <= 12) sites.Add(tile);
+                            map.ClassAt(x, y) == ZClass.Ground && AccessCost(roads, x, y) is >= 0 and <= 12 &&
+                            CanHostFactory(x, y)) sites.Add(tile);
                     }
                     else if (Enumerable.Range(y - 4, 9).All(row => Enumerable.Range(x - 4, 9)
                         .All(column => map.ClassAt(column, row) == ZClass.Water))) sites.Add(tile);
@@ -2056,9 +2076,7 @@ namespace OpenZ.Sim
                     int x = centre % w, y = centre / w;
                     if (!UsesIslandHubs)
                     {
-                        if (!Enumerable.Range(zone.y + 3, zone.h - 7).Any(row => Enumerable.Range(zone.x + 3, zone.w - 6)
-                            .Any(column => Math.Abs(column - x) + Math.Abs(row - y) <= 15 &&
-                                AssetHasRoad(roads, column, row, 4, 5) && HasBuildingClearance(column, row, 4, 5, 2)))) continue;
+                        if (!CanHostFactory(x, y)) continue;
                         for (int dy = -3; dy <= 3; dy++)
                         for (int dx = -3; dx <= 3; dx++)
                             if (dx * dx + dy * dy + 1.6 * Math.Sin((dx - dy + x) * 1.25) <= 12)
@@ -2076,6 +2094,26 @@ namespace OpenZ.Sim
                     return true;
                 }
                 return false;
+
+                bool CanHostFactory(int x, int y)
+                {
+                    factorySites ??= FactorySites().ToArray();
+                    return factorySites.Any(site => Math.Abs(site.X - x) + Math.Abs(site.Y - y) is >= 5 and <= 18);
+                }
+
+                IEnumerable<(int X, int Y)> FactorySites()
+                {
+                    for (int row = zone.y + 1; row + 5 < Math.Min(cy, zone.y + zone.h); row++)
+                    for (int column = zone.x + 1; column + 4 < zone.x + zone.w; column++)
+                    {
+                        if (column < 7 || column + 4 > w - 7 || row < 7 ||
+                            InJunction(new Footprint(column, row, 4, 5)) ||
+                            !AssetHasRoad(roads, column, row, 4, 5) || !HasBuildingClearance(column, row, 4, 5, 2)) continue;
+                        if (UsesIslandHubs && !islandHubs.Any(hub => hub.Contains(column, row) && hub.Contains(column + 3, row + 4)))
+                            continue;
+                        yield return (column + 2, row + 2);
+                    }
+                }
             }
 
             bool NearFort(int x, int y, int fx, int fy) =>

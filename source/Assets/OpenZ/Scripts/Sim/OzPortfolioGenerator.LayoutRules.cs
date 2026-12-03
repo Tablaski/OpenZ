@@ -187,9 +187,10 @@ namespace OpenZ.Sim
 
             void DrawIslandChain()
             {
-                Ellipse(cx - .5, cy - .5, w * .41, h * .255, ZClass.Water);
-                int centre = cx - Math.Min(25, w / 6);
-                int depth = 14 + wet;
+                bool openLake = map.planet == "arctic";
+                Ellipse(cx - .5, cy - .5, w * (openLake ? .41 : .34), h * (openLake ? .255 : .205), ZClass.Water);
+                int centre = cx - Math.Min(openLake ? 25 : 23, w / 6);
+                int depth = (openLake ? 14 : 12) + wet;
                 var island = new Footprint(centre - 10, cy - depth, 20, 2 * depth);
                 islandHubs.Add(island);
                 islandHubs.Add(new Footprint(w - island.Right, h - island.Bottom, island.W, island.H));

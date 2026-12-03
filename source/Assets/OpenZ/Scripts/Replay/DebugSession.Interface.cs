@@ -533,7 +533,6 @@ namespace OpenZ.Replay
             var text = new GUIContent(unit.intent ?? "Intent unavailable");
             float width = Mathf.Ceil(intentLabel.CalcSize(text).x) + 2;
             var chip = new Rect(Mathf.Clamp(point.x - width * .5f, 0, Width - width), bar.y - 23, width, 20);
-            Fill(chip, TrackBacking);
             GUI.Label(chip, text, intentLabel);
         }
 

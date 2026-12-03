@@ -646,7 +646,6 @@ namespace OpenZ
             if (!mark.intentChip)
             {
                 mark.intentChip = Hud.Node("Debug intent", mark.rt);
-                Hud.Img(mark.intentChip, "Backing", new Color32(23, 24, 21, 249)).rectTransform.Fill();
                 mark.intentLabel = Hud.Label(mark.intentChip, "Text", "", 14, Replay.DebugSession.IntentInk, 0, OzStyle.Plain)
                     .FillParent(OzH.C);
                 mark.intentLabel.rectTransform.Fill(6, 0, 6, 0);

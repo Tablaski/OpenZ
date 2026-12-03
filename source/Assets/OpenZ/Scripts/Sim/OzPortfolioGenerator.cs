@@ -471,7 +471,8 @@ namespace OpenZ.Sim
                     else if (map.planet == "arctic" && bridgeMode == 1)
                     {
                         if (rows == 6)
-                            Ellipse(cx + w / 6, cy - 4, w * .10, h * .32, wetClass);
+                            // Keep usable dry frontage across the rear of the two wide lakes.
+                            Ellipse(cx + w * .20, cy - 2, w * .146, h * .245, wetClass);
                         else
                             Ellipse(cx + w * .23, cy - 6, w * .19, h * .19, wetClass);
                     }
@@ -1025,10 +1026,15 @@ namespace OpenZ.Sim
                             }
                         }
                     }
-                    foreach (var candidate in candidates.OrderByDescending(c => c.Gain).Take(20))
+                    var usedEnds = new List<int>();
+                    foreach (var candidate in candidates.OrderByDescending(c => c.Gain))
                     {
                         if (HasEnoughRoads()) return;
+                        int end = candidate.Cells[candidate.Cells.Length - 1];
+                        if (usedEnds.Any(tile => Math.Abs(tile % w - end % w) + Math.Abs(tile / w - end / w) < 5)) continue;
+                        usedEnds.Add(end);
                         TryRoad(candidate.Cells);
+                        if (usedEnds.Count >= 30) return;
                     }
                 }
 

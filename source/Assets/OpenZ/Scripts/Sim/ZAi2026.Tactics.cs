@@ -462,7 +462,8 @@ namespace OpenZ.Sim
                 WpMode option;
                 if (target.Type == "flag" && !world.AreAllied(team, target.Owner) && world.CanCaptureFlag(team, target))
                 {
-                    if (!CanApproachFlag(unit, target)) continue;
+                    if (!CanApproachFlag(unit, target) ||
+                        !ForecastAllowsAdvance(unit, target, distance / Math.Max(1, unit.AiTravelSpeed))) continue;
                     option = WpMode.Move;
                     value = 64;
                     if (level > ZBotDifficulty.Noob)

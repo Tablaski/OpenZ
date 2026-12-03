@@ -7,6 +7,7 @@ namespace OpenZ.Sim
         readonly double[] military = new double[2], territory = new double[2], production = new double[2], security = new double[2];
         readonly double[] forecasts = new double[3];
         readonly double[] outputByDeadline = new double[3];
+        double ownNinetySecondOutput;
         ZObject assaultFort;
         double assaultUntil, assaultArrival, nextAssault, behindSince = -1, strategicRatio = 1, lastTerritory, lastTerritoryAt;
         bool earlyAssaultUsed;
@@ -17,21 +18,22 @@ namespace OpenZ.Sim
             Array.Clear(military, 0, 2); Array.Clear(territory, 0, 2);
             Array.Clear(production, 0, 2); Array.Clear(security, 0, 2);
             Array.Clear(outputByDeadline, 0, outputByDeadline.Length);
+            ownNinetySecondOutput = 0;
             foreach (var a in allies) military[0] += ZAiCombat.Power(a);
             foreach (var producer in producers) AssessOutput(producer);
             foreach (var o in world.Objects)
                 if (o.Owner != team && o.Owner != Team.Neutral && world.AreAllied(team, o.Owner) && Alive(o) && o.IsProducer)
                     AssessOutput(o);
-            production[0] = outputByDeadline[2];
+            production[0] = ownNinetySecondOutput;
             foreach (var item in contacts.Values)
             {
                 double confidence = Math.Max(0, 1 - (world.Time - item.SeenAt) / tuning.Memory);
                 military[1] += item.Power * confidence;
-                if (!item.Producer) continue;
-                // Enemy build choices and their queues are private. Estimate capacity from known factories.
+                if (level >= ZBotDifficulty.Skilled || !item.Producer) continue;
                 var expected = world.S.Unit(item.Type == "robot_factory" ? "tough" : "light");
                 if (expected != null) production[1] += confidence * 90 / Math.Max(1, expected.build_time) * Value(expected);
             }
+            if (level >= ZBotDifficulty.Skilled) production[1] = RefreshEnemyProduction();
 
             foreach (var flag in world.Flags)
             {
@@ -48,9 +50,10 @@ namespace OpenZ.Sim
             strategicRatio = .4 * force + .25 * build + .20 * land + .15 * fortsRatio;
             for (int i = 0; i < forecasts.Length; i++)
             {
-                double span = (i + 1) / 3d;
+                double span = level >= ZBotDifficulty.Skilled ? ForecastWindows[i] / 90d : (i + 1) / 3d;
                 double usableOutput = level == ZBotDifficulty.Zod ? outputByDeadline[i] : production[0] * span;
-                forecasts[i] = (military[0] + usableOutput + 1) / (military[1] + production[1] * span + 1);
+                double hostileOutput = level >= ZBotDifficulty.Skilled ? enemyOutputByDeadline[i] : production[1] * span;
+                forecasts[i] = (military[0] + usableOutput + 1) / (military[1] + hostileOutput + 1);
             }
             if (tuning.AdvancedTacticChance == 0) return;
 
@@ -118,10 +121,10 @@ namespace OpenZ.Sim
 
         void AssessOutput(ZObject producer)
         {
-            outputByDeadline[2] += Output(producer, 90);
+            ownNinetySecondOutput += Output(producer, 90);
             if (level != ZBotDifficulty.Zod) return;
-            outputByDeadline[0] += Output(producer, 30);
-            outputByDeadline[1] += Output(producer, 60);
+            for (int i = 0; i < ForecastWindows.Length; i++)
+                outputByDeadline[i] += Output(producer, ForecastWindows[i]);
         }
 
         double FortGuards(ZObject fort)
@@ -390,6 +393,12 @@ namespace OpenZ.Sim
             double finish = buildSeconds + travel;
             if (finish <= deadline) score *= level == ZBotDifficulty.Zod ? 1.4 : 1.25;
             else if (enemy != null && finish > deadline * 2) score *= .88;
+            if (!intercept)
+            {
+                var forecast = ReinforcementsAt(objective);
+                if (forecast.LeadThreat != null && finish <= forecast.LeadAt + 4)
+                    score *= ScreenMatchup(stats.attack_radius, stats.move_speed, forecast.LeadThreat);
+            }
             return score;
         }
 

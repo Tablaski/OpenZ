@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 
 namespace OpenZ.Sim
 {
-    /// <summary>Authoritative AI controller. It plans through observed contacts and submits normal game orders.</summary>
+    /// <summary>Authoritative AI controller. Zod can forecast enemy production. All profiles submit normal game orders.</summary>
     internal sealed partial class ZAi2026
     {
         enum Tactic
@@ -113,6 +113,7 @@ namespace OpenZ.Sim
             if (level > ZBotDifficulty.Noob)
             {
                 PlanRepairCapture();
+                if (level == ZBotDifficulty.Zod) PlanFrontDefense();
                 PlanFront();
                 if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
                 PlanOpeningClaims();
@@ -173,8 +174,12 @@ namespace OpenZ.Sim
                 if (o.IsUnit || o.IsFort) enemies.Add(o);
                 if (ZWorld.CountsForElimination(o)) observedOpposition++;
                 contacts.TryGetValue(o.Id, out var previous);
+                if (level == ZBotDifficulty.Skilled && observedOpening && previous.Type == null &&
+                    o.IsMobile && !o.IsMinion && !o.IsFortDefender && o.CanAttack())
+                    newEnemyContacts.Add((o.Owner, o.Type, o.CenterX, o.CenterY, world.Time));
                 contacts[o.Id] = new Contact(o, world.Time, o.IsUnit ? ZAiCombat.Power(o) : 0, previous);
             }
+            observedOpening = true;
             forgotten.Clear();
             foreach (var pair in contacts)
             {
@@ -222,7 +227,8 @@ namespace OpenZ.Sim
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit == diversionUnit && AssaultReady ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
-                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || HoldingFront(unit) || HoldingExit(unit) || OpeningIdle(unit)) continue;
+                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || HoldingFront(unit) || ScreenCovers(unit) ||
+                    HoldingExit(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);
                 if (objective != null)
                     Issue(unit, objective, mode, mode == WpMode.EnterFort ||

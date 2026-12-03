@@ -101,6 +101,12 @@ namespace OpenZ.Sim
                     world.AreAllied(team, target.Owner)) continue;
                 double pressure = FrontPressure(target, out double opponentArrival);
                 if (pressure <= 0) continue;
+                if (level >= ZBotDifficulty.Skilled)
+                {
+                    var forecast = ReinforcementsAt(target);
+                    pressure += forecast.Near * (level == ZBotDifficulty.Zod ? .45 : .25);
+                    opponentArrival = Math.Min(opponentArrival, forecast.First);
+                }
 
                 frontRunners.Clear();
                 double limit = level == ZBotDifficulty.Alright ? 9 : 15;
@@ -123,6 +129,8 @@ namespace OpenZ.Sim
                     var escort = FindFrontCover(front, target, candidate, Math.Min(opponentArrival + 4, arrival + 5),
                         minimumPower, out int x, out int y, out double escortArrival);
                     if (escort == null) continue;
+                    if (level == ZBotDifficulty.Zod && escortArrival > arrival + 1 &&
+                        !ForecastAllowsAdvance(candidate, target, arrival)) continue;
                     double power = ZAiCombat.Power(candidate) + ZAiCombat.Power(escort);
                     if (power < minimumPower) continue;
                     double score = FlagImportance(target) / (1 + arrival * .13) *
@@ -379,7 +387,7 @@ namespace OpenZ.Sim
         {
             if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                 unit.AttackObject != null || unit == fortReserve || unit == sortieCrew || unit == diversionUnit ||
-                HoldingSalvageOrder(unit) ||
+                HoldingSalvageOrder(unit) || ScreenCovers(unit) ||
                 OpeningIdle(unit)) return false;
             if (primaryFront != front && (unit == primaryFront.Runner || unit == primaryFront.Cover) ||
                 secondaryFront != front && (unit == secondaryFront.Runner || unit == secondaryFront.Cover)) return false;
@@ -391,7 +399,7 @@ namespace OpenZ.Sim
         static bool GoingToFlag(ZObject unit, ZObject flag) => unit != null && flag != null &&
             unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move && unit.Waypoints[0].refId == flag.Id;
 
-        bool IsFrontCover(ZObject unit) => unit == primaryFront.Cover || unit == secondaryFront.Cover;
+        bool IsFrontCover(ZObject unit) => unit == primaryFront.Cover || unit == secondaryFront.Cover || ScreenCovers(unit);
 
         bool HoldingFront(ZObject unit) => HoldingFront(unit, primaryFront) || HoldingFront(unit, secondaryFront);
 

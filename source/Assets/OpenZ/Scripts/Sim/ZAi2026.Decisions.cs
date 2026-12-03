@@ -39,7 +39,7 @@ namespace OpenZ.Sim
                 bool alreadyGoing = GoingToFlag(unit, target);
                 if (!alreadyGoing && assigned.ContainsKey(target.Id)) continue;
                 double eta = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
-                if (eta > tuning.CaptureHorizon) continue;
+                if (eta > tuning.CaptureHorizon || !ForecastAllowsAdvance(unit, target, eta)) continue;
                 double damage = level >= ZBotDifficulty.Skilled ?
                     RouteDamage(unit, target.CenterX, target.CenterY, eta + 1) : 0;
                 if (level < ZBotDifficulty.Skilled && !CanApproachFlag(unit, target)) continue;

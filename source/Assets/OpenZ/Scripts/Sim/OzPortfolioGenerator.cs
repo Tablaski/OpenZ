@@ -836,6 +836,22 @@ namespace OpenZ.Sim
                 int skirt = RoadGateX, crossY = mainRoadY;
                 int target = RoadFloor + roads * 85 + (rows == 6 ? 160 : 0);
                 var connectors = new List<int>();
+                if (transverseCrossings)
+                {
+                    // The transverse decks join two banks. Give each bank its own rear distributor.
+                    foreach (int side in new[] { sideRoad, w - sideRoad - 2 })
+                    {
+                        int direction = Math.Sign(cx - side);
+                        int end = side + direction * w / 4;
+                        var rearRows = Enumerable.Range(RoadGateX, Math.Max(0, crossY - RoadGateX - 9))
+                            .OrderBy(row => Math.Abs(row - h / (rows == 6 ? 12 : 8)));
+                        foreach (int row in rearRows)
+                        {
+                            var path = RoadCells(side, crossY, side, row).Concat(RoadCells(side, row, end, row)).ToArray();
+                            if (path.All(CanPave) && TryRoad(path)) break;
+                        }
+                    }
+                }
                 // Return each new road to the existing network. Shorter links can
                 // serve one flank when a lake or ravine leaves no dry way across.
                 var linkRows = Enumerable.Range(RoadGateX, cy - RoadGateX - 2).Where(row => Math.Abs(row - crossY) >= 8);

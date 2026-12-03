@@ -257,6 +257,8 @@ namespace OpenZ.Sim
                 if (!OzPortfolioMap.ValidGrid(map) || !CanReachObjectives(false)) return Reject("final objective access");
                 if (!HasWorkingBridges()) return Reject("final crossing access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
+                if (map.planet == "jungle" && rockFormations.Count != 0 && !HasMeaningfulMarsh())
+                    return Reject("the final marsh detour");
                 if (!allowFlankOnly && !HasActiveCenter()) return Reject("an active centre");
                 BakeTileFallback();
                 return map;
@@ -767,7 +769,8 @@ namespace OpenZ.Sim
                     int open = OpeningDistances(ruined ? changed : opening, from)[to];
                     int closed = OpeningDistances(ruined ? opening : changed, from)[to];
                     if (open < 0 || closed >= 0 && closed - open < 8) return false;
-                    if (!ruined && OpeningDistances(changed, required[0])[required[1]] < 0) return false;
+                    if (!ruined && (OpeningDistances(changed, required[0])[required[1]] < 0 ||
+                        !LateralBanksAreBalanced(bridge, changed, from, to))) return false;
                     if (ruined && !HasRepairCrane(bridge, opening, from, to)) return false;
                 }
                 if (bridges.All(bridge => bridge.health_percent == 0))
@@ -1653,9 +1656,6 @@ namespace OpenZ.Sim
                     (double)(dx * dx) / (radiusX * radiusX) + (double)(dy * dy) / (radiusY * radiusY) +
                     .1 * Math.Sin((dx - dy + x) * .8);
             }
-
-            bool HasDryRockSite(int x, int y) => x >= 3 && y >= 3 && x + 3 < w && y + 3 < h &&
-                !NearFort(x, y, fortX, fortY) && !NearFort(x, y, botFortX, botFortY) && HasDryGround(x - 3, y - 3, 7, 7);
 
             bool NearFort(int x, int y, int fx, int fy) =>
                 x >= fx - 9 && x < fx + FortWidth + 9 && y >= fy - 9 && y < fy + 21;

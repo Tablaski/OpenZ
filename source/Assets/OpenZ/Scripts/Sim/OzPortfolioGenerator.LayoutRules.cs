@@ -438,6 +438,43 @@ namespace OpenZ.Sim
                 }
             }
 
+            bool LateralBanksAreBalanced(ZMapData.Obj bridge, bool[] withDeckClosed, int from, int to)
+            {
+                var span = Bounds(bridge);
+                bool lateral = bridge.oid == 6 ? Math.Abs(span.X + span.W / 2 - cx) >= w * .18 :
+                    Math.Abs(span.Y + span.H / 2 - cy) >= h * .18;
+                if (!lateral) return true;
+                var combat = map.objects.Where(o => o.owner == "neutral" && (o.ot == 3 || o.ot == 4 && o.oid != 6)).ToArray();
+                var first = Equipment(from, firstBank: true);
+                var second = Equipment(to, firstBank: false);
+                return first.Length == second.Length && first.Zip(second,
+                    (a, b) => a.Kind == b.Kind && Math.Abs(a.Cost - b.Cost) <= 6 * 5).All(match => match);
+
+                (string Kind, int Cost)[] Equipment(int landing, bool firstBank)
+                {
+                    var travel = TravelDistances(withDeckClosed, new[] { landing }, vehicle: false, weighted: true);
+                    var ready = new List<(string Kind, int Cost)>();
+                    foreach (var obj in combat)
+                    {
+                        var box = Bounds(obj);
+                        int coordinate = bridge.oid == 6 ? box.Y + 1 : box.X + 1;
+                        int edge = bridge.oid == 6 ? firstBank ? span.Y : span.Bottom : firstBank ? span.X : span.Right;
+                        if (firstBank ? coordinate >= edge : coordinate < edge) continue;
+                        var approach = box.Inflate(1);
+                        int best = 16 * 5 + 1;
+                        for (int y = approach.Y; y < approach.Bottom; y++)
+                        for (int x = approach.X; x < approach.Right; x++)
+                        {
+                            if (x < 0 || x >= w || y < 0 || y >= h) continue;
+                            int cost = travel[Index(x, y)];
+                            if (cost >= 0) best = Math.Min(best, cost);
+                        }
+                        if (best <= 16 * 5) ready.Add((obj.kind, best));
+                    }
+                    return ready.OrderBy(o => o.Kind, StringComparer.Ordinal).ThenBy(o => o.Cost).ToArray();
+                }
+            }
+
             bool FlagKeepsBridgeClearance(int x, int y)
             {
                 var flag = new Footprint(x, y, 1, 1);

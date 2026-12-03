@@ -184,8 +184,7 @@ namespace OpenZ.Sim
             string territoryFailure;
             int RoadFloor => map.planet switch { "arctic" => 450, "volcanic" => 550, "city" => 650, _ => 525 };
             int CrossWidth => transverseCrossings ? h : w;
-            int CentralBridgeColumn => CrossWidth / 2 - (lagoonIsland ? Math.Min(30, CrossWidth / 4) :
-                Math.Min(17, CrossWidth / 7 + 2));
+            int CentralBridgeColumn => CrossWidth / 2 - Math.Min(17, CrossWidth / 7 + 2);
             int OuterBridgeColumn => CrossWidth / 2 - Math.Min(39, CrossWidth / 4 + 5);
 
             bool HasEnoughRoads() => RoadTiles() * 10000 >= map.classes.Length * RoadFloor;
@@ -246,8 +245,6 @@ namespace OpenZ.Sim
                 SelectCrossingSites();
                 ReserveCentralGround();
                 MakeTerrain();
-                if (landform == Landform.IceIslets && iceIslets.Count == 0 && !lagoonIsland)
-                    return Reject("Arctic islets with open water around them");
                 if (!MakeRoutes()) return Reject("the crossing or primary road plan");
                 if (!KeepConnectedTerrain()) return Reject("connected biome terrain");
                 if (!HasCityCanalOutlets()) return Reject("contained canal outlets");
@@ -259,6 +256,8 @@ namespace OpenZ.Sim
                 PlanRockSites();
                 if (!AddStartingRadar()) return Reject("the starting radar and its frontage");
                 if (!PopulateTerritories()) return Reject("objective placement");
+                if (!TrimUnservedRoadEnds()) return Reject("roads serving a destination");
+                if (!HasBiomeCoverage() || !HasArcticIslandObjectives()) return Reject("playable island objectives");
                 if (!CanReachObjectives()) return Reject("objective access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
                 if (!HasSafeFortArtillery()) return Reject("fort artillery setbacks");
@@ -317,7 +316,6 @@ namespace OpenZ.Sim
                 foreach (var zone in map.zones.Where(OwnsNorthCopy))
                 {
                     if (zone == fortZone) continue;
-                    if (iceIslets.Any(tile => Inside(zone, tile % w, tile / w))) continue;
                     bool found = false;
                     for (int y = Math.Max(9, zone.y + 3); !found && y < Math.Min(cy, zone.y + zone.h - 3); y++)
                     for (int x = Math.Max(9, zone.x + 3); x < Math.Min(w - 9, zone.x + zone.w - 3); x++)
@@ -399,7 +397,7 @@ namespace OpenZ.Sim
                 int targetX = spacing == 4 ? w / 8 : cx - 5 - w * foundation.Next(6) / 16;
                 if (!west) targetX = w - targetX - 10;
                 double best = double.MaxValue;
-                for (int y = UsesCanalBypass ? 23 : 7; y <= cy - 19; y++)
+                for (int y = 7; y <= cy - 19; y++)
                 for (int x = 8; x <= w - 18; x++)
                 {
                     int dx = w - 2 * x - 10, dy = h - 2 * y - 12;
@@ -490,8 +488,12 @@ namespace OpenZ.Sim
                 int basin = map.planet switch { "arctic" => Math.Max(5, h / 18), "jungle" => 3, "desert" => 0, _ => 2 };
                 if (channel)
                 {
-                    if (landform == Landform.LavaTongues)
+                    if (landform == Landform.IslandChain)
+                        DrawIslandChain();
+                    else if (landform == Landform.LavaTongues)
                         DrawLavaTongues();
+                    else if (landform is Landform.InlandCanal or Landform.InlandLava)
+                        DrawInlandChannel(wetClass, hot);
                     else if ((map.planet == "city" || volcanic) && bridgeMode >= 2)
                         DrawThroughChannel(wetClass, hot);
                     else if (map.planet == "arctic" && bridgeMode == 1)
@@ -514,10 +516,10 @@ namespace OpenZ.Sim
                 if (!volcanic && (pools || !channel) && (map.planet != "city" || bridgeMode == 1))
                     Ellipse(17 + random.Next(w - 34), 9 + random.Next(cy - 17),
                         8 + wet * 2 + basin, 5 + wet * 2, wetClass, hot);
-                if (map.planet == "arctic" && bridgeMode >= 2)
+                if (map.planet == "arctic" && bridgeMode >= 2 && landform != Landform.IslandChain)
                     Ellipse(cx + w * .18, cy * .56, w * .22, h * .11, wetClass);
                 bool narrowArcticLakes = map.planet == "arctic" && bridgeMode == 1 && rows == 6;
-                if (!volcanic && !UsesCanalBypass && !narrowArcticLakes &&
+                if (!volcanic && landform is not (Landform.IslandChain or Landform.InlandCanal) && !narrowArcticLakes &&
                     (Mask(patterns, 2) || landform == Landform.Branches))
                 {
                     int branchX = cx + (random.Next(2) == 0 ? -1 : 1) * (w / 7 + random.Next(6));
@@ -533,17 +535,7 @@ namespace OpenZ.Sim
                 }
                 if (map.planet == "jungle" && Mask(formations, 2))
                     Ellipse(cx + w / 6, cy - 8 - random.Next(6), w / 9, 3, ZClass.Impassable);
-                if (lagoonIsland)
-                {
-                    for (int y = cy - 6; y < cy + 6; y++)
-                    for (int x = cx - 9; x < cx + 9; x++)
-                    {
-                        if ((x < cx - 7 || x >= cx + 7) && (y < cy - 4 || y >= cy + 4)) continue;
-                        int tile = Index(x, y);
-                        map.classes[tile] = (int)ZClass.Ground;
-                    }
-                }
-                if (landform == Landform.IceIslets) RaiseIceIslets();
+                if (map.planet == "arctic") FreezeShore();
             }
 
             void ReserveCentralGround()
@@ -586,28 +578,6 @@ namespace OpenZ.Sim
             {
                 int depth = volcanic ? Math.Max(5, h / 16) : 5 + wet;
                 double phase = random.Next(20) * .3;
-                if (UsesCanalBypass)
-                {
-                    int radius = CanalDepth;
-                    const int bank = 6;
-                    for (int x = bank; x < w - bank; x++)
-                    {
-                        double reach = (double)(x - bank) / (w - bank * 2 - 1);
-                        double interior = Math.Sin(Math.PI * reach);
-                        int bend = volcanic ? (int)Math.Round(interior * (2 * Math.Sin(14 * reach + phase) +
-                            3 * Math.Sin(7 * reach + phase))) : links != Links.Belt && reach is > .27 and < .68 ? 2 : 0;
-                        int breadth = volcanic ? radius + (int)Math.Round(interior * (2 + 2 * Math.Sin(19 * reach + phase))) : radius;
-                        for (int y = CanalRow + bend - breadth; y <= CanalRow + bend + breadth; y++) Paint(x, y);
-                    }
-                    for (int y = CanalRow; y < h - CanalRow; y++)
-                    {
-                        int inset = volcanic ? (int)Math.Round(1.5 * Math.Sin((y - CanalRow) * .29)) : 0;
-                        for (int x = bank - 3 + inset; x <= bank + 1 + inset; x++) Paint(x, y);
-                    }
-                    for (int x = 0; x <= bank; x++)
-                    for (int y = CanalRow - 1; y <= CanalRow + 1; y++) Paint(x, y);
-                    return;
-                }
                 int amplitude = axis == Axis.Offset ? 6 + wet : 3 + wet;
                 for (int x = 0; x < cx; x++)
                 {
@@ -632,37 +602,27 @@ namespace OpenZ.Sim
                 }
             }
 
-            readonly List<int> iceIslets = new();
-
-            void RaiseIceIslets()
+            void DrawInlandChannel(ZClass terrain, int heat)
             {
-                var candidates = new List<int>();
-                for (int y = 16; y < cy - 7; y += 2)
-                for (int x = 16; x < w - 16; x += 2)
-                    if (Enumerable.Range(y - 6, 13).All(row => Enumerable.Range(x - 5, 11)
-                        .All(column => map.ClassAt(column, row) == ZClass.Water)))
-                        candidates.Add(Index(x, y));
-                foreach (int centre in candidates.OrderBy(_ => random.Next(10000)))
+                int start = w / 6, end = w - start;
+                int amplitude = axis == Axis.Offset ? 6 : 3;
+                double phase = random.Next(20) * .3;
+                for (int x = start; x < end; x++)
                 {
-                    int x = centre % w, y = centre / w;
-                    if (iceIslets.Any(tile => Math.Abs(tile % w - x) + Math.Abs(tile / w - y) < 17)) continue;
-                    iceIslets.Add(centre);
-                    iceIslets.Add(Mirror(centre));
-                    for (int dy = -3; dy <= 3; dy++)
-                    for (int dx = -3; dx <= 3; dx++)
+                    double t = (double)(x - start) / (end - start - 1);
+                    int centre = cy + (int)Math.Round(amplitude * Math.Sin(t * 7 + phase));
+                    int depth = volcanic
+                        ? Math.Max(3, (int)Math.Round((h * .105 + wet) * (.55 + .45 * Math.Sin(Math.PI * t)) + 2 * Math.Sin(t * 15 + phase)))
+                        : 5 + wet + (t is > .28 and < .47 ? 3 : 0);
+                    for (int y = centre - depth; y <= centre + depth; y++)
                     {
-                        if (dx * dx + dy * dy + Math.Sin((dx - dy + x) * 1.3) * 2 > 13) continue;
-                        int tile = Index(x + dx, y + dy);
-                        map.classes[tile] = map.classes[Mirror(tile)] = (int)ZClass.Ground;
-                        reserved[tile] = reserved[Mirror(tile)] = true;
+                        int tile = Index(x, y), opposite = Mirror(tile);
+                        if (reserved[tile] || reserved[opposite]) continue;
+                        map.classes[tile] = map.classes[opposite] = (int)terrain;
+                        map.lava[tile] = map.lava[opposite] = heat;
                     }
-                    if (iceIslets.Count >= (links == Links.Junctions ? 4 : 2)) break;
                 }
             }
-
-            bool UsesCanalBypass => bridgeMode == 4 && (volcanic || map.planet == "city");
-            int CanalDepth => volcanic ? 5 : 3 + wet / 2;
-            int CanalRow => 13 + CanalDepth / 2;
 
             void Ellipse(double x, double y, int rx, int ry, ZClass terrain, int lava = 0) =>
                 Ellipse(x, y, (double)rx, ry, terrain, lava);
@@ -693,7 +653,11 @@ namespace OpenZ.Sim
             bool MakeRoutes()
             {
                 var bridges = new List<ZMapData.Obj>();
-                if (bridgeMode >= 2)
+                if (landform == Landform.IslandChain)
+                {
+                    if (!PlanIslandDecks(bridges)) return false;
+                }
+                else if (bridgeMode >= 2)
                 {
                     foreach (var central in BridgePairs(CentralBridgeColumn, bridgeMode >= 3))
                     {
@@ -710,12 +674,6 @@ namespace OpenZ.Sim
                         break;
                     }
                     if (bridges.Count == 0) return false;
-                    if (lagoonIsland)
-                    {
-                        var spans = LagoonSpans().ToArray();
-                        if (spans.Length != 2 || bridges.Any(outer => Math.Abs(outer.x - spans[0].x) < 18)) return false;
-                        bridges.AddRange(spans);
-                    }
                 }
                 foreach (var bridge in bridges)
                 {
@@ -733,9 +691,9 @@ namespace OpenZ.Sim
                 sideRoad = skirt;
                 int crossY = Math.Min(cy - 7, gateY + 4 + random.Next(5));
                 if (transverseCrossings) crossY = bridges.Min(bridge => bridge.y) + 1;
-                if (bridges.Count != 0 && !transverseCrossings && !UsesCanalBypass)
+                if (bridges.Count != 0 && !transverseCrossings)
                     crossY = Math.Min(crossY, bridges.Min(bridge => bridge.y) - 2);
-                if (!UsesCanalBypass && bridgeMode >= 2 && (volcanic || map.planet == "city"))
+                if (bridgeMode >= 2 && (volcanic || map.planet == "city"))
                     while (crossY >= RoadGateX && Enumerable.Range(RoadGateX, w - 2 * RoadGateX - 1).Any(x =>
                         WetAt(x, crossY) || WetAt(x, crossY + 1))) crossY--;
                 if (crossY < RoadGateX) return false;
@@ -795,16 +753,15 @@ namespace OpenZ.Sim
                 {
                     map.objects.Add(bridge);
                     PaintBridgeDeck(bridge);
+                }
+                foreach (var bridge in bridges)
+                {
                     if (bridge.oid == 6)
                     {
-                        if (lagoonIsland && bridge.x == cx - 2 && bridge.y >= cy) continue;
-                        if (UsesCanalBypass)
-                        {
-                            if (bridge.y < cy) Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y + bridge.extra_links + 5);
-                        }
-                        else Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
+                        if (landform != Landform.IslandChain || bridge.y < cy)
+                            Road(bridge.x + 1, crossY, bridge.x + 1, bridge.y - 1);
                     }
-                    else if (bridge.y < cy)
+                    else if (bridge.y < cy && landform != Landform.IslandChain)
                     {
                         int y = bridge.y + 1;
                         int west = Math.Min(skirt, w - skirt - 2), east = w - west - 2;
@@ -817,13 +774,14 @@ namespace OpenZ.Sim
                         }
                     }
                 }
+                if (landform == Landform.IslandChain) PaveIslandLinks();
                 return true;
             }
 
             IEnumerable<ZMapData.Obj[]> BridgePairs(int preferred, bool destroyed)
             {
                 int across = CrossWidth, along = transverseCrossings ? w : h;
-                int centre = UsesCanalBypass ? CanalRow : along / 2;
+                int centre = along / 2;
                 foreach (int shift in new[] { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8 })
                 {
                     int x = preferred + shift;
@@ -1223,13 +1181,7 @@ namespace OpenZ.Sim
                 {
                     int landing = DeckTile(bridge, 1, -2);
                     int x = landing % w, y = landing / w;
-                    if (UsesCanalBypass && bridge.y < cy)
-                    {
-                        int inner = DeckTile(bridge, 1, bridge.extra_links + 5);
-                        x = inner % w;
-                        y = inner / w;
-                    }
-                    if (!TryNear(4, 6, x - 3, y + (UsesCanalBypass ? 5 : -3), 2, 2,
+                    if (!TryNear(4, 6, x - 3, y - 3, 2, 2,
                         acceptable: (tx, ty) => Math.Abs(tx - x) + Math.Abs(ty - y) <= 12))
                         return false;
                 }
@@ -1246,7 +1198,7 @@ namespace OpenZ.Sim
                     int x = zone.x + zone.w / 2 + random.Next(7) - 3;
                     int y = zone.y + zone.h / 2 + random.Next(7) - 3;
                     if (settings.advanced && Mask(settings.openings, 0) && zone.y + zone.h == cy) y = cy - 6;
-                    if (!naturalIslandFlag && (randomizedSettings || islandSlots > 0) &&
+                    if (!naturalIslandFlag && (landform is Landform.IceIslets or Landform.IslandChain) &&
                         TryPlaceNaturalIslandFlag(zone, roads, out var islandFlag))
                     {
                         flags.Add(zone, islandFlag);
@@ -1275,6 +1227,7 @@ namespace OpenZ.Sim
                         RequirePair(flag.x, flag.y, 1, 1);
                     }
                 }
+                if (!naturalIslandFlag && (landform is Landform.IceIslets or Landform.IslandChain)) return false;
 
                 int factoryType = random.Next(2);
                 int factories = 2 + Choice(settings.factories, 3);
@@ -1289,6 +1242,14 @@ namespace OpenZ.Sim
                 var scarce = composition == Composition.Flanks || links == Links.Junctions
                     ? sectors.OrderByDescending(z => Math.Abs(flags[z].x - cx)).ThenBy(z => Math.Abs(flags[z].y - cy)).ToArray()
                     : sectors.OrderBy(z => Math.Abs(flags[z].y - cy) + Math.Abs(flags[z].x - cx) / 2).ToArray();
+                if (landform == Landform.IslandChain)
+                {
+                    var islandSector = sectors.First(z => islandHubs.Any(hub => hub.Contains(flags[z].x, flags[z].y)));
+                    var flag = flags[islandSector];
+                    if (!PlaceFactory(islandSector, 4, mustBeOnIsland: true) &&
+                        !TryPlaceGuardGun(flag.x, flag.y, 5, 10, 2, islandSector)) return false;
+                    valuable.Add(islandSector);
+                }
 
                 if ((depots >= 3 || composition == Composition.Depot) && tanks > 0)
                 {
@@ -1370,21 +1331,23 @@ namespace OpenZ.Sim
                     TryNear(7, 2, 13 + random.Next(w - 26), cy - 5 - i * 4, 1, 1);
                 return true;
 
-                bool PlaceFactory(ZMapData.Zone zone, int type)
+                bool PlaceFactory(ZMapData.Zone zone, int type, bool mustBeOnIsland = false)
                 {
                     var flag = flags[zone];
                     if (production.ContainsKey(zone) || islandFlags.Contains(flag) && type != 4) return false;
                     int tech = 1 + random.Next(6);
-                    if (!PlaceAsset(zone, flag, 2, type, 4, 5, tech)) return false;
+                    if (!PlaceAsset(zone, flag, 2, type, 4, 5, tech, mustBeOnIsland)) return false;
                     production.Add(zone, map.objects[map.objects.Count - 2]);
                     valuable.Add(zone);
                     return true;
                 }
 
-                bool PlaceAsset(ZMapData.Zone zone, ZMapData.Obj flag, int kind, int type, int wide, int high, int tech = 1) =>
+                bool PlaceAsset(ZMapData.Zone zone, ZMapData.Obj flag, int kind, int type, int wide, int high, int tech = 1,
+                    bool mustBeOnIsland = false) =>
                     TryNear(kind, type, flag.x, flag.y, wide, high, zone, tech, acceptable: (x, y) =>
                         Math.Abs(x + wide / 2 - flag.x) + Math.Abs(y + high / 2 - flag.y) <= 18 &&
                         AssetHasRoad(roads, x, y, wide, high) &&
+                        (!mustBeOnIsland || islandHubs.Any(hub => hub.Contains(x, y) && hub.Contains(x + wide - 1, y + high - 1))) &&
                         (kind != 2 || type < 4 || ProducerSafe(zone)));
             }
 
@@ -1423,7 +1386,7 @@ namespace OpenZ.Sim
                 if (rockCount == 0 || settings.advanced && settings.gates == 1 && !RequireRockDensity) return;
                 int dry = map.classes.Count(tile => tile <= (int)ZClass.Road);
                 int budget = RequireRockDensity
-                    ? Math.Max(32, (dry * RockDensityFloor * 5 + 79999) / 80000)
+                    ? Math.Max(32, (dry * RockDensityTarget + 19999) / 20000)
                     : new[] { 0, 20, 50, 80, 140 }[rockCount];
                 int maximum = RequireRockDensity ? budget : Math.Min(budget, 24 + 24 * rockCount);
                 var blocked = OpeningObstacles();
@@ -1983,19 +1946,44 @@ namespace OpenZ.Sim
             bool TryPlaceNaturalIslandFlag(ZMapData.Zone zone, int[] roads, out ZMapData.Obj flag)
             {
                 flag = null;
+                if (!ProducerSafe(zone)) return false;
                 int marginX = Math.Max(3, zone.w * 15 / 100), marginY = Math.Max(3, zone.h * 15 / 100);
-                foreach (int centre in iceIslets.Where(tile => tile / w < cy))
+                var sites = new List<int>();
+                for (int y = Math.Max(12, zone.y + marginY); y < Math.Min(cy - 2, zone.y + zone.h - marginY); y++)
+                for (int x = Math.Max(12, zone.x + marginX); x < Math.Min(w - 12, zone.x + zone.w - marginX); x++)
+                {
+                    int tile = Index(x, y);
+                    if (!FlagKeepsBridgeClearance(x, y) || !FlagKeepsBridgeClearance(w - 1 - x, h - 1 - y)) continue;
+                    if (landform == Landform.IslandChain)
+                    {
+                        if (islandHubs.Any(hub => hub.Inflate(-2).Contains(x, y)) && !reserved[tile] &&
+                            map.ClassAt(x, y) == ZClass.Ground && AccessCost(roads, x, y) is >= 0 and <= 12) sites.Add(tile);
+                    }
+                    else if (Enumerable.Range(y - 4, 9).All(row => Enumerable.Range(x - 4, 9)
+                        .All(column => map.ClassAt(column, row) == ZClass.Water))) sites.Add(tile);
+                }
+                foreach (int centre in sites.OrderBy(_ => random.Next(10000)))
                 {
                     int x = centre % w, y = centre / w;
-                    if (x < zone.x + marginX || x >= zone.x + zone.w - marginX ||
-                        y < zone.y + marginY || y >= zone.y + zone.h - marginY || !ProducerSafe(zone)) continue;
-                    if (!Enumerable.Range(zone.y + 3, zone.h - 7).Any(row => Enumerable.Range(zone.x + 3, zone.w - 6)
-                        .Any(column => Math.Abs(column - x) + Math.Abs(row - y) <= 16 && AccessCost(roads, column, row) is >= 0 and <= 12 &&
-                            HasBuildingClearance(column, row, 4, 5, 2)))) continue;
-                    if (!Pair(7, 0, x, y, 1, 1)) continue;
+                    if (landform != Landform.IslandChain)
+                    {
+                        if (!Enumerable.Range(zone.y + 3, zone.h - 7).Any(row => Enumerable.Range(zone.x + 3, zone.w - 6)
+                            .Any(column => Math.Abs(column - x) + Math.Abs(row - y) <= 15 &&
+                                AssetHasRoad(roads, column, row, 4, 5) && HasBuildingClearance(column, row, 4, 5, 2)))) continue;
+                        for (int dy = -3; dy <= 3; dy++)
+                        for (int dx = -3; dx <= 3; dx++)
+                            if (dx * dx + dy * dy + 1.6 * Math.Sin((dx - dy + x) * 1.25) <= 12)
+                                Keep(x + dx, y + dy, 1, 1);
+                    }
+                    if (!Pair(7, 0, x, y, 1, 1)) return false;
                     flag = map.objects[map.objects.Count - 2];
-                    islandFlags.Add(flag);
-                    islandFlags.Add(map.objects[map.objects.Count - 1]);
+                    ReserveClearance(x, y, 1, 1, 2);
+                    if (landform == Landform.IslandChain) RequirePair(x, y, 1, 1);
+                    else
+                    {
+                        islandFlags.Add(flag);
+                        islandFlags.Add(map.objects[map.objects.Count - 1]);
+                    }
                     return true;
                 }
                 return false;
@@ -2089,8 +2077,10 @@ namespace OpenZ.Sim
 
             void BakeTileFallback()
             {
-                // Generated grids use semantic classes. No native Zod atlas indices are required for V5.
-                map.tiles = Array.Empty<int>();
+                // Generated grids normally use semantic classes. Arctic ice uses existing native art.
+                map.tiles = frozenShore.Count == 0 ? Array.Empty<int>() : new int[w * h];
+                foreach (int tile in frozenShore)
+                    if (map.classes[tile] == (int)ZClass.Ground) map.tiles[tile] = 246;
             }
 
             internal bool CanReachObjectives()

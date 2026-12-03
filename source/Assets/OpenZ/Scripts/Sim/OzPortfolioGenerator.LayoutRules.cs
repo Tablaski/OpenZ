@@ -25,7 +25,7 @@ namespace OpenZ.Sim
                 Breach,      // Clearing a tactical rock formation changes an opening.
                 Depot        // A stockpile or concentrated industrial site is an opening prize.
             }
-            enum Landform { Basins, Branches, IceIslets, LavaTongues, LavaRiver, LavaLoop, Canal, CanalRing }
+            enum Landform { Basins, Branches, IceIslets, IslandChain, LavaTongues, LavaRiver, InlandLava, Canal, InlandCanal }
             enum Axis { Straight, Offset, Transverse }
             enum Links { Belt, Elbows, Junctions }
             enum RockLayout { Passes, Boundaries, Enclosures }
@@ -35,7 +35,6 @@ namespace OpenZ.Sim
             Links links;
             RockLayout rockLayout;
             bool transverseCrossings => axis == Axis.Transverse;
-            bool lagoonIsland;
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
@@ -43,7 +42,11 @@ namespace OpenZ.Sim
             bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
             int RockDensityFloor => map.planet switch
             {
-                "desert" => 243, "volcanic" => 202, "city" => 226, _ => 90
+                "desert" => 300, "volcanic" => 280, "arctic" => 210, "jungle" => 140, _ => 250
+            };
+            int RockDensityTarget => map.planet switch
+            {
+                "desert" => 438, "volcanic" => 427, "arctic" => 444, "jungle" => 206, _ => 334
             };
 
             void SelectPlan()
@@ -68,8 +71,10 @@ namespace OpenZ.Sim
                 rockLayout = (RockLayout)random.Next(3);
                 landform = map.planet switch
                 {
-                    "volcanic" => bridgeMode == 1 ? Landform.LavaTongues : bridgeMode == 4 ? Landform.LavaLoop : Landform.LavaRiver,
-                    "city" when bridgeMode >= 2 => bridgeMode == 4 ? Landform.CanalRing : Landform.Canal,
+                    "volcanic" => bridgeMode == 1 ? Landform.LavaTongues : bridgeMode >= 3 ? Landform.InlandLava : Landform.LavaRiver,
+                    "city" when bridgeMode >= 2 => bridgeMode >= 3 ? Landform.InlandCanal : Landform.Canal,
+                    "arctic" when randomizedSettings && bridgeMode == 2 && w >= 110 && h >= 104 &&
+                        cols <= 4 && random.Next(3) == 0 => Landform.IslandChain,
                     "arctic" when bridgeMode == 1 || random.Next(3) != 0 => Landform.IceIslets,
                     _ => random.Next(2) == 0 ? Landform.Basins : Landform.Branches
                 };
@@ -77,9 +82,7 @@ namespace OpenZ.Sim
 
             void SelectCrossingSites()
             {
-                lagoonIsland = landform == Landform.IceIslets && links == Links.Junctions &&
-                    w >= 104 && h >= 104 && bridgeMode == 2 &&
-                    !transverseCrossings && fortY + 12 < cy - 15 && botFortY > cy + 14;
+                if (landform == Landform.IslandChain) axis = Axis.Offset;
             }
 
             readonly struct Footprint
@@ -122,6 +125,263 @@ namespace OpenZ.Sim
                 map.classes[tile] is (int)ZClass.Water or (int)ZClass.DeepWater;
 
             readonly List<HashSet<int>> wetRegions = new();
+            readonly List<Footprint> islandHubs = new();
+            readonly HashSet<int> frozenShore = new();
+
+            void DrawIslandChain()
+            {
+                Ellipse(cx - .5, cy - .5, w * .41, h * .255, ZClass.Water);
+                int centre = cx - Math.Min(25, w / 6);
+                var island = new Footprint(centre - 10, cy - 13, 20, 26);
+                islandHubs.Add(island);
+                islandHubs.Add(new Footprint(w - island.Right, h - island.Bottom, island.W, island.H));
+                for (int y = island.Y; y < island.Bottom; y++)
+                for (int x = island.X; x < island.Right; x++)
+                {
+                    if ((x < island.X + 2 || x >= island.Right - 2) &&
+                        (y < island.Y + 2 || y >= island.Bottom - 2)) continue;
+                    int tile = Index(x, y);
+                    map.classes[tile] = map.classes[Mirror(tile)] = (int)ZClass.Ground;
+                }
+            }
+
+            bool PlanIslandDecks(List<ZMapData.Obj> bridges)
+            {
+                var left = islandHubs[0];
+                int centre = left.X + left.W / 2 - 2;
+                foreach (int column in new[] { centre, w - centre - 4 })
+                {
+                    int top = left.Y - 1;
+                    while (top > 6 && WetAt(column + 1, top) && WetAt(column + 2, top)) top--;
+                    int length = left.Y - top + 1;
+                    if (length is < 7 or > 34) return false;
+                    var north = Item(2, 6, column, top);
+                    var south = Item(2, 6, w - column - 4, h - top - length);
+                    north.extra_links = south.extra_links = length - 5;
+                    bridges.Add(north);
+                    bridges.Add(south);
+                }
+                int sideways = islandHubs[1].X - left.Right + 2;
+                if (sideways is < 7 or > 34) return false;
+                var link = Item(2, 7, left.Right - 1, cy - 2);
+                link.extra_links = sideways - 5;
+                bridges.Add(link);
+                return bridges.All(bridge =>
+                {
+                    var box = Bounds(bridge);
+                    return !BridgeConflicts(box.X, box.Y, box.W, box.H, fortX, fortY, 12, fortY + 12) &&
+                        !BridgeConflicts(box.X, box.Y, box.W, box.H, botFortX, botFortY, 11, botFortY - ExitDepth) &&
+                        BridgeMouths(bridge).All(mouth => !map.objects.Any(o => mouth.Intersects(Bounds(o))));
+                });
+            }
+
+            void PaveIslandLinks()
+            {
+                var left = islandHubs[0];
+                int column = left.X + left.W / 2 - 1;
+                Road(column, left.Y, column, left.Bottom - 2);
+                Road(column, cy - 1, left.Right - 1, cy - 1);
+            }
+
+            void FreezeShore()
+            {
+                // This is the traversable native Arctic ice artwork, with the ground movement class.
+                var shores = new List<int>();
+                for (int y = 12; y < cy - 14; y++)
+                for (int x = 14; x < w - 14; x++)
+                {
+                    int tile = Index(x, y);
+                    if (map.classes[tile] == (int)ZClass.Water && !reserved[tile] &&
+                        new[] { tile - 1, tile + 1, tile - w, tile + w }.Any(next =>
+                            map.classes[next] == (int)ZClass.Ground && !reserved[next]))
+                        shores.Add(tile);
+                }
+                if (shores.Count == 0) return;
+                int anchor = shores[random.Next(shores.Count)], ax = anchor % w, ay = anchor / w;
+                var queue = new Queue<int>();
+                queue.Enqueue(anchor);
+                while (queue.TryDequeue(out int tile))
+                {
+                    int dx = tile % w - ax, dy = tile / w - ay;
+                    if (dx * dx * 2 + dy * dy * 3 > 90 || tile / w >= cy - 6 ||
+                        map.classes[tile] != (int)ZClass.Water || reserved[tile]) continue;
+                    int opposite = Mirror(tile);
+                    map.classes[tile] = map.classes[opposite] = (int)ZClass.Ground;
+                    frozenShore.Add(tile);
+                    frozenShore.Add(opposite);
+                    queue.Enqueue(tile - 1);
+                    queue.Enqueue(tile + 1);
+                    queue.Enqueue(tile - w);
+                    queue.Enqueue(tile + w);
+                }
+            }
+
+            bool HasArcticIslandObjectives()
+            {
+                if (map.planet != "arctic") return true;
+                var land = map.classes.Select(c => c <= (int)ZClass.Road).ToArray();
+                foreach (var bridge in Bridges)
+                {
+                    var box = Bounds(bridge);
+                    for (int y = box.Y; y < box.Bottom; y++)
+                        Array.Fill(land, false, Index(box.X, y), box.W);
+                }
+                var occupied = map.objects.Where(o => o.kind == "map_item:flag" || o.ot == 2 && o.oid < 2)
+                    .Select(o => Index(o.x, o.y)).ToHashSet();
+                var developed = map.objects.Where(o => o.ot == 3 || o.ot == 2 && o.oid == 4)
+                    .Select(o => Index(o.x, o.y)).ToHashSet();
+                var queue = new Queue<int>();
+                int hubs = 0;
+                for (int start = 0; start < land.Length; start++)
+                {
+                    if (!land[start]) continue;
+                    int size = 0, shore = 0;
+                    bool objective = false, facility = false, mainland = false, hub = false;
+                    Visit(start);
+                    while (queue.TryDequeue(out int tile))
+                    {
+                        int x = tile % w, y = tile / w;
+                        size++;
+                        mainland |= x < 11 || y < 11 || x >= w - 11 || y >= h - 11;
+                        objective |= occupied.Contains(tile);
+                        facility |= developed.Contains(tile);
+                        hub |= islandHubs.Any(box => box.Contains(x, y));
+                        if (x != 0) Visit(tile - 1);
+                        if (x != w - 1) Visit(tile + 1);
+                        if (y != 0) Visit(tile - w);
+                        if (y != h - 1) Visit(tile + w);
+                    }
+                    if (mainland || shore < 12 || size < 24) continue;
+                    if (!objective || hub && !facility) return false;
+                    if (hub) hubs++;
+
+                    void Visit(int tile)
+                    {
+                        if (map.classes[tile] == (int)ZClass.Water) shore++;
+                        if (!land[tile]) return;
+                        land[tile] = false;
+                        queue.Enqueue(tile);
+                    }
+                }
+                return landform != Landform.IslandChain || hubs == 2;
+            }
+
+            bool TrimUnservedRoadEnds()
+            {
+                var blocked = OpeningObstacles();
+                var paved = new bool[w * h];
+                ReadPavement();
+                // Close short, dry gaps where an axial road points at another paved lane.
+                foreach (int start in Enumerable.Range(0, paved.Length).Where(tile => paved[tile]))
+                {
+                    if (start > OppositeSquare(start)) continue;
+                    int[] neighbours = RoadNeighbours(start).Where(tile => paved[tile]).ToArray();
+                    if (neighbours.Length != 1) continue;
+                    int direction = start - neighbours[0];
+                    for (int step = 2; step <= 5; step++)
+                    {
+                        int target = start + step * direction;
+                        if (!ValidSquare(target) || !paved[target]) continue;
+                        if (Math.Abs(direction) == 1 && start / w != target / w) break;
+                        var cells = Enumerable.Range(1, step - 1).SelectMany(n => Square(start + n * direction)).Distinct();
+                        if (!cells.All(tile => CanPaveDry(tile) && !blocked[tile] &&
+                            (!reserved[tile] || map.classes[tile] == (int)ZClass.Road))) break;
+                        if (TryDryRoad(cells)) ReadPavement();
+                        break;
+                    }
+                }
+
+                var retained = new bool[paved.Length];
+                foreach (var obj in map.objects)
+                {
+                    if (obj.kind == "map_item:flag" || obj.ot is 3 or 4 && obj.owner == "neutral")
+                        MarkApproach(obj.x, obj.y);
+                    else if (obj.ot == 2 && obj.oid < 6)
+                    {
+                        var box = Bounds(obj);
+                        MarkApproach(box.X + box.W / 2 - 1, obj.oid == 1 ? box.Y - 2 : box.Bottom);
+                    }
+                }
+                foreach (var bridge in Bridges)
+                {
+                    for (int row = 0; row < bridge.extra_links + 4; row++)
+                    {
+                        int tile = DeckTile(bridge, 1, row);
+                        retained[tile] = retained[OppositeSquare(tile)] = true;
+                    }
+                    foreach (var mouth in BridgeMouths(bridge))
+                        MarkApproach(mouth.X + 1, mouth.Y + 1);
+                }
+
+                var degree = new int[paved.Length];
+                var leaves = new Queue<int>();
+                for (int tile = 0; tile < paved.Length; tile++)
+                {
+                    if (!paved[tile]) continue;
+                    degree[tile] = RoadNeighbours(tile).Count(next => paved[next]);
+                    if (degree[tile] <= 1 && !retained[tile]) leaves.Enqueue(tile);
+                }
+                while (leaves.TryDequeue(out int tile))
+                {
+                    if (!paved[tile]) continue;
+                    paved[tile] = false;
+                    foreach (int next in RoadNeighbours(tile))
+                        if (paved[next] && --degree[next] <= 1 && !retained[next]) leaves.Enqueue(next);
+                }
+                var keep = new bool[paved.Length];
+                for (int tile = 0; tile < paved.Length; tile++)
+                    if (paved[tile])
+                        foreach (int cell in Square(tile)) keep[cell] = keep[Mirror(cell)] = true;
+                for (int tile = 0; tile < keep.Length; tile++)
+                    if (!keep[tile] && map.classes[tile] == (int)ZClass.Road)
+                    {
+                        map.classes[tile] = (int)ZClass.Ground;
+                        if (!protectedClearance.Contains(tile)) reserved[tile] = false;
+                    }
+                return HasEnoughRoads() && HasParallelRoadClearance();
+
+                void ReadPavement()
+                {
+                    for (int y = 0; y < h - 1; y++)
+                    for (int x = 0; x < w - 1; x++)
+                    {
+                        int tile = Index(x, y);
+                        paved[tile] = map.classes[tile] == (int)ZClass.Road && map.classes[tile + 1] == (int)ZClass.Road &&
+                            map.classes[tile + w] == (int)ZClass.Road && map.classes[tile + w + 1] == (int)ZClass.Road;
+                    }
+                }
+
+                bool ValidSquare(int tile) => tile >= 0 && tile < w * (h - 1) && tile % w < w - 1;
+                int OppositeSquare(int tile) => Mirror(tile + w + 1);
+                IEnumerable<int> Square(int tile) => new[] { tile, tile + 1, tile + w, tile + w + 1 };
+                IEnumerable<int> RoadNeighbours(int tile) =>
+                    new[] { tile - w, tile + w, tile % w > 0 ? tile - 1 : -1, tile % w < w - 2 ? tile + 1 : -1 }
+                        .Where(ValidSquare);
+
+                void MarkApproach(int x, int y)
+                {
+                    int at = Index(x, y);
+                    var seen = new HashSet<int>();
+                    var queue = new Queue<(int Tile, int Steps)>();
+                    foreach (int start in new[] { at, at - 1, at - w, at - w - 1 }) Visit(start, 0);
+                    while (queue.TryDequeue(out var entry))
+                    {
+                        if (paved[entry.Tile])
+                        {
+                            retained[entry.Tile] = retained[OppositeSquare(entry.Tile)] = true;
+                            return;
+                        }
+                        if (entry.Steps == 7) continue;
+                        foreach (int next in RoadNeighbours(entry.Tile)) Visit(next, entry.Steps + 1);
+                    }
+
+                    void Visit(int tile, int steps)
+                    {
+                        if (ValidSquare(tile) && seen.Add(tile) && Square(tile).All(cell => CanPaveDry(cell) && !blocked[cell]))
+                            queue.Enqueue((tile, steps));
+                    }
+                }
+            }
 
             bool HasCityCanalOutlets()
             {
@@ -129,6 +389,7 @@ namespace OpenZ.Sim
                 for (int x = 0; x < w; x++)
                     if (WetAt(x, 0) || WetAt(x, h - 1)) return false;
                 int[] mouth = Enumerable.Range(1, h - 2).Where(y => WetAt(0, y)).ToArray();
+                if (landform == Landform.InlandCanal) return mouth.Length == 0;
                 return mouth.Length is >= 2 and <= 3 && mouth[mouth.Length - 1] - mouth[0] == mouth.Length - 1;
             }
 
@@ -144,7 +405,7 @@ namespace OpenZ.Sim
                         if (wet[DeckTile(bridge, -1, row)] != 1 || wet[DeckTile(bridge, 4, row)] != 1) continue;
                         for (int lane = 0; lane < 4; lane++) wet[DeckTile(bridge, lane, row)] = 2;
                     }
-                bool throughRequired = map.planet == "city" && bridgeMode >= 2 || volcanic && bridgeMode >= 2;
+                bool throughRequired = landform is Landform.Canal or Landform.LavaRiver;
                 var region = new List<int>();
                 var queue = new Queue<int>();
                 bool through = false;
@@ -246,27 +507,8 @@ namespace OpenZ.Sim
                 return depth;
             }
 
-            bool WantsCentralSector => randomizedSettings && rows != 6 && (bridgeMode == 1 || lagoonIsland) &&
+            bool WantsCentralSector => randomizedSettings && rows != 6 && bridgeMode == 1 &&
                 composition is Composition.Spine or Composition.Lagoon && fortY + 12 < cy - 8;
-
-            IEnumerable<ZMapData.Obj> LagoonSpans()
-            {
-                if (!lagoonIsland) yield break;
-                int x = cx - 2, first = cy - 7;
-                while (first > 4 && WetAt(x + 1, first - 1) && WetAt(x + 2, first - 1)) first--;
-                int y = first - 1, length = cy - 6 - y;
-                if (length is < 7 or > 34 || y < 5 ||
-                    Enumerable.Range(x, 4).Any(column => map.ClassAt(column, y - 4) > ZClass.Road)) yield break;
-                var span = Item(2, 6, x, y);
-                var opposite = Item(2, 6, x, h - y - length);
-                span.extra_links = opposite.extra_links = length - 5;
-                if (new[] { span, opposite }.Any(bridge => new[] { (fortX, fortY, 12, fortY + 12),
-                    (botFortX, botFortY, 11, botFortY - ExitDepth) }.Any(fort =>
-                        BridgeConflicts(bridge.x, bridge.y, 4, length, fort.Item1, fort.Item2, fort.Item3, fort.Item4))))
-                    yield break;
-                yield return span;
-                yield return opposite;
-            }
 
             bool OwnsNorthCopy(ZMapData.Zone zone)
             {

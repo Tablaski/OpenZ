@@ -14,6 +14,8 @@ namespace OpenZ.Sim
             enum Composition { Spine, OffsetBanks, Crossroads, Flanks, Lagoon, Confluence, Repair, Marsh, Breach, Depot }
             Composition composition;
             bool transverseCrossings;
+            ZMapData.Zone centralSector;
+            ZMapData.Obj centralFlag;
             internal string Style => composition.ToString();
             bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
             int RockDensityFloor => map.planet switch
@@ -74,8 +76,87 @@ namespace OpenZ.Sim
                 return area * 100 >= map.classes.Length * minimum;
             }
 
+            bool IsWetTile(int tile) => map.lava[tile] > 0 ||
+                map.classes[tile] is (int)ZClass.Water or (int)ZClass.DeepWater;
+
+            bool KeepConnectedTerrain()
+            {
+                int minimum = map.planet switch { "desert" => 100, "volcanic" => 110, "arctic" => 170, "jungle" => 130, _ => 150 };
+                var wet = new byte[map.classes.Length];
+                for (int tile = 0; tile < wet.Length; tile++)
+                    if (IsWetTile(tile)) wet[tile] = 1;
+                foreach (var bridge in Bridges)
+                    for (int row = 0; row < bridge.extra_links + 5; row++)
+                    {
+                        if (wet[DeckTile(bridge, -1, row)] != 1 || wet[DeckTile(bridge, 4, row)] != 1) continue;
+                        for (int lane = 0; lane < 4; lane++) wet[DeckTile(bridge, lane, row)] = 2;
+                    }
+                bool throughRequired = map.planet == "city" && bridgeMode >= 2 || volcanic && bridgeMode >= 2;
+                var region = new List<int>();
+                var queue = new Queue<int>();
+                int retained = 0;
+                bool through = false;
+                for (int first = 0; first < wet.Length; first++)
+                {
+                    if (wet[first] == 0) continue;
+                    region.Clear();
+                    bool wetBridge = false, east = false, west = false;
+                    Offer(first);
+                    while (queue.TryDequeue(out int tile))
+                    {
+                        int x = tile % w;
+                        west |= x == 0;
+                        east |= x == w - 1;
+                        if (x != 0) Offer(tile - 1);
+                        if (x != w - 1) Offer(tile + 1);
+                        Offer(tile - w);
+                        Offer(tile + w);
+                    }
+                    if (region.Count >= minimum)
+                    {
+                        retained++;
+                        through |= east && west;
+                        continue;
+                    }
+                    if (wetBridge) return false;
+                    foreach (int tile in region)
+                    {
+                        map.classes[tile] = (int)ZClass.Ground;
+                        map.lava[tile] = 0;
+                    }
+
+                    void Offer(int tile)
+                    {
+                        if (tile < 0 || tile >= wet.Length || wet[tile] == 0) return;
+                        if (wet[tile] == 1) region.Add(tile);
+                        else wetBridge = true;
+                        wet[tile] = 0;
+                        queue.Enqueue(tile);
+                    }
+                }
+                return retained > 0 && (!throughRequired || through && retained == 1);
+            }
+
+            bool HasMeaningfulMarsh()
+            {
+                var flags = map.objects.Where(o => o.kind == "map_item:flag" && !islandFlags.Contains(o)).ToArray();
+                var blocked = OpeningObstacles();
+                foreach (int start in required.Take(2))
+                {
+                    var current = TravelDistances(blocked, new[] { start }, weighted: true);
+                    var dry = TravelDistances(blocked, new[] { start }, weighted: true, dryWetTerrain: true);
+                    foreach (var flag in flags)
+                    {
+                        int withMarsh = AccessCost(current, flag.x, flag.y), without = AccessCost(dry, flag.x, flag.y);
+                        if (without >= 0 && withMarsh - without >= 25) return true;
+                    }
+                }
+                return false;
+            }
+
             bool HasActiveCenter()
             {
+                if (centralFlag != null) return CentralFlagIsFair(OpeningObstacles(), centralFlag);
                 if (Bridges.Any(bridge => Bounds(bridge).DistanceSquared(cx, cy) <= 24 * 24)) return true;
                 var blocked = OpeningObstacles();
                 int[][] starts = required.Take(2).Select(start => TravelDistances(blocked, new[] { start }, weighted: true)).ToArray();
@@ -94,6 +175,53 @@ namespace OpenZ.Sim
                     if (link is >= 0 and <= 50 * 5) return true;
                 }
                 return false;
+            }
+
+            int ReserveCentralSector(int[] edges)
+            {
+                centralSector = null;
+                const int depth = 8;
+                if (!randomizedSettings || rows == 6 || bridgeMode != 1 ||
+                    composition is not (Composition.Spine or Composition.Lagoon) || fortY + 12 >= cy - depth ||
+                    cy - depth - edges[rows / 2 - 1] < 8) return 0;
+                return depth;
+            }
+
+            bool OwnsNorthCopy(ZMapData.Zone zone)
+            {
+                int mirroredY = h - zone.y - zone.h;
+                return zone.y < mirroredY || zone.y == mirroredY && zone.x < w - zone.x - zone.w;
+            }
+
+            bool PlaceCentralFlag(bool[] blocked, int[] roads)
+            {
+                for (int distance = 0; distance <= 8; distance++)
+                for (int y = cy - distance; y <= cy + distance; y++)
+                for (int x = cx - distance; x <= cx + distance; x++)
+                {
+                    if (Math.Abs(x - cx) + Math.Abs(y - cy) != distance || !FlagSite(centralSector, x, y) ||
+                        map.ClassAt(x, y) != ZClass.Ground || reserved[Index(x, y)] ||
+                        !FlagHasRockClearance(x, y) || AccessCost(roads, x, y) is < 0 or > 12) continue;
+                    var flag = Item(7, 0, x, y);
+                    if (!CentralFlagIsFair(blocked, flag)) continue;
+                    centralFlag = flag;
+                    map.objects.Add(flag);
+                    required.Add(Index(x, y));
+                    ReserveClearance(x, y, 1, 1, 2);
+                    return true;
+                }
+                return false;
+            }
+
+            bool CentralFlagIsFair(bool[] blocked, ZMapData.Obj flag)
+            {
+                var vehicle = required.Take(2).Select(start => AccessCost(
+                    TravelDistances(blocked, new[] { start }, weighted: true), flag.x, flag.y)).ToArray();
+                if (vehicle.Any(distance => distance < 0) || Math.Abs(vehicle[0] - vehicle[1]) > 7) return false;
+                int[] robots = new[] { "blue", "red" }.Select(owner =>
+                    TravelDistances(blocked, map.objects.Where(o => o.ot == 5 && o.owner == owner).Select(o => Index(o.x, o.y)),
+                        vehicle: false, weighted: true, swim: true)[Index(flag.x, flag.y)]).ToArray();
+                return robots.All(distance => distance >= 0) && Math.Abs(robots[0] - robots[1]) <= 7;
             }
 
             ZMapData.Zone OwnershipSector(ZMapData.Obj obj) => map.zones.FirstOrDefault(zone =>

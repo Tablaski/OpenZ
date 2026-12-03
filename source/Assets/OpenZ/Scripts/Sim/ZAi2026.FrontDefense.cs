@@ -7,7 +7,7 @@ namespace OpenZ.Sim
     {
         readonly List<(ZObject Unit, ZWaypoint Post)> frontScreen = new(6);
         readonly List<(ZObject Unit, ZWaypoint Post)> nextFrontScreen = new(6);
-        readonly List<(ZObject Flag, ZUnitSettings Threat, double Pressure, double Score)> defensiveAxes = new();
+        readonly List<(ZObject Flag, ZObject Contact, ZUnitSettings Threat, double Pressure, double Score)> defensiveAxes = new();
         double nextScreenReview;
 
         void PlanFrontDefense()
@@ -58,14 +58,14 @@ namespace OpenZ.Sim
                     }
                 if (!producing) continue;
                 double value = FlagImportance(flag);
-                double live = FrontPressure(flag, out _);
+                double live = FrontPressure(flag, out _, out var contact);
                 var forecast = ReinforcementsAt(flag);
                 if (live <= 0 && forecast.First > 24) continue;
                 double pressure = live + .65 * forecast.Near + .15 * (forecast.Soon - forecast.Near);
                 if (pressure <= 0) continue;
                 double longTerm = Math.Min(pressure, Math.Max(0, forecast.Later - forecast.Soon));
                 double score = value * (pressure + .08 * longTerm);
-                defensiveAxes.Add((flag, forecast.LeadThreat, pressure, score));
+                defensiveAxes.Add((flag, contact, forecast.LeadThreat, pressure, score));
             }
             defensiveAxes.Sort((a, b) =>
             {
@@ -80,18 +80,19 @@ namespace OpenZ.Sim
             {
                 var axis = defensiveAxes[i];
                 int limit = Math.Min(3, budget - nextFrontScreen.Count - (axes - i - 1));
-                int minimum = axis.Threat != null && axis.Threat.attack_damage_radius >= 45 ? 2 : 1;
+                bool armor = axis.Contact?.Kind == ZKind.Vehicle && axis.Contact.DamageIsMissile;
+                int minimum = armor || axis.Threat != null && axis.Threat.attack_damage_radius >= 45 ? 2 : 1;
                 double cover = 0;
                 for (int slot = 0; slot < limit && (slot < minimum || cover < axis.Pressure * 1.15); slot++)
                 {
-                    if (!AddScreenUnit(axis.Flag, axis.Threat, slot, out double power)) break;
+                    if (!AddScreenUnit(axis.Flag, axis.Contact, axis.Threat, slot, out double power)) break;
                     cover += power;
                 }
             }
             ReplaceScreen();
         }
 
-        bool AddScreenUnit(ZObject flag, ZUnitSettings threat, int slot, out double power)
+        bool AddScreenUnit(ZObject flag, ZObject contact, ZUnitSettings threat, int slot, out double power)
         {
             double dx = home.CenterX - flag.CenterX, dy = home.CenterY - flag.CenterY;
             double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
@@ -119,6 +120,13 @@ namespace OpenZ.Sim
                 double travel = SalvageTravel(unit, x, y, before: 12);
                 if (travel >= 12) continue;
                 double strength = ZAiCombat.Power(unit) * ScreenMatchup(unit.AttackRadius, unit.MoveSpeed, threat);
+                if (contact != null)
+                {
+                    if (!unit.CanAttackObject(contact)) continue;
+                    double exchange = AdjustForDuelReference(unit, contact, ZAiCombat.Exchange(unit, contact, true)) *
+                        GrenadeFirepowerMultiplier(unit, contact) / GrenadeFirepowerMultiplier(contact, unit);
+                    strength *= Math.Sqrt(Math.Clamp(exchange, .08, 3));
+                }
                 double score = strength / (1 + travel * .17) * (ScreenCovers(unit) ? 1.20 : 1);
                 if (score <= best) continue;
                 best = score;
@@ -161,6 +169,10 @@ namespace OpenZ.Sim
         bool ForecastAllowsAdvance(ZObject unit, ZObject flag, double travel)
         {
             if (level != ZBotDifficulty.Zod || world.Time < 50 || flag.Owner == team) return true;
+            FrontPressure(flag, out double contactAt, out var contact);
+            if (contact != null && contactAt <= travel + 2 && IsRobotAgainstTank(unit, contact) &&
+                contact.CanAttackObject(unit) && Engagement(unit, contact) < tuning.EngageRatio &&
+                !HasFireSupport(unit, contact)) return false;
             var forecast = ReinforcementsAt(flag);
             var threat = forecast.LeadThreat;
             if (threat == null || forecast.LeadAt > travel + 7 ||

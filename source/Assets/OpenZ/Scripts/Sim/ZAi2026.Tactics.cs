@@ -193,7 +193,11 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod)
                 exchange = AdjustForDuelReference(unit, target, exchange) *
                     GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
-            return weight == 0 ? exchange : exchange * (1 + weight * (LocalSupport(unit, target) - 1));
+            if (weight == 0) return exchange;
+            double support = LocalSupport(unit, target);
+            if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) && ScreenCovers(unit))
+                support *= support;
+            return exchange * (1 + weight * (support - 1));
         }
 
         double GrenadeFirepowerMultiplier(ZObject unit, ZObject target)

@@ -17,6 +17,7 @@ namespace OpenZ.Sim
         ZObject frontRunner => primaryFront.Runner;
         ZObject frontCover => primaryFront.Cover;
         readonly List<(ZObject Unit, double Arrival)> frontRunners = new(3);
+        readonly Dictionary<int, (double Pressure, double Earliest, ZObject Lead)> observedFrontPressure = new();
         double nextProductionFlagReview;
 
         void HoldProductionFlag()
@@ -394,10 +395,19 @@ namespace OpenZ.Sim
             return best / 6;
         }
 
-        double FrontPressure(ZObject flag, out double earliest)
+        double FrontPressure(ZObject flag, out double earliest) => FrontPressure(flag, out earliest, out _);
+
+        double FrontPressure(ZObject flag, out double earliest, out ZObject lead)
         {
+            if (observedFrontPressure.TryGetValue(flag.Id, out var observed))
+            {
+                earliest = observed.Earliest;
+                lead = observed.Lead;
+                return observed.Pressure;
+            }
             earliest = double.PositiveInfinity;
-            double pressure = 0;
+            lead = null;
+            double pressure = 0, strongest = 0;
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || !enemy.CanAttack()) continue;
@@ -416,8 +426,15 @@ namespace OpenZ.Sim
                 }
                 if (arrival > 10) continue;
                 earliest = Math.Min(earliest, arrival);
-                pressure += ZAiCombat.Power(enemy) / (1 + arrival * .11);
+                double threat = ZAiCombat.Power(enemy) / (1 + arrival * .11);
+                if (!enemy.IsMinion && threat > strongest)
+                {
+                    strongest = threat;
+                    lead = enemy;
+                }
+                pressure += threat;
             }
+            observedFrontPressure[flag.Id] = (pressure, earliest, lead);
             return pressure;
         }
 

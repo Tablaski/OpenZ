@@ -139,6 +139,7 @@ namespace OpenZ.Sim
         {
             sight.Observe();
             units.Clear(); producers.Clear(); forts.Clear(); objectives.Clear(); allies.Clear(); enemies.Clear(); infrastructure.Clear();
+            observedFrontPressure.Clear();
             orders.ResetClaims(); planned.Clear();
             home = null;
             observedOpposition = 0;

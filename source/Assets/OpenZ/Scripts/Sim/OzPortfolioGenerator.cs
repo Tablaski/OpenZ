@@ -859,7 +859,7 @@ namespace OpenZ.Sim
                     map.classes[i] == (int)ZClass.Road && map.classes[i + 1] == (int)ZClass.Road &&
                     map.classes[i + w] == (int)ZClass.Road && map.classes[i + w + 1] == (int)ZClass.Road));
 
-            bool HasTerritoryValue()
+            internal bool HasTerritoryValue()
             {
                 var blocked = OpeningObstacles();
                 var roads = RoadDistances(blocked);

@@ -422,11 +422,11 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryFinishOpposition(ZObject unit, bool immediateFortOnly = false)
+        bool TryFinishOpposition(ZObject unit, bool immediateFortOnly = false, double immediateFortHorizon = 8)
         {
             bool skilled = level >= ZBotDifficulty.Skilled;
             ZObject best = null;
-            double quickest = immediateFortOnly ? 8 : 60;
+            double quickest = immediateFortOnly ? immediateFortHorizon : 60;
             double firepower = Math.Max(1, ZAiCombat.Firepower(unit));
 
             // Only units seen at this observation are candidates. The world still decides who has been eliminated.

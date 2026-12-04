@@ -214,6 +214,13 @@ namespace OpenZ.Sim
             double arrival = distance / speed;
             if (distance > 820 || world.Time + arrival + 2 < assaultArrival || world.Time + arrival > assaultUntil + 5 ||
                 HasMissionOtherThanCombat(unit) || InWithdrawalArea(unit, x, y) || !Reachable(unit, x, y, 2)) return false;
+            if (level == ZBotDifficulty.Zod && SalvageOrder(unit, assaultFort, WpMode.Attack) &&
+                assaultFort.GetCreationPoint(out int insideX, out int insideY))
+            {
+                double entry = SalvageTravel(unit, x, y) +
+                    Math.Sqrt(ZAiGeometry.DistanceSquared(x, y, insideX, insideY)) / speed;
+                if (TryFinishOpposition(unit, immediateFortOnly: true, immediateFortHorizon: entry)) return true;
+            }
             if (!CanSurviveFortApproach(unit, assaultFort, x, y, arrival))
                 return TrySuppressFortGuard(unit, assaultFort, x, y);
             return Issue(unit, assaultFort, WpMode.EnterFort);

@@ -178,6 +178,10 @@ namespace OpenZ.Sim
                 if (options.Shape == 0 && settings.size == 1 && settings.shape == 3) settings.shape = 1 + random.Next(2);
                 settings.sectors = Math.Min(1, settings.sectors);
                 settings.bridges = 2;
+                // Close starts and island crossings compete for the same dry approaches.
+                // Auto can draw a light rock layout. Explicit density still keeps its normal checks.
+                if (options.Rocks < 0 && settings.forts == 1 && random.Next(4) != 0)
+                    settings.rocks = 1;
             }
             settings.shoreYards = feature == Specialty.CarParks && reference?.Feature == Specialty.CarParks;
             return settings;

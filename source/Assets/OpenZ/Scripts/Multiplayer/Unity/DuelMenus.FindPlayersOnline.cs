@@ -166,6 +166,7 @@ namespace OpenZ.Multiplayer
             if (findOnlineMessages != null)
             {
                 findOnlineMessages.Listen();
+                findOnlineDirty = true;
                 return;
             }
             findId = findOnline.UserId.ToString();
@@ -300,8 +301,9 @@ namespace OpenZ.Multiplayer
                 .Select(invitation => invitation.to).Distinct().Take(7).ToArray();
             string signature = string.Join(",", guests.Prepend(findId));
             if (signature == findGroupPublished) return;
-            findGroupPublished = signature;
-            foreach (string guest in guests) SendFindOnline(guest, FindPacket("group", text: signature), report: false);
+            bool sent = true;
+            foreach (string guest in guests) sent &= SendFindOnline(guest, FindPacket("group", text: signature), report: false);
+            if (sent) findGroupPublished = signature;
         }
 
         void StartFindProbe(string sender, bool warmed = false)
@@ -326,8 +328,9 @@ namespace OpenZ.Multiplayer
             string json = game == null ? "" : JsonUtility.ToJson(game);
             string signature = json + string.Concat(guests);
             if (signature == findPrivatePublished && Time.realtimeSinceStartupAsDouble < findNextSearch) return;
-            findPrivatePublished = signature;
-            foreach (string guest in guests) SendFindOnline(guest, FindPacket("private-game", text: json), report: false);
+            bool sent = true;
+            foreach (string guest in guests) sent &= SendFindOnline(guest, FindPacket("private-game", text: json), report: false);
+            if (sent) findPrivatePublished = signature;
         }
 
         void ReportFindOnline(string message)

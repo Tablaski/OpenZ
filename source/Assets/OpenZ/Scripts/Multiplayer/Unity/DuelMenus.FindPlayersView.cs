@@ -158,6 +158,7 @@ namespace OpenZ.Multiplayer
             Label(left, "HOST / FORMAT", 30, 70, 245, 16, OzUi.Muted);
             Label(left, "PLAYERS", 370, 70, 145, 16, OzUi.Muted);
             Label(left, "STATE", 548, 70, 160, 16, OzUi.Muted);
+            Label(left, "ACTION", 767, 70, 157, 16, OzUi.Muted);
             var list = Scroll(left, 24, 104, 1102, height - 205, false, Math.Max(height - 205, records.Length * 70));
             if (records.Length == 0) Label(list, "No compatible games. Create a public game to get started.", 18, 19, 1050, 21, OzUi.Muted);
             for (int i = 0; i < records.Length; i++)
@@ -353,7 +354,7 @@ namespace OpenZ.Multiplayer
             {
                 for (int i = 0; i < FindAlertTitles.Length; i++)
                 {
-                    int category = i == 3 ? 0 : i == 2 ? 1 : i == 1 ? 2 : 3;
+                    int category = i;
                     var row = FindRow(panel, 0, 568, 74, false);
                     row.TL(24, cursor, 568, 73);
                     FindIndicator(row, 12, 13, 15, FindAlertColors[category], false);

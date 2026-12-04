@@ -444,10 +444,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered)
+        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered, double damageLimit = .85)
         {
             double eta = SalvageTravel(unit, x, y);
-            if (double.IsInfinity(eta) || RouteDamage(unit, x, y, eta) >= unit.Health * .85) return false;
+            if (double.IsInfinity(eta) || RouteDamage(unit, x, y, eta) >= unit.Health * damageLimit) return false;
             if (!threat.CanMove || threat.Stunned) return true;
             double pursuerEta = SalvageTravel(threat, x, y);
             if (double.IsInfinity(pursuerEta)) return true;
@@ -568,9 +568,55 @@ namespace OpenZ.Sim
             ZAiGeometry.DistanceSquared(target, unit.CenterX, unit.CenterY) <= 280L * 280 &&
             AllowsTactic(Tactic.UseApc, unit.Id, target.Id);
 
-        bool SafeRepairApproach(ZObject unit, ZObject site) =>
-            Occasion(unit.Id, site.Id, 25) >= tuning.RetreatSafetyChance ||
-            RetreatExposure(unit, null, site.CenterX, site.CenterY) <= 0;
+        bool SafeRepairApproach(ZObject unit, ZObject site)
+        {
+            if (level == ZBotDifficulty.Zod && site.Type == "repair")
+                return RepairRouteSurvivable(unit, site, out _);
+            return Occasion(unit.Id, site.Id, 25) >= tuning.RetreatSafetyChance ||
+                RetreatExposure(unit, null, site.CenterX, site.CenterY) <= 0;
+        }
+
+        double nextRepairReview;
+
+        void ReviewRepairApproaches()
+        {
+            if (world.Time < nextRepairReview) return;
+            nextRepairReview = world.Time + .75;
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || !unit.CanOverwriteWP() || unit.Waypoints.Count == 0) continue;
+                var order = unit.Waypoints[0];
+                if (order.mode != WpMode.UnitRepair) continue;
+                var station = world.Get(order.refId);
+                if (station == null || !station.CanRepairUnit(team) || !Alive(station)) continue;
+                if (RepairRouteSurvivable(unit, station, out var threat)) continue;
+                if (threat != null && BackOut(unit, threat)) continue;
+                orders.Stop(unit, unit.AttackObject);
+            }
+        }
+
+        bool RepairRouteSurvivable(ZObject unit, ZObject station, out ZObject pursuer)
+        {
+            pursuer = null;
+            if (!station.GetRepairEntrance(out int x, out int y)) return false;
+            double closest = double.PositiveInfinity;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
+                double gap = ZAiGeometry.Distance(enemy, unit);
+                if (gap > enemy.RangeTo(unit) + 60 || gap >= closest) continue;
+                bool chasing = enemy.AttackObject == unit ||
+                    enemy.AttackObject?.Leader == unit ||
+                    (unit.CenterX - enemy.CenterX) * enemy.Dx + (unit.CenterY - enemy.CenterY) * enemy.Dy >
+                        gap * Math.Max(1, enemy.AiTravelSpeed) * .30;
+                if (!chasing) continue;
+                pursuer = enemy;
+                closest = gap;
+            }
+            if (pursuer != null) return CanEscapeAlong(unit, pursuer, x, y, covered: true, damageLimit: .50);
+            double eta = SalvageTravel(unit, x, y);
+            return !double.IsInfinity(eta) && RouteDamage(unit, x, y, eta) < unit.Health * .50;
+        }
 
         ZObject DangerousFor(ZObject position)
         {

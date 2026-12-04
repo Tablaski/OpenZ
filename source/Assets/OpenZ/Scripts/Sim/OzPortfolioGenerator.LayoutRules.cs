@@ -285,12 +285,7 @@ namespace OpenZ.Sim
             {
                 var left = islandHubs[0];
                 int centre = left.X + left.W / 2 - 2;
-                // Close forts retain a dry flank route. A single pair of shore bridges and
-                // the island-to-island link leave room for their entrances and nearby objectives.
-                var shoreColumns = CloseIslandForts
-                    ? new[] { random.Next(2) == 0 ? centre : w - centre - 4 }
-                    : new[] { centre, w - centre - 4 };
-                foreach (int column in shoreColumns)
+                foreach (int column in new[] { centre, w - centre - 4 })
                 {
                     int top = left.Y - 1;
                     while (top > 6 && WetAt(column + 1, top) && WetAt(column + 2, top)) top--;
@@ -996,12 +991,17 @@ namespace OpenZ.Sim
                 }
             }
 
-            bool LateralBanksAreBalanced(ZMapData.Obj bridge, bool[] withDeckClosed, int from, int to)
+            bool IsLateralBridge(ZMapData.Obj bridge)
             {
                 var span = Bounds(bridge);
-                bool lateral = bridge.oid == 6 ? Math.Abs(span.X + span.W / 2 - cx) >= w * .18 :
+                return bridge.oid == 6 ? Math.Abs(span.X + span.W / 2 - cx) >= w * .18 :
                     Math.Abs(span.Y + span.H / 2 - cy) >= h * .18;
-                if (!lateral) return true;
+            }
+
+            bool LateralBanksAreBalanced(ZMapData.Obj bridge, bool[] withDeckClosed, int from, int to)
+            {
+                if (!IsLateralBridge(bridge)) return true;
+                var span = Bounds(bridge);
                 var combat = map.objects.Where(o => o.owner == "neutral" && (o.ot == 3 || o.ot == 4 && o.oid != 6)).ToArray();
                 var first = Equipment(from, firstBank: true);
                 var second = Equipment(to, firstBank: false);
@@ -1031,6 +1031,37 @@ namespace OpenZ.Sim
                     }
                     return ready.OrderBy(o => o.Kind, StringComparer.Ordinal).ThenBy(o => o.Cost).ToArray();
                 }
+            }
+
+            bool[] islandBankEquipmentClearance;
+
+            bool EquipmentAwayFromIslandBanks(int x, int y, int width, int height)
+            {
+                if (!CloseIslandForts) return true;
+                if (islandBankEquipmentClearance == null)
+                {
+                    // Both banks of a lateral deck should have comparable opening equipment.
+                    // Reserve that approach before placing the separate vehicle parks.
+                    islandBankEquipmentClearance = new bool[w * h];
+                    var opening = OpeningObstacles();
+                    foreach (var bridge in Bridges.Where(IsLateralBridge))
+                    {
+                        var closed = (bool[])opening.Clone();
+                        int length = bridge.extra_links + 5;
+                        for (int row = 0; row < length; row++)
+                        for (int lane = 1; lane <= 2; lane++)
+                            closed[DeckTile(bridge, lane, row)] = true;
+                        var costs = TravelDistances(closed, new[] { DeckTile(bridge, 1, -2), DeckTile(bridge, 1, length) },
+                            vehicle: false, weighted: true);
+                        for (int tile = 0; tile < costs.Length; tile++)
+                            if (costs[tile] is >= 0 and <= 16 * 5)
+                                islandBankEquipmentClearance[tile] = islandBankEquipmentClearance[Mirror(tile)] = true;
+                    }
+                }
+                for (int row = Math.Max(0, y - 1); row < Math.Min(h, y + height + 1); row++)
+                for (int column = Math.Max(0, x - 1); column < Math.Min(w, x + width + 1); column++)
+                    if (islandBankEquipmentClearance[Index(column, row)]) return false;
+                return true;
             }
 
             bool FlagKeepsBridgeClearance(int x, int y)

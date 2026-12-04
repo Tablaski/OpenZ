@@ -8,7 +8,7 @@ Choose a published player, click **Read what's new**, then **Install game** or *
 
 Use **Installation options** to choose the destination and optionally reuse files from an existing extracted build. **Manual ZIP download** opens the GitHub releases for manual installation: extract both player ZIPs from the same version into one destination. GitHub's automatic source ZIP is not a playable download.
 
-Click **PLAY** or **UNIT EDITOR**. The editor's direct launcher is also in `Unit Editor/Open Unit Editor.bat` inside every new player.
+Click **PLAY** to start the game or **UNIT EDITOR** to open the playground.
 
 ## Retrieve any main/dev source revision and compile it
 

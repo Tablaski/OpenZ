@@ -8,6 +8,7 @@ namespace OpenZ.Sim
         readonly List<LocalChoice> localChoices = new(8);
         readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
         const double SupportDamageMargin = 1.15;
+        double nextAdvanceSupportReview;
 
         static double SupportSafetyMargin(double arrival) => 1.75 + Math.Min(1.75, arrival * .20);
 
@@ -196,18 +197,22 @@ namespace OpenZ.Sim
         void CoordinateCombatSupport()
         {
             if (EmergencyAtHome) return;
+            bool coordinated = level == ZBotDifficulty.Zod;
+            bool anticipate = coordinated && world.Time >= 50 && world.Time >= nextAdvanceSupportReview;
+            if (anticipate) nextAdvanceSupportReview = world.Time + .75;
             ZObject helper = null, partner = null, pursuer = null;
             double best = 0;
             foreach (var unit in units)
             {
                 var threat = ThreatNeedingSupport(unit);
-                if (threat == null || !enemies.Contains(threat) || !threat.WithinAttackRadius(unit) ||
+                double contact = 0;
+                if (threat == null && anticipate) threat = ThreatOnAdvance(unit, out contact);
+                if (threat == null || !enemies.Contains(threat) || contact <= 0 && !threat.WithinAttackRadius(unit) ||
                     !threat.CanAttackObject(unit)) continue;
                 double deadline = threat.AiWeaponWait + Math.Max(0, Math.Ceiling(unit.Health /
                     (double)Math.Max(1, threat.Damage)) - 1) * threat.AttackSpeed;
-                bool coordinated = level == ZBotDifficulty.Zod;
                 if (coordinated && threat.Stunned) continue;
-                if (coordinated) deadline = Math.Min(12, TimeBeforeNeutralized(unit, threat));
+                if (coordinated) deadline = contact + Math.Min(12, TimeBeforeNeutralized(unit, threat));
                 if (deadline <= .25 || !coordinated && deadline > 8) continue;
                 reliefShooters.Clear();
                 foreach (var ally in units)
@@ -247,6 +252,13 @@ namespace OpenZ.Sim
                 });
                 double returnFire = unit.AttackObject == threat && unit.WithinAttackRadius(threat)
                     ? ExpectedCombatFirepower(unit, threat) * Math.Max(0, deadline - unit.AiWeaponWait) : 0;
+                if (contact > 0)
+                {
+                    double firstShot = TimeToFire(unit, threat, deadline);
+                    if (unit.DamageIsMissile) firstShot += ZAiGeometry.Distance(unit, threat) / Math.Max(1, unit.MissileSpeed);
+                    if (firstShot < deadline && SafeShot(unit, threat))
+                        returnFire = ReliefDamage(unit, threat, firstShot, ExpectedCombatFirepower(unit, threat), deadline);
+                }
                 double needed = Math.Max(0, threat.Health * SupportDamageMargin - returnFire);
                 int limit = Math.Min(6, reliefShooters.Count);
                 for (int i = 0; i < limit; i++)
@@ -284,6 +296,43 @@ namespace OpenZ.Sim
         double ExpectedCombatFirepower(ZObject attacker, ZObject target) =>
             ZAiCombat.Firepower(attacker) * GrenadeFirepowerMultiplier(attacker, target) *
             (1 - ZAiCombat.Avoidance(target, attacker)) * AdjustForDuelReference(attacker, target, 1);
+
+        ZObject ThreatOnAdvance(ZObject unit, out double arrival)
+        {
+            arrival = 0;
+            if (planned.Contains(unit.Id) || unit.Stunned || !unit.CanAttack() || !unit.IsMoving ||
+                unit.Waypoints.Count == 0 || unit.Waypoints[0].mode is not (WpMode.Move or WpMode.Attack) ||
+                withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time < withdrawal.Since + withdrawal.Delay)
+                return null;
+
+            var order = unit.Waypoints[0];
+            double horizon = Math.Min(7, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, order.x, order.y)) /
+                Math.Max(1, unit.AiTravelSpeed));
+            ZObject next = null;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
+                    ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > 400L * 400) continue;
+                double dx = enemy.CenterX - unit.CenterX, dy = enemy.CenterY - unit.CenterY;
+                if (dx * unit.Dx + dy * unit.Dy <= 0) continue;
+                contacts.TryGetValue(enemy.Id, out var motion);
+                double vx = unit.Dx - motion.Vx, vy = unit.Dy - motion.Vy;
+                double speed = vx * vx + vy * vy;
+                double closing = dx * vx + dy * vy;
+                double radius = enemy.RangeTo(unit);
+                double gap = dx * dx + dy * dy - radius * radius;
+                double discriminant = closing * closing - speed * gap;
+                if (gap <= 0 || speed < 1 || closing <= 0 || discriminant < 0) continue;
+                double entry = gap / (closing + Math.Sqrt(discriminant));
+                if (entry > horizon || Engagement(unit, enemy) >= 1.10) continue;
+                int x = unit.CenterX + (int)(entry * unit.Dx), y = unit.CenterY + (int)(entry * unit.Dy);
+                if (!Reachable(unit, x, y) || world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, x, y)) continue;
+                next = enemy;
+                arrival = entry;
+                horizon = entry;
+            }
+            return next;
+        }
 
         double TimeBeforeNeutralized(ZObject unit, ZObject threat)
         {

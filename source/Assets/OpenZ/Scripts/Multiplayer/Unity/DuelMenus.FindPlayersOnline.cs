@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 #if OPENZ_EOS
@@ -23,8 +24,32 @@ namespace OpenZ.Multiplayer
         }
 
 #if OPENZ_EOS
-        static readonly FindPlayersEosConnection.Configuration FindOnlineConfig =
-            FindPlayersEosConnection.Configuration.FromEnvironment();
+        static FindPlayersEosConnection.Configuration? findOnlineConfig;
+        static FindPlayersEosConnection.Configuration FindOnlineConfig => findOnlineConfig ??= LoadFindOnlineConfig();
+
+        [Serializable] sealed class FindOnlineClientProfile
+        {
+            public string productId, sandboxId, deploymentId, clientId, clientSecret;
+        }
+
+        static FindPlayersEosConnection.Configuration LoadFindOnlineConfig()
+        {
+            var environment = FindPlayersEosConnection.Configuration.FromEnvironment();
+            if (environment.IsComplete) return environment;
+            string path = Path.Combine(Application.streamingAssetsPath, "OpenZFindPlayers.json");
+            try
+            {
+                if (!File.Exists(path) || new FileInfo(path).Length > 4096) return default;
+                var profile = JsonUtility.FromJson<FindOnlineClientProfile>(File.ReadAllText(path));
+                return profile == null ? default :
+                    new FindPlayersEosConnection.Configuration(profile.productId, profile.sandboxId, profile.deploymentId,
+                        profile.clientId, profile.clientSecret);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException)
+            {
+                return default;
+            }
+        }
         FindPlayersEosConnection findOnline;
         FindPlayersEosPresence findOnlinePresence;
         FindPlayersEosMessages findOnlineMessages;
@@ -58,6 +83,7 @@ namespace OpenZ.Multiplayer
         void RefreshFindOnline()
         {
             bool searching = findAvailable || page == Page.FindPlayers;
+            if (string.IsNullOrWhiteSpace(name) || name.Equals("PLAYER", StringComparison.OrdinalIgnoreCase)) return;
             if (findOnline == null)
             {
                 if (!searching && findHostLink == null) return;
@@ -291,6 +317,8 @@ namespace OpenZ.Multiplayer
 
         void EndFindOnline()
         {
+            findOnlineDirty = false;
+            if (findOnline != null) findOnline.SignInCompleted -= FindSignedIn;
             findOnlineMessages?.Dispose();
             findOnlinePresence?.Withdraw(_ => { });
             findOnline?.Tick();

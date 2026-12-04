@@ -579,9 +579,51 @@ namespace OpenZ.Sim
                 else continue;
                 value /= 1 + distance / Math.Max(90, unit.MoveSpeed * 7);
                 if (value <= bestScore || !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
+                if (level == ZBotDifficulty.Zod && (option == WpMode.Move || option == WpMode.Enter ||
+                    option == WpMode.PickupGrenades) && !SafeObjectiveRoute(unit, target.CenterX, target.CenterY)) continue;
                 best = target; mode = option; bestScore = value;
             }
             return best;
+        }
+
+        bool SafeObjectiveRoute(ZObject unit, int x, int y)
+        {
+            double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
+            double travel = distance / Math.Max(1, unit.AiTravelSpeed);
+            // Recheck long orders as their real path becomes known. Assess the part that can be acted on now.
+            double duration = Math.Min(8, travel);
+            double step = Math.Min(1, duration / Math.Max(.01, travel));
+            int aheadX = unit.CenterX + (int)((x - unit.CenterX) * step);
+            int aheadY = unit.CenterY + (int)((y - unit.CenterY) * step);
+            return RouteDamage(unit, aheadX, aheadY, duration + .5) < unit.Health * .40;
+        }
+
+        double nextObjectiveRouteReview;
+
+        void ReviewObjectiveRoutes()
+        {
+            if (world.Time < nextObjectiveRouteReview) return;
+            nextObjectiveRouteReview = world.Time + .75;
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || !unit.CanOverwriteWP() || unit.Stunned || unit.BehaviorDodging ||
+                    unit.Waypoints.Count == 0) continue;
+                var waypoint = unit.Waypoints[0];
+                if (waypoint.refId < 0 || world.Get(waypoint.refId) is not ZObject target) continue;
+                if (waypoint.mode != WpMode.Enter && waypoint.mode != WpMode.PickupGrenades &&
+                    (waypoint.mode != WpMode.Move || target.Type != "flag")) continue;
+                if (ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) <= 24L * 24) continue;
+                int x = waypoint.x, y = waypoint.y;
+                if (unit.IsMoving && !unit.PathPending)
+                {
+                    x = unit.PathTargetX;
+                    y = unit.PathTargetY;
+                    if (ZAiGeometry.DistanceSquared(unit, x, y) < 24L * 24 && unit.PathNextPoint is { } next)
+                        (x, y) = next;
+                }
+                if (!SafeObjectiveRoute(unit, x, y) && orders.Stop(unit, unit.AttackObject))
+                    planned.Add(unit.Id);
+            }
         }
 
         bool NeedsPassengers(ZObject target, ZObject unit) => target.Type == "apc" &&

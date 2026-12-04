@@ -24,7 +24,7 @@ namespace OpenZ.Sim
         {
             if (EmergencyAtHome || world.Time < nextProductionFlagReview) return;
             nextProductionFlagReview = world.Time + .75;
-            ZObject defender = null, partner = null, intruder = null;
+            ZObject defender = null, intruder = null;
             double best = 0;
             foreach (var flag in world.Flags)
             {
@@ -38,75 +38,33 @@ namespace OpenZ.Sim
                     if (!enemy.IsUnit || !enemy.IsMobile || enemy.IsShuttle || !enemy.CanMove || enemy.Stunned ||
                         !world.CanCaptureFlag(enemy.Owner, flag)) continue;
                     double gap = ZAiGeometry.Distance(enemy, flag);
-                    if (gap > 270) continue;
+                    if (gap > 225) continue;
                     if (gap > 60 && (!contacts.TryGetValue(enemy.Id, out var observed) ||
                         (flag.CenterX - observed.X) * observed.Vx + (flag.CenterY - observed.Y) * observed.Vy <= gap * 2))
                         continue;
-                    double arrival = SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true, before: 12);
-                    if (arrival > 12) continue;
-                    double needed = Math.Max(0, enemy.Health * SupportDamageMargin -
-                        IncomingFriendlyFire(world.PendingMissiles, enemy, arrival) -
-                        IncomingFriendlyFire(world.QueuedMissiles, enemy, arrival));
-                    if (needed <= 0) continue;
-                    reliefShooters.Clear();
+                    double arrival = SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
+                    if (arrival > 9) continue;
                     foreach (var unit in units)
                     {
-                        if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew ||
+                        if (planned.Contains(unit.Id) || IsFrontCover(unit) || unit == fortReserve || unit == sortieCrew ||
                             siegeCrew.Contains(unit) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                             HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
                             !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy) ||
                             ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > 360L * 360) continue;
-                        if (!unit.WithinAttackRadius(enemy) && (IsFrontCover(unit) ||
-                            !CanCommitAttack(unit, enemy))) continue;
-                        double shot = TimeToFire(unit, enemy, arrival);
-                        if (unit.DamageIsMissile)
-                            shot += ZAiGeometry.Distance(unit, enemy) / Math.Max(1, unit.MissileSpeed);
-                        if (shot >= arrival) continue;
-                        double firepower = ExpectedCombatFirepower(unit, enemy);
-                        double damage = ReliefDamage(unit, enemy, shot, firepower, arrival);
-                        if (damage > 0) reliefShooters.Add((unit, shot, firepower, damage / (1 + shot)));
-                    }
-                    reliefShooters.Sort((a, b) =>
-                    {
-                        int value = b.Score.CompareTo(a.Score);
-                        return value != 0 ? value : a.Unit.Id.CompareTo(b.Unit.Id);
-                    });
-                    int limit = Math.Min(5, reliefShooters.Count);
-                    for (int i = 0; i < limit; i++)
-                    {
-                        var first = reliefShooters[i];
-                        double damage = ReliefDamage(first.Unit, enemy, first.Shot, first.Firepower, arrival);
-                        if (damage >= needed)
-                        {
-                            Consider(first.Unit, null, first.Shot);
+                        double shot = TimeToFire(unit, enemy, arrival + 1);
+                        if (shot > arrival + 1 || !unit.WithinAttackRadius(enemy) && !CanCommitAttack(unit, enemy))
                             continue;
-                        }
-                        for (int j = i + 1; j < limit; j++)
-                        {
-                            var second = reliefShooters[j];
-                            if (damage + ReliefDamage(second.Unit, enemy, second.Shot, second.Firepower, arrival) >= needed)
-                                Consider(first.Unit, second.Unit, Math.Max(first.Shot, second.Shot));
-                        }
-                    }
-
-                    void Consider(ZObject first, ZObject second, double shot)
-                    {
-                        double score = factories / (1 + shot + arrival * .3 + (second == null ? 0 : .35));
-                        if (score <= best) return;
-                        best = score;
-                        defender = first;
-                        partner = second;
+                        double value = factories * (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
+                            (1 + shot + arrival * .3);
+                        if (value <= best) continue;
+                        best = value;
+                        defender = unit;
                         intruder = enemy;
                     }
                 }
             }
-            if (defender == null) return;
-            if (SalvageOrder(defender, intruder, WpMode.Attack)) planned.Add(defender.Id);
-            else if (!Issue(defender, intruder, WpMode.Attack, urgent: true, reason: "Intercept a production flag capture"))
-                return;
-            if (partner == null) return;
-            if (SalvageOrder(partner, intruder, WpMode.Attack)) planned.Add(partner.Id);
-            else Issue(partner, intruder, WpMode.Attack, urgent: true, reason: "Cover a production flag together");
+            if (defender != null && !SalvageOrder(defender, intruder, WpMode.Attack))
+                Issue(defender, intruder, WpMode.Attack, reason: "Defend a production flag");
         }
 
         void PlanFront()

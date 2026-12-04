@@ -26,7 +26,8 @@ namespace OpenZ.Multiplayer
             if (findLatestRelease != null)
                 Button(root, "UPDATE TO " + findLatestRelease, 855, 45, 296, () => Application.OpenURL(FindReleasePage));
             Button(root, "NOTIFICATIONS", 1164, 45, 188, () => { findDialog = FindDialog.Notifications; dirty = true; });
-            Button(root, FindModes[findMode], 1364, 45, 223, () => { findDialog = FindDialog.Availability; dirty = true; });
+            string availability = findMode switch { 0 => "ALWAYS", 1 => "MANUAL", _ => "OFF" };
+            Button(root, "AVAILABILITY / " + availability, 1364, 45, 223, () => { findDialog = FindDialog.Availability; dirty = true; });
             Button(root, name, 1599, 45, 262, () => { findDraft = name; findDialog = FindDialog.Name; dirty = true; });
             Button(root, "PLAYERS LOOKING", 60, 137, 242, () => { findGames = false; dirty = true; }, !findGames);
             Button(root, "PUBLIC GAMES", 310, 137, 223, () => { findGames = true; dirty = true; }, findGames);
@@ -106,7 +107,8 @@ namespace OpenZ.Multiplayer
                 Label(row, (player == findId ? name : FindName(player)) +
                     (player == findId ? " / You" : members.Contains(player) ? " / Accepted" : " / Pending"), 12, 10, 560, 18, OzUi.Ink);
             }
-            Button(group, "OPEN PRIVATE LOBBY", 24, 232, 276, () => StartFindMatch(false), enabled: !R.InMatch && !R.Connected);
+            Button(group, "OPEN PRIVATE LOBBY", 24, 232, 276, () => StartFindMatch(false),
+                enabled: !R.InMatch && !R.Connected && (!FindOnlineConfigured || FindGroupLeader() == findId));
             Button(group, "OPEN PUBLIC LOBBY", 312, 232, 297, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
 
             float dmHeight = height - 310;
@@ -166,12 +168,12 @@ namespace OpenZ.Multiplayer
                 Label(row, game.format + (game.isPublic ? "" : " / Private"), 19, 46, 290, 15, OzUi.Muted);
                 Label(row, game.players + " / " + game.seats, 346, 21, 145, 20, OzUi.Ink);
                 Label(row, FindGameStatus(game), 524, 21, 277, 19, OzUi.Ink);
-                if (FindOpenSeats(game) > 0 || CanWatchFindGame(game)) Button(row, CanWatchFindGame(game) ? "WATCH" : "JOIN",
-                    853, 13, 178, () => JoinFindGame(game), true, !R.InMatch && !R.Connected);
-                else Button(row, findWaiting == game.host ? "WAITING" : "WAIT", 853, 13, 178, () =>
-                {
-                    findWaiting = findWaiting == game.host ? null : game.host; dirty = true;
-                });
+                bool open = FindOpenSeats(game) > 0;
+                bool canWatch = CanWatchFindGame(game);
+                if (open || canWatch) Button(row, canWatch ? "JOIN AS GHOST" : "JOIN",
+                    743, 13, 185, () => JoinFindGame(game), true, !R.InMatch && !R.Connected);
+                if (!open) Button(row, findWaiting == game.host ? "WAITING" : "WAIT", canWatch ? 937 : 853, 13,
+                    canWatch ? 142 : 178, () => ToggleFindWait(game));
             }
             Label(left, "Wait for a seat to open for the next round.", 24, height - 74, 640, 18, OzUi.Muted);
             Button(left, "CREATE PUBLIC GAME", 789, height - 85, 337, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
@@ -188,7 +190,20 @@ namespace OpenZ.Multiplayer
             }
             Label(details, chosen.map + " / " + chosen.format, 24, 353, 585, 24, OzUi.Ink);
             Label(details, FindGameStatus(chosen) + " / " + chosen.players + " of " + chosen.seats + " players", 24, 399, 585, 19, OzUi.Muted);
-            Label(details, "Connection measured after joining.", 24, 439, 585, 19, OzUi.Muted);
+            Label(details, chosen.allowGhosts ? "Ghosts allowed during this match" : "Ghost arrivals closed during this match",
+                24, 430, 585, 19, OzUi.Muted);
+            Label(details, "Match connection measured after joining.", 24, 465, 585, 17, OzUi.Muted);
+            if (FindOpenSeats(chosen) > 0 || CanWatchFindGame(chosen))
+                Button(details, CanWatchFindGame(chosen) ? "JOIN AS GHOST" : "JOIN", 24, 510, 240,
+                    () => JoinFindGame(chosen), true, !R.InMatch && !R.Connected);
+            if (FindOpenSeats(chosen) == 0)
+                Button(details, findWaiting == chosen.host ? "STOP WAITING" : "WAIT FOR A SEAT", 274, 510, 299, () => ToggleFindWait(chosen));
+        }
+
+        void ToggleFindWait(FindGame game)
+        {
+            findWaiting = findWaiting == game.host ? null : game.host;
+            dirty = true;
         }
 
         static string FindGameStatus(FindGame game) => (game.players >= game.seats ? "Full / " : "") +
@@ -263,15 +278,19 @@ namespace OpenZ.Multiplayer
         void BuildFindAvailabilityDialog()
         {
             var panel = Panel("MULTIPLAYER AVAILABILITY", 443, 207, 1034, 636);
-            Label(panel, "Let compatible players find you while you play Solo or Skirmish.", 30, 84, 974, 23, OzUi.Ink);
-            string[] explanations = { "Show your name and activity while the game is open and receive multiplayer alerts.",
-                "Choose when you appear in Find Players using the PvP status button.",
-                "Stay hidden and pause background alerts. You can still open Find Players." };
-            for (int i = 0; i < FindModes.Length; i++)
+            Label(panel, "Let compatible players find you while you play Solo or Skirmish. You can change this anytime in Find Players.",
+                30, 79, 974, 23, OzUi.Ink).Body(30, 79, 974);
+            string[] labels = { "I'M ALWAYS AVAILABLE TO PLAY MULTIPLAYER", "I'LL SET MY AVAILABILITY MYSELF", "DISABLE FOR NOW" };
+            string[] explanations = { "While the game is open, other players can see your name and activity. You receive alerts for players, seats, messages and invitations.",
+                "Use the small PvP button to appear in Find Players and receive alerts only when you switch it on.",
+                "Stay hidden and turn off background alerts. You can still open Find Players yourself." };
+            for (int i = 0; i < labels.Length; i++)
             {
                 int mode = i;
-                Button(panel, FindModes[i], 30, 144 + i * 105, 974, () => { findMode = mode; dirty = true; }, findMode == i, height: 51);
-                Label(panel, explanations[i], 40, 201 + i * 105, 954, 19, OzUi.Muted);
+                var button = Button(panel, "     " + labels[i], 30, 144 + i * 105, 974, () => { findMode = mode; dirty = true; },
+                    findMode == i, height: 51, alignLeft: true);
+                FindIndicator(button, 17, 18, 14, findMode == i ? (Color)OzUi.GM950 : FindQuiet, findMode != i);
+                Label(panel, explanations[i], 48, 202 + i * 105, 950, 17, OzUi.Muted).Body(48, 202 + i * 105, 950);
             }
             if (FindOnlineConfigured && findDialog != FindDialog.Welcome)
             {
@@ -413,6 +432,12 @@ namespace OpenZ.Multiplayer
                 if (invitation != null) return FindName(invitation.from) + " invited you to play.";
             }
             int count = findCounts[category];
+            if (category == 2 && count == 1)
+            {
+                var unread = findState.messages.FirstOrDefault(message => message.to == findId && !message.read &&
+                    findState.Compatible(message.from, findCompatibility));
+                if (unread != null) return "1 unread from " + FindName(unread.from);
+            }
             return category switch
             {
                 0 => count == 1 ? "1 open seat in a compatible game" : count + " open seats in compatible games",

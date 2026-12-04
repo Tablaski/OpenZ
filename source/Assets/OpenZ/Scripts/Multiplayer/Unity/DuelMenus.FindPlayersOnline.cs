@@ -54,11 +54,12 @@ namespace OpenZ.Multiplayer
         FindPlayersEosPresence findOnlinePresence;
         FindPlayersEosMessages findOnlineMessages;
         readonly Dictionary<string, long> findPrivateUpdates = new();
+        readonly Dictionary<string, string[]> findRemoteGroups = new();
         readonly Dictionary<string, (double start, int count)> findPacketLimits = new();
         readonly Dictionary<string, (string id, double start, bool warmed)> findProbes = new();
         readonly Dictionary<string, (int ms, double expires)> findLatency = new();
         double findNextOnlineTick, findNextSearch;
-        string findPublished, findPrivatePublished;
+        string findPublished, findPrivatePublished, findGroupPublished;
         bool findOnlineRefreshing, findOnlineDirty;
 
         void TickFindOnline()
@@ -113,6 +114,7 @@ namespace OpenZ.Multiplayer
             findOnlineDirty = false;
             var self = CurrentFindPlayer();
             var game = CurrentFindGame();
+            PublishFindGroup();
             PublishPrivateGame(game);
             if (game?.isPublic != true) game = null;
             if (game != null) game.guests.Clear();
@@ -206,6 +208,7 @@ namespace OpenZ.Multiplayer
             }
             foreach (var message in findState.messages.Where(message => !oldMessages.Contains(message.id)).ToArray())
                 if (!SendFindOnline(message.to, FindPacket("message", message.id, text: message.text))) findState.messages.Remove(message);
+            findOnlineDirty = true;
             ApplyFindDirectory(findState, notify, findState);
         }
 
@@ -263,6 +266,13 @@ namespace OpenZ.Multiplayer
                     }
                     else findPrivateUpdates.Remove(sender);
                     break;
+                case "group":
+                    if (!findState.Accepted(findId).Any(entry => entry.from == sender && entry.to == findId)) return;
+                    var group = (packet.text ?? "").Split(',').Where(id => id.Length == 32 && id.All(Uri.IsHexDigit))
+                        .Distinct().Take(8).ToArray();
+                    if (!group.Contains(findId) || !group.Contains(sender)) return;
+                    findRemoteGroups[sender] = group;
+                    break;
                 case "probe":
                     if (!findAvailable || !Guid.TryParseExact(packet.id, "N", out _)) return;
                     SendFindOnline(sender, FindPacket("probe-reply", packet.id), report: false);
@@ -281,6 +291,17 @@ namespace OpenZ.Multiplayer
                 default: return;
             }
             ApplyFindDirectory(findState, true, findState);
+        }
+
+        void PublishFindGroup()
+        {
+            if (findOnlineMessages == null) return;
+            var guests = findState.Accepted(findId).Where(invitation => invitation.from == findId)
+                .Select(invitation => invitation.to).Distinct().Take(7).ToArray();
+            string signature = string.Join(",", guests.Prepend(findId));
+            if (signature == findGroupPublished) return;
+            findGroupPublished = signature;
+            foreach (string guest in guests) SendFindOnline(guest, FindPacket("group", text: signature), report: false);
         }
 
         void StartFindProbe(string sender, bool warmed = false)
@@ -328,13 +349,22 @@ namespace OpenZ.Multiplayer
             findOnlinePresence = null;
             findOnlineDirty = findOnlineRefreshing = false;
             findNextSearch = findNextOnlineTick = 0;
-            findPublished = findPrivatePublished = null;
+            findPublished = findPrivatePublished = findGroupPublished = null;
             findPrivateUpdates.Clear();
+            findRemoteGroups.Clear();
             findPacketLimits.Clear();
             findProbes.Clear();
             findLatency.Clear();
         }
 #endif
+        IEnumerable<string> FindRemoteGroup(string lead)
+        {
+#if OPENZ_EOS
+            if (findRemoteGroups.TryGetValue(lead, out var group)) return group;
+#endif
+            return Array.Empty<string>();
+        }
+
         string FindConnectionLabel(string player)
         {
 #if OPENZ_EOS

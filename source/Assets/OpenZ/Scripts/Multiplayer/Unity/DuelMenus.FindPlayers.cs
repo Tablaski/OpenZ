@@ -17,7 +17,6 @@ namespace OpenZ.Multiplayer
         internal const string FindPlayersModePreference = "oz_vk_find_players_mode";
         internal const string FindPlayersAlertsPreference = "oz_vk_find_players_alerts";
         internal const string FindPlayersGhostsPreference = "oz_vk_find_players_ghosts";
-        static readonly string[] FindModes = { "ALWAYS AVAILABLE", "MANUAL", "DISABLE FOR NOW" };
         static readonly string[] FindAlertTitles = { "Games with open seats", "Players available", "Direct messages", "Invitations" };
         static readonly Color32[] FindAlertColors = { new(166, 216, 129, 255), new(166, 216, 129, 255), new(138, 198, 239, 255), new(245, 174, 80, 255) };
         string findId = Guid.NewGuid().ToString("N");
@@ -61,10 +60,11 @@ namespace OpenZ.Multiplayer
         IEnumerable<FindGame> FindVisibleGames => findState.VisibleGames(findId, findCompatibility);
         List<string> FindGroup()
         {
-            string lead = findState.Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
+            string lead = FindGroupLeader();
             return new[] { lead }.Concat(findState.invitations.Where(invitation => invitation.from == lead && invitation.response == 1)
-                .Select(invitation => invitation.to)).Distinct().Take(8).ToList();
+                .Select(invitation => invitation.to)).Concat(FindRemoteGroup(lead)).Distinct().Take(8).ToList();
         }
+        string FindGroupLeader() => findState.Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
 
         void InitializeFindPlayers()
         {
@@ -467,6 +467,7 @@ namespace OpenZ.Multiplayer
 
         void StartFindMatch(bool isPublic)
         {
+            if (FindOnlineConfigured && !isPublic && FindGroupLeader() != findId) return;
             findPublicHost = isPublic;
             ConfirmFindMatch(() =>
             {

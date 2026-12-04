@@ -36,16 +36,36 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(enemy, flag.CenterX, flag.CenterY) > 160L * 160) continue;
                     double time = FlagContactTime(enemy, flag, hold, warning);
                     if (time > warning || time >= arrival || !world.CanCaptureFlag(enemy.Owner, flag)) continue;
-                    if (time > 0 && IncomingFriendlyFire(world.PendingMissiles, enemy, time) +
-                        IncomingFriendlyFire(world.QueuedMissiles, enemy, time) >= enemy.Health) continue;
+                    if (time > tuning.Tactics && (sight.HasLimitedInformation || !ApproachingCapture(enemy, flag))) continue;
+                    if (time > 0 && CanStopFlagRunner(enemy, time)) continue;
                     arrival = time;
                 }
                 if (double.IsInfinity(arrival)) continue;
                 foreach (var factory in flag.LinkedObjects)
                     if (factory.IsProducer && !factory.IsFort && factory.Owner == team && factory.Building &&
                         factory.ProductionTimeLeft > arrival && orders.Production(factory, null))
-                        suspendedProduction[factory] = world.Time + 1.5;
+                        suspendedProduction[factory] = world.Time + 4;
             }
+        }
+
+        static bool ApproachingCapture(ZObject unit, ZObject flag)
+        {
+            if (unit.Waypoints.Count == 0) return false;
+            var order = unit.Waypoints[0];
+            return (order.mode == WpMode.Move || order.mode == WpMode.ForceMove) &&
+                (order.refId == flag.Id || flag.UnderCursor(order.x, order.y));
+        }
+
+        bool CanStopFlagRunner(ZObject runner, double time)
+        {
+            if (IncomingFriendlyFire(world.PendingMissiles, runner, time) +
+                IncomingFriendlyFire(world.QueuedMissiles, runner, time) >= runner.Health) return true;
+            foreach (var ally in allies)
+                if (!ally.Stunned && ally.AttackObject == runner && ally.AiWeaponWait <= time &&
+                    !ally.DamageIsMissile && ally.WithinAttackRadius(runner) &&
+                    (ally.IsElectroWeapon && runner.CanBeStunned() ||
+                        ally.DamageChance >= 1 && ally.Damage >= runner.Health)) return true;
+            return false;
         }
 
         static double FlagContactTime(ZObject unit, ZObject flag, double hold, double horizon)

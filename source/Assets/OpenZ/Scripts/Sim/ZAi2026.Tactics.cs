@@ -473,6 +473,7 @@ namespace OpenZ.Sim
 
         bool AvoidUnsafeStepAside(ZObject unit, ZWaypoint waypoint)
         {
+            var bend = unit.ActiveMoveBend(waypoint);
             ZObject threat = null;
             double danger = 0;
             foreach (var enemy in enemies)
@@ -480,12 +481,10 @@ namespace OpenZ.Sim
                 if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
                     enemy.AttackObject != null && enemy.AttackObject != unit && enemy.AttackObject.Leader != unit) continue;
                 long end = ZAiGeometry.DistanceSquared(enemy, waypoint.x, waypoint.y);
+                if (bend is { } via) end = Math.Min(end, ZAiGeometry.DistanceSquared(enemy, via.X, via.Y));
                 int range = enemy.RangeTo(unit);
                 if (end > (long)range * range ||
-                    Math.Sqrt(ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY)) - Math.Sqrt(end) < 8 ||
-                    world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, waypoint.x, waypoint.y) ||
-                    enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy),
-                        waypoint.x, waypoint.y, 0)) continue;
+                    Math.Sqrt(ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY)) - Math.Sqrt(end) < 8) continue;
                 double firepower = ExpectedCombatFirepower(enemy, unit);
                 if (firepower <= danger) continue;
                 danger = firepower;
@@ -494,7 +493,7 @@ namespace OpenZ.Sim
             if (threat == null) return false;
             double eta = SalvageTravel(unit, waypoint.x, waypoint.y, before: 6);
             return double.IsFinite(eta) &&
-                RouteDamage(unit, waypoint.x, waypoint.y, eta + .75) >= unit.Health * .55 &&
+                EvaluateRouteDamage(unit, waypoint.x, waypoint.y, eta + .75, false, out _, out _, bend: bend) >= unit.Health * .55 &&
                 TryRetreat(unit, threat, true, replaceStalled: true, considerSideExit: true);
         }
 

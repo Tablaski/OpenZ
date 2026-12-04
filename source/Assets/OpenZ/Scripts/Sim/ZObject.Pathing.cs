@@ -90,6 +90,8 @@ namespace OpenZ.Sim
         internal bool PathOnLastLeg => cur.pfPoints == null || cur.pfPoints.Count == 0;
         internal (int x, int y)? PathNextPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[0] : ((int, int)?)null;
         internal (int x, int y) PathFinalPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[cur.pfPoints.Count - 1] : (cur.x, cur.y);
+        internal (int X, int Y)? ActiveMoveBend(ZWaypoint waypoint) =>
+            cur.gotPfResponse && lastWp.Equals(waypoint) && !PathOnLastLeg ? (cur.x, cur.y) : null;
 
         internal int[] DebugRoute(int[] previous = null)
         {

@@ -8,7 +8,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 ## OpenZ-VK 1.5.242 (4 Dec 2026)
 
-- Solo + Multiplayer — Zod rechecks contested flag captures before sending an unsupported unit into a losing fight.
+- Solo + Multiplayer — Zod can build a faster first vehicle at its fort when the enemy already fields a stronger mobile force.
 
 ## OpenZ-VK 1.5.239 (4 Dec 2026)
 

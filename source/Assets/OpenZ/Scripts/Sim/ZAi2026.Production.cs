@@ -380,13 +380,20 @@ namespace OpenZ.Sim
             double bestScore = 0;
             var light = world.S.Unit("light");
             if (light == null) return false;
+            double own = 0, opposing = 0;
+            foreach (var ally in allies)
+                if (ally.IsMobile && !ally.IsMinion && !ally.IsFortDefender) own += ZAiCombat.Power(ally);
+            foreach (var enemy in enemies)
+                if (enemy.IsMobile && !enemy.IsMinion && !enemy.IsFortDefender) opposing += ZAiCombat.Power(enemy);
+            bool needsEarlyDelivery = opposing > own * 1.25;
             foreach (string type in world.ProductionUnits(fort))
             {
                 if (ZBuildLists.IsRobot(type) || ZBuildLists.IsCannon(type) ||
                     world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0 ||
-                    stats.MaxHealth <= light.MaxHealth && stats.attack_radius <= light.attack_radius) continue;
+                    !needsEarlyDelivery && stats.MaxHealth <= light.MaxHealth && stats.attack_radius <= light.attack_radius) continue;
                 double time = Math.Max(1, fort.BuildTimeModified(stats.build_time));
-                double score = Value(stats) * (1 + stats.attack_radius / 300d) / Math.Sqrt(time);
+                double deliveryCost = needsEarlyDelivery ? Math.Pow(time, 1.35) : Math.Sqrt(time);
+                double score = Value(stats) * (1 + stats.attack_radius / 300d) / deliveryCost;
                 if (score <= bestScore) continue;
                 best = type;
                 bestScore = score;

@@ -16,6 +16,9 @@ namespace OpenZ.Sim
             {
                 var waypoint = unit.Waypoints[0];
                 var mode = waypoint.mode;
+                if (level == ZBotDifficulty.Zod && mode == WpMode.UnitRepair &&
+                    world.Get(waypoint.refId) is ZObject station && PursuitMakesRepairUnsafe(unit, station, out var pursuer))
+                    return BackOut(unit, pursuer);
                 if (mode != WpMode.Move && mode != WpMode.Attack && mode != WpMode.Agro) return false;
                 if (mode == WpMode.Move)
                 {
@@ -614,7 +617,37 @@ namespace OpenZ.Sim
 
         bool SafeRepairApproach(ZObject unit, ZObject site) =>
             Occasion(unit.Id, site.Id, 25) >= tuning.RetreatSafetyChance ||
-            RetreatExposure(unit, null, site.CenterX, site.CenterY) <= 0;
+            RetreatExposure(unit, null, site.CenterX, site.CenterY) <= 0 &&
+            (level != ZBotDifficulty.Zod || !PursuitMakesRepairUnsafe(unit, site, out _));
+
+        bool PursuitMakesRepairUnsafe(ZObject unit, ZObject station, out ZObject pursuer)
+        {
+            pursuer = null;
+            if (world.Time - unit.LastEnemyHit > 4 || !station.GetRepairEntrance(out int x, out int y)) return false;
+            double highestFirepower = 0;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
+                int reach = enemy.RangeTo(unit) + 32;
+                if (ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > (long)reach * reach) continue;
+                bool engaged = enemy.AttackObject == unit || enemy.AttackObject?.Leader == unit;
+                if (!engaged && !sight.HasLimitedInformation && enemy.Waypoints.Count != 0)
+                {
+                    var order = enemy.Waypoints[0];
+                    engaged = (order.mode is WpMode.Attack or WpMode.Agro) && order.refId == unit.Id;
+                }
+                if (!engaged) continue;
+                double firepower = ExpectedCombatFirepower(enemy, unit);
+                if (firepower <= highestFirepower) continue;
+                highestFirepower = firepower;
+                pursuer = enemy;
+            }
+            if (pursuer == null) return false;
+            double arrival = SalvageTravel(unit, x, y);
+            double deadline = TimeBeforeNeutralized(unit, pursuer);
+            if (arrival + SupportSafetyMargin(arrival) < deadline) return false;
+            return !CanEscapeAlong(unit, pursuer, x, y, covered: true);
+        }
 
         ZObject DangerousFor(ZObject position)
         {

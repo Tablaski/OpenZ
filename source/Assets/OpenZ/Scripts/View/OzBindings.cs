@@ -39,6 +39,8 @@ namespace OpenZ
         public const string SelectSection = "SELECT", CameraSection = "CAMERA", OrderSection = "ORDERS", UiSection = "INTERFACE";
         public const Key LongLeftClick = (Key)(-1);
 
+        internal static bool AdditiveSelectionHeld(Keyboard keyboard) => keyboard?.shiftKey.isPressed == true;
+
         /// <summary>In OzAction order (checked in the static constructor).</summary>
         public static readonly Def[] Defs =
         {

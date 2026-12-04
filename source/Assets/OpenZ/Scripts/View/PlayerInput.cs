@@ -142,7 +142,7 @@ namespace OpenZ
             {
                 routeClickUnits.Clear();
                 lDown = true; dragging = false; boxStart = mp;
-                additive = kb.shiftKey.isPressed;                                          // Shift: add to / remove from the selection
+                additive = OzBindings.AdditiveSelectionHeld(kb);
                 if (!additive) Selection.Clear();
             }
             if (lDown && mouse.leftButton.isPressed)
@@ -703,7 +703,7 @@ namespace OpenZ
                 lDown = true;
                 dragging = false;
                 boxStart = point;
-                additive = Keyboard.current?.shiftKey.isPressed == true;
+                additive = OzBindings.AdditiveSelectionHeld(Keyboard.current);
                 if (!additive) Selection.Clear();
             }
             if (!lDown) return;

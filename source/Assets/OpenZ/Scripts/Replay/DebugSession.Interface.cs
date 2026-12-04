@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace OpenZ.Replay
 {
@@ -13,7 +14,7 @@ namespace OpenZ.Replay
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
         const string DescriptionField = "DebugDescription";
-        const float ReportHeight = 452f;
+        const float ReportHeight = 470f;
         string hoverHelp;
         float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f),
             Mathf.Min(Screen.width / 530f, Screen.height / 840f));
@@ -241,7 +242,7 @@ namespace OpenZ.Replay
             if (generatedMap) Category(extra, "Random Generator", "Report a problem with the generated layout.", "MAP GENERATOR");
 
             float descriptionY = side.y + (modernAi || aiMap || generatedMap ? 139 : 104);
-            float toolsY = side.yMax - 165;
+            float toolsY = side.yMax - 183;
             const string descriptionHelp = "Describe what you did, what you expected, and what happened. Mention the units or locations involved.";
             HelpLabel(new Rect(x, descriptionY, width, 22), "WHAT HAPPENED?", descriptionHelp, playbackLabel);
             var field = new Rect(x, descriptionY + 25, width, toolsY - descriptionY - 33);
@@ -255,6 +256,7 @@ namespace OpenZ.Replay
             GUI.Label(new Rect(x, toolsY + 22, width, 18), "Double-click a unit to add or remove its highlight.", playbackLabel);
             GUI.Label(new Rect(x, toolsY + 40, width, 18), "Left-click and drag on the map to draw an area.", playbackLabel);
             GUI.Label(new Rect(x, toolsY + 58, width, 18), "Right-click an area's number to remove it.", playbackLabel);
+            GUI.Label(new Rect(x, toolsY + 76, width, 18), "Shift-click to add or remove a unit in the selection.", playbackLabel);
 
             var action = new Rect(x, side.yMax - 80, (width - 12) / 3, 29);
             bool editable = GUI.enabled;
@@ -472,7 +474,7 @@ namespace OpenZ.Replay
         Vector2 battlefieldPress, unitClickPosition;
         int battlefieldControl, lastClickedUnit = -1;
         double lastUnitClickAt;
-        bool draggedOnBattlefield;
+        bool draggedOnBattlefield, additiveClick;
         DebugMark pressedArea;
         Vector2Int? areaStart;
         float areaHeight;
@@ -593,6 +595,7 @@ namespace OpenZ.Replay
                     battlefieldControl = GUIUtility.hotControl = id;
                     battlefieldPress = e.mousePosition;
                     pressedArea = e.button == 1 ? pointedArea : null;
+                    additiveClick = e.button == 0 && OzBindings.AdditiveSelectionHeld(Keyboard.current);
                     GUI.FocusControl(null);
                     e.Use();
                     break;
@@ -610,7 +613,7 @@ namespace OpenZ.Replay
                                 ApplyHighlightEdit(new[] { pressedArea }, Array.Empty<DebugMark>());
                         }
                         else if (draggedOnBattlefield) FinishArea(e.mousePosition);
-                        else SelectRecordedUnit(frame, e.mousePosition, e.shift);
+                        else SelectRecordedUnit(frame, e.mousePosition, additiveClick);
                     }
                     else lastClickedUnit = -1;
                     ResetBattlefieldGesture();
@@ -643,6 +646,7 @@ namespace OpenZ.Replay
             if (battlefieldControl != 0 && GUIUtility.hotControl == battlefieldControl) GUIUtility.hotControl = 0;
             battlefieldControl = 0;
             draggedOnBattlefield = false;
+            additiveClick = false;
             pressedArea = null;
             areaStart = null;
         }

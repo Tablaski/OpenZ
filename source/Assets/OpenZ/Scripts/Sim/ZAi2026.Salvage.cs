@@ -63,8 +63,7 @@ namespace OpenZ.Sim
                         }
                         claimEta = Math.Min(claimEta, eta);
                     }
-                    bool available = ally.Owner == team && SalvageAvailable(ally) &&
-                        (!PreciseSalvage || !InWithdrawalArea(ally, target.CenterX, target.CenterY));
+                    bool available = ally.Owner == team && SalvageAvailable(ally);
                     if (claiming || available || !PreciseSalvage) friendlyEta = Math.Min(friendlyEta, eta);
                     if (!available || eta >= ownEta) continue;
                     if (PreciseSalvage && hostileCrew == null &&
@@ -170,23 +169,6 @@ namespace OpenZ.Sim
             (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Move ||
                 unit.Waypoints[0].mode == WpMode.Agro ||
                 unit.Waypoints[0].mode == WpMode.Attack && !HoldingSalvageOrder(unit));
-
-        bool PursuitMakesBoardingUnsafe(ZObject unit, ZObject target, out ZObject pursuer)
-        {
-            pursuer = null;
-            if (!unit.IsRobot || !target.CanBeEntered() || world.Time - unit.LastEnemyHit > 4 ||
-                target.UnderCursor(unit.CenterX, unit.CenterY)) return false;
-            pursuer = ActivePursuer(unit);
-            if (pursuer == null) return false;
-            double arrival = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
-            double deadline = TimeBeforeNeutralized(unit, pursuer);
-            if (arrival + SupportSafetyMargin(arrival) < deadline ||
-                arrival <= .45 && arrival + .15 < pursuer.AiWeaponWait) return false;
-            double horizon = Math.Min(arrival, 6), progress = horizon / arrival;
-            int x = unit.CenterX + (int)((target.CenterX - unit.CenterX) * progress);
-            int y = unit.CenterY + (int)((target.CenterY - unit.CenterY) * progress);
-            return RouteDamage(unit, x, y, horizon) >= unit.Health * .70;
-        }
 
         ZObject FastestHostileBoarder(ZObject target, out double quickest, double horizon = SalvageHorizon)
         {

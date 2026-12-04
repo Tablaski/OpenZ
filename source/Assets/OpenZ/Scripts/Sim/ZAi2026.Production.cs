@@ -214,17 +214,13 @@ namespace OpenZ.Sim
             double bestScore = 0;
             var light = world.S.Unit("light");
             if (light == null) return false;
-            double deadline = PrepareProductionOpposition(fort, fallbackToObservedArmy: true);
             foreach (string type in world.ProductionUnits(fort))
             {
                 if (ZBuildLists.IsRobot(type) || ZBuildLists.IsCannon(type) ||
-                    world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0) continue;
+                    world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0 ||
+                    stats.MaxHealth <= light.MaxHealth && stats.attack_radius <= light.attack_radius) continue;
                 double time = Math.Max(1, fort.BuildTimeModified(stats.build_time));
-                bool timely = double.IsFinite(deadline) && time + 4 <= deadline && stats.MaxHealth >= light.MaxHealth;
-                if (!timely && stats.MaxHealth <= light.MaxHealth && stats.attack_radius <= light.attack_radius) continue;
-                double matchup = Math.Sqrt(ProductionMatchupMultiplier(type, diversify: false));
-                double merit = Value(stats) * matchup * (1 + stats.attack_radius / 300d);
-                double score = DeliveryScore(merit, time, deadline, .5);
+                double score = Value(stats) * (1 + stats.attack_radius / 300d) / Math.Sqrt(time);
                 if (score <= bestScore) continue;
                 best = type;
                 bestScore = score;

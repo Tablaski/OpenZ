@@ -97,9 +97,7 @@ namespace OpenZ.Sim
             double staticPower = 0;
             foreach (var ally in allies)
             {
-                if (ally.Kind == ZKind.Cannon && ally.CanAttack() && ally.AttackRadius > 0 &&
-                    ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius &&
-                    !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, gateX, gateY))
+                if (CannonProvidesCoverage(ally, gateX, gateY))
                     staticPower += ZAiCombat.Power(ally);
             }
             double needed = pressure * (.65 + .35 * (1 - home.Health / (double)Math.Max(1, home.MaxHealth)));
@@ -215,10 +213,20 @@ namespace OpenZ.Sim
         bool CannonCovers(int x, int y)
         {
             foreach (var ally in allies)
-                if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
-                    ZAiGeometry.DistanceSquared(ally, x, y) <= (long)ally.AttackRadius * ally.AttackRadius &&
-                    !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, x, y)) return true;
+                if (CannonProvidesCoverage(ally, x, y)) return true;
             return false;
+        }
+
+        bool CannonProvidesCoverage(ZObject cannon, int x, int y)
+        {
+            if (cannon.Kind != ZKind.Cannon || !cannon.CanAttack() || cannon.AttackRadius <= 0) return false;
+            if (level != ZBotDifficulty.Zod)
+                return ZAiGeometry.DistanceSquared(cannon, x, y) <= (long)cannon.AttackRadius * cannon.AttackRadius &&
+                    !world.EngageBarrierBetween(cannon.CenterX, cannon.CenterY, x, y);
+
+            var site = new CannonFiringPosition(cannon.CenterX, cannon.CenterY, cannon.StandLevel,
+                world.Sight.ExemptOf(cannon), cannon.IsTowerGun);
+            return HasCannonFiringLine(cannon.AttackRadius, cannon.LosActive, site, x, y);
         }
 
         double GateApproachDeadline(int x, int y)
@@ -330,9 +338,7 @@ namespace OpenZ.Sim
                     if (eta >= tuning.FortHorizon) continue;
                     bool covered = false;
                     foreach (var ally in allies)
-                        if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
-                            ZAiGeometry.DistanceSquared(ally, fireX, fireY) <= (long)ally.AttackRadius * ally.AttackRadius &&
-                            !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, fireX, fireY))
+                        if (CannonProvidesCoverage(ally, fireX, fireY))
                         {
                             covered = true;
                             if (cornerDefenders.Add(ally.Id)) cover += ZAiCombat.Power(ally);
@@ -556,16 +562,20 @@ namespace OpenZ.Sim
             return new CannonFiringPosition(x, y, height, platform != 0 ? platform : onFort ? home.Id : 0, onFort);
         }
 
-        bool CannonCanFire(ZUnitSettings stats, CannonFiringPosition site, int targetX, int targetY)
+        bool CannonCanFire(ZUnitSettings stats, CannonFiringPosition site, int targetX, int targetY) =>
+            HasCannonFiringLine(stats.attack_radius, ZWorld.LosDeviation && !ZObject.CannonUsesArcingFire(stats.name),
+                site, targetX, targetY);
+
+        bool HasCannonFiringLine(int attackRadius, bool needsLineOfSight, CannonFiringPosition site, int targetX, int targetY)
         {
             int tileX = targetX >> 4, tileY = targetY >> 4;
             if (!world.Path.TileOnMap(tileX, tileY)) return false;
             int range = ZWorld.HighGroundDeviation && site.Height > world.PlatformDeckLevel(tileX, tileY)
-                ? ZWorld.HighGroundRange(stats.attack_radius) : stats.attack_radius;
+                ? ZWorld.HighGroundRange(attackRadius) : attackRadius;
             long dx = (long)site.X - targetX, dy = (long)site.Y - targetY;
             return dx * dx + dy * dy <= (long)range * range &&
                 !world.EngageBarrierBetween(site.X, site.Y, targetX, targetY) &&
-                (!ZWorld.LosDeviation || ZObject.CannonUsesArcingFire(stats.name) ||
+                (!needsLineOfSight ||
                     world.Sight.ClearUncached(site.X, site.Y, site.SightExemption, targetX, targetY,
                         world.PlatformSeatIdAt(tileX, tileY)));
         }

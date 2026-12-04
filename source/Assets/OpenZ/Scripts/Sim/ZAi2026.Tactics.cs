@@ -19,10 +19,6 @@ namespace OpenZ.Sim
                 if (level == ZBotDifficulty.Zod && mode == WpMode.UnitRepair &&
                     world.Get(waypoint.refId) is ZObject station && PursuitMakesRepairUnsafe(unit, station, out var pursuer))
                     return BackOut(unit, pursuer);
-                if (level == ZBotDifficulty.Zod && mode == WpMode.Enter &&
-                    world.Get(waypoint.refId) is ZObject equipment &&
-                    PursuitMakesBoardingUnsafe(unit, equipment, out var salvageThreat))
-                    return BackOut(unit, salvageThreat, allowSafeStop: true);
                 if (mode != WpMode.Move && mode != WpMode.Attack && mode != WpMode.Agro) return false;
                 if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle &&
                     AvoidDriverExposure(unit, waypoint)) return true;
@@ -404,7 +400,7 @@ namespace OpenZ.Sim
                 if (close && !safeStop && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
                 if (unit.Waypoints.Count == 0) return false;
                 var mode = unit.Waypoints[0].mode;
-                if (!(mode is WpMode.Attack or WpMode.Agro || safeStop && mode is (WpMode.Move or WpMode.Enter)) ||
+                if (!(mode is WpMode.Attack or WpMode.Agro || safeStop && mode == WpMode.Move) ||
                     !orders.Stop(unit, unit.AttackObject)) return false;
             }
             planned.Add(unit.Id);
@@ -658,17 +654,6 @@ namespace OpenZ.Sim
         {
             pursuer = null;
             if (world.Time - unit.LastEnemyHit > 4 || !station.GetRepairEntrance(out int x, out int y)) return false;
-            pursuer = ActivePursuer(unit);
-            if (pursuer == null) return false;
-            double arrival = SalvageTravel(unit, x, y);
-            double deadline = TimeBeforeNeutralized(unit, pursuer);
-            if (arrival + SupportSafetyMargin(arrival) < deadline) return false;
-            return !CanEscapeAlong(unit, pursuer, x, y, covered: true);
-        }
-
-        ZObject ActivePursuer(ZObject unit)
-        {
-            ZObject pursuer = null;
             double highestFirepower = 0;
             foreach (var enemy in enemies)
             {
@@ -687,7 +672,11 @@ namespace OpenZ.Sim
                 highestFirepower = firepower;
                 pursuer = enemy;
             }
-            return pursuer;
+            if (pursuer == null) return false;
+            double arrival = SalvageTravel(unit, x, y);
+            double deadline = TimeBeforeNeutralized(unit, pursuer);
+            if (arrival + SupportSafetyMargin(arrival) < deadline) return false;
+            return !CanEscapeAlong(unit, pursuer, x, y, covered: true);
         }
 
         ZObject DangerousFor(ZObject position)

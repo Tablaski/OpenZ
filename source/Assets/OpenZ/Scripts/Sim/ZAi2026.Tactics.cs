@@ -6,7 +6,7 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         readonly Dictionary<int, (int Enemy, int X, int Y, int RetreatX, int RetreatY, double Since, double Delay,
-            double Gap, double ReviewedAt, bool AvoidDirectReentry)> withdrawals = new();
+            double Gap, double ReviewedAt)> withdrawals = new();
 
         bool HandleTactics(ZObject unit)
         {
@@ -20,6 +20,8 @@ namespace OpenZ.Sim
                     world.Get(waypoint.refId) is ZObject station && PursuitMakesRepairUnsafe(unit, station, out var pursuer))
                     return BackOut(unit, pursuer);
                 if (mode != WpMode.Move && mode != WpMode.Attack && mode != WpMode.Agro) return false;
+                if (level == ZBotDifficulty.Zod && mode == WpMode.Move && waypoint.refId == ZPathing.RefStepAside &&
+                    AvoidUnsafeStepAside(unit, waypoint)) return true;
                 if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle &&
                     AvoidDriverExposure(unit, waypoint)) return true;
                 if (mode == WpMode.Move)
@@ -359,34 +361,11 @@ namespace OpenZ.Sim
         static bool NearWithdrawalPoint(int x, int y, int px, int py) =>
             (long)(x - px) * (x - px) + (long)(y - py) * (y - py) <= 180L * 180;
 
-        bool InWithdrawalArea(ZObject unit, int x, int y)
-        {
-            if (!withdrawals.TryGetValue(unit.Id, out var withdrawal) ||
-                world.Time >= withdrawal.Since + withdrawal.Delay) return false;
-            if (NearWithdrawalPoint(withdrawal.X, withdrawal.Y, x, y) &&
-                ZAiGeometry.DistanceSquared(unit, withdrawal.X, withdrawal.Y) >
-                    (long)(withdrawal.X - x) * (withdrawal.X - x) + (long)(withdrawal.Y - y) * (withdrawal.Y - y))
-                return true;
-            if (!withdrawal.AvoidDirectReentry || world.Get(withdrawal.Enemy) is not ZObject threat ||
-                !enemies.Contains(threat) || threat.Stunned || !threat.CanAttackObject(unit)) return false;
-
-            double dx = x - unit.CenterX, dy = y - unit.CenterY;
-            double ex = threat.CenterX - unit.CenterX, ey = threat.CenterY - unit.CenterY;
-            double closing = ex * dx + ey * dy;
-            if (closing <= 0) return false;
-            double lengthSquared = dx * dx + dy * dy;
-            double tested = Math.Min(1, 4 * unit.AiTravelSpeed / Math.Sqrt(lengthSquared));
-            double step = Math.Min(tested, closing / lengthSquared);
-            int px = unit.CenterX + (int)(step * dx), py = unit.CenterY + (int)(step * dy);
-            long closest = ZAiGeometry.DistanceSquared(threat, px, py);
-            long reach = threat.RangeTo(unit) + 8;
-            if (closest > reach * reach || closest + 64 >= ex * ex + ey * ey ||
-                world.EngageBarrierBetween(threat.CenterX, threat.CenterY, px, py) ||
-                threat.LosActive && !world.Sight.Clear(threat.CenterX, threat.CenterY, world.Sight.ExemptOf(threat), px, py, 0))
-                return false;
-            using var grid = world.Path.Kind(world.GridKindOf(unit));
-            return world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, px, py, unit.IsRobot, false);
-        }
+        bool InWithdrawalArea(ZObject unit, int x, int y) =>
+            withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time < withdrawal.Since + withdrawal.Delay &&
+            NearWithdrawalPoint(withdrawal.X, withdrawal.Y, x, y) &&
+            ZAiGeometry.DistanceSquared(unit, withdrawal.X, withdrawal.Y) >
+                (long)(withdrawal.X - x) * (withdrawal.X - x) + (long)(withdrawal.Y - y) * (withdrawal.Y - y);
 
         bool AvoidDriverExposure(ZObject unit, ZWaypoint waypoint)
         {
@@ -417,9 +396,9 @@ namespace OpenZ.Sim
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
             if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true)))
             {
+                bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
                 if (close && !safeStop && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
                 if (unit.Waypoints.Count == 0) return false;
                 var mode = unit.Waypoints[0].mode;
@@ -432,10 +411,8 @@ namespace OpenZ.Sim
                 (previous.Enemy == threat.Id || NearWithdrawalPoint(previous.X, previous.Y, threat.CenterX, threat.CenterY)))
                 delay = Math.Min(48, previous.Delay * 2);
             var retreat = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
-            // Avoid re-entering fire after successfully stopping an advance before contact.
-            bool avoidDirectReentry = safeStop && world.Time - unit.LastEnemyHit > 3;
             withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay,
-                ZAiGeometry.Distance(unit, threat), world.Time, avoidDirectReentry);
+                ZAiGeometry.Distance(unit, threat), world.Time);
             return true;
         }
 
@@ -494,7 +471,35 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false)
+        bool AvoidUnsafeStepAside(ZObject unit, ZWaypoint waypoint)
+        {
+            ZObject threat = null;
+            double danger = 0;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
+                    enemy.AttackObject != null && enemy.AttackObject != unit && enemy.AttackObject.Leader != unit) continue;
+                long end = ZAiGeometry.DistanceSquared(enemy, waypoint.x, waypoint.y);
+                int range = enemy.RangeTo(unit);
+                if (end > (long)range * range ||
+                    Math.Sqrt(ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY)) - Math.Sqrt(end) < 8 ||
+                    world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, waypoint.x, waypoint.y) ||
+                    enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy),
+                        waypoint.x, waypoint.y, 0)) continue;
+                double firepower = ExpectedCombatFirepower(enemy, unit);
+                if (firepower <= danger) continue;
+                danger = firepower;
+                threat = enemy;
+            }
+            if (threat == null) return false;
+            double eta = SalvageTravel(unit, waypoint.x, waypoint.y, before: 6);
+            return double.IsFinite(eta) &&
+                RouteDamage(unit, waypoint.x, waypoint.y, eta + .75) >= unit.Health * .55 &&
+                TryRetreat(unit, threat, true, replaceStalled: true, considerSideExit: true);
+        }
+
+        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false,
+            bool considerSideExit = false)
         {
             if (level != ZBotDifficulty.Zod && !CanOpenGap(unit, threat)) return false;
             if (!replaceStalled && AlreadyRetreating(unit, threat) && (level != ZBotDifficulty.Zod ||
@@ -510,10 +515,14 @@ namespace OpenZ.Sim
             int bestX = 0, bestY = 0;
             double best = double.NegativeInfinity;
             double leastExposure = double.PositiveInfinity;
-            for (int turn = -1; turn <= 1; turn++)
+            int candidates = considerSideExit ? 5 : 3;
+            for (int i = 0; i < candidates; i++)
             {
-                int x = unit.CenterX + (int)(dx * 92 - dy * turn * 52);
-                int y = unit.CenterY + (int)(dy * 92 + dx * turn * 52);
+                if (i == 3 && best != double.NegativeInfinity) break;
+                int forward = i < 3 ? 92 : 20;
+                int lateral = i < 3 ? (i - 1) * 52 : i == 3 ? -96 : 96;
+                int x = unit.CenterX + (int)(dx * forward - dy * lateral);
+                int y = unit.CenterY + (int)(dy * forward + dx * lateral);
                 if (replaceStalled && Math.Abs(unit.Waypoints[0].x - x) <= 16 &&
                     Math.Abs(unit.Waypoints[0].y - y) <= 16) continue;
                 bool cover = false;

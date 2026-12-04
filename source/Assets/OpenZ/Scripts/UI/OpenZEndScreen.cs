@@ -305,7 +305,7 @@ namespace OpenZ
             subtitle = ResultSubtitle("Subtitle", zodQuote ?? sub, OzLayout.EndSubtitleSize, subtitleColor, .22f, OzLayout.EndSubtitleMid);
 
             bool largeMatchTable = participants.Length > 4;
-            BuildResultBody(defeatedZod, zodDefeat ? me : Team.Neutral, showMatchTable);
+            BuildResultBody(defeatedZod, zodDefeat, showMatchTable);
             if (showMatchTable)
             {
                 flankL.gameObject.SetActive(false);
@@ -464,18 +464,17 @@ namespace OpenZ
             return label;
         }
 
-        void BuildResultBody(Team defeatedZod, Team defeatedPlayer, bool showMatchTable)
+        void BuildResultBody(Team defeatedZod, bool zodDefeat, bool showMatchTable)
         {
             resultBody = root;
             zodArtRect = null;
             zodResultArt = null;
-            if (defeatedZod == Team.Neutral && defeatedPlayer == Team.Neutral) return;
+            bool zodVictory = defeatedZod != Team.Neutral;
+            if (!zodVictory && !zodDefeat) return;
             const string ResourcesFolder = "OpenZ/Loading/";
-            string artName = defeatedZod != Team.Neutral ? "ZodVictory" : "ZodDefeat";
-            Team artTeam = defeatedZod != Team.Neutral ? defeatedZod : defeatedPlayer;
-            string variant = ResourcesFolder + artName + "/" + TeamColors.PortraitKey(artTeam);
-            var texture = Resources.Load<Texture2D>(variant);
-            if (!texture) texture = Resources.Load<Texture2D>(ResourcesFolder + artName + "4K");
+            string artPath = zodVictory ? "ZodVictory/" + TeamColors.PortraitKey(defeatedZod) : "ZodDefeat4K";
+            var texture = Resources.Load<Texture2D>(ResourcesFolder + artPath);
+            if (!texture && zodVictory) texture = Resources.Load<Texture2D>(ResourcesFolder + "ZodVictory4K");
             if (!texture) return;
 
             const float ArtGap = 20f, MaxArtWidth = 416f;

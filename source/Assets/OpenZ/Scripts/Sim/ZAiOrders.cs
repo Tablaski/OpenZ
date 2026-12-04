@@ -80,21 +80,6 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal bool Hold(ZObject unit, HashSet<int> planned, string reason)
-        {
-            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id)) return false;
-            if (!unit.HoldPosition || unit.Waypoints.Count != 0)
-            {
-                int before = ObjectiveClaim(unit);
-                if (!world.SendHold(team, unit)) return false;
-                UpdateClaim(before, ObjectiveClaim(unit));
-                Record();
-                world.DebugAiOrder?.Invoke(unit, reason);
-            }
-            planned.Add(unit.Id);
-            return true;
-        }
-
         internal bool FireAtExit(ZObject unit, int x, int y, HashSet<int> planned)
         {
             if (unit.Owner != team || planned.Contains(unit.Id) || !unit.TryFireAtExit(x, y)) return false;

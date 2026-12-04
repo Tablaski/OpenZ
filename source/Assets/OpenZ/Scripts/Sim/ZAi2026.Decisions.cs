@@ -62,14 +62,6 @@ namespace OpenZ.Sim
                     if (!enemy.IsUnit || !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy) ||
                         ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
                             (long)(unit.AttackRadius + 96) * (unit.AttackRadius + 96)) continue;
-                    double wait = WaitForApproachingEnemy(unit, enemy);
-                    if (double.IsFinite(wait))
-                    {
-                        double potential = Math.Clamp(unit.Damage / (double)Math.Max(1, enemy.Health), .1, 1);
-                        double pressure = Math.Clamp(ZAiCombat.Firepower(enemy) * 3 / Math.Max(1, unit.Health), .1, 1);
-                        double holdScore = (1.3 + potential + pressure) / (1 + wait / 6);
-                        localChoices.Add(new LocalChoice(enemy, WpMode.None, holdScore, "Hold firing position for an approaching enemy"));
-                    }
                     double eta = TimeToFire(unit, enemy, tuning.FightHorizon);
                     if (eta > tuning.FightHorizon || !CanCommitAttack(unit, enemy)) continue;
                     double health = Math.Max(1, enemy.Health);
@@ -112,11 +104,6 @@ namespace OpenZ.Sim
                     $"{localChoices[1].Mode} #{localChoices[1].Target.Id} ({localChoices[1].Score:F2})");
             foreach (var choice in localChoices)
             {
-                if (choice.Mode == WpMode.None)
-                {
-                    if (orders.Hold(unit, planned, choice.Reason)) return true;
-                    continue;
-                }
                 if (current.mode == choice.Mode && current.refId == choice.Target.Id) return true;
                 if (Issue(unit, choice.Target, choice.Mode, reason: choice.Reason))
                 {
@@ -130,23 +117,6 @@ namespace OpenZ.Sim
                 }
             }
             return false;
-        }
-
-        double WaitForApproachingEnemy(ZObject unit, ZObject enemy)
-        {
-            if (level != ZBotDifficulty.Zod || !ZWorld.PatrolDeviation || !enemy.IsMoving || enemy.Stunned ||
-                unit.Waypoints.Count != 0 && unit.Waypoints[0].mode != WpMode.Agro ||
-                !enemy.CanAttackObject(unit) || unit.RangeTo(enemy) < enemy.RangeTo(unit) ||
-                !contacts.TryGetValue(enemy.Id, out var motion)) return double.PositiveInfinity;
-            double dx = enemy.CenterX - unit.CenterX, dy = enemy.CenterY - unit.CenterY;
-            double wait = TimeUntilRange(dx, dy, -motion.Vx, -motion.Vy, unit.RangeTo(enemy));
-            if (wait > 6 || Engagement(unit, enemy) < tuning.HoldRatio) return double.PositiveInfinity;
-            int x = enemy.CenterX + (int)(motion.Vx * wait), y = enemy.CenterY + (int)(motion.Vy * wait);
-            if (world.EngageBarrierBetween(unit.CenterX, unit.CenterY, x, y) ||
-                unit.LosActive && !world.Sight.Clear(unit.CenterX, unit.CenterY, world.Sight.ExemptOf(unit), x, y, 0) ||
-                RouteDamage(unit, unit.CenterX, unit.CenterY, Math.Max(.25, wait - .25)) >= unit.Health * .25)
-                return double.PositiveInfinity;
-            return wait;
         }
 
         double TimeToFire(ZObject unit, ZObject target, double horizon)
@@ -346,7 +316,14 @@ namespace OpenZ.Sim
                 double dx = enemy.CenterX - unit.CenterX, dy = enemy.CenterY - unit.CenterY;
                 if (dx * unit.Dx + dy * unit.Dy <= 0) continue;
                 contacts.TryGetValue(enemy.Id, out var motion);
-                double entry = TimeUntilRange(dx, dy, unit.Dx - motion.Vx, unit.Dy - motion.Vy, enemy.RangeTo(unit));
+                double vx = unit.Dx - motion.Vx, vy = unit.Dy - motion.Vy;
+                double speed = vx * vx + vy * vy;
+                double closing = dx * vx + dy * vy;
+                double radius = enemy.RangeTo(unit);
+                double gap = dx * dx + dy * dy - radius * radius;
+                double discriminant = closing * closing - speed * gap;
+                if (gap <= 0 || speed < 1 || closing <= 0 || discriminant < 0) continue;
+                double entry = gap / (closing + Math.Sqrt(discriminant));
                 if (entry > horizon || Engagement(unit, enemy) >= 1.10) continue;
                 int x = unit.CenterX + (int)(entry * unit.Dx), y = unit.CenterY + (int)(entry * unit.Dy);
                 if (!Reachable(unit, x, y) || world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, x, y)) continue;
@@ -355,15 +332,6 @@ namespace OpenZ.Sim
                 horizon = entry;
             }
             return next;
-        }
-
-        static double TimeUntilRange(double dx, double dy, double vx, double vy, double radius)
-        {
-            double speed = vx * vx + vy * vy, closing = dx * vx + dy * vy;
-            double gap = dx * dx + dy * dy - radius * radius;
-            double discriminant = closing * closing - speed * gap;
-            if (gap <= 0 || speed < 1 || closing <= 0 || discriminant < 0) return double.PositiveInfinity;
-            return gap / (closing + Math.Sqrt(discriminant));
         }
 
         double TimeBeforeNeutralized(ZObject unit, ZObject threat)

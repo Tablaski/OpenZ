@@ -596,7 +596,11 @@ namespace OpenZ.Sim
             double step = Math.Min(1, duration / Math.Max(.01, travel));
             int aheadX = unit.CenterX + (int)((x - unit.CenterX) * step);
             int aheadY = unit.CenterY + (int)((y - unit.CenterY) * step);
-            return RouteDamage(unit, aheadX, aheadY, duration + .5) < unit.Health * .40;
+            double condition = Math.Clamp(unit.Health / (double)Math.Max(1, unit.MaxHealth), 0, 1);
+            double tolerance = .40 + .50 * condition;
+            if (withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time - withdrawal.Since < 18)
+                tolerance = Math.Min(.55, tolerance);
+            return RouteDamage(unit, aheadX, aheadY, duration + .5) < unit.Health * tolerance;
         }
 
         double nextObjectiveRouteReview;

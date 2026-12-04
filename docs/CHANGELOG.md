@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.201 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can intercept attackers at the edge of its fort territory and place turrets to cover the exposed approach.
+
 ## OpenZ-VK 1.5.200 (4 Dec 2026)
 
 - Solo + Multiplayer — Zod starts intercepting a visible attempt to enter its fort earlier, including when the attacker briefly dodges.

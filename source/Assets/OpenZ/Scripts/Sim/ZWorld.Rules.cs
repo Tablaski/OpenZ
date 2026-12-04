@@ -560,7 +560,7 @@ namespace OpenZ.Sim
             }
             return WithinSelection(o, l, r, t, btm);
         }
-        bool AreaIsFortTurret(int tx, int ty)                                                               // zcore.cpp:678-699
+        internal bool AreaIsFortTurret(int tx, int ty)                                                      // zcore.cpp:678-699
         {
             int x = tx * 16, y = ty * 16;
             foreach (var o in Objects) if (o.IsFort && WithinSelection(o, x, x + 32, y, y + 32) && !CannonNotPlacable(o, x, x + 32, y, y + 32)) return true;

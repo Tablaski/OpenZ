@@ -91,6 +91,7 @@ namespace OpenZ
         OzPost post; float t0 = -100f; string kind; bool win; bool skipped;
         RawImage hazardTop, hazardBottom;
         Image wmGlow, wmFace, wmFlash, sheen, eyebrowBg; OzText eyebrow, subtitle, hint;
+        OzText subtitleBotLevels;
         RectTransform eyebrowRt, wmRoot, chartRt, flankL, flankR;
         RectTransform resultBody, zodArtRect;
         CanvasGroup zodResultArt;
@@ -182,6 +183,11 @@ namespace OpenZ
             var W = game.World; var me = hud.Player;
             kind = W.LocalSkirmishDefeat ? "defeat" : winner == Team.Neutral ? "draw" : W.AreAllied(winner, me) ? "victory" : "defeat";
             win = kind == "victory";
+            bool humanSolo = !OpenZ.Multiplayer.DuelRuntime.Active && me != Team.Neutral && !W.Bots.Any(bot => bot.Team == me);
+            bool zodVictory = humanSolo && win && W.DirectlyEliminatedZod(me);
+            bool zodDefeat = humanSolo && kind == "defeat" && W.EliminatedByZodAlliance(me);
+            string zodQuote = zodVictory ? "These stupid robots !!! Alright, good game ! I'll be back"
+                : zodDefeat && W.DirectlyEliminatedByZod(me) ? "General Zod kicked your ass" : null;
             var portfolioMap = OzPortfolioLibrary.Find(game.level);
             if (portfolioMap != null && !portfolioScoreRecorded)
             {
@@ -281,18 +287,24 @@ namespace OpenZ
                         .Append((team: W.LocalSkirmishPlayer, name: "Player", difficulty: null)).OrderBy(person => person.team).ToArray()
                     : System.Array.Empty<(Team team, string name, ZBotDifficulty? difficulty)>();
             bool showMatchTable = participants.Length >= 3;
+            subtitleBotLevels = null;
             if (!showMatchTable)
-                foreach (var (team, _, difficulty) in participants)
-                    if (difficulty.HasValue)
-                        sub += $" · {TeamColors.Name(team)} {BotLabel(difficulty.Value)}";
-            subtitle = Hud.Label(root, "Subtitle", sub, OzLayout.EndSubtitleSize, win ? (Color)OzUi.Ink : kind == "defeat" ? (Color)OzUi.AlertText : (Color)OzUi.Ink2, 0.22f);
-            subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax = new Vector2(0.5f, 1);
-            subtitle.At(0, OzLayout.EndSubtitleMid, OzH.C, true, 1400);
-            subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax = new Vector2(0.5f, 1); subtitle.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            subtitle.rectTransform.anchoredPosition = new Vector2(0, -OzLayout.EndSubtitleMid);
+            {
+                string botLevels = string.Join(" · ", participants.Where(person => person.difficulty.HasValue)
+                    .Select(person => $"{TeamColors.Name(person.team)} {BotLabel(person.difficulty.Value)}"));
+                if (botLevels.Length > 0)
+                {
+                    if (zodQuote != null)
+                        subtitleBotLevels = ResultSubtitle("AI levels", botLevels, 12, OzUi.Ink2, .14f, OzLayout.EndSubtitleMid + 23);
+                    else
+                        sub += " · " + botLevels;
+                }
+            }
+            Color subtitleColor = win ? (Color)OzUi.Ink : kind == "defeat" ? (Color)OzUi.AlertText : (Color)OzUi.Ink2;
+            subtitle = ResultSubtitle("Subtitle", zodQuote ?? sub, OzLayout.EndSubtitleSize, subtitleColor, .22f, OzLayout.EndSubtitleMid);
 
             bool largeMatchTable = participants.Length > 4;
-            BuildResultBody(W, me, showMatchTable);
+            BuildResultBody(zodVictory, zodDefeat, showMatchTable);
             if (showMatchTable)
             {
                 flankL.gameObject.SetActive(false);
@@ -440,14 +452,23 @@ namespace OpenZ
             plates.Add(p); plateValues.Add(v); plateFlash.Add(fl); plateFormat.Add(fmt); plateTarget.Add(value); plateShown.Add(0f);
         }
 
-        void BuildResultBody(ZWorld world, Team team, bool showMatchTable)
+        OzText ResultSubtitle(string name, string text, float size, Color tint, float tracking, float y)
+        {
+            var label = Hud.Label(root, name, text, size, tint, tracking);
+            label.At(0, y, OzH.C, true, 1400);
+            var rect = label.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1);
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = new Vector2(0, -y);
+            return label;
+        }
+
+        void BuildResultBody(bool zodVictory, bool zodDefeat, bool showMatchTable)
         {
             resultBody = root;
             zodArtRect = null;
             zodResultArt = null;
-            if (OpenZ.Multiplayer.DuelRuntime.Active || team == Team.Neutral || world.Bots.Any(bot => bot.Team == team)) return;
-            string resource = win && world.DirectlyEliminatedZod(team) ? "ZodVictory4K"
-                : kind == "defeat" && world.EliminatedByZodAlliance(team) ? "ZodDefeat4K" : null;
+            string resource = zodVictory ? "ZodVictory4K" : zodDefeat ? "ZodDefeat4K" : null;
             if (resource == null) return;
             var texture = Resources.Load<Texture2D>("OpenZ/Loading/" + resource);
             if (!texture) return;
@@ -641,6 +662,7 @@ namespace OpenZ
             // 0.90 subtitle tracks in (+0.5 em -> +0.22 em, alpha)
             float kt = OzEase.OutCubic(T(0.9f, OzMotion.Dur(0.4f)));
             subtitle.Tracking = Mathf.Lerp(0.5f, 0.22f, kt); subtitle.Alpha = kt;
+            if (subtitleBotLevels != null) subtitleBotLevels.Alpha = kt;
             // flanking plates with the band
             SetGroupAlpha(flankL, OzEase.OutCubic(T(0.55f, OzMotion.Dur(0.26f, true)))); SetGroupAlpha(flankR, OzEase.OutCubic(T(0.55f, OzMotion.Dur(0.26f, true))));
             // 1.30 stat plates rise 24 u + fade (260 ms, 110 ms stagger); values tick 0 -> final over 900 ms, flash when they land

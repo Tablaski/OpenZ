@@ -8,7 +8,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 ## OpenZ-VK 1.5.253 (4 Dec 2026)
 
-- Solo and local Skirmish — The ZOD portrait now fills the height of the loading screen. When a ZOD illustration appears on the victory or defeat screen, it lines up with the match results and the two are centered together.
+- Solo and local Skirmish — The ZOD portrait now fills the height of the loading screen. When a ZOD illustration appears on the victory or defeat screen, it lines up with the match results and the two are centered together. Win after eliminating a ZOD bot yourself, or get eliminated directly by ZOD, to see a special line on the result screen.
 
 ## OpenZ-VK 1.5.252 (4 Dec 2026)
 

@@ -358,7 +358,17 @@ namespace OpenZ.Sim
 
         internal bool DirectlyEliminatedZod(Team team) => Bots.Any(bot =>
             bot.Difficulty == ZBotDifficulty.Zod && eliminationSources[(int)bot.Team] == team &&
-            (directEliminations & (1 << (int)bot.Team)) != 0 && !AreAllied(team, bot.Team));
+            WasDirectlyEliminated(bot.Team) && !AreAllied(team, bot.Team));
+
+        internal bool DirectlyEliminatedByZod(Team team)
+        {
+            if (!WasDirectlyEliminated(team)) return false;
+            Team source = eliminationSources[(int)team] ?? Team.Neutral;
+            return source != Team.Neutral && !AreAllied(team, source) &&
+                Bots.Any(bot => bot.Team == source && bot.Difficulty == ZBotDifficulty.Zod);
+        }
+
+        bool WasDirectlyEliminated(Team team) => (directEliminations & (1 << (int)team)) != 0;
 
         internal bool EliminatedByZodAlliance(Team team)
         {

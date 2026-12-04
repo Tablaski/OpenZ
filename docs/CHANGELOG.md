@@ -10,10 +10,6 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 
 - Multiplayer — Try the optional Find Players preview on one computer. Browse local games, invite players, send messages, and switch between Find Players and a paused Solo or Skirmish game. Use the existing lobby for online play.
 
-## OpenZ-VK 1.5.243 (4 Dec 2026)
-
-- Solo + Multiplayer — Zod gives more weight to factory territories when choosing where to expand early in a match.
-
 ## OpenZ-VK 1.5.242 (4 Dec 2026)
 
 - Solo + Multiplayer — Zod can build a faster first vehicle at its fort when the enemy already fields a stronger mobile force.

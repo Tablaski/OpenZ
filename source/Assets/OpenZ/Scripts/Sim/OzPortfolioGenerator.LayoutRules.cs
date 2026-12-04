@@ -117,7 +117,7 @@ namespace OpenZ.Sim
                             break;
                     }
                     if (settings.mainRoutes == MainRoutes.IslandLinks || settings.specialty == Specialty.IslandOutposts)
-                        landform = random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain;
+                        landform = settings.forts != 1 && random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain;
                     else if (settings.mainRoutes == MainRoutes.Direct && UsesIslandHubs)
                         landform = map.planet == "city" ? Landform.Canal : Landform.Basins;
                 }
@@ -225,15 +225,25 @@ namespace OpenZ.Sim
             {
                 bool openLake = map.planet == "arctic";
                 bool crossroads = landform == Landform.IslandCrosses;
-                int centre = cx - (crossroads ? Math.Min(29, w / 5) : Math.Min(openLake ? 25 : 23, w / 6));
+                int centre = cx - (CloseIslandForts ? Math.Min(26, w / 4) :
+                    crossroads ? Math.Min(29, w / 5) : Math.Min(openLake ? 25 : 23, w / 6));
                 int depth = (crossroads ? 17 : openLake ? 14 : 12) + wet;
                 int islandWidth = crossroads ? 26 : settings.portfolioDraw ? 24 : 20;
                 return new Footprint(centre - islandWidth / 2, cy - depth, islandWidth, 2 * depth);
             }
 
+            bool CloseIslandForts => settings.portfolioDraw && UsesIslandHubs && settings.forts == 1;
+
             bool FortBlocksIslandApproach(int x, int y)
             {
                 var island = IslandFootprint();
+                if (CloseIslandForts)
+                {
+                    // Keep the fort and its dry peninsula between the two island approaches.
+                    int oppositeBank = w - island.Right;
+                    if (x - 6 < island.Right + 2 || x + FortWidth + 6 > oppositeBank - 2 ||
+                        y + 12 + ExitDepth > cy - 6) return true;
+                }
                 int northBank = cy - (int)(h * (map.planet == "arctic" || landform == Landform.IslandCrosses ? .255 : .205));
                 if (y + 12 + ExitDepth + BridgeSetback < northBank) return false;
                 int lane = island.X + island.W / 2 - 2;
@@ -246,6 +256,13 @@ namespace OpenZ.Sim
             {
                 bool openLake = map.planet == "arctic";
                 bool crossroads = landform == Landform.IslandCrosses;
+                if (CloseIslandForts)
+                {
+                    int backshore = cy - (int)(h * (openLake ? .255 : .205)) - 4;
+                    int apron = fortY + 12 + ExitDepth;
+                    if (apron > backshore)
+                        Keep(fortX - 6, backshore, FortWidth + 12, apron - backshore);
+                }
                 Ellipse(cx - .5, cy - .5, w * (crossroads || openLake ? .41 : .34),
                     h * (crossroads || openLake ? .255 : .205), ZClass.Water);
                 var island = IslandFootprint();

@@ -81,7 +81,8 @@ namespace OpenZ.Sim
                 landform = map.planet switch
                 {
                     "volcanic" => bridgeMode == 1 ? Landform.LavaTongues : bridgeMode >= 3 ? Landform.InlandLava : Landform.LavaRiver,
-                    "arctic" or "city" or "desert" when randomizedSettings && bridgeMode == 2 && w >= 110 && h >= 104 &&
+                    "arctic" or "city" or "desert" when randomizedSettings && (!settings.portfolioDraw || settings.forts != 1) &&
+                        bridgeMode == 2 && w >= 110 && h >= 104 &&
                         cols <= 4 && random.Next(map.planet == "arctic" ? 3 : 6) == 0 =>
                             random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain,
                     "city" when bridgeMode >= 2 => bridgeMode >= 3 ? Landform.InlandCanal : Landform.Canal,
@@ -117,7 +118,7 @@ namespace OpenZ.Sim
                             break;
                     }
                     if (settings.mainRoutes == MainRoutes.IslandLinks || settings.specialty == Specialty.IslandOutposts)
-                        landform = settings.forts != 1 && random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain;
+                        landform = random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain;
                     else if (settings.mainRoutes == MainRoutes.Direct && UsesIslandHubs)
                         landform = map.planet == "city" ? Landform.Canal : Landform.Basins;
                 }
@@ -225,28 +226,16 @@ namespace OpenZ.Sim
             {
                 bool openLake = map.planet == "arctic";
                 bool crossroads = landform == Landform.IslandCrosses;
-                int centre = cx - (CloseIslandForts ? Math.Min(26, w / 4) :
-                    crossroads ? Math.Min(29, w / 5) : Math.Min(openLake ? 25 : 23, w / 6));
+                int centre = cx - (crossroads ? Math.Min(29, w / 5) : Math.Min(openLake ? 25 : 23, w / 6));
                 int depth = (crossroads ? 17 : openLake ? 14 : 12) + wet;
                 int islandWidth = crossroads ? 26 : settings.portfolioDraw ? 24 : 20;
                 return new Footprint(centre - islandWidth / 2, cy - depth, islandWidth, 2 * depth);
             }
 
-            bool CloseIslandForts => settings.portfolioDraw && UsesIslandHubs && settings.forts == 1;
-            double IslandLakeDepth => map.planet == "arctic" && CloseIslandForts ? .285 :
-                map.planet == "arctic" || landform == Landform.IslandCrosses ? .255 : .205;
-
             bool FortBlocksIslandApproach(int x, int y)
             {
                 var island = IslandFootprint();
-                if (CloseIslandForts)
-                {
-                    // Keep the fort and its dry peninsula between the two island approaches.
-                    int oppositeBank = w - island.Right;
-                    if (x - 6 < island.Right + 2 || x + FortWidth + 6 > oppositeBank - 2 ||
-                        y + 12 + ExitDepth > cy - 6) return true;
-                }
-                int northBank = cy - (int)(h * IslandLakeDepth);
+                int northBank = cy - (int)(h * (map.planet == "arctic" || landform == Landform.IslandCrosses ? .255 : .205));
                 if (y + 12 + ExitDepth + BridgeSetback < northBank) return false;
                 int lane = island.X + island.W / 2 - 2;
                 return Crosses(lane) || Crosses(w - lane - 4);
@@ -258,16 +247,8 @@ namespace OpenZ.Sim
             {
                 bool openLake = map.planet == "arctic";
                 bool crossroads = landform == Landform.IslandCrosses;
-                if (CloseIslandForts)
-                {
-                    int backshore = cy - (int)(h * IslandLakeDepth) - 4;
-                    int apron = fortY + 12 + ExitDepth;
-                    if (apron > backshore)
-                        Keep(fortX - 6, backshore, FortWidth + 12, apron - backshore);
-                }
-                bool wideBasin = openLake && CloseIslandForts;
-                Ellipse(cx - .5, cy - .5, w * (wideBasin ? .43 : crossroads || openLake ? .41 : .34),
-                    h * IslandLakeDepth, ZClass.Water);
+                Ellipse(cx - .5, cy - .5, w * (crossroads || openLake ? .41 : .34),
+                    h * (crossroads || openLake ? .255 : .205), ZClass.Water);
                 var island = IslandFootprint();
                 islandHubs.Add(island);
                 islandHubs.Add(new Footprint(w - island.Right, h - island.Bottom, island.W, island.H));
@@ -991,17 +972,12 @@ namespace OpenZ.Sim
                 }
             }
 
-            bool IsLateralBridge(ZMapData.Obj bridge)
-            {
-                var span = Bounds(bridge);
-                return bridge.oid == 6 ? Math.Abs(span.X + span.W / 2 - cx) >= w * .18 :
-                    Math.Abs(span.Y + span.H / 2 - cy) >= h * .18;
-            }
-
             bool LateralBanksAreBalanced(ZMapData.Obj bridge, bool[] withDeckClosed, int from, int to)
             {
-                if (!IsLateralBridge(bridge)) return true;
                 var span = Bounds(bridge);
+                bool lateral = bridge.oid == 6 ? Math.Abs(span.X + span.W / 2 - cx) >= w * .18 :
+                    Math.Abs(span.Y + span.H / 2 - cy) >= h * .18;
+                if (!lateral) return true;
                 var combat = map.objects.Where(o => o.owner == "neutral" && (o.ot == 3 || o.ot == 4 && o.oid != 6)).ToArray();
                 var first = Equipment(from, firstBank: true);
                 var second = Equipment(to, firstBank: false);
@@ -1031,37 +1007,6 @@ namespace OpenZ.Sim
                     }
                     return ready.OrderBy(o => o.Kind, StringComparer.Ordinal).ThenBy(o => o.Cost).ToArray();
                 }
-            }
-
-            bool[] islandBankEquipmentClearance;
-
-            bool EquipmentAwayFromIslandBanks(int x, int y, int width, int height)
-            {
-                if (!CloseIslandForts) return true;
-                if (islandBankEquipmentClearance == null)
-                {
-                    // Both banks of a lateral deck should have comparable opening equipment.
-                    // Reserve that approach before placing the separate vehicle parks.
-                    islandBankEquipmentClearance = new bool[w * h];
-                    var opening = OpeningObstacles();
-                    foreach (var bridge in Bridges.Where(IsLateralBridge))
-                    {
-                        var closed = (bool[])opening.Clone();
-                        int length = bridge.extra_links + 5;
-                        for (int row = 0; row < length; row++)
-                        for (int lane = 1; lane <= 2; lane++)
-                            closed[DeckTile(bridge, lane, row)] = true;
-                        var costs = TravelDistances(closed, new[] { DeckTile(bridge, 1, -2), DeckTile(bridge, 1, length) },
-                            vehicle: false, weighted: true);
-                        for (int tile = 0; tile < costs.Length; tile++)
-                            if (costs[tile] is >= 0 and <= 16 * 5)
-                                islandBankEquipmentClearance[tile] = islandBankEquipmentClearance[Mirror(tile)] = true;
-                    }
-                }
-                for (int row = Math.Max(0, y - 1); row < Math.Min(h, y + height + 1); row++)
-                for (int column = Math.Max(0, x - 1); column < Math.Min(w, x + width + 1); column++)
-                    if (islandBankEquipmentClearance[Index(column, row)]) return false;
-                return true;
             }
 
             bool FlagKeepsBridgeClearance(int x, int y)

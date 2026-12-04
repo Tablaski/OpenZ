@@ -28,6 +28,8 @@ namespace OpenZ.Sim
                 if (!RequiresIslands) return null;
                 if (Planet >= 0 && !IslandPlanet(Planet))
                     return "Island Links and Island Outposts are available on Desert, Arctic and City maps.";
+                if (Forts == 1)
+                    return "Island Links and Island Outposts need more room between forts. Choose Auto, Medium, Far or Opposite Corners.";
                 if (Bridges != 0 && Bridges != 2)
                     return "Island Links and Island Outposts require Auto or Intact bridges.";
                 if (Sectors == 2 || Size == 0 || Size == 1 && Shape == 3)
@@ -178,10 +180,7 @@ namespace OpenZ.Sim
                 if (options.Shape == 0 && settings.size == 1 && settings.shape == 3) settings.shape = 1 + random.Next(2);
                 settings.sectors = Math.Min(1, settings.sectors);
                 settings.bridges = 2;
-                // Close starts and island crossings compete for the same dry approaches.
-                // Auto can draw a light rock layout. Explicit density still keeps its normal checks.
-                if (options.Rocks < 0 && settings.forts == 1 && attempt % 16 != 0)
-                    settings.rocks = 1;
+                settings.forts = Math.Max(2, settings.forts);
             }
             settings.shoreYards = feature == Specialty.CarParks && reference?.Feature == Specialty.CarParks;
             return settings;
@@ -192,7 +191,7 @@ namespace OpenZ.Sim
             {
                 Specialty.BridgeWorks => options.Bridges is 0 or 3 or 4 && !options.RequiresIslands,
                 Specialty.IslandOutposts => IslandPlanet(settings.planet) &&
-                    options.Bridges is 0 or 2 && options.Sectors < 2 && options.Size != 0 &&
+                    options.Bridges is 0 or 2 && options.Sectors < 2 && options.Size != 0 && options.Forts != 1 &&
                     (options.Size != 1 || options.Shape != 3),
                 _ => true
             };

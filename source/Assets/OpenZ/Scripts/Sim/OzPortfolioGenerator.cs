@@ -489,8 +489,6 @@ namespace OpenZ.Sim
             bool Pair(int kind, int type, int x, int y, int width, int height, bool owned = false, int tech = 1)
             {
                 if (x < 3 || y < 3 || x + width > w - 3 || y + height > h - 3 || y + height > cy) return false;
-                if (!owned && (kind == 3 || kind == 4 && type != 6) &&
-                    !EquipmentAwayFromIslandBanks(x, y, width, height)) return false;
                 Keep(x, y, width, height);
                 bool rock = kind == 7 && type == 1;
                 map.objects.Add(Item(kind, type, x, rock ? y - 2 : y, owned ? "blue" : "neutral", tech));
@@ -1315,7 +1313,6 @@ namespace OpenZ.Sim
                 if (settings.portfolioDraw && settings.specialty == Specialty.CarParks)
                 {
                     featuredSector = scarce.Where(zone => !islandFlags.Contains(flags[zone]) && zone.w >= 14 && zone.h >= 13)
-                        .Where(zone => !CloseIslandForts || HasParkFrontage(zone))
                         .OrderByDescending(zone => settings.shoreYards && NearShore(flags[zone]))
                         .ThenByDescending(zone => zone.w * zone.h).FirstOrDefault();
                     if (featuredSector == null) return false;
@@ -1420,28 +1417,6 @@ namespace OpenZ.Sim
                     for (int x = Math.Max(0, flag.x - 14); x <= Math.Min(w - 1, flag.x + 14); x++)
                         if (Math.Abs(x - flag.x) + Math.Abs(y - flag.y) <= 14 && IsWetTile(Index(x, y))) return true;
                     return false;
-                }
-
-                bool HasParkFrontage(ZMapData.Zone zone)
-                {
-                    var flag = flags[zone];
-                    int sites = 0;
-                    for (int y = Math.Max(zone.y, flag.y - 13); y + 1 < Math.Min(cy - 1, zone.y + zone.h); y += 2)
-                    for (int x = Math.Max(zone.x, flag.x - 13); x + 1 < zone.x + zone.w && x <= flag.x + 13; x += 2)
-                    {
-                        if (Math.Abs(x - flag.x) + Math.Abs(y - flag.y) > 13 ||
-                            !AssetHasRoad(roads, x, y, 2, 2) ||
-                            MapSquare(x, y).Any(tile => reserved[tile] || map.classes[tile] != (int)ZClass.Ground) ||
-                            !EquipmentAwayFromIslandBanks(x, y, 2, 2)) continue;
-                        if (++sites == 4) return true;
-                    }
-                    return false;
-
-                    IEnumerable<int> MapSquare(int x, int y)
-                    {
-                        int tile = Index(x, y);
-                        return new[] { tile, tile + 1, tile + w, tile + w + 1 };
-                    }
                 }
 
                 bool PlaceFactory(ZMapData.Zone zone, int type, bool mustBeOnIsland = false)

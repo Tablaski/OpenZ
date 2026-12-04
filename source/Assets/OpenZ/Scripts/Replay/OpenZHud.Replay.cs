@@ -14,8 +14,7 @@ namespace OpenZ
         void BuildReplayRecordButton()
         {
             if (IsReplayViewer) return;
-            replayRecordButton = HudButton.Make(cmdBar, "RecordReplay", null, new Vector2(42, OzLayout.KeyH), HudButtonKind.Key);
-            replayRecordButton.Rt.Place(new OzRect(OzLayout.CommandBar.w + 6, OzLayout.KeyY, 42, OzLayout.KeyH));
+            replayRecordButton = MakeCommandButton("RecordReplay", null, 0, RecordButtonWidth);
             replayRecordButton.OnClick = _ =>
             {
                 ReplayRecorder.Toggle(game);
@@ -25,11 +24,10 @@ namespace OpenZ
             {
                 if (ReplayRecorder.Recording(game)) Multiplayer.DuelRuntime.I?.Menus.ShowLiveReplayNotes(game);
             };
-            Hud.Label(replayRecordButton.Content, "Label", "REC", 12, OzUi.Ink).At(21, 6, OzH.C, false, 42);
+            BoundCommandLabel(Hud.Label(replayRecordButton.Content, "Label", "REC", 11, OzUi.Ink, 0f), 24);
             replayRecordDot = Hud.Img(replayRecordButton.Content, "Recording status", Color.white);
-            replayRecordDot.rectTransform.TL(14, 24, 14, 14);
+            replayRecordDot.rectTransform.TL((RecordButtonWidth - 14) * .5f, 24, 14, 14);
             replayRecordDot.raycastTarget = false;
-            AddBlocker(replayRecordButton.Rt);
             RefreshReplayRecordButton();
         }
 

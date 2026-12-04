@@ -1551,6 +1551,8 @@ namespace OpenZ
                 b.OnClick = c => GroupClick(d, c.ctrl);
                 groupBtn[d] = b;
             }
+            commandButtons = Hud.Node("CommandButtons", cmdBar);
+            PlaceCommandButtons();
             BuildReplayRecordButton();
             BuildDebugButton();
         }

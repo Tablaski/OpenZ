@@ -1,5 +1,3 @@
-using UnityEngine;
-
 namespace OpenZ
 {
     public partial class OpenZHud
@@ -11,15 +9,13 @@ namespace OpenZ
             if (!game || game.Replay || OzUnitEditor.Active) return;
             var session = game.gameObject.AddComponent<Replay.DebugSession>();
             session.Initialize(game, this);
-            debugButton = HudButton.Make(cmdBar, "DebugReport", "DEBUG", new Vector2(62, OzLayout.KeyH), HudButtonKind.Key);
-            debugButton.Rt.Place(new OzRect(OzLayout.CommandBar.w + 52, OzLayout.KeyY, 62, OzLayout.KeyH));
+            debugButton = MakeCommandButton("DebugReport", "DEBUG", RecordButtonWidth + CommandButtonGap, DebugButtonWidth);
             debugButton.OnClick = _ =>
             {
                 if (session.Armed) session.Open();
                 else session.ToggleArmed();
             };
             debugButton.OnRightClick = _ => { if (session.Armed) session.ToggleArmed(); };
-            AddBlocker(debugButton.Rt);
             RefreshDebugButton();
         }
 

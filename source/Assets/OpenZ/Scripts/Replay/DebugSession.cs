@@ -139,13 +139,18 @@ namespace OpenZ.Replay
         internal void ToggleArmed()
         {
             if (!game || world == null || clip != null || pending || world.GameOver) return;
-            armed = !armed;
+            SetArmed(!armed);
+            status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
+            noticeUntil = Time.unscaledTimeAsDouble + 2;
+        }
+
+        void SetArmed(bool value)
+        {
+            armed = value;
             pressedAt = double.NegativeInfinity;
             if (armed) capture = new DebugCapture(game);
             else { capture?.Dispose(); capture = null; ClearModels(); }
             DuelRuntime.I?.DebugArmChanged();
-            status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
-            noticeUntil = Time.unscaledTimeAsDouble + 2;
         }
 
         internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);
@@ -197,6 +202,7 @@ namespace OpenZ.Replay
             categories.Clear();
             description = "";
             status = null;
+            noticeUntil = 0;
             savedPath = null;
             report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
@@ -266,6 +272,7 @@ namespace OpenZ.Replay
                 game.PauseSkirmishPlanning(false);
                 Time.timeScale = oldScale;
             }
+            if (release) SetArmed(false);
         }
 
         void Save()

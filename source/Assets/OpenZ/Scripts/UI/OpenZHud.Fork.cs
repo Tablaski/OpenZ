@@ -6,17 +6,63 @@ namespace OpenZ
 {
     public partial class OpenZHud
     {
-        RectTransform forkWordmark;
+        const float CommandButtonGap = 4f;
+        const float RecordButtonWidth = 28f, DebugButtonWidth = 40f, ChatButtonWidth = 32f;
+        RectTransform forkWordmark, commandButtons;
+
+        void PlaceCommandButtons()
+        {
+            if (!commandButtons) return;
+            OzHudLayout.CanvasSize(out float width, out float height);
+            var bar = OzHudLayout.BoxNow(OzPanel.Command);
+            var unit = OzHudLayout.BoxNow(OzPanel.Unit);
+            var minimap = OzHudLayout.BoxNow(OzPanel.Minimap);
+            float rowWidth = RecordButtonWidth + CommandButtonGap + DebugButtonWidth;
+            if (DuelRuntime.Active) rowWidth += CommandButtonGap + ChatButtonWidth;
+
+            var row = new Rect(bar.xMax + CommandButtonGap, bar.y + OzLayout.KeyY, rowWidth, OzLayout.KeyH);
+            if (row.xMax > width || row.Overlaps(unit) || row.Overlaps(minimap))
+            {
+                row.x = bar.x + OzLayout.KeyGX0 + 9 * OzLayout.KeyGStep + OzLayout.KeyGW - rowWidth;
+                row.y = bar.y >= OzLayout.KeyH + CommandButtonGap
+                    ? bar.y - OzLayout.KeyH - CommandButtonGap : bar.yMax + CommandButtonGap;
+                if (row.Overlaps(unit)) row.x = unit.xMin - rowWidth - CommandButtonGap;
+                if (row.Overlaps(minimap)) row.x = minimap.xMin - rowWidth - CommandButtonGap;
+                row.x = Mathf.Clamp(row.x, 0f, Mathf.Max(0f, width - rowWidth));
+                row.y = Mathf.Clamp(row.y, 0f, Mathf.Max(0f, height - row.height));
+            }
+            commandButtons.TL(row.x - bar.x, row.y - bar.y, row.width, row.height);
+        }
+
+        HudButton MakeCommandButton(string name, string label, float x, float width)
+        {
+            var button = HudButton.Make(commandButtons, name, label, new Vector2(width, OzLayout.KeyH), HudButtonKind.Key, 11, 0f);
+            button.Rt.TL(x, 0, width, OzLayout.KeyH);
+            if (button.Label != null) BoundCommandLabel(button.Label, 5);
+            AddBlocker(button.Rt);
+            return button;
+        }
+
+        static void BoundCommandLabel(OzText label, float bottom)
+        {
+            label.FillParent(OzH.C, 3, bottom, 3, 1);
+            if (label.graphic is TMPro.TextMeshProUGUI tmp) tmp.overflowMode = TMPro.TextOverflowModes.Truncate;
+            else if (label.graphic is Text legacy)
+            {
+                legacy.horizontalOverflow = HorizontalWrapMode.Wrap;
+                legacy.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+        }
+
         void BuildForkHud()
         {
             var badge = forkWordmark = Hud.Node("OpenZ-VK", Root); badge.TL(16, 10, 112, 40);
             DrawForkWordmark(badge, 112, 40);
             TickForkHud();
             if (!DuelRuntime.Active) return;
-            var chat = HudButton.Make(cmdBar, "Chat", "CHAT", new Vector2(62, 48), HudButtonKind.Small, 11);
-            chat.Rt.TL(718, 6, 62, 48); chat.OnClick = c => DuelRuntime.I.Menus.OpenChat();
+            var chat = MakeCommandButton("Chat", "CHAT", RecordButtonWidth + DebugButtonWidth + 2 * CommandButtonGap, ChatButtonWidth);
+            chat.OnClick = c => DuelRuntime.I.Menus.OpenChat();
             chat.Tooltip = "CHAT|Open text chat. Set its shortcut in OPTIONS > GAME.|";
-            AddBlocker(chat.Rt);
         }
         internal static void DrawForkWordmark(RectTransform badge, float width, float height)
         {

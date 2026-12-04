@@ -29,7 +29,7 @@ namespace OpenZ.Replay
         Camera lens;
         DebugReport report;
         Task<string> saving;
-        bool armed, pending, reading, oldPaused;
+        bool armed, pending, reading, oldPaused, introductionSeen, introducing;
         float oldScale;
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
@@ -37,15 +37,17 @@ namespace OpenZ.Replay
         string description = "", status, savedPath;
 
         internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
-        internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug && (debug.clip != null || debug.pending);
+        internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug &&
+            (debug.clip != null || debug.introducing || debug.pending);
         internal bool Armed => armed;
+        internal bool ShowingIntroduction => introducing;
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
         internal static readonly Color IntentInk = new Color32(255, 232, 118, 255);
         bool showIntents;
         internal bool ShowsLiveIntents => armed && showIntents && clip == null && !pending && capture != null &&
             (!DuelRuntime.Active || !DuelRuntime.I.DebugPaused);
         internal string LastIntent(int id) => capture?.LastIntent(id);
-        internal bool CanOpen => armed && capture != null && clip == null && !pending && game.World != null &&
+        internal bool CanOpen => armed && introductionSeen && capture != null && clip == null && !introducing && !pending && game.World != null &&
             !game.World.GameOver && (!DuelRuntime.Active || DuelRuntime.I.CanStartDebugPause);
 
         internal void Initialize(ZGame owner, OpenZHud ownerHud)
@@ -65,6 +67,7 @@ namespace OpenZ.Replay
                 ClearModels();
                 capture?.Dispose();
                 world = game.World;
+                introductionSeen = false;
                 capture = armed ? new DebugCapture(game) : null;
                 DuelRuntime.I?.DebugArmChanged();
             }
@@ -76,6 +79,7 @@ namespace OpenZ.Replay
             var kb = Keyboard.current;
             if (Application.isFocused && kb != null && kb.ctrlKey.isPressed && kb.altKey.isPressed &&
                 kb.upArrowKey.wasPressedThisFrame) ToggleArmed();
+            if (armed && !introductionSeen && !introducing && !world.GameOver) OpenIntroduction();
             if (pending)
             {
                 if (DuelRuntime.Active && DuelRuntime.I.DebugOwnsPause)
@@ -83,8 +87,12 @@ namespace OpenZ.Replay
                     if (world.TickIndex >= DuelRuntime.I.DebugPauseTick)
                     {
                         pending = false;
-                        report.pauseTick = DuelRuntime.I.DebugPauseTick;
-                        report.match = DuelRuntime.I.DebugMatchId;
+                        if (introducing) introductionSeen = true;
+                        else
+                        {
+                            report.pauseTick = DuelRuntime.I.DebugPauseTick;
+                            report.match = DuelRuntime.I.DebugMatchId;
+                        }
                     }
                 }
                 else if (!DuelRuntime.Active || DuelRuntime.I.DebugPaused)
@@ -130,13 +138,13 @@ namespace OpenZ.Replay
 
         internal void ObserveFrame()
         {
-            if (capture == null || clip != null && !pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
+            if (capture == null || (clip != null || introducing) && !pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
             capture.ObserveFrame();
         }
 
         internal void ToggleArmed()
         {
-            if (!game || world == null || clip != null || pending || world.GameOver) return;
+            if (!game || world == null || clip != null || introducing || pending || world.GameOver) return;
             SetArmed(!armed);
             status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
             noticeUntil = Time.unscaledTimeAsDouble + 2;
@@ -149,6 +157,30 @@ namespace OpenZ.Replay
             if (armed) capture = new DebugCapture(game);
             else { capture?.Dispose(); capture = null; ClearModels(); }
             DuelRuntime.I?.DebugArmChanged();
+        }
+
+        void OpenIntroduction()
+        {
+            oldPaused = game.paused;
+            oldScale = Time.timeScale;
+            if (DuelRuntime.Active)
+            {
+                if (!DuelRuntime.I.StartDebugPause()) return;
+                pending = true;
+            }
+            else
+            {
+                PauseSolo();
+                introductionSeen = true;
+            }
+            introducing = true;
+        }
+
+        void PauseSolo()
+        {
+            game.paused = true;
+            game.PauseSkirmishPlanning(true);
+            Time.timeScale = 0f;
         }
 
         internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);
@@ -219,12 +251,7 @@ namespace OpenZ.Replay
                 pending = true;
                 if (!DuelRuntime.I.StartDebugPause()) { pending = false; Close(false); }
             }
-            else
-            {
-                game.paused = true;
-                game.PauseSkirmishPlanning(true);
-                Time.timeScale = 0f;
-            }
+            else PauseSolo();
             if (clip != null && !Application.isBatchMode)
             {
                 capturingIncidentImage = true;
@@ -252,10 +279,11 @@ namespace OpenZ.Replay
 
         void Close(bool release, bool saved = false)
         {
-            if (clip == null) return;
+            if (clip == null && !introducing) return;
             ResetBattlefieldGesture();
-            RestoreLiveViews();
+            if (clip != null) RestoreLiveViews();
             clip = null;
+            introducing = false;
             EditingText = false;
             capturingIncidentImage = false;
             incidentImage = null;
@@ -267,7 +295,7 @@ namespace OpenZ.Replay
             else if (game)
             {
                 game.paused = oldPaused;
-                game.PauseSkirmishPlanning(false);
+                game.PauseSkirmishPlanning(oldPaused);
                 Time.timeScale = oldScale;
             }
         }

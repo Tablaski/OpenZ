@@ -164,6 +164,7 @@ namespace OpenZ
 
         void Update()
         {
+            if (OpenZ.Replay.DebugSession.For(ZGame.I)?.ShowingIntroduction == true) return;
             var replay = ZGame.I ? ZGame.I.Replay : null;
             bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
             if (replay)

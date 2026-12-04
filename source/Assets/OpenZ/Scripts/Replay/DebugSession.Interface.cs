@@ -73,7 +73,8 @@ namespace OpenZ.Replay
             try
             {
                 var runtime = Multiplayer.DuelRuntime.Active ? Multiplayer.DuelRuntime.I : null;
-                if (clip != null && !pending)
+                if (introducing && !pending) DrawIntroduction();
+                else if (clip != null && !pending)
                 {
                     var frame = clip.At(selectedTick);
                     Battlefield(frame);
@@ -88,7 +89,7 @@ namespace OpenZ.Replay
                     if (pending)
                     {
                         Notice("WAITING FOR DEBUG PAUSE");
-                        if (HelpButton(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST",
+                        if (!introducing && HelpButton(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST",
                             "Withdraw the request to pause the match for a debug report."))
                         {
                             runtime?.CancelPendingDebugPause();
@@ -101,7 +102,7 @@ namespace OpenZ.Replay
                         DrawReplayPanel(box);
                         GUI.Label(new Rect(box.x + 14, box.y + 7, 330, 23), "DEBUG PAUSE", heading);
                         string name = string.IsNullOrEmpty(runtime.DebugPauseName) ? "A player" : runtime.DebugPauseName;
-                        GUI.Label(new Rect(box.x + 14, box.y + 33, 330, 20), name + " is filing a report.", label);
+                        GUI.Label(new Rect(box.x + 14, box.y + 33, 330, 20), name + " paused the match for Debug.", label);
                         if (runtime.IsHost && runtime.CanRecoverDebugPause &&
                             HelpButton(new Rect(box.x + 226, box.y + 50, 121, 21), "RESUME MATCH",
                                 "End the debug pause and let everyone continue playing.")) runtime.EndDebugPause();
@@ -116,12 +117,39 @@ namespace OpenZ.Replay
                     else if (armed)
                     {
                         Notice($"DEBUG ARMED   {Math.Min(DebugCapture.WindowSeconds, (capture?.Length ?? 0) * Sim.ZConst.TICK):0.0} s",
-                            "The number shows how much recent play is available. Click Report or press Tab twice to review it.");
+                            "The number shows how much recent play is available. Press Tab twice to open a report.");
                     }
                 }
                 DrawHoverHelp();
             }
             finally { GUI.matrix = previous; GUI.depth = previousDepth; }
+        }
+
+        void DrawIntroduction()
+        {
+            string[] paragraphs =
+            {
+                $"Debug keeps up to {DebugCapture.WindowSeconds} seconds of recent play in memory so you can report a bug after it happens. It may slightly affect performance.",
+                "When you spot a bug, press Tab twice quickly to pause and open a report. Describe what happened and save it as a ZIP.",
+                "ZIP reports are saved in:\n" + DebugDirectory,
+                "Click DEBUG again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling."
+            };
+            float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
+            float height = 88;
+            foreach (string paragraph in paragraphs) height += label.CalcHeight(new GUIContent(paragraph), textWidth) + 10;
+            var box = new Rect((Width - boxWidth) * .5f, (Height - height) * .5f, boxWidth, height);
+            if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .45f));
+            DrawReplayPanel(box);
+            GUI.Label(new Rect(box.x + 20, box.y + 13, textWidth, 26), "DEBUG MODE ENABLED", heading);
+            float y = box.y + 45;
+            foreach (string paragraph in paragraphs)
+            {
+                var content = new GUIContent(paragraph);
+                float textHeight = label.CalcHeight(content, textWidth);
+                GUI.Label(new Rect(box.x + 20, y, textWidth, textHeight), content, label);
+                y += textHeight + 10;
+            }
+            if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton)) Close(true);
         }
 
         void PrepareStyles()

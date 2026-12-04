@@ -23,7 +23,7 @@ namespace OpenZ.Sim
         }
 
         List<SiegeShooter> siegeFire = new(16), bestSiegeFire = new(16);
-        readonly Dictionary<ZObject, (ZWaypoint Order, int X, int Y, double CheckedAt)> siegeMoves = new();
+        readonly Dictionary<ZObject, (ZWaypoint Order, ZObject Target, int X, int Y, double CheckedAt)> siegeMoves = new();
         readonly Dictionary<ZObject, (int X, int Y, double Until)> stalledSiegePositions = new();
         readonly HashSet<ZObject> siegeCrew = new();
         readonly List<ZObject> releasedSiegeUnits = new();
@@ -90,10 +90,10 @@ namespace OpenZ.Sim
                     else
                     {
                         var move = ZWaypoint.Move(shooter.X, shooter.Y);
-                        if (!MaintainsDefense(unit, move) &&
+                        if ((unit.Waypoints.Count == 0 || !MaintainsDefense(unit, move)) &&
                             !IssueMove(unit, move.x, move.y, "Take a covered position for fort fire")) continue;
-                        if (!siegeMoves.TryGetValue(unit, out var previous) || !previous.Order.Equals(move))
-                            siegeMoves[unit] = (move, unit.CenterX, unit.CenterY, world.Time);
+                        if (!siegeMoves.TryGetValue(unit, out var previous) || previous.Target != target || !previous.Order.Equals(move))
+                            siegeMoves[unit] = (move, target, unit.CenterX, unit.CenterY, world.Time);
                     }
                     planned.Add(unit.Id);
                     siegeCrew.Add(unit);
@@ -154,7 +154,7 @@ namespace OpenZ.Sim
 
                 if (newOrders >= 4 || !FindAssemblyPoint(unit, fort, out var move) ||
                     !IssueMove(unit, move.x, move.y, "Assemble the siege")) continue;
-                siegeMoves[unit] = (move, unit.CenterX, unit.CenterY, world.Time);
+                siegeMoves[unit] = (move, null, unit.CenterX, unit.CenterY, world.Time);
                 siegeCrew.Add(unit);
                 newOrders++;
                 if (siegeCrew.Count >= limit) break;
@@ -216,10 +216,13 @@ namespace OpenZ.Sim
             foreach (var unit in releasedSiegeUnits)
             {
                 var move = siegeMoves[unit];
-                if (unit.Waypoints.Count != 0 && MaintainsDefense(unit, move.Order) && unit.AttackObject == null &&
-                    Math.Abs(unit.CenterX - move.X) + Math.Abs(unit.CenterY - move.Y) < 12)
+                bool stoppedShort = move.Target != null && Alive(move.Target) && unit.Waypoints.Count == 0 &&
+                    !unit.WithinAttackRadius(move.Target);
+                bool held = unit.Waypoints.Count != 0 && MaintainsDefense(unit, move.Order) &&
+                    (move.Target == null ? unit.AttackObject == null : !unit.WithinAttackRadius(move.Target));
+                if (stoppedShort || held && Math.Abs(unit.CenterX - move.X) + Math.Abs(unit.CenterY - move.Y) < 12)
                     stalledSiegePositions[unit] = (move.Order.x, move.Order.y, world.Time + 14);
-                siegeMoves[unit] = (move.Order, unit.CenterX, unit.CenterY, world.Time);
+                siegeMoves[unit] = (move.Order, move.Target, unit.CenterX, unit.CenterY, world.Time);
             }
             releasedSiegeUnits.Clear();
             foreach (var (unit, blocked) in stalledSiegePositions)
@@ -355,23 +358,12 @@ namespace OpenZ.Sim
                 int x = unit.CenterX, y = unit.CenterY;
                 double travel = 0;
                 if (!unit.WithinAttackRadius(target) &&
-                    (!advance || !FindSiegePosition(unit, target, sustained, extendedApproach, out x, out y, out travel))) continue;
+                    (!advance || !FindSiegePosition(unit, target, fort, horizon, sustained, extendedApproach, out x, out y, out travel))) continue;
                 double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y));
                 double impact = Math.Max(travel, unit.AiWeaponWait) +
                     (unit.DamageIsMissile ? distance / Math.Max(1, unit.MissileSpeed) : 0);
                 if (impact >= horizon) continue;
-                double firingWindow = sustained ? Math.Min(12, horizon - travel) : horizon - travel;
-                double damage = FortWeaponExposure(unit, fort, x, y, travel + firingWindow) +
-                    (travel > 0 ? RouteDamage(unit, x, y, travel) : 0);
-                foreach (var guard in enemies)
-                {
-                    if (guard.IsUnit && world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
-                        ZAiGeometry.DistanceSquared(guard, x, y) <=
-                            (long)guard.RangeTo(unit) * guard.RangeTo(unit) &&
-                        !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y))
-                        damage += ZAiCombat.Firepower(guard) * firingWindow;
-                }
-                if (damage >= unit.Health * .8) continue;
+                if ((!extendedApproach || travel == 0) && !CanHoldSiegePosition(unit, fort, x, y, travel, horizon, sustained)) continue;
                 double firepower = ZAiCombat.Firepower(unit);
                 siegeFire.Add(new SiegeShooter(unit, impact, firepower * unit.AttackSpeed, firepower, x, y));
             }
@@ -393,7 +385,22 @@ namespace OpenZ.Sim
             return rate > 0 ? last + remaining / rate : double.PositiveInfinity;
         }
 
-        bool FindSiegePosition(ZObject unit, ZObject target, bool sustained, bool extendedApproach,
+        bool CanHoldSiegePosition(ZObject unit, ZObject fort, int x, int y, double travel, double horizon, bool sustained)
+        {
+            double firingWindow = sustained ? Math.Min(12, horizon - travel) : horizon - travel;
+            double damage = FortWeaponExposure(unit, fort, x, y, travel + firingWindow) +
+                (travel > 0 ? RouteDamage(unit, x, y, travel) : 0);
+            foreach (var guard in enemies)
+            {
+                if (guard.IsUnit && world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
+                    ZAiGeometry.DistanceSquared(guard, x, y) <= (long)guard.RangeTo(unit) * guard.RangeTo(unit) &&
+                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y))
+                    damage += ZAiCombat.Firepower(guard) * firingWindow;
+            }
+            return damage < unit.Health * .8;
+        }
+
+        bool FindSiegePosition(ZObject unit, ZObject target, ZObject fort, double finishHorizon, bool sustained, bool extendedApproach,
             out int x, out int y, out double arrival)
         {
             x = y = 0;
@@ -406,11 +413,13 @@ namespace OpenZ.Sim
             int reach = unit.RangeTo(target);
             int range = Math.Max(1, reach - 16);
             int wallOffset = target.ReachToWalls ? Math.Min(target.WidthPix, target.HeightPix) / 2 : 0;
-            if (siegeMoves.TryGetValue(unit, out var current) && MaintainsDefense(unit, current.Order) &&
+            if (extendedApproach && unit.Waypoints.Count != 0 && siegeMoves.TryGetValue(unit, out var current) &&
+                current.Target == target && MaintainsDefense(unit, current.Order) &&
                 CanUsePosition(current.Order.x, current.Order.y))
             {
                 double time = SalvageTravel(unit, current.Order.x, current.Order.y, before: horizon);
-                if (time < horizon)
+                if (time < horizon && time < finishHorizon &&
+                    CanHoldSiegePosition(unit, fort, current.Order.x, current.Order.y, time, finishHorizon, sustained))
                 {
                     x = current.Order.x;
                     y = current.Order.y;
@@ -426,7 +435,8 @@ namespace OpenZ.Sim
                 int py = target.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
                 if (!CanUsePosition(px, py)) continue;
                 double time = SalvageTravel(unit, px, py, before: arrival);
-                if (time >= arrival) continue;
+                if (time >= arrival || extendedApproach && (time >= finishHorizon ||
+                    !CanHoldSiegePosition(unit, fort, px, py, time, finishHorizon, sustained))) continue;
                 arrival = time;
                 x = px;
                 y = py;

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace OpenZ.Replay
 {
@@ -14,6 +13,7 @@ namespace OpenZ.Replay
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
         const string DescriptionField = "DebugDescription";
+        const float ReportHeight = 452f;
         string hoverHelp;
         float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f),
             Mathf.Min(Screen.width / 530f, Screen.height / 840f));
@@ -26,24 +26,30 @@ namespace OpenZ.Replay
             {
                 var p = reportPosition ?? new Vector2(Width - SideWidth - 14, 58);
                 return new Rect(Mathf.Clamp(p.x, 8, Width - SideWidth - 8),
-                    Mathf.Clamp(p.y, 8, Timeline.y - 406), SideWidth, 398);
+                    Mathf.Clamp(p.y, 8, Timeline.y - ReportHeight - 8), SideWidth, ReportHeight);
             }
         }
         Rect UnitOrders
         {
             get
             {
-                var rect = new Rect(14, 74, 320, 104);
-                if (!rect.Overlaps(Side)) return rect;
+                var side = Side;
+                var rect = new Rect(14, 74, 320, 66);
+                if (!rect.Overlaps(side) && !rect.Contains(unitClickPosition)) return rect;
                 rect.x = Width - rect.width - 14;
-                if (!rect.Overlaps(Side)) return rect;
+                if (!rect.Overlaps(side) && !rect.Contains(unitClickPosition)) return rect;
                 rect.x = 14;
-                rect.y = Side.yMax + 8;
-                if (rect.yMax > Timeline.y - 8) rect.y = Side.y - rect.height - 8;
+                rect.y = side.yMax + 8;
+                if (rect.Contains(unitClickPosition)) rect.y = unitClickPosition.y + 8;
+                if (rect.yMax > Timeline.y - 8)
+                {
+                    rect.y = side.y - rect.height - 8;
+                    if (rect.Contains(unitClickPosition)) rect.y = unitClickPosition.y - rect.height - 8;
+                }
                 return rect;
             }
         }
-        bool UnitOrdersShown => clip != null && !markingArea && selectedUnit >= 0;
+        bool UnitOrdersShown => clip != null && selectedUnit >= 0;
         internal bool EditingText { get; private set; }
 
         internal bool OverPanel(Vector2 position)
@@ -235,24 +241,20 @@ namespace OpenZ.Replay
             if (generatedMap) Category(extra, "Random Generator", "Report a problem with the generated layout.", "MAP GENERATOR");
 
             float descriptionY = side.y + (modernAi || aiMap || generatedMap ? 139 : 104);
+            float toolsY = side.yMax - 165;
             const string descriptionHelp = "Describe what you did, what you expected, and what happened. Mention the units or locations involved.";
             HelpLabel(new Rect(x, descriptionY, width, 22), "WHAT HAPPENED?", descriptionHelp, playbackLabel);
-            var field = new Rect(x, descriptionY + 25, width, side.yMax - descriptionY - 144);
+            var field = new Rect(x, descriptionY + 25, width, toolsY - descriptionY - 33);
             Fill(field, OzUi.GM950);
             Outline(field, EditingText ? OzUi.Amber : OzUi.GM600);
             GUI.SetNextControlName(DescriptionField);
             description = GUI.TextArea(field, description, 4000, textArea);
             if (!EditingText) HelpArea(field, descriptionHelp);
 
-            float toolsY = side.yMax - 111;
-            GUI.Label(new Rect(x, toolsY, width - 122, 22), "HIGHLIGHTS", playbackLabel);
-            if (HelpButton(new Rect(side.xMax - 125, toolsY - 3, 111, 28), markingArea ? "CANCEL AREA" : "MARK AREA",
-                markingArea ? "Stop drawing the area." : "Drag on the battlefield to mark an area at this time.",
-                markingArea ? selectedButton : button))
-            {
-                markingArea = !markingArea;
-                areaStart = null;
-            }
+            GUI.Label(new Rect(x, toolsY, width, 22), "HIGHLIGHTS", playbackLabel);
+            GUI.Label(new Rect(x, toolsY + 22, width, 18), "Double-click a unit to add or remove its highlight.", playbackLabel);
+            GUI.Label(new Rect(x, toolsY + 40, width, 18), "Left-click and drag on the map to draw an area.", playbackLabel);
+            GUI.Label(new Rect(x, toolsY + 58, width, 18), "Right-click an area's number to remove it.", playbackLabel);
 
             var action = new Rect(x, side.yMax - 80, (width - 12) / 3, 29);
             bool editable = GUI.enabled;
@@ -289,12 +291,6 @@ namespace OpenZ.Replay
             var order = unit.order ?? "Order unavailable";
             string recordedOrder = $"{unitName} #{unit.id}: {order}";
             HelpLabel(new Rect(panel.x + 12, panel.y + 32, panel.width - 24, 22), recordedOrder, recordedOrder, playbackLabel);
-            bool marked = CurrentUnitMark(unit.id) is DebugMark current && !current.removed;
-            GUI.enabled = saving == null;
-            if (HelpButton(new Rect(panel.x + 12, panel.y + 64, 155, 28), marked ? "REMOVE HIGHLIGHT" : "HIGHLIGHT UNIT",
-                "Toggle a highlight for this unit at the current playback time.", marked ? selectedButton : button))
-                MarkUnit(unit);
-            GUI.enabled = true;
         }
 
         static readonly int ReportDragId = "Debug report title".GetHashCode();
@@ -470,66 +466,103 @@ namespace OpenZ.Replay
                 !categories.Add(name)) categories.Remove(name);
         }
 
-        static readonly int AreaDragId = "Debug map area".GetHashCode();
+        static readonly int BattlefieldInputId = "Debug battlefield".GetHashCode();
+        const float AreaDragThreshold = 5f;
+        const double UnitDoubleClickSeconds = .4;
+        Vector2 battlefieldPress, unitClickPosition;
+        int battlefieldControl, lastClickedUnit = -1;
+        double lastUnitClickAt;
+        bool draggedOnBattlefield;
+        DebugMark pressedArea;
+        Vector2Int? areaStart;
         float areaHeight;
 
         void Battlefield(DebugFrame frame)
         {
             if (!lens) return;
+            int control = GUIUtility.GetControlID(BattlefieldInputId, FocusType.Passive);
             var e = Event.current;
-            if (e.type == EventType.Repaint)
+            bool repaint = e.type == EventType.Repaint;
+            if (repaint)
             {
                 foreach (var unit in frame.objects)
                 {
                     if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var p)) continue;
                     if (!ShowingIncident && !HasHistoricalModel(unit))
                         Fill(new Rect(p.x - 4, p.y - 4, 8, 8), TeamColors.Of((Team)unit.owner));
-                    if (!markingArea && selectedUnits.Contains(unit.id))
+                    if (selectedUnits.Contains(unit.id))
                     {
                         Outline(new Rect(p.x - 12, p.y - 12, 24, 24), Ink, 2);
                         if (showIntents) DrawRecordedIntent(unit, p);
                     }
                 }
-
-                foreach (var mark in marks.Where(item => item.tick <= selectedTick).GroupBy(item => item.number)
-                    .Select(group => group.OrderByDescending(item => item.tick).First()))
-                {
-                    if (mark.removed) continue;
-                    if (mark.unit < 0)
-                    {
-                        if (DrawArea(mark.x, mark.y, mark.endX, mark.endY, mark.areaHeight, out var origin))
-                            Marker(origin, mark.number);
-                    }
-                    else
-                    {
-                        var unit = frame.objects.FirstOrDefault(item => item.id == mark.unit && !item.destroyed);
-                        if (unit == null || !Project(unit.x, unit.y, out var p)) continue;
-                        Outline(new Rect(p.x - 17, p.y - 17, 34, 34), OzUi.GM950, 5);
-                        Outline(new Rect(p.x - 16, p.y - 16, 32, 32), MarkColor, 3);
-                        Marker(p + new Vector2(23, -19), mark.number);
-                    }
-                }
             }
 
-            var mouse = Mouse.current;
-            bool onUi = mouse == null || OverPanel(mouse.position.ReadValue());
-            if (ReadAreaInput(onUi) || saving != null || onUi || e.button != 0 || e.type != EventType.MouseDown) return;
-            GUI.FocusControl(null);
+            Vector2 screen = e.mousePosition * Scale;
+            bool onUi = OverPanel(new Vector2(screen.x, Screen.height - screen.y));
+            bool rightClick = e.button == 1 && (e.type == EventType.MouseDown || e.type == EventType.MouseUp);
+            DebugMark pointedArea = repaint || rightClick && !onUi ? BattlefieldHighlights(frame, repaint) : null;
+            if (repaint)
+            {
+                if (!onUi && saving == null && pointedArea != null)
+                    hoverHelp = "Right-click to remove this area.";
+                if (!onUi && areaStart is Vector2Int preview && GroundPoint(e.mousePosition, areaHeight, out var end))
+                    DrawArea(preview.x, preview.y, end.x, end.y, areaHeight, out _);
+            }
+            ReadBattlefieldInput(control, frame, onUi, pointedArea);
+        }
+
+        DebugMark BattlefieldHighlights(DebugFrame frame, bool repaint)
+        {
+            DebugMark pointedArea = null;
+            foreach (var mark in marks.Where(item => item.tick <= selectedTick).GroupBy(item => item.number)
+                .Select(group => group.OrderByDescending(item => item.tick).First()))
+            {
+                if (mark.removed) continue;
+                if (mark.unit < 0)
+                {
+                    if (DrawArea(mark.x, mark.y, mark.endX, mark.endY, mark.areaHeight, out var origin) && Marker(origin, mark.number, repaint))
+                        pointedArea = mark;
+                    continue;
+                }
+                var unit = frame.objects.FirstOrDefault(item => item.id == mark.unit && !item.destroyed);
+                if (unit == null || !Project(unit.x, unit.y, out var p)) continue;
+                if (repaint)
+                {
+                    Outline(new Rect(p.x - 17, p.y - 17, 34, 34), OzUi.GM950, 5);
+                    Outline(new Rect(p.x - 16, p.y - 16, 32, 32), MarkColor, 3);
+                }
+                if (Marker(p + new Vector2(23, -19), mark.number, repaint)) pointedArea = null;
+            }
+            return pointedArea;
+        }
+
+        void SelectRecordedUnit(DebugFrame frame, Vector2 position, bool addToSelection)
+        {
             DebugUnit picked = null;
             float distance = 24 * 24;
             foreach (var unit in frame.objects)
             {
                 if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var point)) continue;
-                float square = (point - e.mousePosition).sqrMagnitude;
+                float square = (point - position).sqrMagnitude;
                 if (square < distance) { picked = unit; distance = square; }
             }
-            if (!e.shift) selectedUnits.Clear();
+            double now = Time.unscaledTimeAsDouble;
+            if (picked != null && picked.id == lastClickedUnit && now - lastUnitClickAt <= UnitDoubleClickSeconds)
+            {
+                MarkUnit(picked);
+                lastClickedUnit = -1;
+                return;
+            }
+            lastClickedUnit = picked?.id ?? -1;
+            lastUnitClickAt = now;
+            unitClickPosition = position;
+            if (!addToSelection) selectedUnits.Clear();
             if (picked != null)
             {
                 if (!selectedUnits.Remove(picked.id)) selectedUnits.Add(picked.id);
             }
             selectedUnit = selectedUnits.Count > 0 ? selectedUnits[selectedUnits.Count - 1] : -1;
-            e.Use();
         }
 
         void DrawRecordedIntent(DebugUnit unit, Vector2 point)
@@ -548,40 +581,70 @@ namespace OpenZ.Replay
             GUI.Label(chip, text, intentLabel);
         }
 
-        bool ReadAreaInput(bool onUi)
+        void ReadBattlefieldInput(int id, DebugFrame frame, bool onUi, DebugMark pointedArea)
         {
-            int id = GUIUtility.GetControlID(AreaDragId, FocusType.Passive);
-            if (!markingArea) return false;
             var e = Event.current;
-            if (e.type == EventType.Repaint && areaStart is Vector2Int preview &&
-                GroundPoint(e.mousePosition, areaHeight, out var previewEnd))
-                DrawArea(preview.x, preview.y, previewEnd.x, previewEnd.y, areaHeight, out _);
+            if (e.type == EventType.MouseDown && (onUi || e.button != 0)) lastClickedUnit = -1;
+            int pressedButton = pressedArea == null ? 0 : 1;
             switch (e.GetTypeForControl(id))
             {
-                case EventType.MouseDown when e.button == 0 && !onUi && saving == null:
-                    if (StartArea(e.mousePosition, out var start)) areaStart = start;
-                    GUIUtility.hotControl = id;
+                case EventType.MouseDown when !onUi && saving == null && GUIUtility.hotControl == 0 &&
+                    (e.button == 0 || e.button == 1 && pointedArea != null):
+                    battlefieldControl = GUIUtility.hotControl = id;
+                    battlefieldPress = e.mousePosition;
+                    pressedArea = e.button == 1 ? pointedArea : null;
                     GUI.FocusControl(null);
                     e.Use();
                     break;
-                case EventType.MouseDrag when GUIUtility.hotControl == id:
+                case EventType.MouseDrag when battlefieldControl == id && e.button == pressedButton:
+                    UpdateBattlefieldDrag(e.mousePosition);
                     e.Use();
                     break;
-                case EventType.MouseUp when e.button == 0 && GUIUtility.hotControl == id:
-                    GUIUtility.hotControl = 0;
-                    if (!onUi && areaStart is Vector2Int anchor && GroundPoint(e.mousePosition, areaHeight, out var end) &&
-                        Math.Abs(end.x - anchor.x) >= 4 && Math.Abs(end.y - anchor.y) >= 4)
+                case EventType.MouseUp when battlefieldControl == id && e.button == pressedButton:
+                    UpdateBattlefieldDrag(e.mousePosition);
+                    if (!onUi && saving == null)
                     {
-                        PutMark(new DebugMark { number = nextMark++, tick = selectedTick, label = "Area", areaHeight = areaHeight,
-                            x = Math.Min(anchor.x, end.x), y = Math.Min(anchor.y, end.y),
-                            endX = Math.Max(anchor.x, end.x), endY = Math.Max(anchor.y, end.y) });
-                        markingArea = false;
+                        if (pressedArea != null)
+                        {
+                            if (!draggedOnBattlefield && pressedArea == pointedArea)
+                                ApplyHighlightEdit(new[] { pressedArea }, Array.Empty<DebugMark>());
+                        }
+                        else if (draggedOnBattlefield) FinishArea(e.mousePosition);
+                        else SelectRecordedUnit(frame, e.mousePosition, e.shift);
                     }
-                    areaStart = null;
+                    else lastClickedUnit = -1;
+                    ResetBattlefieldGesture();
                     e.Use();
                     break;
             }
-            return true;
+        }
+
+        void UpdateBattlefieldDrag(Vector2 position)
+        {
+            if (draggedOnBattlefield || (position - battlefieldPress).sqrMagnitude < AreaDragThreshold * AreaDragThreshold) return;
+            draggedOnBattlefield = true;
+            lastClickedUnit = -1;
+            if (pressedArea != null || !StartArea(battlefieldPress, out var start)) return;
+            reading = false;
+            areaStart = start;
+        }
+
+        void FinishArea(Vector2 position)
+        {
+            if (areaStart is not Vector2Int anchor || !GroundPoint(position, areaHeight, out var end) ||
+                Math.Abs(end.x - anchor.x) < 4 || Math.Abs(end.y - anchor.y) < 4) return;
+            PutMark(new DebugMark { number = nextMark++, tick = selectedTick, label = "Area", areaHeight = areaHeight,
+                x = Math.Min(anchor.x, end.x), y = Math.Min(anchor.y, end.y),
+                endX = Math.Max(anchor.x, end.x), endY = Math.Max(anchor.y, end.y) });
+        }
+
+        void ResetBattlefieldGesture()
+        {
+            if (battlefieldControl != 0 && GUIUtility.hotControl == battlefieldControl) GUIUtility.hotControl = 0;
+            battlefieldControl = 0;
+            draggedOnBattlefield = false;
+            pressedArea = null;
+            areaStart = null;
         }
 
         readonly Stack<(DebugMark[] Removed, DebugMark[] Added)> undoMarks = new();
@@ -669,6 +732,7 @@ namespace OpenZ.Replay
         {
             if (!Corner(x, y, out origin) || !Corner(endX, y, out var b) ||
                 !Corner(endX, endY, out var c) || !Corner(x, endY, out var d)) return false;
+            if (Event.current.type != EventType.Repaint) return true;
             Edge(origin, b);
             Edge(b, c);
             Edge(c, d);
@@ -689,13 +753,17 @@ namespace OpenZ.Replay
             }
         }
 
-        void Marker(Vector2 point, int number)
+        bool Marker(Vector2 point, int number, bool repaint)
         {
             var rect = new Rect(point.x - 19, point.y - 12, 38, 24);
-            Fill(rect, Panel);
-            Outline(rect, MarkColor, 2);
-            marker.normal.textColor = MarkColor;
-            GUI.Label(rect, $"#{number}", marker);
+            if (repaint)
+            {
+                Fill(rect, Panel);
+                Outline(rect, MarkColor, 2);
+                marker.normal.textColor = MarkColor;
+                GUI.Label(rect, $"#{number}", marker);
+            }
+            return rect.Contains(Event.current.mousePosition);
         }
 
         static void Line(Vector2 from, Vector2 to, Color color, float thickness)

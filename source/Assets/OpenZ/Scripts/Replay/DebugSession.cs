@@ -34,9 +34,7 @@ namespace OpenZ.Replay
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
         int nextMark, selectedUnit;
-        Vector2Int? areaStart;
         string description = "", status, savedPath;
-        bool markingArea;
 
         internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
         internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug && (debug.clip != null || debug.pending);
@@ -109,7 +107,7 @@ namespace OpenZ.Replay
                 selectedTick = Math.Min(report.triggerTick, (long)playTick);
                 if (selectedTick >= report.triggerTick) reading = false;
             }
-            if (clip != null && !pending && !capturingIncidentImage && saving == null &&
+            if (clip != null && !pending && !capturingIncidentImage && saving == null && battlefieldControl == 0 &&
                 Application.isFocused && !EditingText && kb?.spaceKey.wasPressedThisFrame == true)
                 TogglePlayback();
             if (saving?.IsCompleted == true)
@@ -193,9 +191,8 @@ namespace OpenZ.Replay
             selectedTick = trigger;
             selectedUnit = -1;
             selectedUnits.Clear();
-            areaStart = null;
+            lastClickedUnit = -1;
             nextMark = 1;
-            markingArea = false;
             marks.Clear();
             undoMarks.Clear();
             redoMarks.Clear();
@@ -256,6 +253,7 @@ namespace OpenZ.Replay
         void Close(bool release, bool saved = false)
         {
             if (clip == null) return;
+            ResetBattlefieldGesture();
             RestoreLiveViews();
             clip = null;
             EditingText = false;
@@ -354,7 +352,7 @@ namespace OpenZ.Replay
         {
             reading = false;
             selectedTick = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
-            areaStart = null;
+            lastClickedUnit = -1;
         }
 
         void TogglePlayback()
@@ -372,6 +370,13 @@ namespace OpenZ.Replay
             cameraView.FocusGhostView(report.cameraFocus, report.cameraHeight);
             lens.fieldOfView = report.cameraFov;
             lens.transform.SetPositionAndRotation(report.cameraPosition, Quaternion.Euler(report.cameraRotation));
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (focused) return;
+            ResetBattlefieldGesture();
+            lastClickedUnit = -1;
         }
 
         void OnDestroy()

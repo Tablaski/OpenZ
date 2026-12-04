@@ -217,8 +217,8 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod && SalvageOrder(unit, assaultFort, WpMode.Attack) &&
                 assaultFort.GetCreationPoint(out int insideX, out int insideY))
             {
-                double entry = SalvageTravel(unit, x, y) +
-                    Math.Sqrt(ZAiGeometry.DistanceSquared(x, y, insideX, insideY)) / speed;
+                double dx = insideX - x, dy = insideY - y;
+                double entry = SalvageTravel(unit, x, y) + Math.Sqrt(dx * dx + dy * dy) / speed;
                 if (TryFinishOpposition(unit, immediateFortOnly: true, immediateFortHorizon: entry)) return true;
             }
             if (!CanSurviveFortApproach(unit, assaultFort, x, y, arrival))

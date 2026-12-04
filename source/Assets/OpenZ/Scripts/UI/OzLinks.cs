@@ -4,14 +4,14 @@ using UnityEngine;
 namespace OpenZ
 {
     /// <summary>
-    /// Every outside address the game shows or opens, in ONE file: Resources/OpenZ/Text/openz_links.json (a list of key + url).
-    /// The menus hold keys only and ask here for the address, so a changed line in that file changes it in every place.
+    /// External links are resolved here by key. Resources/OpenZ/Text/openz_links.json can override the fork's defaults.
     /// Open hands the address to the system (the default browser or the app that owns the address), never an in-game view.
     /// </summary>
     public static class OzLinks
     {
         public const string File = "OpenZ/Text/openz_links";
         public const string Discord = "discord", FeedbackForm = "feedback_form";
+        internal const string DebugDiscord = "openz_vk_debug_discord";
         public const string DiscordButton = "OPENZ DISCORD";
         public const string DiscordLine = "Talk to other players, report bugs, share ideas.";
 
@@ -28,7 +28,10 @@ namespace OpenZ
         static void Load()
         {
             if (map != null) return;
-            map = new Dictionary<string, string>();
+            map = new Dictionary<string, string>
+            {
+                [DebugDiscord] = "https://discord.com/channels/1230560881008447570/1572713093136384113"
+            };
             var t = Resources.Load<TextAsset>(File);
             if (!t) { Debug.LogWarning("[OpenZ Links] the links file is missing: Resources/" + File); return; }
             Rows rows = null;

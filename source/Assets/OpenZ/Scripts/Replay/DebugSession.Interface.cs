@@ -13,6 +13,7 @@ namespace OpenZ.Replay
         static readonly Color MarkColor = new Color(.90f, 1, .10f);
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
+        GUIStyle introductionLink;
         const string DescriptionField = "DebugDescription";
         const float ReportHeight = 470f;
         string hoverHelp;
@@ -135,10 +136,13 @@ namespace OpenZ.Replay
                 $"Debug keeps up to {DebugCapture.WindowSeconds} seconds of recent play in memory so you can report a bug after it happens. It may slightly affect performance.",
                 "When you spot a bug, press Tab twice quickly to pause and open a report. Describe what happened and save it as a ZIP.",
                 "ZIP reports are saved in:\n" + DebugDirectory,
-                "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling."
+                "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling.",
+                "Send the ZIP to ValKognito in #openz-vk on Discord. Join the ZZone server first if you are new."
             };
             float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
-            float height = 88;
+            string channelUrl = OzLinks.Get(OzLinks.DebugDiscord), inviteUrl = OzLinks.Get(OzLinks.Discord);
+            const float linkHeight = 23f;
+            float height = 88 + linkHeight * (string.IsNullOrEmpty(inviteUrl) ? 1 : 2);
             foreach (string paragraph in paragraphs) height += label.CalcHeight(new GUIContent(paragraph), textWidth) + 10;
             var box = new Rect((Width - boxWidth) * .5f, (Height - height) * .5f, boxWidth, height);
             if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .45f));
@@ -152,6 +156,12 @@ namespace OpenZ.Replay
                 GUI.Label(new Rect(box.x + 20, y, textWidth, textHeight), content, label);
                 y += textHeight + 10;
             }
+            if (HelpButton(new Rect(box.x + 20, y, textWidth, linkHeight), channelUrl,
+                "Open the #openz-vk channel in Discord.", introductionLink))
+                OzLinks.Open(OzLinks.DebugDiscord, "Debug Mode help");
+            if (!string.IsNullOrEmpty(inviteUrl) && HelpButton(new Rect(box.x + 20, y + linkHeight, textWidth, linkHeight),
+                "Join ZZone on Discord: " + inviteUrl, "Open the ZZone server invite.", introductionLink))
+                OzLinks.Open(OzLinks.Discord, "Debug Mode help");
             if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton)) Close(true);
         }
 
@@ -163,6 +173,9 @@ namespace OpenZ.Replay
             heading.normal.textColor = OzUi.Amber;
             label = new GUIStyle(GUI.skin.label) { font = font, fontSize = 14, wordWrap = true };
             label.normal.textColor = Ink;
+            introductionLink = new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
+            introductionLink.normal.textColor = OzUi.Amber;
+            introductionLink.hover.textColor = Ink;
             playbackLabel = new GUIStyle(label) { wordWrap = false, clipping = TextClipping.Clip };
             hoverLabel = new GUIStyle(label) { padding = new RectOffset(8, 8, 6, 6) };
             button = MakeButton(OzButtonState.Normal, OzButtonState.Hover, Ink);

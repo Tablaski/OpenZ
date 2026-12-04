@@ -155,10 +155,10 @@ namespace OpenZ.Sim
         }
 
         // Estimate driver exposure without firing or updating the rear-hit diagnostics.
-        internal double AiDriverDamagePerSecond(ZObject target)
+        internal double AiDriverDamagePerSecond(ZObject target, bool forecastingOpenLid = false)
         {
             if (Stunned || !CanSnipe || DamageIsMissile || Grenades > 0 || (Leader?.Grenades ?? 0) > 0 ||
-                !target.CanBeSniped()) return 0;
+                !forecastingOpenLid && !target.CanBeSniped()) return 0;
             return Math.Clamp(HitChance() * BehaviorAccuracy, 0, 1) * SnipeChanceAt(target, countRear: false) *
                 World.DriverHitDamage(this, target) / Math.Max(ZConst.TICK, AttackSpeed);
         }

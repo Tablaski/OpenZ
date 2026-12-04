@@ -20,6 +20,8 @@ namespace OpenZ.Sim
                     world.Get(waypoint.refId) is ZObject station && PursuitMakesRepairUnsafe(unit, station, out var pursuer))
                     return BackOut(unit, pursuer);
                 if (mode != WpMode.Move && mode != WpMode.Attack && mode != WpMode.Agro) return false;
+                if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle &&
+                    AvoidDriverExposure(unit, waypoint)) return true;
                 if (mode == WpMode.Move)
                 {
                     if (waypoint.refId < 0 && withdrawals.TryGetValue(unit.Id, out var withdrawal) &&
@@ -363,14 +365,42 @@ namespace OpenZ.Sim
             ZAiGeometry.DistanceSquared(unit, withdrawal.X, withdrawal.Y) >
                 (long)(withdrawal.X - x) * (withdrawal.X - x) + (long)(withdrawal.Y - y) * (withdrawal.Y - y);
 
-        bool BackOut(ZObject unit, ZObject threat)
+        bool AvoidDriverExposure(ZObject unit, ZWaypoint waypoint)
+        {
+            bool exposed = unit.CanBeSniped();
+            var target = waypoint.mode is WpMode.Attack or WpMode.Agro ? world.Get(waypoint.refId) : null;
+            bool openingLid = !exposed && unit.HasLid && unit.CanBeSnipedFlag && unit.Drivers.Count != 0 &&
+                target?.CanSnipe == true && unit.AttackObject != target;
+            if (!exposed && !openingLid) return false;
+
+            double maxAdvance = target == null ? double.PositiveInfinity : Math.Max(0,
+                ZAiGeometry.Distance(unit, target) - unit.RangeTo(target) + 10);
+            int x = target?.CenterX ?? waypoint.x, y = target?.CenterY ?? waypoint.y;
+            double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
+            double speed = Math.Max(1, unit.AiTravelSpeed);
+            const double horizon = 3;
+            double travel = Math.Min(maxAdvance, Math.Min(distance, speed * horizon));
+            x = unit.CenterX + (int)((x - unit.CenterX) * travel / Math.Max(1, distance));
+            y = unit.CenterY + (int)((y - unit.CenterY) * travel / Math.Max(1, distance));
+            EvaluateRouteDamage(unit, x, y, horizon, openingLid, out double crewDamage, out var threat, crewOnly: true);
+            if (threat == null || crewDamage < unit.Drivers[0] * (openingLid ? .9 : .7)) return false;
+            // A retreat already taking the crew out of danger can finish under its current order.
+            if (AlreadyRetreating(unit, threat)) return false;
+            if (!BackOut(unit, threat, allowSafeStop: true)) return false;
+            world.DebugDecision?.Invoke(unit, "AI 2026", $"Reassess advance under driver fire from #{threat.Id}");
+            return true;
+        }
+
+        bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
             if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true)))
             {
-                if (close && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
-                if (unit.Waypoints.Count == 0 ||
-                    unit.Waypoints[0].mode != WpMode.Attack && unit.Waypoints[0].mode != WpMode.Agro ||
+                bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
+                if (close && !safeStop && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
+                if (unit.Waypoints.Count == 0) return false;
+                var mode = unit.Waypoints[0].mode;
+                if (!(mode is WpMode.Attack or WpMode.Agro || safeStop && mode == WpMode.Move) ||
                     !orders.Stop(unit, unit.AttackObject)) return false;
             }
             planned.Add(unit.Id);

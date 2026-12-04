@@ -136,10 +136,17 @@ namespace OpenZ.Sim
             return Math.Max(arrival, unit.AiWeaponWait);
         }
 
-        double RouteDamage(ZObject unit, int x, int y, double duration)
+        double RouteDamage(ZObject unit, int x, int y, double duration) =>
+            EvaluateRouteDamage(unit, x, y, duration, false, out _, out _);
+
+        double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,
+            out double crewDamage, out ZObject crewThreat, bool crewOnly = false)
         {
-            double damage = 0, crewDamage = 0;
-            int crewHealth = level == ZBotDifficulty.Zod && unit.CanBeSniped() ? unit.Drivers[0] : 0;
+            double damage = 0, peakCrewDamage = 0;
+            crewDamage = 0;
+            crewThreat = null;
+            int crewHealth = level == ZBotDifficulty.Zod && (forecastingOpenLid || unit.CanBeSniped())
+                ? unit.Drivers[0] : 0;
             const int steps = 4;
             int startX = unit.CenterX, startY = unit.CenterY;
             int left = Math.Min(startX, x), right = Math.Max(startX, x);
@@ -151,7 +158,7 @@ namespace OpenZ.Sim
             double predictionTime = Math.Min(duration, 2);
             foreach (var enemy in enemies)
             {
-                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
+                if (!enemy.IsUnit || enemy.Stunned || crewOnly && !enemy.CanSnipe || !enemy.CanAttackObject(unit)) continue;
                 double ready = enemy.AiWeaponWait;
                 double firstShot = ready;
                 if (firstShot > duration) continue;
@@ -165,8 +172,9 @@ namespace OpenZ.Sim
                     Math.Max(enemyY, futureY) < (long)top - reach || Math.Min(enemyY, futureY) > (long)bottom + reach)
                     continue;
                 long reachSquared = (long)reach * reach;
-                double driverRate = crewHealth > 0 ? enemy.AiDriverDamagePerSecond(unit) : 0;
+                double driverRate = crewHealth > 0 ? enemy.AiDriverDamagePerSecond(unit, forecastingOpenLid) : 0;
                 double halfStep = driverRate > 0 ? duration / (2 * steps) : 0;
+                double damageToCrew = 0;
                 foreach (var (px, py, time) in samples)
                 {
                     if (time + halfStep < ready || time < firstShot && driverRate <= 0) continue;
@@ -181,13 +189,19 @@ namespace OpenZ.Sim
                     {
                         double exposure = Math.Max(0, Math.Min(duration, time + halfStep) -
                             Math.Max(ready, time - halfStep));
-                        crewDamage += driverRate * exposure;
+                        damageToCrew += driverRate * exposure;
                     }
-                    if (time >= firstShot)
+                    if (!crewOnly && time >= firstShot)
                     {
                         damage += ZAiCombat.Firepower(enemy) * Math.Max(.2, enemy.AttackSpeed);
                         firstShot = time + Math.Max(.2, enemy.AttackSpeed);
                     }
+                }
+                crewDamage += damageToCrew;
+                if (damageToCrew > peakCrewDamage)
+                {
+                    peakCrewDamage = damageToCrew;
+                    crewThreat = enemy;
                 }
             }
             // Hull damage and loss of the driver can each take a unit out of the fight.

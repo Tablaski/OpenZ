@@ -219,7 +219,8 @@ namespace OpenZ.Sim
             {
                 double dx = insideX - x, dy = insideY - y;
                 double entry = SalvageTravel(unit, x, y) + Math.Sqrt(dx * dx + dy * dy) / speed;
-                if (TryFinishOpposition(unit, immediateFortOnly: true, immediateFortHorizon: entry)) return true;
+                // Changing course must beat the current shot by more than the path estimate's margin.
+                if (TryFinishOpposition(unit, immediateFortOnly: true, immediateFortHorizon: entry + 2)) return true;
             }
             if (!CanSurviveFortApproach(unit, assaultFort, x, y, arrival))
                 return TrySuppressFortGuard(unit, assaultFort, x, y);

@@ -16,6 +16,7 @@ namespace OpenZ.Sim
         public string id, title, seed;
         public string generationStyle;
         public string generationPlan;
+        public string generationFeature, generationReference, generationBatchSeed;
         public CannonGuard[] cannonGuards;
         public ZMapData grid;
         public int builtWith, matches;

@@ -96,6 +96,31 @@ namespace OpenZ.Sim
                     "jungle" when randomizedSettings && random.Next(3) == 0 => Landform.JungleShelf,
                     _ => random.Next(2) == 0 ? Landform.Basins : Landform.Branches
                 };
+                if (settings.portfolioDraw)
+                {
+                    if (settings.mainRoutes == MainRoutes.Varied && settings.referenceJunctions)
+                        links = Links.Junctions;
+                    switch (settings.mainRoutes)
+                    {
+                        case MainRoutes.Direct:
+                            composition = Composition.Spine;
+                            axis = Axis.Straight;
+                            if (landform == Landform.FlankRiver) landform = Landform.Branches;
+                            break;
+                        case MainRoutes.Crossroads:
+                            composition = Composition.Crossroads;
+                            links = Links.Junctions;
+                            break;
+                        case MainRoutes.Detours:
+                            composition = Composition.OffsetBanks;
+                            axis = Axis.Offset;
+                            break;
+                    }
+                    if (settings.mainRoutes == MainRoutes.IslandLinks || settings.specialty == Specialty.IslandOutposts)
+                        landform = random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain;
+                    else if (settings.mainRoutes == MainRoutes.Direct && UsesIslandHubs)
+                        landform = map.planet == "city" ? Landform.Canal : Landform.Basins;
+                }
                 rockProfile = (RockProfile)random.Next(3);
             }
 

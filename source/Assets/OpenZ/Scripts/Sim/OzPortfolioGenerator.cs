@@ -55,6 +55,9 @@ namespace OpenZ.Sim
             internal int cliffs = -1, formations, passage = 1, gates, guns = -1, vehicles = -1, depots = -1, grenades = -1;
             internal int radars, repairs = -1, factories = -1, infrastructure;
             internal bool advanced, randomized;
+            internal bool portfolioDraw, shoreYards, referenceJunctions;
+            internal MainRoutes mainRoutes;
+            internal Specialty specialty;
             internal Settings Copy() => (Settings)MemberwiseClone();
         }
 
@@ -64,18 +67,24 @@ namespace OpenZ.Sim
 
         internal static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop, bool fullyRandom = false,
             bool allowFlankOnly = false)
+            => Generate(seed, settings, stop, fullyRandom, allowFlankOnly, null);
+
+        static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop, bool fullyRandom,
+            bool allowFlankOnly, DrawOptions draw)
         {
             var draws = new RandomSeed(seed);
             var rejections = new Dictionary<string, int>();
             if (fullyRandom) settings = RandomSettings(draws);
             // Dense configured layouts have more constraints on dry territory frontage.
             // Keep their explicit settings and search more candidate foundations.
-            int attemptLimit = fullyRandom ? 384 :
+            int attemptLimit = draw != null ? draw.RequiresIslands || draw.Sectors == 2 ? 960 : 576 : fullyRandom ? 384 :
                 settings.size >= 2 && settings.sectors == 2 ? 1200 : settings.planet == 2 ? 576 : 256;
             for (int attempt = 0; attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
-                if (fullyRandom && attempt > 0 && attempt % 8 == 0)
+                if (draw != null && attempt % 8 == 0)
+                    settings = DrawSettings(draws, draw, attempt);
+                else if (fullyRandom && attempt > 0 && attempt % 8 == 0)
                     settings = RandomSettings(draws, settings, newFootprint: attempt % 48 == 0,
                         widerSearch: attempt >= 192);
                 var layout = new Layout(settings, new RandomSeed(seed + "/foundation/" + attempt / 8),
@@ -96,7 +105,8 @@ namespace OpenZ.Sim
                 return new OzPortfolioMap
                 {
                     grid = grid, id = id, seed = seed, authoredPickups = true, generationStyle = layout.Style,
-                    generationPlan = layout.Plan,
+                    generationPlan = layout.Plan, generationFeature = layout.Feature,
+                    generationReference = draw?.Reference?.Id,
                     cannonGuards = layout.CannonGuards(),
                     title = words.First[first] + " " + words.Second[second]
                 };
@@ -276,6 +286,7 @@ namespace OpenZ.Sim
                 if (jungleCliffArt.Count != 0 && !TerrainChangesApproach(jungleCliffArt.Keys.ToHashSet()))
                     return Reject("an elevated route with a consequential flank detour");
                 if (!allowFlankOnly && !HasActiveCenter()) return Reject("an active centre");
+                if (settings.portfolioDraw && !ValidateSpecialty()) return Reject("the selected map specialty");
                 return map;
             }
 
@@ -1298,7 +1309,20 @@ namespace OpenZ.Sim
                     ? sectors.OrderByDescending(z => Math.Abs(flags[z].x - cx)).ThenBy(z => Math.Abs(flags[z].y - cy)).ToArray()
                     : sectors.OrderBy(z => Math.Abs(flags[z].y - cy) + Math.Abs(flags[z].x - cx) / 2).ToArray();
 
-                if ((depots >= 3 || composition == Composition.Depot) && tanks > 0)
+                if (settings.portfolioDraw && settings.specialty == Specialty.CarParks)
+                {
+                    featuredSector = scarce.Where(zone => !islandFlags.Contains(flags[zone]) && zone.w >= 14 && zone.h >= 13)
+                        .OrderByDescending(zone => settings.shoreYards && NearShore(flags[zone]))
+                        .ThenByDescending(zone => zone.w * zone.h).FirstOrDefault();
+                    if (featuredSector == null) return false;
+                    var flag = flags[featuredSector];
+                    for (int i = 0; i < 4; i++)
+                        if (!PlaceAsset(featuredSector, flag, 4, 1 + random.Next(3), 2, 2)) return false;
+                    tanks = Math.Max(0, tanks - 4);
+                    valuable.Add(featuredSector);
+                    PlaceFactory(featuredSector, 4);
+                }
+                else if (!settings.portfolioDraw && (depots >= 3 || composition == Composition.Depot) && tanks > 0)
                 {
                     var yard = scarce.Take(Math.Max(1, (scarce.Length + 1) / 2))
                         .OrderByDescending(zone => zone.w * zone.h).First();
@@ -1312,6 +1336,13 @@ namespace OpenZ.Sim
                     }
                     if (map.objects.Count(o => o.ot == 4 && o.owner == "neutral" && o.oid != 6 && Inside(yard, o.x, o.y)) >= 4)
                         PlaceFactory(yard, 4);
+                }
+                if (settings.portfolioDraw && settings.specialty == Specialty.FactoryComplexes)
+                {
+                    featuredSector = scarce.Where(zone => !islandFlags.Contains(flags[zone]) && zone.w >= 18 && zone.h >= 16)
+                        .OrderByDescending(zone => zone.w * zone.h).FirstOrDefault(zone => PlaceFactory(zone, 5));
+                    if (featuredSector == null || !PlaceAsset(featuredSector, flags[featuredSector], 2, 3, 5, 4))
+                        return false;
                 }
                 if (neutralRadar)
                     foreach (var zone in scarce.Where(z => !valuable.Contains(z)))
@@ -1370,13 +1401,22 @@ namespace OpenZ.Sim
                             if (!PlaceAsset(zone, flag, 4, 1 + random.Next(3), 2, 2)) break;
                     }
                 }
-                foreach (var zone in production.Keys.Take(repairs))
+                foreach (var zone in production.Keys.Where(zone => zone != featuredSector ||
+                    settings.specialty != Specialty.FactoryComplexes).Take(repairs))
                     PlaceAsset(zone, flags[zone], 2, 3, 5, 4);
 
                 int grenadeCount = 1 + Choice(settings.grenades, 4);
                 for (int i = 0; i < grenadeCount; i++)
                     TryNear(7, 2, 13 + random.Next(w - 26), cy - 5 - i * 4, 1, 1);
                 return true;
+
+                bool NearShore(ZMapData.Obj flag)
+                {
+                    for (int y = Math.Max(0, flag.y - 14); y <= Math.Min(h - 1, flag.y + 14); y++)
+                    for (int x = Math.Max(0, flag.x - 14); x <= Math.Min(w - 1, flag.x + 14); x++)
+                        if (Math.Abs(x - flag.x) + Math.Abs(y - flag.y) <= 14 && IsWetTile(Index(x, y))) return true;
+                    return false;
+                }
 
                 bool PlaceFactory(ZMapData.Zone zone, int type, bool mustBeOnIsland = false)
                 {

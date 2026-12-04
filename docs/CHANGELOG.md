@@ -6,6 +6,11 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Look 
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.255 (4 Dec 2026)
+
+- Map Generator — Set the planet, size, fort spacing, routes and bridges on one screen. Choose a specialty such as car parks with neutral vehicles, repairable crossings, island outposts or factory complexes.
+- Map Generator — Use a random or saved seed to draw five maps, optionally inspired by an existing map. Edit the settings and redraw open slots while keeping the maps you held.
+
 ## OpenZ-VK 1.5.254 (4 Dec 2026)
 
 - Multiplayer — Find Players can use Epic Online Services to look for compatible players and public games. Choose when you appear online and which alerts you see while playing Solo or Skirmish. Invite a group, send direct messages, or wait for a seat in a full game. Hosts can choose whether ghosts may join a game in progress. The existing multiplayer lobby is still available.

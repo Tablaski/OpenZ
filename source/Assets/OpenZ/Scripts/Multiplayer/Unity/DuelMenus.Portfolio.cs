@@ -17,7 +17,6 @@ namespace OpenZ.Multiplayer
     public sealed partial class DuelMenus
     {
         enum PortfolioPage { Library, Setup, Draw, Build, Observe }
-        readonly OzPortfolioGenerator.Settings portfolioSettings = new OzPortfolioGenerator.Settings();
         readonly Dictionary<string, Texture2D> portfolioPosters = new Dictionary<string, Texture2D>();
         readonly List<string> portfolioPosterOrder = new();
         readonly Dictionary<(string Id, bool Detailed), Texture2D> portfolioMinimaps = new();
@@ -37,12 +36,13 @@ namespace OpenZ.Multiplayer
         string portfolioActive, portfolioStatus = "", portfolioPath = "", portfolioName = "";
         string portfolioJob, portfolioDefaultTab;
         string[] portfolioJobIds = Array.Empty<string>();
-        int portfolioIndex, portfolioTab, portfolioInspection, portfolioQueuePage;
+        int portfolioIndex, portfolioInspection, portfolioQueuePage;
         int portfolioDefaultSlot = -1, portfolioVehiclePage;
         int? portfolioObserverBorderSize;
         float portfolioObserverFlagSize = 1;
         bool portfolioSelectMode, portfolioShowPreview, portfolioRename, portfolioImport, portfolioExport, portfolioMinimapMaximized, portfolioObserverReady;
-        bool portfolioRandomDraw, portfolioDelete;
+        bool portfolioDelete;
+        CancellationTokenSource portfolioDrawCancellation;
         int portfolioProgress;
         float portfolioRollStart;
 
@@ -50,6 +50,7 @@ namespace OpenZ.Multiplayer
 
         void OpenPortfolioPage(PortfolioPage next)
         {
+            portfolioSetupPicker = PortfolioSetupPicker.None;
             if (next != PortfolioPage.Draw && portfolioSoundSource) portfolioSoundSource.Stop();
             if (next != PortfolioPage.Observe) ClosePortfolioObserver();
             portfolioMinimapMaximized = false;
@@ -68,7 +69,12 @@ namespace OpenZ.Multiplayer
 
         void HandlePortfolioBack()
         {
-            if (portfolioMinimapMaximized) SetPortfolioMinimapMaximized(false);
+            if (portfolioSetupPicker != PortfolioSetupPicker.None)
+            {
+                portfolioSetupPicker = PortfolioSetupPicker.None;
+                dirty = true;
+            }
+            else if (portfolioMinimapMaximized) SetPortfolioMinimapMaximized(false);
             else if (portfolioDefaultSlot >= 0)
             {
                 portfolioDefaultSlot = -1;
@@ -94,6 +100,10 @@ namespace OpenZ.Multiplayer
         void ReleasePortfolioViews()
         {
             ClosePortfolioObserver();
+            portfolioDrawCancellation?.Cancel();
+            portfolioDrawCancellation?.Dispose();
+            portfolioDrawCancellation = null;
+            if (portfolioReferencePreview) Destroy(portfolioReferencePreview);
             if (portfolioSoundSource) Destroy(portfolioSoundSource);
             foreach (var clip in portfolioSounds.Values)
                 Destroy(clip);
@@ -196,13 +206,14 @@ namespace OpenZ.Multiplayer
         }
 
         RectTransform PortfolioButton(Transform parent, string title, float x, float y, float width, Action action,
-            bool primary = false, bool enabled = true, float height = 46)
+            bool primary = false, bool enabled = true, float height = 46, bool selectedChoice = false)
         {
-            bool selected = primary && (title.Length == 0 || title == "HELD");
+            bool selected = selectedChoice || primary && (title.Length == 0 || title == "HELD");
             var border = Hud.Img(parent, title, selected ? OzForkOptions.Accent : primary ? (Color)OzUi.Amber : PortfolioBorder);
             border.raycastTarget = true;
             var rect = border.rectTransform.TL(x, y, width, height);
-            var face = Hud.Img(rect, "Button face", selected ? new Color32(64, 53, 48, 255) :
+            var face = Hud.Img(rect, "Button face", selectedChoice ? new Color32(66, 50, 70, 255) :
+                selected ? new Color32(64, 53, 48, 255) :
                 primary ? new Color32(217, 168, 92, 255) : new Color32(44, 49, 40, 255));
             face.rectTransform.Fill(1, 1, 1, 1);
             face.raycastTarget = false;
@@ -226,7 +237,7 @@ namespace OpenZ.Multiplayer
             var maps = OzPortfolioLibrary.Entries.OrderByDescending(m => m.favorite).ThenBy(m => m.title, StringComparer.OrdinalIgnoreCase).ToArray();
             var active = maps.FirstOrDefault(m => m.id == portfolioActive) ?? maps.FirstOrDefault();
             portfolioActive = active?.id;
-            PortfolioButton(list, "Create Maps", 370, 60, 144, () => OpenPortfolioPage(PortfolioPage.Setup), true, height: 38);
+            PortfolioButton(list, "Create Maps", 370, 60, 144, BeginPortfolioSetup, true, height: 38);
             PortfolioButton(list, "Import Maps", 24, 60, 152, PickPortfolioMapsToImport, height: 38);
             PortfolioButton(list, portfolioSelectMode ? "Done Selecting" : "Select Maps", 186, 60, 174,
                 () => { portfolioSelectMode = !portfolioSelectMode; portfolioSelected.Clear(); }, height: 38);
@@ -345,171 +356,11 @@ namespace OpenZ.Multiplayer
             art.rectTransform.TL(13, 14, 18, 18);
         }
 
-        void BuildPortfolioSetup()
-        {
-            var settings = portfolioSettings;
-            var panel = PortfolioPanel("GENERATION SETTINGS", 60, 185, 1800, 805);
-            PortfolioButton(panel, "BASIC", 24, 52, 200, () => { settings.advanced = false; dirty = true; }, !settings.advanced);
-            PortfolioButton(panel, "ADVANCED", 235, 52, 200, () => { settings.advanced = true; dirty = true; }, settings.advanced);
-            Label(panel, "2 players", 1250, 64, 250, 22, OzUi.Muted);
-            if (settings.advanced)
-                for (int i = 0; i < 5; i++)
-                {
-                    int tab = i;
-                    PortfolioButton(panel, new[] { "MAP", "TERRAIN", "ROCKS AND RELIEF", "EQUIPMENT", "BUILDINGS" }[i],
-                        24 + i * 237, 110, 224, () => { portfolioTab = tab; dirty = true; }, portfolioTab == i);
-                }
-            var help = PortfolioMat(panel, "Setting details", 1245, 170, 522, 538).rectTransform;
-            var helpTitle = Label(help, "Settings guide", 14, 17, 494, 25, OzUi.Ink);
-            var helpBody = Hud.Label(help, "Effect of the selected setting", "Point to a setting to see how it changes a map.", 20, OzUi.Muted).Body(14, 455, 494);
-            var example = DrawPortfolioImage(help, PortfolioExample("Planet", settings.planet + 1), 13, 61, 494, 355);
-            Label(help, "Illustration of the setting", 14, 429, 494, 16, OzUi.Muted);
-            int y = 174;
-            void Row(string title, string labels, int active, Action<OzPortfolioGenerator.Settings, int> save, bool multi = false)
-            {
-                Label(panel, title, 26, y + 10, 340, 23, OzUi.Ink);
-                ReelLine(panel, title + " divider", 26, y + 48, 1170, 1, PortfolioBorder);
-                var options = labels.Split('|');
-                var helpText = PortfolioSettingHelp(title);
-                void ShowHelp(string option)
-                {
-                    helpTitle.Set(title + " / " + option);
-                    helpBody.Set(helpText);
-                    int index = Array.IndexOf(options, option);
-                    example.texture = PortfolioExample(title, index);
-                    FitPortfolioImage(example, 13, 61, 494, 355);
-                }
-                if (title == "Territory density")
-                {
-                    var row = Hud.Node(title + " control", panel).TL(384, y, 810, 53);
-                    LobbySlider(row, title, 0, 0, 548, 0, options.Length - 1, active, options[0], options[options.Length - 1],
-                        value => options[value], 591, true, value => save(settings, value));
-                    row.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[settings.sectors]);
-                    y += 63;
-                    return;
-                }
-                int width = Math.Min(198, 812 / options.Length - 9);
-                for (int i = 0; i < options.Length; i++)
-                {
-                    int option = i;
-                    int x = 384 + i * (width + 9);
-                    if (multi)
-                    {
-                        var box = Hud.Img(panel, options[i] + " checkbox", OzUi.GM500);
-                        box.rectTransform.TL(x, y + 10, 24, 24);
-                        box.raycastTarget = true;
-                        var mark = Hud.Img(box.transform, "Checked", OzUi.Amber);
-                        mark.rectTransform.Fill(4, 4, 4, 4);
-                        mark.raycastTarget = false;
-                        var toggle = box.gameObject.AddComponent<Toggle>();
-                        toggle.transition = Selectable.Transition.None;
-                        toggle.targetGraphic = box; toggle.graphic = mark;
-                        toggle.isOn = (active & 1 << option) != 0;
-                        toggle.onValueChanged.AddListener(_ => { save(settings, active ^ (1 << option)); dirty = true; });
-                        var label = Label(panel, options[i], x + 31, y + 10, width - 25, 16, OzUi.Ink);
-                        label.graphic.raycastTarget = true;
-                        var labelHit = label.gameObject.AddComponent<PortfolioSettingHover>();
-                        labelHit.show = () => ShowHelp(options[option]);
-                        labelHit.click = () => { toggle.isOn = !toggle.isOn; };
-                        box.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[option]);
-                    }
-                    else
-                    {
-                        var control = PortfolioButton(panel, options[i], x, y, width, () => { save(settings, option); dirty = true; }, active == i, height: 43);
-                        control.gameObject.AddComponent<PortfolioSettingHover>().show = () => ShowHelp(options[option]);
-                    }
-                }
-                y += 54;
-            }
-            if (!settings.advanced || portfolioTab == 0)
-            {
-                Row("Planet", "Random|Desert|Volcanic|Arctic|Jungle|City", settings.planet + 1, (target, i) => target.planet = i - 1);
-                Row("Map size", "Small|Medium|Large|Extra Large", settings.size, (target, i) => target.size = i);
-                Row("Map shape", "Mixed|Square|Wide|Tall", settings.shape, (target, i) => target.shape = i);
-                Row("Fort distance", "Mixed|Close|Medium|Far|Opposite Corners", settings.forts, (target, i) => target.forts = i);
-                Row("Territory density", "Few|Standard|Many", settings.sectors, (target, i) => target.sectors = i);
-                Row("Strategic axes", "Central|Flags|Crossing|Flanks|Distributed", settings.axes, (target, i) => target.axes = i, true);
-                Row("Bridges", "Auto|None|Intact|Some Destroyed|All Destroyed", settings.bridges, (target, i) => target.bridges = i);
-                if (settings.advanced)
-                {
-                    Row("Opening objectives", "Early Flag|Equipment Race|Breach|Bridge Repair", settings.openings, (target, i) => target.openings = i, true);
-                    Row("Territory variety", "Regular|Mixed|Patchwork", settings.territoryVariety, (target, i) => target.territoryVariety = i);
-                }
-            }
-            else if (portfolioTab == 1)
-            {
-                Row("Wet terrain", "Auto|Low|Medium|High", settings.wet + 1, (target, i) => target.wet = i - 1);
-                Row("Wet terrain patterns", "Pools|Main Channel|Side Branches", settings.wetPatterns, (target, i) => target.wetPatterns = i, true);
-                Row("Roads", "Auto|Sparse|Standard|Dense", settings.roads + 1, (target, i) => target.roads = i - 1);
-                Row("Vehicle route", "Mixed|Direct|Detour", settings.route, (target, i) => target.route = i);
-                Row("Central space", "Auto|Compact|Medium|Wide", settings.center + 1, (target, i) => target.center = i - 1);
-                if (settings.planet == 1) Label(panel, "Infantry-only objectives are unavailable on Volcanic maps.", 26, y, 1100, 23, OzUi.Muted);
-                else Row("Infantry-only objectives", "Auto|Off|Low|Medium|High", settings.infantry + 1, (target, i) => target.infantry = i - 1);
-            }
-            else if (portfolioTab == 2)
-            {
-                Row("Destroyable rocks", "Auto|None|Low|Medium|High|Very High", settings.rocks + 1, (target, i) => target.rocks = i - 1);
-                Row("Permanent obstacles", "Auto|Low|Medium|High", settings.cliffs + 1, (target, i) => target.cliffs = i - 1);
-                Row("Rock formations", "Belts|Chokepoints|Sheltered Objectives", settings.formations, (target, i) => target.formations = i, true);
-                Row("Passage width", "Narrow|Standard|Wide", settings.passage, (target, i) => target.passage = i);
-                Row("Rock gates", "Auto|Off|Single Breach|Staged Breach", settings.gates, (target, i) => target.gates = i);
-            }
-            else if (portfolioTab == 3)
-            {
-                Row("Collectible guns", "Auto|None|Few|Standard|Many", settings.guns + 1, (target, i) => target.guns = i - 1);
-                Row("Collectible tanks", "Auto|None|Few|Standard|Many", settings.vehicles + 1, (target, i) => target.vehicles = i - 1);
-                Row(settings.planet == 4 ? "Car parks" : "Vehicle depots", "Auto|None|Few|Many|Car Park Focus", settings.depots + 1, (target, i) => target.depots = i - 1);
-                Row("Grenade supplies", "Auto|Few|Standard|Many", settings.grenades + 1, (target, i) => target.grenades = i - 1);
-            }
-            else
-            {
-                Row("Radars", "One per Side|Add Neutral Pair", settings.radars, (target, i) => target.radars = i);
-                Row("Repair centers", "Auto|None|One per Side|Several per Side", settings.repairs + 1, (target, i) => target.repairs = i - 1);
-                Row("Factory density", "Auto|Few|Standard|Many", settings.factories + 1, (target, i) => target.factories = i - 1);
-                Row("Infrastructure placement", "Rear Sites|Contested Sites", settings.infrastructure, (target, i) => target.infrastructure = i, true);
-            }
-            Label(panel, settings.advanced ? "Unchecked groups use a random mix." : "Other generation settings are randomized.", 24, 738, 1040, 22, OzUi.Muted);
-            PortfolioButton(panel, "Just make everything random bro !", 1066, 731, 388,
-                () => StartPortfolioDraw(false, fullyRandom: true), enabled: portfolioRoll == null, height: 53);
-            PortfolioButton(panel, "GENERATE 5 MAPS", 1468, 731, 300, () => StartPortfolioDraw(false), true, portfolioRoll == null, height: 53);
-        }
-
-        static string PortfolioSettingHelp(string title) => title switch
-        {
-            "Planet" => "Selects the biome, surfaces and obstacle palette.",
-            "Map size" => "Changes travel distances and room for objectives.",
-            "Map shape" => "Changes the proportions of the battlefield.",
-            "Fort distance" => "Changes the starting distance. Both sides have equivalent starts.",
-            "Territory density" => "More territories create more capture points.",
-            "Strategic axes" => "Combine several reasons to contest the map.",
-            "Bridges" => "Sets whether crossing points are intact or need a crane.",
-            "Opening objectives" => "Combine early captures, pickups, breaches and crane work.",
-            "Territory variety" => "Varies territory sizes within a fair layout.",
-            "Wet terrain" => "Changes the total amount of water or volcanic terrain.",
-            "Wet terrain patterns" => "Combine isolated pools and connected shapes.",
-            "Roads" => "Adds more fast routes across the battlefield.",
-            "Vehicle route" => "Favors a direct crossing or a longer dry approach.",
-            "Central space" => "Changes how much room is kept open near the middle.",
-            "Infantry-only objectives" => "Increases the number of flags reached through water.",
-            "Destroyable rocks" => "Adds obstacles that units can clear.",
-            "Permanent obstacles" => "Adds terrain that redirects units around it.",
-            "Rock formations" => "Combine belts, narrow routes and sheltered flags.",
-            "Passage width" => "Changes the amount of room around terrain obstacles.",
-            "Rock gates" => "Adds one breach or several successive breaks in the rocks.",
-            "Collectible guns" => "Changes the number of unclaimed defensive weapons.",
-            "Collectible tanks" => "Changes how many unclaimed tanks appear. Vehicle tech determines the mix.",
-            "Vehicle depots" or "Car parks" => "Group pickups on open ground or alongside an existing road.",
-            "Grenade supplies" => "Changes how many grenade caches are available.",
-            "Radars" => "Keeps one per side, with an optional neutral pair.",
-            "Repair centers" => "Adds matching repair sites for both sides.",
-            "Factory density" => "Changes the number of capturable factories.",
-            _ => "Moves infrastructure toward the forts or contested ground."
-        };
-
         Texture2D[] PortfolioReelFrames()
         {
             if (portfolioReelFrames == null)
-                portfolioReelFrames = Enumerable.Range(0, 10).Select(i => PortfolioExample("Draw", i)).ToArray();
+                portfolioReelFrames = Enumerable.Range(1, OzPortfolioGenerator.Planets.Length)
+                    .Select(i => PortfolioExample("Reel", i)).ToArray();
             return portfolioReelFrames;
         }
 
@@ -526,21 +377,30 @@ namespace OpenZ.Multiplayer
                 var map = OzPortfolioGenerator.Generate("portfolio-example/Draw/" + option, sample, CancellationToken.None);
                 return portfolioExamples[key] = OzPortfolioMinimap.Build(map.grid, 512);
             }
-            if (portfolioExamples.Count(entry => entry.Key.Item1 != "Draw") >= 6)
+            if (title == "Reel")
+                return portfolioExamples[key] = OzPortfolioMinimap.SettingIllustration("Planet", option);
+            bool IsGuide((string, int) item) => item.Item1 != "Draw" && item.Item1 != "Reel";
+            if (portfolioExamples.Count(entry => IsGuide(entry.Key)) >= 6)
             {
-                var old = portfolioExamples.First(pair => pair.Key.Item1 != "Draw");
+                var old = portfolioExamples.First(pair => IsGuide(pair.Key));
                 Destroy(old.Value);
                 portfolioExamples.Remove(old.Key);
             }
             return portfolioExamples[key] = OzPortfolioMinimap.SettingIllustration(title, option);
         }
-        void StartPortfolioDraw(bool keepHeld, bool fullyRandom = false)
+        void StartPortfolioDraw(bool spinAgain)
         {
-            if (portfolioRoll != null) return;
-            if (!keepHeld)
+            if (portfolioRoll != null || portfolioKeep.Count == portfolioDraw.Length) return;
+            var settings = portfolioSettings.Copy();
+            string conflict = settings.Conflict();
+            if (conflict != null) throw new InvalidOperationException(conflict);
+            string requested = portfolioSeed.Trim();
+            string seed = !spinAgain && requested.Length != 0 ? requested : NewPortfolioSeed();
+            if (!TryResolvePortfolioReference(seed, settings, out var reference))
             {
-                portfolioKeep.Clear();
-                portfolioRandomDraw = fullyRandom;
+                portfolioStatus = "No two-player data is available for that reference. Choose another map or use None.";
+                OpenPortfolioPage(PortfolioPage.Setup);
+                return;
             }
             var rolling = new List<int>(portfolioDraw.Length);
             for (int i = 0; i < portfolioDraw.Length; i++)
@@ -553,21 +413,20 @@ namespace OpenZ.Multiplayer
                 rolling.Add(i);
             }
             if (rolling.Count == 0) return;
+            portfolioDrawSeed = seed;
+            portfolioDrawReference = reference;
+            portfolioSeedNotice = null;
             portfolioRollStart = Time.unscaledTime;
             portfolioStatus = "";
             OpenPortfolioPage(PortfolioPage.Draw);
             PlayPortfolioSound(PortfolioSound.Spin);
-            portfolioRoll = StartCoroutine(DrawPortfolioBatch(Guid.NewGuid().ToString("N"), portfolioSettings.Copy(), rolling, portfolioRandomDraw));
+            portfolioDrawCancellation = new CancellationTokenSource();
+            portfolioRoll = StartCoroutine(DrawPortfolioBatch(seed, settings, rolling, portfolioDrawCancellation.Token));
         }
 
-        IEnumerator DrawPortfolioBatch(string seed, OzPortfolioGenerator.Settings settings, List<int> rolling, bool fullyRandom)
+        IEnumerator DrawPortfolioBatch(string seed, OzPortfolioGenerator.DrawOptions settings, List<int> rolling, CancellationToken stop)
         {
-            var tasks = rolling.Select(slot =>
-            {
-                string candidate = seed + "-" + (slot + 1);
-                return Task.Run(() => OzPortfolioGenerator.Generate(candidate, settings, CancellationToken.None, fullyRandom,
-                    allowFlankOnly: slot == 0));
-            }).ToArray();
+            var tasks = rolling.Select(slot => Task.Run(() => OzPortfolioGenerator.GenerateDraw(seed, slot, settings, stop), stop)).ToArray();
             float nextTick = portfolioRollStart + .12f;
             for (int i = 0; i < rolling.Count; i++)
             {
@@ -591,6 +450,8 @@ namespace OpenZ.Multiplayer
                 PlayPortfolioSound(PortfolioSound.ReelStop);
                 PortfolioRefresh();
             }
+            portfolioDrawCancellation.Dispose();
+            portfolioDrawCancellation = null;
             portfolioRoll = null;
             PortfolioRefresh();
         }
@@ -607,9 +468,18 @@ namespace OpenZ.Multiplayer
             var panel = PortfolioPanel("Hold the maps to keep", 60, 185, 1800, 805);
             Hud.Label(panel, "Reel result count", portfolioDraw.Count(map => map != null) + " of 5 ready", 19, OzUi.Ink2)
                 .At(1774, 20, OzH.R, false, 300);
+            Label(panel, "Seed " + portfolioDrawSeed, 24, 78, 645, 18, OzUi.Ink2);
+            PortfolioButton(panel, portfolioSeedNotice ?? "COPY SEED", 682, 65, 160, () =>
+            {
+                GUIUtility.systemCopyBuffer = portfolioDrawSeed;
+                portfolioSeedNotice = "COPIED";
+                dirty = true;
+            }, height: 42);
+            if (portfolioDrawReference != null)
+                Label(panel, "Reference: " + portfolioDrawReference.Name, 874, 78, 880, 18, OzUi.Ink2);
             const int cardY = 157, cardWidth = 326, gap = 20;
             const int reelTop = 8, reelWidth = 294, reelHeight = 323, reelPadding = 12;
-            const int reelBottom = reelTop + reelHeight, captionY = reelBottom + 9, cardHeight = captionY + 27;
+            const int reelBottom = reelTop + reelHeight, captionY = reelBottom + 9, cardHeight = captionY + 54;
             const int startX = (1800 - 5 * cardWidth - 4 * gap) / 2;
             for (int i = 0; i < portfolioDraw.Length; i++)
             {
@@ -633,6 +503,7 @@ namespace OpenZ.Multiplayer
                     if (thumbnail && Time.unscaledTime - portfolioLandedAt[i] < .24f)
                         thumbnail.gameObject.AddComponent<PortfolioReelLanding>().Launch(thumbnail.rectTransform, portfolioLandedAt[i]);
                     Label(card, map.title, 19, captionY, 286, 21, OzUi.Ink);
+                    Label(card, PortfolioDrawDetail(map), 19, captionY + 26, 286, 16, OzUi.Muted);
                 }
                 else if (portfolioErrors[i] == null)
                 {
@@ -655,10 +526,11 @@ namespace OpenZ.Multiplayer
                     true, map != null, () => portfolioInspection = slot);
             }
             var error = portfolioErrors.FirstOrDefault(message => message != null);
-            if (error != null) Label(panel, error, startX, 628, 1700, 19, OzUi.Muted);
+            if (error != null) Label(panel, error, startX, 650, 1700, 19, OzUi.Muted);
             PortfolioButton(panel, "SPIN AGAIN", 24, 743, 240, () => StartPortfolioDraw(true),
                 enabled: portfolioRoll == null && portfolioKeep.Count < portfolioDraw.Length);
-            Label(panel, portfolioKeep.Count + " held", 290, 757, 220, 20, OzUi.Muted);
+            PortfolioButton(panel, "EDIT SETUP", 278, 743, 211, () => OpenPortfolioPage(PortfolioPage.Setup), enabled: portfolioRoll == null);
+            Label(panel, portfolioKeep.Count + " held", 508, 757, 220, 20, OzUi.Muted);
             PortfolioButton(panel, "KEEP FOR LATER", 1148, 743, 292, () => SavePortfolioDraw(false), enabled: portfolioKeep.Count > 0);
             PortfolioButton(panel, "BUILD HELD MAPS IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);
         }
@@ -1479,13 +1351,6 @@ namespace OpenZ.Multiplayer
                 }
             }
         }
-    }
-
-    internal sealed class PortfolioSettingHover : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler
-    {
-        internal Action show, click;
-        public void OnPointerEnter(PointerEventData e) => show?.Invoke();
-        public void OnPointerClick(PointerEventData e) { show?.Invoke(); if (e.button == PointerEventData.InputButton.Left) click?.Invoke(); }
     }
 
     internal sealed class PortfolioMapProbe : MonoBehaviour, IPointerEnterHandler, IPointerMoveHandler, IPointerExitHandler

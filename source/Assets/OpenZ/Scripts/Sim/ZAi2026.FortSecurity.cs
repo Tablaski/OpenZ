@@ -5,21 +5,24 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
+        const double FortEntryForecastSeconds = 70;
         ZObject fortReserve;
         string fortCannonOrder;
         double nextFortReview, nextCounterattack, exposureSince = -1;
         int reserveX, reserveY;
         bool gateReservePriority, reserveAtPerimeter;
         ZObject perimeterThreat;
+        ZObject committedFortIntruder;
+        double committedFortArrival = double.PositiveInfinity;
         int perimeterX, perimeterY;
         double perimeterArrival;
         readonly HashSet<int> cornerDefenders = new();
 
         ZAiTeamPlay.Threat WarnOfFortEntry(ZAiTeamPlay.Threat current)
         {
+            committedFortIntruder = null;
+            committedFortArrival = double.PositiveInfinity;
             if (sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y)) return current;
-            double deadline = Math.Min(30, current.Deadline);
-            ZObject runner = null;
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.IsMinion || enemy.Stunned || !enemy.CanMove ||
@@ -28,14 +31,15 @@ namespace OpenZ.Sim
                 if (index >= enemy.Waypoints.Count) continue;
                 var order = enemy.Waypoints[index];
                 if (order.mode != WpMode.EnterFort || order.refId != home.Id) continue;
-                double arrival = SalvageTravel(enemy, x, y, boarding: true, before: deadline);
-                if (arrival >= deadline) continue;
-                deadline = arrival;
-                runner = enemy;
+                double arrival = SalvageTravel(enemy, x, y, boarding: true,
+                    before: Math.Min(FortEntryForecastSeconds, committedFortArrival));
+                if (arrival >= committedFortArrival) continue;
+                committedFortArrival = arrival;
+                committedFortIntruder = enemy;
             }
-            if (runner == null) return current;
-            return new ZAiTeamPlay.Threat(home, runner, Math.Max(1.7, current.Urgency), deadline,
-                current.BombardmentDeadline);
+            if (committedFortIntruder == null || committedFortArrival >= Math.Min(30, current.Deadline)) return current;
+            return new ZAiTeamPlay.Threat(home, committedFortIntruder, Math.Max(1.7, current.Urgency),
+                committedFortArrival, current.BombardmentDeadline);
         }
 
         void PlanFortSecurity()
@@ -106,6 +110,9 @@ namespace OpenZ.Sim
             if (world.Time >= 30 && (exposedFront || home.Health < home.MaxHealth * .65))
                 needed = Math.Max(needed, 28);
             double gateRisk = Math.Max(0, needed - staticPower);
+            bool anticipateEntry = level == ZBotDifficulty.Zod && committedFortIntruder != null &&
+                !FixedDefensesStopEntry(committedFortIntruder, gateX, gateY);
+            if (anticipateEntry) gateRisk = Math.Max(28, gateRisk);
             bool perimeterOpen = perimeterThreat != null && !CannonCovers(perimeterX, perimeterY);
             bool preventBreach = level == ZBotDifficulty.Zod && world.Time >= 75 && units.Count >= 6 &&
                 exposedFront && !CannonCovers(gateX, gateY);
@@ -115,16 +122,18 @@ namespace OpenZ.Sim
             int cornerX = 0, cornerY = 0;
             double cornerRisk = ExposedCorner(gateX, gateY, out cornerX, out cornerY);
             double gateDeadline = level == ZBotDifficulty.Zod ? GateApproachDeadline(gateX, gateY) : double.PositiveInfinity;
+            if (anticipateEntry) gateDeadline = Math.Min(gateDeadline, committedFortArrival);
             bool imminentEntry = gateDeadline <= 30 && gateDeadline <= homeThreat.BombardmentDeadline;
             bool keepGateCovered = level == ZBotDifficulty.Zod && cornerRisk > 0 && staticPower == 0 &&
                 units.Count >= 2 && homeThreat.BombardmentDeadline > 15;
-            gateReservePriority = imminentEntry || keepGateCovered;
+            gateReservePriority = imminentEntry || keepGateCovered || anticipateEntry;
             if (keepGateCovered) gateRisk = Math.Max(28, gateRisk);
             bool guardCorner = !gateReservePriority && cornerRisk > 0 && cornerRisk >= gateRisk;
             if (!guardCorner && gateRisk <= 0 && !perimeterOpen) return;
 
             // Leave small opening armies free unless danger is already close.
-            if (units.Count < 3 && !homeThreatened && pressure < 28 && cornerRisk < 28) return;
+            if (units.Count < 3 && !homeThreatened && !anticipateEntry && pressure < 28 && cornerRisk < 28) return;
+            double reserveHorizon = anticipateEntry ? Math.Max(horizon * .55, Math.Min(50, gateDeadline - 3)) : horizon * .55;
             double score = 0;
             foreach (var unit in units)
             {
@@ -150,9 +159,9 @@ namespace OpenZ.Sim
                     if (!post) continue;
                 }
                 double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
-                double eta = gateReservePriority || intercept ? SalvageTravel(unit, x, y, before: horizon * .55) :
+                double eta = gateReservePriority || intercept ? SalvageTravel(unit, x, y, before: reserveHorizon) :
                     distance / Math.Max(1, unit.AiTravelSpeed);
-                if (eta > horizon * .55) continue;
+                if (eta > reserveHorizon) continue;
                 if (intercept && eta + Math.Max(1.75, unit.AiWeaponWait) > perimeterArrival + 5) continue;
                 double value = ZAiCombat.Power(unit) / (1 + eta / 6);
                 if (gateReservePriority)
@@ -166,6 +175,37 @@ namespace OpenZ.Sim
                 reserveX = x;
                 reserveY = y;
             }
+        }
+
+        bool FixedDefensesStopEntry(ZObject intruder, int gateX, int gateY)
+        {
+            double dx = intruder.CenterX - gateX, dy = intruder.CenterY - gateY;
+            double distance = Math.Sqrt(dx * dx + dy * dy);
+            if (distance < 1) return false;
+            double step = Math.Min(32, distance / 4);
+            double speed = Math.Max(1, Math.Max(intruder.AiTravelSpeed, intruder.RealMoveSpeed));
+            double damage = 0;
+            foreach (var gun in allies)
+            {
+                if (gun.Kind != ZKind.Cannon && !gun.IsFortDefender || !gun.CanAttackObject(intruder)) continue;
+                int range = gun.RangeTo(intruder);
+                double covered = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    double offset = (i + .5) * step / distance;
+                    int x = gateX + (int)(dx * offset), y = gateY + (int)(dy * offset);
+                    if (ZAiGeometry.DistanceSquared(gun, x, y) <= (long)range * range &&
+                        !world.EngageBarrierBetween(gun.CenterX, gun.CenterY, x, y) &&
+                        (!gun.LosActive || world.Sight.Clear(gun.CenterX, gun.CenterY, world.Sight.ExemptOf(gun), x, y, 0)))
+                        covered += step;
+                }
+                double firingTime = covered / speed;
+                double reload = Math.Max(0, gun.AiWeaponWait - (committedFortArrival - firingTime));
+                double flight = gun.DamageIsMissile ? range / (double)Math.Max(1, gun.MissileSpeed) : 0;
+                damage += ExpectedCombatFirepower(gun, intruder) * Math.Max(0, firingTime - reload - flight - .75);
+                if (damage >= intruder.Health * SupportDamageMargin) return true;
+            }
+            return false;
         }
 
         void ReviewFortPerimeter(int gateX, int gateY)

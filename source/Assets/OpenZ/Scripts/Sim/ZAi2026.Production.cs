@@ -6,6 +6,7 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         readonly double[] productionOpposition = new double[duelResults.GetLength(1)];
+        readonly double[] localProductionCover = new double[duelResults.GetLength(0)];
         readonly int[] productionByType = new int[duelResults.GetLength(0)];
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
 
@@ -131,6 +132,7 @@ namespace OpenZ.Sim
         double PrepareProductionOpposition(ZObject focus)
         {
             Array.Clear(productionOpposition, 0, productionOpposition.Length);
+            double first = double.PositiveInfinity;
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.IsMinion || !enemy.CanAttack()) continue;
@@ -140,10 +142,39 @@ namespace OpenZ.Sim
                 if (distance > 520L * 520) continue;
                 productionOpposition[index] += ZAiCombat.Power(enemy) / (1 + distance / (260d * 260));
             }
-            var forecast = ReinforcementsAt(focus);
-            int lead = ProductionDuelIndex(forecast.LeadThreat?.name);
-            if (lead >= 0) productionOpposition[lead] += Math.Min(Value(forecast.LeadThreat), forecast.Soon) * .75;
-            return forecast.LeadAt;
+            foreach (var expected in reinforcements)
+            {
+                int index = ProductionDuelIndex(expected.Stats.name);
+                if (index < 0 || !ForecastContact(expected, focus, out double eta, out double power)) continue;
+                productionOpposition[index] += power / (1 + eta / 65);
+                first = Math.Min(first, eta);
+            }
+            DiscountCoveredOpposition(focus);
+            return first;
+        }
+
+        void DiscountCoveredOpposition(ZObject focus)
+        {
+            Array.Clear(localProductionCover, 0, localProductionCover.Length);
+            foreach (var unit in units)
+            {
+                int index = DuelUnitIndex(unit);
+                if (index < 0 || ZAiGeometry.DistanceSquared(unit, focus.CenterX, focus.CenterY) > 500L * 500 ||
+                    !world.Path.InSameRegion(unit.CenterX, unit.CenterY, focus.CenterX, focus.CenterY, unit.IsRobot)) continue;
+                localProductionCover[index] += ZAiCombat.Power(unit);
+            }
+            for (int enemy = 0; enemy < productionOpposition.Length; enemy++)
+            {
+                double threat = productionOpposition[enemy];
+                if (threat <= 0) continue;
+                double cover = 0;
+                for (int own = 0; own < localProductionCover.Length; own++)
+                {
+                    int edge = own == enemy ? 35 : duelResults[own, enemy];
+                    if (edge > 0) cover += localProductionCover[own] * edge / 100;
+                }
+                productionOpposition[enemy] = threat / (1 + cover / threat);
+            }
         }
 
         double ProductionMerit(ZObject factory, ZUnitSettings stats, double seconds, ZObject enemy, bool board)
@@ -155,16 +186,17 @@ namespace OpenZ.Sim
             double measured = 0, total = 0;
             for (int i = 0; i < productionOpposition.Length; i++)
             {
-                int edge = duelResults[own, i];
+                int edge = own == i ? 0 : duelResults[own, i];
                 if (edge == NoDuelReference) continue;
                 double weight = productionOpposition[i];
                 total += weight;
                 measured += edge * weight;
             }
             if (total <= 0) return merit;
-            double advantage = measured / (100 * total);
-            if (advantage > 0) advantage /= Math.Sqrt(1 + productionByType[own]);
-            return merit * (1 + advantage);
+            double advantage = measured / total;
+            double matchup = (110 + advantage) / (110 - advantage);
+            if (matchup > 1) matchup = 1 + (matchup - 1) / Math.Sqrt(1 + productionByType[own]);
+            return merit * matchup;
         }
 
         static double DeliveryScore(double merit, double seconds, double deadline, double exponent) =>

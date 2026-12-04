@@ -212,15 +212,8 @@ namespace OpenZ.Sim
             ZUnitSettings leadThreat = null;
             foreach (var entry in reinforcements)
             {
-                long dx = (long)flag.CenterX - entry.X, dy = (long)flag.CenterY - entry.Y;
+                if (!ForecastContact(entry, flag, out double eta, out double power)) continue;
                 int reach = entry.Stats.attack_radius;
-                double travel = Math.Max(0, Math.Sqrt(dx * dx + dy * dy) - reach * .65) /
-                    Math.Max(1, entry.Stats.move_speed);
-                double eta = entry.Time + travel * 1.25;
-                if (eta > ForecastHorizon ||
-                    !world.Path.InSameRegion(entry.X, entry.Y, flag.CenterX, flag.CenterY,
-                        ZBuildLists.IsRobot(entry.Stats.name))) continue;
-                double power = entry.Power / (1 + travel / 40);
                 if (eta <= 30) near += power;
                 if (eta <= 60) soon += power;
                 later += power;
@@ -236,6 +229,17 @@ namespace OpenZ.Sim
             var result = new FrontForecast(near, soon, later, first, leadThreat, leadAt);
             frontForecasts.Add(flag.Id, result);
             return result;
+        }
+
+        bool ForecastContact(EnemyReinforcement entry, ZObject front, out double arrival, out double power)
+        {
+            long dx = (long)front.CenterX - entry.X, dy = (long)front.CenterY - entry.Y;
+            double travel = Math.Max(0, Math.Sqrt(dx * dx + dy * dy) - entry.Stats.attack_radius * .65) /
+                Math.Max(1, entry.Stats.move_speed);
+            arrival = entry.Time + travel * 1.25;
+            power = entry.Power / (1 + travel / 40);
+            return arrival <= ForecastHorizon &&
+                world.Path.InSameRegion(entry.X, entry.Y, front.CenterX, front.CenterY, ZBuildLists.IsRobot(entry.Stats.name));
         }
     }
 }

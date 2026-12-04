@@ -401,7 +401,7 @@ namespace OpenZ.Sim
             double finish = buildSeconds + travel;
             if (finish <= deadline) score *= level == ZBotDifficulty.Zod ? 1.4 : 1.25;
             else if (enemy != null && finish > deadline * 2) score *= .88;
-            if (!intercept)
+            if (!intercept && level != ZBotDifficulty.Zod)
             {
                 var forecast = ReinforcementsAt(objective);
                 if (forecast.LeadThreat != null && finish <= forecast.LeadAt + 4)

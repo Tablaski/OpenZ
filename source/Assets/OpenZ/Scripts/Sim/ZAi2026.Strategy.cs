@@ -78,8 +78,8 @@ namespace OpenZ.Sim
             assaultFort = null;
             if (world.Time < nextAssault) return;
 
-            bool early = world.Time < 300;
-            if (early && !desperate && (earlyAssaultUsed || world.Time < tuning.EarlyAssaultStart)) return;
+            bool restrictedOpening = level != ZBotDifficulty.Zod && world.Time < 300;
+            if (restrictedOpening && !desperate && (earlyAssaultUsed || world.Time < tuning.EarlyAssaultStart)) return;
             double best = 0;
             foreach (var fort in enemies)
             {
@@ -98,10 +98,10 @@ namespace OpenZ.Sim
                 }
                 if (timely < (desperate ? 1 : 2) || attackers <= 0) continue;
                 double opportunity = (attackers + 15) / (defenders + 15);
-                double needed = desperate ? .75 : early ? 2 : 1.45;
+                double needed = desperate ? .75 : restrictedOpening ? 2 : 1.45;
                 if (level == ZBotDifficulty.Alright && !desperate) needed += .15;
                 if (opportunity < needed || opportunity <= best) continue;
-                if (early && !desperate && level != ZBotDifficulty.Zod &&
+                if (restrictedOpening && !desperate &&
                     Occasion(fort.Id, (int)(world.Time / 30), 8) >= tuning.EarlyAssaultChance)
                 {
                     nextAssault = world.Time + 15;
@@ -112,7 +112,7 @@ namespace OpenZ.Sim
             }
             if (assaultFort == null) return;
             diversionUnit = null;
-            earlyAssaultUsed |= early;
+            earlyAssaultUsed |= restrictedOpening;
             assaultArrival = world.Time + (level == ZBotDifficulty.Zod ? 16 : 11);
             assaultUntil = assaultArrival + 9;
             nextAssault = assaultUntil + 10;

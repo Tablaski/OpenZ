@@ -50,7 +50,7 @@ namespace OpenZ.Sim
                 captureHorizon: 7, fightHorizon: 3, runnerAlternatives: 2, frontCapacity: 1),
             new ZAiTuning(.75, .25, 0, 40, 8, .12, .25, 2, 35, .5, 1, 1, 0, 0, 0, 0, 0, 1, 1,
                 engageRatio: .96, holdRatio: .90, reengageRatio: 1.2, withdrawalChance: 1, defenseCheckChance: 1, flagCheckChance: 1, approachSupportWeight: 1, retreatSafetyChance: 1,
-                advancedTacticChance: 1, earlyAssaultChance: .30, earlyAssaultStart: 120, craneAssaultChance: 1,
+                advancedTacticChance: 1, earlyAssaultChance: 1, earlyAssaultStart: 0, craneAssaultChance: 1,
                 captureHorizon: 8, fightHorizon: 3, runnerAlternatives: 3, frontCapacity: 2)
         };
 

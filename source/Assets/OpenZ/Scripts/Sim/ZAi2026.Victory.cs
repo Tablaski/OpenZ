@@ -46,7 +46,7 @@ namespace OpenZ.Sim
             double best = double.PositiveInfinity;
             long closestFort = long.MaxValue;
             int gunLimit = 4;
-            if (world.Time >= 75 && strategicRatio >= 1.12 && !EmergencyAtHome)
+            if (strategicRatio >= 1.12 && !EmergencyAtHome)
                 foreach (var fort in enemies)
                 {
                     if (!fort.IsFort || !sight.CanSee(fort.CenterX, fort.CenterY) || HasFortEntrant(fort)) continue;
@@ -183,7 +183,7 @@ namespace OpenZ.Sim
 
         bool HasSiegeAdvantage(ZObject fort)
         {
-            if (world.Time < 120 || strategicRatio < 1.55 || units.Count < 6) return false;
+            if (strategicRatio < 1.55 || units.Count < 6) return false;
             double attack = 0, defense = 0;
             foreach (var unit in units)
                 if (unit.CanAttack() && !unit.Stunned) attack += ZAiCombat.Power(unit);

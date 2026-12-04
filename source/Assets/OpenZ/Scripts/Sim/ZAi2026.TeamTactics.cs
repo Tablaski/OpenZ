@@ -530,7 +530,7 @@ namespace OpenZ.Sim
 
         void TryDiversion()
         {
-            if (world.Time < 120 || !AssaultReady || diversionUnit != null || homeThreatened ||
+            if ((level != ZBotDifficulty.Zod && world.Time < 120) || !AssaultReady || diversionUnit != null || homeThreatened ||
                 world.Time < assaultArrival - 10 || world.Time > assaultArrival - 4 ||
                 !assaultFort.GetCreationMovePoint(out int gateX, out int gateY)) return;
 

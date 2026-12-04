@@ -262,9 +262,9 @@ namespace OpenZ.Multiplayer
         {
             OzAllowedUnitsPanel.Build(panel, rules, editable, () => EditLobbyRules(rules), false);
         }
-        static void AddLobbyTip(RectTransform target, OzText label, string text)
+        static void AddLobbyTip(RectTransform target, OzText label, string text, GameObject popup = null)
         {
-            target.gameObject.AddComponent<DuelLobbyTooltip>().Configure(label, text);
+            target.gameObject.AddComponent<DuelLobbyTooltip>().Configure(label, text, popup);
         }
 
         RectTransform BuildCombatProfileChoices(RectTransform panel, int x, int y, int width,

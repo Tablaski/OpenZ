@@ -1486,15 +1486,26 @@ namespace OpenZ.Multiplayer
     {
         OzText label;
         string tip;
+        GameObject popup;
 
-        internal void Configure(OzText target, string text)
+        internal void Configure(OzText target, string text, GameObject popup = null)
         {
             label = target;
             tip = text;
+            this.popup = popup;
         }
 
-        public void OnPointerEnter(PointerEventData eventData) => label.Set(tip);
-        public void OnPointerExit(PointerEventData eventData) => label.Set("");
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            label.Set(tip);
+            if (popup) popup.SetActive(true);
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            label.Set("");
+            if (popup) popup.SetActive(false);
+        }
     }
 
     internal sealed class DuelLobbySlider : Slider

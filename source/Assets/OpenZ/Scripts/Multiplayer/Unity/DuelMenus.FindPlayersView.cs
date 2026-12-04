@@ -538,6 +538,21 @@ namespace OpenZ.Multiplayer
                 Label(toast, FindAlertText(findToast), main ? 35 : 17, main ? 5 : 47, main ? 410 : 427, 17, OzUi.Ink).graphic.raycastTarget = false;
             }
             if (OpenZHud.I && status) OpenZHud.I.AddBlocker(status);
+            if (status && page != Page.PvP) AddPvPStatusTip(status, x + 72, y, main);
+        }
+
+        void AddPvPStatusTip(RectTransform status, float x, float y, bool main)
+        {
+            string text = main ? "Opens multiplayer status and alerts." :
+                "Opens multiplayer status and alerts. Pauses Solo and Skirmish.";
+            float width = main ? 295 : 492;
+            var popup = Hud.Node("PvP help", findStatusRoot);
+            popup.TL(x, y, width, 30);
+            Hud.Plate(popup, "lg", 0, OzUi.AmberLo).raycastTarget = false;
+            var label = Label(popup, "", 12, 4, width - 24, 17, OzUi.Ink);
+            label.graphic.raycastTarget = false;
+            popup.gameObject.SetActive(false);
+            AddLobbyTip(status, label, text, popup.gameObject);
         }
 
         void BuildFindUpdateNotice()

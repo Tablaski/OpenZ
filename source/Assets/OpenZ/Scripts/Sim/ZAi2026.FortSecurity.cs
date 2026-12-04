@@ -111,7 +111,7 @@ namespace OpenZ.Sim
             else if (exposureSince < 0) exposureSince = world.Time;
 
             int cornerX = 0, cornerY = 0;
-            double cornerRisk = ExposedCorner(gateX, gateY, out cornerX, out cornerY, out double cornerArrival);
+            double cornerRisk = ExposedCorner(gateX, gateY, out cornerX, out cornerY);
             double gateDeadline = level == ZBotDifficulty.Zod ? GateApproachDeadline(gateX, gateY) : double.PositiveInfinity;
             bool imminentEntry = gateDeadline <= 30 && gateDeadline <= homeThreat.BombardmentDeadline;
             bool keepGateCovered = level == ZBotDifficulty.Zod && cornerRisk > 0 && staticPower == 0 &&
@@ -152,8 +152,6 @@ namespace OpenZ.Sim
                     distance / Math.Max(1, unit.AiTravelSpeed);
                 if (eta > horizon * .55) continue;
                 if (intercept && eta + Math.Max(1.75, unit.AiWeaponWait) > perimeterArrival + 5) continue;
-                if (level == ZBotDifficulty.Zod && guardCorner && !homeThreatened &&
-                    CanDeferCornerRecall(unit, x, y, cornerArrival)) continue;
                 double value = ZAiCombat.Power(unit) / (1 + eta / 6);
                 if (gateReservePriority)
                     value *= eta <= gateDeadline ? 1.35 : .65 / (1 + eta - gateDeadline);
@@ -309,27 +307,15 @@ namespace OpenZ.Sim
             if (defender != null) Issue(defender, target, WpMode.Attack, reason: "Counterattack a fort bombardment");
         }
 
-        bool CanDeferCornerRecall(ZObject unit, int x, int y, double cornerArrival)
-        {
-            double latestTravel = cornerArrival - tuning.Strategy * 3 - Math.Max(2, unit.AiWeaponWait);
-            if (latestTravel <= 0 || unit.Waypoints.Count == 0) return false;
-            var order = unit.Waypoints[0];
-            if (order.mode != WpMode.Move || world.Get(order.refId) is not ZObject flag ||
-                flag.Type != "flag" || world.AreAllied(team, flag.Owner)) return false;
-            return double.IsFinite(SalvageTravel(unit, x, y, before: latestTravel));
-        }
-
-        double ExposedCorner(int gateX, int gateY, out int bestX, out int bestY, out double bestArrival)
+        double ExposedCorner(int gateX, int gateY, out int bestX, out int bestY)
         {
             bestX = bestY = 0;
-            bestArrival = double.PositiveInfinity;
             double worst = 0;
             for (int side = 0; side < 4; side++)
             {
                 int x = home.LocX + ((side & 1) == 0 ? 0 : home.WidthPix);
                 int y = home.LocY + ((side & 2) == 0 ? 0 : home.HeightPix);
                 double risk = 0, coveredThreat = 0, cover = 0;
-                double firstArrival = double.PositiveInfinity;
                 cornerDefenders.Clear();
                 foreach (var contact in contacts.Values)
                 {
@@ -350,7 +336,6 @@ namespace OpenZ.Sim
                     if (distance > contact.AttackRange && !contact.Mobile) continue;
                     double eta = (distance - firingDistance) / Math.Max(1, contact.Speed);
                     if (eta >= tuning.FortHorizon) continue;
-                    firstArrival = Math.Min(firstArrival, eta);
                     bool covered = false;
                     foreach (var ally in allies)
                         if (CannonProvidesCoverage(ally, fireX, fireY))
@@ -368,7 +353,6 @@ namespace OpenZ.Sim
                 worst = risk;
                 bestX = x;
                 bestY = y;
-                bestArrival = firstArrival;
             }
             return worst;
         }

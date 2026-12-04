@@ -5,6 +5,8 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
+        const double OpeningClaimEnd = 65;
+
         sealed class FrontAssignment
         {
             internal ZObject Flag, Runner, Cover;
@@ -377,7 +379,7 @@ namespace OpenZ.Sim
 
         void PlanOpeningClaims()
         {
-            if (level < ZBotDifficulty.Skilled || world.Time >= 65 || EmergencyAtHome) return;
+            if (level < ZBotDifficulty.Skilled || world.Time >= OpeningClaimEnd || EmergencyAtHome) return;
             int limit = level == ZBotDifficulty.Zod ? 3 : 1;
             for (int claim = 0; claim < limit; claim++)
             {
@@ -428,7 +430,7 @@ namespace OpenZ.Sim
 
         double BestOpeningFlagScore(ZObject unit)
         {
-            if (world.Time >= 65 || EmergencyAtHome) return 0;
+            if (world.Time >= OpeningClaimEnd || EmergencyAtHome) return 0;
             double best = 0;
             foreach (var flag in objectives)
                 if (flag.Type == "flag" && !world.AreAllied(team, flag.Owner) &&

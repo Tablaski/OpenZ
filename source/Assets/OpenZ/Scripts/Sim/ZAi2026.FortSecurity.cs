@@ -12,6 +12,29 @@ namespace OpenZ.Sim
         bool gateReservePriority;
         readonly HashSet<int> cornerDefenders = new();
 
+        ZAiTeamPlay.Threat WarnOfFortEntry(ZAiTeamPlay.Threat current)
+        {
+            if (sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y)) return current;
+            double deadline = Math.Min(30, current.Deadline);
+            ZObject runner = null;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.IsMinion || enemy.Stunned || !enemy.CanMove ||
+                    enemy.Waypoints.Count == 0 || !home.CanEnterFort(enemy.Owner)) continue;
+                int index = enemy.Waypoints[0].mode == WpMode.Dodge ? 1 : 0;
+                if (index >= enemy.Waypoints.Count) continue;
+                var order = enemy.Waypoints[index];
+                if (order.mode != WpMode.EnterFort || order.refId != home.Id) continue;
+                double arrival = SalvageTravel(enemy, x, y, boarding: true, before: deadline);
+                if (arrival >= deadline) continue;
+                deadline = arrival;
+                runner = enemy;
+            }
+            if (runner == null) return current;
+            return new ZAiTeamPlay.Threat(home, runner, Math.Max(1.7, current.Urgency), deadline,
+                current.BombardmentDeadline);
+        }
+
         void PlanFortSecurity()
         {
             if (!home.GetCreationMovePoint(out int gateX, out int gateY)) return;

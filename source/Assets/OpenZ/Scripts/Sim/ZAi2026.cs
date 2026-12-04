@@ -195,7 +195,9 @@ namespace OpenZ.Sim
 
         void ChooseDefense()
         {
-            var own = homeThreat = ZAiTeamPlay.FortThreat(home, enemies);
+            var own = ZAiTeamPlay.FortThreat(home, enemies);
+            if (level == ZBotDifficulty.Zod) own = WarnOfFortEntry(own);
+            homeThreat = own;
             var help = teamPlay.Relief(forts, enemies, tuning, Occasion);
             homeThreatened = own.Enemy != null;
             supportFront = teamPlay.SupportFront(allies, enemies, level, tuning, Occasion);

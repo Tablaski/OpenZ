@@ -125,15 +125,20 @@ namespace OpenZ.Sim
             if (double.IsFinite(control)) return control;
             if (unit.WithinAttackRadius(target)) return unit.AiWeaponWait;
             if (UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
-            double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
-            double approach = Math.Clamp((distance - unit.RangeTo(target) + 12) / distance, 0, 1);
-            int x = unit.CenterX + (int)((target.CenterX - unit.CenterX) * approach);
-            int y = unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach);
+            var (x, y) = FiringApproach(unit, target);
             double arrival = SalvageTravel(unit, x, y);
             if (arrival > horizon || world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
                 unit.LosActive && !world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), target.CenterX, target.CenterY, 0))
                 return double.PositiveInfinity;
             return Math.Max(arrival, unit.AiWeaponWait);
+        }
+
+        static (int X, int Y) FiringApproach(ZObject unit, ZObject target)
+        {
+            double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
+            double approach = Math.Clamp((distance - unit.RangeTo(target) + 12) / distance, 0, 1);
+            return (unit.CenterX + (int)((target.CenterX - unit.CenterX) * approach),
+                unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach));
         }
 
         double RouteDamage(ZObject unit, int x, int y, double duration) =>

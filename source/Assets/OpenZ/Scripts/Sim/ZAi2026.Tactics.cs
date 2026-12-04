@@ -240,10 +240,7 @@ namespace OpenZ.Sim
 
         bool CoveredApproach(ZObject unit, ZObject target)
         {
-            double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
-            double approach = Math.Clamp((distance - unit.RangeTo(target) + 12) / distance, 0, 1);
-            int x = unit.CenterX + (int)((target.CenterX - unit.CenterX) * approach);
-            int y = unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach);
+            var (x, y) = FiringApproach(unit, target);
             double opposition = 0;
             foreach (var guard in enemies)
             {

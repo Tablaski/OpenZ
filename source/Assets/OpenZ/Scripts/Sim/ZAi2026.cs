@@ -39,9 +39,7 @@ namespace OpenZ.Sim
         ZAiTeamPlay.Threat homeThreat;
         ZObject respondingTo;
         double respondAt;
-        ZObject productionFront, productionThreat;
-        ZObject productionSecondary;
-        Team productionFrontOwner;
+        (ZObject Front, Team Owner, ZObject Secondary, ZObject Threat) lastProductionContext;
         bool EmergencyAtHome => homeThreatened &&
             (level != ZBotDifficulty.Zod || homeThreat.Deadline <= 16 || homeThreat.Enemy?.AttackObject == home);
 
@@ -92,48 +90,59 @@ namespace OpenZ.Sim
                 nextStrategy = world.Time + tuning.Strategy;
                 EvaluateStrategy();
             }
+            PlanFortMissions();
+            PlanMapObjectives();
+            Act();
+            ReviewProduction();
+        }
+
+        void PlanFortMissions()
+        {
             ReviewCommittedAssaults();
-            bool immediateFinish = level == ZBotDifficulty.Zod && PlanEndgame(6);
-            if (level != ZBotDifficulty.Zod)
+            bool expert = level == ZBotDifficulty.Zod;
+            bool immediateFinish = expert && PlanEndgame(6);
+            if (!expert)
             {
                 PlanFortSecurity();
                 TryTakeOpenFort();
             }
+            // These orders can consume actors before the extended victory search.
             if (tuning.AdvancedTacticChance > 0)
             {
                 ManageCrewSortie();
                 TryDiversion();
             }
             if (tuning.SalvageChance > 0) PlanSalvage();
-            if (level == ZBotDifficulty.Zod)
+            if (!expert) return;
+            if (!immediateFinish && !PlanEndgame(18)) TryTakeOpenFort();
+            PlanRangedFinish();
+            PlanFortSecurity();
+        }
+
+        void PlanMapObjectives()
+        {
+            if (level == ZBotDifficulty.Noob) return;
+            bool expert = level == ZBotDifficulty.Zod;
+            PlanRepairCapture();
+            if (expert) PlanFrontDefense();
+            PlanFront();
+            if (expert)
             {
-                if (!immediateFinish && !PlanEndgame(18)) TryTakeOpenFort();
-                PlanRangedFinish();
-                PlanFortSecurity();
+                if (world.Time < 120) RedirectOpening();
+                PlanGrenadeClaims();
             }
-            if (level > ZBotDifficulty.Noob)
-            {
-                PlanRepairCapture();
-                if (level == ZBotDifficulty.Zod) PlanFrontDefense();
-                PlanFront();
-                if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
-                if (level == ZBotDifficulty.Zod) PlanGrenadeClaims();
-                PlanOpeningClaims();
-                if (level == ZBotDifficulty.Zod) HoldProductionFlag();
-            }
-            Act();
-            bool needsChanged = level == ZBotDifficulty.Zod &&
-                (frontFlag != productionFront || (frontFlag?.Owner ?? Team.Neutral) != productionFrontOwner ||
-                    secondaryFront.Flag != productionSecondary || defenseThreat != productionThreat);
-            if (needsChanged || world.Time >= nextProduction)
-            {
-                nextProduction = world.Time + Math.Max(.6, tuning.Tactics * 2);
-                productionFront = frontFlag;
-                productionSecondary = secondaryFront.Flag;
-                productionFrontOwner = frontFlag?.Owner ?? Team.Neutral;
-                productionThreat = defenseThreat;
-                PlanProduction();
-            }
+            PlanOpeningClaims();
+            if (expert) HoldProductionFlag();
+        }
+
+        void ReviewProduction()
+        {
+            var context = (frontFlag, frontFlag?.Owner ?? Team.Neutral, secondaryFront.Flag, defenseThreat);
+            bool needsChanged = level == ZBotDifficulty.Zod && context != lastProductionContext;
+            if (!needsChanged && world.Time < nextProduction) return;
+            nextProduction = world.Time + Math.Max(.6, tuning.Tactics * 2);
+            lastProductionContext = context;
+            PlanProduction();
         }
 
         void Observe()
@@ -283,27 +292,27 @@ namespace OpenZ.Sim
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
             var wp = new ZWaypoint { mode = mode, refId = target.Id, x = x, y = y,
                 attackTo = mode == WpMode.Attack };
+            if (urgent || !mayGroup || level == ZBotDifficulty.Noob ||
+                (target.Type != "flag" && mode != WpMode.EnterFort))
+                return orders.Send(unit, wp, planned, urgent, reason);
+
             group.Clear();
             group.Add(unit);
-            if (mayGroup && level > ZBotDifficulty.Noob && (target.Type == "flag" || mode == WpMode.EnterFort))
+            int limit = level == ZBotDifficulty.Alright ? 2 : level == ZBotDifficulty.Skilled ? 3 : 4;
+            foreach (var other in units)
             {
-                int limit = level == ZBotDifficulty.Alright ? 2 : level == ZBotDifficulty.Skilled ? 3 : 4;
-                foreach (var other in units)
-                {
-                    if (group.Count >= limit) break;
-                    if (other == unit || other == sortieCrew || other == diversionUnit && AssaultReady ||
-                        other.IsRobot != unit.IsRobot || planned.Contains(other.Id) ||
-                        mode == WpMode.EnterFort && !EligibleAssault(other) || OpeningIdle(other) ||
-                        other.Stunned || other.BehaviorDodging || other.Waypoints.Count != 0 || other.AttackObject != null ||
-                        ZAiGeometry.DistanceSquared(other, unit.CenterX, unit.CenterY) > 100L * 100 ||
-                        InWithdrawalArea(other, x, y) ||
-                        !Reachable(other, x, y, 4)) continue;
-                    if (target.Type == "flag" && !CanApproachFlag(other, target)) continue;
-                    group.Add(other);
-                }
+                if (group.Count >= limit) break;
+                if (other == unit || other == sortieCrew || other == diversionUnit && AssaultReady ||
+                    other.IsRobot != unit.IsRobot || planned.Contains(other.Id) ||
+                    mode == WpMode.EnterFort && !EligibleAssault(other) || OpeningIdle(other) ||
+                    other.Stunned || other.BehaviorDodging || other.Waypoints.Count != 0 || other.AttackObject != null ||
+                    ZAiGeometry.DistanceSquared(other, unit.CenterX, unit.CenterY) > 100L * 100 ||
+                    InWithdrawalArea(other, x, y) ||
+                    !Reachable(other, x, y, 4)) continue;
+                if (target.Type == "flag" && !CanApproachFlag(other, target)) continue;
+                group.Add(other);
             }
-            return urgent ? orders.Send(unit, wp, planned, urgent: true, reason: reason) :
-                orders.Send(group, wp, planned, reason) > 0;
+            return orders.Send(group, wp, planned, reason) > 0;
         }
 
         bool IssueMove(ZObject unit, int x, int y, [CallerMemberName] string reason = "") =>

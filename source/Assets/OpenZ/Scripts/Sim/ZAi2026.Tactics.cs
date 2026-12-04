@@ -584,7 +584,15 @@ namespace OpenZ.Sim
                     option = WpMode.Move;
                     value = 64;
                     if (level > ZBotDifficulty.Noob)
-                        value += FlagImportance(target) * (level == ZBotDifficulty.Alright ? .65 : 1);
+                    {
+                        double territoryWeight = level switch
+                        {
+                            ZBotDifficulty.Alright => .65,
+                            ZBotDifficulty.Zod when world.Time < 120 => 2,
+                            _ => 1
+                        };
+                        value += FlagImportance(target) * territoryWeight;
+                    }
                     else if (world.Time < 90 && distance <= 160)
                         value += 5;
                     if (unit.Type == "jeep") value += 10;

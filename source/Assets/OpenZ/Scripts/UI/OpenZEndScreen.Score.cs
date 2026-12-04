@@ -90,7 +90,7 @@ namespace OpenZ
             scoreShown = -1; scoreLanded = scoreRevealed = false; scoreRevealAt = -100f; scoreTableHot = scoreBreakHot = null;
 
             float w = OzLayout.EndChartW, h = OzLayout.EndScoreH;
-            scoreRt = Hud.Node("Score", root).Place(new OzRect(OzAnchor.TC, sx0, OzLayout.EndScoreY, w, h));
+            scoreRt = Hud.Node("Score", resultBody).Place(new OzRect(OzAnchor.TC, sx0, OzLayout.EndScoreY, w, h));
             Hud.Plate(scoreRt, "md", 0f, accent);
             scoreFlash = Hud.Img(scoreRt, "Flash", OzUi.A(win ? OzUi.AmberHi : OzUi.Alert, 0f)); scoreFlash.rectTransform.Fill();
             Hud.Icon(scoreRt, "Glyph", "star", 18, (h - 20f) * 0.5f, 20, accent);

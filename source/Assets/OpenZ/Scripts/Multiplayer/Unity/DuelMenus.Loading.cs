@@ -62,9 +62,9 @@ namespace OpenZ.Multiplayer
                 battlefieldPlanet.rectTransform.Fill();
             }
 
+            if (zodArt) OzZodLoadingArt.Add(overlayRoot, zodArt);
             root = CreateSkirmishFrame(overlayRoot);
             root.name = "Battlefield loading frame";
-            if (zodArt) OzZodLoadingArt.Add(root, zodArt);
             float x = OzMenuLayout.LoadX, w = OzMenuLayout.LoadW;
             OzAnniversaryBadge.Build(root, x, OzMenuLayout.LoadTop - 46, 11);
             Hud.Label(root, "Mode", MultiplayerLoading ? "MULTIPLAYER" : "SKIRMISH", 20, OzUi.Amber, .17f)

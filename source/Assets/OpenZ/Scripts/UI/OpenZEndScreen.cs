@@ -92,7 +92,9 @@ namespace OpenZ
         RawImage hazardTop, hazardBottom;
         Image wmGlow, wmFace, wmFlash, sheen, eyebrowBg; OzText eyebrow, subtitle, hint;
         RectTransform eyebrowRt, wmRoot, chartRt, flankL, flankR;
+        RectTransform resultBody, zodArtRect;
         CanvasGroup zodResultArt;
+        float zodArtExtraWidth, resultTop;
         readonly List<RectTransform> plates = new List<RectTransform>(); readonly List<OzText> plateValues = new List<OzText>(); readonly List<Image> plateFlash = new List<Image>();
         readonly List<System.Func<float, string>> plateFormat = new List<System.Func<float, string>>(); readonly List<float> plateTarget = new List<float>(), plateShown = new List<float>();
         readonly List<HudButton> buttons = new List<HudButton>(); Image focusRing; int focus;
@@ -180,7 +182,6 @@ namespace OpenZ
             var W = game.World; var me = hud.Player;
             kind = W.LocalSkirmishDefeat ? "defeat" : winner == Team.Neutral ? "draw" : W.AreAllied(winner, me) ? "victory" : "defeat";
             win = kind == "victory";
-            BuildZodResultArt(W, me);
             var portfolioMap = OzPortfolioLibrary.Find(game.level);
             if (portfolioMap != null && !portfolioScoreRecorded)
             {
@@ -291,6 +292,7 @@ namespace OpenZ
             subtitle.rectTransform.anchoredPosition = new Vector2(0, -OzLayout.EndSubtitleMid);
 
             bool largeMatchTable = participants.Length > 4;
+            BuildResultBody(W, me, showMatchTable);
             if (showMatchTable)
             {
                 flankL.gameObject.SetActive(false);
@@ -311,9 +313,9 @@ namespace OpenZ
             }
 
             // forces chart
-            chartHome = new OzRect(OzAnchor.TC, sx0, showMatchTable ? largeMatchTable ? 436 : 677 : OzLayout.EndChartY,
+            chartHome = new OzRect(OzAnchor.TC, sx0, showMatchTable ? largeMatchTable ? OzLayout.EndMatchTableY : 677 : OzLayout.EndChartY,
                 OzLayout.EndChartW, largeMatchTable ? 368 : OzLayout.EndChartH);
-            chartRt = Hud.Node("Chart", root).Place(chartHome);
+            chartRt = Hud.Node("Chart", resultBody).Place(chartHome);
             if (OzKit.Available) Hud.Shadow(chartRt, "Panels/panel_lg_mask");
             var cp = Hud.Kit(chartRt, "Plate", "EndScreen/chart_plate", new OzRect(0, 0, chartHome.w, chartHome.h), null);
             if (!OzKit.Available) cp.color = HudStyle.Slate;
@@ -393,9 +395,9 @@ namespace OpenZ
             Button(2, "MAIN MENU", cx + 110, 220, HudButtonStyle.Normal, OzScenes.MainMenu, OzScenes.HasMenu ? "MAIN MENU|Back to the front end.|ESC" : "MAIN MENU|The front end is not in the build yet: this loads the first level.|ESC");
             }
             if (largeMatchTable) BuildChartToggle(sx0);
-            focusRing = Hud.Kit(root, "Focus", "Buttons/btn_l_focus", new OzRect(OzAnchor.TC, cx - 104, OzLayout.EndButtonsY - 4, 208, 58), OzUi.Amber);
+            focusRing = Hud.Kit(resultBody, "Focus", "Buttons/btn_l_focus", new OzRect(OzAnchor.TC, cx - 104, OzLayout.EndButtonsY - 4, 208, 58), OzUi.Amber);
             focusRing.enabled = OzKit.Available; focus = duelMatch || localSkirmish ? 0 : 1;
-            hint = Hud.Label(root, "Hint", duelMatch ? "ENTER  RETURN TO LOBBY     ESC  LEAVE GAME" : $"ENTER  {primary}     R  REPLAY     ESC  MAIN MENU", 9, OzUi.Muted, 0.2f, OzStyle.Plain);
+            hint = Hud.Label(resultBody, "Hint", duelMatch ? "ENTER  RETURN TO LOBBY     ESC  LEAVE GAME" : $"ENTER  {primary}     R  REPLAY     ESC  MAIN MENU", 9, OzUi.Muted, 0.2f, OzStyle.Plain);
             hint.At(0, OzLayout.EndHintY, OzH.C, false, 800);
             hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 1); hint.rectTransform.pivot = new Vector2(0.5f, 1);
             hint.rectTransform.anchoredPosition = new Vector2(0, -(OzLayout.EndHintY + 0.3635f * 9 - 8.1f));
@@ -425,7 +427,7 @@ namespace OpenZ
 
         void Stat(int i, float sx0, string glyph, string label, float value, System.Func<float, string> fmt, string foot, Color accent)
         {
-            var p = Hud.Node("Stat" + i, root).Place(new OzRect(OzAnchor.TC, sx0 + i * (OzLayout.EndStatW + OzLayout.EndStatGap), OzLayout.EndStatY, OzLayout.EndStatW, OzLayout.EndStatH));
+            var p = Hud.Node("Stat" + i, resultBody).Place(new OzRect(OzAnchor.TC, sx0 + i * (OzLayout.EndStatW + OzLayout.EndStatGap), OzLayout.EndStatY, OzLayout.EndStatW, OzLayout.EndStatH));
             if (OzKit.Available) Hud.Shadow(p, "Panels/panel_md_mask");
             var bg = Hud.Kit(p, "Plate", win ? "EndScreen/stat_plate" : "EndScreen/stat_plate_defeat", new OzRect(0, 0, OzLayout.EndStatW, OzLayout.EndStatH), null);
             if (!OzKit.Available) bg.color = HudStyle.Slate;
@@ -438,8 +440,10 @@ namespace OpenZ
             plates.Add(p); plateValues.Add(v); plateFlash.Add(fl); plateFormat.Add(fmt); plateTarget.Add(value); plateShown.Add(0f);
         }
 
-        void BuildZodResultArt(ZWorld world, Team team)
+        void BuildResultBody(ZWorld world, Team team, bool showMatchTable)
         {
+            resultBody = root;
+            zodArtRect = null;
             zodResultArt = null;
             if (OpenZ.Multiplayer.DuelRuntime.Active || team == Team.Neutral || world.Bots.Any(bot => bot.Team == team)) return;
             string resource = win && world.DirectlyEliminatedZod(team) ? "ZodVictory4K"
@@ -447,13 +451,38 @@ namespace OpenZ
             if (resource == null) return;
             var texture = Resources.Load<Texture2D>("OpenZ/Loading/" + resource);
             if (!texture) return;
-            var area = Hud.Node("ZOD result art", root);
-            area.anchorMin = new Vector2(0, 1);
-            area.anchorMax = new Vector2(.5f, 1);
-            area.offsetMin = new Vector2(24, -983);
-            area.offsetMax = new Vector2(-OzLayout.EndChartW * .5f - 18, -442);
-            zodResultArt = area.gameObject.AddComponent<CanvasGroup>();
-            OzZodLoadingArt.AddFitted(area, texture);
+
+            const float ArtGap = 20f, MaxArtWidth = 416f;
+            resultTop = showMatchTable ? OzLayout.EndMatchTableY : OzLayout.EndStatY;
+            float aspect = (float)texture.width / texture.height;
+            float artWidth = Mathf.Min(MaxArtWidth, (OzLayout.EndButtonsY + OzLayout.EndButtonH - resultTop) * aspect);
+            zodArtExtraWidth = artWidth + ArtGap;
+            resultBody = Hud.Node("Illustrated results", root).Anchor(new Vector2(.5f, 1), new Vector2(.5f, 1),
+                Vector2.zero, new Vector2(OzLayout.RefW, OzLayout.RefH));
+            float artX = (OzLayout.RefW - OzLayout.EndChartW) * .5f - zodArtExtraWidth;
+            zodArtRect = Hud.Node("ZOD result art", resultBody).Place(
+                new OzRect(OzAnchor.TC, artX, resultTop, artWidth, artWidth / aspect));
+            var art = zodArtRect.gameObject.AddComponent<RawImage>();
+            art.texture = texture;
+            art.raycastTarget = false;
+            zodResultArt = zodArtRect.gameObject.AddComponent<CanvasGroup>();
+        }
+
+        void LayoutZodResultBody()
+        {
+            float availableWidth = root.rect.width;
+            if (availableWidth <= 0f) return;
+            float scale = Mathf.Clamp01((availableWidth - 24f) / (OzLayout.EndChartW + zodArtExtraWidth));
+            resultBody.localScale = Vector3.one * scale;
+            resultBody.anchoredPosition = new Vector2(zodArtExtraWidth * scale * .5f, -resultTop * (1f - scale));
+        }
+
+        void RevealZodResultArt(float alpha, float top)
+        {
+            if (!zodResultArt) return;
+            zodResultArt.alpha = alpha;
+            var pos = zodArtRect.anchoredPosition;
+            zodArtRect.anchoredPosition = new Vector2(pos.x, top);
         }
 
         static string BotLabel(ZBotDifficulty difficulty) => $"AI ({ZAiDifficulty.Label(difficulty).ToUpperInvariant()})";
@@ -463,7 +492,7 @@ namespace OpenZ
         {
             float width = OzLayout.EndChartW;
             float height = large ? 425 : 220;
-            matchTable = Hud.Node("Match statistics", root).Place(new OzRect(OzAnchor.TC, x, 436, width, height));
+            matchTable = Hud.Node("Match statistics", resultBody).Place(new OzRect(OzAnchor.TC, x, OzLayout.EndMatchTableY, width, height));
             Hud.Kit(matchTable, "Plate", "EndScreen/chart_plate", new OzRect(0, 0, width, height), null);
             Hud.Label(matchTable, "Title", "MATCH STATISTICS", 17, accent, 0.08f).At(26, 17);
             Hud.Label(matchTable, "Mission time", "MISSION TIME   " + UnitInfo.Duration((float)game.World.Time), 16, OzUi.Ink, 0.07f)
@@ -509,7 +538,7 @@ namespace OpenZ
 
         void BuildChartToggle(float x)
         {
-            var toggle = HudButton.Make(root, "Toggle match statistics", "FORCES OVER TIME",
+            var toggle = HudButton.Make(resultBody, "Toggle match statistics", "FORCES OVER TIME",
                 new Vector2(242, 36), HudButtonKind.Large, 14, 0.08f, HudButtonStyle.Normal, true);
             toggle.Rt.Place(new OzRect(OzAnchor.TC, x + OzLayout.EndChartW - 268, 809, 242, 36));
             toggle.Priority = 100;
@@ -527,7 +556,7 @@ namespace OpenZ
 
         void Button(int i, string label, float x, float w, HudButtonStyle style, System.Action act, string tip)
         {
-            var b = HudButton.Make(root, "Btn" + label, label, new Vector2(w, OzLayout.EndButtonH), HudButtonKind.Large, style == HudButtonStyle.Primary ? 16 : 15, 0.16f, style, true);
+            var b = HudButton.Make(resultBody, "Btn" + label, label, new Vector2(w, OzLayout.EndButtonH), HudButtonKind.Large, style == HudButtonStyle.Primary ? 16 : 15, 0.16f, style, true);
             b.Rt.Place(new OzRect(OzAnchor.TC, x, OzLayout.EndButtonsY, w, OzLayout.EndButtonH));
             b.Priority = 100;                                                                           // the HUD tooltip draws under this canvas: keys are in the hint line
             b.OnClick = c => { if (Revealed && OzMotion.Now - skipAt > 0.3f) { OzSfx.Ui(i == 2 ? "ui_back" : "ui_confirm"); act(); } else Skip(); };
@@ -572,7 +601,7 @@ namespace OpenZ
             float kdim = OzEase.InOutSine(T(0f, OzMotion.Dur(DimEase, true)));
             if (post != null) post.Weight = kdim;
             if (dimImage) SetA(dimImage, dimTarget * kdim);
-            if (zodResultArt) zodResultArt.alpha = kdim;
+            if (zodResultArt) LayoutZodResultBody();
             // 0.30 band opens from its centre line (240 ms); hazard bands slide in (300 ms) and scroll 20 u/s
             float kb = OzEase.OutCubic(T(0.3f, OzMotion.Dur(0.24f)));
             maskBox.sizeDelta = new Vector2(maskBox.sizeDelta.x, Mathf.Lerp(0f, OzLayout.RefH + 400f, kb * kb));
@@ -620,6 +649,7 @@ namespace OpenZ
                 float at = 1.3f + 0.11f * i, kp = OzEase.OutCubic(T(at, OzMotion.Dur(0.26f)));
                 var r = plates[i]; var home = new OzRect(OzAnchor.TC, OzLayout.RefW * 0.5f - (4 * OzLayout.EndStatW + 3 * OzLayout.EndStatGap) * 0.5f + i * (OzLayout.EndStatW + OzLayout.EndStatGap), OzLayout.EndStatY + 24f * (1f - kp), OzLayout.EndStatW, OzLayout.EndStatH);
                 r.Place(home); SetGroupAlpha(r, kp);
+                if (i == 0) RevealZodResultArt(kp, r.anchoredPosition.y);
                 float kv = OzEase.OutQuart(T(at + 0.1f, OzMotion.Dur(0.9f)));
                 float pv = plateTarget[i] * kv;                                                             // format only while the number ticks
                 if (pv != plateShown[i]) { if (!skipped && plateFormat[i](pv) != plateFormat[i](plateShown[i])) OzSfx.Ui("ui_count_tick"); plateShown[i] = pv; plateValues[i].Set(OzText.Tab(plateFormat[i](pv))); }
@@ -629,7 +659,12 @@ namespace OpenZ
             // 2.20 chart plate rises; lines draw left -> right over 1.1 s
             float kc = OzEase.OutCubic(T(2.2f, OzMotion.Dur(0.26f)));
             chartRt.Place(new OzRect(OzAnchor.TC, chartHome.x, chartHome.y + 24f * (1f - kc), chartHome.w, chartHome.h));
-            if (matchTable) SetGroupAlpha(matchTable, kc);
+            if (matchTable)
+            {
+                SetGroupAlpha(matchTable, kc);
+                var leadingPanel = matchTable.gameObject.activeSelf ? matchTable : chartRt;
+                RevealZodResultArt(kc, leadingPanel.anchoredPosition.y);
+            }
             SetGroupAlpha(chartRt, kc);
             float reveal = T(2.3f, OzMotion.Dur(1.1f));
             if (!Mathf.Approximately(chart.Reveal, reveal)) { chart.Reveal = reveal; chart.SetVerticesDirty(); }

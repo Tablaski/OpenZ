@@ -10,11 +10,7 @@ namespace OpenZ
 
         internal static void Add(RectTransform parent, Texture2D texture)
         {
-            var area = Hud.Node("ZOD portrait area", parent);
-            area.anchorMin = new Vector2(.51f, .39f);
-            area.anchorMax = new Vector2(.97f, .97f);
-            area.offsetMin = area.offsetMax = Vector2.zero;
-
+            var area = Hud.Node("ZOD portrait area", parent).Fill();
             AddFitted(area, texture);
         }
 

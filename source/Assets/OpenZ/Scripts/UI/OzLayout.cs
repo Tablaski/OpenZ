@@ -146,7 +146,7 @@ namespace OpenZ
         public const float EndBandY = 196, EndBandH = 236, EndHazardY0 = 188, EndHazardY1 = 432, EndHazardH = 8;
         public const float EndChipW = 150, EndChipH = 22, EndChipY = 216, EndWordmarkMid = 312, EndSubtitleMid = 397, EndSubtitleSize = 17;
         public const float EndFlankDX = 628, EndFlankY = 250, EndFlankW = 112, EndFlankH = 150, EndFlankWell = 96;
-        public const float EndStatY = 470, EndStatW = 232, EndStatH = 132, EndStatGap = 16;
+        public const float EndMatchTableY = 436, EndStatY = 470, EndStatW = 232, EndStatH = 132, EndStatGap = 16;
         public const float EndChartY = 618, EndChartW = 976, EndChartH = 168;
         public static readonly OzRect EndChartGraph = new OzRect(16, 38, 944, 106);
         public const float EndButtonsY = 880, EndButtonH = 50, EndHintY = 956;   // high scores: 58 u lower (were 822 / 898), the score strip stands between the chart and the buttons

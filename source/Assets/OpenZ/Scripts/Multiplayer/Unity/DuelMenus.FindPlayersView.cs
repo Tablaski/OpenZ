@@ -526,10 +526,12 @@ namespace OpenZ.Multiplayer
             if (showStatus && findToast >= 0 && page != Page.PvP)
             {
                 var toast = Hud.Node("PvP notification", findStatusRoot);
-                toast.TL(main ? 70 : 17, FindPvPPanelY, 460, 92);
+                toast.TL(main ? OzMenuLayout.MenuX : 17, main ? OzMenuLayout.LogoY + OzMenuLayout.LogoH + 4 : FindPvPPanelY,
+                    460, main ? 31 : 92);
                 Hud.Plate(toast, "lg", 0, OzUi.AmberLo).raycastTarget = false;
-                Label(toast, FindAlertTitles[findToast].ToUpperInvariant(), 17, 13, 427, 19, OzUi.Amber).graphic.raycastTarget = false;
-                Label(toast, FindAlertText(findToast), 17, 47, 427, 17, OzUi.Ink).graphic.raycastTarget = false;
+                if (main) FindIndicator(toast, 13, 9, 13, FindAlertColors[findToast], false);
+                else Label(toast, FindAlertTitles[findToast].ToUpperInvariant(), 17, 13, 427, 19, OzUi.Amber).graphic.raycastTarget = false;
+                Label(toast, FindAlertText(findToast), main ? 35 : 17, main ? 5 : 47, main ? 410 : 427, 17, OzUi.Ink).graphic.raycastTarget = false;
             }
             if (OpenZHud.I && status) OpenZHud.I.AddBlocker(status);
         }

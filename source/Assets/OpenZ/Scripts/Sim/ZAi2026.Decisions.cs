@@ -140,7 +140,7 @@ namespace OpenZ.Sim
             EvaluateRouteDamage(unit, x, y, duration, false, out _, out _);
 
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,
-            out double crewDamage, out ZObject crewThreat, bool crewOnly = false, (int X, int Y)? bend = null)
+            out double crewDamage, out ZObject crewThreat, bool crewOnly = false)
         {
             double damage = 0, peakCrewDamage = 0;
             crewDamage = 0;
@@ -155,26 +155,6 @@ namespace OpenZ.Sim
             for (int step = 0; step <= steps; step++)
                 samples[step] = (startX + (x - startX) * step / steps, startY + (y - startY) * step / steps,
                     duration * step / steps);
-            if (bend is { } via)
-            {
-                left = Math.Min(left, via.X);
-                right = Math.Max(right, via.X);
-                top = Math.Min(top, via.Y);
-                bottom = Math.Max(bottom, via.Y);
-                double first = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, via.X, via.Y));
-                double dx = x - via.X, dy = y - via.Y;
-                double total = first + Math.Sqrt(dx * dx + dy * dy);
-                int bendSample = Math.Clamp((int)Math.Round(first / Math.Max(1, total) * steps), 1, steps - 1);
-                for (int step = 1; step < steps; step++)
-                {
-                    double along = total * step / steps;
-                    double progress = along <= first ? along / Math.Max(1, first) : (along - first) / Math.Max(1, total - first);
-                    samples[step] = along <= first
-                        ? (startX + (int)((via.X - startX) * progress), startY + (int)((via.Y - startY) * progress), duration * step / steps)
-                        : (via.X + (int)(dx * progress), via.Y + (int)(dy * progress), duration * step / steps);
-                }
-                samples[bendSample] = (via.X, via.Y, duration * first / Math.Max(1, total));
-            }
             double predictionTime = Math.Min(duration, 2);
             foreach (var enemy in enemies)
             {

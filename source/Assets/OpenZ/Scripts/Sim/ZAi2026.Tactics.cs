@@ -24,8 +24,6 @@ namespace OpenZ.Sim
                     PursuitMakesBoardingUnsafe(unit, equipment, out var salvageThreat))
                     return BackOut(unit, salvageThreat, allowSafeStop: true);
                 if (mode != WpMode.Move && mode != WpMode.Attack && mode != WpMode.Agro) return false;
-                if (level == ZBotDifficulty.Zod && mode == WpMode.Move && waypoint.refId == ZPathing.RefStepAside &&
-                    AvoidUnsafeStepAside(unit, waypoint)) return true;
                 if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle &&
                     AvoidDriverExposure(unit, waypoint)) return true;
                 if (mode == WpMode.Move)
@@ -475,34 +473,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool AvoidUnsafeStepAside(ZObject unit, ZWaypoint waypoint)
-        {
-            var bend = unit.ActiveMoveBend(waypoint);
-            ZObject threat = null;
-            double danger = 0;
-            foreach (var enemy in enemies)
-            {
-                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
-                    enemy.AttackObject != null && enemy.AttackObject != unit && enemy.AttackObject.Leader != unit) continue;
-                long end = ZAiGeometry.DistanceSquared(enemy, waypoint.x, waypoint.y);
-                if (bend is { } via) end = Math.Min(end, ZAiGeometry.DistanceSquared(enemy, via.X, via.Y));
-                int range = enemy.RangeTo(unit);
-                if (end > (long)range * range ||
-                    Math.Sqrt(ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY)) - Math.Sqrt(end) < 8) continue;
-                double firepower = ExpectedCombatFirepower(enemy, unit);
-                if (firepower <= danger) continue;
-                danger = firepower;
-                threat = enemy;
-            }
-            if (threat == null) return false;
-            double eta = SalvageTravel(unit, waypoint.x, waypoint.y, before: 6);
-            return double.IsFinite(eta) &&
-                EvaluateRouteDamage(unit, waypoint.x, waypoint.y, eta + .75, false, out _, out _, bend: bend) >= unit.Health * .55 &&
-                TryRetreat(unit, threat, true, replaceStalled: true, considerSideExit: true);
-        }
-
-        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false,
-            bool considerSideExit = false)
+        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false)
         {
             if (level != ZBotDifficulty.Zod && !CanOpenGap(unit, threat)) return false;
             if (!replaceStalled && AlreadyRetreating(unit, threat) && (level != ZBotDifficulty.Zod ||
@@ -518,14 +489,10 @@ namespace OpenZ.Sim
             int bestX = 0, bestY = 0;
             double best = double.NegativeInfinity;
             double leastExposure = double.PositiveInfinity;
-            int candidates = considerSideExit ? 5 : 3;
-            for (int i = 0; i < candidates; i++)
+            for (int turn = -1; turn <= 1; turn++)
             {
-                if (i == 3 && best != double.NegativeInfinity) break;
-                int forward = i < 3 ? 92 : 20;
-                int lateral = i < 3 ? (i - 1) * 52 : i == 3 ? -96 : 96;
-                int x = unit.CenterX + (int)(dx * forward - dy * lateral);
-                int y = unit.CenterY + (int)(dy * forward + dx * lateral);
+                int x = unit.CenterX + (int)(dx * 92 - dy * turn * 52);
+                int y = unit.CenterY + (int)(dy * 92 + dx * turn * 52);
                 if (replaceStalled && Math.Abs(unit.Waypoints[0].x - x) <= 16 &&
                     Math.Abs(unit.Waypoints[0].y - y) <= 16) continue;
                 bool cover = false;

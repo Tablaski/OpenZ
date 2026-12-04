@@ -359,11 +359,34 @@ namespace OpenZ.Sim
         static bool NearWithdrawalPoint(int x, int y, int px, int py) =>
             (long)(x - px) * (x - px) + (long)(y - py) * (y - py) <= 180L * 180;
 
-        bool InWithdrawalArea(ZObject unit, int x, int y) =>
-            withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time < withdrawal.Since + withdrawal.Delay &&
-            NearWithdrawalPoint(withdrawal.X, withdrawal.Y, x, y) &&
-            ZAiGeometry.DistanceSquared(unit, withdrawal.X, withdrawal.Y) >
-                (long)(withdrawal.X - x) * (withdrawal.X - x) + (long)(withdrawal.Y - y) * (withdrawal.Y - y);
+        bool InWithdrawalArea(ZObject unit, int x, int y)
+        {
+            if (!withdrawals.TryGetValue(unit.Id, out var withdrawal) ||
+                world.Time >= withdrawal.Since + withdrawal.Delay) return false;
+            if (NearWithdrawalPoint(withdrawal.X, withdrawal.Y, x, y) &&
+                ZAiGeometry.DistanceSquared(unit, withdrawal.X, withdrawal.Y) >
+                    (long)(withdrawal.X - x) * (withdrawal.X - x) + (long)(withdrawal.Y - y) * (withdrawal.Y - y))
+                return true;
+            if (level != ZBotDifficulty.Zod || world.Get(withdrawal.Enemy) is not ZObject threat ||
+                !enemies.Contains(threat) || threat.Stunned || !threat.CanAttackObject(unit)) return false;
+
+            double dx = x - unit.CenterX, dy = y - unit.CenterY;
+            double ex = threat.CenterX - unit.CenterX, ey = threat.CenterY - unit.CenterY;
+            double closing = ex * dx + ey * dy;
+            if (closing <= 0) return false;
+            double lengthSquared = dx * dx + dy * dy;
+            double tested = Math.Min(1, 4 * unit.AiTravelSpeed / Math.Sqrt(lengthSquared));
+            double step = Math.Min(tested, closing / lengthSquared);
+            int px = unit.CenterX + (int)(step * dx), py = unit.CenterY + (int)(step * dy);
+            long closest = ZAiGeometry.DistanceSquared(threat, px, py);
+            long reach = threat.RangeTo(unit) + 8;
+            if (closest > reach * reach || closest + 64 >= ex * ex + ey * ey ||
+                world.EngageBarrierBetween(threat.CenterX, threat.CenterY, px, py) ||
+                threat.LosActive && !world.Sight.Clear(threat.CenterX, threat.CenterY, world.Sight.ExemptOf(threat), px, py, 0))
+                return false;
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            return world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, px, py, unit.IsRobot, false);
+        }
 
         bool AvoidDriverExposure(ZObject unit, ZWaypoint waypoint)
         {

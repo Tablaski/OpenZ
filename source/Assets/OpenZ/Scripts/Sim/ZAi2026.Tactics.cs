@@ -16,6 +16,8 @@ namespace OpenZ.Sim
             {
                 var waypoint = unit.Waypoints[0];
                 var mode = waypoint.mode;
+                if (level == ZBotDifficulty.Zod && mode == WpMode.Attack && AvoidExposedObstacleClearance(unit, waypoint))
+                    return true;
                 if (level == ZBotDifficulty.Zod && mode == WpMode.UnitRepair &&
                     world.Get(waypoint.refId) is ZObject station && PursuitMakesRepairUnsafe(unit, station, out var pursuer))
                     return BackOut(unit, pursuer);
@@ -391,6 +393,39 @@ namespace OpenZ.Sim
             return true;
         }
 
+        bool AvoidExposedObstacleClearance(ZObject unit, ZWaypoint waypoint)
+        {
+            if (unit.Waypoints.Count < 2 || unit.Waypoints[1].mode != WpMode.Move ||
+                world.Get(waypoint.refId)?.IsDestroyableImpass != true) return false;
+            var advance = unit.Waypoints[1];
+            if (world.Get(advance.refId)?.Type != "flag") return false;
+
+            const double clearanceHorizon = 6;
+            double earliest = clearanceHorizon;
+            ZObject threat = null;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
+                    enemy.AttackObject != null && enemy.AttackObject != unit && enemy.AttackObject.Leader != unit) continue;
+                int range = enemy.RangeTo(unit);
+                double dx = unit.CenterX - enemy.CenterX, dy = unit.CenterY - enemy.CenterY;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                double approach = Math.Max(0, distance - range);
+                double eta = approach / Math.Max(1, enemy.AiTravelSpeed);
+                double shot = Math.Max(enemy.AiWeaponWait, eta);
+                if (shot >= earliest || approach > 0 && !enemy.CanMove ||
+                    Engagement(unit, enemy) >= tuning.HoldRatio || HasFireSupport(unit, enemy)) continue;
+                double step = approach / Math.Max(1, distance);
+                int x = enemy.CenterX + (int)(dx * step), y = enemy.CenterY + (int)(dy * step);
+                if (approach > 0 && !Reachable(enemy, x, y, 4)) continue;
+                earliest = shot;
+                threat = enemy;
+            }
+            if (threat == null || !TryRetreat(unit, threat, true, replaceStalled: true)) return false;
+            RecordWithdrawal(unit, threat);
+            return true;
+        }
+
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
@@ -403,6 +438,12 @@ namespace OpenZ.Sim
                 if (!(mode is WpMode.Attack or WpMode.Agro || safeStop && mode == WpMode.Move) ||
                     !orders.Stop(unit, unit.AttackObject)) return false;
             }
+            RecordWithdrawal(unit, threat);
+            return true;
+        }
+
+        void RecordWithdrawal(ZObject unit, ZObject threat)
+        {
             planned.Add(unit.Id);
             double delay = 8;
             if (withdrawals.TryGetValue(unit.Id, out var previous) && world.Time < previous.Since + 60 &&
@@ -411,7 +452,6 @@ namespace OpenZ.Sim
             var retreat = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
             withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay,
                 ZAiGeometry.Distance(unit, threat), world.Time);
-            return true;
         }
 
         double LocalSupport(ZObject unit, ZObject target)

@@ -11,7 +11,7 @@ Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tan
 - Solo + Multiplayer — In the Factories list (B), a crossed-out pin beside the timer shows which buildings have no rally point.
 - Solo + Multiplayer — The Pyro Tank now takes 5 min 41 s to build at base speed, halfway between the Heavy Tank and the MSLR.
 - Solo + Multiplayer — In the Debug Report, double-click a unit to add or remove its highlight, Shift-click to inspect several units, and drag with the left mouse button to draw an area. Right-click an area's number to remove it. The report lists each gesture.
-- Solo + Multiplayer — Rewinding the Debug Report no longer applies the live battlefield fog to units at their earlier positions.
+- Solo + Multiplayer — Improved unit rendering when jumping to an earlier moment in the Debug Report.
 - Solo + Multiplayer — Saving or canceling a Debug Report turns off Debug Mode and clears the live intention labels when play resumes.
 - Multiplayer — Find Players explains PvP availability when you hover over its status button, shows the remaining places in a group invitation, and clears expired listings.
 - Solo — ZOD keeps advancing during attacks on defended forts.

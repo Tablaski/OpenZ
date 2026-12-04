@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 namespace OpenZ.Replay
 {
@@ -9,16 +11,31 @@ namespace OpenZ.Replay
         sealed class MeshPart
         {
             public Mesh mesh;
-            public RenderParams[] surfaces;
+            public Material[] materials;
+            public MaterialPropertyBlock rendererProperties;
+            public MaterialPropertyBlock[] materialProperties;
             public Matrix4x4 offset;
+            public int layer, rendererPriority, sortingLayer, sortingOrder;
+            public uint renderingLayerMask;
+            public ShadowCastingMode shadows;
+            public bool receiveShadows;
+            public LightProbeUsage lightProbes;
+            public ReflectionProbeUsage reflectionProbes;
+        }
+
+        sealed class HistoricalView
+        {
+            public GameObject root;
+            public int frame;
         }
 
         readonly Dictionary<Renderer, bool> liveVisibility = new Dictionary<Renderer, bool>();
+        readonly Dictionary<int, HistoricalView> historicalViews = new Dictionary<int, HistoricalView>();
         readonly Dictionary<int, MeshPart[]> models = new Dictionary<int, MeshPart[]>();
         readonly Dictionary<string, MeshPart[]> templates = new Dictionary<string, MeshPart[]>();
         readonly List<Mesh> bakedMeshes = new List<Mesh>();
         double scanAt;
-        int cachedModels;
+        int cachedModels, historicalFrame;
 
         static string ModelKey(DebugUnit unit) => unit.type + ":" + unit.owner;
 
@@ -30,8 +47,10 @@ namespace OpenZ.Replay
 
         bool ShowingIncident => selectedTick == report.triggerTick;
 
-        internal bool ShowsRecordedFrame(Camera view) => lens && view == lens && clip != null &&
-            !pending && !capturingIncidentImage && !ShowingIncident;
+        void ResetReviewRenderHistory()
+        {
+            if (lens && lens.TryGetComponent<UniversalAdditionalCameraData>(out var data)) data.resetHistory = true;
+        }
 
         bool HasHistoricalModel(DebugUnit unit) => ModelFor(unit)?.Length > 0;
 
@@ -39,6 +58,7 @@ namespace OpenZ.Replay
         {
             if (clip == null || pending || capturingIncidentImage)
             {
+                if (historicalViews.Count > 0) ClearHistoricalViews();
                 if (armed && Time.unscaledTimeAsDouble >= scanAt)
                 {
                     scanAt = Time.unscaledTimeAsDouble + .30;
@@ -46,35 +66,62 @@ namespace OpenZ.Replay
                 }
                 return;
             }
-            if (!ShowsRecordedFrame(lens))
+            if (!lens || ShowingIncident)
             {
-                if (liveVisibility.Count > 0) RestoreLiveViews();
+                if (liveVisibility.Count > 0 || historicalViews.Count > 0) RestoreLiveViews();
                 return;
             }
             CacheModels(true);
+            historicalFrame++;
             foreach (var unit in clip.At(selectedTick).objects)
             {
                 if (!unit.mobile || unit.destroyed) continue;
-                var parts = ModelFor(unit);
-                if (parts == null) continue;
+                if (!historicalViews.TryGetValue(unit.id, out var view))
+                {
+                    var parts = ModelFor(unit);
+                    if (parts == null) continue;
+                    view = CreateHistoricalView(parts);
+                    historicalViews.Add(unit.id, view);
+                }
                 Vector3 position = ZGame.PxToWorld(unit.x, unit.y);
                 position.y = game.GroundY(position.x, position.z);
-                var root = Matrix4x4.TRS(position, Quaternion.Euler(0, unit.heading, 0), Vector3.one);
-                foreach (var part in parts)
-                {
-                    if (!part.mesh) continue;
-                    var matrix = root * part.offset;
-                    var bounds = WorldBounds(part.mesh.bounds, matrix);
-                    for (int i = 0; i < part.surfaces.Length; i++)
-                    {
-                        var surface = part.surfaces[i];
-                        if (!surface.material) continue;
-                        surface.camera = lens;
-                        surface.worldBounds = bounds;
-                        Graphics.RenderMesh(surface, part.mesh, i, matrix);
-                    }
-                }
+                view.root.transform.SetPositionAndRotation(position, Quaternion.Euler(0, unit.heading, 0));
+                view.frame = historicalFrame;
+                view.root.SetActiveFast(true);
             }
+            foreach (var view in historicalViews.Values) view.root.SetActiveFast(view.frame == historicalFrame);
+        }
+
+        HistoricalView CreateHistoricalView(MeshPart[] parts)
+        {
+            var root = new GameObject("Debug replay model");
+            root.SetActive(false);
+            SceneManager.MoveGameObjectToScene(root, game.gameObject.scene);
+            foreach (var part in parts)
+            {
+                if (!part.mesh) continue;
+                var partObject = new GameObject(part.mesh.name) { layer = part.layer };
+                partObject.transform.SetParent(root.transform, false);
+                partObject.transform.localPosition = part.offset.GetColumn(3);
+                partObject.transform.localRotation = part.offset.rotation;
+                partObject.transform.localScale = part.offset.lossyScale;
+                partObject.AddComponent<MeshFilter>().sharedMesh = part.mesh;
+                var renderer = partObject.AddComponent<MeshRenderer>();
+                renderer.renderingLayerMask = part.renderingLayerMask;
+                renderer.rendererPriority = part.rendererPriority;
+                renderer.sortingLayerID = part.sortingLayer;
+                renderer.sortingOrder = part.sortingOrder;
+                renderer.shadowCastingMode = part.shadows;
+                renderer.receiveShadows = part.receiveShadows;
+                renderer.lightProbeUsage = part.lightProbes;
+                renderer.reflectionProbeUsage = part.reflectionProbes;
+                renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+                renderer.sharedMaterials = part.materials;
+                if (part.rendererProperties != null) renderer.SetPropertyBlock(part.rendererProperties);
+                for (int i = 0; i < part.materialProperties.Length; i++)
+                    if (part.materialProperties[i] is MaterialPropertyBlock block) renderer.SetPropertyBlock(block, i);
+            }
+            return new HistoricalView { root = root };
         }
 
         void CacheModels(bool hideLive)
@@ -107,28 +154,26 @@ namespace OpenZ.Replay
                         }
                         if (!mesh) continue;
                         var materials = renderer.sharedMaterials;
-                        var surfaces = new RenderParams[System.Math.Min(materials.Length, mesh.subMeshCount)];
-                        for (int i = 0; i < surfaces.Length; i++)
+                        if (materials.Length == 0) continue;
+                        var rendererProperties = new MaterialPropertyBlock();
+                        renderer.GetPropertyBlock(rendererProperties);
+                        var materialProperties = new MaterialPropertyBlock[materials.Length];
+                        for (int i = 0; i < materials.Length; i++)
                         {
-                            if (!materials[i]) continue;
                             var block = new MaterialPropertyBlock();
                             renderer.GetPropertyBlock(block, i);
-                            if (block.isEmpty) renderer.GetPropertyBlock(block);
-                            surfaces[i] = new RenderParams(materials[i])
-                            {
-                                matProps = block.isEmpty ? null : block,
-                                layer = renderer.gameObject.layer,
-                                renderingLayerMask = renderer.renderingLayerMask,
-                                rendererPriority = renderer.rendererPriority,
-                                shadowCastingMode = renderer.shadowCastingMode,
-                                receiveShadows = renderer.receiveShadows,
-                                lightProbeUsage = renderer.lightProbeUsage,
-                                reflectionProbeUsage = renderer.reflectionProbeUsage,
-                                motionVectorMode = MotionVectorGenerationMode.ForceNoMotion
-                            };
+                            if (!block.isEmpty) materialProperties[i] = block;
                         }
-                        if (surfaces.Length > 0) parts.Add(new MeshPart { mesh = mesh, surfaces = surfaces,
-                            offset = modelSpace * renderer.localToWorldMatrix });
+                        parts.Add(new MeshPart
+                        {
+                            mesh = mesh, materials = materials, offset = modelSpace * renderer.localToWorldMatrix,
+                            rendererProperties = rendererProperties.isEmpty ? null : rendererProperties,
+                            materialProperties = materialProperties, layer = renderer.gameObject.layer,
+                            renderingLayerMask = renderer.renderingLayerMask, rendererPriority = renderer.rendererPriority,
+                            sortingLayer = renderer.sortingLayerID, sortingOrder = renderer.sortingOrder,
+                            shadows = renderer.shadowCastingMode, receiveShadows = renderer.receiveShadows,
+                            lightProbes = renderer.lightProbeUsage, reflectionProbes = renderer.reflectionProbeUsage
+                        });
                     }
                     var model = parts.ToArray();
                     if (model.Length > 0)
@@ -147,25 +192,29 @@ namespace OpenZ.Replay
             }
         }
 
-        static Bounds WorldBounds(Bounds local, Matrix4x4 matrix)
-        {
-            var x = matrix.MultiplyVector(Vector3.right * local.extents.x);
-            var y = matrix.MultiplyVector(Vector3.up * local.extents.y);
-            var z = matrix.MultiplyVector(Vector3.forward * local.extents.z);
-            var extent = new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
-                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
-            return new Bounds(matrix.MultiplyPoint3x4(local.center), extent * 2f);
-        }
-
         void RestoreLiveViews()
         {
+            if (liveVisibility.Count > 0 || historicalViews.Count > 0) ResetReviewRenderHistory();
+            ClearHistoricalViews();
             foreach (var pair in liveVisibility)
                 if (pair.Key) pair.Key.forceRenderingOff = pair.Value;
             liveVisibility.Clear();
         }
 
+        void ClearHistoricalViews()
+        {
+            foreach (var view in historicalViews.Values)
+            {
+                if (!view.root) continue;
+                view.root.SetActive(false);
+                Destroy(view.root);
+            }
+            historicalViews.Clear();
+        }
+
         void ClearModels()
         {
+            ClearHistoricalViews();
             models.Clear();
             templates.Clear();
             foreach (var mesh in bakedMeshes)

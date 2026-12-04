@@ -378,7 +378,9 @@ namespace OpenZ.Replay
         void Seek(long tick)
         {
             reading = false;
-            selectedTick = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
+            long target = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
+            if (target != selectedTick) ResetReviewRenderHistory();
+            selectedTick = target;
             lastClickedUnit = -1;
         }
 
@@ -397,6 +399,7 @@ namespace OpenZ.Replay
             cameraView.FocusGhostView(report.cameraFocus, report.cameraHeight);
             lens.fieldOfView = report.cameraFov;
             lens.transform.SetPositionAndRotation(report.cameraPosition, Quaternion.Euler(report.cameraRotation));
+            ResetReviewRenderHistory();
         }
 
         void OnApplicationFocus(bool focused)

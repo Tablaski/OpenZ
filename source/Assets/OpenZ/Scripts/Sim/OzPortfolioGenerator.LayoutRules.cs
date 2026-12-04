@@ -285,7 +285,12 @@ namespace OpenZ.Sim
             {
                 var left = islandHubs[0];
                 int centre = left.X + left.W / 2 - 2;
-                foreach (int column in new[] { centre, w - centre - 4 })
+                // Close forts retain a dry flank route. A single pair of shore bridges and
+                // the island-to-island link leave room for their entrances and nearby objectives.
+                var shoreColumns = CloseIslandForts
+                    ? new[] { random.Next(2) == 0 ? centre : w - centre - 4 }
+                    : new[] { centre, w - centre - 4 };
+                foreach (int column in shoreColumns)
                 {
                     int top = left.Y - 1;
                     while (top > 6 && WetAt(column + 1, top) && WetAt(column + 2, top)) top--;

@@ -483,19 +483,12 @@ namespace OpenZ.Sim
             dx /= length;
             dy /= length;
             int bestX = 0, bestY = 0;
-            bool bestBlocksBridge = false;
             double best = double.NegativeInfinity;
             double leastExposure = double.PositiveInfinity;
-            for (int i = 0; i < 6; i++)
+            for (int turn = -1; turn <= 1; turn++)
             {
-                bool extended = i >= 3;
-                if (i == 3 && !bestBlocksBridge) break;
-                int turn = i % 3 - 1;
-                int forward = extended ? 140 : 92, lateral = (extended ? 80 : 52) * turn;
-                int x = unit.CenterX + (int)(dx * forward - dy * lateral);
-                int y = unit.CenterY + (int)(dy * forward + dx * lateral);
-                bool blocksBridge = level == ZBotDifficulty.Zod && world.Pathing?.RetreatBlocksBridgeExit(x, y) == true;
-                if (extended && blocksBridge) continue;
+                int x = unit.CenterX + (int)(dx * 92 - dy * turn * 52);
+                int y = unit.CenterY + (int)(dy * 92 + dx * turn * 52);
                 if (replaceStalled && Math.Abs(unit.Waypoints[0].x - x) <= 16 &&
                     Math.Abs(unit.Waypoints[0].y - y) <= 16) continue;
                 bool cover = false;
@@ -517,10 +510,8 @@ namespace OpenZ.Sim
                 if (!unit.IsRobot) value += 8 * world.Map.TileWalkSpeed(x, y);
                 double exposure = checkSafety ? RetreatExposure(unit, threat, x, y) : 0;
                 if (exposure > leastExposure) continue;
-                if (exposure == leastExposure &&
-                    (blocksBridge == bestBlocksBridge ? value <= best : blocksBridge)) continue;
+                if (exposure == leastExposure && value <= best) continue;
                 leastExposure = exposure;
-                bestBlocksBridge = blocksBridge;
                 best = value; bestX = x; bestY = y;
             }
             if (best == double.NegativeInfinity ||

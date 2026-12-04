@@ -214,10 +214,7 @@ namespace OpenZ
         {
             block ??= new MaterialPropertyBlock();
             TeamReadability.EnsureGlobals();                                          // teamcolor_v2
-            Color c = TeamColors.Paint(team).linear;
-            // Z's colours come from unlit 2D sprites; under 3D lighting the neutral 115 grey reads as charcoal, so the
-            // neutral paint albedo is lifted to read as the same grey on screen (red/blue are saturated enough).
-            if (team == Team.Neutral) { c *= 3.0f; c.a = 1; }   // x2.2 read khaki-brown under the warm key; toy-clean light warm grey
+            Color c = OwnerPaint(team);
             c = FillPaint(c);                                                         // 1.5 vehicle_colour_fill: a vehicle's fill (TeamPaint.Fill.cs), else K389's ease (TeamPaint.Ease.cs; unchanged without one)
             float k = 1f - 0.78f * charred;
             bool match = OpenZ.Multiplayer.DuelRuntime.Active || (ZGame.I && ZGame.I.World?.Map.skirmish == true);
@@ -230,7 +227,7 @@ namespace OpenZ
                 for (int i = 0; i < mats.Length; i++)
                 {
                     r.GetPropertyBlock(block, i);
-                    block.SetColor(TeamColorId, robot ? new Color(c.r * k * RobotTeamGain, c.g * k * RobotTeamGain, c.b * k * RobotTeamGain, c.a * k) : c * k);   // robots: their brighter team paint (RobotTeamGain)
+                    block.SetColor(TeamColorId, LitPaint(c, k, robot));
                     // teamcolor_v2: vivid accent colour + neutral / owned flag, team rim / night glow, this part's team panel
                     var viv = FillVivid(TeamColors.VividLinear(team), mats[i]);                      // 1.5 vehicle_colour_fill (TeamPaint.Fill.cs), else K389's ease (TeamPaint.Ease.cs)
                     block.SetVector(VividId, new Vector4(viv.x * k, viv.y * k, viv.z * k, viv.w));
@@ -273,6 +270,30 @@ namespace OpenZ
                 }
             }
             nightClassSet = fortPalette && TowerGunNightAsFort;                                           // 1.5 fort_guns_night
+        }
+
+        static Color OwnerPaint(Team owner)
+        {
+            Color paint = TeamColors.Paint(owner).linear;
+            // Neutral paint needs more albedo to read as the same grey under 3D lighting.
+            if (owner == Team.Neutral) { paint *= 3f; paint.a = 1f; }
+            return paint;
+        }
+
+        static Color LitPaint(Color paint, float brightness, bool robot)
+        {
+            paint *= brightness;
+            return robot ? new Color(paint.r * RobotTeamGain, paint.g * RobotTeamGain, paint.b * RobotTeamGain, paint.a) : paint;
+        }
+
+        internal static bool HasOwnerPaint(Material material) => material && material.HasProperty(TeamColorId);
+
+        internal static void WriteRecordedOwner(MaterialPropertyBlock block, Team owner, bool robot)
+        {
+            block.SetColor(TeamColorId, LitPaint(OwnerPaint(owner), 1f, robot));
+            block.SetVector(VividId, TeamColors.VividLinear(owner));
+            block.SetVector(GlowId, TeamColors.GlowLinear(owner));
+            block.SetFloat(OzDeadTint.DeadId, 0f);
         }
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");

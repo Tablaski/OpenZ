@@ -145,12 +145,30 @@ namespace OpenZ.Sim
                 return world.Time >= 240 && strategicRatio > 1.4 &&
                     Occasion(factory.Id, (int)(world.Time / 60), 14) < .16 * tuning.CraneAssaultChance;
             }
+            if (level == ZBotDifficulty.Zod)
+                return CanCrewApc(factory, factory.BuildTimeModified(world.S.Unit(type).build_time));
             if (Occasion(factory.Id, (int)(world.Time / 45), 13) > .30) return false;
             foreach (var other in producers)
                 if (other.Type == "robot_factory" && other.BuildLevel >= 2 &&
                     ZAiGeometry.DistanceSquared(factory, other.CenterX, other.CenterY) < 240L * 240) return true;
             return false;
         }
+
+        bool CanCrewApc(ZObject factory, double readyIn)
+        {
+            foreach (var unit in units)
+                if (SuitableApcCrew(unit.Type) && unit.CanMove && !unit.Stunned &&
+                    ZAiGeometry.DistanceSquared(factory, unit.CenterX, unit.CenterY) <= 280L * 280)
+                    return true;
+            foreach (var producer in producers)
+                if (producer.Building && SuitableApcCrew(producer.CurUnit) &&
+                    producer.ProductionTimeLeft <= readyIn + 8 &&
+                    ZAiGeometry.DistanceSquared(factory, producer.CenterX, producer.CenterY) <= 280L * 280)
+                    return true;
+            return false;
+        }
+
+        static bool SuitableApcCrew(string type) => type is "sniper" or "pyro" or "laser";
 
         bool CaptureImminent(ZObject factory, ZObject enemy, out double time)
         {
@@ -332,6 +350,7 @@ namespace OpenZ.Sim
             double currentTime = current != null ? factory.BuildTimeModified(current.build_time) : 0;
             double keepValue = DeliveryScore(currentMerit, remaining, deadline, exponent);
             bool replaceDefault = current != null && (Excluded(current.name) ||
+                better && current.name == "apc" && !CanCrewApc(factory, remaining) ||
                 better && !timelyJeep && current.name == "jeep" && remaining > 12);
             string bestNext = null, bestRestart = null;
             double nextValue = 0, restartValue = 0;

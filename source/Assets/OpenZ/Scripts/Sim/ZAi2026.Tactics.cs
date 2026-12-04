@@ -646,7 +646,7 @@ namespace OpenZ.Sim
         }
 
         bool NeedsPassengers(ZObject target, ZObject unit) => target.Type == "apc" &&
-            (unit.Type == "sniper" || unit.Type == "pyro" || unit.Type == "laser") && target.CanTakePassengers(unit) &&
+            SuitableApcCrew(unit.Type) && target.CanTakePassengers(unit) &&
             ZAiGeometry.DistanceSquared(target, unit.CenterX, unit.CenterY) <= 280L * 280 &&
             AllowsTactic(Tactic.UseApc, unit.Id, target.Id);
 

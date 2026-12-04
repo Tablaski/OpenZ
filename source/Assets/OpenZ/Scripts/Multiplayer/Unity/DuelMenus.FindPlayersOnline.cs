@@ -60,16 +60,19 @@ namespace OpenZ.Multiplayer
         readonly Dictionary<string, (double start, int count)> findPacketLimits = new();
         readonly Dictionary<string, (string id, double start, bool warmed)> findProbes = new();
         readonly Dictionary<string, (int ms, double expires)> findLatency = new();
+        const double FindProbeBurstSeconds = 2;
+        const double FindIncomingProbeCooldownSeconds = 6;
         const string FindWaitingForAdmission = "Waiting for private lobby approval...";
         (string host, string room, string id, string proof, double expires) findAdmission;
-        double findNextOnlineTick, findNextSearch;
+        double findNextOnlineTick, findNextSearch, findProbeFastUntil, findNextIncomingProbeBurst;
         string findPublished, findPrivatePublished, findGroupPublished;
         bool findOnlineRefreshing, findOnlineDirty;
 
         void TickFindOnline()
         {
-            if (findOnline == null || Time.realtimeSinceStartupAsDouble < findNextOnlineTick) return;
-            findNextOnlineTick = Time.realtimeSinceStartupAsDouble + .1;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (findOnline == null || now < findNextOnlineTick) return;
+            findNextOnlineTick = now + (findAvailable && now < findProbeFastUntil ? .01 : .1);
             findOnline.Tick();
             findOnlineMessages?.Receive();
             if (findOnlineDirty) RefreshFindOnline();
@@ -82,7 +85,6 @@ namespace OpenZ.Multiplayer
             }
             if (findProbes.Count != 0)
             {
-                double now = Time.realtimeSinceStartupAsDouble;
                 foreach (var target in findProbes.Where(entry => now - entry.Value.start >= 10).Select(entry => entry.Key).ToArray())
                 {
                     findProbes.Remove(target);
@@ -294,6 +296,7 @@ namespace OpenZ.Multiplayer
                     return;
                 case "probe":
                     if (!findAvailable || !Guid.TryParseExact(packet.id, "N", out _)) return;
+                    AcceptIncomingFindProbeBurst(now);
                     SendFindOnline(sender, FindPacket("probe-reply", packet.id), report: false);
                     return;
                 case "probe-reply":
@@ -375,14 +378,32 @@ namespace OpenZ.Multiplayer
             if (sent) findGroupPublished = signature;
         }
 
+        void AccelerateFindProbe(double now)
+        {
+            // Exclude the normal background polling interval from the warmed round trip.
+            findProbeFastUntil = Math.Max(findProbeFastUntil, now + FindProbeBurstSeconds);
+            findNextOnlineTick = Math.Min(findNextOnlineTick, now + .01);
+        }
+
+        void AcceptIncomingFindProbeBurst(double now)
+        {
+            if (now < findNextIncomingProbeBurst) return;
+            findNextIncomingProbeBurst = now + FindIncomingProbeCooldownSeconds;
+            AccelerateFindProbe(now);
+        }
+
         void StartFindProbe(string sender, bool warmed = false)
         {
             double now = Time.realtimeSinceStartupAsDouble;
             if (!findAvailable || findOnlineMessages == null || findProbes.ContainsKey(sender) || findProbes.Count >= 3 ||
                 !warmed && findLatency.TryGetValue(sender, out var latency) && latency.expires > now) return;
             string id = Guid.NewGuid().ToString("N");
-            if (!SendFindOnline(sender, FindPacket("probe", id), report: false)) return;
-            findProbes[sender] = (id, now, warmed);
+            if (SendFindOnline(sender, FindPacket("probe", id), report: false))
+            {
+                findProbes[sender] = (id, now, warmed);
+                if (warmed) AccelerateFindProbe(now);
+            }
+            else findLatency[sender] = (0, now + 30);
             dirty = true;
         }
 
@@ -420,7 +441,7 @@ namespace OpenZ.Multiplayer
             findOnlineMessages = null;
             findOnlinePresence = null;
             findOnlineDirty = findOnlineRefreshing = false;
-            findNextSearch = findNextOnlineTick = 0;
+            findNextSearch = findNextOnlineTick = findProbeFastUntil = findNextIncomingProbeBurst = 0;
             findPublished = findPrivatePublished = findGroupPublished = null;
             findPrivateUpdates.Clear();
             findRemoteGroups.Clear();
@@ -444,7 +465,7 @@ namespace OpenZ.Multiplayer
             if (findProbes.ContainsKey(player)) return "Measuring";
             if (findLatency.TryGetValue(player, out var reading) && reading.expires > Time.realtimeSinceStartupAsDouble)
                 return reading.ms <= 0 ? "Unavailable" : reading.ms + " ms / " +
-                    (reading.ms >= 160 ? "Poor" : reading.ms >= 95 ? "Fair" : "Stable");
+                    (reading.ms >= 160 ? "Poor" : reading.ms >= 95 ? "Fair" : "Good");
 #endif
             return "Check ping";
         }

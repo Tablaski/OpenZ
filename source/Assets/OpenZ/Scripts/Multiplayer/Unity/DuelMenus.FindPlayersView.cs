@@ -102,7 +102,7 @@ namespace OpenZ.Multiplayer
                     var ping = Button(row, FindConnectionLabel(player.id), 625, 12, 167,
                         () => CheckFindConnection(player.id), enabled: findAvailable, height: 43);
                     AddLobbyTip(ping, hint, findAvailable
-                        ? "Measure ping to this player on demand. Match latency is measured after joining."
+                        ? "Measure latency to this player over Epic Online Services. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
                 Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 801, 12, 122, () =>

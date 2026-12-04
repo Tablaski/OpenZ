@@ -32,19 +32,31 @@ namespace OpenZ.Sim
 
         void PlanRangedFinish()
         {
-            if (world.Time < nextSiegeReview && !EmergencyAtHome) return;
+            if (world.Time < nextSiegeReview && !EmergencyAtHome)
+            {
+                foreach (var unit in siegeCrew)
+                    if (Alive(unit) && unit.Owner == team) planned.Add(unit.Id);
+                return;
+            }
             nextSiegeReview = world.Time + 1;
             siegeCrew.Clear();
             ReviewSiegeProgress();
 
-            ZObject target = null;
+            ZObject target = null, targetFort = null, assemblyFort = null;
             double best = double.PositiveInfinity;
+            long closestFort = long.MaxValue;
             int gunLimit = 4;
             if (world.Time >= 75 && strategicRatio >= 1.12 && !EmergencyAtHome)
                 foreach (var fort in enemies)
                 {
                     if (!fort.IsFort || !sight.CanSee(fort.CenterX, fort.CenterY) || HasFortEntrant(fort)) continue;
                     bool advantage = HasSiegeAdvantage(fort);
+                    long distance = ZAiGeometry.DistanceSquared(home, fort.CenterX, fort.CenterY);
+                    if (advantage && distance < closestFort)
+                    {
+                        assemblyFort = fort;
+                        closestFort = distance;
+                    }
                     int guns = advantage ? Math.Clamp(units.Count / 3, 6, 14) : 4;
                     double horizon = advantage ? 240 : 42;
                     Consider(fort, fort, guns, horizon, advantage);
@@ -76,6 +88,8 @@ namespace OpenZ.Sim
                     if (siegeCrew.Count == gunLimit) break;
                 }
             bestSiegeFire.Clear();
+            if (assemblyFort != null && (targetFort == null || targetFort == assemblyFort))
+                AssembleSiege(assemblyFort, Math.Clamp(units.Count / 3, 6, 14));
             siegeTarget = siegeCrew.Count != 0 ? target : null;
 
             releasedSiegeUnits.Clear();
@@ -92,16 +106,79 @@ namespace OpenZ.Sim
             void Consider(ZObject option, ZObject fort, int guns, double horizon, bool advantage)
             {
                 double finish = EstimateSiegeFire(option, fort, horizon, advance: true, gunLimit: guns, sustained: advantage);
-                if (siegeFire.Count < 2 || finish >= horizon) return;
+                if (siegeFire.Count == 0 || !advantage && (siegeFire.Count < 2 || finish >= horizon)) return;
                 // Removing a defender still leaves the fort to take.
                 double score = (finish + (option == fort ? 0 : 20)) * (option == siegeTarget ? .85 : 1);
                 if (score >= best) return;
                 best = score;
                 target = option;
+                targetFort = fort;
                 gunLimit = guns;
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
             }
+        }
+
+        void AssembleSiege(ZObject fort, int limit)
+        {
+            if (siegeCrew.Count >= limit) return;
+            int newOrders = 0;
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
+                    unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                    HoldingSalvageOrder(unit) || unit.AttackObject != null || !unit.HasExplosives() ||
+                    !unit.CanAttackObject(fort) || unit.Health < unit.MaxHealth * .55) continue;
+
+                if (siegeMoves.TryGetValue(unit, out var previous) && unit.Waypoints.Count != 0 &&
+                    MaintainsDefense(unit, previous.Order) && !stalledSiegePositions.ContainsKey(unit))
+                {
+                    planned.Add(unit.Id);
+                    siegeCrew.Add(unit);
+                    if (siegeCrew.Count >= limit) break;
+                    continue;
+                }
+
+                if (newOrders >= 4 || !FindAssemblyPoint(unit, fort, out var move) ||
+                    !IssueMove(unit, move.x, move.y, "Assemble the siege")) continue;
+                siegeMoves[unit] = (move, unit.CenterX, unit.CenterY, world.Time);
+                siegeCrew.Add(unit);
+                newOrders++;
+                if (siegeCrew.Count >= limit) break;
+            }
+        }
+
+        bool FindAssemblyPoint(ZObject unit, ZObject fort, out ZWaypoint order)
+        {
+            order = default;
+            double distance = ZAiGeometry.Distance(unit, fort);
+            int ring = Math.Max(unit.AttackRadius + 110, 340);
+            if (distance < ring + 100) return false;
+            double approach = Math.Max(ring, distance - 300);
+            double angle = Math.Atan2(unit.CenterY - fort.CenterY, unit.CenterX - fort.CenterX);
+            for (int bearing = 0; bearing < 5; bearing++)
+            {
+                int offset = bearing % 2 == 0 ? -bearing / 2 : (bearing + 1) / 2;
+                double direction = angle + offset * .16;
+                int x = fort.CenterX + (int)(Math.Cos(direction) * approach);
+                int y = fort.CenterY + (int)(Math.Sin(direction) * approach);
+                if (InWithdrawalArea(unit, x, y) || stalledSiegePositions.TryGetValue(unit, out var blocked) &&
+                    Math.Abs(blocked.X - x) + Math.Abs(blocked.Y - y) <= 48) continue;
+                bool occupied = false;
+                foreach (var other in siegeCrew)
+                    if (siegeMoves.TryGetValue(other, out var move) &&
+                        Math.Abs(move.Order.x - x) + Math.Abs(move.Order.y - y) < 40)
+                    {
+                        occupied = true;
+                        break;
+                    }
+                if (occupied) continue;
+                double arrival = SalvageTravel(unit, x, y, before: 38);
+                if (!CanSurviveFortApproach(unit, fort, x, y, arrival, .33)) continue;
+                order = ZWaypoint.Move(x, y);
+                return true;
+            }
+            return false;
         }
 
         bool HasSiegeAdvantage(ZObject fort)

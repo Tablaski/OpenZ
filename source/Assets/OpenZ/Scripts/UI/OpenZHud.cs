@@ -1726,7 +1726,8 @@ namespace OpenZ
             row.icon = new UnitIcon(c, "Icon", OzLayout.FactoryRowWell.Size, true, 2f); row.icon.Rt.Place(OzLayout.FactoryRowWell);
             row.name = Hud.Label(c, "Name", "", 11, OzUi.Ink, 0.1f).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowNameY, OzH.L, false, 180);
             row.unit = Hud.Label(c, "Unit", "", 10, OzUi.Ink2, 0.1f, OzStyle.Plain).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowUnitY, OzH.L, false, OzLayout.FactoryNoRally.x - OzLayout.FactoryRowTextX - 3);
-            row.time = Hud.Label(c, "Time", "", 12, OzUi.Amber).At(OzLayout.FactoryRowTimeRX, OzLayout.FactoryRowTimeY, OzH.R, false, 60);
+            float timerWidth = OzLayout.FactoryRowTimeRX - (OzLayout.FactoryNoRally.x + OzLayout.FactoryNoRally.w) - 3;
+            row.time = Hud.Label(c, "Time", "", 12, OzUi.Amber).At(OzLayout.FactoryRowTimeRX, OzLayout.FactoryRowTimeY, OzH.R, false, timerWidth);
             row.pips = new Image[6];
             for (int p = 0; p < 6; p++) row.pips[p] = Hud.KitNative(c, "Pip" + p, "Bits/pip", OzLayout.FactoryPipsX + p * 9, OzLayout.FactoryPipsY, OzUi.GM500);
             row.prog = new HudBar(c, "Prog", "amber", false, false, null, false); row.prog.Root.Place(new OzRect(OzLayout.FactoryRowTextX, OzLayout.FactoryProgY, OzLayout.FactoryBarsW, 5));

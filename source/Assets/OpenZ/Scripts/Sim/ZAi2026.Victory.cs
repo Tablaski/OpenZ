@@ -480,7 +480,8 @@ namespace OpenZ.Sim
                         ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target);
                     if (time >= quickest || exchange < .85 || !CanCommitAttack(unit, target, exchange) ||
                         !inRange && !Reachable(unit, target.CenterX, target.CenterY, 6)) continue;
-                    if (!inRange && level == ZBotDifficulty.Zod)
+                    if (!inRange && level == ZBotDifficulty.Zod &&
+                        (target.IsMobile || !HasTimelySiegeSupport(unit, target, arrival)))
                     {
                         double firstShot = TimeToFire(unit, target, quickest);
                         var (x, y) = FiringApproach(unit, target);
@@ -530,6 +531,22 @@ namespace OpenZ.Sim
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
                 unit.Waypoints[0].refId == best.Id) return true;
             return Issue(unit, best, WpMode.Attack);
+        }
+
+        bool HasTimelySiegeSupport(ZObject unit, ZObject target, double arrival)
+        {
+            if (target.Kind != ZKind.Cannon || strategicRatio < 1.55 || units.Count < 6 || EmergencyAtHome) return false;
+            foreach (var ally in units)
+            {
+                if (ally == unit || ally.Stunned || !ally.CanAttackObject(target) || !SafeShot(ally, target) ||
+                    ally.AttackObject != null && ally.AttackObject != target || HasMissionOtherThanCombat(ally) ||
+                    ZAiGeometry.DistanceSquared(ally, unit.CenterX, unit.CenterY) > 180L * 180) continue;
+                if (ally.WithinAttackRadius(target)) return true;
+                double gap = ZAiGeometry.Distance(ally, target) - ally.RangeTo(target);
+                if (gap <= Math.Max(1, ally.AiTravelSpeed) * (arrival + 3) && Reachable(ally, target.CenterX, target.CenterY, 6))
+                    return true;
+            }
+            return false;
         }
     }
 }

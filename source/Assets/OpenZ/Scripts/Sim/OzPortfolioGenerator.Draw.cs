@@ -132,13 +132,17 @@ namespace OpenZ.Sim
             settings.planet = options.Planet >= 0 ? options.Planet : settings.planet;
             settings.size = options.Size >= 0 ? options.Size : settings.size;
             settings.shape = options.Shape == 0 ? settings.shape : options.Shape;
-            settings.sectors = options.Sectors < 0 ? settings.sectors : options.Sectors;
+            if (options.Sectors >= 0) settings.sectors = options.Sectors;
+            else if (settings.size == 0 || attempt >= 160) settings.sectors = Math.Min(1, settings.sectors);
             settings.rocks = options.Rocks < 0 ? settings.rocks : options.Rocks;
             settings.mainRoutes = options.Routes;
             if (options.Routes == MainRoutes.Detours) settings.route = 2;
-            settings.bridges = options.Bridges;
-            if (options.Bridges == 0)
-                settings.openings &= ~(1 << 3);
+            settings.bridges = options.Bridges != 0 ? options.Bridges : Planets[settings.planet] switch
+            {
+                "city" => random.Next(3) == 0 ? 4 : 2,
+                "jungle" => random.Next(4) switch { 0 => 1, 1 => 2, _ => 4 },
+                _ => new[] { 1, 2, 4 }[random.Next(3)]
+            };
 
             var reference = options.Reference;
             if (reference != null)
@@ -161,10 +165,10 @@ namespace OpenZ.Sim
                 var available = new[] { Specialty.None, Specialty.CarParks, Specialty.BridgeWorks, Specialty.IslandOutposts, Specialty.FactoryComplexes }
                     .Where(CanUse).ToArray();
                 feature = reference?.Feature is Specialty preferred && preferred != Specialty.None && CanUse(preferred)
-                    ? preferred : available[random.Next(available.Length)];
+                    ? preferred : random.Next(attempt >= 160 ? 6 : 3) == 0 ? available[random.Next(available.Length)] : Specialty.None;
             }
             settings.specialty = feature;
-            if (feature == Specialty.BridgeWorks && settings.bridges == 0)
+            if (feature == Specialty.BridgeWorks && options.Bridges == 0)
                 settings.bridges = random.Next(3) == 0 ? 3 : 4;
             if (options.RequiresIslands || feature == Specialty.IslandOutposts)
             {

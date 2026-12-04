@@ -74,6 +74,7 @@ namespace OpenZ.Multiplayer
                 portfolioSetupPicker = PortfolioSetupPicker.None;
                 dirty = true;
             }
+            else if (portfolioPage == PortfolioPage.Setup && portfolioEditingDraw) ReturnToPortfolioDraw();
             else if (portfolioMinimapMaximized) SetPortfolioMinimapMaximized(false);
             else if (portfolioDefaultSlot >= 0)
             {
@@ -391,12 +392,14 @@ namespace OpenZ.Multiplayer
         void StartPortfolioDraw(bool spinAgain)
         {
             if (portfolioRoll != null || portfolioKeep.Count == portfolioDraw.Length) return;
-            var settings = portfolioSettings.Copy();
+            var settings = (spinAgain ? portfolioAppliedSettings : portfolioSettings).Copy();
+            var mode = spinAgain ? portfolioAppliedReferenceMode : portfolioReferenceMode;
+            var selected = spinAgain ? portfolioAppliedReference : portfolioReference;
             string conflict = settings.Conflict();
             if (conflict != null) throw new InvalidOperationException(conflict);
             string requested = portfolioSeed.Trim();
             string seed = !spinAgain && requested.Length != 0 ? requested : NewPortfolioSeed();
-            if (!TryResolvePortfolioReference(seed, settings, out var reference))
+            if (!TryResolvePortfolioReference(seed, settings, mode, selected, out var reference))
             {
                 portfolioStatus = "No two-player data is available for that reference. Choose another map or use None.";
                 OpenPortfolioPage(PortfolioPage.Setup);
@@ -413,6 +416,10 @@ namespace OpenZ.Multiplayer
                 rolling.Add(i);
             }
             if (rolling.Count == 0) return;
+            portfolioAppliedSettings = settings;
+            portfolioAppliedReferenceMode = mode;
+            portfolioAppliedReference = selected;
+            portfolioEditingDraw = false;
             portfolioDrawSeed = seed;
             portfolioDrawReference = reference;
             portfolioSeedNotice = null;
@@ -529,7 +536,7 @@ namespace OpenZ.Multiplayer
             if (error != null) Label(panel, error, startX, 650, 1700, 19, OzUi.Muted);
             PortfolioButton(panel, "SPIN AGAIN", 24, 743, 240, () => StartPortfolioDraw(true),
                 enabled: portfolioRoll == null && portfolioKeep.Count < portfolioDraw.Length);
-            PortfolioButton(panel, "EDIT SETUP", 278, 743, 211, () => OpenPortfolioPage(PortfolioPage.Setup), enabled: portfolioRoll == null);
+            PortfolioButton(panel, "EDIT SETUP", 278, 743, 211, EditPortfolioDraw, enabled: portfolioRoll == null);
             Label(panel, portfolioKeep.Count + " held", 508, 757, 220, 20, OzUi.Muted);
             PortfolioButton(panel, "KEEP FOR LATER", 1148, 743, 292, () => SavePortfolioDraw(false), enabled: portfolioKeep.Count > 0);
             PortfolioButton(panel, "BUILD HELD MAPS IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);

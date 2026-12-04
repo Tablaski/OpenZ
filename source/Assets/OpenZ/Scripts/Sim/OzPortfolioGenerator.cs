@@ -77,12 +77,12 @@ namespace OpenZ.Sim
             if (fullyRandom) settings = RandomSettings(draws);
             // Dense configured layouts have more constraints on dry territory frontage.
             // Keep their explicit settings and search more candidate foundations.
-            int attemptLimit = draw != null ? draw.RequiresIslands || draw.Sectors == 2 ? 960 : 576 : fullyRandom ? 384 :
+            int attemptLimit = draw != null ? draw.RequiresIslands || draw.Sectors == 2 ? 4608 : 3072 : fullyRandom ? 384 :
                 settings.size >= 2 && settings.sectors == 2 ? 1200 : settings.planet == 2 ? 576 : 256;
             for (int attempt = 0; attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
-                if (draw != null && attempt % 8 == 0)
+                if (draw != null && attempt % 4 == 0)
                     settings = DrawSettings(draws, draw, attempt);
                 else if (fullyRandom && attempt > 0 && attempt % 8 == 0)
                     settings = RandomSettings(draws, settings, newFootprint: attempt % 48 == 0,
@@ -420,6 +420,7 @@ namespace OpenZ.Sim
                 {
                     int dx = w - 2 * x - 10, dy = h - 2 * y - 12;
                     if (InJunction(new Footprint(x, y, FortWidth, 12))) continue;
+                    if (settings.portfolioDraw && UsesIslandHubs && FortBlocksIslandApproach(x, y)) continue;
                     double score = Math.Abs(desired - Math.Sqrt(dx * dx + dy * dy)) + .85 * Math.Abs(x - targetX);
                     if (score >= best) continue;
                     best = score;
@@ -2305,7 +2306,7 @@ namespace OpenZ.Sim
                     {
                         if (islandHubs.Any(hub => hub.Inflate(-2).Contains(x, y)) && !reserved[tile] &&
                             map.ClassAt(x, y) == ZClass.Ground && AccessCost(roads, x, y) is >= 0 and <= 12 &&
-                            CanHostFactory(x, y)) sites.Add(tile);
+                            (CanHostFactory(x, y) || settings.portfolioDraw)) sites.Add(tile);
                     }
                     else if (Enumerable.Range(y - 4, 9).All(row => Enumerable.Range(x - 4, 9)
                         .All(column => map.ClassAt(column, row) == ZClass.Water))) sites.Add(tile);

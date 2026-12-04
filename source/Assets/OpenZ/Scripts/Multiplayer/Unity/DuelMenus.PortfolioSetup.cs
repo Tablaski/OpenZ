@@ -16,13 +16,14 @@ namespace OpenZ.Multiplayer
         static readonly string[] PortfolioSpecialties =
             { "Varied", "None", "Car Parks", "Bridge Works", "Island Outposts", "Factory Complexes" };
         readonly DrawOptions portfolioSettings = new();
-        bool portfolioMoreOptions;
+        DrawOptions portfolioAppliedSettings;
+        bool portfolioMoreOptions, portfolioEditingDraw;
         string portfolioSeed = "", portfolioDrawSeed;
         string portfolioSeedNotice;
-        PortfolioReferenceMode portfolioReferenceMode;
+        PortfolioReferenceMode portfolioReferenceMode, portfolioAppliedReferenceMode;
         PortfolioSetupPicker portfolioSetupPicker;
         int portfolioReferencePage;
-        PortfolioReference portfolioReference, portfolioDrawReference;
+        PortfolioReference portfolioReference, portfolioAppliedReference, portfolioDrawReference;
         OzAiMap[] portfolioReferenceCatalog;
         Texture2D portfolioReferencePreview;
         string portfolioReferencePreviewId;
@@ -42,6 +43,7 @@ namespace OpenZ.Multiplayer
         void BeginPortfolioSetup()
         {
             portfolioKeep.Clear();
+            portfolioEditingDraw = false;
             portfolioStatus = "";
             OpenPortfolioPage(PortfolioPage.Setup);
         }
@@ -131,11 +133,26 @@ namespace OpenZ.Multiplayer
             if (string.IsNullOrEmpty(instruction) && portfolioKeep.Count > 0)
                 instruction = $"{portfolioKeep.Count} held / {portfolioDraw.Length - portfolioKeep.Count} open";
             if (!string.IsNullOrEmpty(instruction))
-                Label(panel, instruction, 282, 748, 1040, 19, conflict == null ? OzUi.Muted : OzUi.Amber);
+                Label(panel, instruction, 282, 748, portfolioEditingDraw ? 887 : 1040, 19, conflict == null ? OzUi.Muted : OzUi.Amber);
+            if (portfolioEditingDraw)
+                PortfolioButton(panel, "BACK TO DRAW", 1208, 733, 240, ReturnToPortfolioDraw, height: 50);
             PortfolioButton(panel, portfolioKeep.Count > 0 ? "DRAW OPEN SLOTS" : "GENERATE 5 MAPS", 1468, 731, 300,
                 () => StartPortfolioDraw(false), true, portfolioRoll == null && conflict == null &&
                 portfolioKeep.Count < portfolioDraw.Length, height: 53);
             if (portfolioSetupPicker != PortfolioSetupPicker.None) BuildPortfolioSetupPicker();
+        }
+
+        void EditPortfolioDraw()
+        {
+            portfolioEditingDraw = true;
+            OpenPortfolioPage(PortfolioPage.Setup);
+        }
+
+        void ReturnToPortfolioDraw()
+        {
+            portfolioEditingDraw = false;
+            portfolioStatus = "";
+            OpenPortfolioPage(PortfolioPage.Draw);
         }
 
         void BuildPortfolioSetupGuide(RectTransform panel)
@@ -270,13 +287,14 @@ namespace OpenZ.Multiplayer
             return portfolioReferencePreview = OzPortfolioMinimap.Build(grid, 512);
         }
 
-        bool TryResolvePortfolioReference(string seed, DrawOptions options, out PortfolioReference choice)
+        bool TryResolvePortfolioReference(string seed, DrawOptions options, PortfolioReferenceMode mode,
+            PortfolioReference selected, out PortfolioReference choice)
         {
             choice = null;
-            if (portfolioReferenceMode == PortfolioReferenceMode.None) return true;
-            if (portfolioReferenceMode == PortfolioReferenceMode.Selected)
+            if (mode == PortfolioReferenceMode.None) return true;
+            if (mode == PortfolioReferenceMode.Selected)
             {
-                choice = portfolioReference;
+                choice = selected;
                 if (choice == null || !PortfolioReferenceImage(choice)) return false;
                 options.Reference = portfolioReferenceProfile;
                 return true;

@@ -89,11 +89,14 @@ namespace OpenZ.Replay
                     if (pending)
                     {
                         Notice("WAITING FOR DEBUG PAUSE");
-                        if (!introducing && HelpButton(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST",
-                            "Withdraw the request to pause the match for a debug report."))
+                        if (HelpButton(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST", introducing
+                            ? "Cancel Debug Mode activation and let the match continue."
+                            : "Withdraw the request to pause the match for a debug report."))
                         {
+                            bool cancelActivation = introducing;
                             runtime?.CancelPendingDebugPause();
                             Close(true);
+                            if (cancelActivation) ToggleArmed();
                         }
                     }
                     else if (runtime?.DebugPaused == true)
@@ -132,7 +135,7 @@ namespace OpenZ.Replay
                 $"Debug keeps up to {DebugCapture.WindowSeconds} seconds of recent play in memory so you can report a bug after it happens. It may slightly affect performance.",
                 "When you spot a bug, press Tab twice quickly to pause and open a report. Describe what happened and save it as a ZIP.",
                 "ZIP reports are saved in:\n" + DebugDirectory,
-                "Click DEBUG again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling."
+                "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling."
             };
             float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
             float height = 88;

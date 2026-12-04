@@ -7,7 +7,7 @@ namespace OpenZ
     public partial class OpenZHud
     {
         const float CommandButtonGap = 4f, CommandButtonTextSize = 10f;
-        const float RecordButtonWidth = 26f, DebugButtonWidth = 40f, ChatButtonWidth = 34f;
+        const float RecordButtonWidth = 26f, DebugButtonWidth = 72f, ChatButtonWidth = 34f;
         RectTransform forkWordmark, commandButtons;
 
         void PlaceCommandButtons()

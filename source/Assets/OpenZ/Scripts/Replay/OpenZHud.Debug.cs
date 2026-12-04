@@ -9,7 +9,7 @@ namespace OpenZ
             if (!game || game.Replay || OzUnitEditor.Active) return;
             var session = game.gameObject.AddComponent<Replay.DebugSession>();
             session.Initialize(game, this);
-            debugButton = MakeCommandButton("DebugReport", "DEBUG", RecordButtonWidth + CommandButtonGap, DebugButtonWidth);
+            debugButton = MakeCommandButton("DebugReport", "DEBUG MODE", RecordButtonWidth + CommandButtonGap, DebugButtonWidth);
             debugButton.OnClick = _ => session.ToggleArmed();
             RefreshDebugButton();
         }
@@ -22,7 +22,7 @@ namespace OpenZ
             bool armed = session && session.Armed;
             bool ready = session && !Replay.DebugSession.ControlsInput(game);
             string help = armed
-                ? "DEBUG ARMED|Press Tab twice to open a report. Click DEBUG to turn it off and clear the history."
+                ? "DEBUG ARMED|Press Tab twice to open a report. Click DEBUG MODE to turn it off and clear the history."
                 : $"ARM DEBUG MODE|Click or press Ctrl+Alt+Up to start keeping the last {Replay.DebugCapture.WindowSeconds} seconds of play.";
             if (ready == debugButton.Interactable && armed == debugButton.Selected && debugButton.Tooltip == help) return;
             debugButton.Interactable = ready;

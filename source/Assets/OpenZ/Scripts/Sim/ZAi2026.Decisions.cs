@@ -123,24 +123,31 @@ namespace OpenZ.Sim
         {
             double control = StandoffControlTime(unit, target);
             if (double.IsFinite(control)) return control;
-            if (unit.WithinAttackRadius(target)) return unit.AiWeaponWait;
+            double recession = FlameRecession(unit, target);
+            if (unit.WithinAttackRadius(target))
+                return recession > 0 && ZAiGeometry.Distance(unit, target) + recession * unit.AiWeaponWait > unit.RangeTo(target)
+                    ? double.PositiveInfinity : unit.AiWeaponWait;
             if (UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
             var (x, y) = FiringApproach(unit, target);
             double arrival = SalvageTravel(unit, x, y);
-            if (level == ZBotDifficulty.Zod && target.Type == ZFlameTank.Type &&
-                contacts.TryGetValue(target.Id, out var motion))
+            if (recession > 0)
             {
-                double gap = Math.Max(1, ZAiGeometry.Distance(unit, target));
-                double recession = ((target.CenterX - unit.CenterX) * motion.Vx +
-                    (target.CenterY - unit.CenterY) * motion.Vy) / gap;
                 double speed = Math.Max(1, unit.AiTravelSpeed);
                 if (recession >= speed) return double.PositiveInfinity;
-                if (recession > 0) arrival *= speed / (speed - recession);
+                arrival *= speed / (speed - recession);
             }
             if (arrival > horizon || world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
                 unit.LosActive && !world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), target.CenterX, target.CenterY, 0))
                 return double.PositiveInfinity;
             return Math.Max(arrival, unit.AiWeaponWait);
+        }
+
+        double FlameRecession(ZObject unit, ZObject target)
+        {
+            if (level != ZBotDifficulty.Zod || target.Type != ZFlameTank.Type ||
+                !contacts.TryGetValue(target.Id, out var motion)) return 0;
+            double gap = Math.Max(1, ZAiGeometry.Distance(unit, target));
+            return ((target.CenterX - unit.CenterX) * motion.Vx + (target.CenterY - unit.CenterY) * motion.Vy) / gap;
         }
 
         static (int X, int Y) FiringApproach(ZObject unit, ZObject target)

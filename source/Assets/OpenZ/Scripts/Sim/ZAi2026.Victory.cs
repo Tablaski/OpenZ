@@ -67,7 +67,7 @@ namespace OpenZ.Sim
                 }
 
             // Once the remaining defense is small, a safe approach can be worth more than waiting at the staging ring.
-            if (target == null && assemblyFort != null && observedOpposition <= 3 && world.Time >= 120)
+            if (bestSiegeFire.Count < 2 && assemblyFort != null && observedOpposition <= 3 && world.Time >= 120)
             {
                 int guns = Math.Clamp(units.Count / 3, 6, 14);
                 Consider(assemblyFort, assemblyFort, guns, 240, true, extendedApproach: true);
@@ -466,7 +466,8 @@ namespace OpenZ.Sim
                     bool inRange = unit.WithinAttackRadius(target);
                     double arrival = inRange ? 0 : Math.Max(0, distance - unit.AttackRadius) / Math.Max(1, unit.MoveSpeed);
                     double time = arrival + target.Health / firepower;
-                    double exchange = ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target);
+                    double exchange = level == ZBotDifficulty.Zod ? Engagement(unit, target) :
+                        ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target);
                     if (time >= quickest || exchange < .85 || !CanCommitAttack(unit, target, exchange) ||
                         !inRange && !Reachable(unit, target.CenterX, target.CenterY, 6)) continue;
                     if (!inRange && level == ZBotDifficulty.Zod)

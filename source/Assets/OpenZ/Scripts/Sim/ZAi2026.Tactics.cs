@@ -354,8 +354,9 @@ namespace OpenZ.Sim
 
             int retaliation = threat.RangeTo(unit), reach = unit.RangeTo(threat);
             double gap = ZAiGeometry.Distance(unit, threat);
-            if (gap < 1 || gap > retaliation + 10 || reach < retaliation + 28 || threat.CanMove && !CanOpenGap(unit, threat))
-                return false;
+            if (gap < 1 || gap > retaliation + 10 || reach < retaliation + 28) return false;
+            if (threat.CanMove && !CanOpenGap(unit, threat) &&
+                (gap <= retaliation || unit.AiTravelSpeed < threat.AiTravelSpeed)) return false;
             double step = reach - 12 - gap;
             int x = unit.CenterX + (int)((unit.CenterX - threat.CenterX) * step / gap);
             int y = unit.CenterY + (int)((unit.CenterY - threat.CenterY) * step / gap);
@@ -475,7 +476,9 @@ namespace OpenZ.Sim
             double lengthSquared = endX * endX + endY * endY;
             foreach (var o in allies)
                 if (o != unit && o.CanAttackObject(target) && o.WithinAttackRadius(target) &&
-                    (o.AttackObject == null || o.AttackObject == target))
+                    (o.AttackObject == null || o.AttackObject == target) &&
+                    (level != ZBotDifficulty.Zod || target.Type != ZFlameTank.Type ||
+                        TimeToFire(o, target, tuning.FightHorizon) <= tuning.FightHorizon))
                     friendly += ZAiCombat.Power(o);
             foreach (var o in enemies)
             {

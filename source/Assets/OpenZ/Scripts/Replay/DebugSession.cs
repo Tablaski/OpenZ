@@ -130,7 +130,7 @@ namespace OpenZ.Replay
 
         internal void ObserveFrame()
         {
-            if (capture == null || clip != null || pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
+            if (capture == null || clip != null && !pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
             capture.ObserveFrame();
         }
 
@@ -270,7 +270,6 @@ namespace OpenZ.Replay
                 game.PauseSkirmishPlanning(false);
                 Time.timeScale = oldScale;
             }
-            if (release) SetArmed(false);
         }
 
         void Save()

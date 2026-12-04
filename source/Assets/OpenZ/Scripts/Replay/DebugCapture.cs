@@ -132,8 +132,9 @@ namespace OpenZ.Replay
 
     internal sealed class DebugCapture : IDisposable
     {
-        internal const int WindowTicks = 3000;
-        const int SampleTicks = 10, EntryLimit = 16000;
+        internal const int WindowSeconds = 60;
+        internal const int WindowTicks = (int)(WindowSeconds / ZConst.TICK);
+        const int SampleTicks = 10, FrameLimit = WindowTicks / SampleTicks + 10, EntryLimit = 32000;
         readonly Queue<DebugFrame> frames = new Queue<DebugFrame>();
         readonly Queue<DebugEntry> entries = new Queue<DebugEntry>();
         readonly Dictionary<int, (ZWaypoint Waypoint, Team Owner, string Label)> aiIntents = new();
@@ -232,7 +233,7 @@ namespace OpenZ.Replay
                 territoryOwners = world.Zones.Select(zone => (int)zone.Owner).ToArray()
             });
             lastTick = tick;
-            while (frames.Count > 1 && (frames.Count > 310 || frames.Peek().tick < tick - WindowTicks - SampleTicks))
+            while (frames.Count > 1 && (frames.Count > FrameLimit || frames.Peek().tick < tick - WindowTicks - SampleTicks))
                 frames.Dequeue();
             while (entries.Count > 0 && entries.Peek().tick < tick - WindowTicks) entries.Dequeue();
         }

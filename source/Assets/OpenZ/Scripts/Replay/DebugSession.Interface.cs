@@ -115,8 +115,8 @@ namespace OpenZ.Replay
                     }
                     else if (armed)
                     {
-                        Notice($"DEBUG ARMED   {Math.Min(30, (capture?.Length ?? 0) * Sim.ZConst.TICK):0.0} s",
-                            "The number shows how much recent play is available. Press Tab twice or click Debug to review it.");
+                        Notice($"DEBUG ARMED   {Math.Min(DebugCapture.WindowSeconds, (capture?.Length ?? 0) * Sim.ZConst.TICK):0.0} s",
+                            "The number shows how much recent play is available. Click Report or press Tab twice to review it.");
                     }
                 }
                 DrawHoverHelp();

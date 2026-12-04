@@ -62,10 +62,13 @@ namespace OpenZ.Multiplayer
         readonly Dictionary<string, (int ms, double expires)> findLatency = new();
         const double FindProbeBurstSeconds = 2;
         const double FindIncomingProbeCooldownSeconds = 6;
+        const double FindPresenceRefreshSeconds = 60;
+        const double FindPresenceRetrySeconds = 30;
         const string FindWaitingForAdmission = "Waiting for private lobby approval...";
         (string host, string room, string id, string proof, double expires) findAdmission;
         double findNextOnlineTick, findNextSearch, findProbeFastUntil, findNextIncomingProbeBurst;
-        string findPublished, findPrivatePublished, findGroupPublished;
+        double findNextPresenceRequest;
+        string findPublished, findPresenceRequestSignature, findPrivatePublished, findGroupPublished;
         bool findOnlineRefreshing, findOnlineDirty;
 
         void TickFindOnline()
@@ -75,7 +78,7 @@ namespace OpenZ.Multiplayer
             findNextOnlineTick = now + (findAvailable && now < findProbeFastUntil ? .01 : .1);
             findOnline.Tick();
             findOnlineMessages?.Receive();
-            if (findOnlineDirty) RefreshFindOnline();
+            if (findOnlineDirty || findNextPresenceRequest > 0 && now >= findNextPresenceRequest) RefreshFindOnline();
             if (findAdmission.id != null && Time.realtimeSinceStartupAsDouble >= findAdmission.expires)
             {
                 findAdmission = default;
@@ -133,41 +136,59 @@ namespace OpenZ.Multiplayer
             if (game != null) game.guests.Clear();
             string signature = self.available || game != null
                 ? string.Join("|", self.name, self.build, self.activity, self.available, JsonUtility.ToJson(game)) : "";
-            if (signature != findPublished)
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (ShouldRequestFindPresence(signature, now))
             {
+                var connection = findOnline;
                 findOnlineRefreshing = true;
+                findNextPresenceRequest = 0;
+                findPresenceRequestSignature = signature;
                 void Published(Result result)
                 {
+                    if (findOnline != connection) return;
                     findOnlineRefreshing = false;
-                    if (result == Result.Success) findPublished = signature;
+                    if (result == Result.Success)
+                    {
+                        findPublished = signature;
+                        findNextPresenceRequest = signature.Length == 0 ? 0 : Time.realtimeSinceStartupAsDouble + FindPresenceRefreshSeconds;
+                    }
                     else
                     {
                         findPublished = null;
-                        findOnlineDirty = false;
+                        findNextPresenceRequest = Time.realtimeSinceStartupAsDouble + FindPresenceRetrySeconds;
                         ReportFindOnline("Find Players could not update your availability (" + result + ").");
                     }
                 }
                 if (signature.Length == 0) findOnlinePresence.Withdraw(Published);
                 else findOnlinePresence.Publish(self, game, Published);
             }
-            if (!searching || Time.realtimeSinceStartupAsDouble < findNextSearch) return;
-            findNextSearch = Time.realtimeSinceStartupAsDouble + 30;
+            if (!searching || now < findNextSearch) return;
+            findNextSearch = now + 30;
+            var searchConnection = findOnline;
             findOnlinePresence.Search(findCompatibility, (result, state) =>
             {
+                if (findOnline != searchConnection) return;
                 if (result != Result.Success)
                 {
                     ReportFindOnline("Find Players could not refresh (" + result + ").");
                     return;
                 }
-                long now = FindPlayersDirectory.Now;
-                findPrivateUpdates.Where(entry => entry.Value < now).Select(entry => entry.Key).ToList()
+                long timestamp = FindPlayersDirectory.Now;
+                findPrivateUpdates.Where(entry => entry.Value < timestamp).Select(entry => entry.Key).ToList()
                     .ForEach(key => findPrivateUpdates.Remove(key));
                 state.games.AddRange(findState.games.Where(room => !room.isPublic && findPrivateUpdates.ContainsKey(room.host)));
-                state.invitations.AddRange(findState.invitations.Where(invitation => invitation.until >= now));
-                state.messages.AddRange(findState.messages.Where(message => message.until >= now));
+                state.invitations.AddRange(findState.invitations.Where(invitation => invitation.until >= timestamp));
+                state.messages.AddRange(findState.messages.Where(message => message.until >= timestamp));
                 ApplyFindDirectory(state, true, findState);
                 findOnlineMessages?.RecheckPeerRequests();
             });
+        }
+
+        bool ShouldRequestFindPresence(string signature, double now)
+        {
+            if (signature != findPresenceRequestSignature) return true;
+            if (findNextPresenceRequest > now) return false;
+            return signature != findPublished || signature.Length != 0;
         }
 
         void FindSignedIn(Result result)
@@ -442,7 +463,8 @@ namespace OpenZ.Multiplayer
             findOnlinePresence = null;
             findOnlineDirty = findOnlineRefreshing = false;
             findNextSearch = findNextOnlineTick = findProbeFastUntil = findNextIncomingProbeBurst = 0;
-            findPublished = findPrivatePublished = findGroupPublished = null;
+            findNextPresenceRequest = 0;
+            findPublished = findPresenceRequestSignature = findPrivatePublished = findGroupPublished = null;
             findPrivateUpdates.Clear();
             findRemoteGroups.Clear();
             findPacketLimits.Clear();

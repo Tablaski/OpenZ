@@ -1,6 +1,7 @@
 #if OPENZ_EOS
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Epic.OnlineServices;
 using Epic.OnlineServices.Lobby;
 using UnityEngine;
@@ -13,6 +14,8 @@ namespace OpenZ.Multiplayer
         const string Bucket = "openz-vk-find-players-v1";
         const string Compatibility = "oz_compatibility", Name = "oz_name", Build = "oz_build", Activity = "oz_activity";
         const string Available = "oz_available", Game = "oz_game", Directory = "oz_directory";
+        const string Lease = "oz_lease_until";
+        const long LeaseSeconds = 150;
         readonly FindPlayersEosConnection connection;
         readonly LobbyInterface lobbies;
         string lobbyId;
@@ -66,6 +69,7 @@ namespace OpenZ.Multiplayer
             var result = lobbies.UpdateLobbyModification(ref options, out var modification);
             if (result != Result.Success)
             {
+                if (result == Result.NotFound) lobbyId = null;
                 DoneChanging(result, complete);
                 return;
             }
@@ -80,7 +84,8 @@ namespace OpenZ.Multiplayer
                     new AttributeData { Key = Build, Value = player.build },
                     new AttributeData { Key = Activity, Value = player.activity },
                     new AttributeData { Key = Available, Value = player.available ? "1" : "0" },
-                    new AttributeData { Key = Game, Value = game?.isPublic == true ? JsonUtility.ToJson(game) : "-" }
+                    new AttributeData { Key = Game, Value = game?.isPublic == true ? JsonUtility.ToJson(game) : "-" },
+                    new AttributeData { Key = Lease, Value = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + LeaseSeconds).ToString(CultureInfo.InvariantCulture) }
                 })
                 {
                     var add = new LobbyModificationAddAttributeOptions { Attribute = attribute, Visibility = LobbyAttributeVisibility.Public };
@@ -93,7 +98,11 @@ namespace OpenZ.Multiplayer
                 }
 
                 var update = new UpdateLobbyOptions { LobbyModificationHandle = modification };
-                lobbies.UpdateLobby(ref update, null, (ref UpdateLobbyCallbackInfo info) => DoneChanging(info.ResultCode, complete));
+                lobbies.UpdateLobby(ref update, null, (ref UpdateLobbyCallbackInfo info) =>
+                {
+                    if (info.ResultCode == Result.NotFound) lobbyId = null;
+                    DoneChanging(info.ResultCode, complete);
+                });
             }
             finally { modification.Release(); }
         }
@@ -115,8 +124,9 @@ namespace OpenZ.Multiplayer
             var options = new DestroyLobbyOptions { LocalUserId = connection.UserId, LobbyId = lobbyId };
             lobbies.DestroyLobby(ref options, null, (ref DestroyLobbyCallbackInfo info) =>
             {
-                if (info.ResultCode == Result.Success || info.ResultCode == Result.NotFound) lobbyId = null;
-                DoneChanging(info.ResultCode, complete);
+                var result = info.ResultCode == Result.NotFound ? Result.Success : info.ResultCode;
+                if (result == Result.Success) lobbyId = null;
+                DoneChanging(result, complete);
             });
         }
 
@@ -184,6 +194,7 @@ namespace OpenZ.Multiplayer
         {
             var countOptions = new LobbySearchGetSearchResultCountOptions();
             uint count = search.GetSearchResultCount(ref countOptions);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var seen = new HashSet<string>();
             for (uint index = 0; index < count; index++)
             {
@@ -194,7 +205,8 @@ namespace OpenZ.Multiplayer
                     var infoOptions = new LobbyDetailsCopyInfoOptions();
                     if (details.CopyInfo(ref infoOptions, out var info) != Result.Success || !info.HasValue ||
                         (string)info.Value.BucketId != Bucket || info.Value.LobbyOwnerUserId == null ||
-                        Equals(info.Value.LobbyOwnerUserId, connection.UserId) || Read(details, Compatibility) != compatibility)
+                        Equals(info.Value.LobbyOwnerUserId, connection.UserId) || Read(details, Compatibility) != compatibility ||
+                        !IsFresh(Read(details, Lease), now))
                         continue;
 
                     string id = info.Value.LobbyOwnerUserId.ToString();
@@ -208,6 +220,14 @@ namespace OpenZ.Multiplayer
                 }
                 finally { details.Release(); }
             }
+        }
+
+        static bool IsFresh(string lease, long now)
+        {
+            // Builds released without leases still rely on EOS for lobby cleanup.
+            if (lease == null) return true;
+            return long.TryParse(lease, NumberStyles.None, CultureInfo.InvariantCulture, out long expiry) &&
+                expiry > now && expiry <= now + 2 * LeaseSeconds;
         }
 
         static string Read(LobbyDetails details, string key)

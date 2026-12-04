@@ -175,9 +175,12 @@ namespace OpenZ.Sim
         {
             if (level != ZBotDifficulty.Zod || world.Time < 50 || flag.Owner == team) return true;
             FrontPressure(flag, out double contactAt, out var contact);
-            if (contact != null && contactAt <= travel + 2 && IsRobotAgainstTank(unit, contact) &&
-                contact.CanAttackObject(unit) && Engagement(unit, contact) < tuning.EngageRatio &&
-                !HasFireSupport(unit, contact)) return false;
+            if (contact != null && contactAt <= travel + 2 && contact.CanAttackObject(unit))
+            {
+                double exchange = Engagement(unit, contact);
+                if (exchange < tuning.EngageRatio && !HasFireSupport(unit, contact) &&
+                    (IsRobotAgainstTank(unit, contact) || !CanCommitAttack(unit, contact, exchange))) return false;
+            }
             var forecast = ReinforcementsAt(flag);
             var threat = forecast.LeadThreat;
             if (threat == null || forecast.LeadAt > travel + 7 ||

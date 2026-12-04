@@ -17,34 +17,34 @@ namespace OpenZ.Sim
 
         void PlanProduction()
         {
-            Array.Clear(productionRoles, 0, productionRoles.Length);
-            if (level == ZBotDifficulty.Zod) CountProductionMatchups();
-            if (level >= ZBotDifficulty.Skilled)
-            {
-                foreach (var unit in units)
-                    if (unit.CanAttack() && unit.Health > unit.MaxHealth / 3 && unit.U != null)
-                        productionRoles[ProductionRole(unit.U)]++;
-                foreach (var producer in producers)
-                    if (producer.Building && producer.CurUnit != null &&
-                        world.S.Unit(producer.CurUnit) is ZUnitSettings running && running.Damage > 0)
-                        productionRoles[ProductionRole(running)]++;
-            }
+            if (level >= ZBotDifficulty.Skilled) CountProductionForce();
             foreach (var factory in producers)
             {
                 bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
                 ZObject enemy = null, capturer = null;
-                double closest = double.PositiveInfinity, captureAt = double.PositiveInfinity;
+                long closest = 240L * 240;
+                double captureAt = double.PositiveInfinity;
                 if (level > ZBotDifficulty.Noob)
+                {
                     foreach (var o in enemies)
-                        if (o.IsMobile && ZAiGeometry.DistanceSquared(o, factory.CenterX, factory.CenterY) < 240L * 240 &&
-                            world.GetZoneIndex(o.CenterX, o.CenterY) == factory.ZoneIndex)
+                    {
+                        if (!o.IsMobile) continue;
+                        long distance = ZAiGeometry.DistanceSquared(o, factory.CenterX, factory.CenterY);
+                        if (distance >= 240L * 240 || world.GetZoneIndex(o.CenterX, o.CenterY) != factory.ZoneIndex)
+                            continue;
+                        if (distance < closest)
                         {
-                            double distance = ZAiGeometry.Distance(o, factory);
-                            if (distance < closest) { closest = distance; enemy = o; }
-                            if (level != ZBotDifficulty.Zod && !factory.IsFort &&
-                                CaptureImminent(factory, o, out double arrival) && arrival < captureAt)
-                            { capturer = o; captureAt = arrival; }
+                            closest = distance;
+                            enemy = o;
                         }
+                        if (level != ZBotDifficulty.Zod && !factory.IsFort &&
+                            CaptureImminent(factory, o, out double arrival) && arrival < captureAt)
+                        {
+                            capturer = o;
+                            captureAt = arrival;
+                        }
+                    }
+                }
                 if (capturer != null && Occasion(factory.Id, capturer.Id, 9) < tuning.CancelChance &&
                     (!factory.Building || factory.ProductionTimeLeft > Math.Max(4, captureAt)))
                 {
@@ -242,15 +242,27 @@ namespace OpenZ.Sim
             return first < last;
         }
 
-        void CountProductionMatchups()
+        void CountProductionForce()
         {
-            Array.Clear(productionByType, 0, productionByType.Length);
+            bool useMatchups = level == ZBotDifficulty.Zod;
+            Array.Clear(productionRoles, 0, productionRoles.Length);
+            if (useMatchups) Array.Clear(productionByType, 0, productionByType.Length);
             foreach (var unit in units)
-                if (unit.Health > unit.MaxHealth / 3) CountProductionType(unit.Type);
+            {
+                if (unit.Health <= unit.MaxHealth / 3) continue;
+                if (useMatchups) CountProductionType(unit.Type);
+                if (unit.CanAttack() && unit.U != null) productionRoles[ProductionRole(unit.U)]++;
+            }
             foreach (var factory in producers)
             {
-                CountProductionType(factory.CurUnit);
-                foreach (string type in factory.Queue) CountProductionType(type);
+                if (useMatchups)
+                {
+                    CountProductionType(factory.CurUnit);
+                    foreach (string type in factory.Queue) CountProductionType(type);
+                }
+                if (factory.Building && factory.CurUnit != null &&
+                    world.S.Unit(factory.CurUnit) is ZUnitSettings running && running.Damage > 0)
+                    productionRoles[ProductionRole(running)]++;
             }
         }
 

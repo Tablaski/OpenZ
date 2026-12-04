@@ -107,7 +107,7 @@ namespace OpenZ.Multiplayer
                 catch (Exception error) when (error is InvalidOperationException || error is DllNotFoundException ||
                     error is EntryPointNotFoundException || error is BadImageFormatException)
                 {
-                    ReportFindOnline("Epic Online Services is unavailable.");
+                    ReportFindOnline("Epic Online Services is unavailable. Use Existing Lobby to play online or over TCP/IP.");
                     return;
                 }
             }
@@ -172,7 +172,7 @@ namespace OpenZ.Multiplayer
         {
             if (result != Result.Success || findOnline.UserId == null)
             {
-                ReportFindOnline("Find Players could not sign in to Epic Online Services (" + result + ").");
+                ReportFindOnline("Epic sign-in failed (" + result + "). Use Existing Lobby to play online or over TCP/IP.");
                 return;
             }
             if (findOnlineMessages != null)

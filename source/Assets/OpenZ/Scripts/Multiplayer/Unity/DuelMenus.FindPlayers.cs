@@ -70,7 +70,7 @@ namespace OpenZ.Multiplayer
         {
             if (findInitialized) return;
             findInitialized = true;
-            findEnabled = FindPreviewFlag || PlayerPrefs.GetInt(FindPlayersEnabledPreference, FindOnlineConfigured ? 1 : 0) != 0;
+            findEnabled = FindPreviewFlag || (FindOnlineConfigured && PlayerPrefs.GetInt(FindPlayersEnabledPreference, 1) != 0);
             findCompatibility = R.FindPlayersCompatibility();
             findMode = Mathf.Clamp(PlayerPrefs.GetInt(FindPlayersModePreference, 0), 0, 2);
             findAlerts = PlayerPrefs.GetInt(FindPlayersAlertsPreference, 15) & 15;
@@ -312,11 +312,15 @@ namespace OpenZ.Multiplayer
         void TickFindPlayers()
         {
             InitializeFindPlayers();
-            if (!findEnabled) return;
-            if (FindOnlineConfigured && originalMenu && !findUpdateChecked)
+            if (!FindPreviewFlag && originalMenu && !findUpdateChecked)
             {
                 findUpdateChecked = true;
                 StartCoroutine(CheckFindRelease());
+            }
+            if (!findEnabled)
+            {
+                if (findLatestRelease != null || findStatusRoot) UpdatePvPStrip();
+                return;
             }
             if (FindOnlineConfigured && page == Page.Entry && originalMenu &&
                 !PlayerPrefs.HasKey(FindPlayersModePreference))

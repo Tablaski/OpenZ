@@ -151,6 +151,9 @@ namespace OpenZ.Multiplayer
             members.Values.All(member => member.Id == HostId || !member.Seat.MayUsePlayerCommands || member.Ready);
         public bool MatchLoaded => Launched && members.Values.All(member => !member.Seat.MayUsePlayerCommands || loaded.Contains(member.Id));
 
+        internal bool IsObserverLoading(string id) => Launched && members.TryGetValue(id, out var member) &&
+            member.Seat.Role == MatchSeatRole.Observer && !loaded.Contains(id);
+
         public MultiplayerRoom(string hostId, string hostName, string map, bool allowSoloConversions = false)
         {
             if (string.IsNullOrWhiteSpace(hostId)) throw new ArgumentException("Missing host identity.", nameof(hostId));

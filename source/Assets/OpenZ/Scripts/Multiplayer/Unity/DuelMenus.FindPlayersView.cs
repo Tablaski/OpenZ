@@ -12,7 +12,7 @@ namespace OpenZ.Multiplayer
         static readonly Color32 FindQuiet = new(160, 164, 154, 255);
         const string FindPublicLobbyHelp = "Compatible players can find and join this lobby from Public Games.";
         const string FindGhostHelp = "Watch the match without taking a player seat.";
-        const string FindWaitHelp = "Get a seat alert if game notifications are on. You choose when to join.";
+        const string FindWaitHelp = "Stay available and keep game alerts on to get a seat alert. Join when ready.";
         const string FindStopWaitingHelp = "Stop waiting for a seat in this game.";
         Texture2D findDisk, findRing;
 
@@ -500,13 +500,14 @@ namespace OpenZ.Multiplayer
         {
             bool main = SceneManager.GetActiveScene().name == "MainMenu" && originalMenu;
             bool showUpdate = main && page == Page.Entry && findLatestRelease != null;
-            bool show = canvas && (findMode != 2 || showUpdate) && (main || OpenZHud.I && !FindBriefing) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
+            bool showStatus = findEnabled && findMode != 2 && (main || OpenZHud.I && !FindBriefing) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
                 (PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag);
+            bool show = canvas && (showStatus || showUpdate);
             int category = -1;
             if (findAvailable)
                 for (int i = findCounts.Length - 1; i >= 0; i--)
                     if (findCounts[i] > 0) { category = i; break; }
-            int key = show ? (main ? 100 : 0) + (page == Page.PvP ? 200 : 0) + (findAvailable ? 300 : 0) +
+            int key = show ? (main ? 100 : 0) + (page == Page.PvP ? 200 : 0) + (findAvailable ? 300 : 0) + (showStatus ? 2000 : 0) +
                 (showUpdate ? 1000 : 0) + (category + 1) * 10 + findToast + 1 : -2;
             if (key == findStatusKey) return;
             findStatusKey = key;
@@ -516,13 +517,13 @@ namespace OpenZ.Multiplayer
             findStatusRoot.Fill();
             float x = main ? 596 : 132, y = main ? 129 : 14;
             RectTransform status = null;
-            if (findMode != 2)
+            if (showStatus)
             {
                 status = Button(findStatusRoot, "PvP", x, y, 66, OpenPvPStatus, height: 30, alignLeft: true, rightPadding: 22);
                 FindIndicator(status, 46, 9, 12, category < 0 ? FindQuiet : FindAlertColors[category], !findAvailable);
             }
             if (showUpdate) BuildFindUpdateNotice();
-            if (findToast >= 0 && page != Page.PvP)
+            if (showStatus && findToast >= 0 && page != Page.PvP)
             {
                 var toast = Hud.Node("PvP notification", findStatusRoot);
                 toast.TL(main ? 70 : 17, FindPvPPanelY, 460, 92);

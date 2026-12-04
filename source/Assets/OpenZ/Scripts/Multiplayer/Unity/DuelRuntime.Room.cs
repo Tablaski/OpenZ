@@ -319,7 +319,9 @@ namespace OpenZ.Multiplayer
             foreach (var link in remotes.Where(link => link.Ready))
             {
                 if (link.LastPacketAt == 0) link.LastPacketAt = Now;
-                if (!link.StallReported && Now - link.LastPacketAt > (session && !Playing ? 180 : 20))
+                // A late observer can still be loading while the host is already playing.
+                bool loadingBattlefield = session && (!Playing || IsHost && room.IsObserverLoading(RoomGuest(link.Id)));
+                if (!link.StallReported && Now - link.LastPacketAt > (loadingBattlefield ? 180 : 20))
                 {
                     link.StallReported = true;
                     transport.ReportStalled(link);

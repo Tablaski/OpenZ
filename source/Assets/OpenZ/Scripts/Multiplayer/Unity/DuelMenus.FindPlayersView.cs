@@ -357,7 +357,7 @@ namespace OpenZ.Multiplayer
             Label(panel, "Choose which alerts may appear below the OpenZ-VK logo. The PvP button still shows new activity.", 30, 79, 974, 21, OzUi.Ink).Body(30, 79, 974);
             for (int i = 0; i < FindAlertTitles.Length; i++)
             {
-                int bit = 1 << i;
+                int category = i;
                 var row = Hud.Img(panel, "Notification setting", OzUi.GM950);
                 row.rectTransform.TL(30, 144 + i * 70, 974, 58);
                 var box = Hud.Img(row.transform, "Checkbox", OzUi.Muted);
@@ -365,8 +365,8 @@ namespace OpenZ.Multiplayer
                 var check = Hud.Img(box.transform, "Checked", OzUi.Amber);
                 check.rectTransform.TL(4, 4, 17, 17); check.raycastTarget = false;
                 var toggle = row.gameObject.AddComponent<Toggle>();
-                toggle.targetGraphic = row; toggle.graphic = check; toggle.isOn = (findAlerts & bit) != 0;
-                toggle.onValueChanged.AddListener(value => { if (value) findAlerts |= bit; else findAlerts &= ~bit; });
+                toggle.targetGraphic = row; toggle.graphic = check; toggle.isOn = (findAlerts & (1 << category)) != 0;
+                toggle.onValueChanged.AddListener(value => SetFindAlert(category, value));
                 Label(row.transform, FindAlertTitles[i], 58, 17, 850, 22, OzUi.Ink).graphic.raycastTarget = false;
             }
             var legend = Hud.Img(panel, "Notification indicator legend", OzUi.GM950);

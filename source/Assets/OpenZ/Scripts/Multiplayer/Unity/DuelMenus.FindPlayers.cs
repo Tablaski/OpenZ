@@ -22,7 +22,7 @@ namespace OpenZ.Multiplayer
         string findId = Guid.NewGuid().ToString("N");
         readonly HashSet<string> findSelected = new();
         readonly int[] findCounts = new int[4];
-        readonly Queue<int> findNotices = new();
+        readonly List<int> findNotices = new();
         FindPlayersDirectory findDirectory;
         FindPlayersState findState = new();
         string findCompatibility, findDraft, findChatDraft = "", findChatTarget, findBatch, findAutoBatch;
@@ -162,6 +162,23 @@ namespace OpenZ.Multiplayer
             findStatusKey = -1;
         }
 
+        void SetFindAlert(int category, bool enabled)
+        {
+            int bit = 1 << category;
+            if (enabled)
+            {
+                findAlerts |= bit;
+                return;
+            }
+            findAlerts &= ~bit;
+            findNotices.Remove(category);
+            if (findToast == category)
+            {
+                findToast = -1;
+                findStatusKey = -1;
+            }
+        }
+
         void HoldFindGame()
         {
             if (findPausedGame || !FindLocalGame) return;
@@ -292,7 +309,7 @@ namespace OpenZ.Multiplayer
             {
                 bool newOpportunity = i < 2 ? findCounts[i] == 0 || i == 0 && waitingOpened : counts[i] > findCounts[i];
                 if (findAvailable && notify && counts[i] > 0 && newOpportunity && (findAlerts & (1 << i)) != 0 && !findNotices.Contains(i))
-                    findNotices.Enqueue(i);
+                    findNotices.Add(i);
                 findCounts[i] = counts[i];
             }
             if (findAutoBatch != null && FindLocalGame && page == Page.Entry &&
@@ -370,7 +387,8 @@ namespace OpenZ.Multiplayer
             if (!FindBriefing && page is not (Page.FindPlayers or Page.PvP or Page.Loading or Page.SkirmishLoading) &&
                 findToast < 0 && findNotices.Count > 0 && now >= findNextToast)
             {
-                int next = findNotices.Dequeue();
+                int next = findNotices[0];
+                findNotices.RemoveAt(0);
                 if (findCounts[next] > 0)
                 {
                     findToast = next; findToastEnd = now + 5; findNextToast = now + 12; findStatusKey = -1;

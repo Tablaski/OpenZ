@@ -153,6 +153,7 @@ namespace OpenZ.Multiplayer
                 state.invitations.AddRange(findState.invitations.Where(invitation => invitation.until >= now));
                 state.messages.AddRange(findState.messages.Where(message => message.until >= now));
                 ApplyFindDirectory(state, true, findState);
+                findOnlineMessages?.RecheckPeerRequests();
             });
         }
 

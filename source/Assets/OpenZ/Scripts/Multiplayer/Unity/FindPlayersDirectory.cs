@@ -78,7 +78,8 @@ namespace OpenZ.Multiplayer
                 (game.isPublic || game.guests.Contains(id)));
 
         internal IEnumerable<FindInvitation> Accepted(string id) =>
-            invitations.Where(invitation => invitation.response == 1 && (invitation.from == id || invitation.to == id));
+            invitations.Where(invitation => invitation.response == 1 && invitation.until >= FindPlayersDirectory.Now &&
+                (invitation.from == id || invitation.to == id));
     }
 
     // This directory is shared only by compiled games running under the same desktop account.

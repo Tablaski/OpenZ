@@ -1,5 +1,6 @@
 #if OPENZ_EOS
 using System;
+using System.Collections.Generic;
 using System.Text;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
@@ -17,12 +18,15 @@ namespace OpenZ.Multiplayer
     {
         const string SocketName = "OpenZFindPlayers1";
         const byte Channel = 34;
+        const int MaxPendingPeers = 32;
+        const double PendingPeerLifetimeSeconds = 35;
         readonly FindPlayersEosConnection connection;
         readonly P2PInterface p2p;
         readonly SocketId socket = new() { SocketName = SocketName };
         readonly byte[] buffer = new byte[P2PInterface.MAX_PACKET_SIZE];
         readonly Func<string, bool> allowPeer;
         readonly Action<string, FindPlayersPacket> receive;
+        readonly Dictionary<string, (ProductUserId peer, double expires)> pendingPeers = new();
         ulong incomingRequest;
 
         internal FindPlayersEosMessages(FindPlayersEosConnection connection, Func<string, bool> allowPeer,
@@ -41,10 +45,47 @@ namespace OpenZ.Multiplayer
             var options = new AddNotifyPeerConnectionRequestOptions { LocalUserId = connection.UserId, SocketId = socket };
             incomingRequest = p2p.AddNotifyPeerConnectionRequest(ref options, null, (ref OnIncomingConnectionRequestInfo request) =>
             {
-                if (request.RemoteUserId == null || !allowPeer(request.RemoteUserId.ToString())) return;
-                var accept = new AcceptConnectionOptions { LocalUserId = request.LocalUserId, RemoteUserId = request.RemoteUserId, SocketId = socket };
-                p2p.AcceptConnection(ref accept);
+                var peer = request.RemoteUserId;
+                if (peer == null || !peer.IsValid() || peer == connection.UserId) return;
+                string sender = peer.ToString();
+                if (allowPeer(sender))
+                {
+                    pendingPeers.Remove(sender);
+                    Accept(peer);
+                    return;
+                }
+
+                // The next directory refresh may confirm a newly available peer.
+                double now = Time.realtimeSinceStartupAsDouble;
+                RetryPendingPeers(now, false);
+                if (pendingPeers.Count < MaxPendingPeers)
+                    pendingPeers.TryAdd(sender, (peer, now + PendingPeerLifetimeSeconds));
             });
+        }
+
+        void Accept(ProductUserId peer)
+        {
+            var options = new AcceptConnectionOptions { LocalUserId = connection.UserId, RemoteUserId = peer, SocketId = socket };
+            p2p.AcceptConnection(ref options);
+        }
+
+        internal void RecheckPeerRequests() => RetryPendingPeers(Time.realtimeSinceStartupAsDouble, true);
+
+        void RetryPendingPeers(double now, bool directoryRefreshed)
+        {
+            if (pendingPeers.Count == 0) return;
+            var cleared = new List<string>();
+            foreach (var request in pendingPeers)
+            {
+                if (request.Value.expires <= now)
+                    cleared.Add(request.Key);
+                else if (directoryRefreshed && allowPeer(request.Key))
+                {
+                    Accept(request.Value.peer);
+                    cleared.Add(request.Key);
+                }
+            }
+            foreach (string sender in cleared) pendingPeers.Remove(sender);
         }
 
         internal Result Send(string target, FindPlayersPacket packet)
@@ -89,6 +130,7 @@ namespace OpenZ.Multiplayer
         {
             if (incomingRequest != 0) p2p.RemoveNotifyPeerConnectionRequest(incomingRequest);
             incomingRequest = 0;
+            pendingPeers.Clear();
         }
     }
 }

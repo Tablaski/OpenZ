@@ -28,6 +28,7 @@ namespace OpenZ.Multiplayer
         string findLastActivity;
         bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff;
         int findMode, findAlerts, findToast = -1;
+        int findRoomRevision = -1;
         double findNextRefresh, findToastEnd, findNextToast, findReadAfter;
         ZGame findPausedGame;
         bool findPriorPause, findParked;
@@ -77,6 +78,7 @@ namespace OpenZ.Multiplayer
         void EnableFindPlayers()
         {
             findEnabled = true;
+            findAvailable = PlayerPrefs.HasKey(FindPlayersModePreference) && findMode == 0;
             if (!FindPreviewFlag) PlayerPrefs.SetInt(FindPlayersEnabledPreference, 1);
             OpenFindPlayers();
         }
@@ -224,6 +226,7 @@ namespace OpenZ.Multiplayer
             if (!findEnabled) return;
             findNextRefresh = Time.realtimeSinceStartupAsDouble + 30;
             findLastActivity = FindActivity;
+            findRoomRevision = R.HostedRoom?.Revision ?? -1;
             UpdateFindDirectory(state =>
             {
                 state.players.RemoveAll(player => player.id == findId);
@@ -234,7 +237,7 @@ namespace OpenZ.Multiplayer
                 var room = R.HostedRoom;
                 state.games.Add(new FindGame { host = findId, name = name, map = room.Map, format = room.Rules.FreeForAll ? "Free for all" : "Teams",
                     invitation = findHostLink, compatibility = findCompatibility, isPublic = findPublicHost, playing = room.Launched,
-                    players = room.Members.Count(member => member.Seat.MayUsePlayerCommands) + room.Bots.Count(),
+                    players = room.Members.Count(member => member.Seat.MayUsePlayerCommands),
                     seats = Math.Max(0, room.Starts - room.ClosedPositions.Count()), guests = FindGroup() });
             });
         }
@@ -276,7 +279,7 @@ namespace OpenZ.Multiplayer
             double now = Time.realtimeSinceStartupAsDouble;
             if (findDialog is not (FindDialog.Welcome or FindDialog.Name) &&
                 (findAvailable && !string.Equals(name, "PLAYER", StringComparison.OrdinalIgnoreCase) || page == Page.FindPlayers || findHostLink != null) &&
-                (now >= findNextRefresh || findLastActivity != FindActivity))
+                (now >= findNextRefresh || findLastActivity != FindActivity || findHostLink != null && findRoomRevision != (R.HostedRoom?.Revision ?? -1)))
                 RefreshFindDirectory();
             if (findDirectory != null && (findAvailable || page is Page.FindPlayers or Page.PvP) && now >= findReadAfter && findDirectory.TakeChange())
             {

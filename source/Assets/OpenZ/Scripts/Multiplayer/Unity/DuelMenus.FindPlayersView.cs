@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -302,7 +303,7 @@ namespace OpenZ.Multiplayer
             var backdrop = Hud.Img(root, "PvP shade", new Color(0, 0, 0, local ? .37f : .03f));
             backdrop.rectTransform.Fill(); backdrop.raycastTarget = true;
             float y = FindPvPPanelY;
-            var panel = Panel("PvP", 17, y, 616, findAvailable ? 788 : 463);
+            var panel = Panel("PvP", 17, y, 616, findAvailable ? 750 : 493);
             Label(panel, local ? FindHeldMode.ToUpperInvariant() + " PAUSED" : FindActivity.ToUpperInvariant(), 417, 20, 175, 17, OzUi.Muted);
             Label(panel, "My status", 23, 73, 175, 22, OzUi.Ink);
             FindStatusChoice(panel, "AVAILABLE", 207, 60, 161, true);

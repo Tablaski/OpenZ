@@ -320,10 +320,11 @@ namespace OpenZ.Sim
             return frontFlag ?? factory;
         }
 
-        double PrepareProductionOpposition(ZObject focus)
+        double PrepareProductionOpposition(ZObject focus, bool fallbackToObservedArmy = false)
         {
             Array.Clear(productionOpposition, 0, productionOpposition.Length);
             double first = double.PositiveInfinity;
+            bool knownOpposition = false;
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.IsMinion || !enemy.CanAttack()) continue;
@@ -332,6 +333,7 @@ namespace OpenZ.Sim
                 long distance = ZAiGeometry.DistanceSquared(enemy, focus.CenterX, focus.CenterY);
                 if (distance > 520L * 520) continue;
                 productionOpposition[index] += ZAiCombat.Power(enemy) / (1 + distance / (260d * 260));
+                knownOpposition = true;
             }
             foreach (var expected in reinforcements)
             {
@@ -339,7 +341,15 @@ namespace OpenZ.Sim
                 if (index < 0 || !ForecastContact(expected, focus, out double eta, out double power)) continue;
                 productionOpposition[index] += power / (1 + eta / 65);
                 first = Math.Min(first, eta);
+                knownOpposition = true;
             }
+            if (fallbackToObservedArmy && !knownOpposition)
+                foreach (var enemy in enemies)
+                {
+                    if (!enemy.IsMobile || enemy.IsMinion || !enemy.CanAttack()) continue;
+                    int index = DuelUnitIndex(enemy);
+                    if (index >= 0) productionOpposition[index] += ZAiCombat.Power(enemy);
+                }
             DiscountCoveredOpposition(focus);
             return first;
         }
@@ -372,8 +382,13 @@ namespace OpenZ.Sim
         {
             double merit = Value(stats) * ProductionNeed(factory, stats, seconds, enemy);
             if (stats.name == "grunt" && board) return merit * 2.5;
-            int own = ProductionDuelIndex(stats.name);
-            if (own < 0) return merit;
+            return merit * ProductionMatchupMultiplier(stats.name, diversify: true);
+        }
+
+        double ProductionMatchupMultiplier(string type, bool diversify)
+        {
+            int own = ProductionDuelIndex(type);
+            if (own < 0) return 1;
             double measured = 0, total = 0;
             for (int i = 0; i < productionOpposition.Length; i++)
             {
@@ -383,11 +398,11 @@ namespace OpenZ.Sim
                 total += weight;
                 measured += edge * weight;
             }
-            if (total <= 0) return merit;
+            if (total <= 0) return 1;
             double advantage = measured / total;
             double matchup = (110 + advantage) / (110 - advantage);
-            if (matchup > 1) matchup = 1 + (matchup - 1) / Math.Sqrt(1 + productionByType[own]);
-            return merit * matchup;
+            if (diversify && matchup > 1) matchup = 1 + (matchup - 1) / Math.Sqrt(1 + productionByType[own]);
+            return matchup;
         }
 
         static double DeliveryScore(double merit, double seconds, double deadline, double exponent) =>

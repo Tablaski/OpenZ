@@ -420,6 +420,7 @@ namespace OpenZ.Sim
                 foreach (string type in world.ProductionUnits(home))
                     if (type != "gatling" && world.S.Unit(type) is ZUnitSettings alternative && alternative.Damage > 0)
                     { betterThanGatling = true; break; }
+            if (level == ZBotDifficulty.Zod) PrepareProductionOpposition(home, fallbackToObservedArmy: opening);
             string best = null;
             bool restart = false;
             double bestValue = 0;
@@ -430,14 +431,21 @@ namespace OpenZ.Sim
                 if (type == home.CurUnit || home.Queue.Contains(type)) return;
                 var stats = world.S.Unit(type);
                 if (stats == null || stats.Damage <= 0 ||
-                    !FindFortCannonSpot(type, gateX, gateY, out int x, out int y)) continue;
+                    !FindFortCannonSpot(type, gateX, gateY, out int x, out int y, rankCoverage: true)) continue;
                 double seconds = Math.Max(1, home.BuildTimeModified(stats.build_time));
                 bool mustRestart = level == ZBotDifficulty.Zod && EmergencyAtHome &&
                     HomeCannonReadyAfter(seconds) > homeThreat.Deadline;
                 if (mustRestart && (seconds + tuning.Strategy > homeThreat.Deadline || home.Queue.Count != 0)) continue;
                 double value = stats.Damage * Math.Min(300, stats.attack_radius) /
                     (Math.Max(.2, stats.attack_speed) * (level == ZBotDifficulty.Zod ? seconds : Math.Sqrt(seconds)));
-                if (perimeterGap && CannonCanFire(stats, CannonPosition(x, y), perimeterX, perimeterY)) value *= 1.65;
+                if (level == ZBotDifficulty.Zod)
+                {
+                    var site = CannonPosition(x, y);
+                    if (perimeterGap && CannonCanFire(stats, site, perimeterX, perimeterY)) value *= 1.65;
+                    double nominal = cannonDirections.Length * (double)stats.attack_radius * stats.attack_radius;
+                    double usable = Math.Min(1.3, CannonCoverage(stats, site) / nominal);
+                    value *= (.5 + .5 * usable) * Math.Sqrt(ProductionMatchupMultiplier(type, diversify: false));
+                }
                 if (value <= bestValue) continue;
                 best = type;
                 restart = mustRestart;

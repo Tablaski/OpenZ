@@ -75,7 +75,7 @@ namespace OpenZ.Multiplayer
                 throw new ArgumentException("Paste the invitation link or room code from your opponent.");
             return code;
         }
-        async Task<T> Post<T>(string url, object data, string seat = null)
+        async Task<T> Post<T>(string url, object data, string seat = null, bool creatingPrivate = false)
         {
             using (var request = new HttpRequestMessage(HttpMethod.Post, url))
             {
@@ -91,6 +91,8 @@ namespace OpenZ.Multiplayer
                     string text = Encoding.UTF8.GetString(output.ToArray());
                     if (!response.IsSuccessStatusCode)
                     {
+                        if (creatingPrivate && response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                            throw new IOException("The invitation service needs the latest private lobby update.");
                         string message = "Invitation service is unavailable (" + (int)response.StatusCode + "). Please try again.";
                         try { message = JsonUtility.FromJson<DuelRoomResponse>(text)?.error ?? message; } catch (ArgumentException) { }
                         throw new IOException(message);
@@ -104,10 +106,14 @@ namespace OpenZ.Multiplayer
         {
             serviceUrl = DuelOnlineSettings.ValidateService(service);
             hostSeat = host; versionFingerprint = fingerprint; localName = name; forceRelay = relayOnly;
-            var room = await Post<DuelRoomResponse>(host ? serviceUrl + "/rooms" : serviceUrl + "/rooms/" + ReadCode(invitation) + "/join",
+            // Older signaling deployments cannot silently create or join an ordinary room for private requests.
+            bool needsPrivate = privateAdmission || admissionProof != null;
+            string roomPath = host ? (needsPrivate ? "/rooms/private" : "/rooms") :
+                "/rooms/" + ReadCode(invitation) + (needsPrivate ? "/join-private" : "/join");
+            var room = await Post<DuelRoomResponse>(serviceUrl + roomPath,
                 new DuelOnlineRequest { name = name, fingerprint = fingerprint, skirmish = skirmish, skirmishProtocol = 2,
-                    privateAdmission = privateAdmission, admissionProof = admissionProof }).ConfigureAwait(false);
-            if ((privateAdmission || admissionProof != null) && !room.privateAdmission)
+                    privateAdmission = needsPrivate, admissionProof = admissionProof }, creatingPrivate: host && needsPrivate).ConfigureAwait(false);
+            if (needsPrivate && !room.privateAdmission)
                 throw new IOException("The invitation service needs the latest private lobby update.");
             RoomCode = room.room; Secret = room.secret; seatToken = room.seat;
             PrivateAdmission = room.privateAdmission;

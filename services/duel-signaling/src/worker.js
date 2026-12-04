@@ -137,13 +137,14 @@ export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
-      if (request.method === "GET" && url.pathname === "/health") return json({ service: "OpenZ Duel", version: 1, skirmishProtocol: 2 });
+      if (request.method === "GET" && url.pathname === "/health")
+        return json({ service: "OpenZ Duel", version: 1, skirmishProtocol: 2, privateAdmissionProtocol: 1 });
       const invitation = url.pathname.slice(1);
       if (request.method === "GET" && validRoom(invitation)) {
         return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Join an OpenZ game</title><style>body{background:#171d20;color:#edf0df;font:20px system-ui;max-width:620px;margin:12vh auto;padding:24px}a{display:block;background:#d8a33c;color:#171d20;padding:18px;text-align:center;border-radius:6px;text-decoration:none;font-weight:bold}code{overflow-wrap:anywhere}p{line-height:1.6}</style><h1>Your OpenZ invitation</h1><p>Open the game to join the lobby.</p><a href="openz://join?room=${invitation}">Join in OpenZ</a><p>Already in the game? Paste this code in <strong>Multiplayer</strong>.</p><p><code>${invitation}</code></p><p>The invitation opens only with OpenZ installed and invitation links enabled.</p></html>`, { headers: { "Content-Type": "text/html;charset=UTF-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" } });
       }
-      const create = url.pathname === "/rooms" && request.method === "POST";
-      const match = url.pathname.match(/^\/rooms\/(OPNZ-[A-F0-9]{24})\/(join|socket|ice|sfu|admit)$/);
+      const create = request.method === "POST" && (url.pathname === "/rooms" || url.pathname === "/rooms/private");
+      const match = url.pathname.match(/^\/rooms\/(OPNZ-[A-F0-9]{24})\/(join|join-private|socket|ice|sfu|admit)$/);
       if (!create && !match) return json({ error: "Unknown invitation or endpoint." }, 404);
       // Bound room creation, failed joins and socket handshakes by network origin.
       const ip = request.headers.get("CF-Connecting-IP") || "local";
@@ -152,7 +153,7 @@ export default {
       const limit = await env.LIMITS.get(env.LIMITS.idFromName(key)).fetch(new Request("https://internal/check", { method: "POST" }));
       if (!limit.ok) return json({ error: "Too many attempts. Please try again later." }, 429);
       const code = create ? "OPNZ-" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("").toUpperCase() : match[1];
-      const endpoint = create ? "create" : match[2];
+      const endpoint = create ? (url.pathname === "/rooms/private" ? "create-private" : "create") : match[2];
       if ((endpoint === "socket" && request.method !== "GET") || (endpoint !== "socket" && request.method !== "POST")) return json({ error: "Method not allowed." }, 405);
       const headers = new Headers(request.headers); headers.set("X-Room-Code", code);
       headers.set("X-Room-Network", key);
@@ -184,9 +185,14 @@ export class DuelRoom {
       const path = new URL(request.url).pathname;
       const data = request.method === "POST" ? await body(request) : null;
       let room = await this.ctx.storage.get("room");
-      if (path === "/create") {
+      if (path === "/create" || path === "/create-private") {
         if (room) return json({ error: "Room already exists." }, 409);
         if (!validPlayer(data)) return json({ error: "Invalid player or game version." }, 400);
+        if (path === "/create-private") {
+          if (data.skirmish !== true || data.skirmishProtocol !== 2)
+            return json({ error: "Private lobbies require the latest Skirmish protocol." }, 409);
+          return new SkirmishRoom(this.ctx, this.env).create(request.headers.get("X-Room-Code"), { ...data, privateAdmission: true });
+        }
         if (data.skirmish === true) return new SkirmishRoom(this.ctx, this.env).create(request.headers.get("X-Room-Code"), data);
         room = { code: request.headers.get("X-Room-Code"), secret: randomToken(), fingerprint: data.fingerprint, expires: Date.now() + ROOM_LIFETIME,
           host: { seat: randomToken() }, guest: null };
@@ -195,6 +201,7 @@ export class DuelRoom {
       }
       if (room?.skirmish) return await new SkirmishRoom(this.ctx, this.env).handle(room, path, data, request, validPlayer);
       if (!room || Date.now() >= room.expires) return json({ error: "This invitation has expired. Ask your opponent for a new one." }, 404);
+      if (path === "/join-private") return json({ error: "This invitation does not identify a private lobby." }, 409);
       if (path === "/join") {
         if (room.guest) return json({ error: "This room is already full. Ask for a new invitation." }, 409);
         if (!validPlayer(data) || data.fingerprint !== room.fingerprint) return json({ error: "Both players must use the same game version." }, 409);

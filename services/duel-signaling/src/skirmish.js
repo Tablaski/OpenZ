@@ -58,7 +58,9 @@ export class SkirmishRoom {
   async handle(room, path, data, request, validPlayer) {
     if (Date.now() >= room.expires && !await this.renewHostOnlyLobby(room))
       return json({ error: "This invitation has expired." }, 404);
-    if (path === "/join") {
+    if (path === "/join-private" && !room.admissions)
+      return json({ error: "This invitation does not identify a private lobby." }, 409);
+    if (path === "/join" || path === "/join-private") {
       if (!validPlayer(data) || data.fingerprint !== room.fingerprint || data.skirmishProtocol !== (room.protocol ?? 1))
         return json({ error: "Use the same game version as the host." }, 409);
       if (room.locked) return json({ error: "This match has already started." }, 409);

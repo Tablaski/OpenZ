@@ -355,6 +355,15 @@ namespace OpenZ.Sim
                 int[] edges = Boundaries(h, rows, variation);
                 var vertical = Enumerable.Range(0, rows / 2)
                     .Select(_ => Boundaries(w, cols, variation)).ToArray();
+                if (CloseIslandForts)
+                {
+                    // Give the central fort road and the two island approaches their own frontage.
+                    int west = fortX - 8 - attempt % 3, east = fortX + FortWidth + 8 + attempt % 3;
+                    for (int row = 0; row < vertical.Length; row++)
+                        vertical[row] = cols == 3 ? new[] { 0, west, east, w } :
+                            attempt % 2 == 0 ? new[] { 0, west / 2, west, east, w } :
+                            new[] { 0, west, east, (east + w) / 2, w };
+                }
                 for (int i = 1; i < edges.Length / 2; i++)
                 {
                     if (edges[i] < fortY || edges[i] > fortY + 12) continue;
@@ -1187,16 +1196,25 @@ namespace OpenZ.Sim
                 }
 
                 bool LaneFits(int tx, int ty) => tx >= left && tx <= right && ty >= top && ty <= bottom &&
-                    CanPaveDry(Index(tx, ty)) && CanPaveDry(Index(tx + 1, ty)) &&
-                    CanPaveDry(Index(tx, ty + 1)) && CanPaveDry(Index(tx + 1, ty + 1));
+                    CanPaveRoadTile(Index(tx, ty)) && CanPaveRoadTile(Index(tx + 1, ty)) &&
+                    CanPaveRoadTile(Index(tx, ty + 1)) && CanPaveRoadTile(Index(tx + 1, ty + 1));
             }
 
             bool CanPaveDry(int tile) => map.classes[tile] <= (int)ZClass.Road && !IsWetTile(tile);
 
+            bool CanPaveRoadTile(int tile)
+            {
+                if (!CanPaveDry(tile)) return false;
+                if (!CloseIslandForts) return true;
+                int x = tile % w, y = tile / w;
+                return !new Footprint(fortX, fortY, FortWidth, 12).Contains(x, y) &&
+                    !new Footprint(botFortX, botFortY, FortWidth, 11).Contains(x, y);
+            }
+
             bool TryDryRoad(IEnumerable<int> path)
             {
                 var cells = path as int[] ?? path.ToArray();
-                if (cells.Length == 0 || !cells.All(tile => CanPaveDry(tile) && CanPaveDry(Mirror(tile)))) return false;
+                if (cells.Length == 0 || !cells.All(tile => CanPaveRoadTile(tile) && CanPaveRoadTile(Mirror(tile)))) return false;
                 foreach (int tile in cells)
                 {
                     map.classes[tile] = map.classes[Mirror(tile)] = (int)ZClass.Road;

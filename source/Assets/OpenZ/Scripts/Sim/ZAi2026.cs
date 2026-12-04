@@ -83,6 +83,7 @@ namespace OpenZ.Sim
             Observe();
             if (home == null) return;
             orders.BeginCycle();
+            if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             RespondToDefense();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();

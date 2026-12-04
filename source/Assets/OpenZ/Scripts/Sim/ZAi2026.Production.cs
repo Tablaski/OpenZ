@@ -11,6 +11,61 @@ namespace OpenZ.Sim
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
         readonly Dictionary<ZObject, double> suspendedProduction = new();
 
+        void StopProductionBeforeCapture()
+        {
+            const double warning = 1;
+            foreach (var flag in world.Flags)
+            {
+                if (flag.Owner != team) continue;
+                bool producing = false;
+                foreach (var factory in flag.LinkedObjects)
+                    if (factory.IsProducer && !factory.IsFort && factory.Owner == team && factory.Building)
+                    {
+                        producing = true;
+                        break;
+                    }
+                if (!producing) continue;
+                double hold = Math.Max(0, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time);
+                if (hold > warning) continue;
+
+                double arrival = double.PositiveInfinity;
+                foreach (var enemy in enemies)
+                {
+                    if (enemy.Kind != ZKind.Robot && enemy.Kind != ZKind.Vehicle || enemy.IsShuttle || enemy.IsFortDefender ||
+                        ZAiGeometry.DistanceSquared(enemy, flag.CenterX, flag.CenterY) > 160L * 160) continue;
+                    double time = FlagContactTime(enemy, flag, hold, warning);
+                    if (time > warning || time >= arrival || !world.CanCaptureFlag(enemy.Owner, flag)) continue;
+                    if (time > 0 && IncomingFriendlyFire(world.PendingMissiles, enemy, time) +
+                        IncomingFriendlyFire(world.QueuedMissiles, enemy, time) >= enemy.Health) continue;
+                    arrival = time;
+                }
+                if (double.IsInfinity(arrival)) continue;
+                foreach (var factory in flag.LinkedObjects)
+                    if (factory.IsProducer && !factory.IsFort && factory.Owner == team && factory.Building &&
+                        factory.ProductionTimeLeft > arrival && orders.Production(factory, null))
+                        suspendedProduction[factory] = world.Time + 1.5;
+            }
+        }
+
+        static double FlagContactTime(ZObject unit, ZObject flag, double hold, double horizon)
+        {
+            double first = hold, last = horizon;
+            if (!OverlapAxis(unit.LocX, unit.WidthPix, unit.Dx, flag.LocX, flag.WidthPix, ref first, ref last) ||
+                !OverlapAxis(unit.LocY, unit.HeightPix, unit.Dy, flag.LocY, flag.HeightPix, ref first, ref last))
+                return double.PositiveInfinity;
+            return first;
+        }
+
+        static bool OverlapAxis(int start, int size, double speed, int target, int targetSize, ref double first, ref double last)
+        {
+            double near = target - start - size, far = target + targetSize - start;
+            if (Math.Abs(speed) < .001) return near < 0 && far > 0;
+            double enter = near / speed, exit = far / speed;
+            first = Math.Max(first, Math.Min(enter, exit));
+            last = Math.Min(last, Math.Max(enter, exit));
+            return first < last;
+        }
+
         void CountProductionMatchups()
         {
             Array.Clear(productionByType, 0, productionByType.Length);

@@ -321,27 +321,16 @@ namespace OpenZ.Sim
                         {
                             double distance = ZAiGeometry.Distance(o, factory);
                             if (distance < closest) { closest = distance; enemy = o; }
-                            if (!factory.IsFort && CaptureImminent(factory, o, out double arrival) && arrival < captureAt)
+                            if (level != ZBotDifficulty.Zod && !factory.IsFort &&
+                                CaptureImminent(factory, o, out double arrival) && arrival < captureAt)
                             { capturer = o; captureAt = arrival; }
                         }
                 if (capturer != null && Occasion(factory.Id, capturer.Id, 9) < tuning.CancelChance &&
                     (!factory.Building || factory.ProductionTimeLeft > Math.Max(4, captureAt)))
                 {
-                    if (level != ZBotDifficulty.Zod)
-                    {
-                        if (factory.Queue.Count > 0 && advanced) orders.CancelLast(factory);
-                        if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
-                        continue;
-                    }
-                    var flag = world.Zones[factory.ZoneIndex].Flag;
-                    double dx = flag.CenterX - capturer.CenterX, dy = flag.CenterY - capturer.CenterY;
-                    if (captureAt <= 2.4 && (dx * dx + dy * dy <= 30 * 30 ||
-                        dx * capturer.Dx + dy * capturer.Dy > 2 * Math.Sqrt(dx * dx + dy * dy)))
-                    {
-                        if (factory.Building && orders.Production(factory, null))
-                            suspendedProduction[factory] = world.Time + 4;
-                        continue;
-                    }
+                    if (factory.Queue.Count > 0 && advanced) orders.CancelLast(factory);
+                    if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
+                    continue;
                 }
                 if (factory == home && fortCannonOrder != null) continue;
                 if (level == ZBotDifficulty.Zod)
@@ -449,8 +438,7 @@ namespace OpenZ.Sim
             if (!enemy.CanMove || enemy.IsShuttle || factory.ZoneIndex < 0 || factory.ZoneIndex >= world.Zones.Count) return false;
             var flag = world.Zones[factory.ZoneIndex].Flag;
             if (flag == null || !world.CanCaptureFlag(enemy.Owner, flag)) return false;
-            time = level == ZBotDifficulty.Zod ? SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true) :
-                ZAiGeometry.Distance(flag, enemy) / Math.Max(1, enemy.MoveSpeed);
+            time = ZAiGeometry.Distance(flag, enemy) / Math.Max(1, enemy.MoveSpeed);
             if (time > 7) return false;
             foreach (var ally in allies)
                 if (!ally.Stunned && ally.AiWeaponWait <= time &&

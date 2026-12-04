@@ -9,7 +9,6 @@ namespace OpenZ.Sim
         readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
         const double SupportDamageMargin = 1.15;
         double nextAdvanceSupportReview;
-        (ZObject Lead, ZObject Cover, ZObject Threat, ZWaypoint Post, double Expires) advanceRally;
 
         static double SupportSafetyMargin(double arrival) => 1.75 + Math.Min(1.75, arrival * .20);
 
@@ -197,14 +196,12 @@ namespace OpenZ.Sim
 
         void CoordinateCombatSupport()
         {
-            bool coordinated = level == ZBotDifficulty.Zod;
-            if (coordinated) ReviewAdvanceRally();
             if (EmergencyAtHome) return;
+            bool coordinated = level == ZBotDifficulty.Zod;
             bool anticipate = coordinated && world.Time >= 50 && world.Time >= nextAdvanceSupportReview;
             if (anticipate) nextAdvanceSupportReview = world.Time + .75;
             ZObject helper = null, partner = null, pursuer = null;
-            ZObject rallyLeader = null, rallyThreat = null;
-            double best = 0, rallyPriority = 0;
+            double best = 0;
             foreach (var unit in units)
             {
                 var threat = ThreatNeedingSupport(unit);
@@ -217,13 +214,6 @@ namespace OpenZ.Sim
                 if (coordinated && threat.Stunned) continue;
                 if (coordinated) deadline = contact + Math.Min(12, TimeBeforeNeutralized(unit, threat));
                 if (deadline <= .25 || !coordinated && deadline > 8) continue;
-                if (contact > 1 && advanceRally.Lead == null && unit.AttackObject == null &&
-                    unit != fortReserve && !IsFrontCover(unit) && !HoldingFront(unit) &&
-                    Engagement(unit, threat) < tuning.EngageRatio)
-                {
-                    double priority = ZAiCombat.Power(unit) / (1 + contact);
-                    if (priority > rallyPriority) { rallyLeader = unit; rallyThreat = threat; rallyPriority = priority; }
-                }
                 reliefShooters.Clear();
                 foreach (var ally in units)
                 {
@@ -299,82 +289,8 @@ namespace OpenZ.Sim
                     }
                 }
             }
-            if (helper != null && Issue(helper, pursuer, WpMode.Attack, urgent: true, reason: "Cover a threatened ally"))
-            {
-                if (partner != null) Issue(partner, pursuer, WpMode.Attack, urgent: true, reason: "Concentrate relief fire");
-            }
-            else if (rallyLeader != null) StartAdvanceRally(rallyLeader, rallyThreat);
-        }
-
-        void StartAdvanceRally(ZObject lead, ZObject threat)
-        {
-            if (!lead.CanOverwriteWP() || lead.WithinAttackRadius(threat) ||
-                RouteDamage(lead, lead.CenterX, lead.CenterY, 3) >= lead.Health * .25) return;
-            double distance = Math.Max(1, ZAiGeometry.Distance(lead, threat));
-            double dx = (threat.CenterX - lead.CenterX) / distance, dy = (threat.CenterY - lead.CenterY) / distance;
-            double contact = Math.Max(0, distance - threat.RangeTo(lead)) / Math.Max(1, lead.AiTravelSpeed);
-            ZObject cover = null;
-            ZWaypoint post = ZWaypoint.Cleared;
-            double bestArrival = 9;
-            foreach (var ally in units)
-            {
-                if (ally == lead || ally == fortReserve || ally == sortieCrew || planned.Contains(ally.Id) ||
-                    ScreenCovers(ally) || IsFrontCover(ally) || HoldingFront(ally) || HoldingSalvageOrder(ally) ||
-                    ally.Stunned || ally.BehaviorDodging || !ally.CanOverwriteWP() || ally.AttackObject != null ||
-                    HasMissionOtherThanCombat(ally) || !ally.CanAttackObject(threat) ||
-                    ZAiGeometry.DistanceSquared(ally, lead.CenterX, lead.CenterY) > 230L * 230 ||
-                    !CanTakeJointFight(lead, ally, threat, threat)) continue;
-                double side = (ally.CenterX - lead.CenterX) * -dy + (ally.CenterY - lead.CenterY) * dx < 0 ? -1 : 1;
-                int x = lead.CenterX - (int)(12 * dx + side * 40 * dy);
-                int y = lead.CenterY + (int)(-12 * dy + side * 40 * dx);
-                double arrival = SalvageTravel(ally, x, y, before: bestArrival);
-                if (arrival >= bestArrival || !CoversAfterRally(ally, x, y) ||
-                    RouteDamage(ally, x, y, arrival + 1) >= ally.Health * .30) continue;
-                cover = ally;
-                post = ZWaypoint.Move(x, y);
-                bestArrival = arrival;
-            }
-            if (cover == null || !orders.Send(cover, post, planned, urgent: true, reason: "Rally before entering hostile fire") ||
-                !orders.Stop(lead, null)) return;
-            planned.Add(lead.Id);
-            advanceRally = (lead, cover, threat, post, world.Time + bestArrival + 2.5);
-
-            bool CoversAfterRally(ZObject ally, int x, int y)
-            {
-                double gap = Math.Sqrt(ZAiGeometry.DistanceSquared(threat, x, y));
-                double fire = Math.Max(0, gap - ally.RangeTo(threat) + 8) / Math.Max(1, ally.AiTravelSpeed);
-                double flight = ally.DamageIsMissile ? Math.Min(gap, ally.RangeTo(threat)) / Math.Max(1, ally.MissileSpeed) : 0;
-                return fire + flight <= contact + 2 && !world.EngageBarrierBetween(x, y, threat.CenterX, threat.CenterY);
-            }
-        }
-
-        void ReviewAdvanceRally()
-        {
-            var (lead, cover, threat, post, expires) = advanceRally;
-            if (lead == null) return;
-            if (EmergencyAtHome || world.Time >= expires || !Alive(lead) || !Alive(cover) ||
-                lead.Owner != team || cover.Owner != team || lead.Stunned || cover.Stunned ||
-                lead.BehaviorDodging || cover.BehaviorDodging || !lead.CanOverwriteWP() || !cover.CanOverwriteWP() ||
-                planned.Contains(lead.Id) || planned.Contains(cover.Id) || lead.AttackObject != null ||
-                !enemies.Contains(threat) || threat.WithinAttackRadius(lead) || threat.WithinAttackRadius(cover) ||
-                !MaintainsDefense(cover, post))
-            {
-                advanceRally = default;
-                if (Alive(cover) && cover.Owner == team && !planned.Contains(cover.Id) &&
-                    cover.CanOverwriteWP() && MaintainsDefense(cover, post)) orders.Stop(cover, null);
-                return;
-            }
-            if (ZAiGeometry.DistanceSquared(cover, post.x, post.y) <= 24L * 24 &&
-                CanTakeJointFight(lead, cover, threat, threat) &&
-                TimeToFire(lead, threat, 8) <= 8 && TimeToFire(cover, threat, 8) <= 8 &&
-                Issue(lead, threat, WpMode.Attack, urgent: true, reason: "Advance after cover is in position"))
-            {
-                Issue(cover, threat, WpMode.Attack, urgent: true, reason: "Advance with the covered unit");
-                advanceRally = default;
-                return;
-            }
-            planned.Add(lead.Id);
-            planned.Add(cover.Id);
+            if (helper != null && Issue(helper, pursuer, WpMode.Attack, urgent: true, reason: "Cover a threatened ally") &&
+                partner != null) Issue(partner, pursuer, WpMode.Attack, urgent: true, reason: "Concentrate relief fire");
         }
 
         double ExpectedCombatFirepower(ZObject attacker, ZObject target) =>

@@ -14,7 +14,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus : MonoBehaviour
     {
-        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote }
+        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
         Page page, builtPage;
         bool pauseWasOpen;
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
@@ -88,6 +88,7 @@ namespace OpenZ.Multiplayer
         void Awake() { name = PlayerPrefs.GetString("oz_duel_name", "PLAYER"); }
         void Update()
         {
+            TickFindPlayers();
             int proposalWait = (int)Math.Ceiling(R.ProposalWait);
             if (proposalWait != lastProposalWait) { lastProposalWait = proposalWait; if (page == Page.Lobby) dirty = true; }
             var nativePause = OpenZHud.I ? OpenZHud.I.Pause : null;
@@ -152,7 +153,7 @@ namespace OpenZ.Multiplayer
                 planningTime.Set(Math.Max(0, Math.Ceiling(left)) + " s");
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
-            if ((page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if ((page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
             if (unitDialog)
             {
                 var room = root.rect.size - new Vector2(32, 32);
@@ -203,7 +204,7 @@ namespace OpenZ.Multiplayer
             }
             root = Hud.Node("Duel", canvas.transform); root.Fill();
             overlayRoot = root;
-            bool framedMenu = page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || OnlineRoomPage;
+            bool framedMenu = page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
             if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
@@ -216,6 +217,9 @@ namespace OpenZ.Multiplayer
             }
             if (!originalMenu) originalMenu = FindFirstObjectByType<OpenZMainMenu>();
             if (originalMenu) originalMenu.enabled = page == Page.Entry;
+            findStatusKey = -1;
+            if (page == Page.FindPlayers) { BuildFindPlayers(); return; }
+            if (page == Page.PvP) { BuildPvPStatus(); return; }
             if (page == Page.Entry)
             {
                 if (R.MatchPaused && !pauseWasOpen) BuildPausedMatch();
@@ -347,6 +351,7 @@ namespace OpenZ.Multiplayer
             Label(left, "Play with bots, make teams, or go free for all.", 34, 376, 870, 19, OzUi.Muted);
             Button(left, "TCP/IP", 30, 425, 880, () => { advanced = true; dirty = true; }, height: 65);
             Label(left, "Host or join a direct game for up to eight players.", 34, 500, 870, 19, OzUi.Muted);
+            Button(left, OzForkOptions.FindPlayersPreviewLabel, 30, 552, 880, EnableFindPlayers, height: 57);
             Input(right, "INVITATION LINK OR ROOM CODE", 30, 99, 725, invite, v => invite = v, 1000);
             Button(right, "PASTE", 30, 174, 190, () => { invite = GUIUtility.systemCopyBuffer.Trim(); dirty = true; });
             Button(right, "JOIN ONLINE GAME", 232, 174, 523, () =>
@@ -1407,14 +1412,14 @@ namespace OpenZ.Multiplayer
             if (page == Page.ReplayViewer) plate.raycastTarget = true;
             Label(panel, title, 24, 20, w - 48, 20, title.Contains("⚠") ? OzUi.AlertText : AmberMenuStyle ? (Color)OzUi.Amber : OzForkOptions.Accent); return panel;
         }
-        bool AmberMenuStyle => page is Page.Lobby or Page.Skirmish or Page.ReplayLibrary or Page.ReplayViewer or Page.ReplayLiveNote ||
+        bool AmberMenuStyle => page is Page.Lobby or Page.Skirmish or Page.ReplayLibrary or Page.ReplayViewer or Page.ReplayLiveNote or Page.FindPlayers or Page.PvP ||
             R.Planning || ZGame.I && ZGame.I.SkirmishPlanningSeconds > 0;
         static OzText Label(Transform parent, string text, float x, float y, float width, float size, Color color) => Hud.Label(parent, text, text, size, color).At(x, y, OzH.L, false, width);
         RectTransform Button(Transform parent, string text, float x, float y, float w, Action action, bool primary = false,
             bool enabled = true, float height = 46, bool centered = false, bool alignLeft = false, float rightPadding = 114, bool showSelection = false)
         {
             var b = HudButton.Make(parent, text, text, new Vector2(w, height), HudButtonKind.Large, w < 120 ? 12 : 17, .08f, primary ? HudButtonStyle.Primary : HudButtonStyle.Normal);
-            if (!primary) b.LabelColor = AmberMenuStyle ? (Color)OzUi.Ink : OzForkOptions.Accent;
+            if (!primary) b.LabelColor = AmberMenuStyle || text == "PvP" ? (Color)OzUi.Ink : OzForkOptions.Accent;
             b.Rt.TL(x, y, w, height);
             b.Interactable = enabled || primary && showSelection && OnlineRoomPage && R.HostedRoom == null;
             b.Refresh();

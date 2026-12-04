@@ -236,7 +236,7 @@ namespace OpenZ
             badge30 = OzAnniversaryBadge.Build(p, lx, OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16, 12f);
 
             AddItem("PLAY SOLO", "SELECT FACTION", () => GoFaction());
-            AddItem("MULTIPLAYER", "PLAY WITH FRIEND AND/OR BOTS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowConnect());
+            AddItem("MULTIPLAYER", "PLAY WITH FRIEND AND/OR BOTS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowMultiplayerEntry());
             AddItem("REPLAY GAMES", "WATCH RECORDED MATCHES", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowReplayLibrary());
             AddItem("MAP GENERATOR", "GENERATE, SAVE AND PLAY CUSTOM MAPS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowPortfolio());
             AddItem("UNIT EDITOR", "PLAYGROUND · ALL UNITS · STATS", () => GoUnitEditor());              // 1.2 item 6: the unit editor's playground (UI/OpenZMainMenu.UnitEditor.cs, View/OzUnitEditor.cs)

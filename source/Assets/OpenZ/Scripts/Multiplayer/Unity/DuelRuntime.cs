@@ -205,15 +205,18 @@ namespace OpenZ.Multiplayer
                 text.Append(Resources.Load<TextAsset>("OpenZ/Maps/" + map + "_grid").text);
             using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "");
         }
-        public void Host(string name, int port)
+        internal string FindPlayersCompatibility() => Fingerprint() + ":2";
+        public void Host(string name, int port, bool loopbackOnly = false)
         {
             Close(); IsHost = true; TcpPort = port; localName = name; secret = DuelTcpPeer.NewInvitationSecret();
             cancellation = new CancellationTokenSource();
             try
             {
-                if (port < 1 || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
+                if (port < (loopbackOnly ? 0 : 1) || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
                 CreateSkirmishRoom(name);
-                peer = SkirmishOnline.HostTcp(port, secret, Fingerprint(), name, cancellation.Token);
+                var match = SkirmishOnline.HostTcp(port, secret, Fingerprint(), name, cancellation.Token, loopbackOnly);
+                peer = match;
+                TcpPort = match.ListeningTcpPort;
                 Status = "Waiting for players…";
             }
             catch (Exception error) { Fail(error.Message); return; }

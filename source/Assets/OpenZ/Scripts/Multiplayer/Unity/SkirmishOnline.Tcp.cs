@@ -21,10 +21,11 @@ namespace OpenZ.Multiplayer
         int nextTcpId = 2;
 
         internal bool IsTcp => tcpGate != null;
+        internal int ListeningTcpPort => ((IPEndPoint)tcpListener.LocalEndpoint).Port;
         internal bool TcpRemovedByHost => IsTcp && !IsHost && Remotes[0].Tcp.RemovedByHost;
 
         SkirmishOnline(int id, string secret, string fingerprint, string name, int port,
-            CancellationToken cancel, string address = null, string token = null)
+            CancellationToken cancel, string address = null, string token = null, bool loopbackOnly = false)
         {
             Id = id;
             epoch = 1;
@@ -37,15 +38,16 @@ namespace OpenZ.Multiplayer
             if (IsHost)
             {
                 tcpBans = new HashSet<IPAddress>();
-                tcpListener = new TcpListener(IPAddress.Any, port);
+                tcpListener = new TcpListener(loopbackOnly ? IPAddress.Loopback : IPAddress.Any, port);
                 tcpListener.Start(MaxTcpGuests);
             }
             stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         }
 
-        internal static SkirmishOnline HostTcp(int port, string secret, string fingerprint, string name, CancellationToken cancel)
+        internal static SkirmishOnline HostTcp(int port, string secret, string fingerprint, string name, CancellationToken cancel,
+            bool loopbackOnly = false)
         {
-            var room = new SkirmishOnline(1, secret, fingerprint, name, port, cancel);
+            var room = new SkirmishOnline(1, secret, fingerprint, name, port, cancel, loopbackOnly: loopbackOnly);
             _ = room.ListenTcp();
             return room;
         }

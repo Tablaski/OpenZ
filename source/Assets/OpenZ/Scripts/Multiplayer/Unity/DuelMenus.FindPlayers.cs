@@ -1,0 +1,424 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace OpenZ.Multiplayer
+{
+    public sealed partial class DuelMenus
+    {
+        internal const string FindPlayersEnabledPreference = "oz_vk_find_players";
+        internal const string FindPlayersModePreference = "oz_vk_find_players_mode";
+        internal const string FindPlayersAlertsPreference = "oz_vk_find_players_alerts";
+        static readonly string[] FindModes = { "ALWAYS AVAILABLE", "MANUAL", "DISABLE FOR NOW" };
+        static readonly string[] FindAlertTitles = { "Games with open seats", "Players available", "Direct messages", "Invitations" };
+        static readonly Color32[] FindAlertColors = { new(166, 216, 129, 255), new(166, 216, 129, 255), new(138, 198, 239, 255), new(245, 174, 80, 255) };
+        readonly string findId = Guid.NewGuid().ToString("N");
+        readonly HashSet<string> findSelected = new();
+        readonly int[] findCounts = new int[4];
+        readonly Queue<int> findNotices = new();
+        FindPlayersDirectory findDirectory;
+        FindPlayersState findState = new();
+        string findCompatibility, findDraft, findChatDraft = "", findChatTarget, findBatch, findAutoBatch;
+        string findIncoming, findWaiting, findBanner, findGameTarget, findHostLink, findLegacyDraft = "";
+        string findLastActivity;
+        bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff;
+        int findMode, findAlerts, findToast = -1;
+        double findNextRefresh, findToastEnd, findNextToast, findReadAfter;
+        ZGame findPausedGame;
+        bool findPriorPause, findParked;
+        float findPriorScale;
+        Page findReturnPage;
+        RectTransform findStatusRoot;
+        int findStatusKey = -1;
+        enum FindDialog { None, Welcome, Name, Availability, Notifications, Invitation, ConfirmMatch, Link }
+        FindDialog findDialog;
+        Action findConfirmed;
+        void OnApplicationQuit() => EndFindPlayers();
+
+        static readonly bool FindPreviewFlag = Environment.GetCommandLineArgs().Contains("-oz-find-players-local");
+        bool FindLocalGame => ZGame.I && ZGame.I.World != null && ZGame.I.Replay == null && !R.InMatch &&
+            SceneManager.GetActiveScene().name != "MainMenu" && OpenZHud.I;
+        string FindActivity => R.InMatch || R.Connected || R.Connecting ? "In Multiplayer" :
+            FindLocalGame ? (ZGame.I.World.Map.skirmish ? "Playing Skirmish" : "Playing Solo") : "Idle";
+        string FindHeldMode => findPausedGame && findPausedGame.World.Map.skirmish ? "Skirmish" : "Solo";
+        int FindOpenSeats(FindGame game) => game.playing ? 0 : Math.Max(0, game.seats - game.players);
+        IEnumerable<FindPlayer> FindAvailablePlayers => findState.players.Where(player => player.id != findId &&
+            player.available && player.compatibility == findCompatibility);
+        IEnumerable<FindGame> FindVisibleGames => findState.VisibleGames(findId, findCompatibility);
+        List<string> FindGroup()
+        {
+            string lead = findState.Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
+            return new[] { lead }.Concat(findState.invitations.Where(invitation => invitation.from == lead && invitation.response == 1)
+                .Select(invitation => invitation.to)).Distinct().Take(8).ToList();
+        }
+
+        void InitializeFindPlayers()
+        {
+            if (findInitialized) return;
+            findInitialized = true;
+            findEnabled = FindPreviewFlag || PlayerPrefs.GetInt(FindPlayersEnabledPreference, 0) != 0;
+            findMode = Mathf.Clamp(PlayerPrefs.GetInt(FindPlayersModePreference, 0), 0, 2);
+            findAlerts = PlayerPrefs.GetInt(FindPlayersAlertsPreference, 15) & 15;
+            findAvailable = findEnabled && PlayerPrefs.HasKey(FindPlayersModePreference) && findMode == 0;
+        }
+
+        internal void ShowMultiplayerEntry()
+        {
+            InitializeFindPlayers();
+            if (findEnabled) OpenFindPlayers();
+            else ShowConnect();
+        }
+
+        void EnableFindPlayers()
+        {
+            findEnabled = true;
+            if (!FindPreviewFlag) PlayerPrefs.SetInt(FindPlayersEnabledPreference, 1);
+            OpenFindPlayers();
+        }
+
+        void DisableFindPlayers()
+        {
+            SetFindAvailable(false);
+            findEnabled = false;
+            if (!FindPreviewFlag) { PlayerPrefs.SetInt(FindPlayersEnabledPreference, 0); PlayerPrefs.Save(); }
+            ResetFindNotifications();
+            EndFindPlayers();
+            findDirectory = null;
+            if (findStatusRoot) { findStatusRoot.gameObject.SetActive(false); Destroy(findStatusRoot.gameObject); }
+            findState = new FindPlayersState();
+            ShowConnect();
+        }
+
+        internal void OpenFindPlayers()
+        {
+            InitializeFindPlayers();
+            if (!findEnabled) { ShowConnect(); return; }
+            if (page != Page.FindPlayers && page != Page.PvP) findReturnPage = page;
+            if (FindLocalGame) { HoldFindGame(); findParked = true; }
+            page = Page.FindPlayers;
+            findDialog = PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag ? FindDialog.None : FindDialog.Welcome;
+            if (findDialog == FindDialog.None)
+            {
+                EnsureFindName();
+                if (findDialog != FindDialog.Name) RefreshFindDirectory();
+            }
+            dirty = true;
+        }
+
+        void EnsureFindName()
+        {
+            if (!string.IsNullOrWhiteSpace(name) && !name.Equals("PLAYER", StringComparison.OrdinalIgnoreCase)) return;
+            findDraft = RandomFindName();
+            findDialog = FindDialog.Name;
+        }
+
+        static string RandomFindName()
+        {
+            string[] adjectives = { "Epic", "Awesome", "Arctic", "Rapid", "Steady", "Fierce", "Turbo", "Bold", "Lucky", "Rugged" };
+            string[] units = { "Grunt", "Heavy", "Sniper", "Scout", "Tough", "Pyro", "Jeep", "Psycho", "Laser", "Medium" };
+            return adjectives[UnityEngine.Random.Range(0, adjectives.Length)] + " " + units[UnityEngine.Random.Range(0, units.Length)];
+        }
+
+        void ApplyFindMode()
+        {
+            PlayerPrefs.SetInt(FindPlayersModePreference, findMode);
+            PlayerPrefs.Save();
+            SetFindAvailable(findMode == 0);
+            if (findDialog == FindDialog.Welcome) EnsureFindName();
+            if (findDialog != FindDialog.Name) findDialog = FindDialog.None;
+            dirty = true;
+        }
+
+        internal void SetFindAvailable(bool value)
+        {
+            if (findAvailable == value) return;
+            findAvailable = value;
+            if (!value) { ResetFindNotifications(); findAutoBatch = null; }
+            RefreshFindDirectory();
+            dirty = true;
+        }
+
+        void ResetFindNotifications()
+        {
+            Array.Clear(findCounts, 0, findCounts.Length);
+            findNotices.Clear();
+            findToast = -1;
+            findStatusKey = -1;
+        }
+
+        void HoldFindGame()
+        {
+            if (findPausedGame || !FindLocalGame) return;
+            var pause = OpenZHud.I.Pause;
+            if (pause && pause.IsOpen) pause.Close();
+            findPausedGame = ZGame.I;
+            findPriorPause = findPausedGame.paused;
+            findPriorScale = Time.timeScale;
+            findPausedGame.paused = true;
+            Time.timeScale = 0;
+        }
+
+        void RestoreFindGame()
+        {
+            if (findPausedGame)
+            {
+                findPausedGame.paused = findPriorPause;
+                Time.timeScale = findPriorScale;
+            }
+            findPausedGame = null;
+            findParked = false;
+        }
+
+        void CloseFindPage()
+        {
+            bool resume = findParked || findPausedGame;
+            if (findParked && findBatch != null && findState.invitations.Any(i => i.batch == findBatch && i.response == 0))
+                findAutoBatch = findBatch;
+            RestoreFindGame();
+            findDialog = FindDialog.None;
+            page = resume ? Page.Entry : findReturnPage;
+            dirty = true;
+        }
+
+        internal void OpenPvPStatus()
+        {
+            if (page == Page.PvP) { CloseFindPage(); return; }
+            if (page == Page.FindPlayers) return;
+            findReturnPage = page;
+            HoldFindGame();
+            page = Page.PvP;
+            findToast = -1;
+            dirty = true;
+        }
+
+        FindPlayersDirectory FindDirectory()
+        {
+            if (findDirectory != null) return findDirectory;
+            string folder = Path.Combine(Application.persistentDataPath, "OpenZ-VK", "find-players-local");
+            findCompatibility = R.FindPlayersCompatibility();
+            return findDirectory = new FindPlayersDirectory(folder);
+        }
+
+        void UpdateFindDirectory(Action<FindPlayersState> change, bool notify = true)
+        {
+            try
+            {
+                var previous = findState;
+                var state = FindDirectory().Exchange(change);
+                ApplyFindDirectory(state, notify, previous);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException)
+            {
+                findBanner = error.Message;
+                if (page == Page.FindPlayers) dirty = true;
+            }
+        }
+
+        void RefreshFindDirectory()
+        {
+            if (!findEnabled) return;
+            findNextRefresh = Time.realtimeSinceStartupAsDouble + 30;
+            findLastActivity = FindActivity;
+            UpdateFindDirectory(state =>
+            {
+                state.players.RemoveAll(player => player.id == findId);
+                state.players.Add(new FindPlayer { id = findId, name = name, build = OzForkVersion.Number, available = findAvailable,
+                    compatibility = findCompatibility, activity = findLastActivity, seen = FindPlayersDirectory.Now });
+                state.games.RemoveAll(game => game.host == findId);
+                if (findHostLink == null || !R.Connected || R.HostedRoom == null) return;
+                var room = R.HostedRoom;
+                state.games.Add(new FindGame { host = findId, name = name, map = room.Map, format = room.Rules.FreeForAll ? "Free for all" : "Teams",
+                    invitation = findHostLink, compatibility = findCompatibility, isPublic = findPublicHost, playing = room.Launched,
+                    players = room.Members.Count(member => member.Seat.MayUsePlayerCommands) + room.Bots.Count(),
+                    seats = Math.Max(0, room.Starts - room.ClosedPositions.Count()), guests = FindGroup() });
+            });
+        }
+
+        void ApplyFindDirectory(FindPlayersState state, bool notify, FindPlayersState previous)
+        {
+            findState = state;
+            var pending = state.invitations.Where(i => i.to == findId && i.response == 0 && state.Compatible(i.from, findCompatibility)).ToArray();
+            int messages = state.messages.Count(message => message.to == findId && !message.read && state.Compatible(message.from, findCompatibility));
+            int[] counts = { FindVisibleGames.Sum(FindOpenSeats), FindAvailablePlayers.Count(player => player.activity != "In Multiplayer"), messages, pending.Length };
+            bool waitingOpened = findWaiting != null && FindVisibleGames.Any(game => game.host == findWaiting && FindOpenSeats(game) > 0) &&
+                previous.games.All(game => game.host != findWaiting || FindOpenSeats(game) == 0);
+            for (int i = 0; i < counts.Length; i++)
+            {
+                bool newOpportunity = i < 2 ? findCounts[i] == 0 || i == 0 && waitingOpened : counts[i] > findCounts[i];
+                if (findAvailable && notify && counts[i] > 0 && newOpportunity && (findAlerts & (1 << i)) != 0 && !findNotices.Contains(i))
+                    findNotices.Enqueue(i);
+                findCounts[i] = counts[i];
+            }
+            if (findAutoBatch != null && FindLocalGame && page == Page.Entry &&
+                state.invitations.FirstOrDefault(i => i.from == findId && i.batch == findAutoBatch && i.response == 1) is FindInvitation accepted)
+            {
+                findBanner = FindName(accepted.to) + " accepted your invitation.";
+                findAutoBatch = null;
+                HoldFindGame();
+                findParked = true;
+                page = Page.FindPlayers;
+                findDialog = FindDialog.None;
+                dirty = true;
+            }
+            if (page is Page.FindPlayers or Page.PvP && !IsTyping) dirty = true;
+        }
+
+        void TickFindPlayers()
+        {
+            InitializeFindPlayers();
+            if (!findEnabled) return;
+            if (FindPreviewFlag && !PlayerPrefs.HasKey(FindPlayersModePreference) && findDirectory == null) findAvailable = true;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (findDialog is not (FindDialog.Welcome or FindDialog.Name) &&
+                (findAvailable && !string.Equals(name, "PLAYER", StringComparison.OrdinalIgnoreCase) || page == Page.FindPlayers || findHostLink != null) &&
+                (now >= findNextRefresh || findLastActivity != FindActivity))
+                RefreshFindDirectory();
+            if (findDirectory != null && (findAvailable || page is Page.FindPlayers or Page.PvP) && now >= findReadAfter && findDirectory.TakeChange())
+            {
+                findReadAfter = now + .25;
+                try { ApplyFindDirectory(findDirectory.Read(), true, findState); }
+                catch (IOException) { findDirectory.RetryRead(); }
+                catch (Exception error) when (error is ArgumentException || error is UnauthorizedAccessException) { findBanner = error.Message; }
+            }
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && !IsTyping && page is Page.PvP or Page.FindPlayers)
+            {
+                if (findDialog != FindDialog.None) { findDialog = FindDialog.None; dirty = true; }
+                else CloseFindPage();
+            }
+            if (findHandoff && page == Page.Error)
+            {
+                findHandoff = false;
+                findBanner = R.Status;
+                page = Page.FindPlayers;
+                dirty = true;
+            }
+            if (findHandoff && R.Connected && (R.IsHost || R.JoinedRoom != null))
+            {
+                findHandoff = false;
+                if (R.IsHost) findHostLink = R.Invitation("127.0.0.1", R.TcpPort);
+                bool hadGame = findPausedGame;
+                RestoreFindGame();
+                if (hadGame) SceneManager.LoadSceneAsync("MainMenu");
+                RefreshFindDirectory();
+            }
+            if (findHostLink != null && !R.Connected) { findHostLink = null; RefreshFindDirectory(); }
+            if (findToast >= 0 && now >= findToastEnd) { findToast = -1; findStatusKey = -1; }
+            if (page is not (Page.FindPlayers or Page.PvP or Page.Loading or Page.SkirmishLoading) &&
+                findToast < 0 && findNotices.Count > 0 && now >= findNextToast)
+            {
+                int next = findNotices.Dequeue();
+                if (findCounts[next] > 0)
+                {
+                    findToast = next; findToastEnd = now + 5; findNextToast = now + 12; findStatusKey = -1;
+                }
+            }
+            UpdatePvPStrip();
+        }
+
+        string FindName(string id) => findState.players.FirstOrDefault(player => player.id == id)?.name ?? "Player";
+
+        void InviteFindSelected()
+        {
+            string batch = Guid.NewGuid().ToString("N");
+            var selected = findSelected.ToArray();
+            UpdateFindDirectory(state =>
+            {
+                int room = 7 - state.invitations.Where(i => i.from == findId && i.response >= 0).Select(i => i.to).Distinct().Count();
+                foreach (string target in selected.Where(target => state.players.Exists(player => player.id == target && player.available &&
+                    player.compatibility == findCompatibility && player.activity != "In Multiplayer") &&
+                    !state.invitations.Exists(i => i.from == findId && i.to == target && i.response >= 0)).Take(Math.Max(0, room)))
+                    state.invitations.Add(new FindInvitation { id = Guid.NewGuid().ToString("N"), from = findId, to = target, batch = batch, until = FindPlayersDirectory.Expires(10) });
+            });
+            findBatch = batch;
+            findSelected.Clear();
+            dirty = true;
+        }
+
+        void RespondToFindInvitation(bool accept)
+        {
+            UpdateFindDirectory(state =>
+            {
+                var invitation = state.invitations.FirstOrDefault(i => i.id == findIncoming && i.to == findId && i.response == 0);
+                if (invitation == null || !state.Compatible(invitation.from, findCompatibility)) return;
+                if (accept && state.Accepted(findId).Any()) return;
+                invitation.response = accept ? 1 : -1;
+            });
+            findDialog = FindDialog.None;
+            dirty = true;
+        }
+
+        void OpenFindChat(string target)
+        {
+            findChatTarget = target;
+            findChatDraft = "";
+            UpdateFindDirectory(state =>
+            {
+                foreach (var message in state.messages.Where(message => message.from == target && message.to == findId)) message.read = true;
+            });
+            dirty = true;
+        }
+
+        void SendFindMessage()
+        {
+            string text = new string(findChatDraft.Where(c => !char.IsControl(c) && c != '<' && c != '>').Take(160).ToArray()).Trim();
+            if (text.Length == 0) return;
+            UpdateFindDirectory(state =>
+            {
+                if (!state.Compatible(findChatTarget, findCompatibility)) return;
+                state.messages.Add(new FindMessage { from = findId, to = findChatTarget, text = text, until = FindPlayersDirectory.Expires(30) });
+                if (state.messages.Count > 250) state.messages.RemoveAt(0);
+            });
+            findChatDraft = "";
+            dirty = true;
+        }
+
+        void ConfirmFindMatch(Action connect)
+        {
+            if (R.InMatch || R.Connected || R.Connecting) return;
+            if (!findPausedGame) { connect(); return; }
+            findConfirmed = connect;
+            findDialog = FindDialog.ConfirmMatch;
+            dirty = true;
+        }
+
+        void StartFindMatch(bool isPublic)
+        {
+            findPublicHost = isPublic;
+            ConfirmFindMatch(() =>
+            {
+                findHandoff = true;
+                R.Host(name, 0, loopbackOnly: true);
+            });
+        }
+
+        void JoinFindGame(FindGame game)
+        {
+            if (game == null || FindOpenSeats(game) == 0) return;
+            ConfirmFindMatch(() =>
+            {
+                findHandoff = true;
+                R.Join(name, game.invitation);
+            });
+        }
+
+        void EndFindPlayers()
+        {
+            if (findDirectory == null) return;
+            try
+            {
+                findDirectory.Exchange(state =>
+                {
+                    state.players.RemoveAll(player => player.id == findId);
+                    state.games.RemoveAll(game => game.host == findId);
+                });
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { }
+            findDirectory.Dispose();
+        }
+    }
+}

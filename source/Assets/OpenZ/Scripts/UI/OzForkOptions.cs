@@ -9,6 +9,7 @@ namespace OpenZ
         public static readonly Color Accent = new Color32(213, 112, 255, 255);
         public static readonly Color Brand = new Color32(200, 90, 32, 255);
         public const string ChatLabel = "CHAT SHORTCUT";
+        internal const string FindPlayersPreviewLabel = "FIND PLAYERS (LOCAL PREVIEW)";
         internal const string AiGenerationLabel = "AI GENERATION";
         internal const string ProjectileAvoidanceLabel = "Measure projectile avoidance";
         internal const string InfiniteCombatTestingLabel = "VK Infinite Combat Testing Mode";
@@ -49,7 +50,7 @@ namespace OpenZ
             label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel ||
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
-            label == ChatLabel || label == AiGenerationLabel ||
+            label == ChatLabel || label == FindPlayersPreviewLabel || label == AiGenerationLabel ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||

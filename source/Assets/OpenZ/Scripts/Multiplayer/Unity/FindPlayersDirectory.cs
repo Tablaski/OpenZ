@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using UnityEngine;
+
+namespace OpenZ.Multiplayer
+{
+    [Serializable] internal sealed class FindPlayer
+    {
+        public string id, name, build, compatibility, activity;
+        public bool available;
+        public long seen;
+    }
+
+    [Serializable] internal sealed class FindGame
+    {
+        public string host, name, map, format, invitation, compatibility;
+        public bool isPublic, playing;
+        public int players, seats;
+        public List<string> guests = new List<string>();
+    }
+
+    [Serializable] internal sealed class FindInvitation
+    {
+        public string id, batch, from, to;
+        public int response;
+        public long until;
+    }
+
+    [Serializable] internal sealed class FindMessage
+    {
+        public string from, to, text;
+        public bool read;
+        public long until;
+    }
+
+    [Serializable] internal sealed class FindPlayersState
+    {
+        public List<FindPlayer> players = new List<FindPlayer>();
+        public List<FindGame> games = new List<FindGame>();
+        public List<FindInvitation> invitations = new List<FindInvitation>();
+        public List<FindMessage> messages = new List<FindMessage>();
+
+        internal bool Compatible(string id, string compatibility) =>
+            players.Exists(player => player.id == id && player.compatibility == compatibility);
+
+        internal IEnumerable<FindGame> VisibleGames(string id, string compatibility) =>
+            games.Where(game => game.host != id && game.compatibility == compatibility &&
+                (game.isPublic || game.guests.Contains(id)));
+
+        internal IEnumerable<FindInvitation> Accepted(string id) =>
+            invitations.Where(invitation => invitation.response == 1 && (invitation.from == id || invitation.to == id));
+    }
+
+    // This directory is shared only by compiled games running under the same desktop account.
+    // Remote discovery can implement the same operations without changing the lobby or match transport.
+    internal sealed class FindPlayersDirectory : IDisposable
+    {
+        readonly string file;
+        readonly string mutexName;
+        readonly FileSystemWatcher watcher;
+        int changed;
+        internal FindPlayersDirectory(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            file = Path.Combine(folder, "directory.json");
+            mutexName = "OpenZ-VK-FindPlayers-" + folder.Replace('/', '\\').ToUpperInvariant()
+                .Aggregate(17u, (hash, character) => unchecked(hash * 31 + character)).ToString("X8");
+            watcher = new FileSystemWatcher(folder, Path.GetFileName(file));
+            watcher.Changed += Changed;
+            watcher.Created += Changed;
+            watcher.Renamed += Changed;
+            watcher.EnableRaisingEvents = true;
+        }
+
+        void Changed(object sender, FileSystemEventArgs args) => Interlocked.Exchange(ref changed, 1);
+        internal bool TakeChange() => Interlocked.Exchange(ref changed, 0) != 0;
+        internal void RetryRead() => Interlocked.Exchange(ref changed, 1);
+        public void Dispose() => watcher.Dispose();
+        internal static long Now => DateTime.UtcNow.Ticks;
+        internal static long Expires(int minutes) => DateTime.UtcNow.AddMinutes(minutes).Ticks;
+
+        internal FindPlayersState Read()
+        {
+            FindPlayersState state = null;
+            if (File.Exists(file))
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                state = JsonUtility.FromJson<FindPlayersState>(reader.ReadToEnd());
+            }
+            state ??= new FindPlayersState();
+            long now = Now;
+            state.players.RemoveAll(player => player.seen < now - TimeSpan.FromSeconds(150).Ticks);
+            state.games.RemoveAll(game => !state.players.Exists(player => player.id == game.host));
+            state.invitations.RemoveAll(invitation => invitation.until < now ||
+                !state.players.Exists(player => player.id == invitation.from) ||
+                !state.players.Exists(player => player.id == invitation.to));
+            state.messages.RemoveAll(message => message.until < now);
+            return state;
+        }
+
+        internal FindPlayersState Exchange(Action<FindPlayersState> change)
+        {
+            using var mutex = new Mutex(false, mutexName);
+            bool locked = false;
+            try
+            {
+                try { locked = mutex.WaitOne(TimeSpan.FromSeconds(2)); }
+                catch (AbandonedMutexException) { locked = true; }
+                if (!locked) throw new IOException("The local directory is busy. Please try again.");
+                var state = Read();
+                change(state);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                string staging = file + ".new";
+                File.WriteAllText(staging, JsonUtility.ToJson(state));
+                if (File.Exists(file)) File.Replace(staging, file, null);
+                else File.Move(staging, file);
+                return state;
+            }
+            finally { if (locked) mutex.ReleaseMutex(); }
+        }
+    }
+}

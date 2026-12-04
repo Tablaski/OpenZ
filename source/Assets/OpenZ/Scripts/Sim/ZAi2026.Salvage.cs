@@ -174,7 +174,8 @@ namespace OpenZ.Sim
         bool PursuitMakesBoardingUnsafe(ZObject unit, ZObject target, out ZObject pursuer)
         {
             pursuer = null;
-            if (!unit.IsRobot || !target.CanBeEntered() || world.Time - unit.LastEnemyHit > 4) return false;
+            if (!unit.IsRobot || !target.CanBeEntered() || world.Time - unit.LastEnemyHit > 4 ||
+                target.UnderCursor(unit.CenterX, unit.CenterY)) return false;
             pursuer = ActivePursuer(unit);
             if (pursuer == null) return false;
             double arrival = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);

@@ -61,7 +61,7 @@ namespace OpenZ.Multiplayer
         List<string> FindGroup()
         {
             string lead = FindGroupLeader();
-            return new[] { lead }.Concat(findState.invitations.Where(invitation => invitation.from == lead && invitation.response == 1)
+            return new[] { lead }.Concat(findState.Accepted(lead).Where(invitation => invitation.from == lead)
                 .Select(invitation => invitation.to)).Concat(FindRemoteGroup(lead)).Distinct().Take(8).ToList();
         }
         string FindGroupLeader() => findState.Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
@@ -479,7 +479,7 @@ namespace OpenZ.Multiplayer
                 findHandoff = true;
                 if (FindOnlineConfigured)
                 {
-                    R.ConnectOnline(name, true, "", skirmish: true);
+                    R.ConnectOnline(name, true, "", skirmish: true, privateAdmission: !isPublic);
                     R.AllowFindPlayersLiveObservers = PlayerPrefs.GetInt(FindPlayersGhostsPreference, 0) != 0;
                 }
                 else R.Host(name, 0, loopbackOnly: true);
@@ -491,6 +491,13 @@ namespace OpenZ.Multiplayer
             if (game == null || FindOpenSeats(game) == 0 && !CanWatchFindGame(game)) return;
             ConfirmFindMatch(() =>
             {
+#if OPENZ_EOS
+                if (FindOnlineConfigured && !game.isPublic)
+                {
+                    RequestFindAdmission(game);
+                    return;
+                }
+#endif
                 findHandoff = true;
                 if (FindOnlineConfigured) R.ConnectOnline(name, false, game.invitation);
                 else R.Join(name, game.invitation);

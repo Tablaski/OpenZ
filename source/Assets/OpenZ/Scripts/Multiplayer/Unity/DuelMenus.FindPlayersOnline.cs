@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using UnityEngine;
 #if OPENZ_EOS
 using Epic.OnlineServices;
@@ -58,6 +60,8 @@ namespace OpenZ.Multiplayer
         readonly Dictionary<string, (double start, int count)> findPacketLimits = new();
         readonly Dictionary<string, (string id, double start, bool warmed)> findProbes = new();
         readonly Dictionary<string, (int ms, double expires)> findLatency = new();
+        const string FindWaitingForAdmission = "Waiting for private lobby approval...";
+        (string host, string room, string id, string proof, double expires) findAdmission;
         double findNextOnlineTick, findNextSearch;
         string findPublished, findPrivatePublished, findGroupPublished;
         bool findOnlineRefreshing, findOnlineDirty;
@@ -69,6 +73,13 @@ namespace OpenZ.Multiplayer
             findOnline.Tick();
             findOnlineMessages?.Receive();
             if (findOnlineDirty) RefreshFindOnline();
+            if (findAdmission.id != null && Time.realtimeSinceStartupAsDouble >= findAdmission.expires)
+            {
+                findAdmission = default;
+                if (page == Page.FindPlayers)
+                    ReportFindOnline("The host did not approve access. Try again if the private lobby is still open.");
+                else if (findBanner == FindWaitingForAdmission) findBanner = null;
+            }
             if (findProbes.Count != 0)
             {
                 double now = Time.realtimeSinceStartupAsDouble;
@@ -275,6 +286,12 @@ namespace OpenZ.Multiplayer
                     if (!group.Contains(findId) || !group.Contains(sender)) return;
                     findRemoteGroups[sender] = group;
                     break;
+                case "admission-request":
+                    _ = ApproveFindAdmission(sender, packet);
+                    return;
+                case "admission-approved":
+                    CompleteFindAdmission(sender, packet);
+                    return;
                 case "probe":
                     if (!findAvailable || !Guid.TryParseExact(packet.id, "N", out _)) return;
                     SendFindOnline(sender, FindPacket("probe-reply", packet.id), report: false);
@@ -293,6 +310,57 @@ namespace OpenZ.Multiplayer
                 default: return;
             }
             ApplyFindDirectory(findState, true, findState);
+        }
+
+        void RequestFindAdmission(FindGame game)
+        {
+            if (findAdmission.id != null || findOnlineMessages == null ||
+                !findState.Accepted(findId).Any(entry => entry.from == game.host && entry.to == findId)) return;
+            var bytes = new byte[32];
+            using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
+            string proof = BitConverter.ToString(bytes).Replace("-", "");
+            string hash;
+            using (var sha = SHA256.Create())
+                hash = BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes(proof))).Replace("-", "");
+            string id = Guid.NewGuid().ToString("N");
+            if (SendFindOnline(game.host, FindPacket("admission-request", id, game.invitation, hash)))
+            {
+                findAdmission = (game.host, game.invitation, id, proof, Time.realtimeSinceStartupAsDouble + 20);
+                ReportFindOnline(FindWaitingForAdmission);
+            }
+        }
+
+        async System.Threading.Tasks.Task ApproveFindAdmission(string sender, FindPlayersPacket packet)
+        {
+            var room = CurrentFindGame();
+            if (room == null || room.isPublic || room.invitation != packet.batch ||
+                !Guid.TryParseExact(packet.id, "N", out _) ||
+                packet.text == null || packet.text.Length != 64 || packet.text.Any(c => !"0123456789ABCDEF".Contains(c)) ||
+                !room.guests.Contains(sender)) return;
+            var messages = findOnlineMessages;
+            try
+            {
+                if (await R.ApproveFindAdmission(room.invitation, sender, packet.text) && messages == findOnlineMessages)
+                    SendFindOnline(sender, FindPacket("admission-approved", packet.id, room.invitation), report: false);
+            }
+            catch (Exception error) when (error is IOException || error is System.Net.Http.HttpRequestException ||
+                error is OperationCanceledException || error is ObjectDisposedException)
+            {
+                // A failed or canceled service request must not approve the guest.
+            }
+        }
+
+        void CompleteFindAdmission(string sender, FindPlayersPacket packet)
+        {
+            var pending = findAdmission;
+            if (pending.id == null || pending.host != sender || pending.id != packet.id || pending.room != packet.batch ||
+                Time.realtimeSinceStartupAsDouble >= pending.expires) return;
+            findAdmission = default;
+            if (findBanner == FindWaitingForAdmission) findBanner = null;
+            if (page != Page.FindPlayers || R.Connected || R.Connecting || R.InMatch ||
+                !findState.Accepted(findId).Any(entry => entry.from == sender && entry.to == findId)) return;
+            findHandoff = true;
+            R.ConnectOnline(name, false, pending.room, admissionProof: pending.proof);
         }
 
         void PublishFindGroup()
@@ -359,6 +427,7 @@ namespace OpenZ.Multiplayer
             findPacketLimits.Clear();
             findProbes.Clear();
             findLatency.Clear();
+            findAdmission = default;
         }
 #endif
         IEnumerable<string> FindRemoteGroup(string lead)

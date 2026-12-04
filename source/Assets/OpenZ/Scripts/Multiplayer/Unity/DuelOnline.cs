@@ -30,8 +30,10 @@ namespace OpenZ.Multiplayer
             return uri.GetLeftPart(UriPartial.Authority);
         }
     }
-    [Serializable] sealed class DuelOnlineRequest { public string name, fingerprint; public bool skirmish; public int skirmishProtocol; }
-    [Serializable] sealed class DuelRoomResponse { public string room, secret, seat, role, error; public bool skirmish; public int id, skirmishProtocol; }
+    [Serializable] sealed class DuelOnlineRequest { public string name, fingerprint, admissionProof; public bool skirmish, privateAdmission; public int skirmishProtocol; }
+    [Serializable] sealed class DuelRoomResponse { public string room, secret, seat, role, error; public bool skirmish, privateAdmission; public int id, skirmishProtocol; }
+    [Serializable] sealed class DuelAdmissionRequest { public string peer, hash; }
+    [Serializable] sealed class DuelAdmissionResponse { public bool approved; }
     [Serializable] sealed class DuelIceServer { public string[] urls; public string username, credential; }
     [Serializable] sealed class DuelIceResponse { public DuelIceServer[] iceServers; public bool relay; public string relayReason, relayRemainingBytes, error; }
     [Serializable] sealed class DuelSignal { public string type, sdp; }
@@ -39,7 +41,8 @@ namespace OpenZ.Multiplayer
     /// <summary>Small HTTPS/WebSocket signaling client. Gameplay traffic travels over separate peer connections.</summary>
     public sealed class DuelOnline : IDisposable
     {
-        static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        static readonly HttpClient Http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(20) };
         readonly CancellationTokenSource stop;
         ClientWebSocket socket;
         DuelRtcPeer peer;
@@ -49,6 +52,7 @@ namespace OpenZ.Multiplayer
         DuelIceResponse cachedIce;
         public string RoomCode { get; private set; }
         public string Secret { get; private set; }
+        internal bool PrivateAdmission { get; private set; }
         public string Status { get; private set; } = "Creating invitation…";
         public bool RelayAvailable { get; private set; }
         public long? RelayRemainingBytes { get; private set; }
@@ -95,13 +99,18 @@ namespace OpenZ.Multiplayer
                 }
             }
         }
-        public async Task<IDuelPeer> ConnectAsync(string service, bool host, string invitation, string fingerprint, string name, bool relayOnly, bool skirmish = false)
+        public async Task<IDuelPeer> ConnectAsync(string service, bool host, string invitation, string fingerprint, string name, bool relayOnly,
+            bool skirmish = false, bool privateAdmission = false, string admissionProof = null)
         {
             serviceUrl = DuelOnlineSettings.ValidateService(service);
             hostSeat = host; versionFingerprint = fingerprint; localName = name; forceRelay = relayOnly;
             var room = await Post<DuelRoomResponse>(host ? serviceUrl + "/rooms" : serviceUrl + "/rooms/" + ReadCode(invitation) + "/join",
-                new DuelOnlineRequest { name = name, fingerprint = fingerprint, skirmish = skirmish, skirmishProtocol = 2 }).ConfigureAwait(false);
+                new DuelOnlineRequest { name = name, fingerprint = fingerprint, skirmish = skirmish, skirmishProtocol = 2,
+                    privateAdmission = privateAdmission, admissionProof = admissionProof }).ConfigureAwait(false);
+            if ((privateAdmission || admissionProof != null) && !room.privateAdmission)
+                throw new IOException("The invitation service needs the latest private lobby update.");
             RoomCode = room.room; Secret = room.secret; seatToken = room.seat;
+            PrivateAdmission = room.privateAdmission;
             if ((skirmish || room.skirmish) && room.skirmishProtocol != 2) throw new IOException("The invitation service needs the latest Skirmish update.");
             if (room.skirmish)
             {
@@ -114,6 +123,14 @@ namespace OpenZ.Multiplayer
                 catch { connection.Dispose(); throw; }
             }
             return await ConnectTransport(false).ConfigureAwait(false);
+        }
+
+        internal async Task<bool> ApproveAdmission(string code, string peer, string hash)
+        {
+            if (!hostSeat || !PrivateAdmission || RoomCode != code) return false;
+            var result = await Post<DuelAdmissionResponse>(serviceUrl + "/rooms/" + RoomCode + "/admit",
+                new DuelAdmissionRequest { peer = peer, hash = hash }, seatToken).ConfigureAwait(false);
+            return result?.approved == true;
         }
 
         internal Task<IDuelPeer> ReconnectAsync() => ConnectTransport(true);

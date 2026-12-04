@@ -2,6 +2,16 @@ import { json, peerIce, randomToken } from "./worker.js";
 
 const LIFETIME = 6 * 60 * 60 * 1000;
 const MONITOR_MS = 60_000;
+const PRIVATE_ADMISSION_MS = 45_000;
+const PRIVATE_ADMISSION_LIMIT = 7;
+const PLAYER_ID = /^[a-fA-F0-9]{32}$/;
+const ADMISSION_PROOF = /^[A-F0-9]{64}$/;
+
+async function admissionHash(proof) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
 export class SkirmishRoom {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; }
 
@@ -9,13 +19,15 @@ export class SkirmishRoom {
     const host = { id: 1, name: player.name, seat: randomToken() };
     const room = { skirmish: true, code, secret: randomToken(), fingerprint: player.fingerprint,
       sfu: false, protocol: player.skirmishProtocol === 2 ? 2 : 1, epoch: 1, nextId: 2, expires: Date.now() + LIFETIME, players: [host] };
+    if (player.privateAdmission === true) room.admissions = [];
     await this.ctx.storage.put("room", room);
     await this.ctx.storage.setAlarm(room.expires);
     return this.credentials(room, host);
   }
 
   credentials(room, player) {
-    return json({ room: room.code, secret: room.secret, seat: player.seat, role: player.id === 1 ? "host" : "guest", skirmish: true, id: player.id, skirmishProtocol: room.protocol ?? 1 });
+    return json({ room: room.code, secret: room.secret, seat: player.seat, role: player.id === 1 ? "host" : "guest", skirmish: true,
+      id: player.id, skirmishProtocol: room.protocol ?? 1, privateAdmission: !!room.admissions });
   }
 
   sockets(id) { return this.ctx.getWebSockets(id == null ? "skirmish" : `skirmish-${id}`); }
@@ -53,16 +65,52 @@ export class SkirmishRoom {
       if (room.hostClosed || !this.sockets(1).length) return json({ error: "The host has left the lobby." }, 409);
       const network = request.headers.get("X-Room-Network");
       if (network && room.bans?.includes(network)) return json({ error: "The host banned access to this lobby." }, 403);
+      let admission;
+      if (room.admissions) {
+        const proof = data.admissionProof;
+        if (typeof proof !== "string" || !ADMISSION_PROOF.test(proof))
+          return json({ error: "Join this private lobby through your Find Players invitation." }, 403);
+        const hash = await admissionHash(proof);
+        admission = room.admissions.find(entry => entry.hash === hash && entry.expires > Date.now());
+        if (!admission) return json({ error: "Your private lobby approval is missing or has expired." }, 403);
+      }
       room.players = room.players.filter(player => player.id === 1 || this.sockets(player.id).length || player.joined > Date.now() - MONITOR_MS);
+      if (admission && room.players.some(player => player.peer === admission.peer))
+        return json({ error: "This guest already has a seat." }, 409);
       if (room.players.length >= 8) return json({ error: "The lobby is full." }, 409);
       const player = { id: room.nextId++, name: data.name, seat: randomToken(), joined: Date.now(), network };
       room.players.push(player);
+      if (admission) {
+        player.peer = admission.peer;
+        room.admissions = room.admissions.filter(entry => entry !== admission);
+      }
       await this.ctx.storage.put("room", room);
       return this.credentials(room, player);
     }
     const seat = request.headers.get("Authorization")?.match(/^Bearer ([A-Za-z0-9_-]{32})$/)?.[1];
     const player = seat && room.players.find(candidate => candidate.seat === seat);
     if (!player || room.hostClosed) return json({ error: "Invalid room access." }, 403);
+    if (path === "/admit") {
+      if (!room.admissions || player.id !== 1 || !this.sockets(1).length)
+        return json({ error: "Only the private lobby host can approve admission." }, 403);
+      if (room.locked) return json({ error: "This match has already started." }, 409);
+      const { peer, hash } = data ?? {};
+      if (typeof peer !== "string" || !PLAYER_ID.test(peer) || typeof hash !== "string" || !ADMISSION_PROOF.test(hash))
+        return json({ error: "Invalid admission request." }, 400);
+      const now = Date.now();
+      const peerId = peer.toLowerCase();
+      if (room.players.some(member => member.peer === peerId && (this.sockets(member.id).length || member.joined > now - MONITOR_MS)))
+        return json({ error: "This guest already has a seat." }, 409);
+      const active = room.admissions.filter(entry => entry.expires > now);
+      const existing = active.find(entry => entry.peer === peerId);
+      if (existing?.hash === hash) return json({ approved: true });
+      if (active.some(entry => entry.hash === hash)) return json({ error: "Admission is already assigned." }, 409);
+      const remaining = active.filter(entry => entry.peer !== peerId);
+      if (remaining.length >= PRIVATE_ADMISSION_LIMIT) return json({ error: "Too many pending admissions." }, 409);
+      room.admissions = [...remaining, { peer: peerId, hash, expires: now + PRIVATE_ADMISSION_MS }];
+      await this.ctx.storage.put("room", room);
+      return json({ approved: true });
+    }
     if (path === "/ice") {
       if (room.sfu || request.method !== "POST" || data?.epoch !== room.epoch ||
           !this.sockets(player.id).length || this.connected(room).length < 2)

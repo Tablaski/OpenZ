@@ -143,7 +143,7 @@ export default {
         return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Join an OpenZ game</title><style>body{background:#171d20;color:#edf0df;font:20px system-ui;max-width:620px;margin:12vh auto;padding:24px}a{display:block;background:#d8a33c;color:#171d20;padding:18px;text-align:center;border-radius:6px;text-decoration:none;font-weight:bold}code{overflow-wrap:anywhere}p{line-height:1.6}</style><h1>Your OpenZ invitation</h1><p>Open the game to join the lobby.</p><a href="openz://join?room=${invitation}">Join in OpenZ</a><p>Already in the game? Paste this code in <strong>Multiplayer</strong>.</p><p><code>${invitation}</code></p><p>The invitation opens only with OpenZ installed and invitation links enabled.</p></html>`, { headers: { "Content-Type": "text/html;charset=UTF-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" } });
       }
       const create = url.pathname === "/rooms" && request.method === "POST";
-      const match = url.pathname.match(/^\/rooms\/(OPNZ-[A-F0-9]{24})\/(join|socket|ice|sfu)$/);
+      const match = url.pathname.match(/^\/rooms\/(OPNZ-[A-F0-9]{24})\/(join|socket|ice|sfu|admit)$/);
       if (!create && !match) return json({ error: "Unknown invitation or endpoint." }, 404);
       // Bound room creation, failed joins and socket handshakes by network origin.
       const ip = request.headers.get("CF-Connecting-IP") || "local";

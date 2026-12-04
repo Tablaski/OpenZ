@@ -238,7 +238,8 @@ namespace OpenZ.Multiplayer
             }
             catch (Exception error) { Fail(error.Message); }
         }
-        public void ConnectOnline(string name, bool host, string invitation, bool skirmish = false)
+        public void ConnectOnline(string name, bool host, string invitation, bool skirmish = false,
+            bool privateAdmission = false, string admissionProof = null)
         {
             Close(); IsHost = host; OnlineMode = true; localName = name;
             try
@@ -248,11 +249,14 @@ namespace OpenZ.Multiplayer
                 cancellation = new CancellationTokenSource(); online = new DuelOnline(cancellation.Token);
                 string service = DuelOnlineSettings.CurrentService;
                 connectTask = online.ConnectAsync(service, host, invitation, Fingerprint(), name,
-                    Environment.GetCommandLineArgs().Contains("-oz-duel-relay-only"), skirmish);
+                    Environment.GetCommandLineArgs().Contains("-oz-duel-relay-only"), skirmish, privateAdmission, admissionProof);
                 Status = "Connecting…"; Menus.ShowLobby();
             }
             catch (Exception error) { Fail(error.Message); }
         }
+
+        internal System.Threading.Tasks.Task<bool> ApproveFindAdmission(string code, string peer, string hash) =>
+            online?.ApproveAdmission(code, peer, hash) ?? System.Threading.Tasks.Task.FromResult(false);
         public void ChangeRules(DuelRules rules)
         {
             if (!IsHost || lobby == null || lobby.Phase != DuelPhase.Lobby) return;

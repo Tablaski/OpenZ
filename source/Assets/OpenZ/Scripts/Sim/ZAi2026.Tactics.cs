@@ -157,6 +157,7 @@ namespace OpenZ.Sim
             double remaining = enemy.Health - CommittedFire(unit, enemy, unit.AiWeaponWait + .5);
             if (remaining <= 0) return .15;
             double danger = ZAiCombat.Firepower(enemy) * (enemy.WithinAttackRadius(unit) ? 1.25 : .85);
+            if (level == ZBotDifficulty.Zod && enemy.Stunned) danger *= .25;
             double stopping = Math.Clamp(unit.Damage / Math.Max(1, remaining), .15, 1.3);
             return (1 + danger) * (.5 + stopping);
         }
@@ -196,13 +197,30 @@ namespace OpenZ.Sim
             double weight = tuning.ApproachSupportWeight;
             double exchange = ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled);
             if (level == ZBotDifficulty.Zod)
+            {
                 exchange = AdjustForDuelReference(unit, target, exchange) *
                     GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
+                if (target.Stunned) exchange *= DisabledTargetAdvantage(unit, target);
+            }
             if (weight == 0) return exchange;
             double support = LocalSupport(unit, target);
             if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) && ScreenCovers(unit))
                 support *= support;
             return exchange * (1 + weight * (support - 1));
+        }
+
+        static double DisabledTargetAdvantage(ZObject unit, ZObject target)
+        {
+            double distance = ZAiGeometry.Distance(unit, target);
+            double travel = unit.WithinAttackRadius(target) ? 0 :
+                Math.Max(0, distance - unit.RangeTo(target) + 10) / Math.Max(1, unit.AiTravelSpeed);
+            double flight = unit.DamageIsMissile ? distance / Math.Max(1, unit.MissileSpeed) : 0;
+            double window = Math.Min(8, ZElectro.Seconds(target.StunTicksLeft)) -
+                Math.Max(travel, unit.AiWeaponWait) - flight;
+            if (window <= 0) return 1;
+            double damage = ZAiCombat.Firepower(unit) * (window + Math.Min(1, unit.AttackSpeed));
+            double freeDamage = Math.Min(.70, damage / Math.Max(1, target.Health));
+            return 1 / (1 - freeDamage);
         }
 
         double GrenadeFirepowerMultiplier(ZObject unit, ZObject target)
@@ -240,7 +258,8 @@ namespace OpenZ.Sim
             double opposition = 0;
             foreach (var guard in enemies)
             {
-                if (guard == target || !guard.CanAttackObject(unit)) continue;
+                if (guard == target || !guard.CanAttackObject(unit) ||
+                    level == ZBotDifficulty.Zod && ZElectro.Seconds(guard.StunTicksLeft) >= 4) continue;
                 int range = guard.RangeTo(unit) + (guard.IsMobile ? Math.Min(56, guard.MoveSpeed * 4) : 0);
                 if (ZAiGeometry.DistanceSquared(guard, x, y) <= (long)range * range)
                     opposition += ZAiCombat.Power(guard);
@@ -349,11 +368,13 @@ namespace OpenZ.Sim
             double lengthSquared = endX * endX + endY * endY;
             foreach (var o in allies)
                 if (o != unit && o.CanAttackObject(target) && o.WithinAttackRadius(target) &&
+                    (level != ZBotDifficulty.Zod || !o.Stunned) &&
                     (o.AttackObject == null || o.AttackObject == target))
                     friendly += ZAiCombat.Power(o);
             foreach (var o in enemies)
             {
-                if (o == target || !o.IsUnit || !o.CanAttack() || !o.CanAttackObject(unit)) continue;
+                if (o == target || !o.IsUnit || !o.CanAttack() || !o.CanAttackObject(unit) ||
+                    level == ZBotDifficulty.Zod && ZElectro.Seconds(o.StunTicksLeft) >= 4) continue;
                 double offsetX = o.CenterX - unit.CenterX, offsetY = o.CenterY - unit.CenterY;
                 double step = lengthSquared > 0 ? Math.Clamp((offsetX * endX + offsetY * endY) / lengthSquared, 0, 1) : 0;
                 double x = offsetX - step * endX, y = offsetY - step * endY;

@@ -10,6 +10,7 @@ namespace OpenZ.Sim
         readonly int[] productionByType = new int[duelResults.GetLength(0)];
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
         readonly Dictionary<ZObject, double> suspendedProduction = new();
+        string openingFortVehicle;
 
         void StopProductionBeforeCapture()
         {
@@ -102,6 +103,11 @@ namespace OpenZ.Sim
                 factory.Queue[0] == factory.CurUnit;
             if (factory.Queue.Count != 0 && !repeatOnly) return;
             double remaining = factory.Building ? factory.ProductionTimeLeft : 0;
+            if (factory == home && factory.BuiltCount == 0 && !EmergencyAtHome)
+            {
+                if (openingFortVehicle != null && factory.Building && factory.CurUnit == openingFortVehicle) return;
+                if (world.Time <= 12 && units.Count >= 4 && PlanOpeningFortVehicle(factory)) return;
+            }
             if (remaining > 6 && productionReviews.TryGetValue(factory, out var previous) &&
                 previous.Start == factory.BInit && world.Time < previous.Review) return;
             productionReviews[factory] = (factory.BInit, world.Time + 2.5);
@@ -173,6 +179,28 @@ namespace OpenZ.Sim
                 RecordZodProduction(factory, bestRestart, queue: false);
             else if (remaining <= 9 && bestNext != null && bestNext != current.name)
                 RecordZodProduction(factory, bestNext, queue: true);
+        }
+
+        bool PlanOpeningFortVehicle(ZObject fort)
+        {
+            string best = null;
+            double bestScore = 0;
+            var light = world.S.Unit("light");
+            if (light == null) return false;
+            foreach (string type in world.ProductionUnits(fort))
+            {
+                if (ZBuildLists.IsRobot(type) || ZBuildLists.IsCannon(type) ||
+                    world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0 ||
+                    stats.MaxHealth <= light.MaxHealth && stats.attack_radius <= light.attack_radius) continue;
+                double time = Math.Max(1, fort.BuildTimeModified(stats.build_time));
+                double score = Value(stats) * (1 + stats.attack_radius / 300d) / Math.Sqrt(time);
+                if (score <= bestScore) continue;
+                best = type;
+                bestScore = score;
+            }
+            if (best == null || best != fort.CurUnit && !orders.Production(fort, best)) return false;
+            openingFortVehicle = best;
+            return true;
         }
 
         bool CanDeliverUpgrade(ZObject factory, IReadOnlyList<string> available, double deadline)

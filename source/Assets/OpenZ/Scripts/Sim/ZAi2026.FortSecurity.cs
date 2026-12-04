@@ -449,15 +449,16 @@ namespace OpenZ.Sim
 
         bool CanOpenWithFortCannon(int gateX, int gateY)
         {
-            if (world.Time > 12 || home.BuiltCount != 0 || home.Queue.Count != 0 || units.Count < 7 ||
+            if (world.Time > 12 || openingFortVehicle != null || home.BuiltCount != 0 ||
+                home.Queue.Count != 0 || units.Count < 5 ||
                 home.BuildLevel < 3 || EmergencyAtHome || CannonCovers(gateX, gateY)) return false;
-            int nearbyThreats = 0;
             foreach (var flag in objectives)
             {
                 if (flag.Type != "flag" || world.AreAllied(team, flag.Owner) ||
-                    ZAiGeometry.DistanceSquared(flag, gateX, gateY) > 540L * 540) continue;
+                    ZAiGeometry.DistanceSquared(flag, gateX, gateY) > 540L * 540 ||
+                    ZAiGeometry.DistanceSquared(flag, gateX, gateY) < 160L * 160) continue;
                 if (!world.Path.InSameRegion(gateX, gateY, flag.CenterX, flag.CenterY, true)) continue;
-                if (++nearbyThreats >= 2) return true;
+                return true;
             }
             return false;
         }

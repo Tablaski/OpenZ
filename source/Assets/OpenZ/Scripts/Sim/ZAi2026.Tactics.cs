@@ -6,7 +6,7 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         readonly Dictionary<int, (int Enemy, int X, int Y, int RetreatX, int RetreatY, double Since, double Delay,
-            double Gap, double ReviewedAt)> withdrawals = new();
+            double Gap, double ReviewedAt, bool AvoidDirectReentry)> withdrawals = new();
 
         bool HandleTactics(ZObject unit)
         {
@@ -367,7 +367,7 @@ namespace OpenZ.Sim
                 ZAiGeometry.DistanceSquared(unit, withdrawal.X, withdrawal.Y) >
                     (long)(withdrawal.X - x) * (withdrawal.X - x) + (long)(withdrawal.Y - y) * (withdrawal.Y - y))
                 return true;
-            if (level != ZBotDifficulty.Zod || world.Get(withdrawal.Enemy) is not ZObject threat ||
+            if (!withdrawal.AvoidDirectReentry || world.Get(withdrawal.Enemy) is not ZObject threat ||
                 !enemies.Contains(threat) || threat.Stunned || !threat.CanAttackObject(unit)) return false;
 
             double dx = x - unit.CenterX, dy = y - unit.CenterY;
@@ -417,9 +417,9 @@ namespace OpenZ.Sim
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
+            bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
             if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true)))
             {
-                bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
                 if (close && !safeStop && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
                 if (unit.Waypoints.Count == 0) return false;
                 var mode = unit.Waypoints[0].mode;
@@ -432,8 +432,10 @@ namespace OpenZ.Sim
                 (previous.Enemy == threat.Id || NearWithdrawalPoint(previous.X, previous.Y, threat.CenterX, threat.CenterY)))
                 delay = Math.Min(48, previous.Delay * 2);
             var retreat = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
+            // Avoid re-entering fire after successfully stopping an advance before contact.
+            bool avoidDirectReentry = safeStop && world.Time - unit.LastEnemyHit > 3;
             withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay,
-                ZAiGeometry.Distance(unit, threat), world.Time);
+                ZAiGeometry.Distance(unit, threat), world.Time, avoidDirectReentry);
             return true;
         }
 

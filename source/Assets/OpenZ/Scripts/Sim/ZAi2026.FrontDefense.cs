@@ -12,7 +12,7 @@ namespace OpenZ.Sim
 
         void PlanFrontDefense()
         {
-            if (EmergencyAtHome || world.Time < 85 || siegeCrew.Count != 0 && observedOpposition <= 3)
+            if (EmergencyAtHome || world.Time < 65 || siegeCrew.Count != 0 && observedOpposition <= 3)
             {
                 if (frontScreen.Count == 0) return;
                 nextFrontScreen.Clear();
@@ -60,7 +60,7 @@ namespace OpenZ.Sim
                 double value = FlagImportance(flag);
                 double live = FrontPressure(flag, out _, out var contact);
                 var forecast = ReinforcementsAt(flag);
-                if (live <= 0 && forecast.First > 24) continue;
+                if (live <= 0 && (world.Time < 90 || forecast.First > 24)) continue;
                 double pressure = live + .65 * forecast.Near + .15 * (forecast.Soon - forecast.Near);
                 if (pressure <= 0) continue;
                 double longTerm = Math.Min(pressure, Math.Max(0, forecast.Later - forecast.Soon));
@@ -79,7 +79,8 @@ namespace OpenZ.Sim
             for (int i = 0; i < axes && nextFrontScreen.Count < budget; i++)
             {
                 var axis = defensiveAxes[i];
-                int limit = Math.Min(3, budget - nextFrontScreen.Count - (axes - i - 1));
+                bool mainEffort = i == 0 && (axes == 1 || axis.Score > defensiveAxes[1].Score * 1.4);
+                int limit = Math.Min(mainEffort ? 5 : 3, budget - nextFrontScreen.Count - (axes - i - 1));
                 bool armor = axis.Contact?.Kind == ZKind.Vehicle && axis.Contact.DamageIsMissile;
                 int minimum = armor || axis.Threat != null && axis.Threat.attack_damage_radius >= 45 ? 2 : 1;
                 double cover = 0;
@@ -97,7 +98,7 @@ namespace OpenZ.Sim
             double dx = home.CenterX - flag.CenterX, dy = home.CenterY - flag.CenterY;
             double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
             double back = Math.Min(72, length * .35);
-            int spread = slot == 0 ? 0 : slot == 1 ? 44 : -44;
+            int spread = (slot % 2 == 0 ? -slot / 2 : (slot + 1) / 2) * 44;
             int x = flag.CenterX + (int)((back * dx - spread * dy) / length);
             int y = flag.CenterY + (int)((back * dy + spread * dx) / length);
             ZObject winner = null;
@@ -111,14 +112,18 @@ namespace OpenZ.Sim
                     unit == primaryFront.Cover || unit == secondaryFront.Cover ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                     HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
-                    ZAiGeometry.DistanceSquared(unit, x, y) > 430L * 430 || InWithdrawalArea(unit, x, y) ||
+                    ZAiGeometry.DistanceSquared(unit, x, y) > 520L * 520 || InWithdrawalArea(unit, x, y) ||
                     ScreenContains(nextFrontScreen, unit)) continue;
                 if (unit.Waypoints.Count != 0 && unit.Waypoints[0].mode == WpMode.Move &&
                     unit.Waypoints[0].refId >= 0 && world.Get(unit.Waypoints[0].refId) is ZObject target &&
-                    target.Type == "flag" && !world.AreAllied(team, target.Owner)) continue;
+                    target.Type == "flag" && !world.AreAllied(team, target.Owner))
+                {
+                    double eta = ZAiGeometry.Distance(unit, target) / Math.Max(1, unit.AiTravelSpeed);
+                    if (eta <= 3 || CanApproachFlag(unit, target) && ForecastAllowsAdvance(unit, target, eta)) continue;
+                }
                 if (unit.AttackObject != null && ZAiGeometry.DistanceSquared(unit, x, y) > 80L * 80) continue;
-                double travel = SalvageTravel(unit, x, y, before: 12);
-                if (travel >= 12) continue;
+                double travel = SalvageTravel(unit, x, y, before: 18);
+                if (travel >= 18) continue;
                 double strength = ZAiCombat.Power(unit) * ScreenMatchup(unit.AttackRadius, unit.MoveSpeed, threat);
                 if (contact != null)
                 {

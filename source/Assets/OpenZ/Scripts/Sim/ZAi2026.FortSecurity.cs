@@ -401,7 +401,8 @@ namespace OpenZ.Sim
             if (fortCannonOrder != null && home.CurUnit != fortCannonOrder &&
                 !home.Queue.Contains(fortCannonOrder) && !home.StoredCannons.Contains(fortCannonOrder))
                 fortCannonOrder = null;
-            if (exposureSince < 0 || world.Time - exposureSince < tuning.FortBuildDelay || units.Count < 3 ||
+            bool opening = level == ZBotDifficulty.Zod && CanOpenWithFortCannon(gateX, gateY);
+            if (!opening && (exposureSince < 0 || world.Time - exposureSince < tuning.FortBuildDelay) || units.Count < 3 ||
                 fortCannonOrder != null || home.StoredCannons.Count > 0 || world.UnitLimitReached(team) ||
                 world.CannonsInZone(home) >= ZObject.MAX_STORED_CANNONS) return;
             bool perimeterGap = level == ZBotDifficulty.Zod && perimeterThreat != null &&
@@ -442,8 +443,23 @@ namespace OpenZ.Sim
                 restart = mustRestart;
                 bestValue = value;
             }
-            if (best != null && (restart ? orders.Production(home, best) : orders.QueueProduction(home, best)))
+            if (best != null && (restart || opening ? orders.Production(home, best) : orders.QueueProduction(home, best)))
                 fortCannonOrder = best;
+        }
+
+        bool CanOpenWithFortCannon(int gateX, int gateY)
+        {
+            if (world.Time > 12 || home.BuiltCount != 0 || home.Queue.Count != 0 || units.Count < 7 ||
+                home.BuildLevel < 3 || EmergencyAtHome || CannonCovers(gateX, gateY)) return false;
+            int nearbyThreats = 0;
+            foreach (var flag in objectives)
+            {
+                if (flag.Type != "flag" || world.AreAllied(team, flag.Owner) ||
+                    ZAiGeometry.DistanceSquared(flag, gateX, gateY) > 540L * 540) continue;
+                if (!world.Path.InSameRegion(gateX, gateY, flag.CenterX, flag.CenterY, true)) continue;
+                if (++nearbyThreats >= 2) return true;
+            }
+            return false;
         }
 
         double HomeCannonReadyAfter(double buildSeconds)

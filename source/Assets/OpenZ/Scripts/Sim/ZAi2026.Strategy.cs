@@ -327,9 +327,21 @@ namespace OpenZ.Sim
                 if (capturer != null && Occasion(factory.Id, capturer.Id, 9) < tuning.CancelChance &&
                     (!factory.Building || factory.ProductionTimeLeft > Math.Max(4, captureAt)))
                 {
-                    if (factory.Queue.Count > 0 && advanced) orders.CancelLast(factory);
-                    if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
-                    continue;
+                    if (level != ZBotDifficulty.Zod)
+                    {
+                        if (factory.Queue.Count > 0 && advanced) orders.CancelLast(factory);
+                        if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
+                        continue;
+                    }
+                    var flag = world.Zones[factory.ZoneIndex].Flag;
+                    double dx = flag.CenterX - capturer.CenterX, dy = flag.CenterY - capturer.CenterY;
+                    if (captureAt <= 2.4 && (dx * dx + dy * dy <= 30 * 30 ||
+                        dx * capturer.Dx + dy * capturer.Dy > 2 * Math.Sqrt(dx * dx + dy * dy)))
+                    {
+                        if (factory.Building && orders.Production(factory, null))
+                            suspendedProduction[factory] = world.Time + 4;
+                        continue;
+                    }
                 }
                 if (factory == home && fortCannonOrder != null) continue;
                 if (level == ZBotDifficulty.Zod)

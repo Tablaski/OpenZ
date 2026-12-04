@@ -9,6 +9,7 @@ namespace OpenZ.Sim
         readonly double[] localProductionCover = new double[duelResults.GetLength(0)];
         readonly int[] productionByType = new int[duelResults.GetLength(0)];
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
+        readonly Dictionary<ZObject, double> suspendedProduction = new();
 
         void CountProductionMatchups()
         {
@@ -40,6 +41,7 @@ namespace OpenZ.Sim
 
         void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced)
         {
+            if (suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) return;
             // In legacy mode the current unit also occupies a slot as the implicit repeat order.
             bool repeatOnly = !ZWorld.FifoQueueDeviation && factory.Queue.Count == 1 &&
                 factory.Queue[0] == factory.CurUnit;
@@ -59,16 +61,20 @@ namespace OpenZ.Sim
                 if (CanPlanFactoryUnit(factory, type) && !LowTechProduction(type) && type != "apc") better = true;
             }
             bool boarding = gruntAvailable && NeedsBoardingCrews(factory);
-            bool Excluded(string type) => type == "gatling" && (mobile || better) ||
-                better && (type == "jeep" || type == "grunt" && !boarding);
+            bool Excluded(string type) => type == "gatling" && (mobile || better) || better && type == "grunt" && !boarding;
 
             var focus = ProductionFocus(factory, enemy);
             double deadline = PrepareProductionOpposition(focus);
             if (enemy != null && defenseFort == home && homeThreat.Deadline <= 35)
                 deadline = Math.Min(deadline, homeThreat.Deadline);
+            var jeep = better ? world.S.Unit("jeep") : null;
+            double jeepTime = jeep == null ? double.PositiveInfinity : factory.BuildTimeModified(jeep.build_time);
+            bool timelyJeep = better && jeepTime + 10 < deadline && !double.IsInfinity(deadline) &&
+                !CanDeliverUpgrade(factory, available, deadline + 8);
 
             bool firstWave = world.Time < 95 && factory.IsFort && factory.BuiltCount == 0;
-            double exponent = firstWave ? 1.40 : enemy != null ? .92 : advanced ? .55 : .72;
+            double exponent = firstWave && (factory.BuildLevel < 2 || homeThreatened) ? 1.40 :
+                enemy != null ? .92 : advanced ? .55 : .72;
             var current = factory.Building ? world.S.Unit(factory.CurUnit) : null;
             double currentMerit = current != null ? ProductionMerit(factory, current, remaining, enemy, board: boarding) : 0;
             double currentTime = current != null ? factory.BuildTimeModified(current.build_time) : 0;
@@ -88,6 +94,7 @@ namespace OpenZ.Sim
                 if (stats.Damage <= 0) continue;
                 double seconds = Math.Max(1, factory.BuildTimeModified(stats.build_time));
                 double merit = ProductionMerit(factory, stats, seconds, enemy, board: boarding);
+                if (type == "jeep" && better && !timelyJeep) continue;
                 double after = DeliveryScore(merit, remaining + seconds, deadline, exponent);
                 if (type == factory.CurUnit) after *= 1.12;
                 if (after > nextValue) { bestNext = type; nextValue = after; }
@@ -103,10 +110,26 @@ namespace OpenZ.Sim
                 return;
             }
             // Reordering the same two units exposes the opportunity cost of discarded build time.
-            if (bestRestart != null && (Excluded(current.name) || restartValue > (keepValue + nextValue) * 1.12))
+            bool weakDefault = better && !timelyJeep && current.name == "jeep" && remaining > 12;
+            double switchingCost = 1.24 + .55 * factory.ProductionProgress;
+            if (bestRestart != null && (Excluded(current.name) || weakDefault ||
+                remaining > 9 && world.Time - factory.BInit >= 12 &&
+                restartValue > (keepValue + nextValue) * switchingCost))
                 RecordZodProduction(factory, bestRestart, queue: false);
             else if (remaining <= 9 && bestNext != null && bestNext != current.name)
                 RecordZodProduction(factory, bestNext, queue: true);
+        }
+
+        bool CanDeliverUpgrade(ZObject factory, IReadOnlyList<string> available, double deadline)
+        {
+            foreach (string type in available)
+            {
+                if (LowTechProduction(type) || !CanPlanFactoryUnit(factory, type) ||
+                    world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0) continue;
+                double seconds = factory.BuildTimeModified(stats.build_time);
+                if (seconds <= deadline) return true;
+            }
+            return false;
         }
 
         bool CanPlanFactoryUnit(ZObject factory, string type) => factory != home || !ZBuildLists.IsCannon(type);

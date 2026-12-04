@@ -262,8 +262,9 @@ namespace OpenZ.Sim
         /// <summary>DV23: this unit's current attack flies over obstacles: howitzer, Mobile Missile (MLRS), the fort gun, and a
         /// robot whose squad carries grenades (it throws them, ProcessAttackDamage).</summary>
         public bool ArcingFire =>
-            (Kind == ZKind.Cannon && Type == "howitzer") || (Kind == ZKind.Vehicle && Type == "missile_launcher" && !UsesClassicMissileLauncher) || IsFort ||
+            (Kind == ZKind.Cannon && CannonUsesArcingFire(Type)) || (Kind == ZKind.Vehicle && Type == "missile_launcher" && !UsesClassicMissileLauncher) || IsFort ||
             (Kind == ZKind.Robot && (Grenades > 0 || (Leader != null && Leader.Grenades > 0)));
+        internal static bool CannonUsesArcingFire(string type) => type == "howitzer";
         /// <summary>DV23 applies to this unit's fire right now (deviation on, direct fire).</summary>
         public bool LosActive => ZWorld.LosDeviation && World != null && !ArcingFire;
         /// <summary>DV23: a clear line to t for this unit's weapon (always true for arcing fire or with the deviation off).</summary>

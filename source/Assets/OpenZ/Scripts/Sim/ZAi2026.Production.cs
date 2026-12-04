@@ -250,12 +250,14 @@ namespace OpenZ.Sim
             {
                 string type = factory.StoredCannons[i];
                 if (world.DuelAllowsUnit(type) && world.S.Unit(type) is ZUnitSettings stats &&
-                    FindFactoryCannonSpot(factory, stats, enemy, out int x, out int y) && orders.PlaceCannon(factory, x, y, i))
+                    FindFactoryCannonSpot(factory, stats, enemy, out int x, out int y, rankCoverage: true) &&
+                    orders.PlaceCannon(factory, x, y, i))
                     return;
             }
         }
 
-        bool FindFactoryCannonSpot(ZObject factory, ZUnitSettings stats, ZObject enemy, out int bestX, out int bestY)
+        bool FindFactoryCannonSpot(ZObject factory, ZUnitSettings stats, ZObject enemy, out int bestX, out int bestY,
+            bool rankCoverage = false)
         {
             bestX = bestY = 0;
             var flag = world.ZoneOf(factory)?.Flag;
@@ -272,18 +274,27 @@ namespace OpenZ.Sim
             }
             bool exit = factory.GetCreationMovePoint(out int exitX, out int exitY);
             long best = long.MaxValue;
+            long bestCoverage = -1;
+            int reach = CannonMaxRange(stats);
             int centerX = flag.CenterX / 16, centerY = flag.CenterY / 16;
             for (int y = centerY - 7; y <= centerY + 7; y++)
             for (int x = centerX - 7; x <= centerX + 7; x++)
             {
                 int px = x * 16 + 16, py = y * 16 + 16;
                 long distance = ZAiGeometry.DistanceSquared(flag, px, py);
-                if (distance < 48L * 48 || !InCannonCoverage(stats, px, py, flag.CenterX, flag.CenterY) ||
+                if (distance < 48L * 48 || distance > (long)reach * reach ||
                     exit && (long)(px - exitX) * (px - exitX) + (long)(py - exitY) * (py - exitY) < 48L * 48)
                     continue;
+                var position = CannonPosition(x, y);
+                if (!CannonCanFire(stats, position, flag.CenterX, flag.CenterY)) continue;
+                bool coversApproach = CannonCanFire(stats, position, aimX, aimY);
                 long score = distance;
-                if (!InCannonCoverage(stats, px, py, aimX, aimY)) score += (long)stats.attack_radius * stats.attack_radius;
-                if (score >= best || !world.CannonPlacable(factory, x, y)) continue;
+                if (!coversApproach) score += (long)stats.attack_radius * stats.attack_radius;
+                if (!rankCoverage && score >= best || !world.CannonPlacable(factory, x, y)) continue;
+                long coverage = rankCoverage ? CannonCoverage(stats, position) : 0;
+                if (rankCoverage && coversApproach) coverage += (long)stats.attack_radius * stats.attack_radius;
+                if (coverage < bestCoverage || coverage == bestCoverage && score >= best) continue;
+                bestCoverage = coverage;
                 best = score;
                 bestX = x;
                 bestY = y;

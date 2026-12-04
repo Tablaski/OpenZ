@@ -11,7 +11,6 @@ namespace OpenZ.Sim
 
         readonly List<(ZObject Unit, ZWaypoint Order, double Score)> defenseCandidates =
             new List<(ZObject Unit, ZWaypoint Order, double Score)>();
-        readonly List<ZWaypoint> gateDefensePosts = new(4);
         readonly Dictionary<int, (ZWaypoint Order, double Until)> defenseCommitments = new();
         ZObject bridgeShooter, preparedBridge;
         double bridgeShotBefore, bridgePlanExpires;
@@ -88,18 +87,10 @@ namespace OpenZ.Sim
                 return order != 0 ? order : a.Unit.Id.CompareTo(b.Unit.Id);
             });
             int committed = 0;
-            gateDefensePosts.Clear();
             foreach (var candidate in defenseCandidates)
             {
                 var unit = candidate.Unit;
                 var order = candidate.Order;
-                bool gatePost = level == ZBotDifficulty.Zod && fort && order.mode == WpMode.Move &&
-                    Math.Abs(order.x - gateX) <= 68 && Math.Abs(order.y - gateY) <= 68;
-                if (gatePost && !GatePostAvailable(order.x, order.y))
-                {
-                    if (!TryGateDefenseOrder(unit, gateX, gateY, out order, out double arrival, spread: true) ||
-                        defenseFort == home && arrival > homeThreat.Deadline) continue;
-                }
                 if (!MaintainsDefense(unit, order))
                 {
                     if (!orders.Send(unit, order, planned, urgent: fort,
@@ -107,7 +98,6 @@ namespace OpenZ.Sim
                     if (level == ZBotDifficulty.Zod && fort)
                         defenseCommitments[unit.Id] = (order, world.Time + 1.5);
                 }
-                if (gatePost) gateDefensePosts.Add(order);
                 planned.Add(unit.Id);
                 withdrawals.Remove(unit.Id);
                 if (++committed >= defenseCommitment) break;
@@ -181,8 +171,8 @@ namespace OpenZ.Sim
                 eta = level == ZBotDifficulty.Zod && fort
                     ? TimeToFire(unit, defenseThreat, defenseFort == home ? homeThreat.Deadline : 30)
                     : (inRange ? 0 : approach / speed) + unit.AiWeaponWait;
-                if (double.IsFinite(eta) && (!fort || inRange || defenseFort != home || eta <= homeThreat.Deadline))
-                    return true;
+                if (fort && double.IsInfinity(eta)) eta = (inRange ? 0 : approach / speed) + unit.AiWeaponWait;
+                if (!fort || inRange || defenseFort != home || eta <= homeThreat.Deadline) return true;
             }
 
             eta = double.PositiveInfinity;
@@ -195,49 +185,23 @@ namespace OpenZ.Sim
                 if (TryCornerPost(unit, defenseFort, cornerX, cornerY, out int postX, out int postY))
                 {
                     order = ZWaypoint.Move(postX, postY);
-                    eta = level == ZBotDifficulty.Zod ? Math.Max(SalvageTravel(unit, postX, postY), unit.AiWeaponWait) :
-                        Math.Sqrt(ZAiGeometry.DistanceSquared(unit, postX, postY)) / speed + unit.AiWeaponWait;
-                    if (double.IsFinite(eta)) return true;
+                    eta = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, postX, postY)) / speed + unit.AiWeaponWait;
+                    return true;
                 }
             }
             // Cover the approach from the side of the gate, where defenders can fire without pursuing.
-            return TryGateDefenseOrder(unit, gateX, gateY, out order, out eta);
-        }
-
-        bool GatePostAvailable(int x, int y)
-        {
-            foreach (var post in gateDefensePosts)
-            {
-                long dx = post.x - x, dy = post.y - y;
-                if (dx * dx + dy * dy < 36L * 36) return false;
-            }
-            return true;
-        }
-
-        bool TryGateDefenseOrder(ZObject unit, int gateX, int gateY, out ZWaypoint order, out double eta, bool spread = false)
-        {
-            order = ZWaypoint.Cleared;
-            eta = double.PositiveInfinity;
             double dx = gateX - defenseFort.CenterX, dy = gateY - defenseFort.CenterY;
             double length = Math.Sqrt(dx * dx + dy * dy);
             if (length < 1) return false;
             int side = (unit.CenterX - gateX) * -dy + (unit.CenterY - gateY) * dx < 0 ? -1 : 1;
-            int count = level == ZBotDifficulty.Zod ? 6 : 3;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < 3; i++)
             {
-                int position = i % 3, depth = i < 3 ? 20 : 56;
-                int offset = position == 2 ? 0 : (position == 0 ? side : -side) * 32;
-                int x = gateX + (int)((dx * depth - dy * offset) / length);
-                int y = gateY + (int)((dy * depth + dx * offset) / length);
-                if (spread && !GatePostAvailable(x, y) || !Reachable(unit, x, y)) continue;
-                if (level == ZBotDifficulty.Zod)
-                {
-                    if (world.EngageBarrierBetween(x, y, gateX, gateY)) continue;
-                    eta = Math.Max(SalvageTravel(unit, x, y), unit.AiWeaponWait);
-                    if (!double.IsFinite(eta)) continue;
-                }
-                else eta = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) / Math.Max(1, unit.AiTravelSpeed) + unit.AiWeaponWait;
+                int offset = i == 2 ? 0 : (i == 0 ? side : -side) * 32;
+                int x = gateX + (int)((dx * 20 - dy * offset) / length);
+                int y = gateY + (int)((dy * 20 + dx * offset) / length);
+                if (!Reachable(unit, x, y)) continue;
                 order = ZWaypoint.Move(x, y);
+                eta = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) / speed + unit.AiWeaponWait;
                 return true;
             }
             return false;

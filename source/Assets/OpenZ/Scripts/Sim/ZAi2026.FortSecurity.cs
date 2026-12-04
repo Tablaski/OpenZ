@@ -394,7 +394,7 @@ namespace OpenZ.Sim
                     if (home.CurUnit == type) orders.StopProductionKeepQueue(home);
                     fortCannonOrder = null;
                 }
-                if (world.DuelAllowsUnit(type) && FindFortCannonSpot(type, gateX, gateY, out int x, out int y) &&
+                if (world.DuelAllowsUnit(type) && FindFortCannonSpot(type, gateX, gateY, out int x, out int y, rankCoverage: true) &&
                     orders.PlaceCannon(home, x, y, i)) return;
             }
 
@@ -437,7 +437,7 @@ namespace OpenZ.Sim
                 if (mustRestart && (seconds + tuning.Strategy > homeThreat.Deadline || home.Queue.Count != 0)) continue;
                 double value = stats.Damage * Math.Min(300, stats.attack_radius) /
                     (Math.Max(.2, stats.attack_speed) * (level == ZBotDifficulty.Zod ? seconds : Math.Sqrt(seconds)));
-                if (perimeterGap && InCannonCoverage(stats, x * 16 + 16, y * 16 + 16, perimeterX, perimeterY)) value *= 1.65;
+                if (perimeterGap && CannonCanFire(stats, CannonPosition(x, y), perimeterX, perimeterY)) value *= 1.65;
                 if (value <= bestValue) continue;
                 best = type;
                 restart = mustRestart;
@@ -472,12 +472,15 @@ namespace OpenZ.Sim
             return time;
         }
 
-        bool FindFortCannonSpot(string type, int gateX, int gateY, out int bestX, out int bestY)
+        bool FindFortCannonSpot(string type, int gateX, int gateY, out int bestX, out int bestY, bool rankCoverage = false)
         {
             bestX = bestY = 0;
             var stats = world.S.Unit(type);
             if (stats == null || stats.attack_radius <= 0 || world.ZoneOf(home) == null) return false;
+            rankCoverage &= level == ZBotDifficulty.Zod;
             double best = double.PositiveInfinity;
+            long bestCoverage = -1;
+            int reach = level == ZBotDifficulty.Zod ? CannonMaxRange(stats) : stats.attack_radius;
             int centerX = gateX / 16, centerY = gateY / 16;
             double approachX = gateX - home.CenterX, approachY = gateY - home.CenterY;
             double approachLength = Math.Sqrt(approachX * approachX + approachY * approachY);
@@ -489,18 +492,26 @@ namespace OpenZ.Sim
                 int distanceSquared = dx * dx + dy * dy;
                 bool onApproach = dx * approachX + dy * approachY >= 0 &&
                     Math.Abs(dx * approachY - dy * approachX) < 32 * approachLength;
-                if (onApproach || distanceSquared < 48 * 48 || distanceSquared > stats.attack_radius * stats.attack_radius) continue;
+                if (onApproach || distanceSquared < 48 * 48 || distanceSquared > (long)reach * reach) continue;
                 double score = distanceSquared;
+                bool coversPerimeter = false;
+                var position = default(CannonFiringPosition);
                 if (level == ZBotDifficulty.Zod)
                 {
-                    if (!InCannonCoverage(stats, px, py, gateX, gateY)) continue;
-                    if (px >= home.LocX && px <= home.LocX + home.WidthPix &&
-                        py >= home.LocY && py <= home.LocY + home.HeightPix && world.AreaIsFortTurret(x, y))
-                        score *= .72;
-                    if (perimeterThreat != null && !InCannonCoverage(stats, px, py, perimeterX, perimeterY))
-                        score += stats.attack_radius * stats.attack_radius;
+                    position = CannonPosition(x, y);
+                    if (!CannonCanFire(stats, position, gateX, gateY)) continue;
+                    if (position.OnFort) score *= .72;
+                    if (perimeterThreat != null)
+                    {
+                        coversPerimeter = CannonCanFire(stats, position, perimeterX, perimeterY);
+                        if (!coversPerimeter) score += (long)stats.attack_radius * stats.attack_radius;
+                    }
                 }
-                if (score >= best || !world.CannonPlacable(home, x, y)) continue;
+                if (!rankCoverage && score >= best || !world.CannonPlacable(home, x, y)) continue;
+                long coverage = rankCoverage ? CannonCoverage(stats, position) : 0;
+                if (rankCoverage && coversPerimeter) coverage += 2L * stats.attack_radius * stats.attack_radius;
+                if (coverage < bestCoverage || coverage == bestCoverage && score >= best) continue;
+                bestCoverage = coverage;
                 best = score;
                 bestX = x;
                 bestY = y;
@@ -508,11 +519,67 @@ namespace OpenZ.Sim
             return best < double.PositiveInfinity;
         }
 
-        bool InCannonCoverage(ZUnitSettings stats, int x, int y, int targetX, int targetY)
+        static readonly (int X, int Y)[] cannonDirections = {
+            (100, 0), (87, 50), (50, 87), (0, 100), (-50, 87), (-87, 50),
+            (-100, 0), (-87, -50), (-50, -87), (0, -100), (50, -87), (87, -50)
+        };
+
+        readonly struct CannonFiringPosition
         {
-            long dx = (long)x - targetX, dy = (long)y - targetY;
-            return dx * dx + dy * dy <= (long)stats.attack_radius * stats.attack_radius &&
-                !world.EngageBarrierBetween(x, y, targetX, targetY);
+            internal readonly int X, Y, Height, SightExemption;
+            internal readonly bool OnFort;
+
+            internal CannonFiringPosition(int x, int y, int height, int exemption, bool onFort)
+            {
+                X = x; Y = y; Height = height; SightExemption = exemption; OnFort = onFort;
+            }
+        }
+
+        static int CannonMaxRange(ZUnitSettings stats) => ZWorld.HighGroundDeviation ?
+            ZWorld.HighGroundRange(stats.attack_radius) : stats.attack_radius;
+
+        CannonFiringPosition CannonPosition(int tileX, int tileY)
+        {
+            int x = tileX * 16 + 16, y = tileY * 16 + 16;
+            bool onFort = home != null && x >= home.LocX && x < home.LocX + home.WidthPix &&
+                y >= home.LocY && y < home.LocY + home.HeightPix && world.AreaIsFortTurret(tileX, tileY);
+            int platform = world.PlatformSeatIdAt(tileX + 1, tileY + 1);
+            int height = onFort ? ZWorld.HighLevelTop : world.PlatformDeckLevel(tileX + 1, tileY + 1);
+            return new CannonFiringPosition(x, y, height, platform != 0 ? platform : onFort ? home.Id : 0, onFort);
+        }
+
+        bool CannonCanFire(ZUnitSettings stats, CannonFiringPosition site, int targetX, int targetY)
+        {
+            int tileX = targetX >> 4, tileY = targetY >> 4;
+            if (!world.Path.TileOnMap(tileX, tileY)) return false;
+            int range = ZWorld.HighGroundDeviation && site.Height > world.PlatformDeckLevel(tileX, tileY)
+                ? ZWorld.HighGroundRange(stats.attack_radius) : stats.attack_radius;
+            long dx = (long)site.X - targetX, dy = (long)site.Y - targetY;
+            return dx * dx + dy * dy <= (long)range * range &&
+                !world.EngageBarrierBetween(site.X, site.Y, targetX, targetY) &&
+                (!ZWorld.LosDeviation || ZObject.CannonUsesArcingFire(stats.name) ||
+                    world.Sight.ClearUncached(site.X, site.Y, site.SightExemption, targetX, targetY,
+                        world.PlatformSeatIdAt(tileX, tileY)));
+        }
+
+        long CannonCoverage(ZUnitSettings stats, CannonFiringPosition site)
+        {
+            int radius = site.Height > ZWorld.HighLevelGround ? CannonMaxRange(stats) : stats.attack_radius;
+            int inner = radius * 55 / 100, outer = radius * 93 / 100;
+            long area = 0;
+            foreach (var direction in cannonDirections)
+            {
+                if (CoversAt(direction, inner)) area += (long)inner * inner;
+                if (CoversAt(direction, outer)) area += (long)outer * outer;
+            }
+            return area;
+
+            bool CoversAt((int X, int Y) direction, int distance)
+            {
+                int x = site.X + direction.X * distance / 100, y = site.Y + direction.Y * distance / 100;
+                return (world.Path.TilePassable(x >> 4, y >> 4, true) || world.Path.TilePassable(x >> 4, y >> 4, false)) &&
+                    CannonCanFire(stats, site, x, y);
+            }
         }
     }
 }

@@ -241,14 +241,33 @@ namespace OpenZ.Sim
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit == diversionUnit && AssaultReady ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
-                if (HandleTactics(unit) || unit.Waypoints.Count != 0 || HoldingFront(unit) || ScreenCovers(unit) ||
-                    HoldingExit(unit) || OpeningIdle(unit)) continue;
+                if (HandleTactics(unit) || (unit.Waypoints.Count != 0 && !IsHeadingToCapturedFlag(unit)) ||
+                    HoldingFront(unit) || ScreenCovers(unit) || HoldingExit(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);
-                if (objective != null)
+                if (objective != null && CanReachAlternativeSooner(unit, objective))
                     Issue(unit, objective, mode, mode == WpMode.EnterFort ||
                         mode == WpMode.Move && level >= ZBotDifficulty.Alright && DangerousFor(objective) != null);
-                else if (!TryExploreFlag(unit) && AllowsTactic(Tactic.Scout, unit.Id)) TryScout(unit);
+                else if (unit.Waypoints.Count == 0 && !TryExploreFlag(unit) && AllowsTactic(Tactic.Scout, unit.Id))
+                    TryScout(unit);
             }
+        }
+
+        bool IsHeadingToCapturedFlag(ZObject unit)
+        {
+            if (level != ZBotDifficulty.Zod || unit.AttackObject != null || unit.Waypoints.Count != 1) return false;
+            var order = unit.Waypoints[0];
+            return order.mode == WpMode.Move && order.refId >= 0 &&
+                world.Get(order.refId) is ZObject flag && flag.Type == "flag" &&
+                world.AreAllied(team, flag.Owner) &&
+                ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 160L * 160;
+        }
+
+        bool CanReachAlternativeSooner(ZObject unit, ZObject target)
+        {
+            if (unit.Waypoints.Count == 0) return true;
+            var order = unit.Waypoints[0];
+            double latest = SalvageTravel(unit, order.x, order.y) - 2;
+            return double.IsFinite(SalvageTravel(unit, target.CenterX, target.CenterY, before: latest));
         }
 
         bool OpeningIdle(ZObject unit)

@@ -17,6 +17,7 @@ namespace OpenZ.Multiplayer
         internal const string FindPlayersModePreference = "oz_vk_find_players_mode";
         internal const string FindPlayersAlertsPreference = "oz_vk_find_players_alerts";
         internal const string FindPlayersGhostsPreference = "oz_vk_find_players_ghosts";
+        const int FindInvitationLimit = 7;
         static readonly string[] FindAlertTitles = { "Games with open seats", "Players available", "Direct messages", "Invitations" };
         static readonly Color32[] FindAlertColors = { new(166, 216, 129, 255), new(166, 216, 129, 255), new(138, 198, 239, 255), new(245, 174, 80, 255) };
         string findId = Guid.NewGuid().ToString("N");
@@ -428,16 +429,24 @@ namespace OpenZ.Multiplayer
 
         string FindName(string id) => findState.players.FirstOrDefault(player => player.id == id)?.name ?? "Player";
 
+        HashSet<string> FindReservedGuests(FindPlayersState state)
+        {
+            long now = FindPlayersDirectory.Now;
+            return state.invitations.Where(invitation => invitation.from == findId && invitation.response >= 0 && invitation.until >= now)
+                .Select(invitation => invitation.to).ToHashSet(StringComparer.Ordinal);
+        }
+
         void InviteFindSelected()
         {
             string batch = Guid.NewGuid().ToString("N");
             var selected = findSelected.ToArray();
             UpdateFindDirectory(state =>
             {
-                int room = 7 - state.invitations.Where(i => i.from == findId && i.response >= 0).Select(i => i.to).Distinct().Count();
-                foreach (string target in selected.Where(target => state.players.Exists(player => player.id == target && player.available &&
+                var reserved = FindReservedGuests(state);
+                int room = FindInvitationLimit - reserved.Count;
+                foreach (string target in selected.Where(target => target != findId && state.players.Exists(player => player.id == target && player.available &&
                     player.compatibility == findCompatibility && player.activity != "In Multiplayer") &&
-                    !state.invitations.Exists(i => i.from == findId && i.to == target && i.response >= 0)).Take(Math.Max(0, room)))
+                    !reserved.Contains(target)).Take(Math.Max(0, room)))
                     state.invitations.Add(new FindInvitation { id = Guid.NewGuid().ToString("N"), from = findId, to = target, batch = batch, until = FindPlayersDirectory.Expires(10) });
             });
             findBatch = batch;

@@ -84,12 +84,15 @@ namespace OpenZ.Multiplayer
             if (FindOnlineConfigured) Label(left, "CONNECTION", 655, 70, 180, 16, OzUi.Muted);
             var people = FindAvailablePlayers.OrderBy(player => player.activity == "Idle" ? 0 : 1)
                 .ThenBy(player => player.name, StringComparer.OrdinalIgnoreCase).ToArray();
+            var reserved = FindReservedGuests(findState);
+            int inviteSlots = Math.Max(0, FindInvitationLimit - reserved.Count);
             var visible = Scroll(left, 24, 104, 1102, height - 205, false, Math.Max(height - 205, people.Length * 67));
             if (people.Length == 0) Label(visible, "No compatible players are available right now.", 18, 19, 1000, 22, OzUi.Muted);
             for (int i = 0; i < people.Length; i++)
             {
                 var player = people[i];
                 bool selected = findSelected.Contains(player.id);
+                bool invited = reserved.Contains(player.id);
                 var row = FindRow(visible, i, 1102, 67, selected);
                 Label(row, player.name, 14, 19, 278, 23, OzUi.Ink);
                 Label(row, player.activity, 301, 22, 221, 19, OzUi.Ink);
@@ -102,17 +105,18 @@ namespace OpenZ.Multiplayer
                         ? "Measure ping to this player on demand. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
-                Button(row, selected ? "REMOVE" : "SELECT", 801, 12, 122, () =>
+                Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 801, 12, 122, () =>
                 {
-                    if (!findSelected.Remove(player.id) && findSelected.Count < 7) findSelected.Add(player.id);
+                    if (!findSelected.Remove(player.id) && findSelected.Count < inviteSlots) findSelected.Add(player.id);
                     dirty = true;
-                }, enabled: player.activity != "In Multiplayer", height: 43);
+                }, enabled: selected || !invited && player.activity != "In Multiplayer" && findSelected.Count < inviteSlots, height: 43);
                 Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
                     enabled: !FindOnlineConfigured || findAvailable, height: 43);
             }
-            Label(left, findSelected.Count + " selected", 28, height - 77, 430, 20, OzUi.Muted);
+            Label(left, findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots"),
+                28, height - 77, 560, 20, OzUi.Muted);
             Button(left, "INVITE SELECTED (" + findSelected.Count + ")", 800, height - 84, 326, InviteFindSelected, true,
-                findAvailable && findSelected.Count > 0);
+                findAvailable && findSelected.Count > 0 && inviteSlots > 0);
 
             var group = Panel("YOUR GROUP", 1228, top, 633, 296);
             var members = FindGroup();

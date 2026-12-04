@@ -475,7 +475,8 @@ namespace OpenZ.Multiplayer
             if (findAvailable)
                 for (int i = findCounts.Length - 1; i >= 0; i--)
                     if (findCounts[i] > 0) { category = i; break; }
-            int key = show ? (main ? 100 : 0) + (page == Page.PvP ? 200 : 0) + (findAvailable ? 300 : 0) + (category + 1) * 10 + findToast + 1 : -2;
+            int key = show ? (main ? 100 : 0) + (page == Page.PvP ? 200 : 0) + (findAvailable ? 300 : 0) +
+                (showUpdate ? 1000 : 0) + (category + 1) * 10 + findToast + 1 : -2;
             if (key == findStatusKey) return;
             findStatusKey = key;
             if (findStatusRoot) { findStatusRoot.gameObject.SetActive(false); Destroy(findStatusRoot.gameObject); }

@@ -92,6 +92,7 @@ namespace OpenZ
         RawImage hazardTop, hazardBottom;
         Image wmGlow, wmFace, wmFlash, sheen, eyebrowBg; OzText eyebrow, subtitle, hint;
         RectTransform eyebrowRt, wmRoot, chartRt, flankL, flankR;
+        CanvasGroup zodResultArt;
         readonly List<RectTransform> plates = new List<RectTransform>(); readonly List<OzText> plateValues = new List<OzText>(); readonly List<Image> plateFlash = new List<Image>();
         readonly List<System.Func<float, string>> plateFormat = new List<System.Func<float, string>>(); readonly List<float> plateTarget = new List<float>(), plateShown = new List<float>();
         readonly List<HudButton> buttons = new List<HudButton>(); Image focusRing; int focus;
@@ -179,6 +180,7 @@ namespace OpenZ
             var W = game.World; var me = hud.Player;
             kind = W.LocalSkirmishDefeat ? "defeat" : winner == Team.Neutral ? "draw" : W.AreAllied(winner, me) ? "victory" : "defeat";
             win = kind == "victory";
+            BuildZodResultArt(W, me);
             var portfolioMap = OzPortfolioLibrary.Find(game.level);
             if (portfolioMap != null && !portfolioScoreRecorded)
             {
@@ -436,6 +438,24 @@ namespace OpenZ
             plates.Add(p); plateValues.Add(v); plateFlash.Add(fl); plateFormat.Add(fmt); plateTarget.Add(value); plateShown.Add(0f);
         }
 
+        void BuildZodResultArt(ZWorld world, Team team)
+        {
+            zodResultArt = null;
+            if (OpenZ.Multiplayer.DuelRuntime.Active || team == Team.Neutral || world.Bots.Any(bot => bot.Team == team)) return;
+            string resource = win && world.DirectlyEliminatedZod(team) ? "ZodVictory4K"
+                : kind == "defeat" && world.EliminatedByZodAlliance(team) ? "ZodDefeat4K" : null;
+            if (resource == null) return;
+            var texture = Resources.Load<Texture2D>("OpenZ/Loading/" + resource);
+            if (!texture) return;
+            var area = Hud.Node("ZOD result art", root);
+            area.anchorMin = new Vector2(0, 1);
+            area.anchorMax = new Vector2(.5f, 1);
+            area.offsetMin = new Vector2(24, -983);
+            area.offsetMax = new Vector2(-OzLayout.EndChartW * .5f - 18, -442);
+            zodResultArt = area.gameObject.AddComponent<CanvasGroup>();
+            OzZodLoadingArt.AddFitted(area, texture);
+        }
+
         static string BotLabel(ZBotDifficulty difficulty) => $"AI ({ZAiDifficulty.Label(difficulty).ToUpperInvariant()})";
 
         void BuildMatchTable(float x, (Team team, string name, ZBotDifficulty? difficulty)[] participants,
@@ -552,6 +572,7 @@ namespace OpenZ
             float kdim = OzEase.InOutSine(T(0f, OzMotion.Dur(DimEase, true)));
             if (post != null) post.Weight = kdim;
             if (dimImage) SetA(dimImage, dimTarget * kdim);
+            if (zodResultArt) zodResultArt.alpha = kdim;
             // 0.30 band opens from its centre line (240 ms); hazard bands slide in (300 ms) and scroll 20 u/s
             float kb = OzEase.OutCubic(T(0.3f, OzMotion.Dur(0.24f)));
             maskBox.sizeDelta = new Vector2(maskBox.sizeDelta.x, Mathf.Lerp(0f, OzLayout.RefH + 400f, kb * kb));

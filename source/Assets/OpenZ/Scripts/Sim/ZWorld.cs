@@ -623,7 +623,7 @@ namespace OpenZ.Sim
                 if (m.team != Team.Neutral && o.Health < hp0) { o.LastEnemyHit = Time; if (o.IsFort) { o.FortGunTakeHit(dmg); o.NoteFortAttack(m.attackerId, m.x, m.y); } }   // combat_nb_v1: NB31 hit time, DV25 the gun shares the fort's hits; fort_defender_v1 DV41: the attack's side
                 o.LastMissileHit = Time;
                 o.GunLossBlast(hp0, m);                                             // DV149: a heavy blast that leaves a mech under 20 % may knock its hand gun off (Sim/ZObject.MechGunLoss.cs)
-                UpdateObjectHealth(o, m.attackerId);
+                UpdateObjectHealth(o, m.attackerId, m.team);
                 if (m.team != Team.Neutral && o.Health < hp0) HelpCall(o, Get(m.attackerId));   // DV53: squad help
                 KnockOnBlast(o, m, ratio);
             }
@@ -763,16 +763,21 @@ namespace OpenZ.Sim
             if (ruin) RuinRevived(o);                                               // DV155: the owner's alternative only (RuinReviveDefault): Zod's default unit from now
         }
 
-        public void UpdateObjectHealth(ZObject o, int attackerId = -1)
+        public void UpdateObjectHealth(ZObject o, int attackerId = -1) =>
+            UpdateObjectHealth(o, attackerId, null);
+
+        void UpdateObjectHealth(ZObject o, int attackerId, Team? sourceTeam)
         {
             if (o == null || !o.Destroyed || o.HasProcessedDeath) return;
             o.HasProcessedDeath = true;
+            bool combatUnit = o.IsUnit && !o.IsFortDefender;
+            Team attacker = o.IsFort || combatUnit ? sourceTeam ?? GetAny(attackerId)?.Owner ?? Team.Neutral : Team.Neutral;
             RelayObjectDeath(o, attackerId);
             ShuttleDown(o);                                                         // DV118: the shuttle shot down in the air crashes with its passengers; on the ground they get out (Sim/ZWorld.Shuttle.cs)
             PlatformFell(o);                                                        // 1.3 the Unit editor: a ramp platform takes what stands on it with it (Sim/ZWorld.Platforms.cs); nothing in a level
-            CheckDestroyedFort(o);
+            CheckDestroyedFort(o, attacker);
             CheckDestroyedBridge(o);
-            CheckNoUnitsDestroyFort(o.Owner);
+            CheckNoUnitsDestroyFort(o.Owner, combatUnit ? attacker : Team.Neutral);
         }
 
         void RelayObjectDeath(ZObject o, int attackerId)
@@ -819,20 +824,20 @@ namespace OpenZ.Sim
         }
 
         /// <summary>zserver.cpp:1675-1729: a destroyed fort eliminates its team (units die, buildings become rubble, its flags go neutral).</summary>
-        void CheckDestroyedFort(ZObject f)
+        void CheckDestroyedFort(ZObject f, Team attacker)
         {
             if (!f.IsFort) return;
             var team = f.Owner; if (team == Team.Neutral) return;
-            EliminateTeam(f, team);
+            EliminateTeam(f, team, attacker);
         }
 
         /// <summary>zserver.cpp:1925-1965: a team with no robot, vehicle or cannon left loses its forts.</summary>
-        void CheckNoUnitsDestroyFort(Team team)
+        void CheckNoUnitsDestroyFort(Team team, Team attacker)
         {
             if (team == Team.Neutral) return;
             if (Objects.Any(o => o.Owner == team && o.IsUnit && !o.Destroyed && o.KillAt < 0 && !o.IsFortDefender)) return;   // fort_defender_v1 DV41: the roof defender is the fort's, not a unit
             foreach (var f in Objects.Where(o => o.Owner == team && (o.Type == "fort_front" || o.Type == "fort_back") && !o.Destroyed).ToList())
-            { f.SetHealth(0); UpdateObjectHealth(f); }
+            { f.SetHealth(0); UpdateObjectHealth(f, -1, attacker); }
         }
 
         /// <summary>zserver.cpp:1808-1874 after a driver hit.</summary>

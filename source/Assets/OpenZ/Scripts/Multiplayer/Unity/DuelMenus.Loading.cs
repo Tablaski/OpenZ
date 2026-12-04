@@ -9,7 +9,7 @@ namespace OpenZ.Multiplayer
     {
         string battlefieldLoadingMapId;
         AsyncOperation battlefieldLoad;
-        bool waitingForHostLoad, battlefieldReady;
+        bool waitingForHostLoad, battlefieldReady, battlefieldZodOpponent;
         OzText battlefieldStage, battlefieldProgress, battlefieldDetail;
         Image battlefieldFill;
         RawImage battlefieldPlanet;
@@ -20,12 +20,13 @@ namespace OpenZ.Multiplayer
         internal void ShowMultiplayerLoading(string mapId, bool waitingForHost = false) =>
             ShowBattlefieldLoading(mapId, Page.Loading, waitingForHost);
 
-        void ShowBattlefieldLoading(string mapId, Page loadingPage, bool waitingForHost = false)
+        void ShowBattlefieldLoading(string mapId, Page loadingPage, bool waitingForHost = false, bool zodOpponent = false)
         {
             battlefieldLoadingMapId = mapId;
             battlefieldLoad = null;
             battlefieldReady = false;
             waitingForHostLoad = waitingForHost;
+            battlefieldZodOpponent = zodOpponent;
             page = loadingPage;
             dirty = true;
         }
@@ -43,14 +44,15 @@ namespace OpenZ.Multiplayer
 
         void BuildBattlefieldLoading()
         {
-            var bed = Hud.Img(overlayRoot, "Loading backdrop", OzUi.GM950);
+            var zodArt = OzZodLoadingArt.Load(battlefieldZodOpponent);
+            var bed = Hud.Img(overlayRoot, "Loading backdrop", zodArt ? Color.black : (Color)OzUi.GM950);
             bed.rectTransform.Fill();
             bed.raycastTarget = true;
 
             string id = battlefieldLoadingMapId;
             var map = OzAiMapCatalog.FindSkirmishMap(id);
             string world = map?.World ?? (id == "L19" ? "city" : null);
-            var art = world == null ? null : Resources.Load<Texture2D>("OpenZ/AiMaps/Loading/" + world);
+            var art = zodArt || world == null ? null : Resources.Load<Texture2D>("OpenZ/AiMaps/Loading/" + world);
             battlefieldPlanet = null;
             if (art)
             {
@@ -62,6 +64,7 @@ namespace OpenZ.Multiplayer
 
             root = CreateSkirmishFrame(overlayRoot);
             root.name = "Battlefield loading frame";
+            if (zodArt) OzZodLoadingArt.Add(root, zodArt);
             float x = OzMenuLayout.LoadX, w = OzMenuLayout.LoadW;
             OzAnniversaryBadge.Build(root, x, OzMenuLayout.LoadTop - 46, 11);
             Hud.Label(root, "Mode", MultiplayerLoading ? "MULTIPLAYER" : "SKIRMISH", 20, OzUi.Amber, .17f)

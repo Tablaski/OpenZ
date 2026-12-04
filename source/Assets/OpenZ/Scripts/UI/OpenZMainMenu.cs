@@ -1425,19 +1425,24 @@ namespace OpenZ
         {
             loadingRoot = Hud.Node("Loading", root); loadingRoot.Fill();
             loadingCg = loadingRoot.gameObject.AddComponent<CanvasGroup>(); loadingCg.alpha = 0f;
-            var bed = Hud.Img(loadingRoot, "Bed", OzUi.GM950); bed.rectTransform.Fill();
-            var p = previews[focusCard];
-            var img = Raw(loadingRoot, "Poster");
-            Texture tex = LoadingStill(d.Id);
-            if (d.Id == "L19" && tex == null) tex = OzLevelInfo.Load(d.Id).Mini;
-            if (tex == null) tex = p.Poster != null ? p.Poster : p.VideoOk ? p.Frame : null;
-            if (tex != null) { img.texture = tex; img.uvRect = OzLevelPreview.Cover((float)tex.width / Mathf.Max(1, tex.height), (float)Screen.width / Mathf.Max(1, Screen.height)); img.color = Color.white; }
-            var gl = Raw(loadingRoot, "ScrimLeft"); gl.texture = Gradient(true); gl.color = OzUi.A(new Color32(10, 13, 11, 255), 0.5f);
-            gl.rectTransform.anchorMax = new Vector2(Mathf.Min(1f, 1100f / CW), 1f);
-            var gb = Raw(loadingRoot, "ScrimBottom"); gb.texture = Gradient(false); gb.color = OzUi.A(new Color32(10, 13, 11, 255), 0.9f);
-            gb.rectTransform.anchorMax = new Vector2(1f, 0.54f);
-            var vg = Hud.Kit(loadingRoot, "Vignette", "Backdrops/bd_vignette", new OzRect(0, 0, 10, 10), null, Image.Type.Simple); vg.rectTransform.Fill();
-            vg.enabled = OzKit.GetSprite("Backdrops/bd_vignette") != null;
+            var zodArt = OzZodLoadingArt.Load(OzAiSoloChoice.Level == ZBotDifficulty.Zod);
+            var bed = Hud.Img(loadingRoot, "Bed", zodArt ? Color.black : (Color)OzUi.GM950); bed.rectTransform.Fill();
+            if (zodArt) OzZodLoadingArt.Add(loadingRoot, zodArt);
+            else
+            {
+                var p = previews[focusCard];
+                var img = Raw(loadingRoot, "Poster");
+                Texture tex = LoadingStill(d.Id);
+                if (d.Id == "L19" && tex == null) tex = OzLevelInfo.Load(d.Id).Mini;
+                if (tex == null) tex = p.Poster != null ? p.Poster : p.VideoOk ? p.Frame : null;
+                if (tex != null) { img.texture = tex; img.uvRect = OzLevelPreview.Cover((float)tex.width / Mathf.Max(1, tex.height), (float)Screen.width / Mathf.Max(1, Screen.height)); img.color = Color.white; }
+                var gl = Raw(loadingRoot, "ScrimLeft"); gl.texture = Gradient(true); gl.color = OzUi.A(new Color32(10, 13, 11, 255), 0.5f);
+                gl.rectTransform.anchorMax = new Vector2(Mathf.Min(1f, 1100f / CW), 1f);
+                var gb = Raw(loadingRoot, "ScrimBottom"); gb.texture = Gradient(false); gb.color = OzUi.A(new Color32(10, 13, 11, 255), 0.9f);
+                gb.rectTransform.anchorMax = new Vector2(1f, 0.54f);
+                var vg = Hud.Kit(loadingRoot, "Vignette", "Backdrops/bd_vignette", new OzRect(0, 0, 10, 10), null, Image.Type.Simple); vg.rectTransform.Fill();
+                vg.enabled = OzKit.GetSprite("Backdrops/bd_vignette") != null;
+            }
             float x = OzMenuLayout.LoadX, w = OzMenuLayout.LoadW;
             OzAnniversaryBadge.Build(loadingRoot, x, OzMenuLayout.LoadTop - 46, 11f);                         // Z turns 30
             Hud.Label(loadingRoot, "Eyebrow", "PREPARING OPERATION L" + d.Number, 12, OzUi.Amber, 0.24f).At(x, OzMenuLayout.LoadTop);

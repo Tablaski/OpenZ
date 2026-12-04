@@ -621,7 +621,9 @@ namespace OpenZ.Multiplayer
             localSkirmish.Launch(LocalSkirmishHost);
             localSkirmish.MarkLoaded(LocalSkirmishHost, localSkirmish.Revision);
             OzPlayBlue.Disarm("local skirmish");
-            ShowBattlefieldLoading(map.Id, Page.SkirmishLoading);
+            int alliance = localSkirmish.Members.Single().Alliance;
+            bool zodOpponent = localSkirmish.Bots.Any(bot => bot.Alliance != alliance && bot.Difficulty == ZBotDifficulty.Zod);
+            ShowBattlefieldLoading(map.Id, Page.SkirmishLoading, zodOpponent: zodOpponent);
             StartCoroutine(LoadSkirmishMap(map));
         }
 

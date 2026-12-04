@@ -316,6 +316,8 @@ namespace OpenZ.Sim
         int skirmishEliminationEvent = -1;
         int linkedDefeatFort = -1;
         int multiplayerHumanSeats;
+        readonly Team?[] eliminationSources = new Team?[(int)Team.Black + 1];
+        int directEliminations;
         bool MultiplayerHumansEliminated => multiplayerHumanSeats != 0 &&
             (skirmishEliminated & multiplayerHumanSeats) == multiplayerHumanSeats;
 
@@ -354,9 +356,21 @@ namespace OpenZ.Sim
             return true;
         }
 
-        void EliminateTeam(ZObject fort, Team team)
+        internal bool DirectlyEliminatedZod(Team team) => Bots.Any(bot =>
+            bot.Difficulty == ZBotDifficulty.Zod && eliminationSources[(int)bot.Team] == team &&
+            (directEliminations & (1 << (int)bot.Team)) != 0 && !AreAllied(team, bot.Team));
+
+        internal bool EliminatedByZodAlliance(Team team)
         {
-            bool linked = linkedDefeatFort >= 0 && AreAllied(team, GetAny(linkedDefeatFort)?.Owner ?? Team.Neutral);
+            Team source = eliminationSources[(int)team] ?? Team.Neutral;
+            return source != Team.Neutral && !AreAllied(team, source) &&
+                Bots.Any(bot => bot.Difficulty == ZBotDifficulty.Zod && AreAllied(bot.Team, source));
+        }
+
+        void EliminateTeam(ZObject fort, Team team, Team attacker)
+        {
+            Team linkedTeam = linkedDefeatFort >= 0 ? GetAny(linkedDefeatFort)?.Owner ?? Team.Neutral : Team.Neutral;
+            bool linked = linkedTeam != Team.Neutral && AreAllied(team, linkedTeam);
             if (Map.skirmish)
             {
                 if (HasIndividualDefeatSequence && SkirmishEliminated(team)) return;
@@ -366,6 +380,11 @@ namespace OpenZ.Sim
                     !MultiplayerHumansEliminated && (localFort || !LocalSkirmishDefeat))
                     skirmishEliminationEvent = Events.Count;
                 skirmishEliminated |= 1 << (int)team;
+            }
+            if (!GameOver && !NoGameEnd && !eliminationSources[(int)team].HasValue)
+            {
+                eliminationSources[(int)team] = linked ? eliminationSources[(int)linkedTeam] ?? Team.Neutral : attacker;
+                if (!linked && attacker != Team.Neutral) directEliminations |= 1 << (int)team;
             }
             Events.Add(new ZEvent { type = ZEventType.TeamEliminated, objId = fort.Id, x = fort.CenterX, y = fort.CenterY,
                 value = (float)team, flag2 = linked, otherId = linked ? linkedDefeatFort : -1 });

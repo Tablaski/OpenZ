@@ -118,6 +118,17 @@ namespace OpenZ.Sim
         /// <summary>Stands still waiting for a bridge turn (bay or keep edge): for detours it is a parked unit.</summary>
         internal bool BridgeParked(ZObject o) => BridgeQueueEnabled && o.PS.bridge.queued != null && !OnHelper(o);
 
+        internal bool RetreatBlocksBridgeExit(int x, int y)
+        {
+            if (!Enabled || !BridgeQueueEnabled || bridges.Count == 0) return false;
+            // A movement order can complete slightly before its exact destination.
+            const int arrivalMargin = 8;
+            foreach (var lane in LanesNear(x, y))
+                if (lane.Bridge && x >= lane.KX0 - arrivalMargin && x < lane.KX1 + arrivalMargin &&
+                    y >= lane.KY0 - arrivalMargin && y < lane.KY1 + arrivalMargin) return true;
+            return false;
+        }
+
         public string BridgeQueueStats()
         {
             var parts = new List<string>();

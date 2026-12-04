@@ -42,6 +42,7 @@ namespace OpenZ.Multiplayer
         void OnApplicationQuit() => EndFindPlayers();
 
         static readonly bool FindPreviewFlag = Environment.GetCommandLineArgs().Contains("-oz-find-players-local");
+        static bool FindBriefing => ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive;
         bool FindLocalGame => ZGame.I && ZGame.I.World != null && ZGame.I.Replay == null && !R.InMatch &&
             SceneManager.GetActiveScene().name != "MainMenu" && OpenZHud.I;
         string FindActivity => R.InMatch || R.Connected || R.Connecting ? "In Multiplayer" :
@@ -311,7 +312,7 @@ namespace OpenZ.Multiplayer
             }
             if (findHostLink != null && !R.Connected) { findHostLink = null; RefreshFindDirectory(); }
             if (findToast >= 0 && now >= findToastEnd) { findToast = -1; findStatusKey = -1; }
-            if (page is not (Page.FindPlayers or Page.PvP or Page.Loading or Page.SkirmishLoading) &&
+            if (!FindBriefing && page is not (Page.FindPlayers or Page.PvP or Page.Loading or Page.SkirmishLoading) &&
                 findToast < 0 && findNotices.Count > 0 && now >= findNextToast)
             {
                 int next = findNotices.Dequeue();

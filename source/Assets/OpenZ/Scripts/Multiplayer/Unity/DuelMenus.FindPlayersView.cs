@@ -392,15 +392,20 @@ namespace OpenZ.Multiplayer
                 if (invitation != null) return FindName(invitation.from) + " invited you to play.";
             }
             int count = findCounts[category];
-            return category switch { 0 => count + " open seats in compatible games", 1 => count + " compatible players available",
-                2 => count + " unread messages", _ => "No pending invitations" };
+            return category switch
+            {
+                0 => count == 1 ? "1 open seat in a compatible game" : count + " open seats in compatible games",
+                1 => count == 1 ? "1 compatible player available" : count + " compatible players available",
+                2 => count == 1 ? "1 unread message" : count + " unread messages",
+                _ => "No pending invitations"
+            };
         }
 
         float FindPvPPanelY => SceneManager.GetActiveScene().name == "MainMenu" ? 305 : 57;
         void UpdatePvPStrip()
         {
             bool main = SceneManager.GetActiveScene().name == "MainMenu" && originalMenu;
-            bool show = canvas && findMode != 2 && (main || OpenZHud.I) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
+            bool show = canvas && findMode != 2 && (main || OpenZHud.I && !FindBriefing) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
                 (PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag);
             int category = -1;
             if (findAvailable)

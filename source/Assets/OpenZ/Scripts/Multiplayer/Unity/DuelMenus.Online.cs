@@ -424,7 +424,7 @@ namespace OpenZ.Multiplayer
                 else if (botsBySeat.TryGetValue(seat, out var bot))
                 {
                     OzAiMapBadge.Head(row.transform, new OzRect(72, 5, 21, 21));
-                    Label(row.transform, freeForAll ? "AI · " + BotDifficultyName(bot.Difficulty) : "AI Bot " + (seat + 1),
+                    Label(row.transform, freeForAll ? "AI · " + ZAiDifficulty.Label(bot.Difficulty) : "AI Bot " + (seat + 1),
                         99, 9, 171, 16, OzUi.Ink);
                     if (!freeForAll)
                     {
@@ -475,7 +475,6 @@ namespace OpenZ.Multiplayer
             rules.AiIdleSeconds[seat] != 0 || rules.AiFactoryCapture[seat] != 0 ||
             rules.Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit));
 
-        static string BotDifficultyName(ZBotDifficulty difficulty) => difficulty == ZBotDifficulty.Normal ? "Medium" : difficulty.ToString();
         static readonly ZBotDifficulty[] LobbyBotDifficulties = { ZBotDifficulty.Easy, ZBotDifficulty.Normal, ZBotDifficulty.Hard };
 
         void BuildLobbyAiGeneration(Transform parent, OzRect rect, bool modern, Action<bool> select, bool enabled = true,
@@ -505,7 +504,7 @@ namespace OpenZ.Multiplayer
             for (int i = 0; i < levels.Length; i++)
             {
                 var level = levels[i];
-                string label = BotDifficultyName(level).ToUpperInvariant();
+                string label = ZAiDifficulty.Label(level).ToUpperInvariant();
                 var button = Button(parent, label, rect.x + i * (cell + gap), rect.y, cell, () => select(level),
                     level == selected, enabled, height: rect.h, showSelection: true);
                 button.name = namePrefix + label;

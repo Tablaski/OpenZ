@@ -943,15 +943,17 @@ namespace OpenZ.Multiplayer
             else SendJson(DuelMessage.MatchStats, finalStats);
             finalStatsSent = FinalStatsReady = true;
         }
-        internal (Team team, string name)[] EndMatchParticipants()
+        internal (Team team, string name, ZBotDifficulty? difficulty)[] EndMatchParticipants()
         {
             var players = room != null
                 ? room.Members.Where(member => member.Seat.MayUsePlayerCommands)
-                    .Select(member => ((Team)(member.Seat.Position + 1), member.Name))
+                    .Select(member => ((Team)(member.Seat.Position + 1), member.Name, (ZBotDifficulty?)null))
                 : JoinedRoom.Humans.Where(member => member.Position >= 0)
-                    .Select(member => ((Team)(member.Position + 1), member.Name));
-            var bots = room != null ? room.Bots.Select(bot => bot.Position) : JoinedRoom.Bots.Select(bot => bot.Position);
-            return players.Concat(bots.Select(position => ((Team)(position + 1), "AI"))).OrderBy(player => player.Item1).ToArray();
+                    .Select(member => ((Team)(member.Position + 1), member.Name, (ZBotDifficulty?)null));
+            var bots = room != null
+                ? room.Bots.Select(bot => ((Team)(bot.Position + 1), "AI", (ZBotDifficulty?)bot.Difficulty))
+                : JoinedRoom.Bots.Select(bot => ((Team)(bot.Position + 1), "AI", (ZBotDifficulty?)bot.Difficulty));
+            return players.Concat(bots).OrderBy(player => player.Item1).ToArray();
         }
 
         internal void StartEndLobbyCountdown()

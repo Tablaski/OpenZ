@@ -10,6 +10,8 @@ namespace OpenZ.Sim
             IsModern(level) == modern ? level : modern ? ZBotDifficulty.Skilled : ZBotDifficulty.Normal;
         internal static readonly ZBotDifficulty[] Modern = { ZBotDifficulty.Noob, ZBotDifficulty.Alright, ZBotDifficulty.Skilled, ZBotDifficulty.Zod };
 
+        internal static string Label(ZBotDifficulty level) => level == ZBotDifficulty.Normal ? "Medium" : level.ToString();
+
         internal static string Hint(ZBotDifficulty level) => level switch
         {
             ZBotDifficulty.Noob => "Reacts slowly and makes frequent judgment mistakes.",

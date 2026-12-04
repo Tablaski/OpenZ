@@ -270,20 +270,24 @@ namespace OpenZ
             string sub = win ? $"{TeamColors.Name(me)} FORCES HOLD {level}"
                        : kind == "defeat" ? (winner == Team.Neutral ? defeat : $"{defeat} · {TeamColors.Name(enemy)} HOLDS {level}")
                        : "STALEMATE · NO FORCES LEFT";
+            var runtime = OpenZ.Multiplayer.DuelRuntime.I;
+            var participants = OpenZ.Multiplayer.DuelRuntime.Active && runtime.SkirmishRoom
+                ? runtime.EndMatchParticipants()
+                : W.LocalSkirmishPlayer != Team.Neutral
+                    ? W.Bots.Select(bot => (team: bot.Team, name: "AI", difficulty: (ZBotDifficulty?)bot.Difficulty))
+                        .Append((team: W.LocalSkirmishPlayer, name: "Player", difficulty: null)).OrderBy(person => person.team).ToArray()
+                    : System.Array.Empty<(Team team, string name, ZBotDifficulty? difficulty)>();
+            bool showMatchTable = participants.Length >= 3;
+            if (!showMatchTable)
+                foreach (var (team, _, difficulty) in participants)
+                    if (difficulty.HasValue)
+                        sub += $" · {TeamColors.Name(team)} {BotLabel(difficulty.Value)}";
             subtitle = Hud.Label(root, "Subtitle", sub, OzLayout.EndSubtitleSize, win ? (Color)OzUi.Ink : kind == "defeat" ? (Color)OzUi.AlertText : (Color)OzUi.Ink2, 0.22f);
             subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax = new Vector2(0.5f, 1);
             subtitle.At(0, OzLayout.EndSubtitleMid, OzH.C, true, 1400);
             subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax = new Vector2(0.5f, 1); subtitle.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             subtitle.rectTransform.anchoredPosition = new Vector2(0, -OzLayout.EndSubtitleMid);
 
-            var runtime = OpenZ.Multiplayer.DuelRuntime.I;
-            var participants = OpenZ.Multiplayer.DuelRuntime.Active && runtime.SkirmishRoom
-                ? runtime.EndMatchParticipants()
-                : W.LocalSkirmishPlayer != Team.Neutral
-                    ? W.Bots.Select(bot => (team: bot.Team, name: "AI"))
-                        .Append((team: W.LocalSkirmishPlayer, name: "Player")).OrderBy(person => person.team).ToArray()
-                    : System.Array.Empty<(Team team, string name)>();
-            bool showMatchTable = participants.Length >= 3;
             bool largeMatchTable = participants.Length > 4;
             if (showMatchTable)
             {
@@ -432,7 +436,10 @@ namespace OpenZ
             plates.Add(p); plateValues.Add(v); plateFlash.Add(fl); plateFormat.Add(fmt); plateTarget.Add(value); plateShown.Add(0f);
         }
 
-        void BuildMatchTable(float x, (Team team, string name)[] participants, Team local, Team winner, Color accent, bool large)
+        static string BotLabel(ZBotDifficulty difficulty) => $"AI ({ZAiDifficulty.Label(difficulty).ToUpperInvariant()})";
+
+        void BuildMatchTable(float x, (Team team, string name, ZBotDifficulty? difficulty)[] participants,
+            Team local, Team winner, Color accent, bool large)
         {
             float width = OzLayout.EndChartW;
             float height = large ? 425 : 220;
@@ -453,7 +460,7 @@ namespace OpenZ
             float rowHeight = large ? 34 : participants.Length == 4 ? 35 : 44;
             for (int i = 0; i < participants.Length; i++)
             {
-                var (team, name) = participants[i];
+                var (team, name, difficulty) = participants[i];
                 var row = Hud.Node(team.ToString(), matchTable).Place(new OzRect(26, 69 + i * rowHeight, width - 52, rowHeight - 3));
                 var fill = Hud.Img(row, "Background", i % 2 == 0 ? OzUi.GM950 : OzUi.GM900);
                 fill.rectTransform.Fill(); fill.raycastTarget = false;
@@ -463,7 +470,8 @@ namespace OpenZ
                 var safeName = name.Replace('<', '‹').Replace('>', '›');
                 if (safeName.Length > 19) safeName = safeName.Substring(0, 18) + "…";
                 float mid = (rowHeight - 3) * 0.5f;
-                Hud.Label(row, "Name", safeName + (team == local ? " (YOU)" : ""), 17, OzUi.Ink, 0f)
+                string label = difficulty.HasValue ? BotLabel(difficulty.Value) : safeName + (team == local ? " (YOU)" : "");
+                Hud.Label(row, "Name", label, 17, OzUi.Ink, 0f)
                     .At(32, mid, OzH.L, true, 156);
                 Hud.Label(row, "Team", TeamColors.Name(team), 13, OzUi.TeamText(team)).At(196, mid, OzH.L, true, 66);
                 bool won = winner != Team.Neutral && world.AreAllied(winner, team);

@@ -11,7 +11,6 @@ namespace OpenZ.Sim
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
         readonly Dictionary<ZObject, double> suspendedProduction = new();
         string openingFortVehicle;
-        bool reviewedOpeningVehicle;
 
         void StopProductionBeforeCapture()
         {
@@ -127,8 +126,7 @@ namespace OpenZ.Sim
             if (factory == home && factory.BuiltCount == 0 && !EmergencyAtHome)
             {
                 if (openingFortVehicle != null && factory.Building && factory.CurUnit == openingFortVehicle) return;
-                if (!reviewedOpeningVehicle && world.Time <= 12 && units.Count >= 4 && PlanOpeningFortVehicle(factory))
-                    return;
+                if (world.Time <= 12 && units.Count >= 4 && PlanOpeningFortVehicle(factory)) return;
             }
             if (remaining > 6 && productionReviews.TryGetValue(factory, out var previous) &&
                 previous.Start == factory.BInit && world.Time < previous.Review) return;
@@ -205,25 +203,17 @@ namespace OpenZ.Sim
 
         bool PlanOpeningFortVehicle(ZObject fort)
         {
-            reviewedOpeningVehicle = true;
             string best = null;
             double bestScore = 0;
             var light = world.S.Unit("light");
             if (light == null) return false;
-            var front = OpeningVehicleFront(fort, out double deadline);
-            double distance = front != null ? ZAiGeometry.Distance(fort, front) : 0;
-            double terrain = front != null && fort.GetCreationMovePoint(out int x, out int y) &&
-                !world.Path.DirectPathPossible(x, y, front.CenterX, front.CenterY, false, false) ? 1.45 : 1;
             foreach (string type in world.ProductionUnits(fort))
             {
                 if (ZBuildLists.IsRobot(type) || ZBuildLists.IsCannon(type) ||
                     world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0 ||
                     stats.MaxHealth <= light.MaxHealth && stats.attack_radius <= light.attack_radius) continue;
                 double time = Math.Max(1, fort.BuildTimeModified(stats.build_time));
-                double arrival = time + Math.Max(0, distance - stats.attack_radius) * terrain / Math.Max(1, stats.move_speed);
-                double late = Math.Max(0, arrival - deadline);
-                double score = Value(stats) * (1 + stats.attack_radius / 300d) /
-                    (Math.Sqrt(time) * (1 + late / 110));
+                double score = Value(stats) * (1 + stats.attack_radius / 300d) / Math.Sqrt(time);
                 if (score <= bestScore) continue;
                 best = type;
                 bestScore = score;
@@ -231,42 +221,6 @@ namespace OpenZ.Sim
             if (best == null || best != fort.CurUnit && !orders.Production(fort, best)) return false;
             openingFortVehicle = best;
             return true;
-        }
-
-        ZObject OpeningVehicleFront(ZObject fort, out double deadline)
-        {
-            deadline = double.PositiveInfinity;
-            if (!fort.GetCreationMovePoint(out int x, out int y)) return null;
-            ZObject front = null;
-            double best = 0;
-            foreach (var flag in world.Flags)
-            {
-                if (world.AreAllied(team, flag.Owner) ||
-                    ZAiGeometry.DistanceSquared(fort, flag.CenterX, flag.CenterY) > 1050L * 1050 ||
-                    !world.Path.InSameRegion(x, y, flag.CenterX, flag.CenterY, false)) continue;
-                double friendly = OpeningContactAt(units, flag);
-                double hostile = OpeningContactAt(enemies, flag);
-                if (friendly > 85 || hostile > 85) continue;
-                double meeting = Math.Max(friendly, hostile);
-                double score = FlagImportance(flag) / (1 + meeting * .05 + Math.Abs(friendly - hostile) * .10);
-                if (score <= best) continue;
-                best = score;
-                front = flag;
-                deadline = meeting + 145;
-            }
-            return front;
-        }
-
-        static double OpeningContactAt(List<ZObject> force, ZObject flag)
-        {
-            double eta = double.PositiveInfinity;
-            foreach (var unit in force)
-            {
-                if (!unit.IsMobile || unit.IsMinion || unit.IsFortDefender || !unit.CanAttack()) continue;
-                double distance = Math.Max(0, ZAiGeometry.Distance(unit, flag) - unit.AttackRadius * .5);
-                eta = Math.Min(eta, distance / Math.Max(1, unit.AiTravelSpeed));
-            }
-            return eta;
         }
 
         bool CanDeliverUpgrade(ZObject factory, IReadOnlyList<string> available, double deadline)

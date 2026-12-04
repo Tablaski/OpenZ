@@ -86,7 +86,6 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             RespondToDefense();
-            if (level == ZBotDifficulty.Zod) ReviewRepairApproaches();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             if (world.Time >= nextStrategy)
             {
@@ -115,12 +114,12 @@ namespace OpenZ.Sim
             if (level > ZBotDifficulty.Noob)
             {
                 PlanRepairCapture();
+                if (level == ZBotDifficulty.Zod) HoldProductionFlag();
                 if (level == ZBotDifficulty.Zod) PlanFrontDefense();
                 PlanFront();
                 if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
                 if (level == ZBotDifficulty.Zod) PlanGrenadeClaims();
                 PlanOpeningClaims();
-                if (level == ZBotDifficulty.Zod) HoldProductionFlag();
             }
             Act();
             bool needsChanged = level == ZBotDifficulty.Zod &&

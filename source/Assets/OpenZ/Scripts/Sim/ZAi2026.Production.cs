@@ -9,6 +9,7 @@ namespace OpenZ.Sim
         readonly double[] localProductionCover = new double[duelResults.GetLength(0)];
         readonly int[] productionByType = new int[duelResults.GetLength(0)];
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
+        readonly Dictionary<ZObject, double> factoryCannonReviews = new();
         readonly Dictionary<ZObject, double> suspendedProduction = new();
         string openingFortVehicle;
 
@@ -117,6 +118,7 @@ namespace OpenZ.Sim
 
         void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced)
         {
+            if (!factory.IsFort && factory.StoredCannons.Count != 0) DeployFactoryCannon(factory, enemy);
             if (suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) return;
             // In legacy mode the current unit also occupies a slot as the implicit repeat order.
             bool repeatOnly = !ZWorld.FifoQueueDeviation && factory.Queue.Count == 1 &&
@@ -133,16 +135,19 @@ namespace OpenZ.Sim
             productionReviews[factory] = (factory.BInit, world.Time + 2.5);
 
             var available = world.ProductionUnits(factory);
-            bool better = false, mobile = false, gruntAvailable = false;
+            bool better = false, mobile = false, gruntAvailable = false, betterCannon = false;
             foreach (string type in available)
             {
                 if (world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0) continue;
+                if (ZBuildLists.IsCannon(type)) { betterCannon |= type != "gatling"; continue; }
                 gruntAvailable |= type == "grunt";
-                mobile |= !ZBuildLists.IsCannon(type);
-                if (CanPlanFactoryUnit(factory, type) && !LowTechProduction(type) && type != "apc") better = true;
+                mobile = true;
+                if (!LowTechProduction(type) && type != "apc") better = true;
             }
             bool boarding = gruntAvailable && NeedsBoardingCrews(factory);
-            bool Excluded(string type) => type == "gatling" && (mobile || better) || better && type == "grunt" && !boarding;
+            bool Excluded(string type) => type == "gatling" && (mobile || betterCannon) || better && type == "grunt" && !boarding;
+            bool cannonOnly = !mobile && !factory.IsFort && factory.StoredCannons.Count == 0 &&
+                world.CannonsInZone(factory) < ZObject.MAX_STORED_CANNONS;
 
             var focus = ProductionFocus(factory, enemy);
             double deadline = PrepareProductionOpposition(focus);
@@ -164,9 +169,11 @@ namespace OpenZ.Sim
             double nextValue = 0, restartValue = 0;
             foreach (string type in available)
             {
-                if (!CanPlanFactoryUnit(factory, type) || Excluded(type) || boarding && type != "grunt") continue;
+                if (Excluded(type) || boarding && type != "grunt") continue;
                 var stats = world.S.Unit(type);
                 if (stats == null) continue;
+                if (ZBuildLists.IsCannon(type) && (!cannonOnly || !FindFactoryCannonSpot(factory, stats, enemy, out _, out _)))
+                    continue;
                 if (current == null && advanced && enemy == null && SupportProduction(factory, type))
                 {
                     RecordZodProduction(factory, type, queue: false);
@@ -227,7 +234,7 @@ namespace OpenZ.Sim
         {
             foreach (string type in available)
             {
-                if (LowTechProduction(type) || !CanPlanFactoryUnit(factory, type) ||
+                if (LowTechProduction(type) || ZBuildLists.IsCannon(type) ||
                     world.S.Unit(type) is not ZUnitSettings stats || stats.Damage <= 0) continue;
                 double seconds = factory.BuildTimeModified(stats.build_time);
                 if (seconds <= deadline) return true;
@@ -235,7 +242,54 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool CanPlanFactoryUnit(ZObject factory, string type) => factory != home || !ZBuildLists.IsCannon(type);
+        void DeployFactoryCannon(ZObject factory, ZObject enemy)
+        {
+            if (factoryCannonReviews.TryGetValue(factory, out double next) && world.Time < next) return;
+            factoryCannonReviews[factory] = world.Time + 4;
+            for (int i = 0; i < factory.StoredCannons.Count; i++)
+            {
+                string type = factory.StoredCannons[i];
+                if (world.DuelAllowsUnit(type) && world.S.Unit(type) is ZUnitSettings stats &&
+                    FindFactoryCannonSpot(factory, stats, enemy, out int x, out int y) && orders.PlaceCannon(factory, x, y, i))
+                    return;
+            }
+        }
+
+        bool FindFactoryCannonSpot(ZObject factory, ZUnitSettings stats, ZObject enemy, out int bestX, out int bestY)
+        {
+            bestX = bestY = 0;
+            var flag = world.ZoneOf(factory)?.Flag;
+            if (flag == null || flag.Owner != team || stats.attack_radius <= 0) return false;
+            FrontPressure(flag, out _, out var contact);
+            var approach = enemy ?? contact ?? frontFlag;
+            int aimX = flag.CenterX, aimY = flag.CenterY;
+            if (approach != null)
+            {
+                double dx = approach.CenterX - aimX, dy = approach.CenterY - aimY;
+                double step = Math.Min(1, 84 / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+                aimX += (int)(dx * step);
+                aimY += (int)(dy * step);
+            }
+            bool exit = factory.GetCreationMovePoint(out int exitX, out int exitY);
+            long best = long.MaxValue;
+            int centerX = flag.CenterX / 16, centerY = flag.CenterY / 16;
+            for (int y = centerY - 7; y <= centerY + 7; y++)
+            for (int x = centerX - 7; x <= centerX + 7; x++)
+            {
+                int px = x * 16 + 16, py = y * 16 + 16;
+                long distance = ZAiGeometry.DistanceSquared(flag, px, py);
+                if (distance < 48L * 48 || !InCannonCoverage(stats, px, py, flag.CenterX, flag.CenterY) ||
+                    exit && (long)(px - exitX) * (px - exitX) + (long)(py - exitY) * (py - exitY) < 48L * 48)
+                    continue;
+                long score = distance;
+                if (!InCannonCoverage(stats, px, py, aimX, aimY)) score += (long)stats.attack_radius * stats.attack_radius;
+                if (score >= best || !world.CannonPlacable(factory, x, y)) continue;
+                best = score;
+                bestX = x;
+                bestY = y;
+            }
+            return best < long.MaxValue;
+        }
 
         static bool LowTechProduction(string type) => type is "grunt" or "jeep" or "gatling";
 

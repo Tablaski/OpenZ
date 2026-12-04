@@ -157,7 +157,6 @@ namespace OpenZ.Sim
             double remaining = enemy.Health - CommittedFire(unit, enemy, unit.AiWeaponWait + .5);
             if (remaining <= 0) return .15;
             double danger = ZAiCombat.Firepower(enemy) * (enemy.WithinAttackRadius(unit) ? 1.25 : .85);
-            if (level == ZBotDifficulty.Zod && enemy.Stunned) danger *= .25;
             double stopping = Math.Clamp(unit.Damage / Math.Max(1, remaining), .15, 1.3);
             return (1 + danger) * (.5 + stopping);
         }
@@ -197,30 +196,13 @@ namespace OpenZ.Sim
             double weight = tuning.ApproachSupportWeight;
             double exchange = ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled);
             if (level == ZBotDifficulty.Zod)
-            {
                 exchange = AdjustForDuelReference(unit, target, exchange) *
                     GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
-                if (target.Stunned) exchange *= DisabledTargetAdvantage(unit, target);
-            }
             if (weight == 0) return exchange;
             double support = LocalSupport(unit, target);
             if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) && ScreenCovers(unit))
                 support *= support;
             return exchange * (1 + weight * (support - 1));
-        }
-
-        static double DisabledTargetAdvantage(ZObject unit, ZObject target)
-        {
-            double distance = ZAiGeometry.Distance(unit, target);
-            double travel = unit.WithinAttackRadius(target) ? 0 :
-                Math.Max(0, distance - unit.RangeTo(target) + 10) / Math.Max(1, unit.AiTravelSpeed);
-            double flight = unit.DamageIsMissile ? distance / Math.Max(1, unit.MissileSpeed) : 0;
-            double window = Math.Min(8, ZElectro.Seconds(target.StunTicksLeft)) -
-                Math.Max(travel, unit.AiWeaponWait) - flight;
-            if (window <= 0) return 1;
-            double damage = ZAiCombat.Firepower(unit) * (window + Math.Min(1, unit.AttackSpeed));
-            double freeDamage = Math.Min(.70, damage / Math.Max(1, target.Health));
-            return 1 / (1 - freeDamage);
         }
 
         double GrenadeFirepowerMultiplier(ZObject unit, ZObject target)
@@ -258,8 +240,7 @@ namespace OpenZ.Sim
             double opposition = 0;
             foreach (var guard in enemies)
             {
-                if (guard == target || !guard.CanAttackObject(unit) ||
-                    level == ZBotDifficulty.Zod && ZElectro.Seconds(guard.StunTicksLeft) >= 4) continue;
+                if (guard == target || !guard.CanAttackObject(unit)) continue;
                 int range = guard.RangeTo(unit) + (guard.IsMobile ? Math.Min(56, guard.MoveSpeed * 4) : 0);
                 if (ZAiGeometry.DistanceSquared(guard, x, y) <= (long)range * range)
                     opposition += ZAiCombat.Power(guard);
@@ -368,13 +349,11 @@ namespace OpenZ.Sim
             double lengthSquared = endX * endX + endY * endY;
             foreach (var o in allies)
                 if (o != unit && o.CanAttackObject(target) && o.WithinAttackRadius(target) &&
-                    (level != ZBotDifficulty.Zod || !o.Stunned) &&
                     (o.AttackObject == null || o.AttackObject == target))
                     friendly += ZAiCombat.Power(o);
             foreach (var o in enemies)
             {
-                if (o == target || !o.IsUnit || !o.CanAttack() || !o.CanAttackObject(unit) ||
-                    level == ZBotDifficulty.Zod && ZElectro.Seconds(o.StunTicksLeft) >= 4) continue;
+                if (o == target || !o.IsUnit || !o.CanAttack() || !o.CanAttackObject(unit)) continue;
                 double offsetX = o.CenterX - unit.CenterX, offsetY = o.CenterY - unit.CenterY;
                 double step = lengthSquared > 0 ? Math.Clamp((offsetX * endX + offsetY * endY) / lengthSquared, 0, 1) : 0;
                 double x = offsetX - step * endX, y = offsetY - step * endY;
@@ -518,8 +497,7 @@ namespace OpenZ.Sim
             double bestScore = 0;
             foreach (var target in objectives)
             {
-                if (target == sortieCannon || InWithdrawalArea(unit, target.CenterX, target.CenterY) ||
-                    level == ZBotDifficulty.Zod && unit.PathState.IsUnreachable(target.Id, world.Time)) continue;
+                if (target == sortieCannon || InWithdrawalArea(unit, target.CenterX, target.CenterY)) continue;
                 assigned.TryGetValue(target.Id, out int commitments);
                 if (commitments > 0 && (target.Type == "flag" || target.Type == "grenades" || target.CanBeEntered() || target.Type == "repair")) continue;
                 double distance = ZAiGeometry.Distance(unit, target);
@@ -578,57 +556,13 @@ namespace OpenZ.Sim
                     value = 42;
                 }
                 else continue;
+                if (level == ZBotDifficulty.Zod && (option is WpMode.Move or WpMode.Enter or WpMode.PickupGrenades) &&
+                    unit.PathState.IsUnreachable(target.Id, world.Time)) continue;
                 value /= 1 + distance / Math.Max(90, unit.MoveSpeed * 7);
                 if (value <= bestScore || !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
-                if (level == ZBotDifficulty.Zod && (option == WpMode.Move || option == WpMode.Enter ||
-                    option == WpMode.PickupGrenades) && !SafeObjectiveRoute(unit, target.CenterX, target.CenterY)) continue;
                 best = target; mode = option; bestScore = value;
             }
             return best;
-        }
-
-        bool SafeObjectiveRoute(ZObject unit, int x, int y)
-        {
-            double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
-            double travel = distance / Math.Max(1, unit.AiTravelSpeed);
-            // Recheck long orders as their real path becomes known. Assess the part that can be acted on now.
-            double duration = Math.Min(8, travel);
-            double step = Math.Min(1, duration / Math.Max(.01, travel));
-            int aheadX = unit.CenterX + (int)((x - unit.CenterX) * step);
-            int aheadY = unit.CenterY + (int)((y - unit.CenterY) * step);
-            double condition = Math.Clamp(unit.Health / (double)Math.Max(1, unit.MaxHealth), 0, 1);
-            double tolerance = .40 + .50 * condition;
-            if (withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time - withdrawal.Since < 18)
-                tolerance = Math.Min(.55, tolerance);
-            return RouteDamage(unit, aheadX, aheadY, duration + .5) < unit.Health * tolerance;
-        }
-
-        double nextObjectiveRouteReview;
-
-        void ReviewObjectiveRoutes()
-        {
-            if (world.Time < nextObjectiveRouteReview) return;
-            nextObjectiveRouteReview = world.Time + .75;
-            foreach (var unit in units)
-            {
-                if (planned.Contains(unit.Id) || !unit.CanOverwriteWP() || unit.Stunned || unit.BehaviorDodging ||
-                    unit.Waypoints.Count == 0) continue;
-                var waypoint = unit.Waypoints[0];
-                if (waypoint.refId < 0 || world.Get(waypoint.refId) is not ZObject target) continue;
-                if (waypoint.mode != WpMode.Enter && waypoint.mode != WpMode.PickupGrenades &&
-                    (waypoint.mode != WpMode.Move || target.Type != "flag")) continue;
-                if (ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) <= 24L * 24) continue;
-                int x = waypoint.x, y = waypoint.y;
-                if (unit.IsMoving && !unit.PathPending)
-                {
-                    x = unit.PathTargetX;
-                    y = unit.PathTargetY;
-                    if (ZAiGeometry.DistanceSquared(unit, x, y) < 24L * 24 && unit.PathNextPoint is { } next)
-                        (x, y) = next;
-                }
-                if (!SafeObjectiveRoute(unit, x, y) && orders.Stop(unit, unit.AttackObject))
-                    planned.Add(unit.Id);
-            }
         }
 
         bool NeedsPassengers(ZObject target, ZObject unit) => target.Type == "apc" &&

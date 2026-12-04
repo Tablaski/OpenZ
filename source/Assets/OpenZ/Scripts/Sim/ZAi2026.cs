@@ -86,7 +86,6 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             RespondToDefense();
-            if (level == ZBotDifficulty.Zod) ReviewObjectiveRoutes();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             if (world.Time >= nextStrategy)
             {
@@ -299,8 +298,7 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(other, unit.CenterX, unit.CenterY) > 100L * 100 ||
                         InWithdrawalArea(other, x, y) ||
                         !Reachable(other, x, y, 4)) continue;
-                    if (target.Type == "flag" && (!CanApproachFlag(other, target) ||
-                        level == ZBotDifficulty.Zod && !SafeObjectiveRoute(other, x, y))) continue;
+                    if (target.Type == "flag" && !CanApproachFlag(other, target)) continue;
                     group.Add(other);
                 }
             }

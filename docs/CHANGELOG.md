@@ -6,21 +6,9 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Use t
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
-## OpenZ-VK 1.5.213 (4 Dec 2026)
-
-- Solo + Multiplayer — Zod gives healthy units more room to contest objectives while keeping damaged and withdrawing units away from heavy fire.
-
-## OpenZ-VK 1.5.212 (4 Dec 2026)
+## OpenZ-VK 1.5.214 (4 Dec 2026)
 
 - Solo + Multiplayer — Zod notices when a capture order has stalled and can send the unit after another objective.
-
-## OpenZ-VK 1.5.211 (4 Dec 2026)
-
-- Solo + Multiplayer — Zod checks the route before sending units to distant objectives and can call them back if the route comes under fire.
-
-## OpenZ-VK 1.5.210 (4 Dec 2026)
-
-- Solo + Multiplayer — Zod accounts for stunned units when judging how much covering fire either side can deliver.
 
 ## OpenZ-VK 1.5.206 (4 Dec 2026)
 

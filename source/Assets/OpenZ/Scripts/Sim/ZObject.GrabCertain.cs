@@ -76,7 +76,13 @@ namespace OpenZ.Sim
             for (int i = 0; i < Waypoints.Count; i++)
                 if (Waypoints[i].refId == grabId && (!Waypoints[i].playerGiven || grabAssignedByBot) &&
                     GrabMode(Waypoints[i].mode)) { at = i; break; }
-            if (at < 0) { GrabGiveUp(time); ZWorld.GrabFails++; return; }
+            if (at < 0)
+            {
+                // Bot orders can be replaced deliberately. The pathing layer remembers actual path failures.
+                if (grabAssignedByBot) grabId = -1;
+                else { GrabGiveUp(time); ZWorld.GrabFails++; }
+                return;
+            }
             var front = Waypoints[0].mode;
             if (AttackObject != null || Stunned || PathPending || (at > 0 && (front == WpMode.Attack || front == WpMode.Agro || front == WpMode.Dodge)) ||
                 (World.Pathing != null && World.Pathing.GrabWaitOk(this))) return;               // fighting, waiting for its path or for its turn: the clock waits (a step aside or back-off in front does not stop it)

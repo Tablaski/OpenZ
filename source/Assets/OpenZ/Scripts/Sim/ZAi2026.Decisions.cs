@@ -127,6 +127,16 @@ namespace OpenZ.Sim
             if (UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
             var (x, y) = FiringApproach(unit, target);
             double arrival = SalvageTravel(unit, x, y);
+            if (level == ZBotDifficulty.Zod && target.Type == ZFlameTank.Type &&
+                contacts.TryGetValue(target.Id, out var motion))
+            {
+                double gap = Math.Max(1, ZAiGeometry.Distance(unit, target));
+                double recession = ((target.CenterX - unit.CenterX) * motion.Vx +
+                    (target.CenterY - unit.CenterY) * motion.Vy) / gap;
+                double speed = Math.Max(1, unit.AiTravelSpeed);
+                if (recession >= speed) return double.PositiveInfinity;
+                if (recession > 0) arrival *= speed / (speed - recession);
+            }
             if (arrival > horizon || world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
                 unit.LosActive && !world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), target.CenterX, target.CenterY, 0))
                 return double.PositiveInfinity;

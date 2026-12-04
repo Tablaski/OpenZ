@@ -12,6 +12,7 @@ namespace OpenZ.Sim
         {
             bool micro = tuning.AdvancedTacticChance > 0 && InMicroFocus(unit);
             if (micro && HandleDriverCrossfire(unit)) return true;
+            if (level == ZBotDifficulty.Zod && unit.Type == ZFlameTank.Type && TryFlameStandoff(unit)) return true;
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];
@@ -46,6 +47,8 @@ namespace OpenZ.Sim
                             if (threat.WithinAttackRadius(unit) && (gap <= withdrawal.Gap + 1 ||
                                 !CanEscapeAlong(unit, threat, waypoint.x, waypoint.y, covered: true)))
                             {
+                                if (!CanOpenGap(unit, threat) && unit.WithinAttackRadius(threat) &&
+                                    CanStandAndFight(unit, threat) && StandAndFight(unit, threat, urgent: true)) return true;
                                 if (TryRetreat(unit, threat, true, replaceStalled: true))
                                 {
                                     withdrawal.RetreatX = unit.Waypoints[0].x;
@@ -205,7 +208,8 @@ namespace OpenZ.Sim
                     GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
             if (weight == 0) return exchange;
             double support = LocalSupport(unit, target);
-            if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) && ScreenCovers(unit))
+            if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) &&
+                target.Type != ZFlameTank.Type && ScreenCovers(unit))
                 support *= support;
             exchange *= 1 + weight * (support - 1);
             return double.IsFinite(StandoffControlTime(unit, target)) ? Math.Max(1.3, exchange) : exchange;
@@ -338,7 +342,28 @@ namespace OpenZ.Sim
 
         bool CanStandAndFight(ZObject unit, ZObject threat) => unit.CanAttackObject(threat) && SafeShot(unit, threat) &&
             (unit.WithinAttackRadius(threat) || !IsRobotAgainstTank(unit, threat) &&
-                threat.WithinAttackRadius(unit) && Reachable(unit, threat.CenterX, threat.CenterY, 6));
+                threat.WithinAttackRadius(unit) && Reachable(unit, threat.CenterX, threat.CenterY, 6) &&
+                (level != ZBotDifficulty.Zod || TimeToFire(unit, threat, tuning.FightHorizon) <= tuning.FightHorizon));
+
+        bool TryFlameStandoff(ZObject unit)
+        {
+            var threat = unit.AttackObject;
+            if (threat == null || !threat.IsUnit || !enemies.Contains(threat) || !threat.CanAttackObject(unit) ||
+                !unit.WithinAttackRadius(threat) || HasMissionOtherThanCombat(unit)) return false;
+            if (unit.Waypoints.Count != 0 && unit.Waypoints[0].mode != WpMode.Attack) return false;
+
+            int retaliation = threat.RangeTo(unit), reach = unit.RangeTo(threat);
+            double gap = ZAiGeometry.Distance(unit, threat);
+            if (gap < 1 || gap > retaliation + 10 || reach < retaliation + 28 || !CanOpenGap(unit, threat) && threat.CanMove)
+                return false;
+            double step = reach - 12 - gap;
+            int x = unit.CenterX + (int)((unit.CenterX - threat.CenterX) * step / gap);
+            int y = unit.CenterY + (int)((unit.CenterY - threat.CenterY) * step / gap);
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            return world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, x, y, false, false) &&
+                RouteDamage(unit, x, y, step / Math.Max(1, unit.AiTravelSpeed)) < unit.Health * .45 &&
+                IssueMove(unit, x, y, "Keep firing while backing out of enemy range");
+        }
 
         bool StandAndFight(ZObject unit, ZObject threat, bool urgent = false)
         {
@@ -632,7 +657,7 @@ namespace OpenZ.Sim
                 }
                 else if (target.Type == "grenades" && unit.CanPickupGrenades() && distance <= 340)
                 {
-                    if (Occasion(target.Id, 0, 5) < tuning.MissGrenades) continue;
+                    if (unit.PathUnreachable(target) || Occasion(target.Id, 0, 5) < tuning.MissGrenades) continue;
                     option = WpMode.PickupGrenades;
                     value = 67;
                 }

@@ -356,7 +356,7 @@ namespace OpenZ.Sim
                         opposition = Math.Min(opposition, BoardEta(contender, box, hostile: true));
                 foreach (var unit in units)
                 {
-                    if (!unit.CanPickupGrenades() || planned.Contains(unit.Id) || IsFrontCover(unit) ||
+                    if (!unit.CanPickupGrenades() || unit.PathUnreachable(box) || planned.Contains(unit.Id) || IsFrontCover(unit) ||
                         unit == fortReserve || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
                         unit.AttackObject != null || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) continue;
                     if (unit.Waypoints.Count != 0 && unit.Waypoints[0].refId >= 0 &&

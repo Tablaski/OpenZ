@@ -354,13 +354,16 @@ namespace OpenZ.Sim
 
             int retaliation = threat.RangeTo(unit), reach = unit.RangeTo(threat);
             double gap = ZAiGeometry.Distance(unit, threat);
-            if (gap < 1 || gap > retaliation + 10 || reach < retaliation + 28 || !CanOpenGap(unit, threat) && threat.CanMove)
+            if (gap < 1 || gap > retaliation + 10 || reach < retaliation + 28 || threat.CanMove && !CanOpenGap(unit, threat))
                 return false;
             double step = reach - 12 - gap;
             int x = unit.CenterX + (int)((unit.CenterX - threat.CenterX) * step / gap);
             int y = unit.CenterY + (int)((unit.CenterY - threat.CenterY) * step / gap);
             using var grid = world.Path.Kind(world.GridKindOf(unit));
-            return world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, x, y, false, false) &&
+            return x >= 0 && y >= 0 && x < world.Map.WidthPix && y < world.Map.HeightPix &&
+                !world.EngageBarrierBetween(x, y, threat.CenterX, threat.CenterY) &&
+                (!unit.LosActive || world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), threat)) &&
+                world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, x, y, false, false) &&
                 RouteDamage(unit, x, y, step / Math.Max(1, unit.AiTravelSpeed)) < unit.Health * .45 &&
                 IssueMove(unit, x, y, "Keep firing while backing out of enemy range");
         }

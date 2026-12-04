@@ -406,20 +406,25 @@ namespace OpenZ.Sim
             int reach = unit.RangeTo(target);
             int range = Math.Max(1, reach - 16);
             int wallOffset = target.ReachToWalls ? Math.Min(target.WidthPix, target.HeightPix) / 2 : 0;
+            if (siegeMoves.TryGetValue(unit, out var current) && MaintainsDefense(unit, current.Order) &&
+                CanUsePosition(current.Order.x, current.Order.y))
+            {
+                double time = SalvageTravel(unit, current.Order.x, current.Order.y, before: horizon);
+                if (time < horizon)
+                {
+                    x = current.Order.x;
+                    y = current.Order.y;
+                    arrival = time;
+                    return true;
+                }
+            }
             int arc = extendedApproach ? 4 : sustained ? 2 : 1;
             for (int bearing = -arc; bearing <= arc; bearing++)
             {
                 double direction = angle + bearing * Math.PI / 5;
                 int px = target.CenterX + (int)(Math.Cos(direction) * (range + wallOffset));
                 int py = target.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
-                if (!unit.InPlannedReach(target, px, py, reach) ||
-                    world.EngageBarrierBetween(px, py, target.CenterX, target.CenterY) ||
-                    unit.LosActive && !world.Sight.ClearFrom(px, py, world.Sight.ExemptOf(unit), target) ||
-                    stalledSiegePositions.TryGetValue(unit, out var blocked) &&
-                        Math.Abs(blocked.X - px) + Math.Abs(blocked.Y - py) <= 48)
-                    continue;
-                if (sustained && SiegePositionInUse(px, py))
-                    continue;
+                if (!CanUsePosition(px, py)) continue;
                 double time = SalvageTravel(unit, px, py, before: arrival);
                 if (time >= arrival) continue;
                 arrival = time;
@@ -427,6 +432,13 @@ namespace OpenZ.Sim
                 y = py;
             }
             return arrival < horizon;
+
+            bool CanUsePosition(int px, int py) => unit.InPlannedReach(target, px, py, reach) &&
+                !world.EngageBarrierBetween(px, py, target.CenterX, target.CenterY) &&
+                (!unit.LosActive || world.Sight.ClearFrom(px, py, world.Sight.ExemptOf(unit), target)) &&
+                (!stalledSiegePositions.TryGetValue(unit, out var blocked) ||
+                    Math.Abs(blocked.X - px) + Math.Abs(blocked.Y - py) > 48) &&
+                (!sustained || !SiegePositionInUse(px, py));
         }
 
         bool SiegePositionInUse(int x, int y)

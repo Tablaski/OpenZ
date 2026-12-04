@@ -233,6 +233,8 @@ namespace OpenZ.Sim
             }
 
             bool CloseIslandForts => settings.portfolioDraw && UsesIslandHubs && settings.forts == 1;
+            double IslandLakeDepth => map.planet == "arctic" && CloseIslandForts ? .285 :
+                map.planet == "arctic" || landform == Landform.IslandCrosses ? .255 : .205;
 
             bool FortBlocksIslandApproach(int x, int y)
             {
@@ -244,7 +246,7 @@ namespace OpenZ.Sim
                     if (x - 6 < island.Right + 2 || x + FortWidth + 6 > oppositeBank - 2 ||
                         y + 12 + ExitDepth > cy - 6) return true;
                 }
-                int northBank = cy - (int)(h * (map.planet == "arctic" || landform == Landform.IslandCrosses ? .255 : .205));
+                int northBank = cy - (int)(h * IslandLakeDepth);
                 if (y + 12 + ExitDepth + BridgeSetback < northBank) return false;
                 int lane = island.X + island.W / 2 - 2;
                 return Crosses(lane) || Crosses(w - lane - 4);
@@ -258,13 +260,14 @@ namespace OpenZ.Sim
                 bool crossroads = landform == Landform.IslandCrosses;
                 if (CloseIslandForts)
                 {
-                    int backshore = cy - (int)(h * (openLake ? .255 : .205)) - 4;
+                    int backshore = cy - (int)(h * IslandLakeDepth) - 4;
                     int apron = fortY + 12 + ExitDepth;
                     if (apron > backshore)
                         Keep(fortX - 6, backshore, FortWidth + 12, apron - backshore);
                 }
-                Ellipse(cx - .5, cy - .5, w * (crossroads || openLake ? .41 : .34),
-                    h * (crossroads || openLake ? .255 : .205), ZClass.Water);
+                bool wideBasin = openLake && CloseIslandForts;
+                Ellipse(cx - .5, cy - .5, w * (wideBasin ? .43 : crossroads || openLake ? .41 : .34),
+                    h * IslandLakeDepth, ZClass.Water);
                 var island = IslandFootprint();
                 islandHubs.Add(island);
                 islandHubs.Add(new Footprint(w - island.Right, h - island.Bottom, island.W, island.H));

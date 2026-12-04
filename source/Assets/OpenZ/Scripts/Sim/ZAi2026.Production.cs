@@ -258,7 +258,9 @@ namespace OpenZ.Sim
                 if (useMatchups)
                 {
                     CountProductionType(factory.CurUnit);
-                    foreach (string type in factory.Queue) CountProductionType(type);
+                    foreach (string type in factory.Queue)
+                        if (ZWorld.FifoQueueDeviation || factory.Queue.Count != 1 || type != factory.CurUnit)
+                            CountProductionType(type);
                 }
                 if (factory.Building && factory.CurUnit != null &&
                     world.S.Unit(factory.CurUnit) is ZUnitSettings running && running.Damage > 0)
@@ -266,10 +268,10 @@ namespace OpenZ.Sim
             }
         }
 
-        void CountProductionType(string type)
+        void CountProductionType(string type, int delta = 1)
         {
             int index = ProductionDuelIndex(type);
-            if (index >= 0) productionByType[index]++;
+            if (index >= 0) productionByType[index] += delta;
         }
 
         int ProductionDuelIndex(string type)
@@ -399,7 +401,7 @@ namespace OpenZ.Sim
                 best = type;
                 bestScore = score;
             }
-            if (best == null || best != fort.CurUnit && !orders.Production(fort, best)) return false;
+            if (best == null || best != fort.CurUnit && !RecordZodProduction(fort, best, queue: false)) return false;
             openingFortVehicle = best;
             return true;
         }
@@ -478,11 +480,19 @@ namespace OpenZ.Sim
 
         static bool LowTechProduction(string type) => type is "grunt" or "jeep" or "gatling";
 
-        void RecordZodProduction(ZObject factory, string type, bool queue)
+        bool RecordZodProduction(ZObject factory, string type, bool queue)
         {
-            if (!(queue ? orders.QueueProduction(factory, type) : orders.Production(factory, type))) return;
+            string previous = queue ? null : factory.CurUnit;
+            if (!(queue ? orders.QueueProduction(factory, type) : orders.Production(factory, type))) return false;
+            if (previous != null && previous != factory.CurUnit)
+            {
+                CountProductionType(previous, -1);
+                if (world.S.Unit(previous) is ZUnitSettings replaced && replaced.Damage > 0)
+                    productionRoles[ProductionRole(replaced)]--;
+            }
             CountProductionType(type);
             if (world.S.Unit(type) is ZUnitSettings stats && stats.Damage > 0) productionRoles[ProductionRole(stats)]++;
+            return true;
         }
 
         ZObject ProductionFocus(ZObject factory, ZObject enemy)

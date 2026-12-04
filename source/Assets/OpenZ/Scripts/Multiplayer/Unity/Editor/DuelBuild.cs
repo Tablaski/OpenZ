@@ -14,6 +14,8 @@ namespace OpenZ.Multiplayer.Editor
         [MenuItem("OpenZ/Multiplayer/Build Windows Release")]
         public static void Windows()
         {
+            if (File.Exists(Path.Combine(Application.dataPath, "StreamingAssets", "OpenZFindPlayers.json")))
+                throw new InvalidOperationException("Keep the Find Players client profile outside StreamingAssets so Unity does not package it.");
             ValidateScriptBindings();
             ValidateWire();
             var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();

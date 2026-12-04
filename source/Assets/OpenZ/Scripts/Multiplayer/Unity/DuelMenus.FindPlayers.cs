@@ -38,8 +38,8 @@ namespace OpenZ.Multiplayer
         Page findReturnPage;
         RectTransform findStatusRoot;
         int findStatusKey = -1;
-        bool findUpdateChecked;
-        string findLatestRelease;
+        bool findUpdateChecked, findUpdateDeferred;
+        string findLatestRelease, findUpdateInstaller;
         const string FindReleasePage = "https://github.com/Tablaski/OpenZ/releases/latest";
         enum FindDialog { None, Welcome, Name, Availability, Notifications, Invitation, ConfirmMatch, Link }
         FindDialog findDialog;
@@ -379,7 +379,10 @@ namespace OpenZ.Multiplayer
         {
             public string tag_name;
             public bool draft, prerelease;
+            public FindReleaseAsset[] assets;
         }
+
+        [Serializable] sealed class FindReleaseAsset { public string name; }
 
         IEnumerator CheckFindRelease()
         {
@@ -395,6 +398,8 @@ namespace OpenZ.Multiplayer
                 !Version.TryParse(release.tag_name?.TrimStart('v'), out var newest) ||
                 !Version.TryParse(OzForkVersion.Number, out var current) || newest <= current) yield break;
             findLatestRelease = newest.ToString();
+            if (release.assets?.Any(asset => asset?.name == "OpenZ-VK-Installer.exe") == true)
+                findUpdateInstaller = "https://github.com/Tablaski/OpenZ/releases/download/v" + newest + "/OpenZ-VK-Installer.exe";
             findStatusKey = -1;
             if (page == Page.FindPlayers) dirty = true;
         }

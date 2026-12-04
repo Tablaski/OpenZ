@@ -23,8 +23,6 @@ namespace OpenZ.Multiplayer
             logo.preserveAspect = true;
             Label(root, "Find Players", 386, 45, 490, 38, OzUi.Ink);
             if (!FindOnlineConfigured) Label(root, "LOCAL PREVIEW", 965, 54, 185, 16, OzUi.Amber);
-            if (findLatestRelease != null)
-                Button(root, "UPDATE TO " + findLatestRelease, 855, 45, 296, () => Application.OpenURL(FindReleasePage));
             Button(root, "NOTIFICATIONS", 1164, 45, 188, () => { findDialog = FindDialog.Notifications; dirty = true; });
             string availability = findMode switch { 0 => "ALWAYS", 1 => "MANUAL", _ => "OFF" };
             Button(root, "AVAILABILITY / " + availability, 1364, 45, 223, () => { findDialog = FindDialog.Availability; dirty = true; });
@@ -50,6 +48,17 @@ namespace OpenZ.Multiplayer
                 }
                 else Button(band, "DISMISS", 1620, 20, 156, () => { findBanner = null; dirty = true; });
                 body += 97; height -= 97;
+            }
+            if (findLatestRelease != null && !findParked && findBanner == null)
+            {
+                var update = Panel("STABLE UPDATE AVAILABLE", 60, body, 1801, 84);
+                Label(update, "Your build " + OzForkVersion.Number + " / Latest stable " + findLatestRelease,
+                    24, 49, 1000, 17, OzUi.Muted);
+                Button(update, findUpdateInstaller != null ? "GET INSTALLER" : "GET UPDATE", 1340, 20, 230,
+                    () => Application.OpenURL(findUpdateInstaller ?? FindReleasePage), true);
+                Button(update, "WHAT'S NEW", 1581, 20, 195, () => Application.OpenURL(FindReleasePage));
+                body += 97;
+                height -= 97;
             }
             if (findGames) BuildFindGames(body, height);
             else BuildFindPeople(body, height);
@@ -329,6 +338,13 @@ namespace OpenZ.Multiplayer
                 toggle.onValueChanged.AddListener(value => { if (value) findAlerts |= bit; else findAlerts &= ~bit; });
                 Label(row.transform, FindAlertTitles[i], 58, 17, 850, 22, OzUi.Ink).graphic.raycastTarget = false;
             }
+            var legend = Hud.Img(panel, "Notification indicator legend", OzUi.GM950);
+            legend.rectTransform.TL(30, 430, 974, 38);
+            legend.raycastTarget = false;
+            FindLegend(legend.transform, "Quiet", 13, 9, FindQuiet);
+            FindLegend(legend.transform, "Ready to play", 137, 9, FindAlertColors[0]);
+            FindLegend(legend.transform, "Unread message", 333, 9, FindAlertColors[2]);
+            FindLegend(legend.transform, "Invitation", 550, 9, FindAlertColors[3]);
             Button(panel, "APPLY", 754, 477, 250, () =>
             {
                 PlayerPrefs.SetInt(FindPlayersAlertsPreference, findAlerts);
@@ -473,9 +489,7 @@ namespace OpenZ.Multiplayer
                 status = Button(findStatusRoot, "PvP", x, y, 66, OpenPvPStatus, height: 30, alignLeft: true, rightPadding: 22);
                 FindIndicator(status, 46, 9, 12, category < 0 ? FindQuiet : FindAlertColors[category], !findAvailable);
             }
-            if (showUpdate && findToast < 0)
-                Button(findStatusRoot, "UPDATE TO " + findLatestRelease, 70, FindPvPPanelY, 460,
-                    () => Application.OpenURL(FindReleasePage));
+            if (showUpdate) BuildFindUpdateNotice();
             if (findToast >= 0 && page != Page.PvP)
             {
                 var toast = Hud.Node("PvP notification", findStatusRoot);
@@ -485,6 +499,27 @@ namespace OpenZ.Multiplayer
                 Label(toast, FindAlertText(findToast), 17, 47, 427, 17, OzUi.Ink).graphic.raycastTarget = false;
             }
             if (OpenZHud.I && status) OpenZHud.I.AddBlocker(status);
+        }
+
+        void BuildFindUpdateNotice()
+        {
+            if (findUpdateDeferred)
+            {
+                Button(findStatusRoot, "UPDATE AVAILABLE", 428, 760, 230,
+                    () => { findUpdateDeferred = false; findStatusKey = -1; }, height: 36);
+                return;
+            }
+
+            var panel = Hud.Node("Stable update notice", findStatusRoot);
+            panel.TL(1273, 108, 588, 262);
+            Hud.Plate(panel, "lg", 0, OzUi.AmberLo).raycastTarget = false;
+            Label(panel, "OPENZ-VK " + findLatestRelease + " AVAILABLE", 24, 20, 540, 25, OzUi.Amber);
+            Label(panel, "You have " + OzForkVersion.Number + ". Install the latest stable version to find more compatible players.",
+                24, 74, 540, 21, OzUi.Ink).Body(24, 74, 540);
+            Button(panel, findUpdateInstaller != null ? "GET INSTALLER" : "GET UPDATE", 24, 188, 192,
+                () => Application.OpenURL(findUpdateInstaller ?? FindReleasePage), true);
+            Button(panel, "WHAT'S NEW", 227, 188, 180, () => Application.OpenURL(FindReleasePage));
+            Button(panel, "LATER", 418, 188, 145, () => { findUpdateDeferred = true; findStatusKey = -1; });
         }
     }
 }

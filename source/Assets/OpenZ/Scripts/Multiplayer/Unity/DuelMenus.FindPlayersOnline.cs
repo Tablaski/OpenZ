@@ -36,7 +36,7 @@ namespace OpenZ.Multiplayer
         {
             var environment = FindPlayersEosConnection.Configuration.FromEnvironment();
             if (environment.IsComplete) return environment;
-            string path = Path.Combine(Application.streamingAssetsPath, "OpenZFindPlayers.json");
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "OpenZFindPlayers.json"));
             try
             {
                 if (!File.Exists(path) || new FileInfo(path).Length > 4096) return default;

@@ -1,5 +1,6 @@
 # Local archives, migration backups, generated tests and compiled players.
 /.local/
+OpenZFindPlayers.json
 /AGENTS.md
 /.codex/
 /.agents/

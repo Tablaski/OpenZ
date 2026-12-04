@@ -1648,7 +1648,7 @@ namespace OpenZ
 
         // ================================================================== factory list (Zod B list, gwfactory_list.cpp; guide 9.7)
         RectTransform factoryPanel, factoryContent;
-        sealed class FactoryRow { public ZObject b; public HudButton btn; public OzText name, unit, time; public HudBar prog, hp; public UnitIcon icon; public Image[] pips; public RawImage paused; }
+        sealed class FactoryRow { public ZObject b; public HudButton btn; public OzText name, unit, time; public HudBar prog, hp; public UnitIcon icon; public Image[] pips; public RawImage paused; public RectTransform noRally; }
         readonly List<FactoryRow> factoryRows = new List<FactoryRow>();
         readonly List<ZObject> factoryList = new List<ZObject>(); readonly List<int> factoryIds = new List<int>(); bool factoryBuilt;
         static readonly System.Comparison<ZObject> FactoryOrder = (a, b) =>
@@ -1725,7 +1725,7 @@ namespace OpenZ
             var c = row.btn.Content;
             row.icon = new UnitIcon(c, "Icon", OzLayout.FactoryRowWell.Size, true, 2f); row.icon.Rt.Place(OzLayout.FactoryRowWell);
             row.name = Hud.Label(c, "Name", "", 11, OzUi.Ink, 0.1f).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowNameY, OzH.L, false, 180);
-            row.unit = Hud.Label(c, "Unit", "", 10, OzUi.Ink2, 0.1f, OzStyle.Plain).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowUnitY, OzH.L, false, 190);
+            row.unit = Hud.Label(c, "Unit", "", 10, OzUi.Ink2, 0.1f, OzStyle.Plain).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowUnitY, OzH.L, false, OzLayout.FactoryNoRally.x - OzLayout.FactoryRowTextX - 3);
             row.time = Hud.Label(c, "Time", "", 12, OzUi.Amber).At(OzLayout.FactoryRowTimeRX, OzLayout.FactoryRowTimeY, OzH.R, false, 60);
             row.pips = new Image[6];
             for (int p = 0; p < 6; p++) row.pips[p] = Hud.KitNative(c, "Pip" + p, "Bits/pip", OzLayout.FactoryPipsX + p * 9, OzLayout.FactoryPipsY, OzUi.GM500);
@@ -1735,12 +1735,33 @@ namespace OpenZ
             row.hp = new HudBar(c, "Hp", "health", false, false, null, false); row.hp.Root.Place(new OzRect(OzLayout.FactoryRowTextX, OzLayout.FactoryHpY, OzLayout.FactoryBarsW, 3));
             if (b != null)
             {
+                row.noRally = BuildFactoryNoRally(c);
                 var target = b;
                 row.btn.OnClick = cl => { if (rts) rts.FlyTo(game.CenterWorld(target)); Production.Open(target); };   // gwfactory list click: fly + open
                 row.btn.Tooltip = $"{UnitInfo.Name(b.Type)}|Fly there and open its production window.|";
             }
             else { row.btn.Interactable = false; row.btn.Refresh(); row.name.Set("NO FACTORIES"); row.unit.Set("CAPTURE A FLAG TO WIN ONE"); }
             return row;
+        }
+
+        static RectTransform BuildFactoryNoRally(Transform parent)
+        {
+            var rect = OzLayout.FactoryNoRally;
+            var root = Hud.Node("NoRally", parent).Place(rect);
+            Hud.Icon(root, "Pin", "pin", 0, 0, rect.w, OzUi.Amber);
+            AddStroke("SlashShadow", OzUi.HazardInk, 4f);
+            AddStroke("Slash", OzUi.Amber, 1.7f);
+            root.gameObject.SetActive(false);
+            return root;
+
+            void AddStroke(string name, Color color, float height)
+            {
+                var stroke = Hud.Img(root, name, color).rectTransform;
+                stroke.anchorMin = stroke.anchorMax = stroke.pivot = new Vector2(0.5f, 0.5f);
+                stroke.anchoredPosition = new Vector2(-0.2f, -0.1f);
+                stroke.sizeDelta = new Vector2(15.4f, height);
+                stroke.localRotation = Quaternion.Euler(0, 0, 43.4f);
+            }
         }
 
         void RefreshFactoryRow(FactoryRow r)
@@ -1752,7 +1773,15 @@ namespace OpenZ
             bool paused = W.UnitLimitReached(b.Owner) && b.Building;
             string state = b.Destroyed ? "DESTROYED" : b.StoredCannons.Count > 0 ? "PLACING CANNON" : !b.Building || b.CurUnit == null ? "NO PRODUCTION"
                          : paused ? "PAUSED · UNIT LIMIT" : UnitInfo.Name(b.CurUnit);
-            r.unit.Set(state + (b.RallyPoints.Count > 0 && !paused ? " · RALLY" : ""));
+            bool hasRally = b.RallyPoints.Count > 0;
+            r.unit.Set(state + (hasRally && !paused ? " · RALLY" : ""));
+            bool showNoRally = !hasRally && !b.Destroyed;
+            if (r.noRally.gameObject.activeSelf != showNoRally)
+            {
+                r.noRally.gameObject.SetActive(showNoRally);
+                string hint = showNoRally ? "No rally point set. " : "";
+                r.btn.Tooltip = $"{UnitInfo.Name(b.Type)}|{hint}Fly there and open its production window.|";
+            }
             r.unit.color = b.Destroyed || paused ? (Color)OzUi.AlertText : b.StoredCannons.Count > 0 ? (Color)OzUi.Amber : (Color)OzUi.Ink2;
             r.time.Set(b.Building && b.CurUnit != null && !paused && !b.Destroyed ? OzText.Tab(UnitInfo.Mmss(b.ProductionTimeLeft)) : "");
             r.prog.Set((float)b.ProductionProgress);

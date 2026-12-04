@@ -4,7 +4,17 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Look for special ZOD artwork in solo and local Skirmish when you face ZOD, and when ZOD is involved in your victory or defeat. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots, explore AI Maps, or create maps with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings, and review key moments.
 
-Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay, highlight units and areas on the battlefield, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.256 (5 Dec 2026)
+
+- Solo + Multiplayer — In the Factories list (B), a crossed-out pin beside the timer shows which buildings have no rally point.
+- Solo + Multiplayer — The Pyro Tank now takes 5 min 41 s to build at base speed, halfway between the Heavy Tank and the MSLR.
+- Solo + Multiplayer — In the Debug Report, double-click a unit to add or remove its highlight, Shift-click to inspect several units, and drag with the left mouse button to draw an area. Right-click an area's number to remove it. The report lists each gesture.
+- Solo + Multiplayer — Saving or canceling a Debug Report turns off Debug Mode and clears the live intention labels when play resumes.
+- Multiplayer — Find Players explains PvP availability when you hover over its status button, shows the remaining places in a group invitation, and clears expired listings.
+- Solo — ZOD keeps advancing during attacks on defended forts.
+- Map Generator — Maps with linked islands leave more room around nearby forts and keep vehicle parks clear of the bridge approaches.
 
 ## OpenZ-VK 1.5.255 (4 Dec 2026)
 

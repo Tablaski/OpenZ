@@ -96,6 +96,7 @@ namespace OpenZ
         public static readonly OzRect FactoryRow = new OzRect(8, 36, 314, 56);
         public static readonly OzRect FactoryRowWell = new OzRect(8, 6, 44, 44);
         public const float FactoryRowTextX = 62, FactoryRowNameY = 9, FactoryRowUnitY = 25, FactoryRowTimeRX = 306, FactoryRowTimeY = 24;
+        public static readonly OzRect FactoryNoRally = new OzRect(245, 16, 18, 18);
         public const float FactoryPipsX = 252, FactoryPipsY = 9, FactoryBarsW = 236, FactoryProgY = 40, FactoryHpY = 47;
 
         // ---- production window (guide 9.6 + kit prod_frame), window-local; height = 326 + 98 x rows

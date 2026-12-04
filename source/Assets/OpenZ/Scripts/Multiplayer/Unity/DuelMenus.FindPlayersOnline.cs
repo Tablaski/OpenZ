@@ -78,7 +78,8 @@ namespace OpenZ.Multiplayer
             findNextOnlineTick = now + (findAvailable && now < findProbeFastUntil ? .01 : .1);
             findOnline.Tick();
             findOnlineMessages?.Receive();
-            if (findOnlineDirty || findNextPresenceRequest > 0 && now >= findNextPresenceRequest) RefreshFindOnline();
+            if (findOnlineDirty || findOnline.UserId != null && findNextPresenceRequest > 0 && now >= findNextPresenceRequest)
+                RefreshFindOnline();
             if (findAdmission.id != null && Time.realtimeSinceStartupAsDouble >= findAdmission.expires)
             {
                 findAdmission = default;

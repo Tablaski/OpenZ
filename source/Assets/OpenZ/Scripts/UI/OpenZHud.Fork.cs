@@ -6,8 +6,8 @@ namespace OpenZ
 {
     public partial class OpenZHud
     {
-        const float CommandButtonGap = 4f;
-        const float RecordButtonWidth = 28f, DebugButtonWidth = 40f, ChatButtonWidth = 32f;
+        const float CommandButtonGap = 4f, CommandButtonTextSize = 10f;
+        const float RecordButtonWidth = 26f, DebugButtonWidth = 40f, ChatButtonWidth = 34f;
         RectTransform forkWordmark, commandButtons;
 
         void PlaceCommandButtons()
@@ -36,7 +36,7 @@ namespace OpenZ
 
         HudButton MakeCommandButton(string name, string label, float x, float width)
         {
-            var button = HudButton.Make(commandButtons, name, label, new Vector2(width, OzLayout.KeyH), HudButtonKind.Key, 11, 0f);
+            var button = HudButton.Make(commandButtons, name, label, new Vector2(width, OzLayout.KeyH), HudButtonKind.Key, CommandButtonTextSize, 0f);
             button.Rt.TL(x, 0, width, OzLayout.KeyH);
             if (button.Label != null) BoundCommandLabel(button.Label, 5);
             AddBlocker(button.Rt);
@@ -45,7 +45,7 @@ namespace OpenZ
 
         static void BoundCommandLabel(OzText label, float bottom)
         {
-            label.FillParent(OzH.C, 3, bottom, 3, 1);
+            label.FillParent(OzH.C, 2, bottom, 2, 1);
             if (label.graphic is TMPro.TextMeshProUGUI tmp) tmp.overflowMode = TMPro.TextOverflowModes.Truncate;
             else if (label.graphic is Text legacy)
             {

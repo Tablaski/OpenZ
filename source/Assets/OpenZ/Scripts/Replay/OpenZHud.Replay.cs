@@ -24,7 +24,7 @@ namespace OpenZ
             {
                 if (ReplayRecorder.Recording(game)) Multiplayer.DuelRuntime.I?.Menus.ShowLiveReplayNotes(game);
             };
-            BoundCommandLabel(Hud.Label(replayRecordButton.Content, "Label", "REC", 11, OzUi.Ink, 0f), 24);
+            BoundCommandLabel(Hud.Label(replayRecordButton.Content, "Label", "REC", CommandButtonTextSize, OzUi.Ink, 0f), 24);
             replayRecordDot = Hud.Img(replayRecordButton.Content, "Recording status", Color.white);
             replayRecordDot.rectTransform.TL((RecordButtonWidth - 14) * .5f, 24, 14, 14);
             replayRecordDot.raycastTarget = false;

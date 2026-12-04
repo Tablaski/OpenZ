@@ -120,6 +120,8 @@ namespace OpenZ.Sim
 
         double TimeToFire(ZObject unit, ZObject target, double horizon)
         {
+            double control = StandoffControlTime(unit, target);
+            if (double.IsFinite(control)) return control;
             if (unit.WithinAttackRadius(target)) return unit.AiWeaponWait;
             if (UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
             double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));

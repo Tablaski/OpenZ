@@ -486,7 +486,6 @@ namespace OpenZ.Sim
             if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                 unit.AttackObject != null || unit == fortReserve || unit == sortieCrew || unit == diversionUnit ||
                 HoldingSalvageOrder(unit) || ScreenCovers(unit) ||
-                level == ZBotDifficulty.Zod && unit.PathState.IsUnreachable(flag.Id, world.Time) ||
                 OpeningIdle(unit)) return false;
             if (primaryFront != front && (unit == primaryFront.Runner || unit == primaryFront.Cover) ||
                 secondaryFront != front && (unit == secondaryFront.Runner || unit == secondaryFront.Cover)) return false;

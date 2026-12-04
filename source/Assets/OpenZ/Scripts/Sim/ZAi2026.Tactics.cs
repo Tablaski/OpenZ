@@ -202,7 +202,8 @@ namespace OpenZ.Sim
             double support = LocalSupport(unit, target);
             if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) && ScreenCovers(unit))
                 support *= support;
-            return exchange * (1 + weight * (support - 1));
+            exchange *= 1 + weight * (support - 1);
+            return double.IsFinite(StandoffControlTime(unit, target)) ? Math.Max(1.3, exchange) : exchange;
         }
 
         double GrenadeFirepowerMultiplier(ZObject unit, ZObject target)
@@ -218,8 +219,9 @@ namespace OpenZ.Sim
 
         bool CanCommitAttack(ZObject unit, ZObject target, double exchange)
         {
-            if (UnsupportedRobotChase(unit, target)) return false;
-            if (level >= ZBotDifficulty.Skilled && target.IsUnit && !unit.WithinAttackRadius(target) &&
+            bool control = double.IsFinite(StandoffControlTime(unit, target));
+            if (!control && IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target)) return false;
+            if (!control && level >= ZBotDifficulty.Skilled && target.IsUnit && !unit.WithinAttackRadius(target) &&
                 (CoveredApproach(unit, target) || target.Health > unit.Damage &&
                     ZAiCombat.Power(target) > 1.65 * ZAiCombat.Power(unit) && !HasFireSupport(unit, target)))
                 return false;
@@ -269,8 +271,50 @@ namespace OpenZ.Sim
             target.Kind == ZKind.Vehicle &&
             (target.Type is "light" or "medium" or "heavy" or ZMTank.Type or ZFlameTank.Type || ZBigTanks.Is(target.Type));
 
-        static bool UnsupportedRobotChase(ZObject unit, ZObject target) =>
-            IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target);
+        bool UnsupportedRobotChase(ZObject unit, ZObject target) =>
+            IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target) &&
+            double.IsPositiveInfinity(StandoffControlTime(unit, target));
+
+        double StandoffControlTime(ZObject unit, ZObject target)
+        {
+            if (level != ZBotDifficulty.Zod || !unit.IsElectroWeapon || unit.Damage <= 0 || !target.CanBeStunned() ||
+                !unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return double.PositiveInfinity;
+            int reach = unit.RangeTo(target), retaliation = target.RangeTo(unit);
+            if (reach - retaliation < 8) return double.PositiveInfinity;
+            double distance = ZAiGeometry.Distance(unit, target);
+            if (distance <= retaliation + 3 || distance > reach + tuning.FightHorizon * unit.AiTravelSpeed)
+                return double.PositiveInfinity;
+
+            double finish = Math.Max(0, Math.Ceiling(target.Health / (double)unit.Damage) - 1) * ZElectro.CycleTicks;
+            if (finish > 0 && ZElectro.CycleTicks >= ZElectro.StunTicks ||
+                ZElectro.StunChainMaxTicks > 0 && finish >= ZElectro.StunChainMaxTicks ||
+                ZElectro.StunGraceTicks > 0 && target.StunCount > 0) return double.PositiveInfinity;
+
+            double shift = Math.Max(0, distance - (reach - 4)) / distance;
+            int x = unit.CenterX + (int)((target.CenterX - unit.CenterX) * shift);
+            int y = unit.CenterY + (int)((target.CenterY - unit.CenterY) * shift);
+            double travel = shift > 0 ? SalvageTravel(unit, x, y, before: tuning.FightHorizon) : 0;
+            double recharge = unit.ElPhase == ElectroPhase.Recharging
+                ? ZElectro.Seconds(Math.Max(0, unit.ElReadyTick - world.TickIndex)) : 0;
+            double windup = unit.ElPhase == ElectroPhase.Windup
+                ? ZElectro.Seconds(Math.Max(0, unit.ElReleaseTick - world.TickIndex)) : ZElectro.Seconds(ZElectro.WindupTicks);
+            double release = Math.Max(travel, recharge) + windup;
+            if (release > tuning.FightHorizon || world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
+                !unit.AiSalvageLine(x, y, target)) return double.PositiveInfinity;
+
+            contacts.TryGetValue(target.Id, out var motion);
+            double lookAhead = target.Stunned ? 0 : Math.Min(2, release);
+            double dx = target.CenterX + lookAhead * motion.Vx - x;
+            double dy = target.CenterY + lookAhead * motion.Vy - y;
+            double firingGap = dx * dx + dy * dy;
+            if (firingGap <= (long)(retaliation + 3) * (retaliation + 3) || firingGap > (long)reach * reach)
+                return double.PositiveInfinity;
+
+            // Stun stops movement. Guns with a shot from their current position can still fire.
+            double incoming = RouteDamage(unit, x, y, release) + IncomingSalvageDamage(unit, x, y, target) *
+                Math.Min(6, finish * ZConst.TICK);
+            return incoming < unit.Health * .45 ? release : double.PositiveInfinity;
+        }
 
         bool CanOpenGap(ZObject unit, ZObject threat)
         {
@@ -556,8 +600,6 @@ namespace OpenZ.Sim
                     value = 42;
                 }
                 else continue;
-                if (level == ZBotDifficulty.Zod && (option is WpMode.Move or WpMode.Enter or WpMode.PickupGrenades) &&
-                    unit.PathState.IsUnreachable(target.Id, world.Time)) continue;
                 value /= 1 + distance / Math.Max(90, unit.MoveSpeed * 7);
                 if (value <= bestScore || !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
                 best = target; mode = option; bestScore = value;

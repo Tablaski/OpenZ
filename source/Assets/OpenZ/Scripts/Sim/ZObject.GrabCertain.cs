@@ -40,7 +40,6 @@ namespace OpenZ.Sim
     public partial class ZObject
     {
         int grabId = -1; double grabBest, grabIdle, grabSeen, grabWayNext;
-        bool grabAssignedByBot;
 
         /// <summary>DV84: the target of this unit's own running auto-capture (-1 = none). Checks.</summary>
         public int GrabTargetId => grabId;
@@ -48,10 +47,9 @@ namespace OpenZ.Sim
         static bool GrabMode(WpMode m) => m == WpMode.Move || m == WpMode.Enter || m == WpMode.PickupGrenades;
 
         /// <summary>DV84: this unit has just given itself the auto-capture waypoint on t.</summary>
-        internal void GrabNote(ZObject t, bool assignedByBot = false)
+        void GrabNote(ZObject t)
         {
-            if (!ZWorld.GrabCertainDeviation && !assignedByBot || t == null) return;
-            grabAssignedByBot = assignedByBot;
+            if (!ZWorld.GrabCertainDeviation || t == null) return;
             grabId = t.Id; grabBest = double.MaxValue; grabIdle = 0; grabSeen = World.Time;
         }
 
@@ -66,23 +64,15 @@ namespace OpenZ.Sim
         void GrabWatch(double time)
         {
             if (grabId < 0) return;
-            if (!ZWorld.GrabCertainDeviation && !grabAssignedByBot) { grabId = -1; return; }
+            if (!ZWorld.GrabCertainDeviation) { grabId = -1; return; }
             double step = time - grabSeen; grabSeen = time;
             var t = World.Get(grabId);
             bool open = t != null && !t.Destroyed && t.KillAt < 0 &&
                         (t.Type == "flag" ? t.Owner != Owner : t.Type == "grenades" ? t.Grenades > 0 && CanPickupGrenades() : t.CanBeEntered());
             if (!open) { grabId = -1; return; }
             int at = -1;
-            for (int i = 0; i < Waypoints.Count; i++)
-                if (Waypoints[i].refId == grabId && (!Waypoints[i].playerGiven || grabAssignedByBot) &&
-                    GrabMode(Waypoints[i].mode)) { at = i; break; }
-            if (at < 0)
-            {
-                // Bot orders can be replaced deliberately. The pathing layer remembers actual path failures.
-                if (grabAssignedByBot) grabId = -1;
-                else { GrabGiveUp(time); ZWorld.GrabFails++; }
-                return;
-            }
+            for (int i = 0; i < Waypoints.Count; i++) if (Waypoints[i].refId == grabId && !Waypoints[i].playerGiven && GrabMode(Waypoints[i].mode)) { at = i; break; }
+            if (at < 0) { GrabGiveUp(time); ZWorld.GrabFails++; return; }
             var front = Waypoints[0].mode;
             if (AttackObject != null || Stunned || PathPending || (at > 0 && (front == WpMode.Attack || front == WpMode.Agro || front == WpMode.Dodge)) ||
                 (World.Pathing != null && World.Pathing.GrabWaitOk(this))) return;               // fighting, waiting for its path or for its turn: the clock waits (a step aside or back-off in front does not stop it)

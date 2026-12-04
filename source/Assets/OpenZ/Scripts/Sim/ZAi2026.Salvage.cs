@@ -187,7 +187,6 @@ namespace OpenZ.Sim
         {
             if (!unit.IsRobot || unit.NoAutoEnter && !hostile && !SalvageOrder(unit, target, WpMode.Enter) ||
                 unit.Stunned || !Commandable(unit) || !unit.EvilMayEnter(target) ||
-                PreciseSalvage && !hostile && unit.PathState.IsUnreachable(target.Id, world.Time) ||
                 ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > SalvageRadius * SalvageRadius)
                 return double.PositiveInfinity;
             double eta = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
@@ -294,12 +293,12 @@ namespace OpenZ.Sim
             IncomingSalvageDamage(unit, (unit.CenterX + x) / 2, (unit.CenterY + y) / 2) * arrival +
             IncomingSalvageDamage(unit, x, y) * firing < unit.Health * .65;
 
-        double IncomingSalvageDamage(ZObject unit, int x, int y)
+        double IncomingSalvageDamage(ZObject unit, int x, int y, ZObject excluded = null)
         {
             double damage = 0;
             foreach (var enemy in enemies)
             {
-                if (!enemy.IsUnit || !enemy.CanAttackObject(unit)) continue;
+                if (enemy == excluded || !enemy.IsUnit || !enemy.CanAttackObject(unit)) continue;
                 int reach = enemy.RangeTo(unit) + 24;
                 if (ZAiGeometry.DistanceSquared(enemy, x, y) <= (long)reach * reach)
                     damage += ZAiCombat.Firepower(enemy) * (PreciseSalvage ? 1 - ZAiCombat.Avoidance(unit, enemy) : 1);

@@ -331,6 +331,8 @@ namespace OpenZ.Sim
             double currentMerit = current != null ? ProductionMerit(factory, current, remaining, enemy, board: boarding) : 0;
             double currentTime = current != null ? factory.BuildTimeModified(current.build_time) : 0;
             double keepValue = DeliveryScore(currentMerit, remaining, deadline, exponent);
+            bool replaceDefault = current != null && (Excluded(current.name) ||
+                better && !timelyJeep && current.name == "jeep" && remaining > 12);
             string bestNext = null, bestRestart = null;
             double nextValue = 0, restartValue = 0;
             foreach (string type in available)
@@ -352,7 +354,7 @@ namespace OpenZ.Sim
                 double after = DeliveryScore(merit, remaining + seconds, deadline, exponent);
                 if (type == factory.CurUnit) after *= 1.12;
                 if (after > nextValue) { bestNext = type; nextValue = after; }
-                if (type == factory.CurUnit) continue;
+                if (current == null || type == factory.CurUnit || !replaceDefault && seconds > remaining) continue;
                 double instead = DeliveryScore(merit, seconds, deadline, exponent) +
                     DeliveryScore(currentMerit, seconds + currentTime, deadline, exponent);
                 if (instead > restartValue) { bestRestart = type; restartValue = instead; }
@@ -364,9 +366,8 @@ namespace OpenZ.Sim
                 return;
             }
             // Reordering the same two units exposes the opportunity cost of discarded build time.
-            bool weakDefault = better && !timelyJeep && current.name == "jeep" && remaining > 12;
             double switchingCost = 1.24 + .55 * factory.ProductionProgress;
-            if (bestRestart != null && (Excluded(current.name) || weakDefault ||
+            if (bestRestart != null && (replaceDefault ||
                 remaining > 9 && world.Time - factory.BInit >= 12 &&
                 restartValue > (keepValue + nextValue) * switchingCost))
                 RecordZodProduction(factory, bestRestart, queue: false);

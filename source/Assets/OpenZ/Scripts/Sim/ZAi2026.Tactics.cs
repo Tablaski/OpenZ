@@ -353,6 +353,30 @@ namespace OpenZ.Sim
             Occasion(unit.Id, flag.Id, 22) >= tuning.FlagCheckChance ||
             DangerousFor(flag) is not ZObject threat || CanCommitAttack(unit, threat);
 
+        ZObject RecentDriverThreat(ZObject unit)
+        {
+            if (level != ZBotDifficulty.Zod || unit.Kind != ZKind.Vehicle || !unit.CanBeSnipedFlag ||
+                !withdrawals.TryGetValue(unit.Id, out var withdrawal) || world.Time >= withdrawal.Since + withdrawal.Delay ||
+                world.Get(withdrawal.Enemy) is not ZObject threat || !Alive(threat) || !enemies.Contains(threat) ||
+                !threat.CanSnipe || !threat.CanAttackObject(unit) || CanOpenGap(unit, threat)) return null;
+            return threat;
+        }
+
+        bool ReturnsThroughDriverFire(ZObject unit, ZObject flag, ZObject threat)
+        {
+            double dx = flag.CenterX - unit.CenterX, dy = flag.CenterY - unit.CenterY;
+            double lengthSquared = dx * dx + dy * dy;
+            if (lengthSquared < 1) return false;
+            double ex = threat.CenterX - unit.CenterX, ey = threat.CenterY - unit.CenterY;
+            double horizon = Math.Min(1, 3 * unit.AiTravelSpeed / Math.Sqrt(lengthSquared));
+            double along = Math.Clamp((ex * dx + ey * dy) / lengthSquared, 0, horizon);
+            if (along <= 0) return false;
+            int x = unit.CenterX + (int)(dx * along), y = unit.CenterY + (int)(dy * along);
+            int range = threat.RangeTo(unit);
+            return ZAiGeometry.DistanceSquared(threat, x, y) <= (long)range * range &&
+                !world.EngageBarrierBetween(threat.CenterX, threat.CenterY, x, y);
+        }
+
         static bool NearWithdrawalPoint(int x, int y, int px, int py) =>
             (long)(x - px) * (x - px) + (long)(y - py) * (y - py) <= 180L * 180;
 
@@ -569,6 +593,7 @@ namespace OpenZ.Sim
             mode = WpMode.None;
             ZObject best = null;
             double bestScore = 0;
+            var driverThreat = RecentDriverThreat(unit);
             foreach (var target in objectives)
             {
                 if (target == sortieCannon || InWithdrawalArea(unit, target.CenterX, target.CenterY)) continue;
@@ -580,7 +605,8 @@ namespace OpenZ.Sim
                 if (target.Type == "flag" && !world.AreAllied(team, target.Owner) && world.CanCaptureFlag(team, target))
                 {
                     if (!CanApproachFlag(unit, target) ||
-                        !ForecastAllowsAdvance(unit, target, distance / Math.Max(1, unit.AiTravelSpeed))) continue;
+                        !ForecastAllowsAdvance(unit, target, distance / Math.Max(1, unit.AiTravelSpeed)) ||
+                        (driverThreat != null && ReturnsThroughDriverFire(unit, target, driverThreat))) continue;
                     option = WpMode.Move;
                     value = 64;
                     if (level > ZBotDifficulty.Noob)

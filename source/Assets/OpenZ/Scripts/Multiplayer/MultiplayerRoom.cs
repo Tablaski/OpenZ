@@ -181,6 +181,22 @@ namespace OpenZ.Multiplayer
             InvalidateReady();
         }
 
+        internal bool TryJoinLiveObserver(string id, string name)
+        {
+            if (!Launched || string.IsNullOrWhiteSpace(id) || members.ContainsKey(id) || members.Count >= 8) return false;
+            rosterIds.Add(id, "P" + ++nextRosterId);
+            members.Add(id, new RoomMember(id, DuelLobby.NormalizeName(name), new MatchSeatAssignment(MatchSeatRole.Observer, -1), -1));
+            return true;
+        }
+
+        internal void RemoveLiveObserver(string id)
+        {
+            if (!Launched || !members.TryGetValue(id, out var member) || member.Seat.Role != MatchSeatRole.Observer) return;
+            members.Remove(id);
+            loaded.Remove(id);
+            rosterIds.Remove(id);
+        }
+
         public void AssignHuman(string sender, string id, int position, int alliance)
         {
             RequireHostSetup(sender);

@@ -185,10 +185,12 @@ namespace OpenZ.Multiplayer
             catch (ArgumentException) { return false; }
         }
 
+        internal bool AllowFindPlayersLiveObservers { get; set; }
+
         internal void LaunchRoom()
         {
             if (!Connected || !RoomCanLaunch) return;
-            RoomTransport.Lock(true);
+            RoomTransport.Lock(!AllowFindPlayersLiveObservers);
             room.Launch(RoomHostId);
             PublishRoom();
             LoadRoomMap(room.Map, room.Revision);
@@ -412,11 +414,14 @@ namespace OpenZ.Multiplayer
                 {
                     if (room.Launched)
                     {
-                        if (RoomTransport.IsTcp) RoomTransport.RemoveParticipant(link.Id, false, null);
-                        else link.Send(new DuelPacket(DuelMessage.Disconnect, Array.Empty<byte>()));
-                        continue;
+                        if (!AllowFindPlayersLiveObservers || !room.TryJoinLiveObserver(id, link.RemoteName))
+                        {
+                            if (RoomTransport.IsTcp) RoomTransport.RemoveParticipant(link.Id, false, null);
+                            else link.Send(new DuelPacket(DuelMessage.Disconnect, Array.Empty<byte>()));
+                            continue;
+                        }
                     }
-                    room.Join(id, link.RemoteName, replaceBot: true);
+                    else room.Join(id, link.RemoteName, replaceBot: true);
                 }
                 var hostLink = new MultiplayerRoomHostLink(room, link, id, roomEpoch * 1000000);
                 if (Playing) hostLink.AttachBattlefield(Game.World);
@@ -440,6 +445,7 @@ namespace OpenZ.Multiplayer
                     }
                     else if (!Playing && room.Launched && member.Seat.MayUsePlayerCommands) { ReturnRoomToLobby(); ReturnToLobbyScene(); }
                     if (!room.Launched) room.RemoveHuman(RoomHostId, member.Id);
+                    else room.RemoveLiveObserver(member.Id);
                     roomLinks.Remove(id);
                     changed = true;
                 }

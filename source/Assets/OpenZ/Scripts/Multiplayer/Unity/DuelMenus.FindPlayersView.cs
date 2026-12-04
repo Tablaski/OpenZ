@@ -22,7 +22,9 @@ namespace OpenZ.Multiplayer
             var logo = Hud.Kit(root, "Wordmark", "Wordmarks/wm_openz_vk_menu", new OzRect(66, 22, 295, 92), null, Image.Type.Simple);
             logo.preserveAspect = true;
             Label(root, "Find Players", 386, 45, 490, 38, OzUi.Ink);
-            Label(root, "LOCAL PREVIEW", 965, 54, 185, 16, OzUi.Amber);
+            if (!FindOnlineConfigured) Label(root, "LOCAL PREVIEW", 965, 54, 185, 16, OzUi.Amber);
+            if (findLatestRelease != null)
+                Button(root, "UPDATE TO " + findLatestRelease, 855, 45, 296, () => Application.OpenURL(FindReleasePage));
             Button(root, "NOTIFICATIONS", 1164, 45, 188, () => { findDialog = FindDialog.Notifications; dirty = true; });
             Button(root, FindModes[findMode], 1364, 45, 223, () => { findDialog = FindDialog.Availability; dirty = true; });
             Button(root, name, 1599, 45, 262, () => { findDraft = name; findDialog = FindDialog.Name; dirty = true; });
@@ -63,25 +65,29 @@ namespace OpenZ.Multiplayer
             Label(left, "Compatible with your build", 873, 20, 251, 17, OzUi.Muted);
             Label(left, "PLAYER", 30, 70, 258, 16, OzUi.Muted);
             Label(left, "ACTIVITY", 325, 70, 235, 16, OzUi.Muted);
-            Label(left, "BUILD", 586, 70, 150, 16, OzUi.Muted);
+            Label(left, "BUILD", 549, 70, 109, 16, OzUi.Muted);
+            if (FindOnlineConfigured) Label(left, "CONNECTION", 655, 70, 180, 16, OzUi.Muted);
             var people = FindAvailablePlayers.OrderBy(player => player.activity == "Idle" ? 0 : 1)
                 .ThenBy(player => player.name, StringComparer.OrdinalIgnoreCase).ToArray();
             var visible = Scroll(left, 24, 104, 1102, height - 205, false, Math.Max(height - 205, people.Length * 67));
-            if (people.Length == 0) Label(visible, "No compatible players available in this local preview.", 18, 19, 1000, 22, OzUi.Muted);
+            if (people.Length == 0) Label(visible, "No compatible players are available right now.", 18, 19, 1000, 22, OzUi.Muted);
             for (int i = 0; i < people.Length; i++)
             {
                 var player = people[i];
                 bool selected = findSelected.Contains(player.id);
                 var row = FindRow(visible, i, 1102, 67, selected);
                 Label(row, player.name, 14, 19, 278, 23, OzUi.Ink);
-                Label(row, player.activity, 301, 22, 250, 19, OzUi.Ink);
-                Label(row, player.build, 562, 22, 145, 19, OzUi.Ink);
-                Button(row, selected ? "REMOVE" : "SELECT", 726, 12, 144, () =>
+                Label(row, player.activity, 301, 22, 221, 19, OzUi.Ink);
+                Label(row, player.build, 528, 22, 108, 19, OzUi.Ink);
+                if (FindOnlineConfigured) Button(row, FindConnectionLabel(player.id), 625, 12, 167,
+                    () => CheckFindConnection(player.id), enabled: findAvailable, height: 43);
+                Button(row, selected ? "REMOVE" : "SELECT", 801, 12, 122, () =>
                 {
                     if (!findSelected.Remove(player.id) && findSelected.Count < 7) findSelected.Add(player.id);
                     dirty = true;
                 }, enabled: player.activity != "In Multiplayer", height: 43);
-                Button(row, "MESSAGE", 882, 12, 176, () => OpenFindChat(player.id), height: 43);
+                Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
+                    enabled: !FindOnlineConfigured || findAvailable, height: 43);
             }
             Label(left, findSelected.Count + " selected", 28, height - 77, 430, 20, OzUi.Muted);
             Button(left, "INVITE SELECTED (" + findSelected.Count + ")", 800, height - 84, 326, InviteFindSelected, true,
@@ -151,7 +157,7 @@ namespace OpenZ.Multiplayer
             Label(left, "PLAYERS", 370, 70, 145, 16, OzUi.Muted);
             Label(left, "STATE", 548, 70, 160, 16, OzUi.Muted);
             var list = Scroll(left, 24, 104, 1102, height - 205, false, Math.Max(height - 205, records.Length * 70));
-            if (records.Length == 0) Label(list, "No compatible local games. Create a public game to get started.", 18, 19, 1050, 21, OzUi.Muted);
+            if (records.Length == 0) Label(list, "No compatible games. Create a public game to get started.", 18, 19, 1050, 21, OzUi.Muted);
             for (int i = 0; i < records.Length; i++)
             {
                 var game = records[i];
@@ -160,7 +166,8 @@ namespace OpenZ.Multiplayer
                 Label(row, game.format + (game.isPublic ? "" : " / Private"), 19, 46, 290, 15, OzUi.Muted);
                 Label(row, game.players + " / " + game.seats, 346, 21, 145, 20, OzUi.Ink);
                 Label(row, FindGameStatus(game), 524, 21, 277, 19, OzUi.Ink);
-                if (FindOpenSeats(game) > 0) Button(row, "JOIN", 853, 13, 178, () => JoinFindGame(game), true, !R.InMatch && !R.Connected);
+                if (FindOpenSeats(game) > 0 || CanWatchFindGame(game)) Button(row, CanWatchFindGame(game) ? "WATCH" : "JOIN",
+                    853, 13, 178, () => JoinFindGame(game), true, !R.InMatch && !R.Connected);
                 else Button(row, findWaiting == game.host ? "WAITING" : "WAIT", 853, 13, 178, () =>
                 {
                     findWaiting = findWaiting == game.host ? null : game.host; dirty = true;
@@ -266,8 +273,22 @@ namespace OpenZ.Multiplayer
                 Button(panel, FindModes[i], 30, 144 + i * 105, 974, () => { findMode = mode; dirty = true; }, findMode == i, height: 51);
                 Label(panel, explanations[i], 40, 201 + i * 105, 954, 19, OzUi.Muted);
             }
+            if (FindOnlineConfigured && findDialog != FindDialog.Welcome)
+            {
+                bool ghosts = PlayerPrefs.GetInt(FindPlayersGhostsPreference, 0) != 0;
+                Label(panel, "Allow ghosts to join games I host in progress", 32, 479, 505, 19, OzUi.Ink);
+                Button(panel, "OFF", 564, 467, 205, () => SetFindGhosts(false), !ghosts, height: 45);
+                Button(panel, "ON", 782, 467, 222, () => SetFindGhosts(true), ghosts, height: 45);
+            }
             Button(panel, "USE EXISTING LOBBY", 30, 542, 330, DisableFindPlayers, enabled: !findParked);
             Button(panel, findDialog == FindDialog.Welcome ? "CONTINUE" : "APPLY", 754, 542, 250, ApplyFindMode, true);
+        }
+
+        void SetFindGhosts(bool enabled)
+        {
+            PlayerPrefs.SetInt(FindPlayersGhostsPreference, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            dirty = true;
         }
 
         void BuildFindAlertDialog()
@@ -405,7 +426,8 @@ namespace OpenZ.Multiplayer
         void UpdatePvPStrip()
         {
             bool main = SceneManager.GetActiveScene().name == "MainMenu" && originalMenu;
-            bool show = canvas && findMode != 2 && (main || OpenZHud.I && !FindBriefing) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
+            bool showUpdate = main && page == Page.Entry && findLatestRelease != null;
+            bool show = canvas && (findMode != 2 || showUpdate) && (main || OpenZHud.I && !FindBriefing) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
                 (PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag);
             int category = -1;
             if (findAvailable)
@@ -419,8 +441,15 @@ namespace OpenZ.Multiplayer
             findStatusRoot = Hud.Node("PvP status and notifications", canvas.transform);
             findStatusRoot.Fill();
             float x = main ? 596 : 132, y = main ? 129 : 14;
-            var status = Button(findStatusRoot, "PvP", x, y, 66, OpenPvPStatus, height: 30, alignLeft: true, rightPadding: 22);
-            FindIndicator(status, 46, 9, 12, category < 0 ? FindQuiet : FindAlertColors[category], !findAvailable);
+            RectTransform status = null;
+            if (findMode != 2)
+            {
+                status = Button(findStatusRoot, "PvP", x, y, 66, OpenPvPStatus, height: 30, alignLeft: true, rightPadding: 22);
+                FindIndicator(status, 46, 9, 12, category < 0 ? FindQuiet : FindAlertColors[category], !findAvailable);
+            }
+            if (showUpdate && findToast < 0)
+                Button(findStatusRoot, "UPDATE TO " + findLatestRelease, 70, FindPvPPanelY, 460,
+                    () => Application.OpenURL(FindReleasePage));
             if (findToast >= 0 && page != Page.PvP)
             {
                 var toast = Hud.Node("PvP notification", findStatusRoot);
@@ -429,7 +458,7 @@ namespace OpenZ.Multiplayer
                 Label(toast, FindAlertTitles[findToast].ToUpperInvariant(), 17, 13, 427, 19, OzUi.Amber).graphic.raycastTarget = false;
                 Label(toast, FindAlertText(findToast), 17, 47, 427, 17, OzUi.Ink).graphic.raycastTarget = false;
             }
-            if (OpenZHud.I) OpenZHud.I.AddBlocker(status);
+            if (OpenZHud.I && status) OpenZHud.I.AddBlocker(status);
         }
     }
 }

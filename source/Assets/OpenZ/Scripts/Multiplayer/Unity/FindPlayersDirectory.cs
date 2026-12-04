@@ -17,8 +17,8 @@ namespace OpenZ.Multiplayer
     [Serializable] internal sealed class FindGame
     {
         public string host, name, map, format, invitation, compatibility;
-        public bool isPublic, playing;
-        public int players, seats;
+        public bool isPublic, playing, allowGhosts;
+        public int players, seats, connected;
         public List<string> guests = new List<string>();
     }
 
@@ -31,9 +31,36 @@ namespace OpenZ.Multiplayer
 
     [Serializable] internal sealed class FindMessage
     {
-        public string from, to, text;
+        public string id, from, to, text;
         public bool read;
         public long until;
+    }
+
+    internal static class FindPlayersText
+    {
+        internal static string Clean(string value, int limit) => new string((value ?? "").Where(c =>
+            !char.IsControl(c) && c != '<' && c != '>').Take(limit).ToArray()).Trim();
+
+        internal static string Activity(string value) => value is "Playing Solo" or "Playing Skirmish" or "In Multiplayer" ? value : "Idle";
+
+        internal static FindGame ReadGame(string value, string host, string name, string compatibility)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 720 || value[0] != '{') return null;
+            FindGame game;
+            try { game = JsonUtility.FromJson<FindGame>(value); }
+            catch (ArgumentException) { return null; }
+            if (game == null || game.seats < 0 || game.seats > 8 || game.players < 0 || game.players > 8) return null;
+            var code = game.invitation;
+            if (code == null || code.Length != 29 || !code.StartsWith("OPNZ-", StringComparison.Ordinal) ||
+                code.Skip(5).Any(character => !"0123456789ABCDEF".Contains(character))) return null;
+            game.host = host;
+            game.name = name;
+            game.compatibility = compatibility;
+            game.guests = new List<string>();
+            game.map = Clean(game.map, 32);
+            game.format = game.format == "Free for all" ? game.format : "Teams";
+            return game;
+        }
     }
 
     [Serializable] internal sealed class FindPlayersState

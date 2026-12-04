@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Epic.OnlineServices;
 using Epic.OnlineServices.Lobby;
+using UnityEngine;
 
 namespace OpenZ.Multiplayer
 {
@@ -11,6 +12,7 @@ namespace OpenZ.Multiplayer
     {
         const string Bucket = "openz-vk-find-players-v1";
         const string Compatibility = "oz_compatibility", Name = "oz_name", Build = "oz_build", Activity = "oz_activity";
+        const string Available = "oz_available", Game = "oz_game", Directory = "oz_directory";
         readonly FindPlayersEosConnection connection;
         readonly LobbyInterface lobbies;
         string lobbyId;
@@ -22,7 +24,7 @@ namespace OpenZ.Multiplayer
             lobbies = connection.Platform.GetLobbyInterface();
         }
 
-        internal void Publish(FindPlayer player, Action<Result> complete)
+        internal void Publish(FindPlayer player, FindGame game, Action<Result> complete)
         {
             if (changing || connection.UserId == null)
             {
@@ -33,7 +35,7 @@ namespace OpenZ.Multiplayer
             changing = true;
             if (lobbyId != null)
             {
-                Update(player, complete);
+                Update(player, game, complete);
                 return;
             }
 
@@ -54,11 +56,11 @@ namespace OpenZ.Multiplayer
                 }
 
                 lobbyId = info.LobbyId;
-                Update(player, complete);
+                Update(player, game, complete);
             });
         }
 
-        void Update(FindPlayer player, Action<Result> complete)
+        void Update(FindPlayer player, FindGame game, Action<Result> complete)
         {
             var options = new UpdateLobbyModificationOptions { LobbyId = lobbyId, LocalUserId = connection.UserId };
             var result = lobbies.UpdateLobbyModification(ref options, out var modification);
@@ -72,10 +74,13 @@ namespace OpenZ.Multiplayer
             {
                 foreach (var attribute in new[]
                 {
+                    new AttributeData { Key = Directory, Value = Bucket },
                     new AttributeData { Key = Compatibility, Value = player.compatibility },
                     new AttributeData { Key = Name, Value = player.name },
                     new AttributeData { Key = Build, Value = player.build },
-                    new AttributeData { Key = Activity, Value = player.activity }
+                    new AttributeData { Key = Activity, Value = player.activity },
+                    new AttributeData { Key = Available, Value = player.available ? "1" : "0" },
+                    new AttributeData { Key = Game, Value = game?.isPublic == true ? JsonUtility.ToJson(game) : "-" }
                 })
                 {
                     var add = new LobbyModificationAddAttributeOptions { Attribute = attribute, Visibility = LobbyAttributeVisibility.Public };
@@ -121,11 +126,11 @@ namespace OpenZ.Multiplayer
             complete(result);
         }
 
-        internal void Search(string compatibility, Action<Result, IReadOnlyList<FindPlayer>> complete)
+        internal void Search(string compatibility, Action<Result, FindPlayersState> complete)
         {
             if (searching || connection.UserId == null)
             {
-                complete(Result.InvalidState, Array.Empty<FindPlayer>());
+                complete(Result.InvalidState, null);
                 return;
             }
 
@@ -133,20 +138,16 @@ namespace OpenZ.Multiplayer
             var result = lobbies.CreateLobbySearch(ref options, out var search);
             if (result != Result.Success)
             {
-                complete(result, Array.Empty<FindPlayer>());
+                complete(result, null);
                 return;
             }
 
-            var parameter = new LobbySearchSetParameterOptions
-            {
-                ComparisonOp = ComparisonOp.Equal,
-                Parameter = new AttributeData { Key = Compatibility, Value = compatibility }
-            };
-            result = search.SetParameter(ref parameter);
+            result = SetFilter(search, Directory, Bucket);
+            if (result == Result.Success) result = SetFilter(search, Compatibility, compatibility);
             if (result != Result.Success)
             {
                 search.Release();
-                complete(result, Array.Empty<FindPlayer>());
+                complete(result, null);
                 return;
             }
 
@@ -154,22 +155,32 @@ namespace OpenZ.Multiplayer
             var find = new LobbySearchFindOptions { LocalUserId = connection.UserId };
             search.Find(ref find, null, (ref LobbySearchFindCallbackInfo info) =>
             {
-                var players = new List<FindPlayer>();
+                var state = new FindPlayersState();
                 try
                 {
                     if (info.ResultCode == Result.Success)
-                        ReadPlayers(search, compatibility, players);
+                        ReadPlayers(search, compatibility, state);
                 }
                 finally
                 {
                     search.Release();
                     searching = false;
                 }
-                complete(info.ResultCode, players);
+                complete(info.ResultCode, state);
             });
         }
 
-        void ReadPlayers(LobbySearch search, string compatibility, List<FindPlayer> players)
+        static Result SetFilter(LobbySearch search, string key, string value)
+        {
+            var parameter = new LobbySearchSetParameterOptions
+            {
+                ComparisonOp = ComparisonOp.Equal,
+                Parameter = new AttributeData { Key = key, Value = value }
+            };
+            return search.SetParameter(ref parameter);
+        }
+
+        void ReadPlayers(LobbySearch search, string compatibility, FindPlayersState state)
         {
             var countOptions = new LobbySearchGetSearchResultCountOptions();
             uint count = search.GetSearchResultCount(ref countOptions);
@@ -187,10 +198,13 @@ namespace OpenZ.Multiplayer
                         continue;
 
                     string id = info.Value.LobbyOwnerUserId.ToString();
-                    string name = Read(details, Name);
-                    if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || !seen.Add(id)) continue;
-                    players.Add(new FindPlayer { id = id, name = name, compatibility = compatibility,
-                        build = Read(details, Build), activity = Read(details, Activity), available = true });
+                    string name = FindPlayersText.Clean(Read(details, Name), 32);
+                    if (name.Length == 0 || !seen.Add(id)) continue;
+                    state.players.Add(new FindPlayer { id = id, name = name, compatibility = compatibility,
+                        build = FindPlayersText.Clean(Read(details, Build), 24), activity = FindPlayersText.Activity(Read(details, Activity)),
+                        available = Read(details, Available) == "1" });
+                    var game = FindPlayersText.ReadGame(Read(details, Game), id, name, compatibility);
+                    if (game?.isPublic == true) state.games.Add(game);
                 }
                 finally { details.Release(); }
             }

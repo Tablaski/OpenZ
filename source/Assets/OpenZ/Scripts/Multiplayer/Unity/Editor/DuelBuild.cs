@@ -47,6 +47,12 @@ namespace OpenZ.Multiplayer.Editor
             EditorUserBuildSettings.connectProfiler = false;
             EditorUserBuildSettings.buildWithDeepProfilingSupport = false;
             string previousVersion = PlayerSettings.bundleVersion;
+            var defines = new[] { OpenZ.EditorTools.OpenZReleaseBuild.Define };
+            const string eosFolder = "Assets/Plugins/OpenZFindPlayers/";
+            if (File.Exists(Path.Combine(Application.dataPath, "Plugins/OpenZFindPlayers/Epic.OnlineServices.dll")) &&
+                AssetImporter.GetAtPath(eosFolder + "EOSSDK-Win64-Shipping.dll") is PluginImporter eosNative &&
+                eosNative.GetCompatibleWithPlatform(BuildTarget.StandaloneWindows64))
+                defines = defines.Concat(new[] { "OPENZ_EOS" }).ToArray();
             BuildReport report;
             try
             {
@@ -56,7 +62,7 @@ namespace OpenZ.Multiplayer.Editor
                     scenes = scenes,
                     target = BuildTarget.StandaloneWindows64, locationPathName = output,
                     options = BuildOptions.None,
-                    extraScriptingDefines = new[] { OpenZ.EditorTools.OpenZReleaseBuild.Define }
+                    extraScriptingDefines = defines
                 });
             }
             finally { PlayerSettings.bundleVersion = previousVersion; }

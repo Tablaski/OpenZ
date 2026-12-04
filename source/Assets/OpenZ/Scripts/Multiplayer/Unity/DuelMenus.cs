@@ -351,7 +351,7 @@ namespace OpenZ.Multiplayer
             Label(left, "Play with bots, make teams, or go free for all.", 34, 376, 870, 19, OzUi.Muted);
             Button(left, "TCP/IP", 30, 425, 880, () => { advanced = true; dirty = true; }, height: 65);
             Label(left, "Host or join a direct game for up to eight players.", 34, 500, 870, 19, OzUi.Muted);
-            Button(left, OzForkOptions.FindPlayersPreviewLabel, 30, 552, 880, EnableFindPlayers, height: 57);
+            Button(left, FindOnlineConfigured ? "FIND PLAYERS" : OzForkOptions.FindPlayersPreviewLabel, 30, 552, 880, EnableFindPlayers, height: 57);
             Input(right, "INVITATION LINK OR ROOM CODE", 30, 99, 725, invite, v => invite = v, 1000);
             Button(right, "PASTE", 30, 174, 190, () => { invite = GUIUtility.systemCopyBuffer.Trim(); dirty = true; });
             Button(right, "JOIN ONLINE GAME", 232, 174, 523, () =>

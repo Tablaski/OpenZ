@@ -1117,6 +1117,7 @@ namespace OpenZ.Multiplayer
         }
         void Disconnect()
         {
+            AllowFindPlayersLiveObservers = false;
             battlefieldLoadRequest++;
             if (Playing && peer != null) LogPerformance("disconnect");
             cancellation?.Cancel(); cancellation?.Dispose(); cancellation = null;

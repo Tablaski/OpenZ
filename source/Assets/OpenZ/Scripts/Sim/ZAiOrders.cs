@@ -123,6 +123,9 @@ namespace OpenZ.Sim
         {
             if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
+            var watched = CapturingTarget(wp);
+            if (watched != null && unit.PathState.IsUnreachable(watched.Id, world.Time))
+                return TraceOrder(unit, wp, reason, "Capture route recently failed");
             if (unit.Waypoints.Count > 0)
             {
                 if (!urgent && lastWaypoint.TryGetValue(unit.Id, out double last) &&
@@ -141,10 +144,25 @@ namespace OpenZ.Sim
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.Waypoints.Count == 0)
                 return TraceOrder(unit, wp, reason, "Order not applied");
+            if (watched != null && unit.Waypoints[0].refId == watched.Id && unit.Waypoints[0].mode == wp.mode)
+                unit.GrabNote(watched, assignedByBot: true);
             lastWaypoint[unit.Id] = world.Time;
             planned.Add(unit.Id);
             world.DebugAiOrder?.Invoke(unit, reason);
             return TraceOrder(unit, wp, reason, "Order applied", true);
+        }
+
+        ZObject CapturingTarget(ZWaypoint waypoint)
+        {
+            if (tuning != ZAiTuning.For(ZBotDifficulty.Zod) || waypoint.refId < 0 ||
+                world.Get(waypoint.refId) is not ZObject target) return null;
+            return waypoint.mode switch
+            {
+                WpMode.Move when target.Type == "flag" => target,
+                WpMode.Enter when target.CanBeEntered() => target,
+                WpMode.PickupGrenades when target.Type == "grenades" => target,
+                _ => null
+            };
         }
 
         bool TraceOrder(ZObject unit, ZWaypoint wp, string reason, string result, bool accepted = false)

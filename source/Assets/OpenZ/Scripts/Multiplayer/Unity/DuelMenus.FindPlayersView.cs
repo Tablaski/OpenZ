@@ -10,6 +10,10 @@ namespace OpenZ.Multiplayer
     public sealed partial class DuelMenus
     {
         static readonly Color32 FindQuiet = new(160, 164, 154, 255);
+        const string FindPublicLobbyHelp = "Compatible players can find and join this lobby from Public Games.";
+        const string FindGhostHelp = "Watch the match without taking a player seat.";
+        const string FindWaitHelp = "Get a seat alert if game notifications are on. You choose when to join.";
+        const string FindStopWaitingHelp = "Stop waiting for a seat in this game.";
         Texture2D findDisk, findRing;
 
         void BuildFindPlayers()
@@ -60,8 +64,9 @@ namespace OpenZ.Multiplayer
                 body += 97;
                 height -= 97;
             }
-            if (findGames) BuildFindGames(body, height);
-            else BuildFindPeople(body, height);
+            var hint = Label(root, "", 653, 989, 889, 17, OzUi.Ink).Body(653, 989, 889);
+            if (findGames) BuildFindGames(body, height, hint);
+            else BuildFindPeople(body, height, hint);
             Button(root, "BACK", 60, 976, 142, CloseFindPage);
             Button(root, "SKIRMISH", 213, 976, 165, ShowSkirmish, enabled: !findParked && !R.InMatch);
             Button(root, "EXISTING LOBBY", 389, 976, 238, ShowConnect, enabled: !findParked && !R.InMatch);
@@ -69,7 +74,7 @@ namespace OpenZ.Multiplayer
             if (findDialog != FindDialog.None) BuildFindDialog();
         }
 
-        void BuildFindPeople(float top, float height)
+        void BuildFindPeople(float top, float height, OzText hint)
         {
             var left = Panel("PLAYERS LOOKING", 60, top, 1150, height);
             Label(left, "Compatible with your build", 873, 20, 251, 17, OzUi.Muted);
@@ -89,8 +94,14 @@ namespace OpenZ.Multiplayer
                 Label(row, player.name, 14, 19, 278, 23, OzUi.Ink);
                 Label(row, player.activity, 301, 22, 221, 19, OzUi.Ink);
                 Label(row, player.build, 528, 22, 108, 19, OzUi.Ink);
-                if (FindOnlineConfigured) Button(row, FindConnectionLabel(player.id), 625, 12, 167,
-                    () => CheckFindConnection(player.id), enabled: findAvailable, height: 43);
+                if (FindOnlineConfigured)
+                {
+                    var ping = Button(row, FindConnectionLabel(player.id), 625, 12, 167,
+                        () => CheckFindConnection(player.id), enabled: findAvailable, height: 43);
+                    AddLobbyTip(ping, hint, findAvailable
+                        ? "Measure ping to this player on demand. Match latency is measured after joining."
+                        : "Set yourself available to check a player's ping.");
+                }
                 Button(row, selected ? "REMOVE" : "SELECT", 801, 12, 122, () =>
                 {
                     if (!findSelected.Remove(player.id) && findSelected.Count < 7) findSelected.Add(player.id);
@@ -116,9 +127,11 @@ namespace OpenZ.Multiplayer
                 Label(row, (player == findId ? name : FindName(player)) +
                     (player == findId ? " / You" : members.Contains(player) ? " / Accepted" : " / Pending"), 12, 10, 560, 18, OzUi.Ink);
             }
-            Button(group, "OPEN PRIVATE LOBBY", 24, 232, 276, () => StartFindMatch(false),
+            var privateLobby = Button(group, "OPEN PRIVATE LOBBY", 24, 232, 276, () => StartFindMatch(false),
                 enabled: !R.InMatch && !R.Connected && (!FindOnlineConfigured || FindGroupLeader() == findId));
-            Button(group, "OPEN PUBLIC LOBBY", 312, 232, 297, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
+            AddLobbyTip(privateLobby, hint, "Only players who accepted your invitation can join this lobby.");
+            var publicLobby = Button(group, "OPEN PUBLIC LOBBY", 312, 232, 297, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
+            AddLobbyTip(publicLobby, hint, FindPublicLobbyHelp);
 
             float dmHeight = height - 310;
             var dm = Panel(findChatTarget == null ? "DIRECT MESSAGES" : "DIRECT MESSAGE / " + FindName(findChatTarget).ToUpperInvariant(),
@@ -159,7 +172,7 @@ namespace OpenZ.Multiplayer
             return row.rectTransform;
         }
 
-        void BuildFindGames(float top, float height)
+        void BuildFindGames(float top, float height, OzText hint)
         {
             var left = Panel("PUBLIC GAMES", 60, top, 1150, height);
             var records = FindVisibleGames.OrderBy(record => record.playing).ThenBy(record => record.name).ToArray();
@@ -180,13 +193,23 @@ namespace OpenZ.Multiplayer
                 Label(row, FindGameStatus(game), 524, 21, 277, 19, OzUi.Ink);
                 bool open = FindOpenSeats(game) > 0;
                 bool canWatch = CanWatchFindGame(game);
-                if (open || canWatch) Button(row, canWatch ? "JOIN AS GHOST" : "JOIN",
-                    743, 13, 185, () => JoinFindGame(game), true, !R.InMatch && !R.Connected);
-                if (!open) Button(row, findWaiting == game.host ? "WAITING" : "WAIT", canWatch ? 937 : 853, 13,
-                    canWatch ? 142 : 178, () => ToggleFindWait(game));
+                if (open || canWatch)
+                {
+                    var join = Button(row, canWatch ? "JOIN AS GHOST" : "JOIN",
+                        743, 13, 185, () => JoinFindGame(game), true, !R.InMatch && !R.Connected);
+                    if (canWatch) AddLobbyTip(join, hint, FindGhostHelp);
+                }
+                if (!open)
+                {
+                    bool waiting = findWaiting == game.host;
+                    var wait = Button(row, waiting ? "WAITING" : "WAIT", canWatch ? 937 : 853, 13,
+                        canWatch ? 142 : 178, () => ToggleFindWait(game));
+                    AddLobbyTip(wait, hint, waiting ? FindStopWaitingHelp : FindWaitHelp);
+                }
             }
             Label(left, "Wait for a seat to open for the next round.", 24, height - 74, 640, 18, OzUi.Muted);
-            Button(left, "CREATE PUBLIC GAME", 789, height - 85, 337, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
+            var create = Button(left, "CREATE PUBLIC GAME", 789, height - 85, 337, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
+            AddLobbyTip(create, hint, FindPublicLobbyHelp);
             var details = Panel(chosen == null ? "GAME DETAILS" : chosen.name.ToUpperInvariant(), 1228, top, 633, height);
             if (chosen == null) return;
             var poster = Resources.Load<Texture2D>("OpenZ/Menu/" + chosen.map + "_poster") ??
@@ -203,11 +226,19 @@ namespace OpenZ.Multiplayer
             Label(details, chosen.allowGhosts ? "Ghosts allowed during this match" : "Ghost arrivals closed during this match",
                 24, 430, 585, 19, OzUi.Muted);
             Label(details, "Match connection measured after joining.", 24, 465, 585, 17, OzUi.Muted);
-            if (FindOpenSeats(chosen) > 0 || CanWatchFindGame(chosen))
-                Button(details, CanWatchFindGame(chosen) ? "JOIN AS GHOST" : "JOIN", 24, 510, 240,
+            bool watchChosen = CanWatchFindGame(chosen);
+            if (FindOpenSeats(chosen) > 0 || watchChosen)
+            {
+                var join = Button(details, watchChosen ? "JOIN AS GHOST" : "JOIN", 24, 510, 240,
                     () => JoinFindGame(chosen), true, !R.InMatch && !R.Connected);
+                if (watchChosen) AddLobbyTip(join, hint, FindGhostHelp);
+            }
             if (FindOpenSeats(chosen) == 0)
-                Button(details, findWaiting == chosen.host ? "STOP WAITING" : "WAIT FOR A SEAT", 274, 510, 299, () => ToggleFindWait(chosen));
+            {
+                bool waiting = findWaiting == chosen.host;
+                var wait = Button(details, waiting ? "STOP WAITING" : "WAIT FOR A SEAT", 274, 510, 299, () => ToggleFindWait(chosen));
+                AddLobbyTip(wait, hint, waiting ? FindStopWaitingHelp : FindWaitHelp);
+            }
         }
 
         void ToggleFindWait(FindGame game)

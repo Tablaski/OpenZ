@@ -471,7 +471,9 @@ namespace OpenZ
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             if ((!wanted && !radarFog) || mask == null || !PlayerView(cam) || !GateCamera(cam)) return;
-            if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            // The live fog texture belongs to the incident tick. Keep live object hiding, but leave the replay picture unfiltered.
+            if (Replay.DebugSession.For(game)?.ShowsRecordedFrame(cam) == true) RestoreDither();
+            else if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
             {
                 if (radarFog && radarGroundPass != null)
                 {

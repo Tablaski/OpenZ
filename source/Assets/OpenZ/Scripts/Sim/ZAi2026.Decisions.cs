@@ -135,6 +135,7 @@ namespace OpenZ.Sim
         double WaitForApproachingEnemy(ZObject unit, ZObject enemy)
         {
             if (level != ZBotDifficulty.Zod || !ZWorld.PatrolDeviation || !enemy.IsMoving || enemy.Stunned ||
+                unit.Waypoints.Count != 0 && unit.Waypoints[0].mode != WpMode.Agro ||
                 !enemy.CanAttackObject(unit) || unit.RangeTo(enemy) < enemy.RangeTo(unit) ||
                 !contacts.TryGetValue(enemy.Id, out var motion)) return double.PositiveInfinity;
             double dx = enemy.CenterX - unit.CenterX, dy = enemy.CenterY - unit.CenterY;

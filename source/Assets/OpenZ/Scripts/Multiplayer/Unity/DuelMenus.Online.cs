@@ -111,11 +111,11 @@ namespace OpenZ.Multiplayer
                 DrawOnlineStartingArmies(rules, editable);
             }
             else if (roomTab == 2) DrawRoomBalance(rules, editable, R.SetRoomRules);
-            else if (roomTab == 3) DrawOnlinePlayerBalancing(people, bots, rules, editable);
+            else if (roomTab == 3) DrawOnlinePlayerBalancing(people, bots, rules, editable, map.IsOfficial);
             else BuildRoomRules(editable, rules, R.SetRoomRules);
 
             onlinePlayerAnchor = null; onlineMenuPerson = null;
-            DrawOnlineRoster(map.Starts, people, bots, closed, rules.FreeForAll, editable);
+            DrawOnlineRoster(map.Starts, people, bots, closed, rules.FreeForAll, editable, map.IsOfficial);
             DrawOnlineChat();
             Button(root, "LEAVE LOBBY", 60, 998, 216, Leave);
             int active = people.Count(person => person.Seat >= 0);
@@ -144,7 +144,9 @@ namespace OpenZ.Multiplayer
                 case OnlinePopup.Maps: DrawOnlineGallery(); break;
                 case OnlinePopup.ActivePlayers: DrawOnlineActivePlayers(editable); break;
                 case OnlinePopup.Units: DrawOnlineUnitPicker(rules, editable); break;
-                case OnlinePopup.AiHelp: DrawOnlineAiHelp(people, rules, editable); break;
+                case OnlinePopup.AiHelp:
+                    if (!map.IsOfficial) DrawOnlineAiHelp(people, rules, editable);
+                    break;
                 case OnlinePopup.Connection: DrawOnlineConnection(people); break;
                 case OnlinePopup.Versions: DrawRoomVersions(people); break;
             }
@@ -239,7 +241,7 @@ namespace OpenZ.Multiplayer
             BuildRoomOpeningOrders(panel, 635, 369, 431, rules, editable, R.SetRoomRules);
         }
 
-        void DrawOnlineRoster(int starts, OnlinePerson[] people, RoomBot[] bots, int[] closed, bool freeForAll, bool editable)
+        void DrawOnlineRoster(int starts, OnlinePerson[] people, RoomBot[] bots, int[] closed, bool freeForAll, bool editable, bool officialMap)
         {
             var panel = Panel(freeForAll ? "PLAYERS" : "PLAYERS & TEAMS", 1170, 185, 690, 568);
             DrawVersionWarning(panel, people);
@@ -447,7 +449,7 @@ namespace OpenZ.Multiplayer
                     if (!R.EndLobbyOpen && seat < (R.HostedRoom?.Capacity ?? R.JoinedRoom.Capacity))
                         AddPlayerMenu(row.transform, 2, "seat:" + seat, width: width);
                 }
-                if (occupied.Contains(seat) && HasPlayerBalancing(playerRules, seat)) DrawBalancingIndicator(row.transform, seat);
+                if (!officialMap && occupied.Contains(seat) && HasPlayerBalancing(playerRules, seat)) DrawBalancingIndicator(row.transform, seat);
                 y += rowHeight;
             }
 
@@ -994,9 +996,14 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        void DrawOnlinePlayerBalancing(OnlinePerson[] people, RoomBot[] bots, SkirmishRules rules, bool editable)
+        void DrawOnlinePlayerBalancing(OnlinePerson[] people, RoomBot[] bots, SkirmishRules rules, bool editable, bool officialMap)
         {
             var panel = Panel("PLAYER BALANCING", 60, 185, 1092, 568);
+            if (officialMap)
+            {
+                Label(panel, PlayerBalancingUnavailable, 30, 81, 1000, 20, OzUi.Muted);
+                return;
+            }
             var roster = people.Where(person => person.Seat >= 0).Select(person => (person.Seat, person.Name, person.Team, Bot: false))
                 .Concat(bots.Select(bot => (Seat: bot.Position, Name: "AI Bot " + (bot.Position + 1), Team: bot.Alliance, Bot: true)))
                 .OrderBy(member => member.Seat).ToArray();

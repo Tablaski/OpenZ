@@ -15,9 +15,17 @@ namespace OpenZ.Sim
         internal bool SkirmishAllForOne => SkirmishHasTeams && skirmishRules?.AllForOne == true && !skirmishRules.FreeForAll;
         internal bool SkirmishHasTeams { get; private set; }
 
-        internal void ConfigureSkirmishRules(SkirmishRules rules, int[] closed, bool replica = false)
+        internal void ConfigureSkirmishRules(SkirmishRules rules, int[] closed, bool replica = false, bool officialMap = false)
         {
-            skirmishRules = rules.Copy();
+            rules = rules.Copy();
+            skirmishRules = rules;
+            if (officialMap)
+            {
+                for (int seat = 0; seat < rules.BuildPercent.Length; seat++) rules.BuildPercent[seat] = 100;
+                Array.Clear(rules.Extras, 0, rules.Extras.Length);
+                Array.Clear(rules.AiIdleSeconds, 0, rules.AiIdleSeconds.Length);
+                Array.Clear(rules.AiFactoryCapture, 0, rules.AiFactoryCapture.Length);
+            }
             HasIndividualDefeatSequence = skirmishAlliances.Length - closed.Length >= 3;
             SkirmishHasTeams = Enumerable.Range(0, skirmishAlliances.Length).Where(seat => !closed.Contains(seat))
                 .GroupBy(seat => skirmishAlliances[seat]).Any(alliance => alliance.Count() > 1);

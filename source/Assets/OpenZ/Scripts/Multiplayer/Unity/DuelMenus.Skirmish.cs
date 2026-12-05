@@ -95,7 +95,7 @@ namespace OpenZ.Multiplayer
             {
                 ReleaseLobbyFlyby();
                 if (roomTab == 1 && roomTechMap != map.Id) UpdateRoomMapData(map.Id);
-                BuildRoomRules(true, rules, SaveLocalRules);
+                BuildRoomRules(true, rules, SaveLocalRules, map.IsOfficial);
                 BuildSkirmishTeams(rules, 1188, 672);
             }
 
@@ -105,7 +105,7 @@ namespace OpenZ.Multiplayer
             Button(root, "START GAME", 1580, 988, 280, LaunchLocalSkirmish, true, canLaunch, height: 52);
             if (roomCustomUnits) BuildRoomCustomUnits(rules, SaveLocalRules);
             if (roomPresets) BuildRoomArmyPresets(rules, SaveLocalRules);
-            if (pickerGroup >= 0) BuildSkirmishUnitPicker(rules);
+            if (pickerGroup >= 0 && (!map.IsOfficial || pickerGroup != 2)) BuildSkirmishUnitPicker(rules);
         }
 
         OzAiMap[] SkirmishAiMapsFor(int size) =>

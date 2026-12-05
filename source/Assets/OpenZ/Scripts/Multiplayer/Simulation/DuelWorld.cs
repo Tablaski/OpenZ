@@ -169,7 +169,7 @@ namespace OpenZ.Sim
         internal int ShellScatter(string type) => type == "howitzer" && DuelNerfedHowitzers ? 50 : StandardShellScatter;
 
         public RadarLossRule DuelRadarLoss => duelRules?.RadarLoss ?? skirmishRules?.RadarLoss ?? RadarLossRule.Off;
-        public bool DuelAiIdleHelp => duelRules?.HandicapEnabled == true && duelRules.AiIdleSeconds > 0 ||
+        public bool DuelAiIdleHelp => duelRules?.AppliesPlayerBalancing == true && duelRules.AiIdleSeconds > 0 ||
             skirmishRules?.AiIdleSeconds.Any(seconds => seconds > 0) == true;
         readonly ZBot[] skirmishAiHelpers = new ZBot[8];
         public bool DuelAllowsUnit(string type)
@@ -225,7 +225,7 @@ namespace OpenZ.Sim
             UseHeavy1996 = rules.UseHeavy1996 && rules.Allows(DuelUnitRoster.Heavy);
             ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);
             Bots.Clear(); Array.Clear(TechBonus, 0, TechBonus.Length);
-            if (!replica && rules.HandicapEnabled && (rules.AiIdleSeconds > 0 || rules.AiManageProduction))
+            if (!replica && rules.AppliesPlayerBalancing && (rules.AiIdleSeconds > 0 || rules.AiManageProduction))
                 duelAiHelper = new ZBot(this, rules.HandicapSlot == 0 ? Team.Red : Team.Blue, 439);
             ApplyDuelFactoryTech();
             DuelUpdateFortBonus();
@@ -336,7 +336,7 @@ namespace OpenZ.Sim
             if (capturingTeam == Team.Neutral || building.Destroyed || !building.IsProducer || building.IsFort) return false;
             int seat = (int)previousOwner - 1;
             int mode = skirmishRules != null ? (uint)seat < 8 ? skirmishRules.AiFactoryCapture[seat] : 0 :
-                duelRules?.HandicapEnabled == true && previousOwner == (duelRules.HandicapSlot == 0 ? Team.Red : Team.Blue)
+                duelRules?.AppliesPlayerBalancing == true && previousOwner == (duelRules.HandicapSlot == 0 ? Team.Red : Team.Blue)
                     ? (duelRules.AiCancelProduction ? 2 : duelRules.AiManageProduction ? 1 : 0) : 0;
             if (mode == 2)
             {
@@ -416,7 +416,7 @@ namespace OpenZ.Sim
                 : duelRules.TerritoryTimeReduction(Math.Max(0, Math.Min(1, building.ZoneOwnage)), 0);
             double fort = building.IsFort && hasTeam ? duelFortReduction[slot] : 0;
             double health = building.MaxHealth > 0 ? Math.Max(0, Math.Min(1, (double)building.Health / building.MaxHealth)) : 1;
-            double armyDuration = (duelRules.HandicapEnabled && duelRules.HandicapSlot == slot ? duelRules.Handicap : duelRules.Common).BuildDuration;
+            double armyDuration = (duelRules.AppliesPlayerBalancing && duelRules.HandicapSlot == slot ? duelRules.Handicap : duelRules.Common).BuildDuration;
             return Math.Max(duelRules.MinimumBuildSeconds, seconds * (1 - territory) * (1 - fort) * (1 + 1.25 * (1 - health)) * armyDuration);
         }
     }

@@ -504,7 +504,7 @@ namespace OpenZ.Multiplayer
 
             world.ConfigureSkirmishBots(Bots.Select(bot => ((Team)(bot.Position + 1), bot.Difficulty)), seed);
             world.SetSkirmishAlliances(alliances);
-            world.ConfigureSkirmishRules(rules, ClosedPositions);
+            world.ConfigureSkirmishRules(rules, ClosedPositions, officialMap: OzAiMapCatalog.FindOfficialMap(Map) != null);
             if (endWhenHumansEliminated)
                 world.SetMultiplayerHumanSeats(members.Values.Where(member => member.Seat.MayUsePlayerCommands)
                     .Select(member => (Team)(member.Seat.Position + 1)));

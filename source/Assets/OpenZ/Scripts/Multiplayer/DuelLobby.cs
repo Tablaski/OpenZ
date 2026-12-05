@@ -54,6 +54,8 @@ namespace OpenZ.Multiplayer
             if (seat == 0) RedFortTurrets = turrets; else BlueFortTurrets = turrets;
         }
         public bool HandicapEnabled;
+        internal bool SupportsPlayerBalancing => OzAiMapCatalog.FindOfficialMap(Map) == null;
+        internal bool AppliesPlayerBalancing => HandicapEnabled && SupportsPlayerBalancing;
         public int HandicapSlot;
         public int AiIdleSeconds;
         public bool AiManageProduction, AiCancelProduction;
@@ -155,7 +157,7 @@ namespace OpenZ.Multiplayer
             var army = Common.Copy();
             army.FortTurrets = FortTurretsFor(slot);
             army.StartingUnits.RemoveAll(string.IsNullOrEmpty);
-            if (HandicapEnabled && HandicapSlot == slot)
+            if (AppliesPlayerBalancing && HandicapSlot == slot)
             {
                 army.StartingUnits.AddRange(Handicap.StartingUnits.FindAll(t => !string.IsNullOrEmpty(t)));
                 army.BuildDuration = Handicap.BuildDuration;
@@ -272,7 +274,7 @@ namespace OpenZ.Multiplayer
                 !InRange(flagFraction, 0, 1) || !InRange(healthFraction, 0, 1))
                 throw new ArgumentOutOfRangeException();
             return Math.Max(MinimumBuildSeconds, baseSeconds * (1 - Math.Min(TerritoryBonus * flagFraction, TerritoryReductionCap)) *
-                (1 + 1.25 * (1 - healthFraction)) * (HandicapEnabled && HandicapSlot == slot ? Handicap : Common).BuildDuration);
+                (1 + 1.25 * (1 - healthFraction)) * (AppliesPlayerBalancing && HandicapSlot == slot ? Handicap : Common).BuildDuration);
         }
     }
 

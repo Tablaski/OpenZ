@@ -377,7 +377,9 @@ namespace OpenZ.Multiplayer
         string roomModeration, roomModerationNote = "";
         string roomNameDraft;
 
-        void BuildRoomRules(bool editable, SkirmishRules rules, Action<SkirmishRules> save)
+        const string PlayerBalancingUnavailable = "Player Balancing is unavailable on original OpenZ maps.";
+
+        void BuildRoomRules(bool editable, SkirmishRules rules, Action<SkirmishRules> save, bool officialMap = false)
         {
             string title = roomTab == 1 ? "STARTING ARMIES" : roomTab == 2 ? "BALANCING OPTIONS" : roomTab == 3 ? "PLAYER BALANCING" : "BATTLE RULES";
             if (roomTab == 2) { DrawRoomBalance(rules, editable, save); return; }
@@ -441,6 +443,11 @@ namespace OpenZ.Multiplayer
                 return;
             }
             if (roomTab != 3) return;
+            if (officialMap)
+            {
+                Label(panel, PlayerBalancingUnavailable, 30, 81, 1000, 20, OzUi.Muted);
+                return;
+            }
             var roster = SkirmishRoster(localSkirmish.Bots).OrderBy(member => member.Seat).ToArray();
             if (!roster.Any(member => member.Seat == roomSelectedSeat)) roomSelectedSeat = localSkirmish.HostPosition;
             int seat = roomSelectedSeat;
@@ -1103,6 +1110,11 @@ namespace OpenZ.Multiplayer
             Label(fort, "Example: 500% × an enemy’s +25% territorial speed gives the fort +125% speed.", 24, 257, 808, 15, OzUi.Muted);
 
             var player = Panel("PLAYER BALANCING", 80, 553, 1740, 142);
+            if (!rules.SupportsPlayerBalancing)
+            {
+                Label(player, PlayerBalancingUnavailable, 24, 55, 1000, 20, OzUi.Muted);
+                return;
+            }
             Label(player, "Set build times and starting units for one player.", 24, 55, 425, 16, OzUi.Muted);
             Button(player, "OFF", 24, 85, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
                 !rules.HandicapEnabled, editable, 42).name = "PLAYER BALANCING OFF";
@@ -1185,7 +1197,7 @@ namespace OpenZ.Multiplayer
 
         void BuildUnitPicker(DuelRules rules, bool editable)
         {
-            if (!editable || (pickerGroup == 2 && !rules.HandicapEnabled)) { pickerGroup = -1; return; }
+            if (!editable || (pickerGroup == 2 && !rules.AppliesPlayerBalancing)) { pickerGroup = -1; return; }
             bool fort = pickerGroup == 0;
             var slots = fort ? (IList<string>)rules.Common.FortTurrets :
                 pickerGroup == 1 ? rules.Common.StartingUnits : rules.Handicap.StartingUnits;

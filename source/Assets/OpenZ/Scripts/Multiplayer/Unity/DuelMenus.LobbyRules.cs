@@ -211,6 +211,7 @@ namespace OpenZ.Multiplayer
 
         void BuildAiHelp(DuelRules rules, bool editable)
         {
+            if (!rules.SupportsPlayerBalancing) { lobbyDialog = LobbyDialog.None; return; }
             var panel = LobbyPopup("AI HELP · PLAYER BALANCING", 490);
             Label(panel, rules.HandicapEnabled ? "Applies to " + (R.View.NameForTeam(rules.HandicapSlot) ?? (rules.HandicapSlot == 0 ? "RED" : "BLUE")) + "."
                 : "Select a player under Player Balancing to activate AI Help.", 30, 71, 1380, 20, OzUi.Ink);

@@ -58,8 +58,14 @@ namespace OpenZ
             new OzAiMap(id, name, world, $"p02_bb_orig{number:00}.map", number, true, true, false, false, officialScene: scene);
 
         public static OzAiMap Find(string id) => Playable.FirstOrDefault(map => map.Id == id) ?? Array.Find(MultiplayerMaps, map => map.Id == id);
+        internal static OzAiMap FindOfficialMap(string id)
+        {
+            foreach (var map in OfficialSkirmishMaps)
+                if (map.Id == id) return map;
+            return null;
+        }
         internal static OzAiMap FindSkirmishMap(string id) =>
-            Find(id) ?? V2.FirstOrDefault(map => map.Id == id) ?? Array.Find(OfficialSkirmishMaps, map => map.Id == id) ??
+            Find(id) ?? V2.FirstOrDefault(map => map.Id == id) ?? FindOfficialMap(id) ??
             PortfolioEntry(OzPortfolioLibrary.Find(id));
 
         internal static OzAiMap PortfolioEntry(OzPortfolioMap map) =>

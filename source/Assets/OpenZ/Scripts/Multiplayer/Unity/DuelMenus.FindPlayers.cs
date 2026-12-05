@@ -29,7 +29,7 @@ namespace OpenZ.Multiplayer
         string findCompatibility, findDraft, findChatDraft = "", findChatTarget, findBatch, findAutoBatch;
         string findIncoming, findWaiting, findBanner, findGameTarget, findHostLink, findLegacyDraft = "";
         string findLastActivity;
-        bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff;
+        bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff, findHostByLink;
         int findMode, findModeDraft, findAlerts, findToast = -1;
         int findRoomRevision = -1;
         double findNextRefresh, findToastEnd, findNextToast, findReadAfter;
@@ -387,6 +387,7 @@ namespace OpenZ.Multiplayer
             if (findHandoff && page == Page.Error)
             {
                 findHandoff = false;
+                findHostByLink = false;
                 findBanner = R.Status;
                 page = Page.FindPlayers;
                 dirty = true;
@@ -394,7 +395,8 @@ namespace OpenZ.Multiplayer
             if (findHandoff && R.Connected && (R.IsHost || R.JoinedRoom != null))
             {
                 findHandoff = false;
-                if (R.IsHost) findHostLink = R.OnlineMode ? R.OnlineRoom : R.Invitation("127.0.0.1", R.TcpPort);
+                if (R.IsHost && !findHostByLink) findHostLink = R.OnlineMode ? R.OnlineRoom : R.Invitation("127.0.0.1", R.TcpPort);
+                findHostByLink = false;
                 bool hadGame = findPausedGame;
                 RestoreFindGame();
                 if (hadGame) SceneManager.LoadSceneAsync("MainMenu");
@@ -549,6 +551,16 @@ namespace OpenZ.Multiplayer
                 findHandoff = true;
                 if (FindOnlineConfigured) R.ConnectOnline(name, false, game.invitation);
                 else R.Join(name, game.invitation);
+            });
+        }
+
+        void HostFindGameByLink()
+        {
+            ConfirmFindMatch(() =>
+            {
+                SaveName();
+                findHandoff = findHostByLink = true;
+                R.ConnectOnline(name, true, "", skirmish: true);
             });
         }
 

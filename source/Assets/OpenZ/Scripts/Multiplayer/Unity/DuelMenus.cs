@@ -135,7 +135,7 @@ namespace OpenZ.Multiplayer
             }
             TickReplayPage();
             FollowSetupNavigation();
-            if (dirty) { dirty = false; Build(); }
+            if (dirty) { dirty = false; Build(); UpdatePvPStrip(); }
             if (page == Page.ReplayViewer) UpdateReplayLabels();
             if (page == Page.Diagnostics) UpdateDiagnosticsPanel();
             if ((page == Page.MatchRequest || page == Page.RoomVote) && R.MapChangeActive)

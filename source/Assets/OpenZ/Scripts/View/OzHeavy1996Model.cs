@@ -194,27 +194,43 @@ namespace OpenZ
         {
             var mounts = new List<VLSocket>();
             float scale = model.localScale.x;
-            void Socket(string id, string kind, Vector3 lens, Vector3 axis, float size, float[] rgb, bool lensOnly = false)
+            var head = template.sockets?.FirstOrDefault(socket => socket?.kind == "head");
+            var tail = template.sockets?.FirstOrDefault(socket => socket?.kind == "tail");
+
+            void Socket(string id, string kind, Vector3 lens, VLSocket reference, Vector3 fallbackAxis,
+                float fallbackSize, float fallbackHalo, float[] fallbackColor, float sizeFactor = 1f)
             {
                 var inRoot = model.localPosition + lens * scale;
+                var axis = fallbackAxis;
+                if (reference?.nrm is { Length: >= 3 } normal)
+                {
+                    float side = Mathf.Sign(lens.x);
+                    float lateral = kind == "head" ? -side : side;
+                    axis = new Vector3(lateral * Mathf.Abs(normal[0]), normal[1], normal[2]);
+                }
                 mounts.Add(new VLSocket
                 {
                     id = id, kind = kind, node = Suspension, nodeScale = scale,
                     pos = new[] { lens.x, lens.y, lens.z }, root = new[] { inRoot.x, inRoot.y, inRoot.z },
                     nrm = new[] { axis.x, axis.y, axis.z }, rootNrm = new[] { axis.x, axis.y, axis.z },
-                    size = size, halo = 2.7f * size, rgb = rgb, lensOnly = lensOnly
+                    size = (reference?.size ?? fallbackSize) * sizeFactor,
+                    halo = (reference?.halo ?? fallbackHalo) * sizeFactor,
+                    rgb = reference?.rgb ?? fallbackColor, colour = reference?.colour, directional = reference?.directional ?? true
                 });
             }
 
+            const float pairedLensScale = .70710678f; // Two rear lenses share the stock lamp's lit area.
+            var headColor = new[] { 1f, .84f, .6f };
+            var tailColor = new[] { 1f, .06f, .03f };
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1f : 1f;
-                Socket(i == 0 ? "head_L" : "head_R", "head", new Vector3(side * .786f, .942f, -1.812f), Vector3.back, .13f, new[] { 1f, .84f, .6f });
-                // The two small lenses flank the centre of each rear lamp housing.
-                Socket($"tail_{i}_inner", "tail", new Vector3(side * .924f, .856f, 1.774f), Vector3.forward, .023f,
-                    new[] { .75f, .035f, .012f }, lensOnly: true);
-                Socket($"tail_{i}_outer", "tail", new Vector3(side * 1.036f, .856f, 1.774f), Vector3.forward, .023f,
-                    new[] { .75f, .035f, .012f }, lensOnly: true);
+                Socket(i == 0 ? "head_L" : "head_R", "head", new Vector3(side * .786f, .942f, -1.812f),
+                    head, Vector3.back, .12f, .85f, headColor);
+                Socket($"tail_{i}_inner", "tail", new Vector3(side * .924f, .856f, 1.774f),
+                    tail, Vector3.forward, .09f, .5f, tailColor, pairedLensScale);
+                Socket($"tail_{i}_outer", "tail", new Vector3(side * 1.036f, .856f, 1.774f),
+                    tail, Vector3.forward, .09f, .5f, tailColor, pairedLensScale);
             }
             return new VLVehicle { type = DuelUnitRoster.Heavy1996, sockets = mounts.ToArray(), headlight = template.headlight, brake = true };
         }

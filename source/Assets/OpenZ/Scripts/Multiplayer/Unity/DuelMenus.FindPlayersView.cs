@@ -119,12 +119,16 @@ namespace OpenZ.Multiplayer
                 Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
                     enabled: !FindOnlineConfigured || findAvailable, height: 43);
             }
-            Label(left, findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots"),
+            string selection = !findAvailable && findHostLink != null && !findPublicHost
+                ? "Set your availability to send invitations."
+                : findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots");
+            Label(left, selection,
                 28, height - 77, 560, 20, OzUi.Muted);
             Button(left, "INVITE SELECTED (" + findSelected.Count + ")", 800, height - 84, 326, InviteFindSelected, true,
                 findAvailable && findSelected.Count > 0 && inviteSlots > 0);
 
-            var group = Panel("YOUR GROUP", 1228, top, 633, 296);
+            float groupHeight = FindOnlineConfigured ? 350 : 296;
+            var group = Panel("YOUR GROUP", 1228, top, 633, groupHeight);
             var members = FindGroup();
             Label(group, members.Count + " / 8", 546, 20, 65, 17, OzUi.Muted);
             var outgoing = findState.invitations.Where(i => i.from == findId && i.response == 0).Select(i => i.to);
@@ -137,15 +141,27 @@ namespace OpenZ.Multiplayer
                 Label(row, (player == findId ? name : FindName(player)) +
                     (player == findId ? " / You" : members.Contains(player) ? " / Accepted" : " / Pending"), 12, 10, 560, 18, OzUi.Ink);
             }
-            var privateLobby = Button(group, "OPEN PRIVATE LOBBY", 24, 232, 276, () => StartFindMatch(false),
+            float lobbyButtonY = groupHeight - 64;
+            if (FindOnlineConfigured)
+            {
+                bool ghosts = PlayerPrefs.GetInt(FindPlayersGhostsPreference, 0) != 0;
+                Label(group, "Allow Ghost", 24, lobbyButtonY - 47, 300, 18, OzUi.Ink);
+                var off = Button(group, "OFF", 403, lobbyButtonY - 56, 97, () => SetFindGhosts(false), !ghosts, height: 40);
+                var on = Button(group, "ON", 509, lobbyButtonY - 56, 100, () => SetFindGhosts(true), ghosts, height: 40);
+                const string ghostHelp = "Let guests watch games you host after the match starts.";
+                AddLobbyTip(off, hint, ghostHelp);
+                AddLobbyTip(on, hint, ghostHelp);
+            }
+            var privateLobby = Button(group, "OPEN PRIVATE LOBBY", 24, lobbyButtonY, 276, () => StartFindMatch(false),
                 enabled: !R.InMatch && !R.Connected && (!FindOnlineConfigured || FindGroupLeader() == findId));
             AddLobbyTip(privateLobby, hint, "Only players who accepted your invitation can join this lobby.");
-            var publicLobby = Button(group, "OPEN PUBLIC LOBBY", 312, 232, 297, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
+            var publicLobby = Button(group, "OPEN PUBLIC LOBBY", 312, lobbyButtonY, 297, () => StartFindMatch(true), true, !R.InMatch && !R.Connected);
             AddLobbyTip(publicLobby, hint, FindPublicLobbyHelp);
 
-            float dmHeight = height - 310;
+            float dmTop = groupHeight + 14;
+            float dmHeight = height - dmTop;
             var dm = Panel(findChatTarget == null ? "DIRECT MESSAGES" : "DIRECT MESSAGE / " + FindName(findChatTarget).ToUpperInvariant(),
-                1228, top + 310, 633, dmHeight);
+                1228, top + dmTop, 633, dmHeight);
             var conversation = findState.messages.Where(message => message.to == findId && message.from == findChatTarget ||
                 message.from == findId && message.to == findChatTarget).TakeLast(4).ToArray();
             if (findChatTarget == null)
@@ -330,7 +346,7 @@ namespace OpenZ.Multiplayer
 
         void BuildFindAvailabilityDialog()
         {
-            var panel = Panel("MULTIPLAYER AVAILABILITY", 443, 207, 1034, 636);
+            var panel = Panel("MULTIPLAYER AVAILABILITY", 443, 241, 1034, 568);
             Label(panel, "Let compatible players find you while you play Solo or Skirmish. You can change this anytime in Find Players.",
                 30, 79, 974, 23, OzUi.Ink).Body(30, 79, 974);
             string[] labels = { "I'M ALWAYS AVAILABLE TO PLAY MULTIPLAYER", "I'LL SET MY AVAILABILITY MYSELF", "DISABLE FOR NOW" };
@@ -345,15 +361,7 @@ namespace OpenZ.Multiplayer
                 FindIndicator(button, 17, 18, 14, findModeDraft == i ? (Color)OzUi.GM950 : FindQuiet, findModeDraft != i);
                 Label(panel, explanations[i], 48, 202 + i * 105, 950, 17, OzUi.Muted).Body(48, 202 + i * 105, 950);
             }
-            if (FindOnlineConfigured && findDialog != FindDialog.Welcome)
-            {
-                bool ghosts = PlayerPrefs.GetInt(FindPlayersGhostsPreference, 0) != 0;
-                Label(panel, "Allow ghosts to join games I host in progress", 32, 479, 505, 19, OzUi.Ink);
-                Button(panel, "OFF", 564, 467, 205, () => SetFindGhosts(false), !ghosts, height: 45);
-                Button(panel, "ON", 782, 467, 222, () => SetFindGhosts(true), ghosts, height: 45);
-            }
-            Button(panel, "DISABLE FIND PLAYERS", 30, 542, 330, DisableFindPlayers, enabled: !findParked);
-            Button(panel, findDialog == FindDialog.Welcome ? "CONTINUE" : "APPLY", 754, 542, 250, ApplyFindMode, true);
+            Button(panel, findDialog == FindDialog.Welcome ? "CONTINUE" : "APPLY", 754, 477, 250, ApplyFindMode, true);
         }
 
         void SetFindGhosts(bool enabled)

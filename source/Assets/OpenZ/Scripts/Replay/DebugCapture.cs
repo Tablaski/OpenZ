@@ -458,7 +458,6 @@ namespace OpenZ.Replay
         internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header,
             string combatDynamics = null, byte[] incidentImage = null, string brotliDirectory = null)
         {
-            string metadata = JsonUtility.ToJson(report, true);
             return Task.Run(async () =>
             {
                 Directory.CreateDirectory(directory);
@@ -471,7 +470,7 @@ namespace OpenZ.Replay
                     using (var stream = new FileStream(partial, FileMode.CreateNew))
                     using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
-                        Write(zip, "report.json", metadata);
+                        Write(zip, "report.json", JsonUtility.ToJson(report, true));
                         Write(zip, "map.json", grid);
                         if (!string.IsNullOrEmpty(rules)) Write(zip, "rules.json", rules);
                         if (!string.IsNullOrEmpty(combatDynamics)) Write(zip, "combat-dynamics.json", combatDynamics);

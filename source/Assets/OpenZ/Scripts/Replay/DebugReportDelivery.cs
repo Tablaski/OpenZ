@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -15,17 +16,63 @@ namespace OpenZ.Replay
     internal static class DebugReportDelivery
     {
         const string Endpoint = "https://script.google.com/macros/s/AKfycbyoJBZ1ZN89rTqE_L4qwr-LgBzAnksdwXuxDJ89ZPbzkvdEGpWgfIC00HuWxiytDeLB/exec";
-        const int MaxZipBytes = 8 * 1024 * 1024, MaxReplyBytes = 2048;
+        const int MaxZipBytes = 8 * 1024 * 1024, MaxReplyBytes = 2048, RetainedReports = 50;
         const string Marker = ".send";
         static readonly Lazy<HttpClient> Client = new Lazy<HttpClient>(() =>
             new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }));
         static readonly SemaphoreSlim UploadLock = new SemaphoreSlim(1);
+        static readonly SemaphoreSlim QueueChanged = new SemaphoreSlim(0);
+        static Task startupPrune = Task.CompletedTask;
+        enum DeliveryResult { RetryLater, Rejected, Delivered }
 
         [Serializable]
         sealed class Receipt
         {
             public bool ok;
-            public string id, sha256;
+            public string id, sha256, error;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void StartRetention()
+        {
+            if (Application.isEditor || Application.isBatchMode) return;
+            string directory = DebugSession.DebugDirectory;
+            startupPrune = Task.Run(() => PruneOldReports(directory));
+        }
+
+        internal static void PruneOldReports(string directory)
+        {
+            try
+            {
+                if (!Directory.Exists(directory)) return;
+                var removable = new DirectoryInfo(directory).EnumerateFiles("debug-*.zip")
+                    .Where(file => TryGetReportId(file.Name, out _))
+                    .OrderByDescending(file => file.Name.Substring(6, 15), StringComparer.Ordinal)
+                    .ThenByDescending(file => file.LastWriteTimeUtc)
+                    .ThenByDescending(file => file.Name, StringComparer.Ordinal)
+                    .Skip(RetainedReports).ToArray();
+                foreach (var file in removable)
+                {
+                    try
+                    {
+                        file.Delete();
+                        File.Delete(file.FullName + Marker);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    { /* Leave unavailable files for the next startup. */ }
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            { /* Local retention is best effort. */ }
+        }
+
+        static bool TryGetReportId(string name, out Guid id)
+        {
+            id = default;
+            return name.Length == 58 && name.StartsWith("debug-", StringComparison.Ordinal) && name[21] == '-' &&
+                name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+                DateTime.TryParseExact(name.Substring(6, 15), "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) &&
+                Guid.TryParseExact(name.Substring(22, 32), "N", out id);
         }
 
         internal static string Queue(string path)
@@ -35,7 +82,8 @@ namespace OpenZ.Replay
                 if (new FileInfo(path).Length > MaxZipBytes)
                     return "Saved locally. Reports over 8 MiB cannot be sent.";
                 using (File.Create(path + Marker)) { }
-                return "Saved. The report will be sent from the main menu.";
+                QueueChanged.Release();
+                return "Report saved.";
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -45,7 +93,24 @@ namespace OpenZ.Replay
 
         internal static async Task SendPending(string directory, CancellationToken cancellation)
         {
-            if (!await UploadLock.WaitAsync(0, cancellation).ConfigureAwait(false)) return;
+            await startupPrune.ConfigureAwait(false);
+            await UploadLock.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                while (true)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    while (QueueChanged.Wait(0)) { }
+                    await SendBatch(directory, cancellation).ConfigureAwait(false);
+                    await QueueChanged.WaitAsync(cancellation).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+            finally { UploadLock.Release(); }
+        }
+
+        static async Task SendBatch(string directory, CancellationToken cancellation)
+        {
             try
             {
                 if (!Directory.Exists(directory)) return;
@@ -53,24 +118,20 @@ namespace OpenZ.Replay
                 {
                     cancellation.ThrowIfCancellationRequested();
                     string path = marker.Substring(0, marker.Length - Marker.Length);
-                    string name = Path.GetFileNameWithoutExtension(path);
-                    string suffix = name.Substring(name.LastIndexOf('-') + 1);
-                    if (!Guid.TryParseExact(suffix, "N", out var id) || !File.Exists(path)) continue;
+                    if (!TryGetReportId(Path.GetFileName(path), out var id) || !File.Exists(path)) continue;
                     using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 32768, useAsync: true);
                     if (file.Length == 0 || file.Length > MaxZipBytes) continue;
-                    if (await Send(id.ToString("N"), file, cancellation).ConfigureAwait(false))
-                        File.Delete(marker);
-                    else
+                    if (await Send(id.ToString("N"), file, cancellation).ConfigureAwait(false) == DeliveryResult.RetryLater)
                         break;
+                    File.Delete(marker);
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                 ex is HttpRequestException || ex is OperationCanceledException || ex is ArgumentException)
             { /* Keep the queue for the next visit to the main menu. */ }
-            finally { UploadLock.Release(); }
         }
 
-        static async Task<bool> Send(string id, Stream file, CancellationToken cancellation)
+        static async Task<DeliveryResult> Send(string id, Stream file, CancellationToken cancellation)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -80,23 +141,24 @@ namespace OpenZ.Replay
             request.Content = content;
             using var response = await Client.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
-                return await HasReceipt(response, content, id, token).ConfigureAwait(false);
+                return await ReadReceipt(response, content, id, token).ConfigureAwait(false);
 
             var location = response.Headers.Location;
             // Apps Script serves its receipts from a separate Google host. Fetch only the receipt there.
             if ((response.StatusCode != HttpStatusCode.Found && response.StatusCode != HttpStatusCode.SeeOther) ||
                 location == null || !location.IsAbsoluteUri || location.Scheme != Uri.UriSchemeHttps ||
                 location.Host != "script.googleusercontent.com" || !location.IsDefaultPort || location.UserInfo.Length != 0)
-                return false;
+                return DeliveryResult.RetryLater;
             using var receiptRequest = new HttpRequestMessage(HttpMethod.Get, location);
             using var receipt = await Client.Value.SendAsync(receiptRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            return receipt.IsSuccessStatusCode && await HasReceipt(receipt, content, id, token).ConfigureAwait(false);
+            return receipt.IsSuccessStatusCode ? await ReadReceipt(receipt, content, id, token).ConfigureAwait(false) :
+                DeliveryResult.RetryLater;
         }
 
-        static async Task<bool> HasReceipt(HttpResponseMessage response, ZipBody content, string id, CancellationToken token)
+        static async Task<DeliveryResult> ReadReceipt(HttpResponseMessage response, ZipBody content, string id, CancellationToken token)
         {
             if (response.Content.Headers.ContentType?.MediaType != "application/json" || content.Hash == null)
-                return false;
+                return DeliveryResult.RetryLater;
             using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
             var data = new byte[MaxReplyBytes + 1];
             int length = 0;
@@ -106,9 +168,12 @@ namespace OpenZ.Replay
                 if (read == 0) break;
                 length += read;
             }
-            if (length == 0 || length > MaxReplyBytes) return false;
+            if (length == 0 || length > MaxReplyBytes) return DeliveryResult.RetryLater;
             var reply = JsonUtility.FromJson<Receipt>(Encoding.UTF8.GetString(data, 0, length));
-            return reply?.ok == true && reply.id == id && string.Equals(reply.sha256, content.Hash, StringComparison.OrdinalIgnoreCase);
+            if (reply?.ok == true)
+                return reply.id == id && string.Equals(reply.sha256, content.Hash, StringComparison.OrdinalIgnoreCase)
+                    ? DeliveryResult.Delivered : DeliveryResult.RetryLater;
+            return reply?.error is "zip" or "size" or "format" or "conflict" ? DeliveryResult.Rejected : DeliveryResult.RetryLater;
         }
 
         sealed class ZipBody : HttpContent

@@ -83,7 +83,7 @@ namespace OpenZ.Replay
                     DrawPlayback();
                     if (UnitOrdersShown) DrawUnitOrders(frame);
                     ReportPanel();
-                    EditingText = GUI.GetNameOfFocusedControl() == DescriptionField;
+                    EditingText = clip != null && GUI.GetNameOfFocusedControl() == DescriptionField;
                 }
                 else
                 {
@@ -136,9 +136,9 @@ namespace OpenZ.Replay
             {
                 $"Debug keeps the whole match state for the last {DebugCapture.WindowSeconds} seconds in a rolling buffer. You can rewind and replay that window in a report. Keeping the buffer may slightly affect performance.",
                 "When you spot a bug, press Tab twice quickly to pause and open a report. Highlight the relevant units and areas and describe what happened so the reviewer knows where to look and what to check.",
-                "Each saved report creates one ZIP in:\n" + DebugDirectory,
+                "Submitting a report resumes the match and saves a ZIP in the Debug folder. The game sends it to ValKognito from the main menu. The ZIP stays on your computer for manual sharing if needed. The game keeps the 50 newest Debug ZIPs at startup.\n\n" + DebugDirectory,
                 "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling.",
-                "Join the ZZone Discord server and send your ZIPs to ValKognito in #openz-vk-fork."
+                "Discuss your report with ValKognito in #openz-vk-fork on the ZZone Discord server."
             };
             float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
             string inviteUrl = OzLinks.Get(OzLinks.DebugDiscordInvite);
@@ -169,7 +169,7 @@ namespace OpenZ.Replay
             (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Right-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
             (new GUIContent("Review the recording"), new GUIContent($"The report captures the whole match state for up to {DebugCapture.WindowSeconds} seconds. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
             (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
-            (new GUIContent("Save or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SAVE REPORT exports one ZIP. Use OPEN FOLDER to find it after saving. CANCEL discards the draft. Both return to the match with Debug Mode still armed."))
+            (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. Discuss the report in #openz-vk-fork on Discord. CANCEL discards the draft."))
         };
 
         void DrawReportGuide()
@@ -347,17 +347,17 @@ namespace OpenZ.Replay
                 ApplyHighlightEdit(marks.ToArray(), Array.Empty<DebugMark>());
             GUI.enabled = editable;
 
-            var send = new Rect(x, side.yMax - 70, width, 20);
-            sendReport = GUI.Toggle(send, sendReport, "Send to OpenZ-VK from the main menu");
-            HelpArea(send, "Send this ZIP to the OpenZ-VK maintainers, including the incident screenshot and replay when available. The local ZIP is kept.");
-            if (!string.IsNullOrEmpty(status))
-                HelpLabel(new Rect(x, side.yMax - 49, width, 18), status, status, playbackLabel);
+            HelpLabel(new Rect(x, side.yMax - 70, width, 18), "Sent to ValKognito from the main menu.",
+                "The local ZIP includes the incident screenshot and replay when available.", playbackLabel);
+            if (HelpButton(new Rect(x, side.yMax - 50, width, 18), "DISCUSS ON DISCORD",
+                "Discuss your report with ValKognito in #openz-vk-fork.", default))
+                OzLinks.Open(OzLinks.DebugDiscordInvite, "Debug report discussion");
             float footerWidth = (width - 8) / 2;
             if (HelpButton(new Rect(x, side.yMax - 32, footerWidth, 27), "CANCEL", "Discard this draft and return to the match."))
                 Close(true);
-            if (HelpButton(new Rect(x + footerWidth + 8, side.yMax - 32, footerWidth, 27), sendReport ? "SAVE & SEND" : "SAVE REPORT",
-                "Save the compressed report to the game's Debug folder and return to the match.", primaryButton))
-                Save();
+            if (HelpButton(new Rect(x + footerWidth + 8, side.yMax - 32, footerWidth, 27), "SUBMIT REPORT",
+                "Resume the match now. Keep the ZIP locally and automatically send it to ValKognito from the main menu.", primaryButton))
+                SubmitReport();
             GUI.enabled = true;
         }
 

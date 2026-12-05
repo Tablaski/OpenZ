@@ -28,8 +28,7 @@ namespace OpenZ.Replay
         RtsCamera cameraView;
         Camera lens;
         DebugReport report;
-        Task<string> saving;
-        bool sendReport;
+        Task<(string path, string notice)> saving;
         bool armed, pending, reading, oldPaused, introductionSeen, introducing, showingReportGuide;
         float oldScale;
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
@@ -48,7 +47,7 @@ namespace OpenZ.Replay
         internal bool ShowsLiveIntents => armed && showIntents && clip == null && !pending && capture != null &&
             (!DuelRuntime.Active || !DuelRuntime.I.DebugPaused);
         internal string LastIntent(int id) => capture?.LastIntent(id);
-        internal bool CanOpen => armed && introductionSeen && capture != null && clip == null && !introducing && !pending && game.World != null &&
+        internal bool CanOpen => armed && introductionSeen && capture != null && clip == null && !introducing && !pending && saving == null && game.World != null &&
             !game.World.GameOver && (!DuelRuntime.Active || DuelRuntime.I.CanStartDebugPause);
 
         internal void Initialize(ZGame owner, OpenZHud ownerHud)
@@ -123,18 +122,15 @@ namespace OpenZ.Replay
             {
                 if (saving.IsCompletedSuccessfully)
                 {
-                    savedPath = saving.Result;
-                    saving = null;
-                    status = sendReport ? DebugReportDelivery.Queue(savedPath) :
-                        $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
-                    Close(true, saved: true);
-                    noticeUntil = Time.unscaledTimeAsDouble + 8;
+                    (savedPath, status) = saving.Result;
                 }
                 else
                 {
-                    status = "Save failed: " + saving.Exception.GetBaseException().Message;
-                    saving = null;
+                    status = "Could not save the report.";
+                    UnityEngine.Debug.LogWarning("Debug report export failed: " + saving.Exception.GetBaseException().GetType().Name);
                 }
+                saving = null;
+                noticeUntil = Time.unscaledTimeAsDouble + 8;
             }
         }
 
@@ -238,7 +234,6 @@ namespace OpenZ.Replay
             status = null;
             noticeUntil = 0;
             savedPath = null;
-            sendReport = false;
             report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
                 map = game.level, seat = (int)game.player,
@@ -309,7 +304,7 @@ namespace OpenZ.Replay
             }
         }
 
-        void Save()
+        void SubmitReport()
         {
             if (saving != null) return;
             try
@@ -319,10 +314,25 @@ namespace OpenZ.Replay
                 report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
                 reading = false;
                 status = "Saving report...";
-                saving = SaveClip(game, clip, report, DebugDirectory, incidentImage);
+                saving = QueueSubmission(SaveClip(game, clip, report, DebugDirectory, incidentImage));
             }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
-            { status = "Save failed: " + ex.Message; }
+            {
+                status = "Could not save the report.";
+                UnityEngine.Debug.LogWarning("Debug report export failed: " + ex.GetType().Name);
+            }
+            finally
+            {
+                // The incident must be captured before the simulation resumes. The ZIP and delivery are asynchronous.
+                Close(true, saved: saving != null);
+                noticeUntil = Time.unscaledTimeAsDouble + 8;
+            }
+        }
+
+        static async Task<(string path, string notice)> QueueSubmission(Task<string> save)
+        {
+            string path = await save.ConfigureAwait(false);
+            return (path, DebugReportDelivery.Queue(path));
         }
 
         internal static string DebugDirectory => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Debug");

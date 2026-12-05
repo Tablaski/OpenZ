@@ -52,24 +52,28 @@ namespace OpenZ.Sim
             double reload = HitAndRunReload(unit);
             if (assignment.Withdrawing && reload > tuning.Tactics * .5 &&
                 unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move) return true;
-            int own = DuelUnitIndex(unit);
             var target = continuing ? world.Get(assignment.Target) : null;
-            if (target == null || !enemies.Contains(target) ||
-                !CanIsolateForHitAndRun(unit, own, target, reload, out _, reengaging: assignment.Withdrawing))
+            bool firing = !assignment.Withdrawing && target != null && Alive(target) && FiringAtGroup(unit, target) &&
+                unit.CanAttackObject(target) && unit.WithinAttackRadius(target) && SafeShot(unit, target);
+            if (!firing)
             {
-                target = own < 0 ? null : PickIsolatedDuel(unit, own, reload);
-                if (target == null)
+                int own = DuelUnitIndex(unit);
+                if (target == null || !enemies.Contains(target) ||
+                    !CanIsolateForHitAndRun(unit, own, target, reload, out _, reengaging: assignment.Withdrawing))
                 {
-                    if (continuing) hitAndRunAssignments.Remove(unit.Id);
-                    return false;
+                    target = own < 0 ? null : PickIsolatedDuel(unit, own, reload);
+                    if (target == null)
+                    {
+                        if (continuing) hitAndRunAssignments.Remove(unit.Id);
+                        return false;
+                    }
+                    assignment = (target.Id, false);
                 }
-                assignment = (target.Id, false);
             }
 
-            var firingAt = unit.AttackObject;
-            if (reload > tuning.Tactics * .5 && firingAt != null &&
-                (firingAt.Leader ?? firingAt) == (target.Leader ?? target) &&
-                ZAiGeometry.Distance(unit, target) <= target.RangeTo(unit) + 12 && TryRetreat(unit, target, false))
+            if (reload > tuning.Tactics * .5 && FiringAtGroup(unit, target) &&
+                ZAiGeometry.Distance(unit, target) <= target.RangeTo(unit) + 12 &&
+                TryRetreat(unit, target, false, requireEscape: true))
             {
                 hitAndRunAssignments[unit.Id] = (target.Id, true);
                 return true;

@@ -69,6 +69,7 @@ namespace OpenZ.Sim
                     var target = world.Get(waypoint.refId);
                     if (target != null && target.IsUnit && enemies.Contains(target))
                     {
+                        if (HoldEngagement(unit, target)) return true;
                         if (UnsupportedRobotChase(unit, target))
                         {
                             if (micro && TryDriverCrossfire(unit, target)) return true;
@@ -78,6 +79,7 @@ namespace OpenZ.Sim
                     }
                 }
             }
+            else if (unit.AttackObject is { IsUnit: true } engaged && HoldEngagement(unit, engaged)) return true;
 
             if (micro && TryBridge(unit)) return true;
             if (micro && !homeThreatened && TryAssault(unit)) return true;
@@ -274,6 +276,30 @@ namespace OpenZ.Sim
             Occasion(unit.Id, target.Id, 20) < tuning.WithdrawalChance &&
             exchange < tuning.HoldRatio && Occasion(unit.Id, target.Id, 3) >= tuning.BadFight;
 
+        static bool FiringAtGroup(ZObject unit, ZObject target) =>
+            unit.AttackObject is ZObject firingAt && (firingAt.Leader ?? firingAt) == (target.Leader ?? target);
+
+        static bool HasFiringContact(ZObject unit, ZObject target)
+        {
+            if (!FiringAtGroup(unit, target)) return false;
+            int reach = unit.RangeTo(target);
+            return ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) <= (long)reach * reach;
+        }
+
+        bool HoldEngagement(ZObject unit, ZObject target)
+        {
+            if (!HasFiringContact(unit, target) || !Alive(target) || !unit.CanAttackObject(target) ||
+                !unit.WithinAttackRadius(target) || !SafeShot(unit, target)) return false;
+
+            // A firing unit keeps its order unless a bad live exchange warrants a viable escape.
+            if (tuning.WithdrawalChance > 0 &&
+                (unit.Health <= unit.MaxHealth * .45 || (long)unit.Damage * 8 < target.Damage) &&
+                target.CanAttackObject(unit) && target.WithinAttackRadius(unit) &&
+                ShouldWithdraw(unit, target, ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled)))
+                BackOut(unit, target, requireEscape: true);
+            return true;
+        }
+
         internal static bool IsRobotAgainstTank(ZObject unit, ZObject target) => unit.IsRobot &&
             target.Kind == ZKind.Vehicle &&
             (target.Type is "light" or "medium" or "heavy" or ZMTank.Type or ZFlameTank.Type || ZBigTanks.Is(target.Type));
@@ -330,13 +356,16 @@ namespace OpenZ.Sim
             foreach (var enemy in enemies)
             {
                 if (enemy == threat) continue;
+                int reach = enemy.RangeTo(unit) + 36;
+                long distanceSquared = ZAiGeometry.DistanceSquared(enemy, unit.CenterX, unit.CenterY);
+                if (reach < 0 || distanceSquared > (long)reach * reach) continue;
+                double enemySpeed = enemy.AiTravelSpeed;
+                if (speed > enemySpeed * 1.05) continue;
                 bool pursuing = enemy.AttackObject == unit || enemy.AttackObject?.Leader == unit ||
                     contacts.TryGetValue(enemy.Id, out var contact) &&
                     (unit.CenterX - contact.X) * contact.Vx + (unit.CenterY - contact.Y) * contact.Vy >
-                        ZAiGeometry.Distance(enemy, unit) * enemy.AiTravelSpeed * .35;
-                if (pursuing && enemy.CanAttackObject(unit) &&
-                    ZAiGeometry.Distance(unit, enemy) <= enemy.RangeTo(unit) + 36 &&
-                    speed <= enemy.AiTravelSpeed * 1.05) return false;
+                        Math.Sqrt(distanceSquared) * enemySpeed * .35;
+                if (pursuing && enemy.CanAttackObject(unit)) return false;
             }
             return true;
         }
@@ -442,11 +471,12 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false)
+        bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true)))
+            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true, requireEscape: requireEscape)))
             {
+                if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
                 if (close && !safeStop && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
                 if (unit.Waypoints.Count == 0) return false;
@@ -522,10 +552,11 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false)
+        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false, bool requireEscape = false)
         {
-            if (level != ZBotDifficulty.Zod && !CanOpenGap(unit, threat)) return false;
-            if (!replaceStalled && AlreadyRetreating(unit, threat) && (level != ZBotDifficulty.Zod ||
+            if ((requireEscape || level != ZBotDifficulty.Zod) && !CanOpenGap(unit, threat)) return false;
+            bool checkEscape = requireEscape || level == ZBotDifficulty.Zod;
+            if (!replaceStalled && AlreadyRetreating(unit, threat) && (!checkEscape ||
                 CanEscapeAlong(unit, threat, unit.Waypoints[0].x, unit.Waypoints[0].y, covered: true))) return true;
 
             bool checkSafety = Occasion(unit.Id, threat.Id, 24) < tuning.RetreatSafetyChance;
@@ -556,7 +587,7 @@ namespace OpenZ.Sim
                         }
                 }
                 if (!Reachable(unit, x, y)) continue;
-                if (level == ZBotDifficulty.Zod && !CanEscapeAlong(unit, threat, x, y, cover)) continue;
+                if (checkEscape && !CanEscapeAlong(unit, threat, x, y, cover)) continue;
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;

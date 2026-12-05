@@ -659,9 +659,26 @@ namespace OpenZ.Multiplayer
 
         void DrawOnlineInvitation()
         {
-            var panel = OnlineDialog("INVITE PLAYERS", 490, 284, 940, 464, "BACK TO LOBBY");
-            Label(panel, "Share the invitation link with the people you want to play with.", 32, 81, 876, 21, OzUi.Ink);
-            Label(panel, "Add bots to fill open positions. Form teams for co-op or play free for all.", 32, 127, 876, 18, OzUi.Muted);
+            bool findLobby = R.OnlineMode && (findHostLink != null || findHandoff && !findHostByLink);
+            bool privateFindLobby = findLobby && !findPublicHost;
+            var panel = OnlineDialog("INVITE PLAYERS", 490, 284, 940, privateFindLobby ? 294 : 464, "BACK TO LOBBY");
+            if (privateFindLobby)
+            {
+                Label(panel, "Only players who accepted your Find Players invitation can join.", 32, 81, 876, 21, OzUi.Ink);
+                Label(panel, "They join from Find Players. This lobby is hidden from the public list.", 32, 127, 876, 18, OzUi.Muted);
+                return;
+            }
+            if (findLobby)
+            {
+                Label(panel, "Compatible players can see your lobby in Public Games.", 32, 81, 876, 21, OzUi.Ink);
+                Label(panel, "Available players with game alerts on can receive a notification.", 32, 121, 876, 18, OzUi.Muted);
+                Label(panel, "You can also share the invitation link to invite players directly.", 32, 154, 876, 18, OzUi.Muted);
+            }
+            else
+            {
+                Label(panel, "Share the invitation link with the people you want to play with.", 32, 81, 876, 21, OzUi.Ink);
+                Label(panel, "Add bots to fill open positions. Form teams for co-op or play free for all.", 32, 127, 876, 18, OzUi.Muted);
+            }
             bool hasLink = !R.OnlineMode || !string.IsNullOrEmpty(R.OnlineRoom);
             string Link() => R.Invitation(R.OnlineMode ? "" : address, R.OnlineMode ? 0 : R.TcpPort);
             if (!R.OnlineMode)

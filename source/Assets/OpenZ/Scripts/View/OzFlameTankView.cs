@@ -17,7 +17,7 @@ namespace OpenZ
         Team paintedTeam = (Team)(-1);
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
-        static Material steel, trim, worn, red, teamPaint, rubber, shadow, bronze, heat, yellow, badge, ivory;
+        static Material armor, armorEdge, armorPanel, trim, chrome, teamPaint, rubber, shadow, bronze, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
         float lastPulse = -100, nextSmoke;
@@ -259,22 +259,22 @@ namespace OpenZ
 
         static void EnsureMaterials()
         {
-            if (steel) return;
-            steel = Surface("Rolled steel",new Color(.64f,.58f,.51f),.68f,.4f,true);
-            worn = Surface("Machined steel",new Color(.84f,.78f,.71f),.64f,.43f,true);
-            trim = Surface("Gunmetal",new Color(.34f,.31f,.29f),.64f,.4f,true);
+            if (armor) return;
+            armor = Surface("Sand armor",new Color32(179,137,95,255),.08f,.34f,bump:1f);
+            armorEdge = Surface("Sand armor edges",new Color32(194,154,111,255),.08f,.34f,bump:1f);
+            armorPanel = Surface("Sand armor panels",new Color32(166,123,83,255),.08f,.34f,bump:1f);
+            trim = Surface("Gunmetal",new Color(.34f,.31f,.29f),.64f,.4f,bump:1f,wornSteel:true);
             rubber = Surface("Fuel hose",new Color(.10f,.094f,.084f),.03f,.27f);
-            red = Surface("Oxide red",new Color(.82f,.62f,.57f),.3f,.35f,true,true);
             teamPaint = Surface("Team identification paint",Color.white,.22f,.43f);
             shadow = Surface("Dark bore",new Color(.055f,.042f,.032f),.15f,.22f);
             bronze = Surface("Copper pipe",new Color(.55f,.29f,.14f),.7f,.44f);
-            heat = Surface("Heat shield",new Color(.52f,.49f,.48f),.71f,.52f,true);
+            chrome = Surface("Chrome-plated steel",new Color32(223,226,228,255),.68f,.70f,bump:.20f);
             yellow = Surface("Reservoir indicator",new Color(1f,.52f,.12f),.15f,.44f);
             badge = Surface("Warning red",new Color(.44f,.027f,.017f),.08f,.35f);
             ivory = Surface("Stencil ivory",new Color(.87f,.81f,.70f),.08f,.33f);
         }
 
-        static Material Surface(string name, Color color, float metal, float smooth, bool textured=false,bool oxide=false)
+        static Material Surface(string name, Color color, float metal, float smooth, float bump=0, bool wornSteel=false)
         {
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (!shader) shader = Shader.Find("Standard");
@@ -283,21 +283,23 @@ namespace OpenZ
             m.SetFloat("_Smoothness",smooth);
             m.EnableKeyword("_EMISSION");
             m.SetColor(Emission,Color.black);
-            if (!textured) return m;
-            string folder = "OpenZ/FlameTank/flame-tank-";
-            m.mainTexture = Resources.Load<Texture2D>(folder + (oxide ? "oxide-red-4k" : "steel-4k"));
-            Texture2D normal = Resources.Load<Texture2D>(folder + "normal-4k");
-            if (normal)
+            const string folder = "OpenZ/FlameTank/flame-tank-";
+            if (bump > 0 && Resources.Load<Texture2D>(folder + "normal-4k") is Texture2D normal)
             {
                 m.SetTexture("_BumpMap",normal);
+                m.SetFloat("_BumpScale",bump);
                 m.EnableKeyword("_NORMALMAP");
             }
-            Texture2D surface = Resources.Load<Texture2D>(folder + "surface-4k");
-            if (surface)
+            if (wornSteel)
             {
-                m.SetTexture("_MetallicGlossMap",surface);
-                m.SetFloat("_Smoothness",1);
-                m.EnableKeyword("_METALLICSPECGLOSSMAP");
+                m.mainTexture = Resources.Load<Texture2D>(folder + "steel-4k");
+                var surface = Resources.Load<Texture2D>(folder + "surface-4k");
+                if (surface)
+                {
+                    m.SetTexture("_MetallicGlossMap",surface);
+                    m.SetFloat("_Smoothness",1);
+                    m.EnableKeyword("_METALLICSPECGLOSSMAP");
+                }
             }
             return m;
         }
@@ -325,21 +327,22 @@ namespace OpenZ
             turret = Node(TurretNode, pivot, Vector3.zero);
             var t = turret;
             Tube("Turret ring", t, V(0,.10f,0), Vector3.up, .20f, .96f, 0, trim);
-            Tube("Race ring", t, V(0,.208f,0), Vector3.up, .031f, .92f, 0, worn);
-            Box("Faceted turret shell", t, V(0,.40f,.06f), V(1.75f,.68f,1.48f), .14f, steel);
-            Box("Turret roof", t, V(0,.80f,.00f), V(1.43f,.13f,1.12f), .05f, worn);
+            Tube("Race ring", t, V(0,.208f,0), Vector3.up, .031f, .92f, 0, armorEdge);
+            Box("Faceted turret shell", t, V(0,.40f,.06f), V(1.75f,.68f,1.48f), .14f, armor);
+            Box("Turret roof", t, V(0,.80f,.00f), V(1.43f,.13f,1.12f), .05f, armorEdge);
             var hatch = Node(HatchFrameNode, t, V(-.10f,.97f,-.04f));
             Tube("Hatch collar", hatch, V(0,-.07f,0), Vector3.up, .14f, .39f, .32f, trim);
             Tube("Hatch well", hatch, V(0,-.095f,0), Vector3.up, .02f, .325f, 0, shadow);
             var hinge = Node(HatchPrefix + "HatchHinge", t, hatch.localPosition + V(0,.02f,-.40f));
-            Tube("Hatch lid", hinge, V(0,.03f,.40f), Vector3.up, .094f, .36f, 0, red);
-            Tube("Hatch hub", hinge, V(0,.084f,.40f), Vector3.up, .047f, .22f, 0, worn);
+            Tube("Hatch lid", hinge, V(0,.03f,.40f), Vector3.up, .094f, .36f, 0, armorPanel);
+            Tube("Hatch hub", hinge, V(0,.084f,.40f), Vector3.up, .047f, .22f, 0, armorEdge);
             Tube("Antenna mount", t, V(.55f,.89f,-.33f), Vector3.up, .14f, .105f, 0, trim);
             Tube("Whip antenna", t, V(.55f,1.28f,-.33f), Vector3.up, .69f, .028f, 0, trim);
-            Tube("Antenna marker", t, V(.55f,1.48f,-.33f), Vector3.up, .12f, .040f, 0, red);
+            var marker = Tube("Antenna marker", t, V(.55f,1.48f,-.33f), Vector3.up, .12f, .040f, 0, teamPaint);
+            teamBands.Add(marker.GetComponent<Renderer>());
             var vent = Node("Turret intake", t, V(0,.76f,.53f));
             vent.localRotation = Quaternion.Euler(28,0,0);
-            Box("Intake frame", vent, Vector3.zero, V(.70f,.075f,.32f), .03f, worn);
+            Box("Intake frame", vent, Vector3.zero, V(.70f,.075f,.32f), .03f, armorEdge);
             Box("Intake recess", vent, V(0,.047f,0), V(.57f,.035f,.23f), .01f, shadow);
             for (int i = -1; i <= 1; i++) Box("Intake louver", vent, V(0,.075f,i*.075f), V(.55f,.032f,.035f), .008f, trim);
 
@@ -350,14 +353,15 @@ namespace OpenZ
             {
                 int sign = index == 0 ? -1 : 1;
                 float x = sign*.43f;
-                Box("Turret red armor", t, V(sign*.79f,.55f,.11f), V(.16f,.41f,.94f), .06f, red).Rotate(0, 0, -sign*14);
+                Box("Turret side armor", t, V(sign*.79f,.55f,.11f), V(.16f,.41f,.94f), .06f, armorPanel).Rotate(0, 0, -sign*14);
                 for (int i = 0; i < 3; i++) Bolt(t, V(sign*.885f,.51f,-.21f+i*.32f), Vector3.right*sign);
                 var tank = Node("Rear reservoir", t, V(sign*.47f,.56f,-1.00f));
                 reservoirs[index] = tank;
-                Box("Armored reservoir", tank, Vector3.zero, V(.80f,.74f,.67f), .093f, steel);
+                Box("Armored reservoir", tank, Vector3.zero, V(.80f,.74f,.67f), .093f, armor);
                 var band = Box("Reservoir armor band", tank, V(0,0,.002f), V(.15f,.744f,.675f), .045f, teamPaint);
                 teamBands.Add(band.GetComponent<Renderer>());
-                Box("Rear inspection plate", tank, V(0,0,-.355f), V(.66f,.57f,.078f), .055f, worn);
+                var plate = Box("Rear inspection plate", tank, V(0,0,-.355f), V(.66f,.57f,.078f), .055f, teamPaint);
+                teamBands.Add(plate.GetComponent<Renderer>());
                 for (int i = -1; i <= 1; i += 2)
                 for (int j = -1; j <= 1; j += 2)
                     Bolt(tank, V(i*.25f,j*.20f,-.405f), Vector3.back);
@@ -367,7 +371,7 @@ namespace OpenZ
                 Box("Diamond outline", diamond, Vector3.zero, V(.28f,.28f,.012f), .005f, ivory);
                 Box("Diamond face", diamond, V(0,0,-.01f), V(.25f,.25f,.012f), .005f, badge);
                 FlameStencil(mark);
-                Pipe("Reservoir handle", tank, worn, .052f, V(-.24f,.38f,0), V(-.24f,.49f,0), V(-.18f,.55f,0),
+                Pipe("Reservoir handle", tank, armorEdge, .052f, V(-.24f,.38f,0), V(-.24f,.49f,0), V(-.18f,.55f,0),
                     V(.18f,.55f,0), V(.24f,.49f,0), V(.24f,.38f,0));
                 Box("Reservoir indicator", tank, V(.18f,.39f,.17f), V(.20f,.024f,.065f), .010f, yellow);
 
@@ -376,16 +380,16 @@ namespace OpenZ
                 for (int i = 0; i < 18; i++)
                     Tube("Hose rib", t, V(sign*1.026f,.225f,-.55f+i*.052f), Vector3.forward, .018f, .078f, .064f, trim, 12);
                 Tube("Receiver", t, V(x,.48f,.77f), Vector3.forward, .41f, .325f, 0, trim);
-                Tube("Rear collar", t, V(x,.48f,.96f), Vector3.forward, .15f, .294f, .159f, worn);
+                Tube("Rear collar", t, V(x,.48f,.96f), Vector3.forward, .15f, .294f, .159f, chrome);
                 Tube("Inner barrel", t, V(x,.48f,1.49f), Vector3.forward, 1.15f, .199f, .166f, shadow, 32);
                 PerforatedJacket(t, V(x,.48f,1.00f));
-                HeatRenderer(1f, Tube("Muzzle heat band", t, V(x,.48f,2.01f), Vector3.forward, .18f, .240f, .173f, heat, 36));
-                HeatRenderer(1f, Tube("Bright muzzle rim", t, V(x,.48f,2.104f), Vector3.forward, .037f, .241f, .170f, worn, 36));
+                HeatRenderer(1f, Tube("Muzzle heat band", t, V(x,.48f,2.01f), Vector3.forward, .18f, .240f, .173f, chrome, 36));
+                HeatRenderer(1f, Tube("Bright muzzle rim", t, V(x,.48f,2.104f), Vector3.forward, .037f, .241f, .170f, chrome, 36));
                 Tube("Warm inner bore", t, V(x,.48f,2.083f), Vector3.forward, .061f, .174f, .160f, bronze, 36);
                 float px = x + sign*.115f;
                 Pipe("Pilot tube", t, bronze, .032f, V(px,.322f,2.052f), V(px,.29f,2.18f), V(px,.30f,2.26f),
                     V(px,.352f,2.31f), V(px,.415f,2.322f));
-                Tube("Pilot head", t, V(px,.409f,2.322f), Vector3.up, .057f, .043f, .024f, worn, 16);
+                Tube("Pilot head", t, V(px,.409f,2.322f), Vector3.up, .057f, .043f, .024f, chrome, 16);
                 muzzles[index] = Node("Flame socket", t, V(x,.48f,2.132f));
                 pilots[index] = Node("Pilot socket", t, V(px,.435f,2.322f));
             }
@@ -438,7 +442,7 @@ namespace OpenZ
                     Quad(tris,a+1,b+1,b+2,a+2);
                 }
             }
-            var jacket = Make("Perforated heat shield", parent, origin, PersistMesh("Perforated jacket",v,tris), heat).GetComponent<MeshRenderer>(); hotSections.Add((jacket, (row + .7f) / rows));
+            var jacket = Make("Perforated heat shield", parent, origin, PersistMesh("Perforated jacket",v,tris), chrome).GetComponent<MeshRenderer>(); hotSections.Add((jacket, (row + .7f) / rows));
             }
         }
 

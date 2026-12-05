@@ -16,7 +16,7 @@ namespace OpenZ
         const int Shoes = 64, Wheels = 4;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int GltfBaseColor = Shader.PropertyToID("baseColorFactor");
-        static readonly Dictionary<(Material, Team), Material> Finishes = new Dictionary<(Material, Team), Material>();
+        static readonly Dictionary<(Material, Team, bool), Material> Finishes = new Dictionary<(Material, Team, bool), Material>();
         static readonly Dictionary<string, Texture2D> Portraits = new Dictionary<string, Texture2D>();
         static GameObject prefab;
 
@@ -24,7 +24,7 @@ namespace OpenZ
         readonly Transform[,] wheels = new Transform[2, Wheels];
         readonly float[] travel = new float[2];
         readonly float[,] stroke = new float[2, Wheels];
-        readonly List<(Renderer, Material[])> stripes = new List<(Renderer, Material[])>();
+        readonly List<(Renderer renderer, Material[] original, bool turret)> stripes = new List<(Renderer, Material[], bool)>();
         ZObject unit;
         Transform model, hull;
         Vector3 previous;
@@ -119,12 +119,13 @@ namespace OpenZ
             foreach (var renderer in model.GetComponentsInChildren<Renderer>())
             {
                 var slots = renderer.sharedMaterials;
+                bool turretFinish = renderer.transform.IsChildOf(turret);
                 if (slots.Any(IsTeamPaint))
                 {
-                    stripes.Add((renderer, slots));
+                    stripes.Add((renderer, slots, turretFinish));
                     continue;
                 }
-                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(slots[i], Team.Neutral);
+                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(slots[i], Team.Neutral, turretFinish);
                 renderer.sharedMaterials = slots;
             }
             ApplyPaint();
@@ -138,21 +139,22 @@ namespace OpenZ
             var shown = TeamColors.Shown(unit.Owner);
             if (shown == painted) return;
             painted = shown;
-            foreach (var (renderer, original) in stripes)
+            foreach (var (renderer, original, turret) in stripes)
             {
                 var slots = new Material[original.Length];
-                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(original[i], shown);
+                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(original[i], shown, turret);
                 renderer.sharedMaterials = slots;
             }
         }
 
         static bool IsTeamPaint(Material material) => material && material.name == "red";
 
-        static Material ReadableFinish(Material source, Team shown)
+        static Material ReadableFinish(Material source, Team shown, bool turret)
         {
             if (!source) return source;
             bool teamPaint = IsTeamPaint(source);
-            var key = (source, teamPaint ? shown : Team.Neutral);
+            bool warmArmor = turret && source.name is "olive" or "shade" or "panel";
+            var key = (source, teamPaint ? shown : Team.Neutral, warmArmor);
             if (Finishes.TryGetValue(key, out var finish) && finish) return finish;
 
             float gain = source.name switch
@@ -171,6 +173,12 @@ namespace OpenZ
             Color linear = teamPaint
                 ? Color.Lerp(TeamColors.OriginalPaint(shown), Color.white, .22f).linear
                 : original.linear * gain;
+            if (warmArmor)
+            {
+                linear.r *= 1.45f;
+                linear.g *= .97f;
+                linear.b *= .76f;
+            }
             Color tint = new Color(Mathf.Clamp01(linear.r), Mathf.Clamp01(linear.g), Mathf.Clamp01(linear.b), original.a).gamma;
             finish = new Material(source);
             if (gltf) finish.SetVector(GltfBaseColor, tint);

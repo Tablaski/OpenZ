@@ -12,8 +12,12 @@ namespace OpenZ.Sim
         {
             bool micro = tuning.AdvancedTacticChance > 0 && InMicroFocus(unit);
             if (micro && HandleDriverCrossfire(unit)) return true;
+            if (level == ZBotDifficulty.Zod && unit.Type == ZFlameTank.Type && TryFlameStandoff(unit))
+            {
+                hitAndRunAssignments.Remove(unit.Id);
+                return true;
+            }
             if (TryHitAndRun(unit)) return true;
-            if (level == ZBotDifficulty.Zod && unit.Type == ZFlameTank.Type && TryFlameStandoff(unit)) return true;
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];

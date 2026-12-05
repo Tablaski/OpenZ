@@ -128,8 +128,8 @@ namespace OpenZ.Multiplayer
                 open > 0 ? $"Fill or close {open} open {(open == 1 ? "position" : "positions")}" :
                 ready < active ? $"Waiting for {people.First(person => person.Seat >= 0 && !person.Ready).Name} · {ready} / {active} ready" :
                 "All players ready";
-            Label(root, status, 291, 1012, 810, 18, OzUi.Amber);
-            DrawRoomCompatibilityStatus(people);
+            bool showsCompatibility = DrawRoomCompatibilityStatus(people);
+            Label(root, status, 291, showsCompatibility ? 1023 : 1012, showsCompatibility ? 625 : 810, 18, OzUi.Amber);
             Button(root, R.TransportLabel + " · CONNECTION", 1130, 998, 285, () => OpenOnlinePopup(OnlinePopup.Connection));
             if (!local.Observer)
                 Button(root, local.Ready && !R.EndLobbyOpen ? "CANCEL READY" : "READY", hosted != null ? 1430 : 1636, 998, 212,

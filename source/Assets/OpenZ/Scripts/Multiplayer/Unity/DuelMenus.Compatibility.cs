@@ -12,10 +12,10 @@ namespace OpenZ.Multiplayer
             player.Host ? RoomCompatibilityIssue.None :
             view.Players?.FirstOrDefault(entry => entry.Id == R.RoomPresenceId(player.Id))?.Issue ?? RoomCompatibilityIssue.Checking;
 
-        void DrawRoomCompatibilityStatus(OnlinePerson[] people)
+        bool DrawRoomCompatibilityStatus(OnlinePerson[] people)
         {
             var view = R.LobbyCompatibility;
-            if (view == null || R.EndLobbyOpen || people.Length < 2) return;
+            if (view == null || R.EndLobbyOpen || people.Length < 2) return false;
             var blocked = people.Where(person => PlayerCompatibility(view, person) == RoomCompatibilityIssue.Update).ToArray();
             bool missingMap = view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Map);
             bool downloading = view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Downloading);
@@ -28,10 +28,11 @@ namespace OpenZ.Multiplayer
                 checking ? "Checking match compatibility…" : changes.Length == 1 ? changes[0] :
                 changes.Length > 1 ? $"{changes.Length} match settings adjusted" :
                 view.DifferentBuilds ? "Compatible builds · ready to play" : null;
-            if (text == null) return;
+            if (text == null) return false;
             bool warning = blocked.Length > 0 || missingMap || downloading || checking || changes.Length > 0;
-            Label(root, text, 291, 981, 625, 18, warning ? (Color)OzUi.Amber : OzUi.Go);
-            Button(root, "DETAILS", 930, 973, 158, () => OpenOnlinePopup(OnlinePopup.Compatibility), height: 33);
+            Label(root, text, 291, 998, 625, 18, warning ? (Color)OzUi.Amber : OzUi.Go);
+            Button(root, "DETAILS", 930, 998, 158, () => OpenOnlinePopup(OnlinePopup.Compatibility), height: 36);
+            return true;
         }
 
         static string[] CompatibilityChanges(RoomCompatibilityView view)

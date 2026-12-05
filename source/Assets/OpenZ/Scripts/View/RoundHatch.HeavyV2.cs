@@ -10,7 +10,13 @@ namespace OpenZ
         /// decorative and stays shut. Nothing is built and nothing is removed; the hinge's rest is kept as for v1.</summary>
         bool UseModelled(Transform root)
         {
-            string frameNode = spec == null ? null : spec.prefix == "heavy_" ? OzHeavyTank.FrameNode : OzV2Units.FrameNodeFor(spec.prefix);   // 1.2 v2 units: the light tank v2's modelled hatch too (View/OzV2Units.cs)
+            string frameNode = spec?.prefix switch
+            {
+                null => null,
+                "heavy_" => OzHeavyTank.FrameNode,
+                OzFlameTankView.HatchPrefix => OzFlameTankView.HatchFrameNode,
+                _ => OzV2Units.FrameNodeFor(spec.prefix)
+            };
             if (frameNode == null || !root) return false;
             Transform frame = null, hinge = null;
             foreach (var t in root.GetComponentsInChildren<Transform>(true))

@@ -7,6 +7,7 @@ namespace OpenZ
 {
     public sealed class OzFlameTankView : MonoBehaviour
     {
+        internal const string TurretNode = "Flame turret", HatchPrefix = "flameTank_", HatchFrameNode = HatchPrefix + "HatchFrame";
         Transform turret;
         Transform[] muzzles, pilots, reservoirs;
         readonly Light[] jetLights = new Light[4];
@@ -321,15 +322,18 @@ namespace OpenZ
 
         void BuildTurret(Transform pivot)
         {
-            turret = Node("Flame turret", pivot, Vector3.zero);
+            turret = Node(TurretNode, pivot, Vector3.zero);
             var t = turret;
             Tube("Turret ring", t, V(0,.10f,0), Vector3.up, .20f, .96f, 0, trim);
             Tube("Race ring", t, V(0,.208f,0), Vector3.up, .031f, .92f, 0, worn);
             Box("Faceted turret shell", t, V(0,.40f,.06f), V(1.75f,.68f,1.48f), .14f, steel);
             Box("Turret roof", t, V(0,.80f,.00f), V(1.43f,.13f,1.12f), .05f, worn);
-            Tube("Hatch base", t, V(-.10f,.90f,-.04f), Vector3.up, .14f, .39f, 0, trim);
-            Tube("Hatch", t, V(-.10f,.99f,-.04f), Vector3.up, .094f, .36f, 0, red);
-            Tube("Hatch hub", t, V(-.10f,1.044f,-.04f), Vector3.up, .047f, .22f, 0, worn);
+            var hatch = Node(HatchFrameNode, t, V(-.10f,.97f,-.04f));
+            Tube("Hatch collar", hatch, V(0,-.07f,0), Vector3.up, .14f, .39f, .32f, trim);
+            Tube("Hatch well", hatch, V(0,-.095f,0), Vector3.up, .02f, .325f, 0, shadow);
+            var hinge = Node(HatchPrefix + "HatchHinge", t, hatch.localPosition + V(0,.02f,-.40f));
+            Tube("Hatch lid", hinge, V(0,.03f,.40f), Vector3.up, .094f, .36f, 0, red);
+            Tube("Hatch hub", hinge, V(0,.084f,.40f), Vector3.up, .047f, .22f, 0, worn);
             Tube("Antenna mount", t, V(.55f,.89f,-.33f), Vector3.up, .14f, .105f, 0, trim);
             Tube("Whip antenna", t, V(.55f,1.28f,-.33f), Vector3.up, .69f, .028f, 0, trim);
             Tube("Antenna marker", t, V(.55f,1.48f,-.33f), Vector3.up, .12f, .040f, 0, red);

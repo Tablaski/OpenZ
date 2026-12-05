@@ -346,6 +346,13 @@ namespace OpenZ
                 case ZMTank.Type: r.mode = Mode.Roof; r.crewScale = 0.67f; r.lid = true; break;   // DV145: the medium tank's dome hatch (its hatch 0.77 x 0.85 m, the light tank v2's 0.73 x 0.69 m)
                 case "medium": r.mode = Mode.Roof; r.crewScale = 0.7f; r.lid = true; break;
                 case "heavy": r.mode = Mode.Roof; r.crewScale = 0.62f; r.lid = true; break;
+                case ZFlameTank.Type when r.round:
+                    r.mode = Mode.Roof;
+                    r.crewScale = 0.62f;
+                    r.lid = true;
+                    r.hatchTop = r.round.Frame;
+                    r.hinge = r.round.Hinge;
+                    break;
                 case OzBigTanks.Mammoth: case OzBigTanks.Bizon: r.mode = Mode.Roof; r.crewScale = 0.62f; r.lid = true; break;   // 1.5 DV180 / DV181: the turret hatch, the heavy tank v2's commander size
                 case "missile_launcher": r.mode = Mode.Roof; r.crewScale = 0.62f; break;
                 case "jeep": r.mode = Mode.Seat; r.crewScale = 0.62f * JeepGrowNow(r); r.visible = true; break;   // x the seat's measured gain (SeatGrow; the further-back driver's own: BoardingView.JeepSeat.cs)

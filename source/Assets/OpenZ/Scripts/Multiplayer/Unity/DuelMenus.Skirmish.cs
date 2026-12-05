@@ -99,7 +99,7 @@ namespace OpenZ.Multiplayer
                 BuildSkirmishTeams(rules, 1188, 672);
             }
 
-            Button(root, "BACK TO MULTIPLAYER", 60, 988, 320, ShowConnect, height: 52);
+            Button(root, "BACK TO MULTIPLAYER", 60, 988, 320, ShowMultiplayerEntry, height: 52);
             bool canLaunch = localSkirmish.CanLaunchWithHostReady;
             if (!canLaunch) Label(root, "Assign at least two opposing teams.", 400, 1003, 1040, 20, OzUi.Amber);
             Button(root, "START GAME", 1580, 988, 280, LaunchLocalSkirmish, true, canLaunch, height: 52);

@@ -86,13 +86,6 @@ namespace OpenZ.Multiplayer
             findAvailable = findEnabled && PlayerPrefs.HasKey(FindPlayersModePreference) && findMode == 0;
         }
 
-        internal void ShowMultiplayerEntry()
-        {
-            InitializeFindPlayers();
-            if (findEnabled) OpenFindPlayers();
-            else ShowConnect();
-        }
-
         void EnableFindPlayers()
         {
             findEnabled = true;
@@ -111,7 +104,7 @@ namespace OpenZ.Multiplayer
             findDirectory = null;
             if (findStatusRoot) { findStatusRoot.gameObject.SetActive(false); Destroy(findStatusRoot.gameObject); }
             findState = new FindPlayersState();
-            ShowConnect();
+            ShowMultiplayerEntry();
         }
 
         internal void OpenFindPlayers()
@@ -368,12 +361,6 @@ namespace OpenZ.Multiplayer
             if (!findEnabled)
             {
                 if (findLatestRelease != null || findStatusRoot) UpdatePvPStrip();
-                return;
-            }
-            if (FindOnlineConfigured && page == Page.Entry && originalMenu &&
-                !PlayerPrefs.HasKey(FindPlayersModePreference))
-            {
-                OpenFindPlayers();
                 return;
             }
 #if OPENZ_EOS

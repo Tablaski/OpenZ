@@ -73,8 +73,6 @@ namespace OpenZ.Multiplayer
             if (findGames) BuildFindGames(body, height, hint);
             else BuildFindPeople(body, height, hint);
             Button(root, "BACK", 60, 976, 142, CloseFindPage);
-            Button(root, "SKIRMISH", 213, 976, 165, ShowSkirmish, enabled: !findParked && !R.InMatch);
-            Button(root, "EXISTING LOBBY", 389, 976, 238, ShowConnect, enabled: !findParked && !R.InMatch);
             Button(root, "JOIN BY LINK OR CODE", 1568, 976, 293, () => { findDialog = FindDialog.Link; dirty = true; }, enabled: !R.InMatch);
             if (findDialog != FindDialog.None) BuildFindDialog();
         }
@@ -349,7 +347,7 @@ namespace OpenZ.Multiplayer
                 Button(panel, "OFF", 564, 467, 205, () => SetFindGhosts(false), !ghosts, height: 45);
                 Button(panel, "ON", 782, 467, 222, () => SetFindGhosts(true), ghosts, height: 45);
             }
-            Button(panel, "USE EXISTING LOBBY", 30, 542, 330, DisableFindPlayers, enabled: !findParked);
+            Button(panel, "DISABLE FIND PLAYERS", 30, 542, 330, DisableFindPlayers, enabled: !findParked);
             Button(panel, findDialog == FindDialog.Welcome ? "CONTINUE" : "APPLY", 754, 542, 250, ApplyFindMode, true);
         }
 

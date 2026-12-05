@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -133,6 +134,11 @@ namespace OpenZ.Multiplayer
                 if (!unitSettings.TryGetValue(id, out var settings)) unitSettings.Add(id, settings = new List<string>());
                 settings.Add(line);
             }
+
+            // The Pyro Tank's production time is set in code, outside default_settings.txt.
+            if (!unitSettings.TryGetValue(ZFlameTank.Type, out var flameTankSettings))
+                unitSettings.Add(ZFlameTank.Type, flameTankSettings = new List<string>());
+            flameTankSettings.Add("build_time=" + ZFlameTank.BuildSeconds.ToString(CultureInfo.InvariantCulture));
 
             return new RoomCapabilities
             {

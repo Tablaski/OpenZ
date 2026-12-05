@@ -31,14 +31,15 @@ namespace OpenZ.Replay
         Task<(string path, string notice)> saving;
         bool armed, pending, reading, oldPaused, introductionSeen, introducing, showingReportGuide;
         float oldScale;
+        const double DoubleTabInterval = .40;
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
-        int nextMark, selectedUnit;
+        int nextMark, selectedUnit, releasedFrame = -1;
         string description = "", status, savedPath;
 
         internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
         internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug &&
-            (debug.clip != null || debug.introducing || debug.pending);
+            (debug.clip != null || debug.introducing || debug.pending || debug.releasedFrame == Time.frameCount);
         internal bool Armed => armed;
         internal bool HasHelpOverlay => introducing || showingReportGuide;
         internal bool Reviewing => clip != null;
@@ -107,6 +108,8 @@ namespace OpenZ.Replay
                 var network = DuelRuntime.I;
                 capture.NetworkSample(network.DebugTransport, network.Connected, network.PingMs);
             }
+            if (clip != null && DoubleTabPressed(kb, !pending && !capturingIncidentImage && Application.isFocused))
+                Close(true);
             if (reading && clip != null && !pending)
             {
                 playTick += Time.unscaledDeltaTime * ReplayPlayback.Speeds[speedIndex] / ZConst.TICK;
@@ -182,21 +185,28 @@ namespace OpenZ.Replay
 
         internal bool HandleTab(bool eligible)
         {
-            if (!eligible || !CanOpen || !Application.isFocused)
+            if (!DoubleTabPressed(Keyboard.current, eligible && CanOpen && Application.isFocused)) return false;
+            Open();
+            return clip != null;
+        }
+
+        bool DoubleTabPressed(Keyboard keyboard, bool eligible)
+        {
+            if (!eligible || keyboard == null)
             {
                 pressedAt = double.NegativeInfinity;
                 return false;
             }
-            if (Keyboard.current?.tabKey.wasPressedThisFrame != true) return false;
             double now = Time.unscaledTimeAsDouble;
-            if (now - pressedAt <= .40)
+            bool second = now - pressedAt <= DoubleTabInterval;
+            if (second && keyboard.allKeys.Any(key => key != keyboard.tabKey && key.wasPressedThisFrame))
             {
                 pressedAt = double.NegativeInfinity;
-                Open();
-                return clip != null;
+                return false;
             }
-            pressedAt = now;
-            return false;
+            if (!keyboard.tabKey.wasPressedThisFrame) return false;
+            pressedAt = second ? double.NegativeInfinity : now;
+            return second;
         }
 
         internal void Open()
@@ -205,11 +215,12 @@ namespace OpenZ.Replay
             pressedAt = double.NegativeInfinity;
             if (hud.Pause && hud.Pause.IsOpen) hud.Pause.Close();
             hud.Production?.Close();
-            oldPaused = game.paused;
-            oldScale = Time.timeScale;
             long trigger = world.TickIndex;
             var fragment = capture.Freeze(trigger);
             if (fragment.FramesInMemory.Length == 0) return;
+            if (!DuelRuntime.Active) OzTacticalPause.YieldToDebugReport(game);
+            oldPaused = game.paused;
+            oldScale = Time.timeScale;
             clip = fragment;
             showingReportGuide = PlayerPrefs.GetInt(OzForkPreferences.DebugReportGuideSeenKey, 0) == 0;
             localFogReview = !DuelRuntime.Active && !world.DuelIsReplica;
@@ -277,6 +288,8 @@ namespace OpenZ.Replay
         void Close(bool release, bool saved = false)
         {
             if (clip == null && !introducing) return;
+            if (release) releasedFrame = Time.frameCount;
+            pressedAt = double.NegativeInfinity;
             ResetBattlefieldGesture();
             if (clip != null) RestoreLiveViews();
             if (reviewFogHidden) ResetReviewRenderHistory();

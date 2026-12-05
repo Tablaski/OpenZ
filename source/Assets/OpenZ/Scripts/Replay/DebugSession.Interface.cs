@@ -88,6 +88,8 @@ namespace OpenZ.Replay
                 else if (showingReportGuide && !pending) DrawReportGuide();
                 else if (clip != null && !pending)
                 {
+                    var input = Event.current;
+                    if (input.isKey && input.keyCode == KeyCode.Tab) input.Use();
                     var frame = clip.At(selectedTick);
                     Battlefield(frame);
                     DrawPlayback();
@@ -174,7 +176,7 @@ namespace OpenZ.Replay
             (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Double-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
             (new GUIContent("Review the recording"), new GUIContent($"The report captures the whole match state for up to {DebugCapture.WindowSeconds} seconds. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
             (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
-            (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. CANCEL discards the draft."))
+            (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. Click CANCEL or press Tab twice quickly to discard the draft and resume the match."))
         };
         const string ReportDiscussion = "Discuss your report with ValKognito in #openz-vk-fork on the ZZone Discord server.";
         readonly List<(Rect Bounds, GUIContent Text, GUIStyle Style)> reportGuideLayout = new List<(Rect, GUIContent, GUIStyle)>();
@@ -424,10 +426,11 @@ namespace OpenZ.Replay
             GUI.Label(delivery, ReportDelivery, label);
             HelpArea(delivery, "The local ZIP includes the incident screenshot and replay when available.");
             float footerWidth = (width - 8) / 2;
-            if (HelpButton(new Rect(x, submitY, footerWidth, actionHeight), "CANCEL", "Discard this draft and return to the match."))
+            bool keyboardEvent = Event.current.isKey;
+            if (HelpButton(new Rect(x, submitY, footerWidth, actionHeight), "CANCEL", "Discard this draft and return to the match. You can also press Tab twice quickly.") && !keyboardEvent)
                 Close(true);
             if (HelpButton(new Rect(x + footerWidth + 8, submitY, footerWidth, actionHeight), "SUBMIT REPORT",
-                "Resume the match now. Keep the ZIP locally and automatically send it to ValKognito from the main menu.", primaryButton))
+                "Resume the match now. Keep the ZIP locally and automatically send it to ValKognito from the main menu.", primaryButton) && !keyboardEvent)
                 SubmitReport();
             GUI.Label(new Rect(x, discussionY, width, discussionHeight), ReportDiscussionText, label);
             GUI.enabled = true;

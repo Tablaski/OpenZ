@@ -177,6 +177,31 @@ namespace OpenZ.Replay
         public bool aiManageProduction, aiCancelProduction;
     }
 
+    [Serializable]
+    internal sealed class DebugNetworkReport
+    {
+        public string route;
+        public bool connected, binaryStateEvents, compressedState;
+        public int sendQueueBytes, receiveQueueBytes, interpolationMs, receiveBudgetMs, targetSnapshotHz;
+        public DebugNetworkLink[] links;
+        public DebugNetworkSample[] recentSamples;
+    }
+
+    [Serializable]
+    internal sealed class DebugNetworkLink
+    {
+        public string team, route;
+        public bool connected;
+        public double rttMs = -1, rttVariationMs = -1, baselineRttMs = -1, lastPacketAgeMs = -1;
+    }
+
+    [Serializable]
+    internal sealed class DebugNetworkSample
+    {
+        public string route;
+        public float matchSeconds, windowSeconds, rttMs, stateHz, stateGapMs, queueWaitMs, queueKiB, wireStateKiBPerSecond;
+    }
+
     internal sealed class DebugCapture : IDisposable
     {
         internal const int WindowSeconds = 60;

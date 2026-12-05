@@ -5,36 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Stopwatch = System.Diagnostics.Stopwatch;
+using OpenZ.Replay;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ.Multiplayer
 {
-    [Serializable]
-    internal sealed class DebugNetworkReport
-    {
-        public string route;
-        public bool connected, binaryStateEvents, compressedState;
-        public int sendQueueBytes, receiveQueueBytes, interpolationMs, receiveBudgetMs, targetSnapshotHz;
-        public DebugNetworkLink[] links;
-        public DebugNetworkSample[] recentSamples;
-    }
-
-    [Serializable]
-    internal sealed class DebugNetworkLink
-    {
-        public string team, route;
-        public bool connected;
-        public double rttMs = -1, rttVariationMs = -1, baselineRttMs = -1, lastPacketAgeMs = -1;
-    }
-
-    [Serializable]
-    internal sealed class DebugNetworkSample
-    {
-        public string route;
-        public float matchSeconds, windowSeconds, rttMs, stateHz, stateGapMs, queueWaitMs, queueKiB, wireStateKiBPerSecond;
-    }
-
     public sealed partial class DuelRuntime
     {
         internal const int DefaultSnapshotHz = 15, DefaultReceiveBudgetMs = 3;

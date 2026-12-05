@@ -54,8 +54,10 @@ namespace OpenZ.Multiplayer
 
         static readonly bool FindPreviewFlag = Environment.GetCommandLineArgs().Contains("-oz-find-players-local");
         static bool FindBriefing => ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive;
-        bool FindTracksAlerts => findEnabled && findMode != 2 && (findAvailable || findMode == 1);
+        bool FindTracksAlerts => findEnabled && (findAvailable || findMode == 1);
         bool FindDirectoryOpen => page == Page.FindPlayers || LobbyInvitePickerOpen;
+        bool FindLobbyAvailability => page is Page.FindPlayers or Page.Lobby ||
+            page == Page.PvP && (findStatusFromLobby || findReturnPage == Page.Lobby);
         bool FindStatusBlocked => FindBriefing || BattlefieldLoading || originalMenu && originalMenu.IsLoadingSolo ||
             page == Page.FindPlayers && findDialog != FindDialog.None;
         bool FindLocalGame => ZGame.I && ZGame.I.World != null && ZGame.I.Replay == null && !R.InMatch &&
@@ -89,9 +91,12 @@ namespace OpenZ.Multiplayer
 
         void EnableFindPlayers()
         {
-            findEnabled = true;
-            findAvailable = PlayerPrefs.HasKey(FindPlayersModePreference) && findMode == 0;
-            if (!FindPreviewFlag) PlayerPrefs.SetInt(FindPlayersEnabledPreference, 1);
+            if (!findEnabled)
+            {
+                findEnabled = true;
+                findAvailable = PlayerPrefs.HasKey(FindPlayersModePreference) && findMode == 0;
+                if (!FindPreviewFlag) PlayerPrefs.SetInt(FindPlayersEnabledPreference, 1);
+            }
             OpenFindPlayers();
         }
 
@@ -102,6 +107,7 @@ namespace OpenZ.Multiplayer
             if (page != Page.FindPlayers && page != Page.PvP) findReturnPage = page;
             if (FindLocalGame) { HoldFindGame(); findParked = true; }
             page = Page.FindPlayers;
+            if (findMode == 2) SetFindAvailable(true);
             findDialog = PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag ? FindDialog.None : FindDialog.Welcome;
             if (findDialog == FindDialog.Welcome) findModeDraft = findMode;
             if (findDialog == FindDialog.None)
@@ -131,7 +137,8 @@ namespace OpenZ.Multiplayer
             findMode = findModeDraft;
             PlayerPrefs.SetInt(FindPlayersModePreference, findMode);
             PlayerPrefs.Save();
-            if (findAvailable != (findMode == 0)) SetFindAvailable(findMode == 0);
+            bool available = findMode == 0 || findMode == 2 && FindLobbyAvailability;
+            if (findAvailable != available) SetFindAvailable(available);
             else
             {
                 if (!FindTracksAlerts) ResetFindNotifications();
@@ -351,6 +358,7 @@ namespace OpenZ.Multiplayer
                 if (findLatestRelease != null || findStatusRoot) UpdatePvPStrip();
                 return;
             }
+            if (findMode == 2) SetFindAvailable(FindLobbyAvailability);
 #if OPENZ_EOS
             if (FindOnlineConfigured) TickFindOnline();
 #endif

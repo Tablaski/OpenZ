@@ -743,11 +743,7 @@ namespace OpenZ.Multiplayer
             if (!findAvailable)
             {
                 Label(panel, "Set yourself available to send invitations.", 32, 121, 650, 18, OzUi.Muted);
-                Button(panel, "SET AVAILABLE", 766, 106, 242, () =>
-                {
-                    if (findMode == 2) { findModeDraft = 1; ApplyFindMode(); }
-                    SetFindAvailable(true);
-                }, height: 43);
+                Button(panel, "SET AVAILABLE", 766, 106, 242, () => SetFindAvailable(true), height: 43);
             }
             Label(panel, findBanner ?? $"{findSelected.Count} selected / {slots} invitation slots", 32, 566, 630, 18, OzUi.Muted);
             Button(panel, "SEND INVITATIONS", 707, 554, 301, InviteFindSelected, true,

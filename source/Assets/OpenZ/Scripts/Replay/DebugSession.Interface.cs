@@ -318,7 +318,7 @@ namespace OpenZ.Replay
             if (generatedMap) Category(extra, "Random Generator", "Report a problem with the generated layout.", "MAP GENERATOR");
 
             float descriptionY = side.y + (modernAi || aiMap || generatedMap ? 139 : 104);
-            float toolsY = side.yMax - 183;
+            float toolsY = side.yMax - 203;
             const string descriptionHelp = "Describe what you did, what you expected, and what happened. Mention the units or locations involved.";
             HelpLabel(new Rect(x, descriptionY, width, 22), "WHAT HAPPENED?", descriptionHelp, playbackLabel);
             var field = new Rect(x, descriptionY + 25, width, toolsY - descriptionY - 33);
@@ -334,7 +334,7 @@ namespace OpenZ.Replay
             GUI.Label(new Rect(x, toolsY + 58, width, 18), "Right-click an area's number to remove it.", playbackLabel);
             GUI.Label(new Rect(x, toolsY + 76, width, 18), "Shift-click to add or remove a unit in the selection.", playbackLabel);
 
-            var action = new Rect(x, side.yMax - 80, (width - 12) / 3, 29);
+            var action = new Rect(x, side.yMax - 100, (width - 12) / 3, 29);
             bool editable = GUI.enabled;
             GUI.enabled = editable && undoMarks.Count > 0;
             if (HelpButton(action, "UNDO", "Undo the last highlight change.")) MoveHighlightEdit(undoMarks, redoMarks, true);
@@ -347,12 +347,15 @@ namespace OpenZ.Replay
                 ApplyHighlightEdit(marks.ToArray(), Array.Empty<DebugMark>());
             GUI.enabled = editable;
 
+            var send = new Rect(x, side.yMax - 70, width, 20);
+            sendReport = GUI.Toggle(send, sendReport, "Send to OpenZ-VK from the main menu");
+            HelpArea(send, "Send this ZIP to the OpenZ-VK maintainers, including the incident screenshot and replay when available. The local ZIP is kept.");
             if (!string.IsNullOrEmpty(status))
                 HelpLabel(new Rect(x, side.yMax - 49, width, 18), status, status, playbackLabel);
             float footerWidth = (width - 8) / 2;
             if (HelpButton(new Rect(x, side.yMax - 32, footerWidth, 27), "CANCEL", "Discard this draft and return to the match."))
                 Close(true);
-            if (HelpButton(new Rect(x + footerWidth + 8, side.yMax - 32, footerWidth, 27), "SAVE REPORT",
+            if (HelpButton(new Rect(x + footerWidth + 8, side.yMax - 32, footerWidth, 27), sendReport ? "SAVE & SEND" : "SAVE REPORT",
                 "Save the compressed report to the game's Debug folder and return to the match.", primaryButton))
                 Save();
             GUI.enabled = true;

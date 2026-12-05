@@ -29,6 +29,7 @@ namespace OpenZ.Replay
         Camera lens;
         DebugReport report;
         Task<string> saving;
+        bool sendReport;
         bool armed, pending, reading, oldPaused, introductionSeen, introducing, showingReportGuide;
         float oldScale;
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
@@ -124,8 +125,9 @@ namespace OpenZ.Replay
                 {
                     savedPath = saving.Result;
                     saving = null;
+                    status = sendReport ? DebugReportDelivery.Queue(savedPath) :
+                        $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
                     Close(true, saved: true);
-                    status = $"Report saved   {new FileInfo(savedPath).Length / 1024f:0} KB";
                     noticeUntil = Time.unscaledTimeAsDouble + 8;
                 }
                 else
@@ -236,6 +238,7 @@ namespace OpenZ.Replay
             status = null;
             noticeUntil = 0;
             savedPath = null;
+            sendReport = false;
             report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
                 map = game.level, seat = (int)game.player,

@@ -100,6 +100,7 @@ namespace OpenZ
         readonly List<Hot> hots = new List<Hot>(); Hot hotOver, hotDown; Vector2 lastMouse; float lastCardClickAt = -10f; int lastCardClick = -1;
 
         // ================================================================== lifecycle
+        System.Threading.CancellationTokenSource debugReportDelivery;
         void Awake()
         {
             Time.timeScale = 1f;                                                                            // the pause menu may have left it at 0
@@ -116,6 +117,13 @@ namespace OpenZ
 
         void Start()
         {
+            if (!Application.isBatchMode)
+            {
+                string directory = Replay.DebugSession.DebugDirectory;
+                debugReportDelivery = new System.Threading.CancellationTokenSource();
+                var token = debugReportDelivery.Token;
+                _ = System.Threading.Tasks.Task.Run(() => Replay.DebugReportDelivery.SendPending(directory, token));
+            }
             Cursor.visible = true; Cursor.lockState = CursorLockMode.None;
             OzKit.SetCursor("arrow");
             float t0 = Time.realtimeSinceStartup;
@@ -137,6 +145,8 @@ namespace OpenZ
 
         void OnDestroy()
         {
+            debugReportDelivery?.Cancel();
+            debugReportDelivery?.Dispose();
             ReleaseCampaignPreviews();
             PlayerPrefs.Save();
         }

@@ -703,6 +703,9 @@ namespace OpenZ.Sim
         public static readonly Dictionary<string, int> DriverHitFloor = new Dictionary<string, int> { ["jeep"] = 57, ["light"] = 29, ["medium"] = 19, [ZMTank.Type] = 29, ["heavy"] = 15, [ZBigTanks.Mammoth] = 15, [ZBigTanks.Bizon] = 15 };   // 1.5 DV180 / DV181: their drivers as the heavy's   // DV145: the medium tank's driver like the light tank's
         public const int SniperDriverFactor = 3;
 
+        // The Pyro Tank shares the Medium Tank's driver protection and attacker-specific open-seat rules.
+        static string DriverTargetType(ZObject target) => target.Type == ZFlameTank.Type ? ZMTank.Type : target.Type;
+
         /// <summary>HP one driver hit removes: Zod = the attacker's normal damage (zobject.cpp:2192); with the deviation at least
         /// the pair's own value when the attacker and target types are listed in OpenSeatPair, else at least the target's
         /// floor; x3 for snipers. Everything in neither table (gun, howitzer, missile cannon ...) keeps Zod's damage.</summary>
@@ -710,8 +713,9 @@ namespace OpenZ.Sim
         {
             int d = attacker.Damage;
             if (!SnipeDeviation) return d;
-            if (OpenSeatPair.TryGetValue((attacker.Type, target.Type), out var pair) && pair.hit > 0) { if (d < pair.hit) d = pair.hit; }
-            else if (DriverHitFloor.TryGetValue(target.Type, out int floor) && d < floor) d = floor;
+            string targetType = DriverTargetType(target);
+            if (OpenSeatPair.TryGetValue((attacker.Type, targetType), out var pair) && pair.hit > 0) { if (d < pair.hit) d = pair.hit; }
+            else if (DriverHitFloor.TryGetValue(targetType, out int floor) && d < floor) d = floor;
             d = SmallArmsDriverHit(attacker, d);                        // 1.5 DV212 part 2 (kit small_arms_balance_r8, OFF): a small arm's crew hit at least its hit on a grunt (Sim/ZObject.SmallArms.cs)
             d = CraneDriverHit(target, d);                              // DV141: a driver hit on the crane's driver up in his hatch removes at least CraneDriverHitFloor (Sim/ZObject.CraneSnipe.cs)
             d = ApcDriverHit(target, d);                                // DV143: a driver hit on the APC's lone driver up in the roof hatch removes at least ApcDriverHitFloor (Sim/ZObject.ApcSnipe.cs)
@@ -751,7 +755,7 @@ namespace OpenZ.Sim
         {
             double sc = SmallArmsCrewRoll(attacker, attacker.SnipeChance);       // 1.5 DV212 part 2 (kit small_arms_balance_r8, OFF): a small arm's crew roll at least Z95's 60/128 (Sim/ZObject.SmallArms.cs)
             if (!SnipeDeviation || target == null) return sc;
-            if (OpenSeatPair.TryGetValue((attacker.Type, target.Type), out var pair) && pair.chance > sc) sc = pair.chance;
+            if (OpenSeatPair.TryGetValue((attacker.Type, DriverTargetType(target)), out var pair) && pair.chance > sc) sc = pair.chance;
             return sc;
         }
 

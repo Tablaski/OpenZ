@@ -175,9 +175,9 @@ namespace OpenZ
                 : original.linear * gain;
             if (warmArmor)
             {
-                linear.r *= 1.45f;
-                linear.g *= .97f;
-                linear.b *= .76f;
+                linear.r *= 1.75f;
+                linear.g *= 1.04f;
+                linear.b *= .68f;
             }
             Color tint = new Color(Mathf.Clamp01(linear.r), Mathf.Clamp01(linear.g), Mathf.Clamp01(linear.b), original.a).gamma;
             finish = new Material(source);

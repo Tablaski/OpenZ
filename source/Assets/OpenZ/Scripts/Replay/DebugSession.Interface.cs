@@ -13,9 +13,9 @@ namespace OpenZ.Replay
         static readonly Color MarkColor = new Color(.90f, 1, .10f);
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
-        GUIStyle introductionLink;
+        GUIStyle introductionLink, reportHeading, reportGuideBody;
         const string DescriptionField = "DebugDescription";
-        const float ReportHeight = 470f;
+        const float ReportHeight = 550f;
         string hoverHelp;
         float Scale => Mathf.Min(Mathf.Clamp(Screen.height / 850f, .65f, 1.65f),
             Mathf.Min(Screen.width / 530f, Screen.height / 840f));
@@ -27,8 +27,17 @@ namespace OpenZ.Replay
             get
             {
                 var p = reportPosition ?? new Vector2(Width - SideWidth - 14, 58);
-                return new Rect(Mathf.Clamp(p.x, 8, Width - SideWidth - 8),
-                    Mathf.Clamp(p.y, 8, Timeline.y - ReportHeight - 8), SideWidth, ReportHeight);
+                var panel = new Rect(Mathf.Clamp(p.x, 8, Width - SideWidth - 8),
+                    Mathf.Clamp(p.y, 8, Height - ReportHeight - 8), SideWidth, ReportHeight);
+                var playback = PlaybackBounds;
+                if (panel.Overlaps(playback))
+                {
+                    if (playback.yMin >= ReportHeight + 16) panel.y = playback.yMin - ReportHeight - 8;
+                    else if (Width - playback.xMax >= SideWidth + 16) panel.x = playback.xMax + 8;
+                    else if (playback.xMin >= SideWidth + 16) panel.x = playback.xMin - SideWidth - 8;
+                    else if (Height - playback.yMax >= ReportHeight + 16) panel.y = playback.yMax + 8;
+                }
+                return panel;
             }
         }
         Rect UnitOrders
@@ -36,14 +45,14 @@ namespace OpenZ.Replay
             get
             {
                 var side = Side;
-                var rect = new Rect(14, 74, 320, 66);
-                if (!rect.Overlaps(side) && !rect.Contains(unitClickPosition)) return rect;
+                var rect = new Rect(14, 74, 320, 78);
+                if (!rect.Overlaps(side) && !rect.Overlaps(PlaybackBounds) && !rect.Contains(unitClickPosition)) return rect;
                 rect.x = Width - rect.width - 14;
-                if (!rect.Overlaps(side) && !rect.Contains(unitClickPosition)) return rect;
+                if (!rect.Overlaps(side) && !rect.Overlaps(PlaybackBounds) && !rect.Contains(unitClickPosition)) return rect;
                 rect.x = 14;
                 rect.y = side.yMax + 8;
                 if (rect.Contains(unitClickPosition)) rect.y = unitClickPosition.y + 8;
-                if (rect.yMax > Timeline.y - 8)
+                if (rect.yMax > Height - 8 || rect.Overlaps(PlaybackBounds))
                 {
                     rect.y = side.y - rect.height - 8;
                     if (rect.Contains(unitClickPosition)) rect.y = unitClickPosition.y - rect.height - 8;
@@ -58,8 +67,8 @@ namespace OpenZ.Replay
         {
             var p = new Vector2(position.x, Screen.height - position.y) / Scale;
             return clip != null && (Side.Contains(p) || UnitOrdersShown && UnitOrders.Contains(p) ||
-                ControlsToggle.Contains(p) || IntentToggle.Contains(p) || FogToggle.Contains(p) ||
-                showControls && Timeline.Contains(p)) || hud && hud.IsOverUi(position);
+                PlaybackBounds.width > 0 && (ControlsToggle.Contains(p) || IntentToggle.Contains(p) || FogToggle.Contains(p) ||
+                showControls && Timeline.Contains(p))) || hud && hud.IsOverUi(position);
         }
 
         void OnGUI()
@@ -119,11 +128,6 @@ namespace OpenZ.Replay
                             "Open the folder containing the saved report ZIP."))
                             OpenFolder(Path.GetDirectoryName(savedPath));
                     }
-                    else if (armed)
-                    {
-                        Notice($"DEBUG ARMED   {Math.Min(DebugCapture.WindowSeconds, (capture?.Length ?? 0) * Sim.ZConst.TICK):0.0} s",
-                            "The number shows how much recent play is available. Press Tab twice to open a report.");
-                    }
                 }
                 DrawHoverHelp();
             }
@@ -138,7 +142,7 @@ namespace OpenZ.Replay
                 "When you spot a bug, press Tab twice quickly to pause and open a report. Highlight the relevant units and areas and describe what happened so the reviewer knows where to look and what to check.",
                 "Submitting a report resumes the match and saves a ZIP in the Debug folder. The game sends it to ValKognito from the main menu. The ZIP stays on your computer for manual sharing if needed. The game keeps the 50 newest Debug ZIPs at startup.\n\n" + DebugDirectory,
                 "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling.",
-                "Discuss your report with ValKognito in #openz-vk-fork on the ZZone Discord server."
+                ReportDiscussion
             };
             float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
             string inviteUrl = OzLinks.Get(OzLinks.DebugDiscordInvite);
@@ -165,35 +169,80 @@ namespace OpenZ.Replay
 
         static readonly (GUIContent Heading, GUIContent Body)[] ReportGuide =
         {
-            (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
-            (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Right-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
+            (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order and path. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
+            (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Double-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
             (new GUIContent("Review the recording"), new GUIContent($"The report captures the whole match state for up to {DebugCapture.WindowSeconds} seconds. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
             (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
-            (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. Discuss the report in #openz-vk-fork on Discord. CANCEL discards the draft."))
+            (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. CANCEL discards the draft."))
         };
+        const string ReportDiscussion = "Discuss your report with ValKognito in #openz-vk-fork on the ZZone Discord server.";
+        readonly List<(Rect Bounds, GUIContent Text, GUIStyle Style)> reportGuideLayout = new List<(Rect, GUIContent, GUIStyle)>();
+        float reportGuideWidth, reportGuideHeight;
 
         void DrawReportGuide()
         {
             float boxWidth = Mathf.Min(600, Width - 24), textWidth = boxWidth - 40;
-            float height = 88;
-            foreach (var section in ReportGuide) height += 28 + label.CalcHeight(section.Body, textWidth);
-            var box = new Rect((Width - boxWidth) * .5f, (Height - height) * .5f, boxWidth, height);
+            if (reportGuideWidth != textWidth) LayoutReportGuide(textWidth);
+            var box = new Rect((Width - boxWidth) * .5f, (Height - reportGuideHeight) * .5f, boxWidth, reportGuideHeight);
             if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .45f));
             DrawReplayPanel(box);
             GUI.Label(new Rect(box.x + 20, box.y + 13, textWidth, 26), "USING THE DEBUG REPORT", heading);
-            float y = box.y + 45;
-            foreach (var section in ReportGuide)
+            if (Event.current.type == EventType.Repaint)
             {
-                GUI.Label(new Rect(box.x + 20, y, textWidth, 20), section.Heading, playbackLabel);
-                float textHeight = label.CalcHeight(section.Body, textWidth);
-                GUI.Label(new Rect(box.x + 20, y + 20, textWidth, textHeight), section.Body, label);
-                y += 28 + textHeight;
+                foreach (var item in reportGuideLayout)
+                {
+                    var bounds = item.Bounds;
+                    bounds.position += new Vector2(box.x + 20, box.y);
+                    GUI.Label(bounds, item.Text, item.Style);
+                }
             }
             if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton))
             {
                 showingReportGuide = false;
                 PlayerPrefs.SetInt(OzForkPreferences.DebugReportGuideSeenKey, 1);
                 PlayerPrefs.Save();
+            }
+        }
+
+        void LayoutReportGuide(float width)
+        {
+            reportGuideWidth = width;
+            reportGuideLayout.Clear();
+            float lineHeight = Mathf.Ceil(reportGuideBody.lineHeight) + 4f;
+            float titleHeight = Mathf.Ceil(reportHeading.lineHeight) + 4f;
+            float space = reportGuideBody.CalcSize(new GUIContent(" ")).x;
+            float y = 44f;
+            foreach (var section in ReportGuide)
+            {
+                reportGuideLayout.Add((new Rect(0, y, width, titleHeight), section.Heading, reportHeading));
+                y += titleHeight;
+                AddParagraph(section.Body.text);
+                y += 10f;
+            }
+            AddParagraph(ReportDiscussion);
+            reportGuideHeight = y + 47f;
+
+            void AddParagraph(string text)
+            {
+                var words = text.Split(' ').Select(word => new GUIContent(word)).ToArray();
+                var widths = Array.ConvertAll(words, word => reportGuideBody.CalcSize(word).x);
+                for (int first = 0; first < words.Length;)
+                {
+                    int end = first + 1;
+                    float wordsWidth = widths[first];
+                    while (end < words.Length && wordsWidth + widths[end] + space * (end - first) <= width)
+                        wordsWidth += widths[end++];
+
+                    int gaps = end - first - 1;
+                    float gap = end < words.Length && gaps > 0 ? (width - wordsWidth) / gaps : space;
+                    float x = 0;
+                    for (; first < end; first++)
+                    {
+                        reportGuideLayout.Add((new Rect(x, y, widths[first], lineHeight), words[first], reportGuideBody));
+                        x += widths[first] + gap;
+                    }
+                    y += lineHeight;
+                }
             }
         }
 
@@ -205,6 +254,9 @@ namespace OpenZ.Replay
             heading.normal.textColor = OzUi.Amber;
             label = new GUIStyle(GUI.skin.label) { font = font, fontSize = 14, wordWrap = true };
             label.normal.textColor = Ink;
+            reportHeading = new GUIStyle(label) { fontStyle = FontStyle.Bold, wordWrap = false, padding = new RectOffset() };
+            reportHeading.normal.textColor = OzUi.Amber;
+            reportGuideBody = new GUIStyle(label) { wordWrap = false, clipping = TextClipping.Overflow, padding = new RectOffset() };
             introductionLink = new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
             introductionLink.normal.textColor = OzUi.Amber;
             introductionLink.hover.textColor = Ink;
@@ -235,11 +287,11 @@ namespace OpenZ.Replay
             }
         }
 
-        void Notice(string text, string help = null)
+        void Notice(string text)
         {
             var box = new Rect(Width - 235, 39, 223, 28);
             DrawReplayPanel(box);
-            HelpLabel(new Rect(box.x + 9, box.y + 4, box.width - 18, 20), text, help, label);
+            GUI.Label(new Rect(box.x + 9, box.y + 4, box.width - 18, 20), text, label);
         }
 
         bool HelpButton(Rect rect, string caption, string help, GUIStyle style = null)
@@ -282,19 +334,28 @@ namespace OpenZ.Replay
             GUI.Label(box, content, hoverLabel);
         }
 
+        static readonly GUIContent[] ReportHighlightInstructions =
+        {
+            new GUIContent("Double-click a unit to add or remove its highlight."),
+            new GUIContent("Left-click and drag on the map to draw an area."),
+            new GUIContent("Double-click an area's number to remove it."),
+            new GUIContent("Shift-click to add or remove a unit in the selection.")
+        };
+        static readonly GUIContent ReportDelivery = new GUIContent("Sent to ValKognito from the main menu.");
+        static readonly GUIContent ReportDiscussionText = new GUIContent(ReportDiscussion);
+
         void ReportPanel()
         {
             var side = Side;
             DrawReplayPanel(side);
             var grip = new Rect(side.x + 3, side.y + 3, side.width - 6, 33);
-            HelpLabel(new Rect(side.x + 14, side.y + 7, side.width - 28, 26),
-                "DEBUG REPORT", "Drag the title bar to move the report.", heading);
+            GUI.Label(new Rect(side.x + 14, side.y + 7, side.width - 28, 30), "DEBUG REPORT", heading);
             DragReport(grip, side);
 
             float x = side.x + 14, width = side.width - 28;
             GUI.enabled = saving == null;
-            HelpLabel(new Rect(x, side.y + 44, width, 20),
-                "CATEGORY", "Select any categories that describe the issue.", playbackLabel);
+            HelpLabel(new Rect(x, side.y + 42, width, 24),
+                "CATEGORY", "Select any categories that describe the issue.", reportHeading);
             float cell = (width - 18) / 4;
             Category(new Rect(x, side.y + 67, cell, 29), "Pathfinding", "Report a wrong route, a stuck unit, or an unreachable destination.");
             Category(new Rect(x + (cell + 6), side.y + 67, cell, 29), "Dodging", "Report a unit's reaction to incoming fire or an attempted dodge.");
@@ -317,49 +378,62 @@ namespace OpenZ.Replay
             }
             if (generatedMap) Category(extra, "Random Generator", "Report a problem with the generated layout.", "MAP GENERATOR");
 
+            const float actionHeight = 29f;
+            float discussionHeight = ReportTextHeight(ReportDiscussionText, width);
+            float discussionY = side.yMax - discussionHeight - 12;
+            float submitY = discussionY - actionHeight - 6;
+            float deliveryHeight = ReportTextHeight(ReportDelivery, width);
+            float deliveryY = submitY - deliveryHeight - 6;
+            float highlightButtonsY = deliveryY - actionHeight - 9;
+            float hintY = highlightButtonsY - 5;
+            for (int i = ReportHighlightInstructions.Length - 1; i >= 0; i--)
+            {
+                var instruction = ReportHighlightInstructions[i];
+                float height = ReportTextHeight(instruction, width);
+                hintY -= height;
+                GUI.Label(new Rect(x, hintY, width, height), instruction, label);
+            }
+            float toolsY = hintY - 24;
             float descriptionY = side.y + (modernAi || aiMap || generatedMap ? 139 : 104);
-            float toolsY = side.yMax - 203;
             const string descriptionHelp = "Describe what you did, what you expected, and what happened. Mention the units or locations involved.";
-            HelpLabel(new Rect(x, descriptionY, width, 22), "WHAT HAPPENED?", descriptionHelp, playbackLabel);
-            var field = new Rect(x, descriptionY + 25, width, toolsY - descriptionY - 33);
+            HelpLabel(new Rect(x, descriptionY, width, 24), "WHAT HAPPENED?", descriptionHelp, reportHeading);
+            var field = new Rect(x, descriptionY + 26, width, toolsY - descriptionY - 36);
             Fill(field, OzUi.GM950);
             Outline(field, EditingText ? OzUi.Amber : OzUi.GM600);
             GUI.SetNextControlName(DescriptionField);
             description = GUI.TextArea(field, description, 4000, textArea);
             if (!EditingText) HelpArea(field, descriptionHelp);
 
-            GUI.Label(new Rect(x, toolsY, width, 22), "HIGHLIGHTS", playbackLabel);
-            GUI.Label(new Rect(x, toolsY + 22, width, 18), "Double-click a unit to add or remove its highlight.", playbackLabel);
-            GUI.Label(new Rect(x, toolsY + 40, width, 18), "Left-click and drag on the map to draw an area.", playbackLabel);
-            GUI.Label(new Rect(x, toolsY + 58, width, 18), "Right-click an area's number to remove it.", playbackLabel);
-            GUI.Label(new Rect(x, toolsY + 76, width, 18), "Shift-click to add or remove a unit in the selection.", playbackLabel);
+            GUI.Label(new Rect(x, toolsY, width, 24), "HIGHLIGHTS", reportHeading);
 
-            var action = new Rect(x, side.yMax - 100, (width - 12) / 3, 29);
+            var action = new Rect(x, highlightButtonsY, (width - 12) / 3, actionHeight);
             bool editable = GUI.enabled;
-            GUI.enabled = editable && undoMarks.Count > 0;
-            if (HelpButton(action, "UNDO", "Undo the last highlight change.")) MoveHighlightEdit(undoMarks, redoMarks, true);
+            GUI.enabled = editable && highlightHistoryPosition > 0;
+            if (HelpButton(action, "UNDO", "Undo the last highlight change.")) UndoHighlightEdit();
             action.x += action.width + 6;
-            GUI.enabled = editable && redoMarks.Count > 0;
-            if (HelpButton(action, "REDO", "Redo the last undone highlight change.")) MoveHighlightEdit(redoMarks, undoMarks, false);
+            GUI.enabled = editable && highlightHistoryPosition < highlightHistory.Count;
+            if (HelpButton(action, "REDO", "Redo the last undone highlight change.")) RedoHighlightEdit();
             action.x += action.width + 6;
             GUI.enabled = editable && marks.Count > 0;
             if (HelpButton(action, "CLEAR", "Clear all highlights. Undo restores them."))
                 ApplyHighlightEdit(marks.ToArray(), Array.Empty<DebugMark>());
             GUI.enabled = editable;
 
-            HelpLabel(new Rect(x, side.yMax - 70, width, 18), "Sent to ValKognito from the main menu.",
-                "The local ZIP includes the incident screenshot and replay when available.", playbackLabel);
-            if (HelpButton(new Rect(x, side.yMax - 50, width, 18), "DISCUSS ON DISCORD",
-                "Discuss your report with ValKognito in #openz-vk-fork.", default))
-                OzLinks.Open(OzLinks.DebugDiscordInvite, "Debug report discussion");
+            var delivery = new Rect(x, deliveryY, width, deliveryHeight);
+            GUI.Label(delivery, ReportDelivery, label);
+            HelpArea(delivery, "The local ZIP includes the incident screenshot and replay when available.");
             float footerWidth = (width - 8) / 2;
-            if (HelpButton(new Rect(x, side.yMax - 32, footerWidth, 27), "CANCEL", "Discard this draft and return to the match."))
+            if (HelpButton(new Rect(x, submitY, footerWidth, actionHeight), "CANCEL", "Discard this draft and return to the match."))
                 Close(true);
-            if (HelpButton(new Rect(x + footerWidth + 8, side.yMax - 32, footerWidth, 27), "SUBMIT REPORT",
+            if (HelpButton(new Rect(x + footerWidth + 8, submitY, footerWidth, actionHeight), "SUBMIT REPORT",
                 "Resume the match now. Keep the ZIP locally and automatically send it to ValKognito from the main menu.", primaryButton))
                 SubmitReport();
+            GUI.Label(new Rect(x, discussionY, width, discussionHeight), ReportDiscussionText, label);
             GUI.enabled = true;
         }
+
+        float ReportTextHeight(GUIContent text, float width) =>
+            Mathf.Ceil(Mathf.Max(label.CalcHeight(text, width), label.lineHeight + label.padding.vertical)) + 4f;
 
         void DrawUnitOrders(DebugFrame frame)
         {
@@ -367,11 +441,16 @@ namespace OpenZ.Replay
             if (unit == null) return;
             var panel = UnitOrders;
             DrawReplayPanel(panel);
-            GUI.Label(new Rect(panel.x + 12, panel.y + 5, panel.width - 24, 26), "RECORDED ORDER", heading);
+            GUI.Label(new Rect(panel.x + 12, panel.y + 7, panel.width - 24, 28), "RECORDED ORDER", heading);
             string unitName = UnitInfo.Name(unit.type);
-            var order = unit.order ?? "Order unavailable";
+            var order = unit.order switch
+            {
+                null => "Order unavailable",
+                nameof(Sim.WpMode.None) => "No current order",
+                _ => unit.order
+            };
             string recordedOrder = $"{unitName} #{unit.id}: {order}";
-            HelpLabel(new Rect(panel.x + 12, panel.y + 32, panel.width - 24, 22), recordedOrder, recordedOrder, playbackLabel);
+            HelpLabel(new Rect(panel.x + 12, panel.y + 38, panel.width - 24, 34), recordedOrder, recordedOrder, label);
         }
 
         static readonly int ReportDragId = "Debug report title".GetHashCode();
@@ -403,13 +482,100 @@ namespace OpenZ.Replay
         static readonly Color Recorded = new Color32(157, 83, 34, 255);
         static readonly Color TrackBacking = new Color32(23, 24, 21, 249);
         static readonly int TimelineDragId = "Debug timeline".GetHashCode();
+        const float PlaybackPanelHeight = 88f, PlaybackToggleHeight = 28f, PlaybackMargin = 10f;
+        readonly List<Rect> playbackObstacles = new List<Rect>(12);
+        int playbackLayoutFrame = -1;
+        Rect playbackBounds;
         int speedIndex;
         bool showControls;
-        float PlaybackWidth => Mathf.Min(Width - 24, 860);
-        Rect Timeline => new Rect((Width - PlaybackWidth) * .5f, Height - 154, PlaybackWidth, 86);
-        Rect ControlsToggle => new Rect((Width - 422) * .5f, Height - 62, 150, 28);
-        Rect IntentToggle => new Rect(ControlsToggle.xMax + 8, ControlsToggle.y, 128, 28);
-        Rect FogToggle => new Rect(IntentToggle.xMax + 8, IntentToggle.y, 128, 28);
+
+        Rect PlaybackBounds
+        {
+            get
+            {
+                if (playbackLayoutFrame == Time.frameCount) return playbackBounds;
+                playbackLayoutFrame = Time.frameCount;
+                playbackObstacles.Clear();
+                Rect command = default, factories = default;
+                if (hud) hud.DebugPlaybackObstacles(playbackObstacles, Scale, out command, out factories);
+                playbackBounds = PlacePlayback(command, factories);
+                return playbackBounds;
+            }
+        }
+
+        Rect PlacePlayback(Rect command, Rect factories)
+        {
+            const float minWidth = 342f, maxWidth = 720f, height = PlaybackPanelHeight + 6 + PlaybackToggleHeight;
+            float bottom = command.height > 0 ? command.yMin - PlaybackMargin : Height - 68;
+            float y = Mathf.Clamp(bottom - height, PlaybackMargin, Height - height - PlaybackMargin);
+            float preferredX = Mathf.Max(PlaybackMargin, factories.xMax + PlaybackMargin);
+            var preferred = FindRoomAt(y, preferredX);
+            if (preferred.width >= minWidth) return preferred;
+            var alternate = FindRoomAt(y, PlaybackMargin);
+            if (alternate.width >= minWidth) return alternate;
+
+            var best = default(Rect);
+            float bestDistance = float.PositiveInfinity;
+            foreach (var obstacle in playbackObstacles)
+            {
+                Consider(obstacle.yMin - height - PlaybackMargin);
+                Consider(obstacle.yMax + PlaybackMargin);
+            }
+            return best;
+
+            void Consider(float row)
+            {
+                float distance = Mathf.Abs(row - y);
+                if (distance >= bestDistance || row < PlaybackMargin || row + height > Height - PlaybackMargin) return;
+                var candidate = FindRoomAt(row, preferredX);
+                if (candidate.width < minWidth) candidate = FindRoomAt(row, PlaybackMargin);
+                if (candidate.width < minWidth) return;
+                best = candidate;
+                bestDistance = distance;
+            }
+
+            Rect FindRoomAt(float row, float left)
+            {
+                var result = From(left);
+                if (result.width >= minWidth) return result;
+                foreach (var obstacle in playbackObstacles)
+                {
+                    float x = obstacle.xMax + PlaybackMargin;
+                    if (x < left || result.width >= minWidth && x >= result.xMin) continue;
+                    var slot = From(x);
+                    if (slot.width >= minWidth) result = slot;
+                }
+                return result;
+
+                Rect From(float x)
+                {
+                    float right = Width - PlaybackMargin;
+                    foreach (var obstacle in playbackObstacles)
+                    {
+                        if (row + height <= obstacle.yMin - PlaybackMargin || row >= obstacle.yMax + PlaybackMargin ||
+                            x >= obstacle.xMax + PlaybackMargin) continue;
+                        right = Mathf.Min(right, obstacle.xMin - PlaybackMargin);
+                    }
+                    return new Rect(x, row, Mathf.Clamp(right - x, 0, maxWidth), height);
+                }
+            }
+        }
+
+        Rect Timeline
+        {
+            get { var bounds = PlaybackBounds; bounds.height = PlaybackPanelHeight; return bounds; }
+        }
+
+        Rect PlaybackToggle(float left, float width)
+        {
+            var bounds = PlaybackBounds;
+            float fit = Mathf.Min(1, bounds.width / 422f);
+            return new Rect(bounds.x + left * fit, bounds.yMax - PlaybackToggleHeight, width * fit, PlaybackToggleHeight);
+        }
+
+        Rect ControlsToggle => PlaybackToggle(0, 150);
+        Rect IntentToggle => PlaybackToggle(158, 128);
+        Rect FogToggle => PlaybackToggle(294, 128);
 
         void ResetPlaybackControls()
         {
@@ -419,7 +585,7 @@ namespace OpenZ.Replay
 
         void DrawPlayback()
         {
-            if (clip == null) return;
+            if (clip == null || PlaybackBounds.width == 0) return;
             GUI.enabled = saving == null;
             if (ReplayButton(ControlsToggle, showControls ? "HIDE CONTROLS" : "SHOW CONTROLS",
                 showControls ? "Hide the playback bar for a clearer view of the battlefield." : "Show the playback bar."))
@@ -451,9 +617,9 @@ namespace OpenZ.Replay
                 HelpArea(track, "Click or drag to review an earlier moment. The right edge is the incident.");
 
                 float x = panel.x + 10, y = panel.y + 53;
-                var play = new Rect(x, y, 55, 27);
-                var start = new Rect(x + 61, y, 101, 27);
-                var trigger = new Rect(x + 168, y, 126, 27);
+                var play = new Rect(x, y, 44, 29);
+                var start = new Rect(x + 50, y, 90, 29);
+                var trigger = new Rect(x + 146, y, 100, 29);
                 var playIcon = OzKit.GetTexture(Hud.IconRel(reading ? "pause" : "play", 18));
                 if (ReplayButton(play, playIcon ? "" : reading ? "PAUSE" : "PLAY",
                     reading ? "Pause here. Press Space to resume." : "Play the capture. You can also press Space.", true))
@@ -469,10 +635,10 @@ namespace OpenZ.Replay
                 if (ReplayButton(trigger, "TO INCIDENT", "Return to the incident and restore the camera position from that moment."))
                     BackToTrigger();
 
-                float speedX = x + 310;
+                float speedX = x + 256;
                 float speedWidth = panel.xMax - speedX - 10;
                 float sliderX = speedWidth >= 134 ? speedX + 52 : speedX;
-                if (sliderX > speedX) GUI.Label(new Rect(speedX, y + 3, 52, 20), "SPEED", playbackLabel);
+                if (sliderX > speedX) GUI.Label(new Rect(speedX, y + 2, 52, 24), "SPEED", label);
                 var speedTrack = new Rect(sliderX, y + 4, panel.xMax - sliderX - 48, 17);
                 int lastSpeed = ReplayPlayback.Speeds.Length - 1;
                 Fill(new Rect(speedTrack.x + 1, speedTrack.center.y - 2, speedTrack.width - 2, 4), OzUi.GM600);
@@ -480,11 +646,11 @@ namespace OpenZ.Replay
                 Fill(new Rect(handle - 3, speedTrack.center.y - 5, 6, 10), OzUi.Amber);
                 if (TrackInput(speedTrack, lastSpeed) is long rate) speedIndex = (int)rate;
                 HelpArea(new Rect(speedX, y, speedWidth, 25), "Set playback speed from 0.25x slow motion to 4x fast-forward. 1x is normal speed.");
-                GUI.Label(new Rect(panel.xMax - 43, y + 3, 39, 20),
+                GUI.Label(new Rect(panel.xMax - 43, y + 2, 39, 24),
                     ReplayPlayback.RateLabel(ReplayPlayback.Speeds[speedIndex]), label);
 
-                GUI.Label(new Rect(x, panel.y + 5, panel.width - 137, 21), "DEBUG PLAYBACK", playbackLabel);
-                HelpLabel(new Rect(panel.xMax - 123, panel.y + 5, 116, 21),
+                GUI.Label(new Rect(x, panel.y + 4, panel.width - 163, 23), "DEBUG PLAYBACK", reportHeading);
+                HelpLabel(new Rect(panel.xMax - 151, panel.y + 4, 141, 23),
                     Relative(selectedTick) + " / " + Relative(report.triggerTick),
                     "The first number is the current time relative to the incident at 0.00 s.", label);
             }
@@ -560,12 +726,12 @@ namespace OpenZ.Replay
 
         static readonly int BattlefieldInputId = "Debug battlefield".GetHashCode();
         const float AreaDragThreshold = 5f;
-        const double UnitDoubleClickSeconds = .4;
+        const double DoubleClickSeconds = .4;
         Vector2 battlefieldPress, unitClickPosition;
         int battlefieldControl, lastClickedUnit = -1;
-        double lastUnitClickAt;
+        double lastBattlefieldClickAt;
         bool draggedOnBattlefield, additiveClick;
-        DebugMark pressedArea;
+        DebugMark pressedArea, lastClickedArea;
         Vector2Int? areaStart;
         float areaHeight;
 
@@ -582,22 +748,18 @@ namespace OpenZ.Replay
                     if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var p)) continue;
                     if (!ShowingIncident && !HasHistoricalModel(unit))
                         Fill(new Rect(p.x - 4, p.y - 4, 8, 8), TeamColors.Of((Team)unit.owner));
-                    if (selectedUnits.Contains(unit.id))
-                    {
-                        Outline(new Rect(p.x - 12, p.y - 12, 24, 24), Ink, 2);
-                        if (showIntents) DrawRecordedIntent(unit, p);
-                    }
+                    if (showIntents && IsRecordedSelected(unit.id)) DrawRecordedIntent(unit, p);
                 }
             }
 
             Vector2 screen = e.mousePosition * Scale;
             bool onUi = OverPanel(new Vector2(screen.x, Screen.height - screen.y));
-            bool rightClick = e.button == 1 && (e.type == EventType.MouseDown || e.type == EventType.MouseUp);
-            DebugMark pointedArea = repaint || rightClick && !onUi ? BattlefieldHighlights(frame, repaint) : null;
+            bool click = e.button == 0 && (e.type == EventType.MouseDown || e.type == EventType.MouseUp);
+            DebugMark pointedArea = repaint || click && !onUi ? BattlefieldHighlights(frame, repaint) : null;
             if (repaint)
             {
                 if (!onUi && saving == null && pointedArea != null)
-                    hoverHelp = "Right-click to remove this area.";
+                    hoverHelp = "Double-click to remove this area.";
                 if (!onUi && areaStart is Vector2Int preview && GroundPoint(e.mousePosition, areaHeight, out var end))
                     DrawArea(preview.x, preview.y, end.x, end.y, areaHeight, out _);
             }
@@ -624,7 +786,7 @@ namespace OpenZ.Replay
                     Outline(new Rect(p.x - 17, p.y - 17, 34, 34), OzUi.GM950, 5);
                     Outline(new Rect(p.x - 16, p.y - 16, 32, 32), MarkColor, 3);
                 }
-                if (Marker(p + new Vector2(23, -19), mark.number, repaint)) pointedArea = null;
+                Marker(p + new Vector2(23, -19), mark.number, repaint);
             }
             return pointedArea;
         }
@@ -640,14 +802,15 @@ namespace OpenZ.Replay
                 if (square < distance) { picked = unit; distance = square; }
             }
             double now = Time.unscaledTimeAsDouble;
-            if (picked != null && picked.id == lastClickedUnit && now - lastUnitClickAt <= UnitDoubleClickSeconds)
+            if (picked != null && picked.id == lastClickedUnit && now - lastBattlefieldClickAt <= DoubleClickSeconds)
             {
                 MarkUnit(picked);
-                lastClickedUnit = -1;
+                ResetBattlefieldClick();
                 return;
             }
             lastClickedUnit = picked?.id ?? -1;
-            lastUnitClickAt = now;
+            lastClickedArea = null;
+            lastBattlefieldClickAt = now;
             unitClickPosition = position;
             if (!addToSelection) selectedUnits.Clear();
             if (picked != null)
@@ -669,43 +832,42 @@ namespace OpenZ.Replay
             }
             var text = new GUIContent(unit.intent ?? "Intent unavailable");
             float width = Mathf.Ceil(intentLabel.CalcSize(text).x) + 2;
-            var chip = new Rect(Mathf.Clamp(point.x - width * .5f, 0, Width - width), bar.y - 23, width, 20);
+            float height = Mathf.Ceil(intentLabel.CalcHeight(text, width)) + 3f;
+            var chip = new Rect(Mathf.Clamp(point.x - width * .5f, 0, Width - width), bar.y - height - 3, width, height);
             GUI.Label(chip, text, intentLabel);
         }
 
         void ReadBattlefieldInput(int id, DebugFrame frame, bool onUi, DebugMark pointedArea)
         {
             var e = Event.current;
-            if (e.type == EventType.MouseDown && (onUi || e.button != 0)) lastClickedUnit = -1;
-            int pressedButton = pressedArea == null ? 0 : 1;
+            if (e.type == EventType.MouseDown && (onUi || e.button != 0)) ResetBattlefieldClick();
             switch (e.GetTypeForControl(id))
             {
-                case EventType.MouseDown when !onUi && saving == null && GUIUtility.hotControl == 0 &&
-                    (e.button == 0 || e.button == 1 && pointedArea != null):
+                case EventType.MouseDown when !onUi && saving == null && GUIUtility.hotControl == 0 && e.button == 0:
                     battlefieldControl = GUIUtility.hotControl = id;
                     battlefieldPress = e.mousePosition;
-                    pressedArea = e.button == 1 ? pointedArea : null;
-                    additiveClick = e.button == 0 && OzBindings.AdditiveSelectionHeld(Keyboard.current);
+                    pressedArea = pointedArea;
+                    additiveClick = OzBindings.AdditiveSelectionHeld(Keyboard.current);
                     GUI.FocusControl(null);
                     e.Use();
                     break;
-                case EventType.MouseDrag when battlefieldControl == id && e.button == pressedButton:
+                case EventType.MouseDrag when battlefieldControl == id && e.button == 0:
                     UpdateBattlefieldDrag(e.mousePosition);
                     e.Use();
                     break;
-                case EventType.MouseUp when battlefieldControl == id && e.button == pressedButton:
+                case EventType.MouseUp when battlefieldControl == id && e.button == 0:
                     UpdateBattlefieldDrag(e.mousePosition);
                     if (!onUi && saving == null)
                     {
                         if (pressedArea != null)
                         {
-                            if (!draggedOnBattlefield && pressedArea == pointedArea)
-                                ApplyHighlightEdit(new[] { pressedArea }, Array.Empty<DebugMark>());
+                            if (!draggedOnBattlefield && pressedArea == pointedArea) ClickArea(pressedArea);
+                            else ResetBattlefieldClick();
                         }
                         else if (draggedOnBattlefield) FinishArea(e.mousePosition);
                         else SelectRecordedUnit(frame, e.mousePosition, additiveClick);
                     }
-                    else lastClickedUnit = -1;
+                    else ResetBattlefieldClick();
                     ResetBattlefieldGesture();
                     e.Use();
                     break;
@@ -716,10 +878,30 @@ namespace OpenZ.Replay
         {
             if (draggedOnBattlefield || (position - battlefieldPress).sqrMagnitude < AreaDragThreshold * AreaDragThreshold) return;
             draggedOnBattlefield = true;
-            lastClickedUnit = -1;
+            ResetBattlefieldClick();
             if (pressedArea != null || !StartArea(battlefieldPress, out var start)) return;
             reading = false;
             areaStart = start;
+        }
+
+        void ClickArea(DebugMark area)
+        {
+            double now = Time.unscaledTimeAsDouble;
+            if (area == lastClickedArea && now - lastBattlefieldClickAt <= DoubleClickSeconds)
+            {
+                ApplyHighlightEdit(new[] { area }, Array.Empty<DebugMark>());
+                ResetBattlefieldClick();
+                return;
+            }
+            lastClickedUnit = -1;
+            lastClickedArea = area;
+            lastBattlefieldClickAt = now;
+        }
+
+        void ResetBattlefieldClick()
+        {
+            lastClickedUnit = -1;
+            lastClickedArea = null;
         }
 
         void FinishArea(Vector2 position)
@@ -741,8 +923,9 @@ namespace OpenZ.Replay
             areaStart = null;
         }
 
-        readonly Stack<(DebugMark[] Removed, DebugMark[] Added)> undoMarks = new();
-        readonly Stack<(DebugMark[] Removed, DebugMark[] Added)> redoMarks = new();
+        const int HighlightHistoryLimit = 50;
+        readonly List<(DebugMark[] Removed, DebugMark[] Added)> highlightHistory = new(HighlightHistoryLimit);
+        int highlightHistoryPosition;
 
         DebugMark CurrentUnitMark(int unit) => marks.Where(mark => mark.unit == unit && mark.tick <= selectedTick)
             .OrderByDescending(mark => mark.tick).FirstOrDefault();
@@ -760,17 +943,24 @@ namespace OpenZ.Replay
 
         void ApplyHighlightEdit(DebugMark[] removed, DebugMark[] added)
         {
+            if (removed.Length == 0 && added.Length == 0) return;
             ReplaceHighlights(removed, added);
-            undoMarks.Push((removed, added));
-            redoMarks.Clear();
+            highlightHistory.RemoveRange(highlightHistoryPosition, highlightHistory.Count - highlightHistoryPosition);
+            if (highlightHistory.Count == HighlightHistoryLimit) highlightHistory.RemoveAt(0);
+            highlightHistory.Add((removed, added));
+            highlightHistoryPosition = highlightHistory.Count;
         }
 
-        void MoveHighlightEdit(Stack<(DebugMark[] Removed, DebugMark[] Added)> from,
-            Stack<(DebugMark[] Removed, DebugMark[] Added)> to, bool undo)
+        void UndoHighlightEdit()
         {
-            var edit = from.Pop();
-            ReplaceHighlights(undo ? edit.Added : edit.Removed, undo ? edit.Removed : edit.Added);
-            to.Push(edit);
+            var edit = highlightHistory[--highlightHistoryPosition];
+            ReplaceHighlights(edit.Added, edit.Removed);
+        }
+
+        void RedoHighlightEdit()
+        {
+            var edit = highlightHistory[highlightHistoryPosition++];
+            ReplaceHighlights(edit.Removed, edit.Added);
         }
 
         void ReplaceHighlights(DebugMark[] removed, DebugMark[] added)

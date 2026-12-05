@@ -41,6 +41,10 @@ namespace OpenZ.Replay
             (debug.clip != null || debug.introducing || debug.pending);
         internal bool Armed => armed;
         internal bool HasHelpOverlay => introducing || showingReportGuide;
+        internal bool Reviewing => clip != null;
+        internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage &&
+            selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
+        internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
         internal static readonly Color IntentInk = new Color32(255, 232, 118, 255);
         bool showIntents;
@@ -77,8 +81,6 @@ namespace OpenZ.Replay
                 lens = cameraView ? cameraView.GetComponent<Camera>() : null;
             }
             var kb = Keyboard.current;
-            if (Application.isFocused && kb != null && kb.ctrlKey.isPressed && kb.altKey.isPressed &&
-                kb.upArrowKey.wasPressedThisFrame) ToggleArmed();
             if (armed && !introductionSeen && !introducing && !world.GameOver) OpenIntroduction();
             if (pending)
             {
@@ -144,8 +146,6 @@ namespace OpenZ.Replay
         {
             if (!game || world == null || clip != null || introducing || pending || world.GameOver) return;
             SetArmed(!armed);
-            status = armed ? "DEBUG ARMED" : "DEBUG DISARMED";
-            noticeUntil = Time.unscaledTimeAsDouble + 2;
         }
 
         void SetArmed(bool value)
@@ -224,11 +224,11 @@ namespace OpenZ.Replay
             selectedTick = trigger;
             selectedUnit = -1;
             selectedUnits.Clear();
-            lastClickedUnit = -1;
+            ResetBattlefieldClick();
             nextMark = 1;
             marks.Clear();
-            undoMarks.Clear();
-            redoMarks.Clear();
+            highlightHistory.Clear();
+            highlightHistoryPosition = 0;
             categories.Clear();
             description = "";
             status = null;
@@ -525,7 +525,7 @@ namespace OpenZ.Replay
             long target = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
             if (target != selectedTick) ResetReviewRenderHistory();
             selectedTick = target;
-            lastClickedUnit = -1;
+            ResetBattlefieldClick();
         }
 
         void TogglePlayback()
@@ -550,7 +550,7 @@ namespace OpenZ.Replay
         {
             if (focused) return;
             ResetBattlefieldGesture();
-            lastClickedUnit = -1;
+            ResetBattlefieldClick();
         }
 
         void OnDestroy()

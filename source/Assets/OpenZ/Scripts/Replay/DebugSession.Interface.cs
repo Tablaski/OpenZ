@@ -10,6 +10,7 @@ namespace OpenZ.Replay
     internal sealed partial class DebugSession
     {
         static readonly Color Ink = OzUi.Ink;
+        static readonly Color IntentInk = new Color32(255, 232, 118, 255);
         static readonly Color MarkColor = new Color(.90f, 1, .10f);
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;

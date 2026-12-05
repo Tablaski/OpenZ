@@ -74,8 +74,6 @@ namespace OpenZ
         sealed class Mark
         {
             public RectTransform rt; public Image glow, brackets, barFrame, barFill, barLost, badge, chipBg, chipBar, star, nade; public RectTransform bar, chip; public OzText label;
-            public RectTransform intentChip;
-            public OzText intentLabel;
             public int group = -2;
             // 1.2 item 2 round 3: who is aboard a shuttle, on its name chip (UI/OpenZUnitOverlay.ShuttleAboard.cs; built for the first shuttle)
             public RectTransform tail; public Image tailDiv; public OzRoundFace tailFace0, tailFace1; public OzText tailCount;
@@ -628,33 +626,9 @@ namespace OpenZ
                 if (m.chipBar.color != tc) m.chipBar.color = tc;
                 m.star.enabled = own; if (own) m.star.rectTransform.Place(new OzRect(9 + tw + 3, (OzLayout.HoverChipH - 7) * 0.5f, 7, 7));
             }
-            DrawDebugIntent(m, ho, drawBar && (brackets == 1 || selected), chipOn);
             bool showGroup = group >= 0 && OzKit.Available;
             m.badge.enabled = showGroup;
             if (showGroup && m.group != group) { m.group = group; m.badge.sprite = OzKit.GetSprite("Badges/badge_" + group + "_sm"); }
-        }
-
-        void DrawDebugIntent(Mark mark, ZObject unit, bool eligible, bool aboveName)
-        {
-            var debug = eligible && unit.IsUnit && !OzFogOfWar.Covers(unit) ? Replay.DebugSession.For(game) : null;
-            string intent = debug?.ShowsLiveIntents == true ? debug.LastIntent(unit.Id) : null;
-            if (intent == null)
-            {
-                mark.intentChip.SetActiveFast(false);
-                return;
-            }
-            if (!mark.intentChip)
-            {
-                mark.intentChip = Hud.Node("Debug intent", mark.rt);
-                mark.intentLabel = Hud.Label(mark.intentChip, "Text", "", 14, Replay.DebugSession.IntentInk, 0, OzStyle.Plain)
-                    .FillParent(OzH.C);
-                mark.intentLabel.rectTransform.Fill(6, 0, 6, 0);
-            }
-            mark.intentChip.SetActiveFast(true);
-            mark.intentLabel.Set(intent);
-            float y = aboveName ? mark.chip.anchoredPosition.y + OzLayout.HoverChipH : OzLayout.HpBarGap + OzLayout.HpBarH;
-            mark.intentChip.Anchor(new Vector2(.5f, 1), new Vector2(.5f, 0), new Vector2(0, y + 3),
-                new Vector2(Mathf.Ceil(mark.intentLabel.preferredWidth) + 12, 20));
         }
 
         /// <summary></summary>

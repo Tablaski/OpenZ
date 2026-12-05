@@ -834,7 +834,7 @@ namespace OpenZ
         }
 
         // ================================================================== unit panel (guide 9.3 + kit 4)
-        RectTransform unitPanel; PortraitView portrait; Image groupBadge, divider, weaponIcon, nadeIcon;
+        RectTransform unitPanel; PortraitView portrait; Image groupBadge, divider, weaponIcon, secondFlameIcon, nadeIcon;
         OzText uName, uSub, uCount, uWeaponLabel, uWeapon, uNadeLabel, uNades, uHpLabel, uHp;
         UnitIcon typeIcon; Image typeWell; HudBar uHealth; RectTransform uStats;
         ZObject hudUnit; int selHash = -1; ZObject shownUnit; float unitAt = -10f;
@@ -862,6 +862,8 @@ namespace OpenZ
             var sg = uStats.gameObject.AddComponent<CanvasGroup>(); sg.blocksRaycasts = false;
             uWeaponLabel = Hud.Label(uStats, "WeaponLabel", "WEAPON", 9, OzUi.Muted, 0.22f, OzStyle.Plain).At(OzLayout.UnitNameX, OzLayout.UnitLabelY);
             weaponIcon = Hud.Icon(uStats, "WeaponIcon", "rifle", OzLayout.UnitWeaponIconX, OzLayout.UnitWeaponIconY, OzLayout.UnitWeaponIconSize, OzUi.Ink);
+            secondFlameIcon = Hud.Icon(uStats, "SecondFlameIcon", "flame", OzLayout.UnitWeaponX, OzLayout.UnitWeaponIconY, OzLayout.UnitWeaponIconSize, OzUi.Ink);
+            secondFlameIcon.enabled = false;
             uWeapon = Hud.Label(uStats, "Weapon", "", 16, OzUi.Ink, 0.04f).At(OzLayout.UnitWeaponX, OzLayout.UnitValueY, OzH.L, false, 118);
             uNadeLabel = Hud.Label(uStats, "NadeLabel", "GRENADES", 9, OzUi.Muted, 0.22f, OzStyle.Plain).At(OzLayout.UnitNadeLabelX, OzLayout.UnitLabelY);
             nadeIcon = Hud.Icon(uStats, "NadeIcon", "grenade", OzLayout.UnitNadeIconX, OzLayout.UnitWeaponIconY, OzLayout.UnitNadeIconSize, OzUi.Amber);
@@ -959,6 +961,7 @@ namespace OpenZ
                     uSub.Set(IsReplayViewer ? "" : "SELECT UNITS · CLICK FORT OR FACTORY TO BUILD");
                     uCount.Set(""); typeIcon.Set(null, Player); typeIcon.Rt.gameObject.SetActiveFast(false); typeWell.gameObject.SetActiveFast(false);
                     uWeapon.Set("—"); uNades.Set(""); uNadeLabel.Set(""); nadeIcon.enabled = false; weaponIcon.enabled = false;
+                    secondFlameIcon.enabled = false;
                     uHp.Set(""); uHealth.Set(0f, 0f);
                     SetStatsAlpha(0f);
                 }
@@ -993,6 +996,7 @@ namespace OpenZ
             else ShuttleTypeChip(u);                                                                        // 1.2 item 2: who is aboard, once (round 3)
             uWeapon.Set(UnitInfo.Weapon(u));
             weaponIcon.enabled = !u.IsShuttle; Hud.SetIcon(weaponIcon, UnitInfo.WeaponGlyph(u), OzLayout.UnitWeaponIconSize);   // 1.2 item 2 round 3: the shuttle has no weapon (DV118): "NONE", no rifle glyph
+            secondFlameIcon.enabled = u.Type == ZFlameTank.Type;
             bool nades = robot && u.Type != "tough";                                                       // Zod: robots except Tough (zhud.cpp:794-819)
             if (nades) { uNadeLabel.Set("GRENADES"); nadeIcon.enabled = true; Hud.SetIcon(nadeIcon, "grenade", 24); nadeIcon.color = OzUi.Amber; uNades.Set(OzText.Tab($"{u.SquadGrenades:00}")); uNades.color = OzUi.Ink; }   // KH: + a hero member's own (Alan's)
             else if (u.IsShuttle) ShuttlePilotSlot(u);                                                     // 1.2 item 2 round 3: the PILOT (stays in / a hero can exit), not who is aboard again (UI/OpenZHud.ShuttleAboard.cs)

@@ -725,7 +725,7 @@ namespace OpenZ
             switch (o.Kind == ZKind.Vehicle && o.Type == "apc" && o.Drivers.Count > 0 ? o.CrewWeaponType : o.Type)   // apc_v1: the crew's weapon
             {
                 case "tough": return "bazooka";
-                case "pyro": return "flame";
+                case "pyro": case ZFlameTank.Type: return "flame";
                 case "laser": return "laser";
                 case ZEvilZod.Type: return "shotgun";                                        // DV161: Kit/Icons/ic_shotgun_48 / 96 / 192
                 case "electrobot": return "tesla";                                          // electrobot_v1: Kit/Icons/ic_tesla_48 / 96 / 192

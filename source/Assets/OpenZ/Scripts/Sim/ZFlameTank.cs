@@ -8,7 +8,7 @@ namespace OpenZ.Sim
         public const double BurstSeconds = 5, CooldownSeconds = 3, PulseSeconds = 0.15;
         public const int PulseDamage = 225;
         const double MediumRangeFactor = 1.05;
-        public const int BuildSeconds = 341;
+        public const int BuildSeconds = 280;
 
         internal static double FiringDuration(double seconds) => seconds == 0 ? 0 : Math.Max(ZConst.TICK, seconds);
 

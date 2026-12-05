@@ -95,7 +95,17 @@ namespace OpenZ
             return "|Click or press " + cap + " " + what + "|" + cap;
         }
 
-        static bool Held(ZGame g, OpenZHud hud) => (hud && hud.Modal) || OzConfirm.Blocks;
+        static bool Held(ZGame g, OpenZHud hud) => (hud && hud.Modal) || OzConfirm.Blocks || Replay.DebugSession.ControlsInput(g);
+
+        internal static void YieldToDebugReport(ZGame game)
+        {
+            if (!I || I.phase == Phase.Running) return;
+            if (I.phase == Phase.Frozen && game.paused) SetPaused(game, false);
+            I.phase = Phase.Running;
+            I.k = 0f;
+            Time.timeScale = I.baseScale;
+            I.Look();
+        }
 
         // ------------------------------------------------------------------ install (every scene with a game; the Unit editor's too, idle there)
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

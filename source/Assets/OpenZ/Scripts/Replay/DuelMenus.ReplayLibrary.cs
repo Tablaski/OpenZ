@@ -321,7 +321,7 @@ namespace OpenZ.Multiplayer
         {
             liveReplayGame = game;
             liveReplayWasPaused = game.paused;
-            replayNoteTick = game.World.TickIndex;
+            replayNoteTick = ReplayRecorder.NoteTick(game);
             replayDialog = ReplayDialog.None;
             replayStatus = "";
             if (!DuelRuntime.Active) game.paused = true;

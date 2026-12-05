@@ -467,6 +467,7 @@ namespace OpenZ.Sim
 
             // Only units seen at this observation are candidates. The world still decides who has been eliminated.
             int finishThreshold = skilled ? 3 : level == ZBotDifficulty.Alright ? 2 : 1;
+            if (level == ZBotDifficulty.Skilled && strategicRatio >= 1.75 && !EmergencyAtHome) finishThreshold = 6;
             if (!immediateFortOnly && observedOpposition > 0 && observedOpposition <= finishThreshold)
             {
                 foreach (var target in enemies)

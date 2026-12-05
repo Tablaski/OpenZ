@@ -37,12 +37,12 @@ namespace OpenZ.Sim
         internal static ZAiTuning For(ZBotDifficulty level) => profiles[(int)level - (int)ZBotDifficulty.Noob];
 
         static readonly ZAiTuning[] profiles = {
-            new ZAiTuning(2, 3, .65, 20, 22, 5, 1.20, 8, 5, 8, .25, .45, .40, .30, .35, .25, .35, 0, 0,
-                engageRatio: .78, holdRatio: .78, reengageRatio: 1, withdrawalChance: 0, defenseCheckChance: 0, flagCheckChance: 0, approachSupportWeight: 0, retreatSafetyChance: 0,
+            new ZAiTuning(1.6, 1.9, .65, 20, 22, 5, .95, 8, 5, 8, .25, .45, .12, .12, .35, .18, .35, 0, 0,
+                engageRatio: .78, holdRatio: .78, reengageRatio: 1, withdrawalChance: 0, defenseCheckChance: .72, flagCheckChance: .60, approachSupportWeight: .32, retreatSafetyChance: 0,
                 advancedTacticChance: 0, earlyAssaultChance: 0, earlyAssaultStart: 300, craneAssaultChance: 0,
-                duelJudgmentChance: .45, captureHorizon: 3, fightHorizon: 1, runnerAlternatives: 1, frontCapacity: 1),
-            new ZAiTuning(1.35, 1.2, .22, 28, 14, 1.1, .65, 5.5, 16, 3, .72, .90, .08, .07, .10, .06, .08, .55, .75,
-                engageRatio: .86, holdRatio: .82, reengageRatio: 1.1, withdrawalChance: 1, defenseCheckChance: 1, flagCheckChance: .75, approachSupportWeight: .65, retreatSafetyChance: .75,
+                duelJudgmentChance: .45, captureHorizon: 4, fightHorizon: 2, runnerAlternatives: 1, frontCapacity: 1),
+            new ZAiTuning(1.35, 1.2, .22, 28, 14, 1.1, .65, 5.5, 16, 3, .72, .90, .03, .07, .10, .06, .08, .55, .75,
+                engageRatio: .86, holdRatio: .82, reengageRatio: 1.1, withdrawalChance: 1, defenseCheckChance: 1, flagCheckChance: .75, approachSupportWeight: .75, retreatSafetyChance: .75,
                 advancedTacticChance: .75, earlyAssaultChance: .12, earlyAssaultStart: 180, craneAssaultChance: .45,
                 duelJudgmentChance: .72, captureHorizon: 5, fightHorizon: 2, runnerAlternatives: 1, frontCapacity: 1),
             new ZAiTuning(1, .65, .10, 32, 10, .30, .45, 5, 24, 1.5, .95, 1, 0, 0, 0, 0, 0, .85, 1,

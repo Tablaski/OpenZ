@@ -74,7 +74,7 @@ namespace OpenZ.Sim
             });
 
             // Keep at least half the mobile force available for other objectives and fort defense.
-            int budget = Math.Min(6, units.Count / 2);
+            int budget = Math.Min(level == ZBotDifficulty.Skilled ? 2 : 6, units.Count / 2);
             int axes = Math.Min(Math.Min(defensiveAxes.Count, tuning.FrontCapacity), budget);
             for (int i = 0; i < axes && nextFrontScreen.Count < budget; i++)
             {

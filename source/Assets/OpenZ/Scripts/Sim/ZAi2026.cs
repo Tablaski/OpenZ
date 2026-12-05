@@ -12,7 +12,7 @@ namespace OpenZ.Sim
             ReturnFire = 40, Standoff, RoadPosition, Retarget, RetreatCover, Crossfire, DriverFlank,
             BridgeAmbush, CannonSortie, Diversion, FortAssault, FortBombardment, CraneAssault,
             Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse, InterdictInfrastructure,
-            DuelJudgment = 80
+            DuelJudgment = 80, FlagInterception = 82
         }
 
         readonly ZWorld world;
@@ -123,10 +123,14 @@ namespace OpenZ.Sim
 
         void PlanMapObjectives()
         {
-            if (level == ZBotDifficulty.Noob) return;
+            if (level == ZBotDifficulty.Noob)
+            {
+                PlanFront();
+                return;
+            }
             bool expert = level == ZBotDifficulty.Zod;
             PlanRepairCapture();
-            if (expert) PlanFrontDefense();
+            if (expert || level == ZBotDifficulty.Skilled) PlanFrontDefense();
             PlanFront();
             if (expert)
             {

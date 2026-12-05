@@ -14,7 +14,7 @@ namespace OpenZ.Sim
 
         void PlanProduction()
         {
-            if (level >= ZBotDifficulty.Skilled) CountProductionForce();
+            if (level >= ZBotDifficulty.Alright) CountProductionForce();
             foreach (var factory in producers)
             {
                 bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
@@ -80,7 +80,7 @@ namespace OpenZ.Sim
                         if (stats.attack_missile_speed > 0 && !enemy.IsRobot) value *= 1.16;
                         if (stats.attack_radius > enemy.AttackRadius) value *= 1.2;
                     }
-                    if (level >= ZBotDifficulty.Skilled)
+                    if (level >= ZBotDifficulty.Alright)
                         value *= ProductionNeed(factory, stats, seconds, enemy);
                     if (type == factory.CurUnit) value *= 1.12;
                     if (value <= bestValue) continue;

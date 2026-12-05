@@ -30,6 +30,12 @@ namespace OpenZ.Sim
                     AvoidDriverExposure(unit, waypoint)) return true;
                 if (mode == WpMode.Move)
                 {
+                    if (level == ZBotDifficulty.Noob && waypoint.refId >= 0 &&
+                        world.Get(waypoint.refId) is ZObject flag && flag.Type == "flag" &&
+                        ThreatOnAdvance(unit, out double arrival) is ZObject intercept && arrival <= 3 &&
+                        Occasion(unit.Id, intercept.Id, (int)Tactic.FlagInterception) < .70 &&
+                        BackOut(unit, intercept, allowSafeStop: true))
+                        return true;
                     if (waypoint.refId < 0 && withdrawals.TryGetValue(unit.Id, out var withdrawal) &&
                         world.Time < withdrawal.Since + withdrawal.Delay &&
                         waypoint.x == withdrawal.RetreatX && waypoint.y == withdrawal.RetreatY)

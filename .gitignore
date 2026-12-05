@@ -33,6 +33,10 @@ OpenZFindPlayers.json
 /source/Assets/OpenZ/Resources/OpenZ/FlameTank/*
 !/source/Assets/OpenZ/Resources/OpenZ/FlameTank/portrait_pyro_tank_*.png
 !/source/Assets/OpenZ/Resources/OpenZ/FlameTank/portrait_pyro_tank_*.png.meta
+!/source/Assets/OpenZ/Resources/OpenZ/Heavy1996/
+/source/Assets/OpenZ/Resources/OpenZ/Heavy1996/*
+!/source/Assets/OpenZ/Resources/OpenZ/Heavy1996/portrait_heavy_1996_*.png
+!/source/Assets/OpenZ/Resources/OpenZ/Heavy1996/portrait_heavy_1996_*.png.meta
 !/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/
 /source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/*
 !/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/
@@ -41,3 +45,5 @@ OpenZFindPlayers.json
 !/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_mslr_1996_*.png.meta
 !/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_pyro_tank_*.png
 !/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_pyro_tank_*.png.meta
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_heavy_1996_*.png
+!/source/Assets/OpenZ/Resources/OpenZ/ProductionBadge/x[1-4]/face_heavy_1996_*.png.meta

@@ -79,7 +79,9 @@ namespace OpenZ.Sim
                     }
                 }
             }
-            else if (unit.AttackObject is { IsUnit: true } engaged && HoldEngagement(unit, engaged)) return true;
+            else if (unit.AttackObject is { IsUnit: true } engaged &&
+                (!withdrawals.TryGetValue(unit.Id, out var previousRetreat) || world.Time >= previousRetreat.Since + 60) &&
+                HoldEngagement(unit, engaged)) return true;
 
             if (micro && TryBridge(unit)) return true;
             if (micro && !homeThreatened && TryAssault(unit)) return true;

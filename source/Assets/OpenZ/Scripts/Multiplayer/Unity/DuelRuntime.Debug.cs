@@ -137,9 +137,9 @@ namespace OpenZ.Multiplayer
             if (owner >= 0 && owner != DebugLocalId) debugCompanionClip =
                 DebugSession.For(Game)?.FreezeCompanion(next.tick) ?? debugCompanionCapture?.Freeze(next.tick);
             else debugCompanionClip = null;
+            ApplyDebugState(next);
             debugCompanionReport = debugCompanionClip?.FramesInMemory.Length > 0
                 ? CreateDebugCompanionReport(debugCompanionClip, next.tick) : null;
-            ApplyDebugState(next);
             if (owner >= 0)
             {
                 if (SkirmishRoom) DriveRoom(Game, false);

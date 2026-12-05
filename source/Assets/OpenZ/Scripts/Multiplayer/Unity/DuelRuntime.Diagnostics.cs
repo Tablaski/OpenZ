@@ -20,7 +20,6 @@ namespace OpenZ.Multiplayer
         static readonly UTF8Encoding ReportEncoding = new UTF8Encoding(false, true);
         internal struct DiagnosticSample
         {
-            public string Route;
             public float MatchTime, WindowSeconds, Frame, Main, Gpu, Ping, StateCost, Rate, Gap, Wait, QueueKiB, Fps, PayloadKiBPerSecond;
             public int TargetHz;
         }
@@ -48,15 +47,27 @@ namespace OpenZ.Multiplayer
         readonly DuelMotionBuffer motionHistory = new DuelMotionBuffer();
         int motionSelectedFrame = -1;
         readonly Queue<string> diagnosticSummaries = new Queue<string>(ReportLogLines);
+        const int DebugRouteHistoryLimit = 32;
+        readonly Queue<DebugNetworkRouteChange> debugRouteHistory = new Queue<DebugNetworkRouteChange>(DebugRouteHistoryLimit);
+        string debugObservedRoute;
         string peerDiagnosticReport;
         double nextReportSend, nextReportReceive;
 
         internal DiagnosticSample GetDiagnostic(int index)
             => diagnosticHistory[(diagnosticNext + DiagnosticHistorySize - DiagnosticCount + index) % DiagnosticHistorySize];
 
+        void ObserveDebugRoute(string route)
+        {
+            if (route == debugObservedRoute) return;
+            debugObservedRoute = route;
+            if (debugRouteHistory.Count == DebugRouteHistoryLimit) debugRouteHistory.Dequeue();
+            debugRouteHistory.Enqueue(new DebugNetworkRouteChange { route = route, matchSeconds = (float)(Now - perfMatchStart) });
+        }
+
         internal DebugNetworkReport CaptureDebugNetwork()
         {
             string route = TransportLabel;
+            if (Connected) ObserveDebugRoute(route);
             double now = Now;
             var transport = RoomTransport;
             var links = transport != null ? transport.Remotes.Select(link => new DebugNetworkLink {
@@ -74,19 +85,24 @@ namespace OpenZ.Multiplayer
                 rttMs = PingMs > 0 ? PingMs : -1,
                 lastPacketAgeMs = lastReceive > 0 ? (now - lastReceive) * 1000 : -1
             } };
+            var routes = debugRouteHistory.ToArray();
+            int routeIndex = 0;
+            string sampleRoute = null;
             var samples = new DebugNetworkSample[DiagnosticCount];
             for (int i = 0; i < samples.Length; i++)
             {
                 var sample = GetDiagnostic(i);
+                while (routeIndex < routes.Length && routes[routeIndex].matchSeconds <= sample.MatchTime)
+                    sampleRoute = routes[routeIndex++].route;
                 samples[i] = new DebugNetworkSample {
-                    route = sample.Route, matchSeconds = sample.MatchTime, windowSeconds = sample.WindowSeconds,
+                    route = sampleRoute, matchSeconds = sample.MatchTime, windowSeconds = sample.WindowSeconds,
                     rttMs = sample.Ping > 0 ? sample.Ping : -1, stateHz = sample.Rate,
                     stateGapMs = sample.Gap, queueWaitMs = sample.Wait, queueKiB = sample.QueueKiB,
                     wireStateKiBPerSecond = sample.PayloadKiBPerSecond
                 };
             }
             return new DebugNetworkReport {
-                route = route, connected = Connected, links = links, recentSamples = samples,
+                route = route, connected = Connected, links = links, routeChanges = routes, recentSamples = samples,
                 sendQueueBytes = QueuedSendBytes, receiveQueueBytes = QueuedReceiveBytes,
                 interpolationMs = InterpolationMs, receiveBudgetMs = ReceiveBudgetMs, targetSnapshotHz = IsHost ? SnapshotHz : 0,
                 binaryStateEvents = BinaryStateEvents, compressedState = CompressStateUpdates
@@ -119,6 +135,9 @@ namespace OpenZ.Multiplayer
             diagnosticLastWireBytes = MatchWireStateBytes;
             diagnosticStart = Now;
             diagnosticSummaries.Clear();
+            debugRouteHistory.Clear();
+            debugObservedRoute = TransportLabel;
+            debugRouteHistory.Enqueue(new DebugNetworkRouteChange { route = debugObservedRoute });
             peerDiagnosticReport = null;
             nextReportSend = nextReportReceive = 0;
         }
@@ -173,7 +192,6 @@ namespace OpenZ.Multiplayer
             diagnosticPending.Gpu = Math.Max(diagnosticPending.Gpu, (float)OzFrameTimes.Gpu);
             double now = Now, elapsed = now - diagnosticStart;
             if (elapsed < .25) return;
-            diagnosticPending.Route = TransportLabel;
             diagnosticPending.MatchTime = (float)(now - perfMatchStart);
             diagnosticPending.WindowSeconds = (float)elapsed;
             long wireBytes = MatchWireStateBytes;

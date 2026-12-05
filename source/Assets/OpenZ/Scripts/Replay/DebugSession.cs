@@ -248,13 +248,13 @@ namespace OpenZ.Replay
                 cameraRotation = lens.transform.eulerAngles, cameraFov = lens.fieldOfView,
                 droppedEntries = clip.Dropped
             };
-            RecordMatchMetadata(game, report);
             if (DuelRuntime.Active)
             {
                 pending = true;
-                if (!DuelRuntime.I.StartDebugPause()) { pending = false; Close(false); }
+                if (!DuelRuntime.I.StartDebugPause()) { pending = false; Close(false); return; }
             }
             else PauseSolo();
+            RecordMatchMetadata(game, report);
             if (clip != null && !Application.isBatchMode)
             {
                 capturingIncidentImage = true;

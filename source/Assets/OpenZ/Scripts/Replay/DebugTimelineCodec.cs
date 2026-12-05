@@ -63,7 +63,8 @@ namespace OpenZ.Replay
                     WriteUnsigned(delta.Mask);
                     WriteUnit(delta.Current, delta.Previous, delta.Mask);
                 }
-                bool changed = territories == null || !territories.AsSpan().SequenceEqual(frame.territoryOwners);
+                bool changed = territories == null || !ReferenceEquals(territories, frame.territoryOwners) &&
+                    !territories.AsSpan().SequenceEqual(frame.territoryOwners);
                 writer.Write(changed);
                 if (changed)
                 {

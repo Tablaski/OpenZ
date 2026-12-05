@@ -344,6 +344,7 @@ namespace OpenZ.Multiplayer
                 return;
             }
             peer = completed.Result; lastReceive = lastPing = Now;
+            ObserveDebugRoute(TransportLabel);
             recoveryStarted = false;
             recoveryAwaitingSync = true;
             if (IsHost)

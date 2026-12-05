@@ -331,7 +331,7 @@ namespace OpenZ.Multiplayer
                 link.Send(new DuelPacket(DuelMessage.Ping, BitConverter.GetBytes(Now)));
             }
             PingMs = (float)remotes.Select(link => link.Ping).DefaultIfEmpty().Max();
-            if (!IsHost && roomGuest != null && remotes.Any(link => link.Ready)) Status = "Connected · " + transport.Route;
+            if (!IsHost && roomGuest != null && remotes.Any(link => link.Ready)) UpdateRoomConnectedStatus(transport.Route);
             if (IsHost && (!session || Playing)) PublishRoomLatency();
             PublishLobbyPresence();
             if (IsHost && roomFinalStatsPending && !roomFullState && sentGameOver)
@@ -465,7 +465,20 @@ namespace OpenZ.Multiplayer
                 }
                 TryReturnToLobby();
             }
-            Status = roomLinks.Count == 0 ? "Waiting for players…" : "Connected · " + RoomTransport.Route;
+            if (roomLinks.Count == 0) Status = "Waiting for players…";
+            else UpdateRoomConnectedStatus(RoomTransport.Route);
+        }
+
+        void UpdateRoomConnectedStatus(string route)
+        {
+            if (Playing && route != debugObservedRoute) ObserveDebugRoute(route);
+            Status = route switch {
+                "TCP" => "Connected · TCP",
+                "TURN" => "Connected · TURN",
+                "SFU" => "Connected · SFU",
+                "DIRECT" => "Connected · DIRECT",
+                _ => "Connected · " + route
+            };
         }
 
         void ReadOnlineRoom(SkirmishOnline.Link sender, DuelPacket packet)

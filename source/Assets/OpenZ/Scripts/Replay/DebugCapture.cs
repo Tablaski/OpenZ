@@ -184,7 +184,15 @@ namespace OpenZ.Replay
         public bool connected, binaryStateEvents, compressedState;
         public int sendQueueBytes, receiveQueueBytes, interpolationMs, receiveBudgetMs, targetSnapshotHz;
         public DebugNetworkLink[] links;
+        public DebugNetworkRouteChange[] routeChanges;
         public DebugNetworkSample[] recentSamples;
+    }
+
+    [Serializable]
+    internal struct DebugNetworkRouteChange
+    {
+        public string route;
+        public float matchSeconds;
     }
 
     [Serializable]
@@ -214,6 +222,7 @@ namespace OpenZ.Replay
         Dictionary<int, DebugUnit> nextObjects = new Dictionary<int, DebugUnit>();
         readonly ZGame game;
         readonly ZWorld world;
+        int[] territoryOwners = Array.Empty<int>();
         long lastTick = -1;
         int eventCursor, dropped;
         bool disposed;
@@ -302,12 +311,29 @@ namespace OpenZ.Replay
             if (units.Length != count) Array.Resize(ref units, count);
             frames.Enqueue(new DebugFrame {
                 tick = tick, gameTime = world.Time, objects = units,
-                territoryOwners = world.Zones.Select(zone => (int)zone.Owner).ToArray()
+                territoryOwners = CaptureTerritoryOwners()
             });
             lastTick = tick;
             while (frames.Count > 1 && (frames.Count > FrameLimit || frames.Peek().tick < tick - WindowTicks - SampleTicks))
                 frames.Dequeue();
             while (entries.Count > 0 && entries.Peek().tick < tick - WindowTicks) entries.Dequeue();
+        }
+
+        int[] CaptureTerritoryOwners()
+        {
+            var zones = world.Zones;
+            int unchanged = 0;
+            if (territoryOwners.Length == zones.Count)
+            {
+                while (unchanged < zones.Count && territoryOwners[unchanged] == (int)zones[unchanged].Owner)
+                    unchanged++;
+                if (unchanged == zones.Count) return territoryOwners;
+            }
+            // Earlier frames keep their snapshot. Copy only when ownership or the zone count changes.
+            var owners = new int[zones.Count];
+            Array.Copy(territoryOwners, owners, unchanged);
+            for (int i = unchanged; i < owners.Length; i++) owners[i] = (int)zones[i].Owner;
+            return territoryOwners = owners;
         }
 
         void AcceptedAiOrder(ZObject unit, string reason)

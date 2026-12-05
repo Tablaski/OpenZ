@@ -128,7 +128,7 @@ namespace OpenZ.Sim
                 if (contact != null)
                 {
                     if (!unit.CanAttackObject(contact)) continue;
-                    double exchange = AdjustForDuelReference(unit, contact, ZAiCombat.Exchange(unit, contact, true)) *
+                    double exchange = ZAiCombat.Exchange(unit, contact, true) *
                         GrenadeFirepowerMultiplier(unit, contact) / GrenadeFirepowerMultiplier(contact, unit);
                     strength *= Math.Sqrt(Math.Clamp(exchange, .08, 3));
                 }

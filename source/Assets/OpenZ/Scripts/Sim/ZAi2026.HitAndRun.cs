@@ -30,7 +30,7 @@ namespace OpenZ.Sim
                     engaged = world.Get(unit.Waypoints[0].refId);
                 if (engaged == null || !enemies.Contains(engaged) ||
                     !CanIsolateForHitAndRun(unit, DuelUnitIndex(unit), engaged, HitAndRunReload(unit), out var candidate)) continue;
-                double score = (ZAiCombat.Power(unit) + LocalSupport(unit, engaged)) * candidate.Advantage;
+                double score = ZAiCombat.Power(unit) * candidate.Advantage;
                 if (score <= best) continue;
                 attacker = unit;
                 target = engaged;
@@ -71,15 +71,21 @@ namespace OpenZ.Sim
                 }
             }
 
-            if (reload > tuning.Tactics * .5 && FiringAtGroup(unit, target) &&
-                ZAiGeometry.Distance(unit, target) <= target.RangeTo(unit) + 12 &&
-                TryRetreat(unit, target, false, requireEscape: true))
+            bool alreadyAttacking = unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
+                unit.Waypoints[0].refId == target.Id;
+            bool dodgeOnReload = reload > tuning.Tactics * .5 && FiringAtGroup(unit, target) &&
+                ZAiGeometry.Distance(unit, target) <= target.RangeTo(unit) + 12;
+            if (firing && (!alreadyAttacking || dodgeOnReload) &&
+                !IsIsolatedDuel(unit, target, unit.CenterX, unit.CenterY, expert ? 16 : 32))
+            {
+                hitAndRunAssignments.Remove(unit.Id);
+                return false;
+            }
+            if (dodgeOnReload && TryRetreat(unit, target, false, requireEscape: true))
             {
                 hitAndRunAssignments[unit.Id] = (target.Id, true);
                 return true;
             }
-            bool alreadyAttacking = unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
-                unit.Waypoints[0].refId == target.Id;
             if (!alreadyAttacking && !Issue(unit, target, WpMode.Attack, urgent: assignment.Withdrawing,
                 reason: "Engage an isolated opponent for hit and run")) return false;
             hitAndRunAssignments[unit.Id] = (target.Id, false);
@@ -113,16 +119,20 @@ namespace OpenZ.Sim
             if (approachLimit < 0 || distanceSquared > approachLimit * approachLimit) return false;
             int enemyReach = target.RangeTo(unit);
             if (!expert && reach < enemyReach + 24) return false;
+            double distance = Math.Sqrt(distanceSquared);
+            double approach = Math.Max(0, distance - Math.Max(0, reach - 8));
+            double intoRange = approach / Math.Max(1, distance);
+            int firingX = unit.CenterX + (int)((target.CenterX - unit.CenterX) * intoRange);
+            int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
+            if (!IsIsolatedDuel(unit, target, firingX, firingY, expert ? 16 : 32)) return false;
+
             int matchup = HitAndRunMatchup(own, target);
             int winChance = matchup >> 8;
             if (winChance < (expert ? 45 : 60)) return false;
-            double distance = Math.Sqrt(distanceSquared);
             int maxHealth = Math.Max(1, unit.MaxHealth);
             double distancePenalty = distance / 8;
             if (minimumRank > double.NegativeInfinity &&
                 winChance + (int)(100d * unit.Health / maxHealth) - distancePenalty <= minimumRank) return false;
-            if (!unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
-            double approach = Math.Max(0, distance - Math.Max(0, reach - 8));
             double incoming = HitAndRunDamage(unit, target, reload, enemyReach, distance, approach, matchup & byte.MaxValue);
             if (unit.Health <= incoming) return false;
             int advantage = winChance + (int)(100 * (unit.Health - incoming) / maxHealth);
@@ -137,19 +147,6 @@ namespace OpenZ.Sim
                 if (otherTarget != null && (otherTarget.Leader ?? otherTarget) == group) return false;
             }
 
-            // Check fire coverage where the unit would stop to shoot, including the approach from its current position.
-            double intoRange = approach / Math.Max(1, distance);
-            int firingX = unit.CenterX + (int)((target.CenterX - unit.CenterX) * intoRange);
-            int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
-            foreach (var enemy in enemies)
-            {
-                if ((enemy.Leader ?? enemy) == group) continue;
-                int danger = enemy.RangeTo(unit) + (expert ? 16 : 32);
-                long dangerSquared = (long)danger * danger;
-                if ((ZAiGeometry.DistanceSquared(enemy, firingX, firingY) <= dangerSquared ||
-                    ZAiGeometry.DistanceSquared(enemy, unit.CenterX, unit.CenterY) <= dangerSquared) &&
-                    enemy.CanAttackObject(unit)) return false;
-            }
             if (((reach <= enemyReach + 16 || !expert) && !CanOpenGap(unit, target)) ||
                 !SafeShot(unit, target) || (distance > reach && !Reachable(unit, target.CenterX, target.CenterY, 6))) return false;
             candidate = (advantage, rank);

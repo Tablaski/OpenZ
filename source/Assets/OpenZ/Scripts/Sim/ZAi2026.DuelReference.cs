@@ -134,9 +134,59 @@ namespace OpenZ.Sim
                 (target.Leader == null || target.Leader != opponent.Leader) && unit.WithinAttackRadius(target);
         }
 
-        double JudgeDuel(ZObject unit, ZObject target, double exchange) =>
-            tuning.DuelJudgmentChance == 1 || Occasion(unit.Id, target.Id, (int)Tactic.DuelJudgment) < tuning.DuelJudgmentChance
-                ? AdjustForDuelReference(unit, target, exchange) : exchange;
+        double JudgeDuel(ZObject unit, ZObject target, double exchange)
+        {
+            if (unit.IsMinion || !target.IsUnit || target.IsMinion || !target.CanAttack() ||
+                unit.Waypoints.Count != 0 && HasFiringContact(unit, target) ||
+                tuning.DuelJudgmentChance < 1 &&
+                Occasion(unit.Id, target.Id, (int)Tactic.DuelJudgment) >= tuning.DuelJudgmentChance)
+                return exchange;
+            var (x, y) = FiringApproach(unit, target);
+            return IsIsolatedDuel(unit, target, x, y, clearance: 0) ?
+                AdjustForDuelReference(unit, target, exchange) : exchange;
+        }
+
+        bool IsIsolatedDuel(ZObject unit, ZObject target, int firingX, int firingY, int clearance)
+        {
+            // A stock squad is a single roster entry. Its individual members cannot stand in for the whole squad.
+            if (unit.IsMinion || target.IsMinion || !unit.CanAttackObject(target) || !target.CanAttackObject(unit) ||
+                FightingElsewhere(unit, target) || FightingElsewhere(target, unit)) return false;
+
+            double approach = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, firingX, firingY));
+            double joinWindow = 2.5 + Math.Min(3, approach / Math.Max(1, unit.AiTravelSpeed));
+            foreach (var ally in allies)
+                if ((ally.Leader ?? ally) != unit &&
+                    CanInterveneInDuel(ally, target, target.CenterX, target.CenterY, joinWindow, clearance)) return false;
+            foreach (var enemy in enemies)
+                if ((enemy.Leader ?? enemy) != target &&
+                    (CanInterveneInDuel(enemy, unit, firingX, firingY, joinWindow, clearance) ||
+                     (firingX != unit.CenterX || firingY != unit.CenterY) &&
+                     CanInterveneInDuel(enemy, unit, unit.CenterX, unit.CenterY, joinWindow, clearance))) return false;
+            if (ZWorld.FortGunDeviation)
+                foreach (var fort in forts)
+                    if (FortIntervenesInDuel(fort, target.CenterX, target.CenterY)) return false;
+            return true;
+        }
+
+        bool CanInterveneInDuel(ZObject other, ZObject target, int x, int y, double window, int clearance)
+        {
+            if (other.IsFort) return FortIntervenesInDuel(other, x, y);
+            if (!other.IsUnit || !Alive(other) || other.Stunned) return false;
+            double reach = other.RangeTo(target) + clearance;
+            if (other.CanMove) reach += Math.Min(96, other.MoveSpeed * window);
+            return reach > 0 && ZAiGeometry.DistanceSquared(other, x, y) <= reach * reach &&
+                other.CanAttackObject(target) && !world.EngageBarrierBetween(other.CenterX, other.CenterY, x, y) &&
+                (!other.LosActive || world.Sight.Clear(other.CenterX, other.CenterY, world.Sight.ExemptOf(other), x, y, 0));
+        }
+
+        bool FortIntervenesInDuel(ZObject fort, int x, int y)
+        {
+            if (!ZWorld.FortGunDeviation || fort.FortGunDestroyed || !Alive(fort)) return false;
+            var gun = world.S.Unit("howitzer");
+            return gun != null && gun.Damage > 0 &&
+                ZAiGeometry.DistanceSquared(fort, x, y) <= (long)gun.attack_radius * gun.attack_radius &&
+                fort.FortGunCanReach(x, y);
+        }
 
         static double AdjustForDuelReference(ZObject unit, ZObject target, double exchange)
         {

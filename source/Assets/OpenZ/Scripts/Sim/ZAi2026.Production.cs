@@ -5,9 +5,6 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        readonly double[] productionOpposition = new double[duelResults.GetLength(1)];
-        readonly double[] localProductionCover = new double[duelResults.GetLength(0)];
-        readonly int[] productionByType = new int[duelResults.GetLength(0)];
         readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
         readonly Dictionary<ZObject, double> factoryCannonReviews = new();
         readonly Dictionary<ZObject, double> suspendedProduction = new();
@@ -244,44 +241,18 @@ namespace OpenZ.Sim
 
         void CountProductionForce()
         {
-            bool useMatchups = level == ZBotDifficulty.Zod;
             Array.Clear(productionRoles, 0, productionRoles.Length);
-            if (useMatchups) Array.Clear(productionByType, 0, productionByType.Length);
             foreach (var unit in units)
             {
                 if (unit.Health <= unit.MaxHealth / 3) continue;
-                if (useMatchups) CountProductionType(unit.Type);
                 if (unit.CanAttack() && unit.U != null) productionRoles[ProductionRole(unit.U)]++;
             }
             foreach (var factory in producers)
             {
-                if (useMatchups)
-                {
-                    CountProductionType(factory.CurUnit);
-                    foreach (string type in factory.Queue)
-                        if (ZWorld.FifoQueueDeviation || factory.Queue.Count != 1 || type != factory.CurUnit)
-                            CountProductionType(type);
-                }
                 if (factory.Building && factory.CurUnit != null &&
                     world.S.Unit(factory.CurUnit) is ZUnitSettings running && running.Damage > 0)
                     productionRoles[ProductionRole(running)]++;
             }
-        }
-
-        void CountProductionType(string type, int delta = 1)
-        {
-            int index = ProductionDuelIndex(type);
-            if (index >= 0) productionByType[index] += delta;
-        }
-
-        int ProductionDuelIndex(string type)
-        {
-            int index = DuelTypeIndex(type);
-            if (index < 0 || type == "heavy" && world.UseHeavy1996) return -1;
-            var kind = ZBuildLists.IsRobot(type) ? ZKind.Robot :
-                ZBuildLists.IsCannon(type) ? ZKind.Cannon : ZKind.Vehicle;
-            if (world.BehaviorForType(kind, type)?.On(ZBehaviorKey.Enabled) == true) return -1;
-            return world.ClassicMissileLauncher && type == "missile_launcher" ? 14 : index;
         }
 
         void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced)
@@ -318,7 +289,7 @@ namespace OpenZ.Sim
                 world.CannonsInZone(factory) < ZObject.MAX_STORED_CANNONS;
 
             var focus = ProductionFocus(factory, enemy);
-            double deadline = PrepareProductionOpposition(focus);
+            double deadline = FirstProductionContact(focus);
             if (enemy != null && defenseFort == home && homeThreat.Deadline <= 35)
                 deadline = Math.Min(deadline, homeThreat.Deadline);
             var jeep = better ? world.S.Unit("jeep") : null;
@@ -486,11 +457,9 @@ namespace OpenZ.Sim
             if (!(queue ? orders.QueueProduction(factory, type) : orders.Production(factory, type))) return false;
             if (previous != null && previous != factory.CurUnit)
             {
-                CountProductionType(previous, -1);
                 if (world.S.Unit(previous) is ZUnitSettings replaced && replaced.Damage > 0)
                     productionRoles[ProductionRole(replaced)]--;
             }
-            CountProductionType(type);
             if (world.S.Unit(type) is ZUnitSettings stats && stats.Damage > 0) productionRoles[ProductionRole(stats)]++;
             return true;
         }
@@ -504,91 +473,20 @@ namespace OpenZ.Sim
             return frontFlag ?? factory;
         }
 
-        double PrepareProductionOpposition(ZObject focus, bool fallbackToObservedArmy = false)
+        double FirstProductionContact(ZObject focus)
         {
-            Array.Clear(productionOpposition, 0, productionOpposition.Length);
             double first = double.PositiveInfinity;
-            bool knownOpposition = false;
-            foreach (var enemy in enemies)
-            {
-                if (!enemy.IsUnit || enemy.IsMinion || !enemy.CanAttack()) continue;
-                int index = DuelUnitIndex(enemy);
-                if (index < 0) continue;
-                long distance = ZAiGeometry.DistanceSquared(enemy, focus.CenterX, focus.CenterY);
-                if (distance > 520L * 520) continue;
-                productionOpposition[index] += ZAiCombat.Power(enemy) / (1 + distance / (260d * 260));
-                knownOpposition = true;
-            }
             foreach (var expected in reinforcements)
-            {
-                int index = ProductionDuelIndex(expected.Stats.name);
-                if (index < 0 || !ForecastContact(expected, focus, out double eta, out double power)) continue;
-                productionOpposition[index] += power / (1 + eta / 65);
-                first = Math.Min(first, eta);
-                knownOpposition = true;
-            }
-            if (fallbackToObservedArmy && !knownOpposition)
-                foreach (var enemy in enemies)
-                {
-                    if (!enemy.IsMobile || enemy.IsMinion || !enemy.CanAttack()) continue;
-                    int index = DuelUnitIndex(enemy);
-                    if (index >= 0) productionOpposition[index] += ZAiCombat.Power(enemy);
-                }
-            DiscountCoveredOpposition(focus);
+                if (ForecastContact(expected, focus, out double eta, out _))
+                    first = Math.Min(first, eta);
             return first;
-        }
-
-        void DiscountCoveredOpposition(ZObject focus)
-        {
-            Array.Clear(localProductionCover, 0, localProductionCover.Length);
-            foreach (var unit in units)
-            {
-                int index = DuelUnitIndex(unit);
-                if (index < 0 || ZAiGeometry.DistanceSquared(unit, focus.CenterX, focus.CenterY) > 500L * 500 ||
-                    !world.Path.InSameRegion(unit.CenterX, unit.CenterY, focus.CenterX, focus.CenterY, unit.IsRobot)) continue;
-                localProductionCover[index] += ZAiCombat.Power(unit);
-            }
-            for (int enemy = 0; enemy < productionOpposition.Length; enemy++)
-            {
-                double threat = productionOpposition[enemy];
-                if (threat <= 0) continue;
-                double cover = 0;
-                for (int own = 0; own < localProductionCover.Length; own++)
-                {
-                    if (localProductionCover[own] == 0) continue;
-                    int edge = own == enemy ? 35 : duelResults[own, enemy];
-                    if (edge > 0) cover += localProductionCover[own] * edge / 100;
-                }
-                productionOpposition[enemy] = threat / (1 + cover / threat);
-            }
         }
 
         double ProductionMerit(ZObject factory, ZUnitSettings stats, double seconds, ZObject enemy, bool board)
         {
             double merit = Value(stats) * ProductionNeed(factory, stats, seconds, enemy);
             if (stats.name == "grunt" && board) return merit * 2.5;
-            return merit * ProductionMatchupMultiplier(stats.name, diversify: true);
-        }
-
-        double ProductionMatchupMultiplier(string type, bool diversify)
-        {
-            int own = ProductionDuelIndex(type);
-            if (own < 0) return 1;
-            double measured = 0, total = 0;
-            for (int i = 0; i < productionOpposition.Length; i++)
-            {
-                double weight = productionOpposition[i];
-                if (weight == 0) continue;
-                int edge = own == i ? 0 : duelResults[own, i];
-                if (edge == NoDuelReference) continue;
-                total += weight;
-                measured += edge * weight;
-            }
-            if (total <= 0) return 1;
-            double advantage = measured / total;
-            double matchup = (110 + advantage) / (110 - advantage);
-            if (diversify && matchup > 1) matchup = 1 + (matchup - 1) / Math.Sqrt(1 + productionByType[own]);
-            return matchup;
+            return merit;
         }
 
         static double DeliveryScore(double merit, double seconds, double deadline, double exponent) =>

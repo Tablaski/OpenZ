@@ -426,7 +426,6 @@ namespace OpenZ.Sim
                 foreach (string type in world.ProductionUnits(home))
                     if (type != "gatling" && world.S.Unit(type) is ZUnitSettings alternative && alternative.Damage > 0)
                     { betterThanGatling = true; break; }
-            if (level == ZBotDifficulty.Zod) PrepareProductionOpposition(home, fallbackToObservedArmy: opening);
             string best = null;
             bool restart = false;
             double bestValue = 0;
@@ -450,7 +449,7 @@ namespace OpenZ.Sim
                     if (perimeterGap && CannonCanFire(stats, site, perimeterX, perimeterY)) value *= 1.65;
                     double nominal = cannonDirections.Length * (double)stats.attack_radius * stats.attack_radius;
                     double usable = Math.Min(1.3, CannonCoverage(stats, site) / nominal);
-                    value *= (.5 + .5 * usable) * Math.Sqrt(ProductionMatchupMultiplier(type, diversify: false));
+                    value *= .5 + .5 * usable;
                 }
                 if (value <= bestValue) continue;
                 best = type;

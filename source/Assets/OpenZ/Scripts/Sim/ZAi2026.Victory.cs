@@ -477,7 +477,7 @@ namespace OpenZ.Sim
                     double arrival = inRange ? 0 : Math.Max(0, distance - unit.AttackRadius) / Math.Max(1, unit.MoveSpeed);
                     double time = arrival + target.Health / firepower;
                     double exchange = level == ZBotDifficulty.Zod ? Engagement(unit, target) :
-                        JudgeDuel(unit, target, ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target));
+                        ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target);
                     if (time >= quickest || exchange < .85 || !CanCommitAttack(unit, target, exchange) ||
                         !inRange && !Reachable(unit, target.CenterX, target.CenterY, 6)) continue;
                     if (!inRange && level == ZBotDifficulty.Zod &&

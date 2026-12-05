@@ -227,7 +227,6 @@ namespace OpenZ.Sim
             if (ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > (long)limit * limit ||
                 !Reachable(unit, enemy.CenterX, enemy.CenterY, 5)) return false;
             double exchange = ZAiCombat.Exchange(unit, enemy, level >= ZBotDifficulty.Skilled) * LocalSupport(unit, enemy);
-            if (level != ZBotDifficulty.Zod) exchange = JudgeDuel(unit, enemy, exchange);
             if (exchange < .9 || !CanCommitAttack(unit, enemy, exchange)) return false;
             return TryCrossfire(unit, enemy) || Issue(unit, enemy, WpMode.Attack);
         }

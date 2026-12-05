@@ -111,7 +111,7 @@ namespace OpenZ.Sim
                 if (guard.Kind != ZKind.Cannon || !world.AreAllied(guard.Owner, fort.Owner) ||
                     !GuardsGate(guard, fort, x, y) || !unit.CanAttackObject(guard) ||
                     !unit.WithinAttackRadius(guard) || !SafeShot(unit, guard)) continue;
-                double score = Engagement(unit, guard);
+                double score = Engagement(unit, guard, assessDuel: false);
                 if (score <= Math.Max(1, best)) continue;
                 best = score;
                 target = guard;

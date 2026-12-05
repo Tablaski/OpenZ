@@ -77,7 +77,7 @@ namespace OpenZ.Multiplayer
                 {
                     string id = person.Id, name = person.Name;
                     Button(panel, "KICK AND RECOMMEND UPDATE", 625, y - 6, 330, () => OzConfirm.Ask("KICK THIS PLAYER?",
-                        name + " will get a link to the latest release.", () => R.RemoveIncompatibleRoomPlayer(id), null), height: 33);
+                        name + " will get a link to the latest release.", () => R.RemoveIncompatibleRoomPlayer(id), null, canvas.sortingOrder + 1), height: 33);
                 }
                 y += 42;
             }

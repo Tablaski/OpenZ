@@ -92,6 +92,7 @@ namespace OpenZ.Sim
             }
             PlanFortMissions();
             PlanMapObjectives();
+            PlanHitAndRun();
             Act();
             ReviewProduction();
         }

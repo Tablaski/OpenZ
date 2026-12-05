@@ -134,10 +134,23 @@ namespace OpenZ.Sim
                 (target.Leader == null || target.Leader != opponent.Leader) && unit.WithinAttackRadius(target);
         }
 
+        bool DuelAlreadyInProgress(ZObject unit, ZObject target)
+        {
+            if (world.Time - unit.LastEnemyHit < 2) return true;
+            if (unit.AttackObject is { IsUnit: true } engaged && Alive(engaged) &&
+                unit.WithinAttackRadius(engaged)) return true;
+            if (target != null && FiringAtGroup(target, unit) && target.WithinAttackRadius(unit)) return true;
+            foreach (var member in unit.Minions)
+                if (Alive(member) && (world.Time - member.LastEnemyHit < 2 ||
+                    member.AttackObject is { IsUnit: true } contact && Alive(contact) &&
+                    member.WithinAttackRadius(contact))) return true;
+            return false;
+        }
+
         double JudgeDuel(ZObject unit, ZObject target, double exchange)
         {
             if (unit.IsMinion || !target.IsUnit || target.IsMinion || !target.CanAttack() ||
-                unit.Waypoints.Count != 0 && HasFiringContact(unit, target) ||
+                DuelAlreadyInProgress(unit, target) ||
                 tuning.DuelJudgmentChance < 1 &&
                 Occasion(unit.Id, target.Id, (int)Tactic.DuelJudgment) >= tuning.DuelJudgmentChance)
                 return exchange;
@@ -190,8 +203,6 @@ namespace OpenZ.Sim
 
         static double AdjustForDuelReference(ZObject unit, ZObject target, double exchange)
         {
-            if (!target.IsUnit || !target.CanAttack() ||
-                unit.Waypoints.Count != 0 && HasFiringContact(unit, target)) return exchange;
             int own = DuelUnitIndex(unit), enemy = DuelUnitIndex(target);
             if (own < 0 || enemy < 0) return exchange;
             int edge = duelResults[own, enemy];

@@ -5,7 +5,7 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        readonly Dictionary<int, (int Target, bool Withdrawing)> hitAndRunAssignments = new();
+        readonly Dictionary<int, (int Target, int Matchup, bool Withdrawing)> hitAndRunAssignments = new();
         readonly List<int> expiredHitAndRun = new();
 
         void PlanHitAndRun()
@@ -21,6 +21,7 @@ namespace OpenZ.Sim
 
             if (level != ZBotDifficulty.Skilled || hitAndRunAssignments.Count != 0) return;
             ZObject attacker = null, target = null;
+            int matchup = 0;
             double best = 0;
             foreach (var unit in units)
             {
@@ -34,9 +35,10 @@ namespace OpenZ.Sim
                 if (score <= best) continue;
                 attacker = unit;
                 target = engaged;
+                matchup = candidate.Matchup;
                 best = score;
             }
-            if (attacker != null) hitAndRunAssignments.Add(attacker.Id, (target.Id, false));
+            if (attacker != null) hitAndRunAssignments.Add(attacker.Id, (target.Id, matchup, false));
         }
 
         bool HitAndRunEligible(ZObject unit) => unit != null && Alive(unit) && unit.Owner == team &&
@@ -59,15 +61,16 @@ namespace OpenZ.Sim
             {
                 int own = DuelUnitIndex(unit);
                 if (target == null || !enemies.Contains(target) ||
-                    !CanIsolateForHitAndRun(unit, own, target, reload, out _, reengaging: assignment.Withdrawing))
+                    !CanIsolateForHitAndRun(unit, own, target, reload, out _, knownMatchup: assignment.Matchup,
+                        reengaging: assignment.Withdrawing))
                 {
-                    target = own < 0 ? null : PickIsolatedDuel(unit, own, reload);
+                    target = own < 0 ? null : PickIsolatedDuel(unit, own, reload, out assignment.Matchup);
                     if (target == null)
                     {
                         if (continuing) hitAndRunAssignments.Remove(unit.Id);
                         return false;
                     }
-                    assignment = (target.Id, false);
+                    assignment = (target.Id, assignment.Matchup, false);
                 }
             }
 
@@ -83,34 +86,39 @@ namespace OpenZ.Sim
             }
             if (dodgeOnReload && TryRetreat(unit, target, false, requireEscape: true))
             {
-                hitAndRunAssignments[unit.Id] = (target.Id, true);
+                hitAndRunAssignments[unit.Id] = (target.Id, assignment.Matchup, true);
                 return true;
             }
             if (!alreadyAttacking && !Issue(unit, target, WpMode.Attack, urgent: assignment.Withdrawing,
                 reason: "Engage an isolated opponent for hit and run")) return false;
-            hitAndRunAssignments[unit.Id] = (target.Id, false);
+            hitAndRunAssignments[unit.Id] = (target.Id, assignment.Matchup, false);
             return true;
         }
 
-        ZObject PickIsolatedDuel(ZObject unit, int own, double reload)
+        ZObject PickIsolatedDuel(ZObject unit, int own, double reload, out int matchup)
         {
             ZObject selected = null;
+            matchup = 0;
             double best = double.NegativeInfinity;
+            if (DuelAlreadyInProgress(unit, null)) return null;
             foreach (var enemy in enemies)
             {
                 if (enemy.Leader != null && Alive(enemy.Leader)) continue;
                 if (!CanIsolateForHitAndRun(unit, own, enemy, reload, out var candidate, minimumRank: best)) continue;
                 selected = enemy;
+                matchup = candidate.Matchup;
                 best = candidate.Rank;
             }
             return selected;
         }
 
         bool CanIsolateForHitAndRun(ZObject unit, int own, ZObject target, double reload,
-            out (int Advantage, double Rank) candidate, double minimumRank = double.NegativeInfinity, bool reengaging = false)
+            out (int Advantage, double Rank, int Matchup) candidate, double minimumRank = double.NegativeInfinity,
+            int knownMatchup = 0, bool reengaging = false)
         {
             candidate = default;
-            if (own < 0 || !target.IsUnit || !Alive(target)) return false;
+            if (own < 0 || !target.IsUnit || !Alive(target) ||
+                knownMatchup == 0 && DuelAlreadyInProgress(unit, target)) return false;
             bool expert = level == ZBotDifficulty.Zod;
             int reach = unit.RangeTo(target);
             int approachMargin = reengaging ? 112 : expert ? 48 : 24;
@@ -126,7 +134,7 @@ namespace OpenZ.Sim
             int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
             if (!IsIsolatedDuel(unit, target, firingX, firingY, expert ? 16 : 32)) return false;
 
-            int matchup = HitAndRunMatchup(own, target);
+            int matchup = knownMatchup != 0 ? knownMatchup : HitAndRunMatchup(own, target);
             int winChance = matchup >> 8;
             if (winChance < (expert ? 45 : 60)) return false;
             int maxHealth = Math.Max(1, unit.MaxHealth);
@@ -149,7 +157,7 @@ namespace OpenZ.Sim
 
             if (((reach <= enemyReach + 16 || !expert) && !CanOpenGap(unit, target)) ||
                 !SafeShot(unit, target) || (distance > reach && !Reachable(unit, target.CenterX, target.CenterY, 6))) return false;
-            candidate = (advantage, rank);
+            candidate = (advantage, rank, matchup);
             return true;
         }
 

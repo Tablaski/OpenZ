@@ -28,8 +28,7 @@ namespace OpenZ.Multiplayer
             Label(root, "Find Players", 386, 45, 490, 38, OzUi.Ink);
             if (!FindOnlineConfigured) Label(root, "LOCAL PREVIEW", 965, 54, 185, 16, OzUi.Amber);
             Button(root, "NOTIFICATIONS", 1164, 45, 188, () => { findDialog = FindDialog.Notifications; dirty = true; });
-            string availability = findMode switch { 0 => "ALWAYS", 1 => "MANUAL", _ => "OFF" };
-            Button(root, "AVAILABILITY / " + availability, 1364, 45, 223, () =>
+            Button(root, "Availability to Play", 1364, 45, 223, () =>
             {
                 findModeDraft = findMode;
                 findDialog = FindDialog.Availability;
@@ -344,10 +343,10 @@ namespace OpenZ.Multiplayer
             var panel = Panel("MULTIPLAYER AVAILABILITY", 443, 241, 1034, 568);
             Label(panel, "Let compatible players find you while you play Solo or Skirmish. You can change this anytime in Find Players.",
                 30, 79, 974, 23, OzUi.Ink).Body(30, 79, 974);
-            string[] labels = { "I'M ALWAYS AVAILABLE TO PLAY MULTIPLAYER", "I'LL SET MY AVAILABILITY MYSELF", "DISABLE FOR NOW" };
+            string[] labels = { "I'M ALWAYS AVAILABLE TO PLAY MULTIPLAYER", "I'LL SET MY AVAILABILITY MYSELF", "Disabled" };
             string[] explanations = { "While the game is open, other players can see your name and activity. You receive alerts for players, seats, messages and invitations.",
                 "The PvP button and alerts stay on. Use the button to choose when other players can see you in Find Players.",
-                "Stay hidden and turn off background alerts. You can still open Find Players yourself." };
+                "You are available while in Find Players or a multiplayer lobby. Everywhere else, you are unavailable and background alerts are off." };
             for (int i = 0; i < labels.Length; i++)
             {
                 int mode = i;

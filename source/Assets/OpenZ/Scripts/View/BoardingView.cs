@@ -120,6 +120,7 @@ namespace OpenZ
             // ui_combat_v1 hatch commander: body heights (own units), aim, recoil, shot sync with the vehicle's visible shots
             public float cmdHips = -1f, cmdShoulder, cmdTop, kick, lastFireSeen = -100f, shotAt = -1f;
             public Quaternion crewAim; public bool crewAimSet; public Transform crewMuzzle; public WeaponHold crewHold; public string crewKey;
+            public HatchWeaponClearance hatchWeapon;
             // crews_v1: split imported cannons carry the gunner with the turret (seat + facing in turret space, the prefab's rest pose);
             // a standing gunner keeps his feet on the base plate (MeshTopSampler); guns placed at run time are manned animated
             public bool seatOnTurret, bornLive, everCrewed, feetInit; public Vector3 seatInTurret, frontInTurret;
@@ -1587,6 +1588,15 @@ namespace OpenZ
             HatchGruntPlaceUp(r, t, ref shown, s);                                                           // row 54: the grunt in a tank's top hatch, up (View/BoardingView.HatchGrunt.cs)
             LightV2HatchClear(r, t, up, shown, engaged);                                                     // 1.2 light tank v2: the driver's arms, lift and weapon (View/BoardingView.LightV2Hatch.cs)
             HatchGruntPlaceSide(r, t, s);                                                                    // row 54: and sideways, after the light tank v2's arms-in centring
+            if ((r.obj.UsesHeavy1996 || r.obj.Type == ZFlameTank.Type) && r.turret && r.crewWeapon && r.crewWeapon.gameObject.activeSelf)
+            {
+                if (!r.hatchWeapon || r.hatchWeapon.transform != t)
+                {
+                    r.hatchWeapon = t.gameObject.AddComponent<HatchWeaponClearance>();
+                    r.hatchWeapon.Bind(r.turret, r.crewWeapon);
+                }
+                r.hatchWeapon.Pose(r.crewPop >= .999f && engaged);
+            }
             Band(r.crewSkin, t, r.crewHips, s);
             Play(r.crewAnim, ref r.crewClip, LightV2Clip(r, CommanderClip(r, engaged)), 1f, 0.15f);          // electrobot_v1: his forearms on the collar; 1.2 light tank v2: idle once his arms are in
         }
@@ -1695,7 +1705,7 @@ namespace OpenZ
         void CommanderShot(Rig r)
         {
             var t = r.obj.AttackObject;
-            if (r.crewWeapon && !r.crewWeapon.gameObject.activeSelf) return;                               // electrobot_v1: a commander without his gun
+            if (r.crewWeapon && (!r.crewWeapon.gameObject.activeSelf || (r.hatchWeapon && r.hatchWeapon.Hidden))) return;
             if (t == null || t.Destroyed || !r.crew || !r.crew.activeInHierarchy) return;
             if (!r.crewMuzzle) r.crewMuzzle = FindMuzzle(r.crew);
             float s = r.crewBase * r.crewScale * CrewFit(r, r.crew);

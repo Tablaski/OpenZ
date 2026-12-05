@@ -827,6 +827,30 @@ namespace OpenZ.Sim
 
             bool HasParallelRoadClearance() => HasParallelRoadClearance(out _);
 
+            bool HasStandardRoadWidth()
+            {
+                // A perpendicular two-tile road can widen a cross-section at a junction.
+                // A broad strip continuing past a junction is overlapping pavement.
+                const int width = 3, length = 5;
+                for (int y = 0; y <= h - width; y++)
+                for (int x = 0; x <= w - width; x++)
+                {
+                    if (map.classes[Index(x, y)] != (int)ZClass.Road) continue;
+                    if (x + length <= w && IsPaved(x, y, length, width) ||
+                        y + length <= h && IsPaved(x, y, width, length))
+                        return false;
+                }
+                return true;
+
+                bool IsPaved(int x, int y, int wide, int high)
+                {
+                    for (int row = y; row < y + high; row++)
+                    for (int column = x; column < x + wide; column++)
+                        if (map.classes[Index(column, row)] != (int)ZClass.Road) return false;
+                    return true;
+                }
+            }
+
             readonly struct ParallelConflict
             {
                 internal readonly bool Horizontal;

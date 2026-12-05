@@ -2,6 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Collections;
+using System.Threading;
+using System.Threading.Tasks;
 using OpenZ.Sim;
 using UnityEngine;
 using static OpenZ.Sim.OzPortfolioGenerator;
@@ -12,14 +15,19 @@ namespace OpenZ.Multiplayer
     {
         enum PortfolioReferenceMode { None, Random, Selected }
         enum PortfolioSetupPicker { None, Specialty, Reference }
+        enum PortfolioGuide { Planet, Size, Forts, Routes, Specialty, Bridges, Shape, Sectors, Rocks, Reference }
 
         static readonly string[] PortfolioSpecialties =
             { "Varied", "None", "Car Parks", "Bridge Works", "Island Outposts", "Factory Complexes" };
         readonly DrawOptions portfolioSettings = new();
         DrawOptions portfolioAppliedSettings;
         bool portfolioMoreOptions, portfolioEditingDraw;
-        string portfolioSeed = "", portfolioDrawSeed;
-        string portfolioSeedNotice;
+        string portfolioSeed = "";
+        PortfolioGuide portfolioGuide;
+        readonly Dictionary<(PortfolioGuide Topic, int Choice), (Texture2D Image, string Caption)> portfolioGuideExamples = new();
+        Coroutine portfolioGuideWork;
+        CancellationTokenSource portfolioGuideCancellation;
+        (PortfolioGuide Topic, int Choice)? portfolioGuideRequest;
         PortfolioReferenceMode portfolioReferenceMode, portfolioAppliedReferenceMode;
         PortfolioSetupPicker portfolioSetupPicker;
         int portfolioReferencePage;
@@ -55,10 +63,17 @@ namespace OpenZ.Multiplayer
             int y = 63;
             var settings = portfolioSettings;
 
-            void Row(string title, string[] values, int active, Action<int> save)
+            void GuideButton(PortfolioGuide topic, string title)
             {
                 Label(panel, title, 26, y + 9, 280, 21, OzUi.Ink);
+                PortfolioButton(panel, "?", 242, y + 5, 37, () => { portfolioGuide = topic; dirty = true; },
+                    height: 29, selectedChoice: portfolioGuide == topic);
                 ReelLine(panel, title + " divider", 26, y + 43, 1170, 1, PortfolioBorder);
+            }
+
+            void Row(PortfolioGuide topic, string title, string[] values, int active, Action<int> save)
+            {
+                GuideButton(topic, title);
                 int width = (900 - (values.Length - 1) * 8) / values.Length;
                 for (int i = 0; i < values.Length; i++)
                 {
@@ -66,6 +81,7 @@ namespace OpenZ.Multiplayer
                     PortfolioButton(panel, values[i], 296 + i * (width + 8), y, width, () =>
                     {
                         save(option);
+                        portfolioGuide = topic;
                         portfolioStatus = "";
                         dirty = true;
                     }, height: 39, selectedChoice: active == i);
@@ -75,34 +91,37 @@ namespace OpenZ.Multiplayer
 
             void Picker(string title, string value, Action open)
             {
-                Label(panel, title, 26, y + 9, 280, 21, OzUi.Ink);
-                ReelLine(panel, title + " divider", 26, y + 43, 1170, 1, PortfolioBorder);
-                PortfolioButton(panel, value + "  (Choose)", 296, y, 900, open, height: 39);
+                GuideButton(PortfolioGuide.Specialty, title);
+                PortfolioButton(panel, value + "  (Choose)", 296, y, 900, () =>
+                {
+                    portfolioGuide = PortfolioGuide.Specialty;
+                    open();
+                }, height: 39);
                 y += 50;
             }
 
-            Row("Planet", new[] { "Any", "Desert", "Volcanic", "Arctic", "Jungle", "City" },
+            Row(PortfolioGuide.Planet, "Planet", new[] { "Any", "Desert", "Volcanic", "Arctic", "Jungle", "City" },
                 settings.Planet + 1, i => settings.Planet = i - 1);
-            Row("Map Size", new[] { "Any", "Small", "Medium", "Large", "Extra Large" },
+            Row(PortfolioGuide.Size, "Map Size", new[] { "Any", "Small", "Medium", "Large", "Extra Large" },
                 settings.Size + 1, i => settings.Size = i - 1);
-            Row("Fort Distance", new[] { "Auto", "Close", "Medium", "Far", "Opposite Corners" },
+            Row(PortfolioGuide.Forts, "Fort Distance", new[] { "Auto", "Close", "Medium", "Far", "Opposite Corners" },
                 settings.Forts, i => settings.Forts = i);
-            Row("Main Routes", new[] { "Varied", "Direct", "Crossroads", "Detours", "Island Links" },
+            Row(PortfolioGuide.Routes, "Main Routes", new[] { "Varied", "Direct", "Crossroads", "Detours", "Island Links" },
                 (int)settings.Routes, i => settings.Routes = (MainRoutes)i);
             Picker("Map Specialty", PortfolioSpecialties[(int)settings.Feature], () =>
             {
                 portfolioSetupPicker = PortfolioSetupPicker.Specialty;
                 dirty = true;
             });
-            Row("Bridges", new[] { "Auto", "None", "Intact", "Mixed", "Destroyed" },
+            Row(PortfolioGuide.Bridges, "Bridges", new[] { "Auto", "None", "Intact", "Mixed", "Destroyed" },
                 settings.Bridges, i => settings.Bridges = i);
 
             if (portfolioMoreOptions)
             {
                 ReelLine(panel, "More options accent", 16, y, 3, 250, OzForkOptions.Accent);
-                Row("Map Shape", new[] { "Auto", "Square", "Wide", "Tall" }, settings.Shape, i => settings.Shape = i);
-                Row("Territory Density", new[] { "Auto", "Few", "Standard", "Many" }, settings.Sectors + 1, i => settings.Sectors = i - 1);
-                Row("Rock Density", new[] { "Auto", "None", "Low", "Medium", "High" }, settings.Rocks + 1, i => settings.Rocks = i - 1);
+                Row(PortfolioGuide.Shape, "Map Shape", new[] { "Auto", "Square", "Wide", "Tall" }, settings.Shape, i => settings.Shape = i);
+                Row(PortfolioGuide.Sectors, "Territory Density", new[] { "Auto", "Few", "Standard", "Many" }, settings.Sectors + 1, i => settings.Sectors = i - 1);
+                Row(PortfolioGuide.Rocks, "Rock Density", new[] { "Auto", "None", "Low", "Medium", "High" }, settings.Rocks + 1, i => settings.Rocks = i - 1);
                 Label(panel, "Seed", 26, y + 9, 280, 21, OzUi.Ink);
                 var input = Input(panel, "", 296, y, 645, portfolioSeed, value => portfolioSeed = value, 64);
                 var placeholder = Label(input.transform, "Random", 12, 12, 612, 19, OzUi.Muted);
@@ -114,7 +133,7 @@ namespace OpenZ.Multiplayer
                     dirty = true;
                 }, height: 39);
                 y += 50;
-                Row("Reference Map", new[] { "None", "Random Reference", "Choose Map" }, (int)portfolioReferenceMode, i =>
+                Row(PortfolioGuide.Reference, "Reference Map", new[] { "None", "Random Reference", "Choose Map" }, (int)portfolioReferenceMode, i =>
                 {
                     if (i == (int)PortfolioReferenceMode.Selected)
                     {
@@ -127,7 +146,12 @@ namespace OpenZ.Multiplayer
 
             BuildPortfolioSetupGuide(panel);
             PortfolioButton(panel, portfolioMoreOptions ? "Hide Options" : "More Options", 24, 733, 240,
-                () => { portfolioMoreOptions = !portfolioMoreOptions; dirty = true; }, height: 50, selectedChoice: portfolioMoreOptions);
+                () =>
+                {
+                    portfolioMoreOptions = !portfolioMoreOptions;
+                    if (!portfolioMoreOptions && portfolioGuide >= PortfolioGuide.Shape) portfolioGuide = PortfolioGuide.Planet;
+                    dirty = true;
+                }, height: 50, selectedChoice: portfolioMoreOptions);
             var conflict = settings.Conflict();
             string instruction = conflict ?? portfolioStatus;
             if (string.IsNullOrEmpty(instruction) && portfolioKeep.Count > 0)
@@ -157,42 +181,166 @@ namespace OpenZ.Multiplayer
 
         void BuildPortfolioSetupGuide(RectTransform panel)
         {
-            var guide = PortfolioMat(panel, "Setup guide", 1245, 63, 522, 455).rectTransform;
-            if (portfolioReferenceMode == PortfolioReferenceMode.Selected && portfolioReference != null)
+            var guide = PortfolioMat(panel, "Setup guide", 1245, 63, 522, 638).rectTransform;
+            var settings = portfolioSettings;
+            var topic = portfolioGuide;
+            var (title, choice, help) = topic switch
             {
-                var reference = portfolioReference;
-                Label(guide, "Reference Preview", 14, 14, 494, 25, OzUi.Ink);
-                Hud.Label(guide, "Reference description", "New layouts vary the terrain, routes and positions around the reference idea.",
-                    20, OzUi.Muted).Body(14, 49, 494);
-                var preview = PortfolioReferenceImage(reference);
-                if (preview) DrawPortfolioImage(guide, preview, 13, 114, 494, 290);
-                Label(guide, reference.Name + " / " + reference.Source, 14, 416, 494, 18, OzUi.Ink);
-                return;
-            }
-            if (portfolioReferenceMode == PortfolioReferenceMode.Random)
-            {
-                Label(guide, "Random Reference", 14, 14, 494, 25, OzUi.Ink);
-                Hud.Label(guide, "Reference description", "The draw uses a seed to pick an existing two-player map as inspiration.",
-                    20, OzUi.Muted).Body(14, 49, 494);
-                DrawPortfolioImage(guide, PortfolioExample("Planet", portfolioSettings.Planet + 1), 13, 114, 494, 290);
-                return;
-            }
-            var feature = portfolioSettings.Feature;
-            Label(guide, feature is Specialty.Varied or Specialty.None ? "Map Specialty" : PortfolioSpecialties[(int)feature],
-                14, 14, 494, 25, OzUi.Ink);
-            Hud.Label(guide, "Specialty description", PortfolioSpecialtyHelp(feature), 20, OzUi.Muted).Body(14, 49, 494);
-            var (setting, example) = feature switch
-            {
-                Specialty.CarParks => ("Car parks", 4),
-                Specialty.BridgeWorks => ("Bridges", 4),
-                Specialty.IslandOutposts => ("Infantry-only objectives", 3),
-                Specialty.FactoryComplexes => ("Factory density", 3),
-                _ => ("Planet", portfolioSettings.Planet + 1)
+                PortfolioGuide.Size => ("Map Size", settings.Size + 1,
+                    "Sets the size of the battlefield. Larger maps give armies more ground to cross between objectives. Dimensions are measured in tiles."),
+                PortfolioGuide.Forts => ("Fort Distance", settings.Forts,
+                    "Sets how far apart the players start. Compare the red and blue forts. Opposite Corners separates the bases along both axes."),
+                PortfolioGuide.Routes => ("Main Routes", (int)settings.Routes,
+                    "Direct links the fronts. Crossroads adds junctions. Detours go around obstacles. Island Links leads through island crossings."),
+                PortfolioGuide.Specialty => ("Map Specialty", (int)settings.Feature, PortfolioSpecialtyHelp(settings.Feature)),
+                PortfolioGuide.Bridges => ("Bridges", settings.Bridges,
+                    "Intact bridges are usable at the start. A gap marks a destroyed bridge that needs a crane. Mixed allows both states in the same map."),
+                PortfolioGuide.Shape => ("Map Shape", settings.Shape,
+                    "Square keeps both axes similar. Wide extends the flanks. Tall adds depth between the ends. Read width before height."),
+                PortfolioGuide.Sectors => ("Territory Density", settings.Sectors + 1,
+                    "Few gives each sector more room. Many adds more capture points. Follow the dotted borders and count the flags."),
+                PortfolioGuide.Rocks => ("Rock Density", settings.Rocks + 1,
+                    "Controls how many destructible rocks shape the battlefield. Dense clusters funnel traffic and give armies places to cut a new route."),
+                PortfolioGuide.Reference => ("Reference Map", (int)portfolioReferenceMode,
+                    "A reference guides road patterns, waterways, rock density and fort spacing. Explicit setup choices take priority."),
+                _ => ("Planet", settings.Planet + 1,
+                    "The biome shapes terrain and crossings. Look for lava on Volcanic maps, ice on Arctic maps, and canals on City maps.")
             };
-            DrawPortfolioImage(guide, PortfolioExample(setting, example), 13, 114, 494, 290);
-            Label(guide, "Example layout", 14, 416, 494, 17, OzUi.Muted);
+            Label(guide, title, 18, 15, 486, 25, OzUi.Ink);
+            Hud.Label(guide, "What this setting does", help, 19, OzUi.Ink2).Body(18, 49, 486);
+            PortfolioMat(guide, "Example frame", 16, 129, 490, 414);
+            if (topic == PortfolioGuide.Reference && portfolioReferenceMode == PortfolioReferenceMode.Selected && portfolioReference != null)
+            {
+                StopPortfolioGuide();
+                DrawPortfolioImage(guide, PortfolioReferenceImage(portfolioReference), 24, 137, 474, 398);
+                Label(guide, portfolioReference.Name + " / " + portfolioReference.Source, 18, 554, 486, 18, OzUi.Ink);
+            }
+            else
+            {
+                var key = topic == PortfolioGuide.Reference ? (PortfolioGuide.Planet, settings.Planet + 1) : (topic, choice);
+                if (portfolioGuideExamples.TryGetValue(key, out var example))
+                {
+                    StopPortfolioGuide();
+                    DrawPortfolioImage(guide, example.Image, 24, 137, 474, 398);
+                    Label(guide, example.Caption, 18, 554, 486, 17, OzUi.Ink);
+                }
+                else
+                {
+                    if (portfolioGuideRequest != key)
+                    {
+                        StopPortfolioGuide();
+                        portfolioGuideRequest = key;
+                        portfolioGuideCancellation = new CancellationTokenSource();
+                        portfolioGuideWork = StartCoroutine(BuildPortfolioExample(key, portfolioGuideCancellation.Token));
+                    }
+                    Label(guide, "Preparing example minimap", 34, 312, 454, 19, OzUi.Muted);
+                }
+            }
+
+            var markers = topic switch
+            {
+                PortfolioGuide.Bridges => new[] { (OzPortfolioMinimap.Marker.Bridge, "Bridge"), (OzPortfolioMinimap.Marker.Vehicle, "Vehicle") },
+                PortfolioGuide.Rocks => new[] { (OzPortfolioMinimap.Marker.Rock, "Rock"), (OzPortfolioMinimap.Marker.Fort, "Fort") },
+                PortfolioGuide.Specialty => settings.Feature switch
+                {
+                    Specialty.CarParks => new[] { (OzPortfolioMinimap.Marker.Vehicle, "Vehicle"), (OzPortfolioMinimap.Marker.Flag, "Flag") },
+                    Specialty.BridgeWorks => new[] { (OzPortfolioMinimap.Marker.Bridge, "Bridge"), (OzPortfolioMinimap.Marker.Vehicle, "Vehicle") },
+                    Specialty.IslandOutposts => new[] { (OzPortfolioMinimap.Marker.Flag, "Flag"), (OzPortfolioMinimap.Marker.Cannon, "Cannon") },
+                    Specialty.FactoryComplexes => new[] { (OzPortfolioMinimap.Marker.Factory, "Factory"), (OzPortfolioMinimap.Marker.Repair, "Repair center") },
+                    _ => new[] { (OzPortfolioMinimap.Marker.Flag, "Flag"), (OzPortfolioMinimap.Marker.Fort, "Fort") }
+                },
+                _ => new[] { (OzPortfolioMinimap.Marker.Fort, "Fort"), (OzPortfolioMinimap.Marker.Flag, "Flag") }
+            };
+            for (int i = 0; i < markers.Length; i++)
+            {
+                var (marker, label) = markers[i];
+                if (!portfolioLegendIcons.TryGetValue(marker, out var icon))
+                    portfolioLegendIcons[marker] = icon = OzPortfolioMinimap.Legend(marker);
+                DrawPortfolioImage(guide, icon, 18 + i * 242, 590, 30, 30);
+                Label(guide, label, 58 + i * 242, 596, 196, 16, OzUi.Muted);
+            }
         }
 
+        static DrawOptions PortfolioExampleOptions(PortfolioGuide topic, int choice)
+        {
+            var options = new DrawOptions { Planet = 0, Size = 1, Shape = 1, Sectors = 1, Rocks = 1, Feature = Specialty.None };
+            switch (topic)
+            {
+                case PortfolioGuide.Planet: options.Planet = choice == 0 ? 0 : choice - 1; break;
+                case PortfolioGuide.Size: options.Size = choice == 0 ? 1 : choice - 1; break;
+                case PortfolioGuide.Forts: options.Forts = choice; break;
+                case PortfolioGuide.Routes: options.Routes = (MainRoutes)choice; break;
+                case PortfolioGuide.Specialty: options.Feature = choice == 0 ? Specialty.CarParks : (Specialty)choice; break;
+                case PortfolioGuide.Bridges:
+                    options.Planet = choice == 1 ? 0 : 4;
+                    options.Bridges = choice == 0 ? 2 : choice;
+                    if (choice >= 3) options.Feature = Specialty.BridgeWorks;
+                    break;
+                case PortfolioGuide.Shape: options.Shape = choice == 0 ? 1 : choice; break;
+                case PortfolioGuide.Sectors:
+                    options.Sectors = choice == 0 ? 1 : choice - 1;
+                    if (options.Sectors == 2) options.Size = 2;
+                    break;
+                case PortfolioGuide.Rocks: options.Rocks = choice == 0 ? 2 : choice - 1; break;
+            }
+            return options;
+        }
+
+        IEnumerator BuildPortfolioExample((PortfolioGuide Topic, int Choice) key, CancellationToken stop)
+        {
+            var options = PortfolioExampleOptions(key.Topic, key.Choice);
+            var task = Task.Run(() =>
+            {
+                try { return GenerateDraw("setup-guide-v1", 0, options, stop); }
+                catch (OperationCanceledException) { return null; }
+                catch (Exception error) { Debug.LogException(error); return null; }
+            });
+            // Always yield before the coroutine can clear its own handle.
+            do { yield return null; } while (!task.IsCompleted);
+            Texture2D image = null;
+            string caption = "Example unavailable";
+            var map = task.Result;
+            if (map != null)
+            {
+                var grid = map.grid;
+                image = OzPortfolioMinimap.Build(grid, 1024);
+                string detail = key.Topic switch
+                {
+                    PortfolioGuide.Rocks => grid.objects.Count(o => o.kind == "map_item:rock") + " rocks",
+                    PortfolioGuide.Sectors => grid.zones.Count + " territories",
+                    PortfolioGuide.Bridges => PortfolioBridgeSummary(grid),
+                    _ => grid.width + " x " + grid.height + " tiles"
+                };
+                caption = "Example: " + PortfolioMapMeta(map) + "  |  " + detail;
+            }
+            if (portfolioGuideExamples.Count >= 8)
+            {
+                var old = portfolioGuideExamples.First();
+                if (old.Value.Image) Destroy(old.Value.Image);
+                portfolioGuideExamples.Remove(old.Key);
+            }
+            portfolioGuideExamples[key] = (image, caption);
+            portfolioGuideWork = null;
+            StopPortfolioGuide();
+            PortfolioRefresh();
+        }
+
+        void StopPortfolioGuide()
+        {
+            if (portfolioGuideWork != null) StopCoroutine(portfolioGuideWork);
+            portfolioGuideWork = null;
+            portfolioGuideCancellation?.Cancel();
+            portfolioGuideCancellation?.Dispose();
+            portfolioGuideCancellation = null;
+            portfolioGuideRequest = null;
+        }
+
+        static string PortfolioBridgeSummary(ZMapData grid)
+        {
+            var bridges = grid.objects.Where(o => o.ot == 2 && o.oid is 6 or 7).ToArray();
+            int broken = bridges.Count(o => o.health_percent == 0);
+            return bridges.Length == 0 ? "No bridges" : (bridges.Length - broken) + " intact / " + broken + " destroyed";
+        }
         static string PortfolioSpecialtyHelp(Specialty feature) => feature switch
         {
             Specialty.None => "Draw without a featured specialty.",

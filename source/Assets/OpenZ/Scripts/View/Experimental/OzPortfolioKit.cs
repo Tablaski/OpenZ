@@ -193,6 +193,36 @@ namespace OpenZ.Experimental
             float angle, pitch = 55, zoom = 1;
             Vector2 offset;
 
+            [Serializable]
+            sealed class CameraSettings
+            {
+                public float angle, pitch, zoom;
+                public Vector2 pan;
+            }
+
+            internal string SaveCamera() => JsonUtility.ToJson(new CameraSettings
+            {
+                angle = Mathf.Repeat(angle, 360),
+                pitch = pitch,
+                zoom = zoom,
+                pan = new Vector2(offset.x / grid.width, offset.y / grid.height)
+            });
+
+            internal void RestoreCamera(string json)
+            {
+                if (string.IsNullOrEmpty(json)) return;
+                CameraSettings saved;
+                try { saved = JsonUtility.FromJson<CameraSettings>(json); }
+                catch (ArgumentException) { return; }
+                if (saved == null || !float.IsFinite(saved.angle) || !float.IsFinite(saved.pitch) ||
+                    !float.IsFinite(saved.zoom) || !float.IsFinite(saved.pan.x) || !float.IsFinite(saved.pan.y) ||
+                    saved.pitch < 24 || saved.pitch > 83 || saved.zoom < .27f || saved.zoom > 1.65f) return;
+                angle = saved.angle;
+                pitch = saved.pitch;
+                zoom = saved.zoom;
+                offset = new Vector2(saved.pan.x * grid.width, saved.pan.y * grid.height);
+            }
+
             internal Preview(ZMapData grid)
             {
                 this.grid = grid;

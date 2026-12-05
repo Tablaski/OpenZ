@@ -137,8 +137,7 @@ namespace OpenZ
             }
 
             foreach (var site in sites)
-                if (site.Kind == Marker.Bridge) DrawBridge(raster, site.Item, scale);
-                else if (site.Kind == Marker.Rock)
+                if (site.Kind == Marker.Rock)
                 {
                     var stone = Shift(palette[3], (Noise(site.Item.x, site.Item.y) - 128) / 9);
                     raster.Glyph(site.Kind, (int)(site.X * scale), (int)(site.Y * scale), scale, stone);
@@ -152,7 +151,12 @@ namespace OpenZ
             }
             foreach (var site in sites)
             {
-                if (site.Kind == Marker.Bridge || site.Kind == Marker.Rock) continue;
+                if (site.Kind == Marker.Bridge)
+                {
+                    DrawBridge(raster, site.Item, scale, palette[2]);
+                    continue;
+                }
+                if (site.Kind == Marker.Rock) continue;
                 var color = Tint(site.Kind, site.Item.owner);
                 int cx = (int)(site.X * scale), cy = (int)(site.Y * scale);
                 if (site.Kind == Marker.Fort)
@@ -176,278 +180,6 @@ namespace OpenZ
                     Array.Fill(zones, i, y * map.width + zone.x, zone.w);
             }
             return zones;
-        }
-
-        internal static Texture2D SettingIllustration(string setting, int option)
-        {
-            const int scale = 3, width = 480, height = 320;
-            var image = new Raster(width * scale, height * scale);
-            var surface = new Color32(27, 35, 31, 255);
-            var line = new Color32(68, 87, 74, 255);
-            var teal = new Color32(84, 157, 167, 255);
-            var ochre = new Color32(225, 175, 102, 255);
-            var stone = Tint(Marker.Rock);
-            Box(0, 0, width, height, surface);
-            for (int y = 16; y < height; y += 16)
-            for (int x = 16; x < width; x += 16) Circle(x, y, 1, line);
-            Frame(15, 15, 450, 290, 1, line);
-
-            switch (setting)
-            {
-                case "Planet":
-                    if (option == 0)
-                    {
-                        int i = 0;
-                        foreach (var palette in Palettes.Values) Biome(62 + i++ * 89, 160, 34, palette);
-                    }
-                    else
-                    {
-                        string planet = OzPortfolioGenerator.Planets[option - 1];
-                        var palette = Palettes[planet];
-                        Biome(240, 160, 109, palette, planet == "volcanic");
-                    }
-                    break;
-                case "Map size":
-                    Field(105 + option * 67, 83 + option * 43);
-                    break;
-                case "Map shape":
-                    if (option == 0)
-                    {
-                        Frame(65, 118, 84, 84, 3, ochre);
-                        Frame(172, 132, 133, 56, 3, ochre);
-                        Frame(350, 100, 60, 120, 3, ochre);
-                    }
-                    else Field(option == 1 ? 206 : option == 2 ? 342 : 131, option == 2 ? 124 : 206);
-                    break;
-                case "Fort distance":
-                    int separation = option == 0 ? 112 : 43 + option * 30;
-                    int rise = option == 4 ? 73 : 33;
-                    Arrow(240 - separation + 36, 160 + rise - 9, 240 + separation - 36, 160 - rise + 9, ochre);
-                    Glyph(Marker.Fort, 240 - separation, 160 + rise, 51, Blue);
-                    Glyph(Marker.Fort, 240 + separation, 160 - rise, 51, Red);
-                    break;
-                case "Territory density":
-                case "Territory variety":
-                    int columns = setting == "Territory density" ? 2 + option : 3;
-                    int rows = setting == "Territory density" && option == 2 ? 3 : 2;
-                    for (int y = 0; y < rows; y++)
-                    {
-                        int remaining = 342, left = 69;
-                        for (int x = 0; x < columns; x++)
-                        {
-                            int extra = setting == "Territory variety" && x + 1 < columns ? (x % 2 == y ? 1 : -1) * 23 * option : 0;
-                            int w = remaining / (columns - x) + extra;
-                            int h = 180 / rows;
-                            Box(left + 3, 70 + y * h + 3, w - 6, h - 6, line);
-                            Glyph(Marker.Flag, left + w / 2, 70 + y * h + h / 2, 24, Paper);
-                            left += w; remaining -= w;
-                        }
-                    }
-                    break;
-                case "Strategic axes":
-                case "Opening objectives":
-                    if (setting == "Opening objectives")
-                    {
-                        Marker objective = new[] { Marker.Flag, Marker.Vehicle, Marker.Rock, Marker.Bridge }[option];
-                        Arrow(140, 160, 181, 160, Blue);
-                        Arrow(340, 160, 299, 160, Red);
-                        Glyph(objective, 240, 160, 70, Tint(objective));
-                    }
-                    else
-                    {
-                        for (int i = 0; i < (option == 4 ? 3 : 1); i++)
-                        {
-                            int y = option == 3 ? 87 : 160 + (i - 1) * (option == 4 ? 67 : 0);
-                            Arrow(98, y, 382, y, i == 1 ? Paper : ochre);
-                        }
-                        if (option == 1) Glyph(Marker.Flag, 240, 160, 50, Paper);
-                        if (option == 2) Glyph(Marker.Bridge, 240, 160, 50, Tint(Marker.Bridge));
-                    }
-                    break;
-                case "Bridges":
-                case "Vehicle route":
-                    Line(226, 55, 262, setting == "Vehicle route" ? 205 : 265, 33, teal);
-                    if (setting == "Vehicle route")
-                    {
-                        int y = option == 1 ? 160 : 258;
-                        Line(79, 159, 150, y, 3, ochre);
-                        Line(150, y, 335, y, 3, ochre);
-                        Arrow(335, y, 404, 159, ochre);
-                        Glyph(Marker.Vehicle, 85, 159, 42, Paper);
-                    }
-                    else if (option != 1)
-                    {
-                        Span(102, option == 4);
-                        Span(217, option >= 3);
-                    }
-                    break;
-                case "Wet terrain":
-                case "Wet terrain patterns":
-                case "Infantry-only objectives":
-                    if (setting == "Wet terrain patterns" && option == 0)
-                    {
-                        Circle(132, 133, 39, teal); Circle(298, 104, 35, teal); Circle(338, 212, 53, teal);
-                    }
-                    else
-                    {
-                        int waterWidth = setting == "Wet terrain" ? 16 + option * 9 : 26;
-                        Line(83, 242, 231, 154, waterWidth, teal);
-                        Line(231, 154, 396, 85, waterWidth, teal);
-                        if (setting == "Wet terrain patterns" && option == 2) Line(231, 154, 331, 252, 19, teal);
-                        if (setting == "Infantry-only objectives" && option != 1)
-                        {
-                            Glyph(Marker.Squad, 132, 148, 44, Blue);
-                            Arrow(161, 148, 267, 197, Paper);
-                            Glyph(Marker.Flag, 301, 204, 40, Paper);
-                            if (option >= 3) Glyph(Marker.Flag, 345, 214, 36, Paper);
-                            if (option >= 4) Glyph(Marker.Flag, 389, 227, 36, Paper);
-                        }
-                    }
-                    break;
-                case "Roads":
-                    for (int i = 0; i < (option == 0 ? 2 : option); i++)
-                    {
-                        int y = 87 + i * 72;
-                        Line(79, y + 34, 178, y, 9, line);
-                        Line(178, y, 396, y, 9, line);
-                        Line(79, y + 34, 178, y, 2, Paper);
-                        Line(178, y, 396, y, 2, Paper);
-                    }
-                    break;
-                case "Central space":
-                case "Passage width":
-                    int gap = setting == "Central space" ? 38 + 22 * option : 22 + 24 * option;
-                    Box(74, 65, 166 - gap, 190, line);
-                    Box(240 + gap, 65, 166 - gap, 190, line);
-                    Arrow(240 - gap + 7, 160, 240 + gap - 7, 160, ochre);
-                    Arrow(240 + gap - 7, 160, 240 - gap + 7, 160, ochre);
-                    break;
-                case "Destroyable rocks":
-                case "Permanent obstacles":
-                case "Rock formations":
-                case "Rock gates":
-                    if (setting == "Rock formations" && option == 2)
-                    {
-                        Glyph(Marker.Flag, 240, 160, 40, Paper);
-                        for (int i = -3; i <= 3; i++)
-                            Glyph(Marker.Rock, 240 + i * 27, 105 + Math.Abs(i) * 5, 36, stone);
-                    }
-                    else if (setting == "Rock gates" || setting == "Rock formations")
-                    {
-                        if (setting != "Rock gates" || option != 1) Barrier(setting == "Rock formations" && option == 0 ? 124 : 103);
-                        if (setting == "Rock gates" && option == 3) Barrier(217);
-                        if (setting == "Rock formations" && option == 1) Barrier(217);
-                    }
-                    else if (setting == "Permanent obstacles")
-                    {
-                        for (int i = 0; i < (option == 0 ? 2 : option); i++)
-                        {
-                            int y = 90 + 68 * i;
-                            Line(121 + i * 16, y, 338 - i * 14, y, 17, line);
-                            Line(133 + i * 16, y - 10, 326 - i * 14, y - 10, 2, stone);
-                        }
-                    }
-                    else Items(Marker.Rock, option == 0 ? 5 : (option - 1) * 3);
-                    break;
-                case "Collectible guns": Items(Marker.Cannon, option == 0 ? 4 : (option - 1) * 2); break;
-                case "Collectible tanks": Items(Marker.Vehicle, option == 0 ? 4 : (option - 1) * 2); break;
-                case "Grenade supplies": Items(Marker.Grenades, 2 + option); break;
-                case "Vehicle depots":
-                case "Car parks":
-                    if (option > 1)
-                        for (int i = 0; i < (option == 2 || option == 4 ? 1 : 2); i++)
-                        {
-                            int x = option == 3 ? 149 + i * 182 : 240;
-                            int spots = option == 4 ? 5 : 3, w = spots * 49 + 14;
-                            Frame(x - w / 2, 120, w, 80, 2, line);
-                            for (int j = 0; j < spots; j++) Glyph(Marker.Vehicle, x + (j - spots / 2) * 49, 160, 35, Paper);
-                        }
-                    else Items(Marker.Vehicle, option == 0 ? 3 : 0);
-                    break;
-                case "Radars":
-                    Glyph(Marker.Radar, 105, 160, 52, Blue);
-                    Glyph(Marker.Radar, 375, 160, 52, Red);
-                    if (option == 1) { Glyph(Marker.Radar, 201, 111, 44, Tint(Marker.Radar)); Glyph(Marker.Radar, 279, 209, 44, Tint(Marker.Radar)); }
-                    break;
-                case "Repair centers": Items(Marker.Repair, option == 0 ? 4 : (option - 1) * 2); break;
-                case "Factory density": Items(Marker.Factory, option == 0 ? 4 : 2 * option); break;
-                case "Infrastructure placement":
-                    Glyph(Marker.Fort, 78, 159, 38, Blue);
-                    Glyph(Marker.Fort, 402, 159, 38, Red);
-                    Glyph(Marker.Factory, option == 0 ? 137 : 204, 194, 44, Tint(Marker.Factory));
-                    Glyph(Marker.Repair, option == 0 ? 343 : 276, 126, 44, Tint(Marker.Repair));
-                    break;
-            }
-            return image.Texture("Setting illustration " + setting);
-
-            void Box(int x, int y, int w, int h, Color32 color) => image.Box(x * scale, y * scale, w * scale, h * scale, color);
-            void Glyph(Marker kind, int x, int y, int size, Color32 color) => image.Glyph(kind, x * scale, y * scale, size * scale, color);
-            void Circle(int x, int y, int radius, Color32 color)
-            {
-                int r = radius * scale;
-                for (int dy = -r; dy <= r; dy++)
-                {
-                    int dx = (int)Math.Sqrt(r * r - dy * dy);
-                    image.Box(x * scale - dx, y * scale + dy, 2 * dx + 1, 1, color);
-                }
-            }
-            void Frame(int x, int y, int w, int h, int thickness, Color32 color)
-            {
-                Box(x, y, w, thickness, color); Box(x, y + h - thickness, w, thickness, color);
-                Box(x, y, thickness, h, color); Box(x + w - thickness, y, thickness, h, color);
-            }
-            void Line(int ax, int ay, int bx, int by, int radius, Color32 color)
-            {
-                int steps = Math.Max(1, Math.Max(Math.Abs(bx - ax), Math.Abs(by - ay)));
-                for (int i = 0; i <= steps; i++) Circle(ax + (bx - ax) * i / steps, ay + (by - ay) * i / steps, radius, color);
-            }
-            void Arrow(int ax, int ay, int bx, int by, Color32 color)
-            {
-                double angle = Math.Atan2(by - ay, bx - ax);
-                Line(ax, ay, bx, by, 2, color);
-                for (int side = -1; side <= 1; side += 2)
-                    Line(bx, by, bx - (int)(21 * Math.Cos(angle + side * .56)), by - (int)(21 * Math.Sin(angle + side * .56)), 2, color);
-            }
-            void Field(int w, int h)
-            {
-                Box(240 - w / 2, 160 - h / 2, w, h, line);
-                Frame(240 - w / 2, 160 - h / 2, w, h, 3, ochre);
-            }
-            void Biome(int x, int y, int radius, Color32[] palette, bool volcanic = false)
-            {
-                Circle(x, y, radius + 3, Paper); Circle(x, y, radius, palette[0]);
-                Line(x - radius * 2 / 3, y + radius / 4, x + radius * 2 / 3, y - radius / 5,
-                    Math.Max(3, radius / 6), volcanic ? new Color32(241, 130, 41, 255) : palette[2]);
-                Circle(x - radius / 4, y - radius / 2, radius / 7, palette[3]);
-            }
-            void Span(int y, bool broken)
-            {
-                Box(160, y - 8, broken ? 62 : 163, 16, ochre);
-                if (broken) Box(272, y - 8, 51, 16, ochre);
-            }
-            void Barrier(int y)
-            {
-                for (int x = 103; x <= 377; x += 35)
-                    if (Math.Abs(x - 240) > 40) Glyph(Marker.Rock, x, y, 37, stone);
-                Arrow(240, y + 31, 240, y - 31, ochre);
-            }
-            void Items(Marker kind, int count)
-            {
-                if (count == 0)
-                {
-                    Circle(240, 160, 51, line);
-                    Glyph(kind, 240, 160, 49, stone);
-                    Line(203, 198, 277, 122, 3, Red);
-                    return;
-                }
-                int rows = (count + 3) / 4;
-                for (int i = 0; i < count; i++)
-                {
-                    int columns = Math.Min(4, count - i / 4 * 4);
-                    int y = 160 + (2 * (i / 4) - rows + 1) * 39;
-                    Glyph(kind, 240 + (2 * (i % 4) - columns + 1) * 40, y, 53, Tint(kind));
-                }
-            }
         }
 
         static int Noise(int x, int y)
@@ -488,15 +220,22 @@ namespace OpenZ
             }
         }
 
-        static void DrawBridge(Raster raster, ZMapData.Obj bridge, int scale)
+        static void DrawBridge(Raster raster, ZMapData.Obj bridge, int scale, Color32 water)
         {
             bool vertical = bridge.oid == 6;
             int width = 2 * scale, length = 5 + bridge.extra_links;
             var deck = Tint(Marker.Bridge);
+            bool destroyed = bridge.health_percent == 0;
+            int gap = Math.Max(1, length / 4);
             for (int i = 0; i < length; i++)
             {
                 int x = (bridge.x + (vertical ? 1 : i)) * scale, y = (bridge.y + (vertical ? i : 1)) * scale;
-                var paint = bridge.health_percent == 0 ? i % 2 == 0 ? Ink : new Color32(186, 98, 79, 255) : i % 2 == 0 ? deck : Shift(deck, -18);
+                if (destroyed && i >= gap && i < length - gap)
+                {
+                    raster.Box(x, y, vertical ? width : scale, vertical ? scale : width, water);
+                    continue;
+                }
+                var paint = destroyed ? new Color32(222, 129, 81, 255) : i % 2 == 0 ? deck : Shift(deck, -18);
                 raster.Box(x, y, vertical ? width : scale, vertical ? scale : width, Ink);
                 int rail = Math.Max(1, scale / 7);
                 raster.Box(x + (vertical ? rail : 0), y + (vertical ? 0 : rail), vertical ? width - 2 * rail : scale - 1,

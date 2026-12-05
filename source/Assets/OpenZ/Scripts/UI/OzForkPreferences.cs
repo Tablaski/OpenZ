@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 39;
+        public const int Schema = 40;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
         internal static string DebugReportGuideSeenKey => debugReportGuideSeenKey ??=
@@ -189,6 +189,9 @@ namespace OpenZ
                 Add("oz_team_blue", "Int");
                 Add("oz_territory_borders", "Int");
                 Add(OzMapReadabilityOptions.LastBorderSizePref, "Int");
+                Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverFlagPref, "Float");
+                Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverBorderPref, "Int");
+                Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverCameraPref, "String");
                 Add(OzBindings.DefOf(OzAction.TerritoryBorders).pref, "Int");
                 Add("oz_testmode", "Int");
                 Add("oz_tough_prepare", "Int");

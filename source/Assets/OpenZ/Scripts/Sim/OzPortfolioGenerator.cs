@@ -269,6 +269,7 @@ namespace OpenZ.Sim
                 if (!AddStartingRadar()) return Reject("the starting radar and its frontage");
                 if (!PopulateTerritories()) return Reject(populationFailure ?? "objective placement");
                 if (!TrimUnservedRoadEnds()) return Reject("roads serving a destination");
+                if (!HasStandardRoadWidth()) return Reject("overlapping road lanes");
                 if (!HasBiomeCoverage() || !HasIslandObjectives()) return Reject("playable island objectives");
                 if (!CanReachObjectives()) return Reject("objective access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
@@ -1618,7 +1619,7 @@ namespace OpenZ.Sim
                     int tx = tile % w, ty = tile / w;
                     if (NearFort(tx, ty, fortX, fortY, fortY + 12) ||
                         NearFort(tx, ty, botFortX, botFortY, botFortY - ExitDepth)) return false;
-                    return map.classes[tile] == (int)ZClass.Road ? !settings.advanced || settings.gates != 1 : !reserved[tile];
+                    return map.classes[tile] == (int)ZClass.Ground && !reserved[tile];
                 }
 
                 void FillShoulder(int along, int side)

@@ -13,11 +13,11 @@ routing as soon as the room returns to two.
    Cloudflare Tunnel, Magic Network or paid Workers plan is needed.
    Open the Workers dashboard once to initialize a free workers.dev subdomain
    if the account is brand new.
-2. From the repository root, run `./tools/Deploy-DuelService.ps1 -LoginOnly`.
+2. From `services/duel-signaling`, run `npm ci` and `npx wrangler login`.
    Authorize Wrangler in your browser. Do not paste API tokens into chat.
-3. Run `./tools/Deploy-DuelService.ps1`. The script validates and deploys the
-   Worker and SQLite Durable Objects, checks `/health`, and writes only the
-   public endpoint into `DuelServiceConfiguration.cs`.
+3. Run `npx wrangler deploy --name your-worker`. Use the deployment's HTTPS
+   origin with `OPENZ_DUEL_SERVICE_URL` for local tests, or include it as the
+   default when building your own distribution.
    A newly registered workers.dev subdomain can take several minutes to obtain
    its HTTPS certificate. If the initial health request fails during provisioning,
    wait for the certificate and rerun the helper; do not disable TLS validation.
@@ -42,11 +42,11 @@ billing and abuse prevention are not guaranteed.
    into chat, source, a player, an issue, or a command-line argument:
 
    ~~~powershell
-   npx wrangler secret put TURN_KEY_ID
-   npx wrangler secret put TURN_API_TOKEN
-   npx wrangler secret put CF_ACCOUNT_ID
-   npx wrangler secret put CF_ANALYTICS_TOKEN
-   npx wrangler secret put TURN_BILLING_DAY
+   npx wrangler secret put TURN_KEY_ID --name your-worker
+   npx wrangler secret put TURN_API_TOKEN --name your-worker
+   npx wrangler secret put CF_ACCOUNT_ID --name your-worker
+   npx wrangler secret put CF_ANALYTICS_TOKEN --name your-worker
+   npx wrangler secret put TURN_BILLING_DAY --name your-worker
    ~~~
 
 4. Set the server-side TURN_BILLING_DAY secret to the actual **UTC day (1–31)** the

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
@@ -39,15 +38,9 @@ namespace OpenZ.Multiplayer
         {
             var environment = FindPlayersEosConnection.Configuration.FromEnvironment();
             if (environment.IsComplete) return environment;
-            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "OpenZFindPlayers.json"));
             try
             {
-                string json = null;
-#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-                json = ReadEmbeddedFindPlayersProfile();
-#endif
-                if (json == null && File.Exists(path) && new FileInfo(path).Length <= 4096)
-                    json = File.ReadAllText(path);
+                string json = DuelOnlineSettings.ReadPlayerData("OPENZ_FIND_PLAYERS");
                 var profile = json == null ? null : JsonUtility.FromJson<FindOnlineClientProfile>(json);
                 return profile == null ? default :
                     new FindPlayersEosConnection.Configuration(profile.productId, profile.sandboxId, profile.deploymentId,
@@ -58,34 +51,6 @@ namespace OpenZ.Multiplayer
                 return default;
             }
         }
-#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        static string ReadEmbeddedFindPlayersProfile()
-        {
-            IntPtr module = GetModuleHandleW(null);
-            if (module == IntPtr.Zero) return null;
-            IntPtr resource = FindResourceW(module, "OPENZ_FIND_PLAYERS", new IntPtr(10)); // RT_RCDATA
-            if (resource == IntPtr.Zero) return null;
-            uint size = SizeofResource(module, resource);
-            if (size == 0 || size > 4096) return null;
-            IntPtr loaded = LoadResource(module, resource);
-            IntPtr data = loaded == IntPtr.Zero ? IntPtr.Zero : LockResource(loaded);
-            if (data == IntPtr.Zero) return null;
-            var bytes = new byte[(int)size];
-            Marshal.Copy(data, bytes, 0, bytes.Length);
-            return Encoding.UTF8.GetString(bytes);
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-        static extern IntPtr GetModuleHandleW(string module);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-        static extern IntPtr FindResourceW(IntPtr module, string name, IntPtr type);
-        [DllImport("kernel32.dll")]
-        static extern uint SizeofResource(IntPtr module, IntPtr resource);
-        [DllImport("kernel32.dll")]
-        static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
-        [DllImport("kernel32.dll")]
-        static extern IntPtr LockResource(IntPtr resource);
-#endif
         FindPlayersEosConnection findOnline;
         FindPlayersEosPresence findOnlinePresence;
         FindPlayersEosMessages findOnlineMessages;

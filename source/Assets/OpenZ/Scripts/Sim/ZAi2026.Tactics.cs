@@ -492,6 +492,10 @@ namespace OpenZ.Sim
                 if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
                 if (close && !safeStop && CanStandAndFight(unit, threat)) return StandAndFight(unit, threat);
+                if (level == ZBotDifficulty.Zod && close && !safeStop && !threat.Stunned &&
+                    threat.CanAttackObject(unit) && unit.CanAttackObject(threat) && SafeShot(unit, threat) &&
+                    !IsRobotAgainstTank(unit, threat) && TimeToFire(unit, threat, 4) <= 4)
+                    return StandAndFight(unit, threat);
                 if (unit.Waypoints.Count == 0) return false;
                 var mode = unit.Waypoints[0].mode;
                 if (!(mode is WpMode.Attack or WpMode.Agro || safeStop && mode == WpMode.Move) ||
@@ -621,7 +625,12 @@ namespace OpenZ.Sim
         bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered)
         {
             double eta = SalvageTravel(unit, x, y);
-            if (double.IsInfinity(eta) || RouteDamage(unit, x, y, eta) >= unit.Health * .85) return false;
+            if (double.IsInfinity(eta)) return false;
+            double damageBudget = unit.Health * .85;
+            double routeDamage = RouteDamage(unit, x, y, eta);
+            if (routeDamage >= damageBudget || level == ZBotDifficulty.Zod &&
+                routeDamage + IncomingEscapeBlast(world.PendingMissiles, unit, x, y, eta) +
+                IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, eta) >= damageBudget) return false;
             if (!threat.CanMove || threat.Stunned) return true;
             double pursuerEta = SalvageTravel(threat, x, y);
             if (double.IsInfinity(pursuerEta)) return true;
@@ -641,6 +650,24 @@ namespace OpenZ.Sim
                 if (damage >= threat.Health * SupportDamageMargin) return true;
             }
             return false;
+        }
+
+        double IncomingEscapeBlast(IReadOnlyList<ZMissile> shots, ZObject unit, int x, int y, double eta)
+        {
+            double damage = 0;
+            foreach (var shot in shots)
+            {
+                double time = shot.explodeTime - world.Time;
+                if (time < 0 || time > eta || shot.radius <= 0 || shot.onlyId >= 0 && shot.onlyId != unit.Id ||
+                    !world.SkirmishFriendlyFire && shot.team != Team.Neutral && world.AreAllied(team, shot.team)) continue;
+                double progress = time / eta;
+                double dx = unit.CenterX + progress * (x - unit.CenterX) - shot.x;
+                double dy = unit.CenterY + progress * (y - unit.CenterY) - shot.y;
+                double distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared < (double)shot.radius * shot.radius)
+                    damage += shot.damage * (1 - Math.Sqrt(distanceSquared) / shot.radius);
+            }
+            return damage;
         }
 
         double RetreatExposure(ZObject unit, ZObject pursuer, int x, int y)

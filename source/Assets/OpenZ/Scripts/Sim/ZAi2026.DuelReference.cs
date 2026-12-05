@@ -136,8 +136,7 @@ namespace OpenZ.Sim
 
         static double AdjustForDuelReference(ZObject unit, ZObject target, double exchange)
         {
-            if (!target.IsUnit || !target.CanAttack() || HasFiringContact(unit, target) ||
-                HasFiringContact(target, unit)) return exchange;
+            if (!target.IsUnit || !target.CanAttack() || HasFiringContact(unit, target)) return exchange;
             int own = DuelUnitIndex(unit), enemy = DuelUnitIndex(target);
             if (own < 0 || enemy < 0) return exchange;
             int edge = duelResults[own, enemy];

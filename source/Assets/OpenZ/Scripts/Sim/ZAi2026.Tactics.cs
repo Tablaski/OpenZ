@@ -282,6 +282,7 @@ namespace OpenZ.Sim
         static bool HasFiringContact(ZObject unit, ZObject target)
         {
             if (!FiringAtGroup(unit, target)) return false;
+            if (unit.Waypoints.Count != 0 && unit.Waypoints[0].mode is not (WpMode.Attack or WpMode.Agro)) return false;
             int reach = unit.RangeTo(target);
             return ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) <= (long)reach * reach;
         }

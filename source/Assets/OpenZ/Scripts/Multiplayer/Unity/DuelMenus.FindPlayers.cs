@@ -45,7 +45,11 @@ namespace OpenZ.Multiplayer
         enum FindDialog { None, Welcome, Name, Availability, Notifications, Invitation, ConfirmMatch, Link }
         FindDialog findDialog;
         Action findConfirmed;
-        void OnApplicationQuit() => EndFindPlayers();
+        void OnApplicationQuit()
+        {
+            SavePortfolioObserverCamera();
+            EndFindPlayers();
+        }
 
         static readonly bool FindPreviewFlag = Environment.GetCommandLineArgs().Contains("-oz-find-players-local");
         static bool FindBriefing => ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive;

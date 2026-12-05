@@ -81,8 +81,6 @@ namespace OpenZ.Multiplayer
             PlayerPrefs.Save();
         }
 
-        void OnApplicationQuit() => SavePortfolioObserverCamera();
-
         void HandlePortfolioBack()
         {
             if (portfolioSetupPicker != PortfolioSetupPicker.None)

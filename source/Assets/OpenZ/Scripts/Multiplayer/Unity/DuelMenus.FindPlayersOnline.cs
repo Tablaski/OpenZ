@@ -99,7 +99,7 @@ namespace OpenZ.Multiplayer
 
         void RefreshFindOnline()
         {
-            bool searching = FindTracksAlerts || page == Page.FindPlayers;
+            bool searching = FindTracksAlerts || FindDirectoryOpen;
             bool named = !string.IsNullOrWhiteSpace(name) && !name.Equals("PLAYER", StringComparison.OrdinalIgnoreCase);
             if (!named && (findAvailable || findMode != 1)) return;
             if (findOnline == null)
@@ -448,7 +448,7 @@ namespace OpenZ.Multiplayer
         void ReportFindOnline(string message)
         {
             findBanner = message;
-            if (page == Page.FindPlayers) dirty = true;
+            if (FindDirectoryOpen) dirty = true;
         }
 
         void EndFindOnline()

@@ -11,7 +11,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus
     {
-        enum OnlinePopup { None, Invite, Maps, ActivePlayers, Units, AiHelp, Connection, Versions, Compatibility }
+        enum OnlinePopup { None, InvitationLink, Maps, ActivePlayers, Units, AiHelp, Connection, Versions, Compatibility, InvitePlayers }
         OnlinePopup onlinePopup;
         int onlineMapPage, onlineMapSize, onlinePlayerSeat, onlineUnitSlot, onlineAiIdle, onlineAiCapture;
         bool onlineOfficial, onlineShowSettings = true, onlineInviteShown;
@@ -37,6 +37,10 @@ namespace OpenZ.Multiplayer
 
         bool OnlineEditing => !R.EndLobbyOpen && R.HostedRoom != null && !R.RoomHostReady;
         bool OnlineRoomPage => page == Page.Lobby && R.SkirmishRoom;
+        bool IsFindPlayersLobby => R.OnlineMode && (findHostLink != null || findHandoff && !findHostByLink);
+        bool IsPrivateFindPlayersLobby => IsFindPlayersLobby && !findPublicHost;
+        bool LobbyInvitePickerOpen => OnlineRoomPage && onlinePopup == OnlinePopup.InvitePlayers;
+        float lobbyInviteScroll = 1;
         static readonly int[] onlineMapSizes = { 2, 3, 4, 6, 8 };
 
         internal void ResetInvitation() => onlineInviteShown = updatePromptSeen = false;
@@ -66,7 +70,8 @@ namespace OpenZ.Multiplayer
             if (hosted != null && !onlineInviteShown && !R.EndLobbyOpen)
             {
                 onlineInviteShown = true;
-                onlinePopup = OnlinePopup.Invite;
+                if (IsPrivateFindPlayersLobby) OpenLobbyInvitePicker();
+                else onlinePopup = OnlinePopup.InvitationLink;
             }
 
             var people = hosted != null
@@ -84,7 +89,12 @@ namespace OpenZ.Multiplayer
                 Button(root, tabs[i], 60 + i * 221, 125, 212, () => SelectOnlineSetupTab(tab), i == roomTab);
             }
             if (hosted != null && !R.InMatch)
-                Button(root, "INVITE PLAYERS", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.Invite), true);
+            {
+                if (IsFindPlayersLobby)
+                    Button(root, "Invite Players", IsPrivateFindPlayersLobby ? 1560 : 1250, 41, 300, OpenLobbyInvitePicker, true);
+                if (!IsPrivateFindPlayersLobby)
+                    Button(root, "Invitation Link", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.InvitationLink), !IsFindPlayersLobby);
+            }
             else
             {
                 Label(root, "Joined as " + local.Name, 1380, 52, 225, 18, OzUi.Muted);
@@ -143,7 +153,8 @@ namespace OpenZ.Multiplayer
             DrawOnlinePlayerMenu();
             switch (onlinePopup)
             {
-                case OnlinePopup.Invite: DrawOnlineInvitation(); break;
+                case OnlinePopup.InvitationLink: DrawOnlineInvitation(); break;
+                case OnlinePopup.InvitePlayers: DrawLobbyInvitePicker(); break;
                 case OnlinePopup.Maps: DrawOnlineGallery(); break;
                 case OnlinePopup.ActivePlayers: DrawOnlineActivePlayers(editable); break;
                 case OnlinePopup.Units: DrawOnlineUnitPicker(rules, editable); break;
@@ -659,23 +670,8 @@ namespace OpenZ.Multiplayer
 
         void DrawOnlineInvitation()
         {
-            bool findLobby = R.OnlineMode && (findHostLink != null || findHandoff && !findHostByLink);
-            bool privateFindLobby = findLobby && !findPublicHost;
-            var panel = OnlineDialog("INVITE PLAYERS", 490, 284, 940, privateFindLobby ? 335 : 464, "BACK TO LOBBY");
-            if (privateFindLobby)
-            {
-                Label(panel, "Invite players in Find Players. Your lobby stays open while you invite them.",
-                    32, 81, 876, 20, OzUi.Ink);
-                Label(panel, "Guests accept your invitation, then join from Find Players.", 32, 127, 876, 18, OzUi.Muted);
-                Button(panel, "INVITE IN FIND PLAYERS", 32, 205, 876, () =>
-                {
-                    OpenOnlinePopup(OnlinePopup.None);
-                    findGames = false;
-                    OpenFindPlayers();
-                }, true, height: 55);
-                return;
-            }
-            if (findLobby)
+            var panel = OnlineDialog("Invitation Link", 490, 284, 940, 464, "BACK TO LOBBY");
+            if (IsFindPlayersLobby)
             {
                 Label(panel, "Compatible players can see your lobby in Public Games.", 32, 81, 876, 21, OzUi.Ink);
                 Label(panel, "Available players with game alerts on can receive a notification.", 32, 121, 876, 18, OzUi.Muted);
@@ -704,6 +700,58 @@ namespace OpenZ.Multiplayer
                 dirty = true;
             }, true, hasLink, 55);
             Label(panel, invitationNotice ?? "", 32, 390, 876, 18, OzUi.Go);
+        }
+
+        void OpenLobbyInvitePicker()
+        {
+            lobbyInviteScroll = 1;
+            findBanner = null;
+            OpenOnlinePopup(OnlinePopup.InvitePlayers);
+            RefreshFindDirectory();
+        }
+
+        void DrawLobbyInvitePicker()
+        {
+            const float listWidth = 976, listHeight = 378, rowHeight = 54;
+            var panel = OnlineDialog("Invite Players", 440, 220, 1040, 640, "BACK TO LOBBY");
+            Label(panel, IsPrivateFindPlayersLobby
+                ? "Guests accept your invitation, then join this private lobby from Find Players."
+                : "Choose available players to invite to this lobby.", 32, 76, listWidth, 20, OzUi.Ink);
+
+            var reserved = FindReservedGuests(findState);
+            int slots = Math.Max(0, FindInvitationLimit - reserved.Count);
+            var people = FindAvailablePlayers.Where(player => player.activity != "In Multiplayer")
+                .OrderBy(player => player.name, StringComparer.OrdinalIgnoreCase).ToArray();
+            findSelected.IntersectWith(people.Where(player => !reserved.Contains(player.id)).Select(player => player.id));
+            var list = Scroll(panel, 32, 160, listWidth, listHeight, false, Math.Max(listHeight, people.Length * rowHeight));
+            var scroll = list.parent.GetComponent<ScrollRect>();
+            scroll.verticalNormalizedPosition = lobbyInviteScroll;
+            scroll.onValueChanged.AddListener(value => lobbyInviteScroll = value.y);
+            if (people.Length == 0)
+                Label(list, "No compatible players are available right now.", 18, 19, listWidth - 36, 20, OzUi.Muted);
+            for (int i = 0; i < people.Length; i++)
+            {
+                var player = people[i];
+                bool selected = findSelected.Contains(player.id);
+                bool invited = reserved.Contains(player.id);
+                var row = FindRow(list, i, listWidth, rowHeight, selected);
+                Label(row, player.name, 16, 15, 438, 21, OzUi.Ink);
+                Label(row, player.activity, 468, 17, 308, 18, OzUi.Muted);
+                Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 804, 7, 152,
+                    () => ToggleFindSelection(player.id, slots), enabled: selected || !invited && findSelected.Count < slots, height: 40);
+            }
+            if (!findAvailable)
+            {
+                Label(panel, "Set yourself available to send invitations.", 32, 121, 650, 18, OzUi.Muted);
+                Button(panel, "SET AVAILABLE", 766, 106, 242, () =>
+                {
+                    if (findMode == 2) { findModeDraft = 1; ApplyFindMode(); }
+                    SetFindAvailable(true);
+                }, height: 43);
+            }
+            Label(panel, findBanner ?? $"{findSelected.Count} selected / {slots} invitation slots", 32, 566, 630, 18, OzUi.Muted);
+            Button(panel, "SEND INVITATIONS", 707, 554, 301, InviteFindSelected, true,
+                R.Connected && findAvailable && findSelected.Count > 0 && slots > 0, height: 54);
         }
 
         OzAiMap[] OnlineGalleryMaps(int size, bool official)

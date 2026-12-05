@@ -111,18 +111,13 @@ namespace OpenZ.Multiplayer
                         ? "Measure latency to this player over Epic Online Services. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
-                Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 801, 12, 122, () =>
-                {
-                    if (!findSelected.Remove(player.id) && findSelected.Count < inviteSlots) findSelected.Add(player.id);
-                    dirty = true;
-                }, enabled: selected || !invited && player.activity != "In Multiplayer" && findSelected.Count < inviteSlots, height: 43);
+                Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 801, 12, 122,
+                    () => ToggleFindSelection(player.id, inviteSlots),
+                    enabled: selected || !invited && player.activity != "In Multiplayer" && findSelected.Count < inviteSlots, height: 43);
                 Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
                     enabled: !FindOnlineConfigured || findAvailable, height: 43);
             }
-            string selection = !findAvailable && findHostLink != null && !findPublicHost
-                ? "Set your availability to send invitations."
-                : findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots");
-            Label(left, selection,
+            Label(left, findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots"),
                 28, height - 77, 560, 20, OzUi.Muted);
             Button(left, "INVITE SELECTED (" + findSelected.Count + ")", 800, height - 84, 326, InviteFindSelected, true,
                 findAvailable && findSelected.Count > 0 && inviteSlots > 0);

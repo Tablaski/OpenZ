@@ -925,7 +925,7 @@ namespace OpenZ.Multiplayer
             }
             var shade = Hud.Img(root, "Invitation shade",  new Color(0, 0, 0, .78f));
             shade.rectTransform.Fill(); shade.raycastTarget = true;
-            var panel = Panel("INVITE A PLAYER", 510, 278, 900, 484);
+            var panel = Panel("Invitation Link", 510, 278, 900, 484);
             var backing = Hud.Img(panel, "Invitation background", OzUi.GM950);
             backing.rectTransform.Fill(); backing.transform.SetAsFirstSibling(); backing.raycastTarget = true;
             Label(panel, "WAITING FOR YOUR OPPONENT", 38, 78, 820, 24, OzUi.Amber);
@@ -935,7 +935,7 @@ namespace OpenZ.Multiplayer
             Label(panel, "Both players must join and be ready before the match can start.", 38, 240, 824, 19, OzUi.Muted);
             var copied = Label(panel, invitationNotice ?? "", 38, 282, 824, 18, OzUi.Go);
             bool canCopy = !R.OnlineMode || !string.IsNullOrEmpty(R.OnlineRoom);
-            Button(panel, canCopy ? "COPY INVITATION" : "CREATING INVITATION…", 38, 320, 824, () =>
+            Button(panel, canCopy ? "COPY INVITATION LINK" : "CREATING INVITATION…", 38, 320, 824, () =>
             {
                 GUIUtility.systemCopyBuffer = R.Invitation(address, R.OnlineMode ? 0 : int.Parse(port));
                 invitationNotice = "Link copied. Send it to your opponent.";

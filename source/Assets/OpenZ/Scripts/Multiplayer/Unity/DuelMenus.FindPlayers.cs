@@ -55,6 +55,7 @@ namespace OpenZ.Multiplayer
         static readonly bool FindPreviewFlag = Environment.GetCommandLineArgs().Contains("-oz-find-players-local");
         static bool FindBriefing => ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive;
         bool FindTracksAlerts => findEnabled && findMode != 2 && (findAvailable || findMode == 1);
+        bool FindDirectoryOpen => page == Page.FindPlayers || LobbyInvitePickerOpen;
         bool FindStatusBlocked => FindBriefing || BattlefieldLoading || originalMenu && originalMenu.IsLoadingSolo ||
             page == Page.FindPlayers && findDialog != FindDialog.None;
         bool FindLocalGame => ZGame.I && ZGame.I.World != null && ZGame.I.Replay == null && !R.InMatch &&
@@ -334,7 +335,7 @@ namespace OpenZ.Multiplayer
                 findDialog = FindDialog.None;
                 dirty = true;
             }
-            if (page is Page.FindPlayers or Page.PvP && !IsTyping) dirty = true;
+            if ((FindDirectoryOpen || page == Page.PvP) && !IsTyping) dirty = true;
         }
 
         void TickFindPlayers()
@@ -356,7 +357,7 @@ namespace OpenZ.Multiplayer
             if (FindPreviewFlag && !PlayerPrefs.HasKey(FindPlayersModePreference) && findDirectory == null) findAvailable = true;
             double now = Time.realtimeSinceStartupAsDouble;
             if (findDialog is not (FindDialog.Welcome or FindDialog.Name) &&
-                (FindTracksAlerts || page == Page.FindPlayers || findHostLink != null) &&
+                (FindTracksAlerts || FindDirectoryOpen || findHostLink != null) &&
                 (now >= findNextRefresh || findLastActivity != FindActivity || findHostLink != null && findRoomRevision != (R.HostedRoom?.Revision ?? -1)))
                 RefreshFindDirectory();
             if (findDirectory != null && (FindTracksAlerts || page is Page.FindPlayers or Page.PvP) && now >= findReadAfter && findDirectory.TakeChange())
@@ -440,6 +441,12 @@ namespace OpenZ.Multiplayer
             long now = FindPlayersDirectory.Now;
             return state.invitations.Where(invitation => invitation.from == findId && invitation.response >= 0 && invitation.until >= now)
                 .Select(invitation => invitation.to).ToHashSet(StringComparer.Ordinal);
+        }
+
+        void ToggleFindSelection(string playerId, int inviteSlots)
+        {
+            if (!findSelected.Remove(playerId) && findSelected.Count < inviteSlots) findSelected.Add(playerId);
+            dirty = true;
         }
 
         void InviteFindSelected()

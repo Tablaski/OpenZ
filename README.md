@@ -6,13 +6,13 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.5.286** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.5, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.5.287** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.5, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 
 ## Play your way
 
-- **Online multiplayer:** invite friends with a magic link or connect through TCP/IP with up to eight players. Set up teams or free-for-all matches in the shared lobby, add bots, assign starting forts and chat. Players can follow the host's setup and propose rules for the host to accept. After a match, see the results and return to the lobby together.
+- **Online multiplayer:** choose **Multiplayer → Online Games** to find players and public games, invite a group to a private lobby, or host a game with a shareable invitation link. TCP/IP also supports direct play for up to eight players. Set up teams or free-for-all matches, add bots, assign starting forts and chat. Players can follow the host's setup, propose rules and return to the lobby together after the match.
 - **Teams and spectators:** allies share vision and radar information. Choose the All for One defeat rule for team matches. Eliminated players can watch as ghosts using a free camera or follow a human player.
 - **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. The 2026 AI offers four difficulties, with stronger opponents coordinating attacks and reinforcements. The original OpenZ campaign and difficulty controls remain available.
 - **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and optional production and per-player balance rules. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
@@ -27,7 +27,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [1.5.286 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.5.286-dev) or the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [1.5.287 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.5.287-dev) or the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** are ready to play. For manual installation, extract all Windows ZIP parts from the same release into one folder and run **openz-vk.exe**.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

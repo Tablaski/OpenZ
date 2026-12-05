@@ -11,7 +11,8 @@ namespace OpenZ.Sim
         {
             ReturnFire = 40, Standoff, RoadPosition, Retarget, RetreatCover, Crossfire, DriverFlank,
             BridgeAmbush, CannonSortie, Diversion, FortAssault, FortBombardment, CraneAssault,
-            Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse, InterdictInfrastructure
+            Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse, InterdictInfrastructure,
+            DuelJudgment = 80
         }
 
         readonly ZWorld world;

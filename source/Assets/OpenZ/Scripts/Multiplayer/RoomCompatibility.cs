@@ -211,13 +211,16 @@ namespace OpenZ.Multiplayer
         internal static string[] MissingUnits(RoomCapabilities host, IEnumerable<RoomCapabilities> guests)
         {
             var common = host.Units.ToDictionary(unit => unit.Id, unit => unit.Settings, StringComparer.Ordinal);
+            var offered = new HashSet<string>(DuelUnitRoster.Tiles, StringComparer.Ordinal);
             foreach (var guest in guests)
             {
                 var available = guest.Units.ToDictionary(unit => unit.Id, unit => unit.Settings, StringComparer.Ordinal);
+                offered.UnionWith(available.Keys);
                 foreach (string id in common.Keys.ToArray())
                     if (!available.TryGetValue(id, out string settings) || settings != common[id]) common.Remove(id);
             }
-            return DuelUnitRoster.Tiles.Where(id => !common.ContainsKey(id)).ToArray();
+            offered.ExceptWith(common.Keys);
+            return offered.OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
 
         internal static SkirmishRules ApplyRoster(SkirmishRules requested, string[] missing)
@@ -228,7 +231,7 @@ namespace OpenZ.Multiplayer
             if (!Available(DuelUnitRoster.Heavy1996)) effective.UseHeavy1996 = false;
             bool classicLauncher = requested.ClassicMissileLauncher && Available(DuelUnitRoster.MissileLauncher1996);
             var allowed = DuelUnitRoster.Lobby.Where(type => requested.Allows(type) && Available(type)).ToArray();
-            if (allowed.Length != DuelUnitRoster.Lobby.Count(requested.Allows))
+            if (allowed.Length != DuelUnitRoster.Lobby.Count(requested.Allows) || missing.Any(id => !DuelUnitRoster.Tiles.Contains(id)))
             {
                 effective.CustomRoster = true;
                 effective.ClassicUnits = false;

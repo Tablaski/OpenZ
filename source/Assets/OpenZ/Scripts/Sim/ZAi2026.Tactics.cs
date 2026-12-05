@@ -207,10 +207,9 @@ namespace OpenZ.Sim
         double Engagement(ZObject unit, ZObject target)
         {
             double weight = tuning.ApproachSupportWeight;
-            double exchange = ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled);
+            double exchange = JudgeDuel(unit, target, ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled));
             if (level == ZBotDifficulty.Zod)
-                exchange = AdjustForDuelReference(unit, target, exchange) *
-                    GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
+                exchange = exchange * GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
             if (weight == 0) return exchange;
             double support = LocalSupport(unit, target);
             if (level == ZBotDifficulty.Zod && support > 1 && IsRobotAgainstTank(unit, target) &&

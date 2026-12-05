@@ -331,7 +331,7 @@ namespace OpenZ.Sim
 
         double ExpectedCombatFirepower(ZObject attacker, ZObject target) =>
             ZAiCombat.Firepower(attacker) * GrenadeFirepowerMultiplier(attacker, target) *
-            (1 - ZAiCombat.Avoidance(target, attacker)) * AdjustForDuelReference(attacker, target, 1);
+            (1 - ZAiCombat.Avoidance(target, attacker)) * JudgeDuel(attacker, target, 1);
 
         ZObject ThreatOnAdvance(ZObject unit, out double arrival)
         {

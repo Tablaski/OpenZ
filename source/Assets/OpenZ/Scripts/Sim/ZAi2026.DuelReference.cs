@@ -134,6 +134,10 @@ namespace OpenZ.Sim
                 (target.Leader == null || target.Leader != opponent.Leader) && unit.WithinAttackRadius(target);
         }
 
+        double JudgeDuel(ZObject unit, ZObject target, double exchange) =>
+            tuning.DuelJudgmentChance == 1 || Occasion(unit.Id, target.Id, (int)Tactic.DuelJudgment) < tuning.DuelJudgmentChance
+                ? AdjustForDuelReference(unit, target, exchange) : exchange;
+
         static double AdjustForDuelReference(ZObject unit, ZObject target, double exchange)
         {
             if (!target.IsUnit || !target.CanAttack() ||

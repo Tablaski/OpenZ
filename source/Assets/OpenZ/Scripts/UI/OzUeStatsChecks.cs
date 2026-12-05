@@ -65,6 +65,10 @@ namespace OpenZ
                   && flame[(int)UeStat.FiringDuration].value == ZFlameTank.BurstSeconds
                   && flame[(int)UeStat.Cooldown].value == ZFlameTank.CooldownSeconds,
                   "the Pyro Tank has no hit roll and shows the stock firing and cooldown times and DPS");
+            Check(oz != null && oz.TryGetValue(ZFlameTank.Type, out var pyroTank) && oz.TryGetValue(ZMTank.Type, out var mediumTank)
+                  && pyroTank[(int)UeStat.Health].value == mediumTank[(int)UeStat.Health].value
+                  && OzUeLiveStats.PctOf(pyroTank[(int)UeStat.Range].value, mediumTank[(int)UeStat.Range].value) == 5,
+                  "the OpenZ stats show the Pyro Tank with the Medium Tank's HP and 5% more range");
             int bad = 0, fixedNoRule = 0, editable = 0, fixedN = 0;
             var r = OzUeSets.Rules;
             foreach (var id in OzUeLiveStats.Units)

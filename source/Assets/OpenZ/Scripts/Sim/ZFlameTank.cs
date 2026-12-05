@@ -6,7 +6,8 @@ namespace OpenZ.Sim
     {
         public const string Type = "flame_tank";
         public const double BurstSeconds = 5, CooldownSeconds = 3, PulseSeconds = 0.15;
-        public const int PulseDamage = 225, MaximumRange = 144;
+        public const int PulseDamage = 225;
+        const double MediumRangeFactor = 1.05;
         public const int BuildSeconds = 341;
 
         internal static double FiringDuration(double seconds) => seconds == 0 ? 0 : Math.Max(ZConst.TICK, seconds);
@@ -24,9 +25,9 @@ namespace OpenZ.Sim
             row.name = Type;
             row.move_speed = medium.move_speed;
             row.max_run_time = medium.max_run_time;
-            row.health = medium.health * 0.8;
+            row.health = medium.health;
             row.build_time = BuildSeconds;
-            row.attack_radius = MaximumRange;
+            row.attack_radius = (int)Math.Round(medium.attack_radius * MediumRangeFactor, MidpointRounding.AwayFromZero);
             row.attack_damage = (PulseDamage + 0.5) / ZConst.MAX_UNIT_HEALTH;
             row.attack_speed = PulseSeconds;
             row.attack_damage_chance = 1;

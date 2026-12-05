@@ -24,6 +24,10 @@ namespace OpenZ.Replay
         DuelReplica.CaptureBuffer soloCapture;
         long lastTick = -1, lastCheckpoint = -1;
         long recordedSequence;
+        long observedWorldTick;
+        double menuTickOffset;
+        int observedFactory = -1;
+        bool observedFactoryList;
         bool wantsRecording, newSegment;
         ReplayOutcome outcome;
         ReplayEntry notes;
@@ -57,6 +61,9 @@ namespace OpenZ.Replay
             }
             if (active.writer == null) active.BeginArchive();
             active.newSegment = true;
+            active.observedWorldTick = active.world.TickIndex;
+            active.observedFactory = -1;
+            active.observedFactoryList = false;
             active.wantsRecording = true;
         }
 
@@ -76,6 +83,7 @@ namespace OpenZ.Replay
             soloCapture = null;
             lastTick = lastCheckpoint = -1;
             recordedSequence = 0;
+            menuTickOffset = 0;
         }
 
         internal static void ObserveEvents(ZGame game)
@@ -100,14 +108,15 @@ namespace OpenZ.Replay
                 else active.pendingEvents.AddRange(events);
                 if (!DuelRuntime.Active || game.World.GameOver) active.SampleLocal(game.World.GameOver);
             }
-            if (game.World.GameOver && (!active.wantsRecording || active.lastTick >= game.World.TickIndex))
+            if (game.World.GameOver && (!active.wantsRecording || active.lastTick >= active.TimelineTick))
                 active.FinalizeRecording();
         }
 
         void SampleLocal(bool final)
         {
-            long tick = world.TickIndex;
-            if (tick < lastTick || (!final && tick == lastTick) || (!newSegment && !final && tick - lastTick < SampleTicks)) return;
+            bool menuChanged = !DuelRuntime.Active && ObserveLocalMenus();
+            long tick = TimelineTick;
+            if (tick < lastTick || (!newSegment && !final && !menuChanged && tick - lastTick < SampleTicks)) return;
             if (!PrepareFrame()) return;
             try
             {
@@ -122,6 +131,26 @@ namespace OpenZ.Replay
                 FinalizeRecording();
             }
         }
+
+        bool ObserveLocalMenus()
+        {
+            long worldTick = world.TickIndex;
+            var hud = OpenZHud.I;
+            int factory = hud && hud.Production ? hud.Production.Building?.Id ?? -1 : -1;
+            bool factoryList = hud && hud.GhostFactoryListOpen;
+            bool changed = factory != observedFactory || factoryList != observedFactoryList;
+            // A production menu can stay open while solo simulation runs slowly or is frozen.
+            if (observedFactory >= 0 || observedFactoryList)
+                menuTickOffset += Time.unscaledDeltaTime / ZConst.TICK - (worldTick - observedWorldTick);
+            observedWorldTick = worldTick;
+            observedFactory = factory;
+            observedFactoryList = factoryList;
+            return changed;
+        }
+
+        long TimelineTick => world.TickIndex + (long)Math.Round(menuTickOffset);
+
+        internal static long NoteTick(ZGame game) => Recording(game) ? active.TimelineTick : game.World.TickIndex;
 
         // Both host transports already own an immutable delta. Only checkpoints need a copy of the record index.
         internal static void ObserveHostState(ZGame game, DuelDelta delta, IDictionary<int, byte[]> fullState)
@@ -208,7 +237,7 @@ namespace OpenZ.Replay
                 else if (world.Winner == Team.Neutral) outcome = ReplayOutcome.Draw;
                 else outcome = world.Winner == game.player ? ReplayOutcome.Won : ReplayOutcome.Lost;
             }
-            writer.Finish(world.TickIndex, outcome);
+            writer.Finish(TimelineTick, outcome);
             // Report errors even when the scene exits before the worker completes.
             var task = writer.Completion;
             _ = task.ContinueWith(failed => Debug.LogWarning("Replay could not be saved: " + failed.Exception.GetBaseException().Message),

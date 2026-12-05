@@ -359,7 +359,7 @@ namespace OpenZ.Sim
                 if (ally.IsMobile && !ally.IsMinion && !ally.IsFortDefender) own += ZAiCombat.Power(ally);
             foreach (var enemy in enemies)
                 if (enemy.IsMobile && !enemy.IsMinion && !enemy.IsFortDefender) opposing += ZAiCombat.Power(enemy);
-            bool needsEarlyDelivery = opposing > own * 1.25;
+            bool needsEarlyDelivery = opposing >= own * .95;
             foreach (string type in world.ProductionUnits(fort))
             {
                 if (ZBuildLists.IsRobot(type) || ZBuildLists.IsCannon(type) ||

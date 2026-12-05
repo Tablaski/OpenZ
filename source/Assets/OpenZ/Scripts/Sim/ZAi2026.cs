@@ -212,7 +212,7 @@ namespace OpenZ.Sim
         void ChooseDefense()
         {
             var own = ZAiTeamPlay.FortThreat(home, enemies);
-            if (level == ZBotDifficulty.Zod) own = WarnOfFortEntry(own);
+            if (level == ZBotDifficulty.Zod) own = WarnOfFortApproach(own);
             homeThreat = own;
             var help = teamPlay.Relief(forts, enemies, tuning, Occasion);
             homeThreatened = own.Enemy != null;

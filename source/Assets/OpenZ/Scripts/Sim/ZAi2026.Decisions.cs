@@ -49,6 +49,14 @@ namespace OpenZ.Sim
                     RouteDamage(unit, target.CenterX, target.CenterY, eta + 1) : 0;
                 if (level < ZBotDifficulty.Skilled && !CanApproachFlag(unit, target)) continue;
                 if (damage >= unit.Health * .40) continue;
+                if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle)
+                {
+                    double fire = IncomingSalvageDamage(unit, target.CenterX, target.CenterY);
+                    double approachingFire = IncomingSalvageDamage(unit,
+                        (unit.CenterX + target.CenterX) / 2, (unit.CenterY + target.CenterY) / 2);
+                    damage = Math.Max(damage, (fire + approachingFire) * Math.Min(6, eta + 3));
+                    if (damage >= unit.Health * .40) continue;
+                }
                 double score = (2 + FlagImportance(target) * .10) / (1 + eta / 6) *
                     (1 - damage / Math.Max(1, unit.Health));
                 localChoices.Add(new LocalChoice(target, WpMode.Move, score * (alreadyGoing ? 1.25 : 1),

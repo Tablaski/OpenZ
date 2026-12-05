@@ -15,11 +15,23 @@ namespace OpenZ.Sim
         double perimeterArrival;
         readonly HashSet<int> cornerDefenders = new();
 
-        ZAiTeamPlay.Threat WarnOfFortEntry(ZAiTeamPlay.Threat current)
+        ZAiTeamPlay.Threat WarnOfFortApproach(ZAiTeamPlay.Threat current)
         {
             if (sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y)) return current;
-            double deadline = Math.Min(30, current.Deadline);
+            double deadline = Math.Min(30, current.BombardmentDeadline);
             ZObject runner = null;
+            // Armor can open an entry route by destroying the guns before anyone moves to enter.
+            foreach (var attacker in enemies)
+            {
+                if (attacker.Kind != ZKind.Vehicle || attacker.Stunned ||
+                    attacker.Waypoints.Count == 0 || attacker.Waypoints[0].mode != WpMode.Attack ||
+                    world.Get(attacker.Waypoints[0].refId) is not ZObject cannon ||
+                    cannon.Owner != team || !CannonProvidesCoverage(cannon, x, y)) continue;
+                double arrival = TimeToFire(attacker, cannon, 28);
+                if (arrival >= deadline) continue;
+                deadline = arrival;
+                runner = attacker;
+            }
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.IsMinion || enemy.Stunned || !enemy.CanMove ||

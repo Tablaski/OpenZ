@@ -16,7 +16,7 @@ namespace OpenZ
         const int Shoes = 64, Wheels = 4;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int GltfBaseColor = Shader.PropertyToID("baseColorFactor");
-        static readonly Dictionary<(Material, Team, bool), Material> Finishes = new Dictionary<(Material, Team, bool), Material>();
+        static readonly Dictionary<(Material, Team), Material> Finishes = new Dictionary<(Material, Team), Material>();
         static readonly Dictionary<string, Texture2D> Portraits = new Dictionary<string, Texture2D>();
         static GameObject prefab;
 
@@ -24,7 +24,7 @@ namespace OpenZ
         readonly Transform[,] wheels = new Transform[2, Wheels];
         readonly float[] travel = new float[2];
         readonly float[,] stroke = new float[2, Wheels];
-        readonly List<(Renderer renderer, Material[] original, bool turret)> stripes = new List<(Renderer, Material[], bool)>();
+        readonly List<(Renderer, Material[])> stripes = new List<(Renderer, Material[])>();
         ZObject unit;
         Transform model, hull;
         Vector3 previous;
@@ -119,13 +119,12 @@ namespace OpenZ
             foreach (var renderer in model.GetComponentsInChildren<Renderer>())
             {
                 var slots = renderer.sharedMaterials;
-                bool turretFinish = renderer.transform.IsChildOf(turret);
                 if (slots.Any(IsTeamPaint))
                 {
-                    stripes.Add((renderer, slots, turretFinish));
+                    stripes.Add((renderer, slots));
                     continue;
                 }
-                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(slots[i], Team.Neutral, turretFinish);
+                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(slots[i], Team.Neutral);
                 renderer.sharedMaterials = slots;
             }
             ApplyPaint();
@@ -139,45 +138,50 @@ namespace OpenZ
             var shown = TeamColors.Shown(unit.Owner);
             if (shown == painted) return;
             painted = shown;
-            foreach (var (renderer, original, turret) in stripes)
+            foreach (var (renderer, original) in stripes)
             {
                 var slots = new Material[original.Length];
-                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(original[i], shown, turret);
+                for (int i = 0; i < slots.Length; i++) slots[i] = ReadableFinish(original[i], shown);
                 renderer.sharedMaterials = slots;
             }
         }
 
         static bool IsTeamPaint(Material material) => material && material.name == "red";
 
-        static Material ReadableFinish(Material source, Team shown, bool turret)
+        static Material ReadableFinish(Material source, Team shown)
         {
             if (!source) return source;
             bool teamPaint = IsTeamPaint(source);
-            bool warmArmor = turret && source.name is "olive" or "shade" or "panel";
-            var key = (source, teamPaint ? shown : Team.Neutral, warmArmor);
+            var key = (source, teamPaint ? shown : Team.Neutral);
             if (Finishes.TryGetValue(key, out var finish) && finish) return finish;
 
-            float gain = source.name switch
+            // Match the standard Heavy's warm armor and hardware while retaining the model's texture maps.
+            Vector3 gain = source.name switch
             {
-                "olive" or "shade" or "panel" => 4.6f,
-                "rimDark" or "steelShade" or "trackShade" or "track" or "rust" or "barrelBand" => 2.4f,
-                "dark" or "rim" or "steel" or "rubber" or "barrel" => 1.6f,
-                _ => 1f
+                "olive" or "shade" or "panel" => new Vector3(8.05f, 4.784f, 3.128f),
+                "rimDark" or "steelShade" => new Vector3(3.85f, 2.45f, 1.30f),
+                "trackShade" or "track" or "rust" => new Vector3(2.95f, 2.40f, 1.74f),
+                "dark" or "rubber" => new Vector3(1.85f, 1.60f, 1.34f),
+                "rim" or "steel" => new Vector3(2.15f, 1.18f, .66f),
+                "silver" => new Vector3(1.25f, .92f, .57f),
+                "barrel" => new Vector3(3.10f, 1.65f, .74f),
+                "barrelBand" => new Vector3(3.70f, 2.40f, 1.38f),
+                _ => Vector3.one
             };
-            if (!teamPaint && gain == 1f) return source;
+            if (!teamPaint && gain == Vector3.one) return source;
 
             bool gltf = source.HasProperty(GltfBaseColor);
             if (!gltf && !source.HasProperty(BaseColor)) return source;
             // glTFast stores the tint in sRGB. Lift it in linear space and keep the original texture maps.
             Color original = gltf ? (Color)source.GetVector(GltfBaseColor) : source.GetColor(BaseColor);
-            Color linear = teamPaint
-                ? Color.Lerp(TeamColors.OriginalPaint(shown), Color.white, .22f).linear
-                : original.linear * gain;
-            if (warmArmor)
+            Color linear = original.linear;
+            if (teamPaint)
+                linear = Color.Lerp(TeamColors.OriginalPaint(shown), Color.white, .22f).linear;
+            else
             {
-                linear.r *= 1.75f;
-                linear.g *= 1.04f;
-                linear.b *= .68f;
+                linear.r *= gain.x;
+                linear.g *= gain.y;
+                linear.b *= gain.z;
             }
             Color tint = new Color(Mathf.Clamp01(linear.r), Mathf.Clamp01(linear.g), Mathf.Clamp01(linear.b), original.a).gamma;
             finish = new Material(source);

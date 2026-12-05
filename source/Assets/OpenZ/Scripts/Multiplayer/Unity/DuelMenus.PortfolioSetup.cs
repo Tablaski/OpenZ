@@ -291,7 +291,8 @@ namespace OpenZ.Multiplayer
             (PortfolioGuide.Planet, 0 or 1) => "setup-guide-v2-2",
             (PortfolioGuide.Bridges, 3) => "setup-guide-v2-7",
             (PortfolioGuide.Sectors, 1) => "setup-guide-v2-3",
-            (PortfolioGuide.Rocks, 0 or 3) => "setup-guide-v2-2",
+            (PortfolioGuide.Rocks, 0) => "setup-guide-v2-2",
+            (PortfolioGuide.Rocks, 3) => "setup-guide-v2-29",
             _ => "setup-guide-v1"
         };
 

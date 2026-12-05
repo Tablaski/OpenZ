@@ -4,7 +4,14 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Look for special ZOD artwork in solo and local Skirmish when you face ZOD, and when ZOD is involved in your victory or defeat. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots, explore AI Maps, or create maps with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings, and review key moments.
 
-Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to review recent gameplay, highlight units and areas on the battlefield, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.257 (5 Dec 2026)
+
+- Solo + Multiplayer — While Debug Mode is on, press Tab twice to rewind up to 60 seconds of battlefield activity. Highlight the relevant units and areas and describe the issue. Each saved report creates one ZIP, and Debug Mode stays on after you save or cancel.
+- Solo + Multiplayer — The first Debug Mode activation explains how recording and sharing work. The first Debug Report on an installation explains playback, selection and highlights.
+- Solo — In solo and local Skirmish, temporarily hide fog caused by losing radar while you review a Debug Report.
+- Solo — AI 2026 groups keep moving toward usable firing positions when attacking a defended fort. They account for whether help can arrive in time when a Pyro Tank attacks and pulls back.
 
 ## OpenZ-VK 1.5.256 (5 Dec 2026)
 

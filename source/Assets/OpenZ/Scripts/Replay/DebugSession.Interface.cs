@@ -134,8 +134,8 @@ namespace OpenZ.Replay
         {
             string[] paragraphs =
             {
-                $"Debug keeps up to {DebugCapture.WindowSeconds} seconds of recent play in memory so you can report a bug after it happens. It may slightly affect performance.",
-                "When you spot a bug, press Tab twice quickly to pause and open a report. Describe what happened and save the report.",
+                $"Debug keeps the whole match state for the last {DebugCapture.WindowSeconds} seconds in a rolling buffer. You can rewind and replay that window in a report. Keeping the buffer may slightly affect performance.",
+                "When you spot a bug, press Tab twice quickly to pause and open a report. Highlight the relevant units and areas and describe what happened so the reviewer knows where to look and what to check.",
                 "Each saved report creates one ZIP in:\n" + DebugDirectory,
                 "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling.",
                 "Join the ZZone Discord server and send your ZIPs to ValKognito in #openz-vk-fork."
@@ -166,8 +166,8 @@ namespace OpenZ.Replay
         static readonly (GUIContent Heading, GUIContent Body)[] ReportGuide =
         {
             (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
-            (new GUIContent("Mark the problem"), new GUIContent("Double-click a unit to add or remove its highlight. Left-drag on the map to draw an area. Right-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
-            (new GUIContent("Review the recording"), new GUIContent("Click or drag the timeline to seek. Play/Pause or Space toggles playback when you are outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS clears the playback bar from view.")),
+            (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Right-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
+            (new GUIContent("Review the recording"), new GUIContent($"The report captures the whole match state for up to {DebugCapture.WindowSeconds} seconds. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
             (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
             (new GUIContent("Save or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SAVE REPORT exports one ZIP. Use OPEN FOLDER to find it after saving. CANCEL discards the draft. Both return to the match with Debug Mode still armed."))
         };

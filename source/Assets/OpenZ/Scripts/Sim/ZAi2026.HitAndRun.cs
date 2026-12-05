@@ -28,7 +28,8 @@ namespace OpenZ.Sim
                 var engaged = unit.AttackObject;
                 if (engaged == null && unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack)
                     engaged = world.Get(unit.Waypoints[0].refId);
-                if (!CanIsolateForHitAndRun(unit, engaged, out int advantage)) continue;
+                if (engaged == null || !enemies.Contains(engaged) ||
+                    !CanIsolateForHitAndRun(unit, DuelUnitIndex(unit), engaged, out int advantage)) continue;
                 double score = (ZAiCombat.Power(unit) + LocalSupport(unit, engaged)) * advantage;
                 if (score <= best) continue;
                 attacker = unit;
@@ -48,10 +49,12 @@ namespace OpenZ.Sim
             if ((!expert && level != ZBotDifficulty.Skilled) || !HitAndRunEligible(unit)) return false;
             bool continuing = hitAndRunAssignments.TryGetValue(unit.Id, out var assignment);
             if (!continuing && (!expert || (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move))) return false;
+            int own = DuelUnitIndex(unit);
             var target = continuing ? world.Get(assignment.Target) : null;
-            if (!CanIsolateForHitAndRun(unit, target, out _, assignment.Withdrawing))
+            if (target == null || !enemies.Contains(target) ||
+                !CanIsolateForHitAndRun(unit, own, target, out _, assignment.Withdrawing))
             {
-                target = PickIsolatedDuel(unit);
+                target = own < 0 ? null : PickIsolatedDuel(unit, own);
                 if (target == null)
                 {
                     if (continuing) hitAndRunAssignments.Remove(unit.Id);
@@ -78,14 +81,15 @@ namespace OpenZ.Sim
             return true;
         }
 
-        ZObject PickIsolatedDuel(ZObject unit)
+        ZObject PickIsolatedDuel(ZObject unit, int own)
         {
             ZObject selected = null;
             double best = double.NegativeInfinity;
             foreach (var enemy in enemies)
             {
                 if (enemy.Leader != null && Alive(enemy.Leader)) continue;
-                if (!CanIsolateForHitAndRun(unit, enemy, out int advantage)) continue;
+                // This candidate already comes from the current enemy observation.
+                if (!CanIsolateForHitAndRun(unit, own, enemy, out int advantage)) continue;
                 double score = advantage - ZAiGeometry.Distance(unit, enemy) / 8;
                 if (score <= best) continue;
                 selected = enemy;
@@ -94,21 +98,25 @@ namespace OpenZ.Sim
             return selected;
         }
 
-        bool CanIsolateForHitAndRun(ZObject unit, ZObject target, out int advantage, bool reengaging = false)
+        bool CanIsolateForHitAndRun(ZObject unit, int own, ZObject target, out int advantage, bool reengaging = false)
         {
             advantage = 0;
-            if (target == null || !target.IsUnit || !Alive(target) || !unit.CanAttackObject(target) ||
+            if (own < 0 || !target.IsUnit || !Alive(target) || !unit.CanAttackObject(target) ||
                 !target.CanAttackObject(unit)) return false;
             bool expert = level == ZBotDifficulty.Zod;
-            int reach = unit.RangeTo(target), enemyReach = target.RangeTo(unit);
-            double distance = ZAiGeometry.Distance(unit, target);
+            int reach = unit.RangeTo(target);
             int approachMargin = reengaging ? 112 : expert ? 48 : 24;
-            if (distance > reach + approachMargin || (!expert && reach < enemyReach + 24) ||
-                !enemies.Contains(target) || !TryGetDuelWinChances(unit, target, out int direct, out int usingTactic, out int quality)) return false;
+            long approachLimit = (long)reach + approachMargin;
+            long distanceSquared = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
+            if (approachLimit < 0 || distanceSquared > approachLimit * approachLimit) return false;
+            int enemyReach = target.RangeTo(unit);
+            if ((!expert && reach < enemyReach + 24) ||
+                !TryGetDuelWinChances(own, target, out int direct, out int usingTactic, out int quality)) return false;
             int winGain = usingTactic - direct;
             if (usingTactic < (expert ? 45 : 60) ||
                 (winGain < (expert ? 4 : 10) && (winGain < 0 || quality < (expert ? 6 : 12)))) return false;
             if ((reach <= enemyReach + 16 || !expert) && !CanOpenGap(unit, target)) return false;
+            double distance = Math.Sqrt(distanceSquared);
             if (!SafeShot(unit, target) || (distance > reach && !Reachable(unit, target.CenterX, target.CenterY, 6))) return false;
 
             // Check fire coverage where the unit would stop to shoot, including the approach from its current position.

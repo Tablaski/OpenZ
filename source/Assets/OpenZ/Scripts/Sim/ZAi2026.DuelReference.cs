@@ -188,15 +188,36 @@ namespace OpenZ.Sim
             return DuelTypeIndex(unit.Type);
         }
 
-        static bool TryGetDuelWinChances(ZObject unit, ZObject target, out int direct, out int hitAndRun, out int improvement)
+        const short MissingHitAndRun = short.MinValue;
+        static readonly (byte Direct, byte HitAndRun, short Improvement)[,] hitAndRunMatchups = BuildHitAndRunMatchups();
+
+        static (byte Direct, byte HitAndRun, short Improvement)[,] BuildHitAndRunMatchups()
+        {
+            // Keep the generated matrices as the source of truth for the combined lookup.
+            int rowCount = duelResults.GetLength(0), columnCount = duelResults.GetLength(1);
+            var matchups = new (byte, byte, short)[rowCount, columnCount];
+            for (int row = 0; row < rowCount; row++)
+            for (int column = 0; column < columnCount; column++)
+            {
+                int standard = duelResults[row, column], hitAndRun = hitAndRunDuelResults[row, column];
+                short improvement = hitAndRun == NoDuelReference ? MissingHitAndRun :
+                    standard == NoDuelReference ? (short)0 : (short)(hitAndRun - standard);
+                matchups[row, column] = (directDuelWinPercent[row, column], hitAndRunDuelWinPercent[row, column], improvement);
+            }
+            return matchups;
+        }
+
+        static bool TryGetDuelWinChances(int own, ZObject target, out int direct, out int hitAndRun, out int improvement)
         {
             direct = hitAndRun = improvement = 0;
-            int own = DuelUnitIndex(unit), enemy = DuelUnitIndex(target);
-            if (own < 0 || enemy < 0 || hitAndRunDuelResults[own, enemy] == NoDuelReference) return false;
-            direct = directDuelWinPercent[own, enemy];
-            hitAndRun = hitAndRunDuelWinPercent[own, enemy];
-            int standard = duelResults[own, enemy];
-            improvement = standard == NoDuelReference ? 0 : hitAndRunDuelResults[own, enemy] - standard;
+            if (own < 0) return false;
+            int enemy = DuelUnitIndex(target);
+            if (enemy < 0) return false;
+            var matchup = hitAndRunMatchups[own, enemy];
+            if (matchup.Improvement == MissingHitAndRun) return false;
+            direct = matchup.Direct;
+            hitAndRun = matchup.HitAndRun;
+            improvement = matchup.Improvement;
             return true;
         }
 

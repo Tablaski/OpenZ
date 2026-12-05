@@ -555,6 +555,7 @@ namespace OpenZ.Sim
                 double cover = 0;
                 for (int own = 0; own < localProductionCover.Length; own++)
                 {
+                    if (localProductionCover[own] == 0) continue;
                     int edge = own == enemy ? 35 : duelResults[own, enemy];
                     if (edge > 0) cover += localProductionCover[own] * edge / 100;
                 }
@@ -576,9 +577,10 @@ namespace OpenZ.Sim
             double measured = 0, total = 0;
             for (int i = 0; i < productionOpposition.Length; i++)
             {
+                double weight = productionOpposition[i];
+                if (weight == 0) continue;
                 int edge = own == i ? 0 : duelResults[own, i];
                 if (edge == NoDuelReference) continue;
-                double weight = productionOpposition[i];
                 total += weight;
                 measured += edge * weight;
             }

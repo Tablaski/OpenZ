@@ -29,8 +29,8 @@ namespace OpenZ.Sim
                 if (engaged == null && unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack)
                     engaged = world.Get(unit.Waypoints[0].refId);
                 if (engaged == null || !enemies.Contains(engaged) ||
-                    !CanIsolateForHitAndRun(unit, DuelUnitIndex(unit), engaged, out int advantage)) continue;
-                double score = (ZAiCombat.Power(unit) + LocalSupport(unit, engaged)) * advantage;
+                    !CanIsolateForHitAndRun(unit, DuelUnitIndex(unit), engaged, HitAndRunReload(unit), out var candidate)) continue;
+                double score = (ZAiCombat.Power(unit) + LocalSupport(unit, engaged)) * candidate.Advantage;
                 if (score <= best) continue;
                 attacker = unit;
                 target = engaged;
@@ -55,9 +55,9 @@ namespace OpenZ.Sim
             int own = DuelUnitIndex(unit);
             var target = continuing ? world.Get(assignment.Target) : null;
             if (target == null || !enemies.Contains(target) ||
-                !CanIsolateForHitAndRun(unit, own, target, out _, assignment.Withdrawing))
+                !CanIsolateForHitAndRun(unit, own, target, reload, out _, reengaging: assignment.Withdrawing))
             {
-                target = own < 0 ? null : PickIsolatedDuel(unit, own);
+                target = own < 0 ? null : PickIsolatedDuel(unit, own, reload);
                 if (target == null)
                 {
                     if (continuing) hitAndRunAssignments.Remove(unit.Id);
@@ -82,28 +82,25 @@ namespace OpenZ.Sim
             return true;
         }
 
-        ZObject PickIsolatedDuel(ZObject unit, int own)
+        ZObject PickIsolatedDuel(ZObject unit, int own, double reload)
         {
             ZObject selected = null;
             double best = double.NegativeInfinity;
             foreach (var enemy in enemies)
             {
                 if (enemy.Leader != null && Alive(enemy.Leader)) continue;
-                // This candidate already comes from the current enemy observation.
-                if (!CanIsolateForHitAndRun(unit, own, enemy, out int advantage)) continue;
-                double score = advantage - ZAiGeometry.Distance(unit, enemy) / 8;
-                if (score <= best) continue;
+                if (!CanIsolateForHitAndRun(unit, own, enemy, reload, out var candidate, minimumRank: best)) continue;
                 selected = enemy;
-                best = score;
+                best = candidate.Rank;
             }
             return selected;
         }
 
-        bool CanIsolateForHitAndRun(ZObject unit, int own, ZObject target, out int advantage, bool reengaging = false)
+        bool CanIsolateForHitAndRun(ZObject unit, int own, ZObject target, double reload,
+            out (int Advantage, double Rank) candidate, double minimumRank = double.NegativeInfinity, bool reengaging = false)
         {
-            advantage = 0;
-            if (own < 0 || !target.IsUnit || !Alive(target) || !unit.CanAttackObject(target) ||
-                !target.CanAttackObject(unit)) return false;
+            candidate = default;
+            if (own < 0 || !target.IsUnit || !Alive(target)) return false;
             bool expert = level == ZBotDifficulty.Zod;
             int reach = unit.RangeTo(target);
             int approachMargin = reengaging ? 112 : expert ? 48 : 24;
@@ -116,38 +113,50 @@ namespace OpenZ.Sim
             int winChance = matchup >> 8;
             if (winChance < (expert ? 45 : 60)) return false;
             double distance = Math.Sqrt(distanceSquared);
+            int maxHealth = Math.Max(1, unit.MaxHealth);
+            double distancePenalty = distance / 8;
+            if (minimumRank > double.NegativeInfinity &&
+                winChance + (int)(100d * unit.Health / maxHealth) - distancePenalty <= minimumRank) return false;
+            if (!unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
             double approach = Math.Max(0, distance - Math.Max(0, reach - 8));
-            double incoming = HitAndRunDamage(unit, target, enemyReach, distance, approach, matchup & byte.MaxValue);
-            if (unit.Health <= incoming || ((reach <= enemyReach + 16 || !expert) && !CanOpenGap(unit, target))) return false;
-            if (!SafeShot(unit, target) || (distance > reach && !Reachable(unit, target.CenterX, target.CenterY, 6))) return false;
+            double incoming = HitAndRunDamage(unit, target, reload, enemyReach, distance, approach, matchup & byte.MaxValue);
+            if (unit.Health <= incoming) return false;
+            int advantage = winChance + (int)(100 * (unit.Health - incoming) / maxHealth);
+            double rank = advantage - distancePenalty;
+            if (rank <= minimumRank) return false;
 
-            // Check fire coverage where the unit would stop to shoot, including the approach from its current position.
-            double intoRange = approach / Math.Max(1, distance);
-            int firingX = unit.CenterX + (int)((target.CenterX - unit.CenterX) * intoRange);
-            int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
             var group = target.Leader ?? target;
-            foreach (var enemy in enemies)
-            {
-                if ((enemy.Leader ?? enemy) == group || !enemy.CanAttackObject(unit)) continue;
-                int danger = enemy.RangeTo(unit) + (expert ? 16 : 32);
-                long dangerSquared = (long)danger * danger;
-                if (ZAiGeometry.DistanceSquared(enemy, firingX, firingY) <= dangerSquared ||
-                    ZAiGeometry.DistanceSquared(enemy, unit.CenterX, unit.CenterY) <= dangerSquared) return false;
-            }
             foreach (var pairing in hitAndRunAssignments)
             {
                 if (pairing.Key == unit.Id) continue;
                 var otherTarget = world.Get(pairing.Value.Target);
                 if (otherTarget != null && (otherTarget.Leader ?? otherTarget) == group) return false;
             }
-            advantage = winChance + (int)(100 * (unit.Health - incoming) / Math.Max(1, unit.MaxHealth));
+
+            // Check fire coverage where the unit would stop to shoot, including the approach from its current position.
+            double intoRange = approach / Math.Max(1, distance);
+            int firingX = unit.CenterX + (int)((target.CenterX - unit.CenterX) * intoRange);
+            int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
+            foreach (var enemy in enemies)
+            {
+                if ((enemy.Leader ?? enemy) == group) continue;
+                int danger = enemy.RangeTo(unit) + (expert ? 16 : 32);
+                long dangerSquared = (long)danger * danger;
+                if ((ZAiGeometry.DistanceSquared(enemy, firingX, firingY) <= dangerSquared ||
+                    ZAiGeometry.DistanceSquared(enemy, unit.CenterX, unit.CenterY) <= dangerSquared) &&
+                    enemy.CanAttackObject(unit)) return false;
+            }
+            if (((reach <= enemyReach + 16 || !expert) && !CanOpenGap(unit, target)) ||
+                !SafeShot(unit, target) || (distance > reach && !Reachable(unit, target.CenterX, target.CenterY, 6))) return false;
+            candidate = (advantage, rank);
             return true;
         }
 
-        double HitAndRunDamage(ZObject unit, ZObject target, int enemyReach, double distance, double approach, int lossPercent)
+        double HitAndRunDamage(ZObject unit, ZObject target, double reload, int enemyReach, double distance, double approach,
+            int lossPercent)
         {
-            double speed = unit.AiTravelSpeed, pursuerSpeed = target.CanMove ? target.AiTravelSpeed : 0;
-            double fireWindow = Math.Max(approach / Math.Max(1, speed), HitAndRunReload(unit)) + tuning.Tactics;
+            double speed = unit.AiTravelSpeed, pursuerSpeed = target.AiTravelSpeed;
+            double fireWindow = Math.Max(approach / Math.Max(1, speed), reload) + tuning.Tactics;
             double gap = distance - approach - pursuerSpeed * fireWindow;
             // A firing window outside return fire can be evaluated on its own. Check again before the next order.
             if (gap > enemyReach + 12 && speed > pursuerSpeed * 1.05) return 0;

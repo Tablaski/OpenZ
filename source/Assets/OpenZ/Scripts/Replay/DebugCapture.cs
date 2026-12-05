@@ -239,9 +239,7 @@ namespace OpenZ.Replay
             Sample(true);
         }
 
-        internal long Length => frames.Count == 0 ? 0 : lastTick - frames.Peek().tick;
         internal bool HasModernAi => world.Bots.Any(bot => ZAiDifficulty.IsModern(bot.Difficulty));
-        internal string LastIntent(int id) => previousObjects.TryGetValue(id, out var unit) ? unit.intent : null;
 
         void AtTick(ZWorld _) => Events();
 

@@ -46,11 +46,7 @@ namespace OpenZ.Replay
             selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
-        internal static readonly Color IntentInk = new Color32(255, 232, 118, 255);
         bool showIntents;
-        internal bool ShowsLiveIntents => armed && showIntents && clip == null && !pending && capture != null &&
-            (!DuelRuntime.Active || !DuelRuntime.I.DebugPaused);
-        internal string LastIntent(int id) => capture?.LastIntent(id);
         internal bool CanOpen => armed && introductionSeen && capture != null && clip == null && !introducing && !pending && saving == null && game.World != null &&
             !game.World.GameOver && (!DuelRuntime.Active || DuelRuntime.I.CanStartDebugPause);
 

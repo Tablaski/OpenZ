@@ -24,6 +24,13 @@ namespace OpenZ.Multiplayer
         public Player[] Players;
         public RoomCompatibilityIssue LocalIssue;
         public bool HeavyReplaced, LauncherReplaced, DifferentBuilds;
+
+        internal bool Valid => Enum.IsDefined(typeof(RoomCompatibilityIssue), LocalIssue) &&
+            (RoomCompatibility.IsHash(MapHash) || LocalIssue == RoomCompatibilityIssue.Map || LocalIssue == RoomCompatibilityIssue.Update) &&
+            RemovedUnits != null && RemovedUnits.Length <= 256 && RemovedUnits.All(RoomCompatibility.IsId) &&
+            Players != null && Players.Length <= 8 && Players.All(player => player != null && RoomCompatibility.IsId(player.Id) &&
+                (player.Build == null || player.Build.Length <= 32 && Version.TryParse(player.Build, out _)) &&
+                Enum.IsDefined(typeof(RoomCompatibilityIssue), player.Issue));
     }
 
     [Serializable] internal sealed class RoomCapabilities
@@ -49,9 +56,8 @@ namespace OpenZ.Multiplayer
         internal bool CanReceiveMap(Map selected)
         {
             var local = FindMap(selected.Id);
-            return local != null && (local.Grid == selected.Grid
-                ? (string.IsNullOrEmpty(local.Scene) || string.IsNullOrEmpty(selected.Scene) || local.Scene == selected.Scene)
-                : !string.IsNullOrEmpty(local.Scene) && local.Scene == selected.Scene && local.Layout == selected.Layout);
+            return local != null && (local.Grid == selected.Grid ||
+                !string.IsNullOrEmpty(local.Scene) && local.Scene == selected.Scene && local.Layout == selected.Layout);
         }
 
         internal bool Valid => Schema == 1 && Build?.Length <= 32 && Version.TryParse(Build, out _) &&
@@ -72,6 +78,7 @@ namespace OpenZ.Multiplayer
         const int RulesRevision = 1;
         const string ManifestFile = "MULTIPLAYER_COMPATIBILITY.json";
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        internal static readonly string FamilyFingerprint = Hash(Family);
         static RoomCapabilities local;
 
         internal static RoomCapabilities Local => local ??= ReadLocal();

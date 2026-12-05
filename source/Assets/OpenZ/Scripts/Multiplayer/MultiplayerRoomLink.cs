@@ -228,18 +228,21 @@ namespace OpenZ.Multiplayer
             RoomSnapshot incoming;
             try { incoming = MultiplayerRoomPackets.ReadSnapshot(packet); }
             catch (InvalidDataException) { return false; }
-            if (incoming.Starts < 2 || incoming.Starts > 8 || incoming.Capacity < 2 || incoming.Capacity > incoming.Starts ||
+            var compatibility = incoming.Compatibility;
+            bool blocked = compatibility?.LocalIssue == RoomCompatibilityIssue.Update || compatibility?.LocalIssue == RoomCompatibilityIssue.Map;
+            if (compatibility?.Valid == false ||
+                incoming.Starts < 2 || incoming.Starts > 8 || incoming.Capacity < 2 || incoming.Capacity > incoming.Starts ||
                 incoming.Revision < 0 || incoming.Sequence <= 0 ||
                 string.IsNullOrEmpty(incoming.Map) || incoming.Humans == null || incoming.Bots == null ||
-                (incoming.Compatibility?.LocalIssue != RoomCompatibilityIssue.Map &&
-                    OzAiMapCatalog.FindSkirmishMap(incoming.Map)?.Starts != incoming.Starts) ||
+                (!blocked && OzAiMapCatalog.FindSkirmishMap(incoming.Map)?.Starts != incoming.Starts) ||
                 incoming.Humans.Length > 8 || incoming.Bots.Length > incoming.Starts ||
-                incoming.Rules?.Valid != true || incoming.Closed == null || incoming.Closed.Any(position => position < 0 || position >= incoming.Starts) ||
+                (!blocked && incoming.Rules?.Valid != true) || incoming.Closed == null || incoming.Closed.Any(position => position < 0 || position >= incoming.Starts) ||
                 incoming.Humans.Any(member => member == null || member.Position < -1 || member.Position >= incoming.Starts) ||
                 incoming.Bots.Any(bot => bot == null || bot.Position < 0 || bot.Position >= incoming.Starts ||
                     !Sim.ZAiDifficulty.IsValid(bot.Difficulty)) ||
                 incoming.Humans.Count(member => member.Local) != 1 || incoming.Humans.Count(member => member.Host) != 1 ||
                 (View != null && (incoming.Sequence <= View.Sequence || incoming.Revision < View.Revision))) return false;
+            if (blocked && incoming.Rules?.Valid != true) incoming.Rules = new SkirmishRules();
             View = incoming;
             return true;
         }

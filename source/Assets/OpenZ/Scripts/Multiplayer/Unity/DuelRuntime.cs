@@ -248,7 +248,7 @@ namespace OpenZ.Multiplayer
                 else if (host) { lobby = new DuelLobby(); lobby.Join(0, name); lobby.ChangeRules(0, HostDefaults()); View = DuelLobbyData.From(lobby); }
                 cancellation = new CancellationTokenSource(); online = new DuelOnline(cancellation.Token);
                 string service = DuelOnlineSettings.CurrentService;
-                connectTask = online.ConnectAsync(service, host, invitation, skirmish ? RoomCompatibility.Family : Fingerprint(), name,
+                connectTask = online.ConnectAsync(service, host, invitation, skirmish ? null : Fingerprint(), name,
                     Environment.GetCommandLineArgs().Contains("-oz-duel-relay-only"), skirmish, privateAdmission, admissionProof);
                 Status = "Connecting…"; Menus.ShowLobby();
             }

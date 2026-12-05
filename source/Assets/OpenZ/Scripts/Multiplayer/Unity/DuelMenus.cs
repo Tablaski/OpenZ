@@ -293,7 +293,7 @@ namespace OpenZ.Multiplayer
             }
             else if (page == Page.Error)
             {
-                if (R.Status == RoomCompatibility.UpdateNotice)
+                if (R.Status?.EndsWith(RoomCompatibility.UpdateNotice, StringComparison.Ordinal) == true)
                 {
                     DrawRoomUpdatePrompt(Leave);
                     return;

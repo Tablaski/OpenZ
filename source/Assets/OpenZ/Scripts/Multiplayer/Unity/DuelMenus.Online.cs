@@ -876,7 +876,8 @@ namespace OpenZ.Multiplayer
                 onlineDetailPingLabels[person.Seat] = Label(panel, "—", 374, y, 155, 18, OzUi.Ink);
                 onlineVariationLabels[person.Seat] = Label(panel, "—", 551, y, 171, 18, OzUi.Ink);
             }
-            Label(panel, "Ping measures the round trip to the host, including any relay.", 24, 414, 710, 15, OzUi.Muted);
+            Label(panel, "Ping measures the round trip to the host, including any relay.", 24, 414, 525, 15, OzUi.Muted);
+            Button(panel, "GAME VERSIONS", 555, 404, 180, () => OpenOnlinePopup(OnlinePopup.Versions), height: 36);
         }
 
         void TickOnlinePings()

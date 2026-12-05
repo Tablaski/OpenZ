@@ -538,7 +538,7 @@ namespace OpenZ
             node.localRotation=Quaternion.FromToRotation(Vector3.forward,axis.normalized);
             return node;
         }
-        void Bolt(Transform parent,Vector3 p,Vector3 axis) => Tube("Hex bolt",parent,p,axis,.036f,.038f,0,worn,6);
+        void Bolt(Transform parent,Vector3 p,Vector3 axis) => Tube("Hex bolt",parent,p,axis,.036f,.038f,0,armorEdge,6);
         void Pipe(string name,Transform parent,Material m,float radius,params Vector3[] points)
         {
             var node=Node(name,parent,Vector3.zero);

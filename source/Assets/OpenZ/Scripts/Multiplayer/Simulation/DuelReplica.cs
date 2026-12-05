@@ -75,6 +75,15 @@ namespace OpenZ.Sim
                         Slots.Select(s => s.Name + ":" + s.Type.FullName)) + "\nworld-v2-auxiliary-motion"))).Replace("-", "");
             }
         }
+        internal static string NetworkSchema => string.Join("\n", new[] { SchemaHash, "waypoint-flags-1" }
+            .Concat(WaypointFields.Select(field => field.Name + ":" + field.FieldType.FullName))
+            .Concat(MapObjectFields.Select(field => field.Name + ":" + field.FieldType.FullName))
+            .Concat(NetworkValues<ZKind>()).Concat(NetworkValues<ZEventType>()).Concat(NetworkValues<WpMode>())
+            .Concat(NetworkValues<Team>()).Concat(NetworkValues<DuelOrderKind>()));
+
+        static IEnumerable<string> NetworkValues<T>() where T : Enum => Enum.GetValues(typeof(T)).Cast<T>()
+            .Select(value => typeof(T).Name + ":" + value.ToString("D") + ":" + value);
+
         static Slot[] Schema()
         {
             var fields = typeof(ZObject).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)

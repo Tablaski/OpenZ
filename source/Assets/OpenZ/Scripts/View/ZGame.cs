@@ -85,7 +85,7 @@ namespace OpenZ
             var localSkirmish = OpenZ.Multiplayer.DuelRuntime.I?.Menus.LocalSkirmishMatch(level);
             var portfolioRules = portfolio == null ? null : localSkirmish?.Rules;
             var runtimeGrid = portfolio?.MatchGrid(portfolioRules?.VehicleTech ?? 0, portfolioRules?.RobotTech ?? 0);
-            string mapJson = runtimeGrid == null ? map.text : JsonUtility.ToJson(runtimeGrid);
+            string mapJson = runtimeGrid == null ? OpenZ.Multiplayer.DuelRuntime.I?.SharedRoomGrid(level) ?? map.text : JsonUtility.ToJson(runtimeGrid);
             if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
             if (OpenZ.Replay.ReplayPlayback.TakePending(level) is OpenZ.Replay.ReplayEntry playback)
             {

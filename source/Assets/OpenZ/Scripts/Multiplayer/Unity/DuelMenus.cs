@@ -293,6 +293,11 @@ namespace OpenZ.Multiplayer
             }
             else if (page == Page.Error)
             {
+                if (R.Status == RoomCompatibility.UpdateNotice)
+                {
+                    DrawRoomUpdatePrompt(Leave);
+                    return;
+                }
                 Label(root, "CONNECTION LOST", 180, 300, 1400, 34, OzUi.AlertText);
                 Label(root, R.Status, 180, 370, 1400, 22, OzUi.Ink);
                 Button(root, "BACK TO MENU", 180, 470, 400, Leave);
@@ -566,7 +571,7 @@ namespace OpenZ.Multiplayer
                 rules.ExcludeBizon = roster.ExcludeBizon;
                 RemoveDisallowedExtras(rules);
                 save(rules);
-            }, false);
+            }, false, OnlineRoomPage ? R.LobbyCompatibility?.RemovedUnits : null);
         }
 
         void BuildRoomModeration(int x, int y, int width)

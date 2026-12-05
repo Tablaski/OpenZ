@@ -12,7 +12,8 @@ namespace OpenZ.Multiplayer
         Command, Delta, Ping, Pong, Disconnect, Surrender, RestartRequest, RestartReply, RestartBegin, RestartNotice, MatchStats, EndReady, ReturnLobby, ProposeRules, DiagnosticsReport,
         DeltaBinaryEvents, DeltaCompressed, Rename, MatchRequest, MatchRequestState, MatchReconnectState, MatchReconnectReady, MatchPause,
         RoomCommand, RoomSnapshot, RoomOrder, RoomBattlefield, RoomVoteRequest, RoomVoteState, RoomBattlefieldCompressed,
-        RoomChat, RoomLobbyStatus = 42, RoomGhostFollow, RoomGhostView, MoveRoute, DebugControl, DebugState, DebugRoutes
+        RoomChat, RoomLobbyStatus = 42, RoomGhostFollow, RoomGhostView, MoveRoute, DebugControl, DebugState, DebugRoutes,
+        RoomCapabilities, RoomMapGrid, RoomMapVerified
     }
 
     public sealed class DuelPacket
@@ -37,7 +38,7 @@ namespace OpenZ.Multiplayer
     /// </summary>
     public static class DuelWire
     {
-        public const int Version = 8, MaxPayload = 4 * 1024 * 1024;
+        public const int Version = 9, MaxPayload = 4 * 1024 * 1024;
         const uint Magic = 0x31445A4F; // OZ D1
         const int MinCompressedDelta = 1024, MaxCompressedDelta = 128 * 1024;
         const int CompressionHeader = 5, MinimumSavings = 32;

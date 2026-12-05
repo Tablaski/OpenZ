@@ -9,7 +9,7 @@ namespace OpenZ
     /// <summary>The same unit catalogue and controls for solo selection and lobby rules.</summary>
     public static class OzAllowedUnitsPanel
     {
-        public static void Build(RectTransform panel,DuelRules rules,bool editable,Action changed,bool solo)
+        public static void Build(RectTransform panel,DuelRules rules,bool editable,Action changed,bool solo,string[] unavailable = null)
         {
             int index=0;
             foreach(DuelUnitPreset preset in Enum.GetValues(typeof(DuelUnitPreset)))
@@ -20,7 +20,7 @@ namespace OpenZ
             Label(panel,editable ? "Starting armies, neutral map units and production. Pick either Heavy or missile launcher variant within any preset. Other unit changes select Custom. Original tech requirements still apply." :
                 "Starting armies, neutral map units and production. Original tech requirements still apply.",24,146,1410,16,OzUi.Ink);
             var roster = DuelUnitRoster.Tiles;
-            Label(panel,roster.Count(rules.AllowsTile)+"/"+(DuelUnitRoster.Lobby.Length)+" allowed · Mammoth and Bizon are map units on Bridge Game.",24,173,1410,14,OzUi.Muted);
+            Label(panel,roster.Count(type => rules.AllowsTile(type) && unavailable?.Contains(type) != true)+"/"+(DuelUnitRoster.Lobby.Length)+" allowed · Mammoth and Bizon are map units on Bridge Game.",24,173,1410,14,OzUi.Muted);
             const int rows = 4;
             const float width = 1432, rowPitch = 140, gap = 10, portraitSize = 70;
             int columns = (roster.Length + rows - 1) / rows;
@@ -32,11 +32,13 @@ namespace OpenZ
             {
                 string type = roster[index];
                 bool allowed = rules.AllowsTile(type);
+                bool compatible = unavailable?.Contains(type) != true;
                 var tile = Button(grid, DuelMenus.UnitName(type), index % columns * columnPitch, index / columns * rowPitch,
-                    tileWidth, rowPitch - gap, () => { rules.ToggleUnitTile(type); changed(); }, false, editable, solo);
+                    tileWidth, rowPitch - gap, () => { rules.ToggleUnitTile(type); changed(); }, false, editable && compatible, solo);
                 tile.name = "ALLOWED UNIT " + type;
                 DuelMenus.Portrait(tile, type, (tileWidth - portraitSize) / 2, 28, portraitSize, useMatchVariant: false);
-                Label(tile, allowed ? "ALLOWED" : "EXCLUDED", 10, 8, tileWidth - 20, 13, allowed ? (Color)OzUi.Go : OzUi.Muted);
+                Label(tile, !compatible ? "UNAVAILABLE IN THIS MATCH" : allowed ? "ALLOWED" : "EXCLUDED", 10, 8, tileWidth - 20,
+                    13, !compatible ? (Color)OzUi.Amber : allowed ? OzUi.Go : OzUi.Muted);
             }
         }
         static void Label(Transform parent,string text,float x,float y,float width,float size,Color color)=>Hud.Label(parent,text,text,size,color).At(x,y,OzH.L,false,width);

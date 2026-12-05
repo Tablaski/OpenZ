@@ -205,7 +205,7 @@ namespace OpenZ.Multiplayer
                 text.Append(Resources.Load<TextAsset>("OpenZ/Maps/" + map + "_grid").text);
             using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "");
         }
-        internal string FindPlayersCompatibility() => Fingerprint() + ":2";
+        internal string FindPlayersCompatibility() => RoomCompatibility.Family + ":2";
         public void Host(string name, int port, bool loopbackOnly = false)
         {
             Close(); IsHost = true; TcpPort = port; localName = name; secret = DuelTcpPeer.NewInvitationSecret();
@@ -214,7 +214,7 @@ namespace OpenZ.Multiplayer
             {
                 if (port < (loopbackOnly ? 0 : 1) || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
                 CreateSkirmishRoom(name);
-                var match = SkirmishOnline.HostTcp(port, secret, Fingerprint(), name, cancellation.Token, loopbackOnly);
+                var match = SkirmishOnline.HostTcp(port, secret, RoomCompatibility.Family, name, cancellation.Token, loopbackOnly);
                 peer = match;
                 TcpPort = match.ListeningTcpPort;
                 Status = "Waiting for players…";
@@ -233,7 +233,7 @@ namespace OpenZ.Multiplayer
                 secret = args["invite"]; int port = int.Parse(args["port"]);
                 if (port < 1 || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
                 TcpPort = port;
-                connectTask = SkirmishOnline.JoinTcp(args["address"], port, secret, Fingerprint(), name, cancellation.Token);
+                connectTask = SkirmishOnline.JoinTcp(args["address"], port, secret, RoomCompatibility.Family, name, cancellation.Token);
                 Status = "Connecting…"; Menus.ShowLobby();
             }
             catch (Exception error) { Fail(error.Message); }
@@ -248,7 +248,7 @@ namespace OpenZ.Multiplayer
                 else if (host) { lobby = new DuelLobby(); lobby.Join(0, name); lobby.ChangeRules(0, HostDefaults()); View = DuelLobbyData.From(lobby); }
                 cancellation = new CancellationTokenSource(); online = new DuelOnline(cancellation.Token);
                 string service = DuelOnlineSettings.CurrentService;
-                connectTask = online.ConnectAsync(service, host, invitation, Fingerprint(), name,
+                connectTask = online.ConnectAsync(service, host, invitation, skirmish ? RoomCompatibility.Family : Fingerprint(), name,
                     Environment.GetCommandLineArgs().Contains("-oz-duel-relay-only"), skirmish, privateAdmission, admissionProof);
                 Status = "Connecting…"; Menus.ShowLobby();
             }

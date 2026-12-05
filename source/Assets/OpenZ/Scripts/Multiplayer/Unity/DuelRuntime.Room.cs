@@ -28,7 +28,7 @@ namespace OpenZ.Multiplayer
         float roomSimulationPeak;
         long roomWireBytes;
         internal SkirmishOnline RoomTransport => peer as SkirmishOnline;
-        internal bool RoomCanLaunch => room?.CanLaunch == true && Connected && RoomTransport != null &&
+        internal bool RoomCanLaunch => room?.CanLaunch == true && CompatibilityAllowsLaunch && Connected && RoomTransport != null &&
             roomEpoch == RoomTransport.Epoch &&
             room.Members.All(member => member.Id == RoomHostId || !member.Seat.MayUsePlayerCommands ||
                 roomLinks.ContainsKey(int.Parse(member.Id, System.Globalization.CultureInfo.InvariantCulture))) &&
@@ -105,13 +105,15 @@ namespace OpenZ.Multiplayer
         {
             room = new MultiplayerRoom(RoomHostId, name, OzAiMapCatalog.ThreePlayerSkirmish.Id);
             FillRoomBots();
+            RefreshRoomCompatibility();
         }
 
         static string RoomGuest(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         void PublishRoom()
         {
-            foreach (var link in roomLinks.Values) link.Publish();
+            RefreshRoomCompatibility();
+            foreach (var pair in roomLinks) pair.Value.Publish(CompatibilityForGuest(pair.Key));
             PublishRoomChanges();
             Menus.Refresh();
         }
@@ -165,6 +167,7 @@ namespace OpenZ.Multiplayer
 
         internal void SetRoomReady(bool ready)
         {
+            if (ready && !CanReadyCompatible) return;
             if (room == null) roomGuest?.SetReady(ready);
             else
             {
@@ -215,10 +218,15 @@ namespace OpenZ.Multiplayer
                 case DuelMessage.RoomSnapshot:
                     if (IsHost || RoomTransport == null || View != null) return true;
                     var guest = roomGuest ?? new MultiplayerRoomGuestLink(peer);
+                    string previousMapHash = JoinedRoom?.Compatibility?.MapHash;
                     if (!guest.Receive(packet)) return true;
                     roomGuest = guest;
+                    if (previousMapHash != JoinedRoom.Compatibility?.MapHash) sentGridReceipt = null;
                     Menus.Refresh();
-                    if (JoinedRoom.Launched && (!session || loadedRoomRevision != JoinedRoom.Revision)) LoadRoomMap(JoinedRoom.Map, JoinedRoom.Revision);
+                    if (JoinedRoom.Launched && (!session || loadedRoomRevision != JoinedRoom.Revision))
+                    {
+                        if (CanLoadCompatibleRoomMap(JoinedRoom)) LoadRoomMap(JoinedRoom.Map, JoinedRoom.Revision);
+                    }
                     else if (!JoinedRoom.Launched && session) ReturnToLobbyScene();
                     else if (JoinedRoom.MatchLoaded && Game && !Playing) StartRoomPlay();
                     else if (JoinedRoom.Launched && !JoinedRoom.MatchLoaded && roomLoadedScene) AcknowledgeRoomLoad();
@@ -297,6 +305,7 @@ namespace OpenZ.Multiplayer
                 return;
             }
             if (IsHost) UpdateRoomParticipants(remotes);
+            ExchangeRoomCapabilities(remotes);
             if (peer == null) return;
 
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -416,6 +425,7 @@ namespace OpenZ.Multiplayer
                 {
                     if (room.Launched)
                     {
+                        if (!CanWatchCompatibleRoom(link)) continue;
                         if (!AllowFindPlayersLiveObservers || !room.TryJoinLiveObserver(id, link.RemoteName))
                         {
                             if (RoomTransport.IsTcp) RoomTransport.RemoveParticipant(link.Id, false, null);
@@ -449,6 +459,7 @@ namespace OpenZ.Multiplayer
                     if (!room.Launched) room.RemoveHuman(RoomHostId, member.Id);
                     else room.RemoveLiveObserver(member.Id);
                     roomLinks.Remove(id);
+                    roomCapabilities.Remove(id);
                     changed = true;
                 }
             }
@@ -483,6 +494,7 @@ namespace OpenZ.Multiplayer
 
         void ReadOnlineRoom(SkirmishOnline.Link sender, DuelPacket packet)
         {
+            if (HandleRoomCompatibility(sender, packet)) return;
             if (IsHost && !roomLinks.ContainsKey(sender.Id)) return;
             switch (packet.Kind)
             {
@@ -655,6 +667,7 @@ namespace OpenZ.Multiplayer
 
         void ClearOnlineRoom()
         {
+            ClearRoomCompatibility();
             ClearRoomLobbyStatus();
             ResetGhostView();
             roomLinks.Clear();

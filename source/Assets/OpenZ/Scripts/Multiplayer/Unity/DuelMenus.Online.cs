@@ -11,7 +11,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus
     {
-        enum OnlinePopup { None, Invite, Maps, ActivePlayers, Units, AiHelp, Connection, Versions }
+        enum OnlinePopup { None, Invite, Maps, ActivePlayers, Units, AiHelp, Connection, Versions, Compatibility }
         OnlinePopup onlinePopup;
         int onlineMapPage, onlineMapSize, onlinePlayerSeat, onlineUnitSlot, onlineAiIdle, onlineAiCapture;
         bool onlineOfficial, onlineShowSettings = true, onlineInviteShown;
@@ -39,7 +39,7 @@ namespace OpenZ.Multiplayer
         bool OnlineRoomPage => page == Page.Lobby && R.SkirmishRoom;
         static readonly int[] onlineMapSizes = { 2, 3, 4, 6, 8 };
 
-        internal void ResetInvitation() => onlineInviteShown = false;
+        internal void ResetInvitation() => onlineInviteShown = updatePromptSeen = false;
 
         void ResetOnlineLobby()
         {
@@ -59,9 +59,10 @@ namespace OpenZ.Multiplayer
             var hosted = R.HostedRoom;
             var joined = R.JoinedRoom;
             var map = OzAiMapCatalog.FindSkirmishMap(hosted?.Map ?? joined?.Map);
-            var rules = hosted?.Rules ?? joined.Rules;
             bool editable = OnlineEditing;
             if (hosted == null && joined == null) { BuildLobby(); return; }
+            if (map == null) { DrawUnavailableOnlineMap(); return; }
+            var rules = hosted?.RequestedRules ?? joined.Rules;
             if (hosted != null && !onlineInviteShown && !R.EndLobbyOpen)
             {
                 onlineInviteShown = true;
@@ -128,10 +129,12 @@ namespace OpenZ.Multiplayer
                 ready < active ? $"Waiting for {people.First(person => person.Seat >= 0 && !person.Ready).Name} · {ready} / {active} ready" :
                 "All players ready";
             Label(root, status, 291, 1012, 810, 18, OzUi.Amber);
+            DrawRoomCompatibilityStatus(people);
             Button(root, R.TransportLabel + " · CONNECTION", 1130, 998, 285, () => OpenOnlinePopup(OnlinePopup.Connection));
             if (!local.Observer)
                 Button(root, local.Ready && !R.EndLobbyOpen ? "CANCEL READY" : "READY", hosted != null ? 1430 : 1636, 998, 212,
-                    () => R.SetRoomReady(!local.Ready), !local.Ready, R.Connected && local.Seat >= 0 && !R.EndLobbyOpen);
+                    () => R.SetRoomReady(!local.Ready), !local.Ready, R.Connected && local.Seat >= 0 && !R.EndLobbyOpen &&
+                        (local.Ready || R.CanReadyCompatible));
             if (hosted != null)
                 Button(root, "LAUNCH MATCH", 1654, 998, 206, R.LaunchRoom, true, R.RoomCanLaunch);
 
@@ -149,16 +152,11 @@ namespace OpenZ.Multiplayer
                     break;
                 case OnlinePopup.Connection: DrawOnlineConnection(people); break;
                 case OnlinePopup.Versions: DrawRoomVersions(people); break;
+                case OnlinePopup.Compatibility: DrawRoomCompatibility(people); break;
             }
+            DrawAutomaticUpdatePrompt();
             DrawSetupMarker();
             TickOnlinePings();
-        }
-
-        void DrawVersionWarning(Transform panel, OnlinePerson[] people)
-        {
-            if (people.Length >= 2 && people.Any(person => VersionStatus(person.Id) != "Match"))
-                Button(panel, "CHECK VERSIONS / CLICK TO VIEW", 22, 517, 245,
-                    () => OpenOnlinePopup(OnlinePopup.Versions), true, height: 34);
         }
 
         string VersionStatus(string id)
@@ -171,7 +169,7 @@ namespace OpenZ.Multiplayer
         void DrawRoomVersions(OnlinePerson[] people)
         {
             var panel = OnlineDialog("GAME VERSIONS", 530, 230, 860, 580);
-            Label(panel, "Starting with different or unknown versions is strongly discouraged.", 24, 76, 800, 19, OzUi.Amber);
+            Button(panel, "MATCH COMPATIBILITY", 24, 70, 260, () => OpenOnlinePopup(OnlinePopup.Compatibility), height: 38);
             Label(panel, "PLAYER", 25, 125, 360, 16, OzUi.Muted);
             Label(panel, "VERSION", 435, 125, 160, 16, OzUi.Muted);
             Label(panel, "RELATIVE TO YOUR GAME", 605, 125, 239, 16, OzUi.Muted);
@@ -244,7 +242,6 @@ namespace OpenZ.Multiplayer
         void DrawOnlineRoster(int starts, OnlinePerson[] people, RoomBot[] bots, int[] closed, bool freeForAll, bool editable, bool officialMap)
         {
             var panel = Panel(freeForAll ? "PLAYERS" : "PLAYERS & TEAMS", 1170, 185, 690, 568);
-            DrawVersionWarning(panel, people);
             var playerRules = R.RoomRules;
             var active = people.Where(person => person.Seat >= 0).ToArray();
             var observers = people.Where(person => person.Observer).ToArray();

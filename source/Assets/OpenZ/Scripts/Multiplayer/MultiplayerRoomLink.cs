@@ -54,6 +54,7 @@ namespace OpenZ.Multiplayer
         public Bot[] Bots;
         public int[] Closed;
         public SkirmishRules Rules;
+        public RoomCompatibilityView Compatibility;
     }
 
     internal static class MultiplayerRoomPackets
@@ -104,14 +105,14 @@ namespace OpenZ.Multiplayer
             return delta;
         }
 
-        static DuelPacket Encode(DuelMessage kind, object value, int maxBytes, bool compress = false)
+        internal static DuelPacket Encode(DuelMessage kind, object value, int maxBytes, bool compress = false)
         {
             var payload = StrictUtf8.GetBytes(JsonUtility.ToJson(value));
             if (payload.Length > maxBytes) throw new InvalidDataException("Room packet exceeds its size limit.");
             return new DuelPacket(kind, payload, compress);
         }
 
-        static T Decode<T>(DuelPacket packet, DuelMessage kind, int maxBytes) where T : class
+        internal static T Decode<T>(DuelPacket packet, DuelMessage kind, int maxBytes) where T : class
         {
             if (packet?.Kind != kind || packet.Payload == null || packet.Payload.Length == 0 || packet.Payload.Length > maxBytes)
                 throw new InvalidDataException("Invalid room packet kind or length.");
@@ -145,7 +146,7 @@ namespace OpenZ.Multiplayer
                 throw new ArgumentException("The connection must belong to a joined guest.", nameof(authenticatedGuest));
         }
 
-        public bool Publish()
+        public bool Publish(RoomCompatibilityView compatibility = null)
         {
             var view = new RoomSnapshot
             {
@@ -154,7 +155,7 @@ namespace OpenZ.Multiplayer
                 Humans = room.Members.Select(member => RoomSnapshot.Human.FromMember(member, room.HostId, guest, room.RosterId(member.Id))).ToArray(),
                 Bots = room.Bots.Select(bot => new RoomSnapshot.Bot
                 { Position = bot.Position, Alliance = bot.Alliance, Difficulty = bot.Difficulty }).ToArray(),
-                Rules = room.Rules, Closed = room.ClosedPositions,
+                Rules = room.Rules, Closed = room.ClosedPositions, Compatibility = compatibility,
             };
             return peer.Send(MultiplayerRoomPackets.Snapshot(view));
         }
@@ -230,7 +231,9 @@ namespace OpenZ.Multiplayer
             if (incoming.Starts < 2 || incoming.Starts > 8 || incoming.Capacity < 2 || incoming.Capacity > incoming.Starts ||
                 incoming.Revision < 0 || incoming.Sequence <= 0 ||
                 string.IsNullOrEmpty(incoming.Map) || incoming.Humans == null || incoming.Bots == null ||
-                OzAiMapCatalog.FindSkirmishMap(incoming.Map)?.Starts != incoming.Starts || incoming.Humans.Length > 8 || incoming.Bots.Length > incoming.Starts ||
+                (incoming.Compatibility?.LocalIssue != RoomCompatibilityIssue.Map &&
+                    OzAiMapCatalog.FindSkirmishMap(incoming.Map)?.Starts != incoming.Starts) ||
+                incoming.Humans.Length > 8 || incoming.Bots.Length > incoming.Starts ||
                 incoming.Rules?.Valid != true || incoming.Closed == null || incoming.Closed.Any(position => position < 0 || position >= incoming.Starts) ||
                 incoming.Humans.Any(member => member == null || member.Position < -1 || member.Position >= incoming.Starts) ||
                 incoming.Bots.Any(bot => bot == null || bot.Position < 0 || bot.Position >= incoming.Starts ||

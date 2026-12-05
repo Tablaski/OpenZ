@@ -78,6 +78,7 @@ namespace OpenZ.Multiplayer.Editor
         {
             string folder = Path.GetDirectoryName(report.summary.outputPath);
             File.WriteAllText(Path.Combine(folder, "FORK_BUILD.json"), resourceIdentity == null ? JsonUtility.ToJson(identity, true) : JsonUtility.ToJson(resourceIdentity, true));
+            RoomCompatibility.WriteBuildManifest(folder);
         }
     }
 }

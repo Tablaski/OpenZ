@@ -132,7 +132,16 @@ namespace OpenZ.Multiplayer
         public RoomMember[] Members => members.Values.ToArray();
         public RoomBot[] Bots => bots.Values.OrderBy(bot => bot.Position).ToArray();
         public int[] ClosedPositions => closed.OrderBy(position => position).ToArray();
-        public SkirmishRules Rules => rules.Copy();
+        SkirmishRules compatibleRules;
+        public SkirmishRules Rules => (compatibleRules ?? rules).Copy();
+        internal SkirmishRules RequestedRules => rules.Copy();
+
+        internal void ApplyCompatibleRules(SkirmishRules effective, bool changed)
+        {
+            RequireSetup();
+            compatibleRules = effective;
+            if (changed) InvalidateReady();
+        }
         public bool SupportsTeams => CanFormTeams(Starts - closed.Count);
         internal static bool CanFormTeams(int positions) => positions >= 3;
 
@@ -504,7 +513,7 @@ namespace OpenZ.Multiplayer
 
             world.ConfigureSkirmishBots(Bots.Select(bot => ((Team)(bot.Position + 1), bot.Difficulty)), seed);
             world.SetSkirmishAlliances(alliances);
-            world.ConfigureSkirmishRules(rules, ClosedPositions, officialMap: OzAiMapCatalog.FindOfficialMap(Map) != null);
+            world.ConfigureSkirmishRules(compatibleRules ?? rules, ClosedPositions, officialMap: OzAiMapCatalog.FindOfficialMap(Map) != null);
             if (endWhenHumansEliminated)
                 world.SetMultiplayerHumanSeats(members.Values.Where(member => member.Seat.MayUsePlayerCommands)
                     .Select(member => (Team)(member.Seat.Position + 1)));

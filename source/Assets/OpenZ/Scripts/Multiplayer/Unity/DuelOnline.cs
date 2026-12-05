@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,12 +13,13 @@ namespace OpenZ.Multiplayer
 {
     [Serializable] public sealed class DuelOnlineSettings
     {
-        public string ServiceUrl = DuelServiceConfiguration.ServiceUrl;
+        public string ServiceUrl = "";
         public static string CurrentService => Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL") ?? PlayerPrefs.GetString("oz_duel_service", Load().ServiceUrl);
         public static DuelOnlineSettings Load()
         {
             var asset = Resources.Load<TextAsset>("OpenZ/DuelOnline");
-            var settings = asset ? JsonUtility.FromJson<DuelOnlineSettings>(asset.text) : new DuelOnlineSettings();
+            string json = asset ? asset.text : ReadPlayerData("OPENZ_ONLINE");
+            var settings = json == null ? new DuelOnlineSettings() : JsonUtility.FromJson<DuelOnlineSettings>(json);
             string configured = Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL");
             if (!string.IsNullOrWhiteSpace(configured)) settings.ServiceUrl = configured;
             return settings;
@@ -29,6 +31,39 @@ namespace OpenZ.Multiplayer
                 throw new ArgumentException("Online play is not configured yet. Set up the invitation service first, or use Advanced TCP/IP.");
             return uri.GetLeftPart(UriPartial.Authority);
         }
+
+        internal static string ReadPlayerData(string name)
+        {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            IntPtr module = GetModuleHandleW(null);
+            if (module == IntPtr.Zero) return null;
+            IntPtr resource = FindResourceW(module, name, new IntPtr(10)); // RT_RCDATA
+            if (resource == IntPtr.Zero) return null;
+            uint size = SizeofResource(module, resource);
+            if (size == 0 || size > 4096) return null;
+            IntPtr loaded = LoadResource(module, resource);
+            IntPtr data = loaded == IntPtr.Zero ? IntPtr.Zero : LockResource(loaded);
+            if (data == IntPtr.Zero) return null;
+            var bytes = new byte[(int)size];
+            Marshal.Copy(data, bytes, 0, bytes.Length);
+            return Encoding.UTF8.GetString(bytes);
+#else
+            return null;
+#endif
+        }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern IntPtr GetModuleHandleW(string module);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern IntPtr FindResourceW(IntPtr module, string name, IntPtr type);
+        [DllImport("kernel32.dll")]
+        static extern uint SizeofResource(IntPtr module, IntPtr resource);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LockResource(IntPtr resource);
+#endif
     }
     [Serializable] sealed class DuelOnlineRequest { public string name, fingerprint, admissionProof; public bool skirmish, privateAdmission; public int skirmishProtocol; }
     [Serializable] sealed class DuelRoomResponse { public string room, secret, seat, role, error; public bool skirmish, privateAdmission; public int id, skirmishProtocol; }

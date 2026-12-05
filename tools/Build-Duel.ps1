@@ -1,7 +1,20 @@
-param([string]$Unity = '', [string]$OutputDirectory = '', [switch]$ShowProgress)
+param([string]$Unity = '', [string]$OutputDirectory = '', [switch]$ShowProgress, [switch]$RequireOnlineConfiguration)
 $ErrorActionPreference = 'Stop'
 $duelRoot = Split-Path $PSScriptRoot -Parent
 $duelProject = Join-Path $duelRoot 'source'
+if ($RequireOnlineConfiguration) {
+    $duelConfiguration = Join-Path $duelRoot '.local/DuelOnline.json'
+    if (-not (Test-Path -LiteralPath $duelConfiguration -PathType Leaf)) {
+        throw 'Restore the local DuelOnline.json before building a distribution player.'
+    }
+    $duelSettings = Get-Content -LiteralPath $duelConfiguration -Raw | ConvertFrom-Json
+    $duelOrigin = $null
+    if (-not [Uri]::TryCreate($duelSettings.ServiceUrl, [UriKind]::Absolute, [ref]$duelOrigin) -or
+        $duelOrigin.Scheme -cne 'https' -or $duelOrigin.UserInfo -or $duelOrigin.Query -or
+        $duelOrigin.Fragment -or $duelOrigin.AbsolutePath -cne '/') {
+        throw 'DuelOnline.json must contain an HTTPS service origin.'
+    }
+}
 if (-not (Test-Path -LiteralPath (Join-Path $duelProject 'Packages/org.openz.datachannel/Plugins/x86_64/datachannel.dll'))) {
     throw 'The WebRTC native dependency is missing. Run tools/Build-DuelNative.ps1 first.'
 }

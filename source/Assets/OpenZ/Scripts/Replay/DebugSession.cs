@@ -29,7 +29,7 @@ namespace OpenZ.Replay
         Camera lens;
         DebugReport report;
         Task<string> saving;
-        bool armed, pending, reading, oldPaused, introductionSeen, introducing;
+        bool armed, pending, reading, oldPaused, introductionSeen, introducing, showingReportGuide;
         float oldScale;
         double pressedAt = double.NegativeInfinity, noticeUntil, playTick, nextNetworkSample;
         long firstTick, selectedTick;
@@ -40,7 +40,7 @@ namespace OpenZ.Replay
         internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug &&
             (debug.clip != null || debug.introducing || debug.pending);
         internal bool Armed => armed;
-        internal bool ShowingIntroduction => introducing;
+        internal bool HasHelpOverlay => introducing || showingReportGuide;
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
         internal static readonly Color IntentInk = new Color32(255, 232, 118, 255);
         bool showIntents;
@@ -115,7 +115,7 @@ namespace OpenZ.Replay
                 selectedTick = Math.Min(report.triggerTick, (long)playTick);
                 if (selectedTick >= report.triggerTick) reading = false;
             }
-            if (clip != null && !pending && !capturingIncidentImage && saving == null && battlefieldControl == 0 &&
+            if (clip != null && !pending && !showingReportGuide && !capturingIncidentImage && saving == null && battlefieldControl == 0 &&
                 Application.isFocused && !EditingText && kb?.spaceKey.wasPressedThisFrame == true)
                 TogglePlayback();
             if (saving?.IsCompleted == true)
@@ -217,6 +217,9 @@ namespace OpenZ.Replay
             var fragment = capture.Freeze(trigger);
             if (fragment.FramesInMemory.Length == 0) return;
             clip = fragment;
+            showingReportGuide = PlayerPrefs.GetInt(OzForkPreferences.DebugReportGuideSeenKey, 0) == 0;
+            localFogReview = !DuelRuntime.Active && !world.DuelIsReplica;
+            reviewFogHidden = false;
             ResetPlaybackControls();
             incidentImage = null;
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
@@ -282,8 +285,11 @@ namespace OpenZ.Replay
             if (clip == null && !introducing) return;
             ResetBattlefieldGesture();
             if (clip != null) RestoreLiveViews();
+            if (reviewFogHidden) ResetReviewRenderHistory();
+            reviewFogHidden = false;
             clip = null;
             introducing = false;
+            showingReportGuide = false;
             EditingText = false;
             capturingIncidentImage = false;
             incidentImage = null;

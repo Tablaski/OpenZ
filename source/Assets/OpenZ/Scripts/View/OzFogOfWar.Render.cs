@@ -468,9 +468,16 @@ namespace OpenZ
         static bool PlayerView(Camera c) =>
             c && c.cameraType == CameraType.Game && (c.targetTexture == null || c.CompareTag("MainCamera")) && c.TryGetComponent<RtsCamera>(out var r) && r.enabled;
 
+        internal static bool HasRadarLossFog => I && I.radarFog;
+
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             if ((!wanted && !radarFog) || mask == null || !PlayerView(cam) || !GateCamera(cam)) return;
+            if (Replay.DebugSession.For(game)?.HidesReviewFog(cam) == true)
+            {
+                RestoreDither();
+                return;
+            }
             if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
             {
                 if (radarFog && radarGroundPass != null)

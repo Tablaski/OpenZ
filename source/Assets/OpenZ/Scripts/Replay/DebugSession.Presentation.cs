@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenZ.Multiplayer;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -36,6 +37,13 @@ namespace OpenZ.Replay
         readonly List<Mesh> bakedMeshes = new List<Mesh>();
         double scanAt;
         int cachedModels, historicalFrame;
+        bool localFogReview, reviewFogHidden;
+
+        bool CanToggleReviewFog => clip != null && !pending && localFogReview && !DuelRuntime.Active &&
+            world != null && !world.DuelIsReplica && Sim.ZBattleSight.RadarFog(OzRadarLoss.RuleFor(world)) &&
+            OzFogOfWar.HasRadarLossFog;
+
+        internal bool HidesReviewFog(Camera camera) => camera == lens && reviewFogHidden && CanToggleReviewFog;
 
         static string ModelKey(DebugUnit unit) => unit.type + ":" + unit.owner;
 

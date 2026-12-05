@@ -58,7 +58,7 @@ namespace OpenZ.Replay
         {
             var p = new Vector2(position.x, Screen.height - position.y) / Scale;
             return clip != null && (Side.Contains(p) || UnitOrdersShown && UnitOrders.Contains(p) ||
-                ControlsToggle.Contains(p) || IntentToggle.Contains(p) ||
+                ControlsToggle.Contains(p) || IntentToggle.Contains(p) || FogToggle.Contains(p) ||
                 showControls && Timeline.Contains(p)) || hud && hud.IsOverUi(position);
         }
 
@@ -75,6 +75,7 @@ namespace OpenZ.Replay
             {
                 var runtime = Multiplayer.DuelRuntime.Active ? Multiplayer.DuelRuntime.I : null;
                 if (introducing && !pending) DrawIntroduction();
+                else if (showingReportGuide && !pending) DrawReportGuide();
                 else if (clip != null && !pending)
                 {
                     var frame = clip.At(selectedTick);
@@ -160,6 +161,40 @@ namespace OpenZ.Replay
                 "Join ZZone on Discord: " + inviteUrl, "Open the ZZone server invite.", introductionLink))
                 OzLinks.Open(OzLinks.DebugDiscordInvite, "Debug Mode help");
             if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton)) Close(true);
+        }
+
+        static readonly (GUIContent Heading, GUIContent Body)[] ReportGuide =
+        {
+            (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
+            (new GUIContent("Mark the problem"), new GUIContent("Double-click a unit to add or remove its highlight. Left-drag on the map to draw an area. Right-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
+            (new GUIContent("Review the recording"), new GUIContent("Click or drag the timeline to seek. Play/Pause or Space toggles playback when you are outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS clears the playback bar from view.")),
+            (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
+            (new GUIContent("Save or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SAVE REPORT exports one ZIP. Use OPEN FOLDER to find it after saving. CANCEL discards the draft. Both return to the match with Debug Mode still armed."))
+        };
+
+        void DrawReportGuide()
+        {
+            float boxWidth = Mathf.Min(600, Width - 24), textWidth = boxWidth - 40;
+            float height = 88;
+            foreach (var section in ReportGuide) height += 28 + label.CalcHeight(section.Body, textWidth);
+            var box = new Rect((Width - boxWidth) * .5f, (Height - height) * .5f, boxWidth, height);
+            if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .45f));
+            DrawReplayPanel(box);
+            GUI.Label(new Rect(box.x + 20, box.y + 13, textWidth, 26), "USING THE DEBUG REPORT", heading);
+            float y = box.y + 45;
+            foreach (var section in ReportGuide)
+            {
+                GUI.Label(new Rect(box.x + 20, y, textWidth, 20), section.Heading, playbackLabel);
+                float textHeight = label.CalcHeight(section.Body, textWidth);
+                GUI.Label(new Rect(box.x + 20, y + 20, textWidth, textHeight), section.Body, label);
+                y += 28 + textHeight;
+            }
+            if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton))
+            {
+                showingReportGuide = false;
+                PlayerPrefs.SetInt(OzForkPreferences.DebugReportGuideSeenKey, 1);
+                PlayerPrefs.Save();
+            }
         }
 
         void PrepareStyles()
@@ -369,8 +404,9 @@ namespace OpenZ.Replay
         bool showControls;
         float PlaybackWidth => Mathf.Min(Width - 24, 860);
         Rect Timeline => new Rect((Width - PlaybackWidth) * .5f, Height - 154, PlaybackWidth, 86);
-        Rect ControlsToggle => new Rect((Width - 286) * .5f, Height - 62, 150, 28);
+        Rect ControlsToggle => new Rect((Width - 422) * .5f, Height - 62, 150, 28);
         Rect IntentToggle => new Rect(ControlsToggle.xMax + 8, ControlsToggle.y, 128, 28);
+        Rect FogToggle => new Rect(IntentToggle.xMax + 8, IntentToggle.y, 128, 28);
 
         void ResetPlaybackControls()
         {
@@ -393,6 +429,16 @@ namespace OpenZ.Replay
                 PlayerPrefs.SetInt(ShowIntentsKey, showIntents ? 1 : 0);
                 PlayerPrefs.Save();
             }
+            bool fogAvailable = CanToggleReviewFog;
+            GUI.enabled = saving == null && fogAvailable;
+            if (HelpButton(FogToggle, fogAvailable ? reviewFogHidden ? "FOG OF WAR OFF" : "FOG OF WAR ON" : "FOG OF WAR",
+                fogAvailable ? "Toggle radar-loss fog for this report." : "Available in solo and local skirmish when radar loss is causing fog.",
+                reviewFogHidden ? selectedButton : button))
+            {
+                reviewFogHidden = !reviewFogHidden;
+                ResetReviewRenderHistory();
+            }
+            GUI.enabled = saving == null;
             if (showControls)
             {
                 var panel = Timeline;

@@ -8,9 +8,13 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 38;
+        public const int Schema = 39;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
+        internal static string DebugReportGuideSeenKey => debugReportGuideSeenKey ??=
+            "oz_vk_debug_report_guide_seen_" + Replay.DebugClip.Hash(Path.DirectorySeparatorChar == '\\'
+                ? Application.dataPath.ToUpperInvariant() : Application.dataPath);
+        static string debugReportGuideSeenKey;
         [Serializable] public sealed class Entry { public string key, kind, value; }
         [Serializable] public sealed class Snapshot { public int schema = Schema; public string fork = OzForkVersion.Number; public List<Entry> preferences = new List<Entry>(); }
         string lastJson;
@@ -73,6 +77,7 @@ namespace OpenZ
                 Add("oz_demo_speed", "Float");
                 Add("oz_dev", "Int");
                 Add(Replay.DebugSession.ShowIntentsKey, "Int");
+                Add(DebugReportGuideSeenKey, "Int");
                 Add("oz_duel_chat_key", "Int");
                 Add("oz_duel_follow_host", "Int");
                 Add(Multiplayer.DuelMenus.FindPlayersEnabledPreference, "Int");

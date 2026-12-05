@@ -2,9 +2,18 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Look for special ZOD artwork in solo and local Skirmish when you face ZOD, and when ZOD is involved in your victory or defeat. Use the multiplayer lobby to invite friends with a magic link or connect directly through TCP/IP with up to eight players. Set up a local Skirmish to play with bots, explore AI Maps, or create maps with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use the free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings, and review key moments.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open **Multiplayer → Online Games** to find compatible players and public matches, invite a private group, or share an invitation link. Use TCP/IP for direct play with up to eight players or choose local Skirmish to play with bots. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use a free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings and review key moments.
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.287 (6 Dec 2026)
+
+- Multiplayer — Find Players is available in the Windows development downloads. Browse public games, message compatible players, and choose whom to invite directly from a public or private Find Players lobby. Public games can also share an invitation link, and hosts can create an unlisted game for people with the link.
+- Multiplayer — Private Find Players lobbies are visible to invited players who accept the invitation. Choose whether to allow Ghost spectators before opening a lobby.
+- Multiplayer — Availability can stay on, be set manually, or be limited to Find Players and multiplayer lobbies. You can resume a Solo or Skirmish game that you put on hold while browsing Find Players.
+- Replay Games — New Solo and local Skirmish recordings keep production menus and the factory list open for their recorded real-time duration in Ghost view. The minimap stays visible alongside production menus during replays.
+- Solo + Multiplayer — The Pyro Tank takes 4 min 40 s to build at base speed. The lobby accounts for its production time when comparing multiplayer builds.
+- Solo + Multiplayer — Debug Reports show unit intentions during review and preserve the match pause while you work on the report. Buildings without a rally point are easier to spot in the Factories list.
 
 ## OpenZ-VK 1.5.286 (5 Dec 2026)
 

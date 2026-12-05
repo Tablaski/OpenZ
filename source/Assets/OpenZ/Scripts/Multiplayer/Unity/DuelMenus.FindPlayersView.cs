@@ -29,7 +29,12 @@ namespace OpenZ.Multiplayer
             if (!FindOnlineConfigured) Label(root, "LOCAL PREVIEW", 965, 54, 185, 16, OzUi.Amber);
             Button(root, "NOTIFICATIONS", 1164, 45, 188, () => { findDialog = FindDialog.Notifications; dirty = true; });
             string availability = findMode switch { 0 => "ALWAYS", 1 => "MANUAL", _ => "OFF" };
-            Button(root, "AVAILABILITY / " + availability, 1364, 45, 223, () => { findDialog = FindDialog.Availability; dirty = true; });
+            Button(root, "AVAILABILITY / " + availability, 1364, 45, 223, () =>
+            {
+                findModeDraft = findMode;
+                findDialog = FindDialog.Availability;
+                dirty = true;
+            });
             Button(root, name, 1599, 45, 262, () => { findDraft = name; findDialog = FindDialog.Name; dirty = true; });
             Button(root, "PLAYERS LOOKING", 60, 137, 242, () => { findGames = false; dirty = true; }, !findGames);
             Button(root, "PUBLIC GAMES", 310, 137, 223, () => { findGames = true; dirty = true; }, findGames);
@@ -327,14 +332,14 @@ namespace OpenZ.Multiplayer
                 30, 79, 974, 23, OzUi.Ink).Body(30, 79, 974);
             string[] labels = { "I'M ALWAYS AVAILABLE TO PLAY MULTIPLAYER", "I'LL SET MY AVAILABILITY MYSELF", "DISABLE FOR NOW" };
             string[] explanations = { "While the game is open, other players can see your name and activity. You receive alerts for players, seats, messages and invitations.",
-                "Use the small PvP button to appear in Find Players and receive alerts only when you switch it on.",
+                "The PvP button and alerts stay on. Use the button to choose when other players can see you in Find Players.",
                 "Stay hidden and turn off background alerts. You can still open Find Players yourself." };
             for (int i = 0; i < labels.Length; i++)
             {
                 int mode = i;
-                var button = Button(panel, "     " + labels[i], 30, 144 + i * 105, 974, () => { findMode = mode; dirty = true; },
-                    findMode == i, height: 51, alignLeft: true);
-                FindIndicator(button, 17, 18, 14, findMode == i ? (Color)OzUi.GM950 : FindQuiet, findMode != i);
+                var button = Button(panel, "     " + labels[i], 30, 144 + i * 105, 974, () => { findModeDraft = mode; dirty = true; },
+                    findModeDraft == i, height: 51, alignLeft: true);
+                FindIndicator(button, 17, 18, 14, findModeDraft == i ? (Color)OzUi.GM950 : FindQuiet, findModeDraft != i);
                 Label(panel, explanations[i], 48, 202 + i * 105, 950, 17, OzUi.Muted).Body(48, 202 + i * 105, 950);
             }
             if (FindOnlineConfigured && findDialog != FindDialog.Welcome)
@@ -394,14 +399,13 @@ namespace OpenZ.Multiplayer
             bool local = findPausedGame;
             var backdrop = Hud.Img(root, "PvP shade", new Color(0, 0, 0, local ? .37f : .03f));
             backdrop.rectTransform.Fill(); backdrop.raycastTarget = true;
-            float y = FindPvPPanelY;
-            var panel = Panel("PvP", 17, y, 616, findAvailable ? 750 : 493);
+            var panel = Panel("PvP", 17, FindPvPPanelY, 616, FindTracksAlerts ? 750 : 493);
             Label(panel, local ? FindHeldMode.ToUpperInvariant() + " PAUSED" : FindActivity.ToUpperInvariant(), 417, 20, 175, 17, OzUi.Muted);
             Label(panel, "My status", 23, 73, 175, 22, OzUi.Ink);
             FindStatusChoice(panel, "AVAILABLE", 207, 60, 161, true);
             FindStatusChoice(panel, "NOT AVAILABLE", 378, 60, 215, false);
             float cursor = 119;
-            if (findAvailable)
+            if (FindTracksAlerts)
             {
                 for (int i = 0; i < FindAlertTitles.Length; i++)
                 {
@@ -433,8 +437,8 @@ namespace OpenZ.Multiplayer
             if (local)
                 Label(panel, "View Lobby puts your " + FindHeldMode + " game on hold. You can return from Find Players. Starting or joining online multiplayer ends your local game.",
                     24, cursor, 568, 18, OzUi.Muted).Body(24, cursor, 568);
-            Button(panel, local ? "RESUME GAME" : "CLOSE", 24, cursor + 85, 217, CloseFindPage);
-            Button(panel, "VIEW LOBBY", 370, cursor + 85, 222, OpenFindPlayers, true);
+            Button(panel, local && !findStatusFromLobby ? "RESUME GAME" : "CLOSE", 24, cursor + 85, 217, CloseFindPage);
+            if (!findStatusFromLobby) Button(panel, "VIEW LOBBY", 370, cursor + 85, 222, OpenFindPlayers, true);
         }
 
         void FindStatusChoice(Transform parent, string title, float x, float y, float width, bool available)
@@ -499,46 +503,47 @@ namespace OpenZ.Multiplayer
             };
         }
 
-        float FindPvPPanelY => SceneManager.GetActiveScene().name == "MainMenu" ? 305 : 57;
+        const float FindPvPPanelY = 57;
         void UpdatePvPStrip()
         {
             bool main = SceneManager.GetActiveScene().name == "MainMenu" && originalMenu;
             bool showUpdate = main && page == Page.Entry && findLatestRelease != null;
-            bool showStatus = findEnabled && findMode != 2 && (main || OpenZHud.I && !FindBriefing) && page is not (Page.FindPlayers or Page.ReplayViewer) &&
+            bool showStatus = findEnabled && (findMode == 1 || findMode == 0 && (main || OpenZHud.I && !FindBriefing) &&
+                page is not (Page.FindPlayers or Page.ReplayViewer)) &&
                 (PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag);
             bool show = canvas && (showStatus || showUpdate);
             int category = -1;
-            if (findAvailable)
+            if (FindTracksAlerts)
                 for (int i = findCounts.Length - 1; i >= 0; i--)
-                    if (findCounts[i] > 0) { category = i; break; }
+                    if (findCounts[i] > 0 && (findAlerts & (1 << i)) != 0) { category = i; break; }
+            bool blocked = FindStatusBlocked;
             int key = show ? (main ? 100 : 0) + (page == Page.PvP ? 200 : 0) + (findAvailable ? 300 : 0) + (showStatus ? 2000 : 0) +
-                (showUpdate ? 1000 : 0) + (category + 1) * 10 + findToast + 1 : -2;
+                (showUpdate ? 1000 : 0) + (blocked ? 4000 : 0) + (FindLocalGame ? 8000 : 0) + (category + 1) * 10 + findToast + 1 : -2;
             if (key == findStatusKey) return;
             findStatusKey = key;
             if (findStatusRoot) { findStatusRoot.gameObject.SetActive(false); Destroy(findStatusRoot.gameObject); }
             if (!show) return;
             findStatusRoot = Hud.Node("PvP status and notifications", canvas.transform);
             findStatusRoot.Fill();
-            float x = main ? 596 : 132, y = main ? 129 : 14;
+            const float x = 17, y = 14;
             RectTransform status = null;
             if (showStatus)
             {
-                status = Button(findStatusRoot, "PvP", x, y, 66, OpenPvPStatus, height: 30, alignLeft: true, rightPadding: 22);
+                status = Button(findStatusRoot, "PvP", x, y, 66, OpenPvPStatus, enabled: !blocked, height: 30, alignLeft: true, rightPadding: 22);
                 FindIndicator(status, 46, 9, 12, category < 0 ? FindQuiet : FindAlertColors[category], !findAvailable);
             }
             if (showUpdate) BuildFindUpdateNotice();
-            if (showStatus && findToast >= 0 && page != Page.PvP)
+            if (showStatus && !blocked && findToast >= 0 && page != Page.PvP)
             {
                 var toast = Hud.Node("PvP notification", findStatusRoot);
-                toast.TL(main ? OzMenuLayout.MenuX : 17, main ? OzMenuLayout.LogoY + OzMenuLayout.LogoH + 4 : FindPvPPanelY,
-                    460, main ? 31 : 92);
+                toast.TL(x, FindPvPPanelY, 460, main ? 31 : 92);
                 Hud.Plate(toast, "lg", 0, OzUi.AmberLo).raycastTarget = false;
                 if (main) FindIndicator(toast, 13, 9, 13, FindAlertColors[findToast], false);
                 else Label(toast, FindAlertTitles[findToast].ToUpperInvariant(), 17, 13, 427, 19, OzUi.Amber).graphic.raycastTarget = false;
                 Label(toast, FindAlertText(findToast), main ? 35 : 17, main ? 5 : 47, main ? 410 : 427, 17, OzUi.Ink).graphic.raycastTarget = false;
             }
             if (OpenZHud.I && status) OpenZHud.I.AddBlocker(status);
-            if (status && page != Page.PvP) AddPvPStatusTip(status, x + 72, y, main);
+            if (status && !blocked && page != Page.PvP) AddPvPStatusTip(status, x + 72, y, !FindLocalGame);
         }
 
         void AddPvPStatusTip(RectTransform status, float x, float y, bool main)

@@ -63,6 +63,7 @@ namespace OpenZ
         Image blackFade, backdrop, vignette, selectWash; RawImage gradLeft, gradBottom;
         RawImage[] bgPoster, bgLive, bgBlur;
         RectTransform mainRoot, selectRoot, loadingRoot; CanvasGroup mainCg, selectCg, loadingCg;
+        internal bool IsLoadingSolo => view == View.Loading;
         Image logo; OzText eyebrow, footer, footer2; Image underline, rail; OzAnniversaryBadge badge30;
         RectTransform caption; CanvasGroup captionCg; OzText captionTitle, captionSub; (Image bg, Image edge, OzText text) captionChip; OzText testChipText;
         OzText versionLabel;

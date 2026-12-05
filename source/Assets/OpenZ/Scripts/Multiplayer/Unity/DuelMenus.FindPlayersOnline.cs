@@ -99,8 +99,9 @@ namespace OpenZ.Multiplayer
 
         void RefreshFindOnline()
         {
-            bool searching = findAvailable || page == Page.FindPlayers;
-            if (string.IsNullOrWhiteSpace(name) || name.Equals("PLAYER", StringComparison.OrdinalIgnoreCase)) return;
+            bool searching = FindTracksAlerts || page == Page.FindPlayers;
+            bool named = !string.IsNullOrWhiteSpace(name) && !name.Equals("PLAYER", StringComparison.OrdinalIgnoreCase);
+            if (!named && (findAvailable || findMode != 1)) return;
             if (findOnline == null)
             {
                 if (!searching && findHostLink == null) return;
@@ -118,7 +119,7 @@ namespace OpenZ.Multiplayer
             }
             if (findOnline.UserId == null)
             {
-                findOnline.SignIn(FindPlayersText.Clean(name, 32));
+                findOnline.SignIn(named ? FindPlayersText.Clean(name, 32) : "OpenZ Player");
                 return;
             }
             if (findOnlineRefreshing)
@@ -268,7 +269,7 @@ namespace OpenZ.Multiplayer
             switch (packet.type)
             {
                 case "message":
-                    if (!findAvailable || !Guid.TryParseExact(packet.id, "N", out _) ||
+                    if (!FindTracksAlerts || !Guid.TryParseExact(packet.id, "N", out _) ||
                         findState.messages.Any(message => message.from == sender && message.id == packet.id)) return;
                     string messageText = FindPlayersText.Clean(packet.text, 160);
                     if (messageText.Length == 0) return;

@@ -134,13 +134,13 @@ namespace OpenZ.Replay
             string[] paragraphs =
             {
                 $"Debug keeps up to {DebugCapture.WindowSeconds} seconds of recent play in memory so you can report a bug after it happens. It may slightly affect performance.",
-                "When you spot a bug, press Tab twice quickly to pause and open a report. Describe what happened and save it as a ZIP.",
-                "ZIP reports are saved in:\n" + DebugDirectory,
+                "When you spot a bug, press Tab twice quickly to pause and open a report. Describe what happened and save the report.",
+                "Each saved report creates one ZIP in:\n" + DebugDirectory,
                 "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling.",
-                "Join the ZZone Discord server and send the ZIP to ValKognito in #openz-vk-fork."
+                "Join the ZZone Discord server and send your ZIPs to ValKognito in #openz-vk-fork."
             };
             float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
-            string inviteUrl = OzLinks.Get(OzLinks.Discord);
+            string inviteUrl = OzLinks.Get(OzLinks.DebugDiscordInvite);
             const float linkHeight = 23f;
             float height = 88 + (string.IsNullOrEmpty(inviteUrl) ? 0 : linkHeight);
             foreach (string paragraph in paragraphs) height += label.CalcHeight(new GUIContent(paragraph), textWidth) + 10;
@@ -158,7 +158,7 @@ namespace OpenZ.Replay
             }
             if (!string.IsNullOrEmpty(inviteUrl) && HelpButton(new Rect(box.x + 20, y, textWidth, linkHeight),
                 "Join ZZone on Discord: " + inviteUrl, "Open the ZZone server invite.", introductionLink))
-                OzLinks.Open(OzLinks.Discord, "Debug Mode help");
+                OzLinks.Open(OzLinks.DebugDiscordInvite, "Debug Mode help");
             if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton)) Close(true);
         }
 

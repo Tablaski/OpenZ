@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Stopwatch = System.Diagnostics.Stopwatch;
 using OpenZ.Sim;
@@ -9,6 +10,31 @@ using UnityEngine;
 
 namespace OpenZ.Multiplayer
 {
+    [Serializable]
+    internal sealed class DebugNetworkReport
+    {
+        public string route;
+        public bool connected, binaryStateEvents, compressedState;
+        public int sendQueueBytes, receiveQueueBytes, interpolationMs, receiveBudgetMs, targetSnapshotHz;
+        public DebugNetworkLink[] links;
+        public DebugNetworkSample[] recentSamples;
+    }
+
+    [Serializable]
+    internal sealed class DebugNetworkLink
+    {
+        public string team, route;
+        public bool connected;
+        public double rttMs = -1, rttVariationMs = -1, baselineRttMs = -1, lastPacketAgeMs = -1;
+    }
+
+    [Serializable]
+    internal sealed class DebugNetworkSample
+    {
+        public string route;
+        public float matchSeconds, windowSeconds, rttMs, stateHz, stateGapMs, queueWaitMs, queueKiB, wireStateKiBPerSecond;
+    }
+
     public sealed partial class DuelRuntime
     {
         internal const int DefaultSnapshotHz = 15, DefaultReceiveBudgetMs = 3;
@@ -18,6 +44,7 @@ namespace OpenZ.Multiplayer
         static readonly UTF8Encoding ReportEncoding = new UTF8Encoding(false, true);
         internal struct DiagnosticSample
         {
+            public string Route;
             public float MatchTime, WindowSeconds, Frame, Main, Gpu, Ping, StateCost, Rate, Gap, Wait, QueueKiB, Fps, PayloadKiBPerSecond;
             public int TargetHz;
         }
@@ -50,6 +77,53 @@ namespace OpenZ.Multiplayer
 
         internal DiagnosticSample GetDiagnostic(int index)
             => diagnosticHistory[(diagnosticNext + DiagnosticHistorySize - DiagnosticCount + index) % DiagnosticHistorySize];
+
+        internal DebugNetworkReport CaptureDebugNetwork()
+        {
+            string route = TransportLabel;
+            double now = Now;
+            var transport = RoomTransport;
+            var links = transport != null ? transport.Remotes.Select(link => new DebugNetworkLink {
+                team = DebugNetworkTeam(link).ToString(),
+                route = transport.IsTcp ? "TCP" : link.Input != null ? "SFU" :
+                    link.Rtc != null && link.Ready ? link.Rtc.UsesRelay ? "TURN" : "DIRECT" : null,
+                connected = link.Ready,
+                rttMs = link.Ping > 0 ? link.Ping : -1,
+                rttVariationMs = link.HasPingVariation ? link.Jitter : -1,
+                baselineRttMs = double.IsPositiveInfinity(link.BasePing) ? -1 : link.BasePing,
+                lastPacketAgeMs = link.LastPacketAt > 0 ? (now - link.LastPacketAt) * 1000 : -1
+            }).ToArray() : peer == null ? Array.Empty<DebugNetworkLink>() : new[] { new DebugNetworkLink {
+                team = (IsHost ? DebugGuestTeam : LocalTeam == Team.Red ? Team.Blue : Team.Red).ToString(),
+                route = route, connected = Connected,
+                rttMs = PingMs > 0 ? PingMs : -1,
+                lastPacketAgeMs = lastReceive > 0 ? (now - lastReceive) * 1000 : -1
+            } };
+            var samples = new DebugNetworkSample[DiagnosticCount];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var sample = GetDiagnostic(i);
+                samples[i] = new DebugNetworkSample {
+                    route = sample.Route, matchSeconds = sample.MatchTime, windowSeconds = sample.WindowSeconds,
+                    rttMs = sample.Ping > 0 ? sample.Ping : -1, stateHz = sample.Rate,
+                    stateGapMs = sample.Gap, queueWaitMs = sample.Wait, queueKiB = sample.QueueKiB,
+                    wireStateKiBPerSecond = sample.PayloadKiBPerSecond
+                };
+            }
+            return new DebugNetworkReport {
+                route = route, connected = Connected, links = links, recentSamples = samples,
+                sendQueueBytes = QueuedSendBytes, receiveQueueBytes = QueuedReceiveBytes,
+                interpolationMs = InterpolationMs, receiveBudgetMs = ReceiveBudgetMs, targetSnapshotHz = IsHost ? SnapshotHz : 0,
+                binaryStateEvents = BinaryStateEvents, compressedState = CompressStateUpdates
+            };
+        }
+
+        Team DebugNetworkTeam(SkirmishOnline.Link link)
+        {
+            if (!IsHost) return (Team)(RoomHostPosition + 1);
+            var member = room?.Members.FirstOrDefault(item => item.Id == RoomGuest(link.Id));
+            return member.HasValue && member.Value.Id != null && member.Value.Seat.MayUsePlayerCommands
+                ? (Team)(member.Value.Seat.Position + 1) : Team.Neutral;
+        }
 
         void ResetDiagnostics()
         {
@@ -123,6 +197,7 @@ namespace OpenZ.Multiplayer
             diagnosticPending.Gpu = Math.Max(diagnosticPending.Gpu, (float)OzFrameTimes.Gpu);
             double now = Now, elapsed = now - diagnosticStart;
             if (elapsed < .25) return;
+            diagnosticPending.Route = TransportLabel;
             diagnosticPending.MatchTime = (float)(now - perfMatchStart);
             diagnosticPending.WindowSeconds = (float)elapsed;
             long wireBytes = MatchWireStateBytes;

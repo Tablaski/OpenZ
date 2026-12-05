@@ -24,6 +24,8 @@ namespace OpenZ
         [Tooltip("CPU strength vs the human: Normal = the Zod bot 1:1, Easy = OpenZ handicap. PlayerPrefs oz_difficulty (0/1) overrides; bot vs bot is always Normal")]
         public ZBotDifficulty difficulty = ZBotDifficulty.Normal;
         internal ZBotDifficulty SoloAi2026 { get; private set; }
+        internal Multiplayer.DuelUnitPreset SoloUnitPreset { get; set; }
+        internal bool SoloHeadStartSelected { get; private set; }
         [Tooltip("Easy / Medium / Hard: CPU handicap, the player's unit unlocks and the L02 head start. Hard = the Zod CPU and build lists, plus a missile cannon on each fort")]
         public GameDifficulty gameDifficulty = GameDifficulty.Hard;
         /// <summary>
@@ -359,6 +361,7 @@ namespace OpenZ
             // choice is kept and counts again on EASY, MEDIUM and HARD. Every start path comes here (the level-start screen, quick restart, next level,
             // the scores popup's replay, a test start): ShownDifficulty is MAYHEM for a MAYHEM match. The rules only get the vehicles or not (Sim untouched).
             // duel no solo starting army
+            SoloHeadStartSelected = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && OpenZDifficulty.HeadStartToggle;
             bool headStartNow = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && OpenZDifficulty.HeadStartFor(ShownDifficulty); HeadStartMade = 0;
             HeadStartRefusedMayhem = IsMayhem && OpenZDifficulty.HeadStartToggle && !(blueBot && redBot);
             if (HeadStartRefusedMayhem) Debug.Log($"[ZGame] head start: none on MAYHEM ({level}; the saved HEAD START ON is kept for the other difficulties)");

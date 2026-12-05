@@ -238,7 +238,6 @@ namespace OpenZ.Replay
             savedPath = null;
             report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
-                version = OzForkVersion.Number, build = OzForkVersion.Label, commit = OzForkVersion.Identity.commit,
                 map = game.level, seat = (int)game.player,
                 mode = (world.Map.skirmish ? "Skirmish" : DuelRuntime.Active ? "Multiplayer" : "Solo") +
                     (DuelRuntime.Active ? " / " + DuelRuntime.I.DebugTransport : ""),
@@ -247,8 +246,9 @@ namespace OpenZ.Replay
                 triggerTick = trigger, pauseTick = trigger, firstTick = firstTick,
                 cameraFocus = cameraView.focus, cameraHeight = cameraView.height, cameraPosition = lens.transform.position,
                 cameraRotation = lens.transform.eulerAngles, cameraFov = lens.fieldOfView,
-                droppedEntries = clip.Dropped, bots = world.Bots.Select(bot => $"{bot.Team}: {bot.Difficulty}").ToArray()
+                droppedEntries = clip.Dropped
             };
+            RecordMatchMetadata(game, report);
             if (DuelRuntime.Active)
             {
                 pending = true;
@@ -323,6 +323,131 @@ namespace OpenZ.Replay
         }
 
         internal static string DebugDirectory => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Debug");
+
+        internal static void RecordMatchMetadata(ZGame game, DebugReport report)
+        {
+            var identity = OzForkVersion.Identity;
+            report.version = OzForkVersion.Number;
+            report.build = OzForkVersion.Label;
+            report.commit = identity.commit;
+            report.builtUtc = identity.builtUtc;
+            report.buildGuid = Application.isEditor ? null : Application.buildGUID;
+            report.buildDirty = identity.dirty;
+            report.unityVersion = Application.unityVersion;
+            report.platform = Application.platform.ToString();
+            report.operatingSystem = SystemInfo.operatingSystem;
+            report.graphicsApi = SystemInfo.graphicsDeviceType.ToString();
+            report.graphicsDevice = SystemInfo.graphicsDeviceName;
+
+            var world = game.World;
+            var bots = world.Bots.Select(bot => (team: bot.Team, difficulty: bot.Difficulty));
+            IEnumerable<Team> players = new[] { game.player };
+            if (DuelRuntime.Active)
+            {
+                var runtime = DuelRuntime.I;
+                report.network = runtime.CaptureDebugNetwork();
+                if (runtime.SkirmishRoom)
+                {
+                    var participants = runtime.EndMatchParticipants();
+                    players = participants.Where(player => !player.difficulty.HasValue).Select(player => player.team);
+                    if (world.DuelIsReplica)
+                        bots = participants.Where(player => player.difficulty.HasValue)
+                            .Select(player => (player.team, player.difficulty.Value));
+                }
+                else players = new[] { Team.Red, Team.Blue };
+            }
+
+            var aiSeats = bots.OrderBy(bot => bot.team).ToArray();
+            var humanTeams = players.Where(team => team != Team.Neutral && aiSeats.All(bot => bot.team != team))
+                .OrderBy(team => team).ToArray();
+            report.bots = aiSeats.Select(bot => $"{bot.team}: {bot.difficulty}").ToArray();
+            report.aiOpponentsByPlayer = humanTeams
+                .Select(team => new DebugPlayerAi {
+                    team = team.ToString(),
+                    opponents = aiSeats.Where(bot => !world.AreAllied(team, bot.team))
+                        .Select(bot => new DebugAiOpponent {
+                            team = bot.team.ToString(),
+                            profile = ZAiDifficulty.Label(bot.difficulty),
+                            generation = ZAiDifficulty.IsModern(bot.difficulty) ? "AI 2026" : "Classic OpenZ"
+                        }).ToArray()
+                }).ToArray();
+            report.battle = CaptureBattleSettings(game, humanTeams.Concat(aiSeats.Select(bot => bot.team)).OrderBy(team => team).ToArray());
+        }
+
+        static DebugBattleSettings CaptureBattleSettings(ZGame game, Team[] teams)
+        {
+            var world = game.World;
+            var duel = world.DuelConfiguration;
+            var skirmish = world.DebugSkirmishRules;
+            bool solo = duel == null && !world.Map.skirmish;
+            bool balancingAvailable = duel?.SupportsPlayerBalancing ??
+                (skirmish != null && OzAiMapCatalog.FindOfficialMap(game.level) == null);
+            var tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks);
+            var robots = world.BehaviorProfile(ZBehaviorFamily.Robots);
+            var customStats = world.CustomStatsInUse;
+            var radar = OzRadarLoss.I;
+            return new DebugBattleSettings {
+                difficulty = solo ? game.ShownDifficulty.ToString() : null,
+                dynamicsProfile = robots.id == "native" && tanks.id == "native" ? "OpenZ" :
+                    robots.id == "native" && tanks.id == ZBehaviorProfile.ExperimentalDodgeId ? "OpenZ-VK" : "Custom",
+                tankProfileId = tanks.id, tankProfileName = tanks.name, robotProfileId = robots.id, robotProfileName = robots.name,
+                unitStatsProfile = customStats?.Name ?? "OpenZ",
+                customUnitStats = customStats?.Rows.Keys.OrderBy(type => type, StringComparer.Ordinal).Select(world.S.Unit).ToArray(),
+                customShuttleHp = customStats?.ShuttleHp ?? 0, customShuttleSpeedPx = customStats?.ShuttleSpeedPx ?? 0,
+                radarLoss = OzRadarLoss.RuleFor(world).ToString(),
+                radarFogActive = radar && radar.Fog, radarZoomLocked = radar && radar.Zoom, radarJammed = radar && radar.Jammed,
+                campaignFog = OzFogOfWar.Wanted,
+                unitRoster = solo ? game.SoloUnitPreset.ToString() : duel?.UnitPreset.ToString() ??
+                    (skirmish?.CustomRoster == true ? "Custom" : skirmish?.ClassicUnits == true ? "Z1996" : "OpenZ"),
+                allowedUnits = DuelUnitRoster.All.Concat(new[] { ZBigTanks.Mammoth, ZBigTanks.Bizon })
+                    .Distinct().Where(world.DuelAllowsUnit).ToArray(),
+                worldSeed = game.seed, gameSpeed = game.gameSpeed,
+                nativeMapTech = world.UseNativeMapTech,
+                vehicleFactoryTech = world.MapFactoryTech("vehicle_factory"), robotFactoryTech = world.MapFactoryTech("robot_factory"),
+                planningSeconds = skirmish?.PlanningSeconds ?? duel?.PlanningSeconds ?? 0,
+                mayhem = solo && game.IsMayhem,
+                headStartSelected = solo && game.SoloHeadStartSelected,
+                headStartUnits = solo ? ZGame.HeadStartMade : 0,
+                headStartRefusedMayhem = solo && ZGame.HeadStartRefusedMayhem,
+                startingShuttle = solo && (game.level == "L16" && ZWorld.ShuttlePlayableDeviation && ZWorld.ShuttleOn ||
+                    game.level == "L17" && ZWorld.L17ShuttlesDeviation && ZWorld.L17StartShuttle ||
+                    game.level == "L18" && ZWorld.L18ShuttleDeviation && ZWorld.L18StartShuttle),
+                retryEvilZod = solo && world.EvilRetryId >= 0,
+                classicMissileLauncher = world.ClassicMissileLauncher, heavy1996 = world.UseHeavy1996,
+                nerfedHowitzers = world.DuelNerfedHowitzers, friendlyFire = world.SkirmishFriendlyFire,
+                allForOne = world.SkirmishAllForOne, tankDamageEffects = OzBattleOptions.Damage(world),
+                playerBalancingAvailable = balancingAvailable,
+                playerBalancingEnabled = duel?.AppliesPlayerBalancing ?? (skirmish != null &&
+                    (skirmish.BuildPercent.Any(percent => percent != 100) || skirmish.Extras.Any(unit => !string.IsNullOrEmpty(unit)) ||
+                    skirmish.AiIdleSeconds.Any(seconds => seconds > 0) || skirmish.AiFactoryCapture.Any(mode => mode > 0))),
+                smootherPathing = ZWorld.PathV3Deviation, friendlyUnitsOverlap = ZWorld.FriendsOverlap,
+                fastUnitsOvertake = ZWorld.OvertakeDeviation, enemyStrikeGroups = ZWorld.StrikeGroupDeviation,
+                highGroundRange = ZWorld.HighGroundDeviation, lavaBurnsRobots = ZWorld.LavaDeviation,
+                landableShuttleOrders = OzShuttleOrdersOption.LandableOnly, tacticalPause = !DuelRuntime.Active && OzTacticalPause.On,
+                seats = teams.Select(team => CaptureBattleSeat(world, team, teams, duel, skirmish)).ToArray()
+            };
+        }
+
+        static DebugBattleSeat CaptureBattleSeat(ZWorld world, Team team, Team[] teams, DuelRules duel, SkirmishRules skirmish)
+        {
+            int slot = (int)team - 1;
+            bool handicap = duel?.AppliesPlayerBalancing == true && duel.HandicapSlot == slot;
+            var army = duel?.EffectiveFor(slot);
+            return new DebugBattleSeat {
+                team = team.ToString(),
+                allies = teams.Where(other => other != team && world.AreAllied(team, other)).Select(other => other.ToString()).ToArray(),
+                startingUnits = army?.StartingUnits.ToArray() ?? skirmish?.StartingUnits(slot).ToArray(),
+                additionalUnits = handicap ? duel.Handicap.StartingUnits.Where(unit => !string.IsNullOrEmpty(unit)).ToArray() :
+                    skirmish?.Extras.Skip(slot * 4).Take(4).Where(unit => !string.IsNullOrEmpty(unit)).ToArray(),
+                fortTurrets = army?.FortTurrets ?? (skirmish?.OverrideFortTurrets == true ? skirmish.FortTurrets : null),
+                buildDurationPercent = army != null ? army.BuildDuration * 100 : skirmish?.BuildPercent[slot] ?? 100,
+                techBonus = (int)team < world.TechBonus.Length ? world.TechBonus[(int)team] : 0,
+                aiIdleSeconds = handicap ? duel.AiIdleSeconds : skirmish?.AiIdleSeconds[slot] ?? 0,
+                aiFactoryCapture = skirmish?.AiFactoryCapture[slot] ?? 0,
+                aiManageProduction = handicap && duel.AiManageProduction,
+                aiCancelProduction = handicap && duel.AiCancelProduction
+            };
+        }
 
         internal static Task<string> SaveClip(ZGame game, DebugClip clip, DebugReport report, string directory, byte[] incidentImage = null)
         {

@@ -48,6 +48,7 @@ namespace OpenZ
             if(game.World==null||DuelRuntime.Active||OzUnitEditor.IsPlayground(game.gameObject.scene))return;
             var rules=Read();
             game.World.ConfigureSoloUnits(rules.AllowedUnits,!rules.Allows(ZBigTanks.Mammoth),!rules.Allows(ZBigTanks.Bizon),rules.ClassicMissileLauncher,rules.UseHeavy1996);
+            game.SoloUnitPreset = rules.UnitPreset;
         }
         public static void Show(Action changed=null)
         {

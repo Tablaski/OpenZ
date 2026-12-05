@@ -50,8 +50,17 @@ namespace OpenZ.Multiplayer
         public int Id { get; }
         public int Epoch => Volatile.Read(ref epoch);
         public bool IsHost => Id == 1;
-        public string Route => IsTcp ? "TCP" : Volatile.Read(ref useSfu) ? "SFU" :
-            Remotes.Any(link => link.Ready && link.Rtc?.UsesRelay == true) ? "TURN" : "DIRECT";
+        public string Route
+        {
+            get
+            {
+                if (IsTcp) return "TCP";
+                if (Volatile.Read(ref useSfu)) return "SFU";
+                foreach (var link in Remotes)
+                    if (link.Ready && link.Rtc?.UsesRelay == true) return "TURN";
+                return "DIRECT";
+            }
+        }
         public Link[] Remotes => Volatile.Read(ref remotes);
         public bool Closed => closed || IsTcp && !IsHost && Remotes[0].Closed;
         public string Failure => failure ?? (IsTcp && !IsHost ? Remotes[0].Failure : null);
@@ -393,7 +402,7 @@ namespace OpenZ.Multiplayer
             internal Task Setup;
             internal DateTime NextHello;
             internal double LastPing, LastPacketAt, Ping, Jitter, BasePing = double.PositiveInfinity;
-            internal bool DropRequested, StallReported;
+            internal bool DropRequested, StallReported, HasPingVariation;
             internal Link(SkirmishOnline room, SkirmishSignal.Member member)
             { this.room = room; Id = member.id; Epoch = room.Epoch; RemoteName = member.name; }
             public string RemoteName { get; }

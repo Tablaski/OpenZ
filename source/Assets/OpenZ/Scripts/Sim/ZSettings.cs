@@ -5,6 +5,7 @@ using System.Globalization;
 namespace OpenZ.Sim
 {
     /// <summary>One unit's settings block (zsettings.h:17-44), ints and doubles typed like Zod.</summary>
+    [Serializable]
     public sealed class ZUnitSettings
     {
         public string name;

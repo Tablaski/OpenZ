@@ -119,15 +119,62 @@ namespace OpenZ.Replay
     internal sealed class DebugReport
     {
         public int schema = 2, seat, droppedEntries;
-        public string id, utc, match, version, build, commit, map, mapHash, seed, mode, role, description;
+        public string id, utc, match, version, build, commit, builtUtc, buildGuid, map, mapHash, seed, mode, role, description;
+        public bool buildDirty;
         public int generatorVersion, generatorFactoryLevel, generatorStartingVehicles;
         public int generatorVehicleFactoryLevel, generatorRobotFactoryLevel, generatorFortLevel;
         public int[] generatorFortTurrets, generatorStartingVehicleSlots;
         public string[] categories, bots;
+        public DebugPlayerAi[] aiOpponentsByPlayer;
+        public string unityVersion, platform, operatingSystem, graphicsApi, graphicsDevice;
+        public DebugBattleSettings battle;
+        public DebugNetworkReport network;
         public long firstTick, triggerTick, pauseTick, bookmarkTick = -1;
         public Vector3 cameraFocus, cameraPosition, cameraRotation;
         public float cameraHeight, cameraFov;
         public DebugMark[] highlights;
+    }
+
+    [Serializable]
+    internal sealed class DebugPlayerAi
+    {
+        public string team;
+        public DebugAiOpponent[] opponents;
+    }
+
+    [Serializable]
+    internal sealed class DebugAiOpponent
+    {
+        public string team, profile, generation;
+    }
+
+    [Serializable]
+    internal sealed class DebugBattleSettings
+    {
+        public string difficulty, dynamicsProfile, tankProfileId, tankProfileName, robotProfileId, robotProfileName;
+        public string unitStatsProfile, radarLoss, unitRoster;
+        public int worldSeed, vehicleFactoryTech, robotFactoryTech, planningSeconds, headStartUnits;
+        public int customShuttleHp, customShuttleSpeedPx;
+        public bool nativeMapTech, mayhem, startingShuttle, headStartSelected, headStartRefusedMayhem, retryEvilZod;
+        public bool radarFogActive, radarZoomLocked, radarJammed, campaignFog;
+        public bool classicMissileLauncher, heavy1996, nerfedHowitzers, friendlyFire, allForOne, tankDamageEffects;
+        public bool playerBalancingAvailable, playerBalancingEnabled;
+        public bool smootherPathing, friendlyUnitsOverlap, fastUnitsOvertake, enemyStrikeGroups, highGroundRange;
+        public bool lavaBurnsRobots, landableShuttleOrders, tacticalPause;
+        public float gameSpeed;
+        public string[] allowedUnits;
+        public ZUnitSettings[] customUnitStats;
+        public DebugBattleSeat[] seats;
+    }
+
+    [Serializable]
+    internal sealed class DebugBattleSeat
+    {
+        public string team;
+        public string[] allies, startingUnits, additionalUnits, fortTurrets;
+        public double buildDurationPercent = 100;
+        public int techBonus, aiIdleSeconds, aiFactoryCapture;
+        public bool aiManageProduction, aiCancelProduction;
     }
 
     internal sealed class DebugCapture : IDisposable

@@ -35,6 +35,7 @@ namespace OpenZ.Multiplayer
         DebugState debugState;
         DebugCapture debugCompanionCapture;
         DebugClip debugCompanionClip;
+        DebugReport debugCompanionReport;
         System.Threading.Tasks.Task<string> debugCompanionSave;
         double debugNextSync, debugNextRoutes;
         int debugPendingOperation;
@@ -64,6 +65,7 @@ namespace OpenZ.Multiplayer
             debugCompanionCapture?.Dispose();
             debugCompanionCapture = null;
             debugCompanionClip = null;
+            debugCompanionReport = null;
             debugArmedPeers.Clear();
             debugNextSync = debugNextRoutes = 0;
             debugPendingOperation = 0;
@@ -135,6 +137,8 @@ namespace OpenZ.Multiplayer
             if (owner >= 0 && owner != DebugLocalId) debugCompanionClip =
                 DebugSession.For(Game)?.FreezeCompanion(next.tick) ?? debugCompanionCapture?.Freeze(next.tick);
             else debugCompanionClip = null;
+            debugCompanionReport = debugCompanionClip?.FramesInMemory.Length > 0
+                ? CreateDebugCompanionReport(debugCompanionClip, next.tick) : null;
             ApplyDebugState(next);
             if (owner >= 0)
             {
@@ -271,20 +275,25 @@ namespace OpenZ.Multiplayer
 
         void ForgetDebugPeer(int id) => debugArmedPeers.Remove(id);
 
-        void SaveDebugCompanion()
+        DebugReport CreateDebugCompanionReport(DebugClip clip, long tick)
         {
-            var clip = debugCompanionClip;
-            if (clip == null || clip.FramesInMemory.Length == 0 || debugCompanionSave?.IsCompleted == false) return;
             var report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
-                match = DebugMatchId, version = OzForkVersion.Number, build = OzForkVersion.Label, commit = OzForkVersion.Identity.commit,
+                match = DebugMatchId,
                 map = Game.level, seat = (int)Game.player, mode = "Multiplayer / " + DebugTransport, role = "Host companion",
                 description = "Authoritative capture for a guest report. Match ID and pause tick link the two captures.",
-                firstTick = clip.FramesInMemory[0].tick, triggerTick = DebugPauseTick, pauseTick = DebugPauseTick,
-                droppedEntries = clip.Dropped, bots = Game.World.Bots.Select(bot => $"{bot.Team}: {bot.Difficulty}").ToArray(),
+                firstTick = clip.FramesInMemory[0].tick, triggerTick = tick, pauseTick = tick,
+                droppedEntries = clip.Dropped,
                 categories = Array.Empty<string>(), highlights = Array.Empty<DebugMark>()
             };
-            debugCompanionSave = DebugSession.SaveClip(Game, clip, report, DebugSession.DebugDirectory);
+            DebugSession.RecordMatchMetadata(Game, report);
+            return report;
+        }
+
+        void SaveDebugCompanion()
+        {
+            if (debugCompanionReport == null || debugCompanionSave?.IsCompleted == false) return;
+            debugCompanionSave = DebugSession.SaveClip(Game, debugCompanionClip, debugCompanionReport, DebugSession.DebugDirectory);
         }
 
         void SendDebugRoutes(ZWorld world, Team team, SkirmishOnline.Link recipient)

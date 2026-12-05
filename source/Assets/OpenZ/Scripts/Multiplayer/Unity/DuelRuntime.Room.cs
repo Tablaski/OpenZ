@@ -706,7 +706,7 @@ namespace OpenZ.Multiplayer
             foreach (var bot in snapshot.Bots)
                 alliances[bot.Position] = bot.Alliance;
             world.SetSkirmishAlliances(alliances);
-            world.ConfigureSkirmishRules(snapshot.Rules, snapshot.Closed, replica: true, officialMap: map.IsOfficial);
+            world.ConfigureSkirmishRules(snapshot.Rules, snapshot.Closed, replica: true, officialMap: OzAiMapCatalog.FindOfficialMap(snapshot.Map) != null);
             roomGuest.AttachBattlefield(world);
             world.DuelForward = order => RoomPosition >= 0 && Playing && Connected && !MapChangeActive && !world.SkirmishEliminated(LocalTeam) && roomGuest.SendOrder(order);
         }

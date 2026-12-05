@@ -141,7 +141,7 @@ namespace OpenZ.Multiplayer
             }
             TickReplayPage();
             FollowSetupNavigation();
-            if (dirty) { dirty = false; Build(); UpdatePvPStrip(); }
+            if (dirty) { dirty = false; Build(); }
             if (page == Page.ReplayViewer) UpdateReplayLabels();
             if (page == Page.Diagnostics) UpdateDiagnosticsPanel();
             if ((page == Page.MatchRequest || page == Page.RoomVote) && R.MapChangeActive)
@@ -160,6 +160,7 @@ namespace OpenZ.Multiplayer
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
             if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            UpdatePvPStrip();
             if (unitDialog)
             {
                 var room = root.rect.size - new Vector2(32, 32);
@@ -179,6 +180,7 @@ namespace OpenZ.Multiplayer
                 return;
             }
             builtPage = page;
+            findMenuWordmark = null;
             if (page != Page.Lobby)
             {
                 lobbyDraft = null;
@@ -277,6 +279,7 @@ namespace OpenZ.Multiplayer
             }
             var wordmark = Hud.Kit(root, "ForkWordmark", "Wordmarks/wm_openz_vk_menu", new OzRect(80, 4, 300, 100), null, Image.Type.Simple);
             wordmark.preserveAspect = true; wordmark.enabled = wordmark.sprite != null;
+            if (MultiplayerOptionsPage) findMenuWordmark = wordmark.rectTransform;
             if (!wordmark.sprite) Label(root, "OpenZ-VK", 80, 40, 370, 57, OzForkOptions.Brand);
             bool roomLobby = page == Page.Skirmish || page == Page.Lobby && R.SkirmishRoom;
             bool inlineHeading = roomLobby || page == Page.Portfolio || page == Page.ReplayLibrary;

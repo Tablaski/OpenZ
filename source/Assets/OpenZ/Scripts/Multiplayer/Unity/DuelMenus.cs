@@ -44,6 +44,12 @@ namespace OpenZ.Multiplayer
         Key ChatKey => (Key)PlayerPrefs.GetInt("oz_duel_chat_key", (int)Key.Enter);
         public bool CapturesInput => page != Page.Entry || (R.InMatch && !R.Playing && !R.Planning);
         public void Refresh() { dirty = true; }
+        internal void ShowMultiplayerEntry()
+        {
+            advanced = false;
+            ShowConnect();
+        }
+
         public void ShowConnect() { page = Page.Connect; dirty = true; }
         public void SetInvitation(string value) { invite = value; advanced = value.IndexOf("address=", StringComparison.OrdinalIgnoreCase) >= 0; ShowConnect(); }
         string invitationNotice;
@@ -346,7 +352,7 @@ namespace OpenZ.Multiplayer
         }
         void BuildOnlineConnect()
         {
-            var left = Panel("CREATE A GAME", 80, 200, 940, 680);
+            var left = Panel("Multiplayer Options", 80, 200, 940, 680);
             var right = Panel("JOIN AN ONLINE GAME", 1045, 200, 785, 315);
             Input(left, "YOUR NAME", 30, 99, 880, name, v => name = v, 32);
             Button(left, "CREATE ONLINE GAME", 30, 177, 880, () => { SaveName(); R.ConnectOnline(name, true, "", skirmish: true); },

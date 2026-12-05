@@ -1753,9 +1753,9 @@ namespace OpenZ
         {
             var rect = OzLayout.FactoryNoRally;
             var root = Hud.Node("NoRally", parent).Place(rect);
-            Hud.Icon(root, "Pin", "pin", 0, 0, rect.w, OzUi.Amber);
+            Hud.Icon(root, "Pin", "pin", 0, 0, rect.w, OzUi.Alert);
             AddStroke("SlashShadow", OzUi.HazardInk, 4f);
-            AddStroke("Slash", OzUi.Amber, 1.7f);
+            AddStroke("Slash", OzUi.Alert, 1.7f);
             root.gameObject.SetActive(false);
             return root;
 

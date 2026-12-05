@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OpenZ.Multiplayer;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,8 +8,40 @@ namespace OpenZ
     public partial class OpenZHud
     {
         const float CommandButtonGap = 4f, CommandButtonTextSize = 10f;
-        const float RecordButtonWidth = 26f, DebugButtonWidth = 72f, ChatButtonWidth = 34f;
+        const float RecordButtonWidth = 26f, DebugButtonWidth = 88f, ChatButtonWidth = 34f;
         RectTransform forkWordmark, commandButtons;
+
+        internal void DebugPlaybackObstacles(List<Rect> obstacles, float scale, out Rect command, out Rect factories)
+        {
+            command = ScreenBox(cmdBar);
+            factories = ScreenBox(factoryPanel);
+            Add(cmdBar);
+            Add(commandButtons);
+            Add(factoryPanel);
+            Add(unitPanel);
+            Add(alertTab);
+            if (Minimap) Add(Minimap.Panel);
+            if (Production && Production.IsOpen) Add(Production.WindowRect);
+            Add(top);
+            Add(terr);
+            Add(menuBtn?.Rt);
+
+            void Add(RectTransform panel)
+            {
+                if (Canvas && Canvas.isActiveAndEnabled && panel && panel.gameObject.activeInHierarchy)
+                    obstacles.Add(ScreenBox(panel));
+            }
+
+            Rect ScreenBox(RectTransform panel)
+            {
+                if (!panel) return default;
+                var rect = panel.rect;
+                var bottomLeft = panel.TransformPoint(rect.xMin, rect.yMin, 0);
+                var topRight = panel.TransformPoint(rect.xMax, rect.yMax, 0);
+                return Rect.MinMaxRect(bottomLeft.x / scale, (Screen.height - topRight.y) / scale,
+                    topRight.x / scale, (Screen.height - bottomLeft.y) / scale);
+            }
+        }
 
         void PlaceCommandButtons()
         {

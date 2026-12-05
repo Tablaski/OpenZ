@@ -150,6 +150,15 @@ namespace OpenZ
             var g = input.game;
             if (darkInk != OzUeHooks.DarkMarks) FloorInk(!darkInk);                                          // 1.3 item 26: false in every level
             ApplyNight(); DotsSeated = 0; DotsOnDeckLegs = 0;
+            var debug = Replay.DebugSession.For(g);
+            if (debug?.Reviewing == true)
+            {
+                if (debug.RecordedSelectionFrame is Replay.DebugFrame frame)
+                    foreach (var unit in frame.objects)
+                        if (unit.mobile && !unit.destroyed && debug.IsRecordedSelected(unit.id))
+                            DrawRecordedSelection(g, unit);
+                return;
+            }
             float now = Time.unscaledTime;
             var kbd = UnityEngine.InputSystem.Keyboard.current;
             bool queuing = (kbd != null && kbd.shiftKey.isPressed) || input.Pending.Count > 0;
@@ -302,6 +311,24 @@ namespace OpenZ
                 previewDots.Add(Seat(game, p, .12f, OnDeck(p)));
             }
             foreach (var p in previewDots) Draw(dot, p, .15f, markerMat);
+        }
+
+        void DrawRecordedSelection(ZGame game, Replay.DebugUnit unit)
+        {
+            var previous = Px(game, unit.x, unit.y, out bool previousDeck);
+            float radius = (ZBuildLists.IsRobot(unit.type) ? 0.95f : 1.9f) * OzRingClock.Pulse;
+            Draw(selRing, previous + Vector3.up * .25f, radius, selMat);
+
+            var route = unit.route;
+            for (int i = 0; route != null && i + 1 < route.Length; i += 2)
+            {
+                var point = Px(game, route[i], route[i + 1], out bool deck);
+                Leg(game, previous, previousDeck, point, deck, .8f, 1.2f, .1f, .12f, pathMat);
+                previous = point;
+                previousDeck = deck;
+            }
+            if (unit.order != null && unit.order != nameof(WpMode.None))
+                Draw(ring, Px(game, unit.goalX, unit.goalY, out _) + Vector3.up * .08f, .65f, markerMat);
         }
 
         void DrawReplayRoute(ZGame game, ZObject unit)

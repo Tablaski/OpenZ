@@ -1443,6 +1443,7 @@ namespace OpenZ.Sim
             readonly List<(int X, int Y, bool Vertical, RockLayout Form)> plannedRockSites = new();
             readonly HashSet<int> pickupClearance = new();
             readonly HashSet<int> rockFissures = new();
+            bool SparseRockCover => settings.portfolioDraw && rockCount == 1;
 
             void PlanRockSites()
             {
@@ -1510,7 +1511,7 @@ namespace OpenZ.Sim
 
             void AddRockFormations()
             {
-                if (rockCount == 0 || settings.advanced && settings.gates == 1 && !RequireRockDensity) return;
+                if (rockCount == 0 || settings.advanced && settings.gates == 1 && !RequireRockDensity && !SparseRockCover) return;
                 int dry = map.classes.Count(tile => tile <= (int)ZClass.Road);
                 int budget = RequireRockDensity
                     ? Math.Max(32, (dry * RockDensityTarget + 19999) / 20000)
@@ -1528,10 +1529,14 @@ namespace OpenZ.Sim
                 {
                     stop.ThrowIfCancellationRequested();
                     if (budget <= 0) break;
-                    int widthAcross = Math.Clamp(maximum / 7 + width / 2, 8, 30);
-                    int depth = Math.Clamp(maximum / widthAcross + 2, 3, 12);
+                    int widthAcross = SparseRockCover ? 7 : Math.Clamp(maximum / 7 + width / 2, 8, 30);
+                    int depth = SparseRockCover ? 4 : Math.Clamp(maximum / widthAcross + 2, 3, 12);
                     var group = PlanMass(x, y, vertical, widthAcross, depth, form, blocked, out var fissure);
-                    if (group.Count < 12 || !HasBody(group, vertical) ||
+                    if (SparseRockCover)
+                    {
+                        if (group.Count < 7 || group.Count > budget) continue;
+                    }
+                    else if (group.Count < 12 || !HasBody(group, vertical) ||
                         (form != RockLayout.Boundaries && CanDriveAroundWall(group, blocked, x, y, vertical)) ||
                         !DelaysOpening(group, blocked) ||
                         !TryBreachSupply(group, blocked)) continue;
@@ -1710,6 +1715,7 @@ namespace OpenZ.Sim
 
             bool HasUsefulRockFormations()
             {
+                if (SparseRockCover) return rockFormations.Count != 0;
                 if (rockFormations.Count == 0) return !RequireRockDensity;
                 var blocked = OpeningObstacles();
                 foreach (var formation in rockFormations)

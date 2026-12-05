@@ -272,7 +272,7 @@ namespace OpenZ.Multiplayer
                 case PortfolioGuide.Routes: options.Routes = (MainRoutes)choice; break;
                 case PortfolioGuide.Specialty: options.Feature = choice == 0 ? Specialty.CarParks : (Specialty)choice; break;
                 case PortfolioGuide.Bridges:
-                    options.Planet = choice == 1 ? 0 : 4;
+                    options.Planet = choice is 1 or 3 ? 0 : 4;
                     options.Bridges = choice == 0 ? 2 : choice;
                     if (choice >= 3) options.Feature = Specialty.BridgeWorks;
                     break;
@@ -286,12 +286,21 @@ namespace OpenZ.Multiplayer
             return options;
         }
 
+        static string PortfolioExampleSeed(PortfolioGuide topic, int choice) => (topic, choice) switch
+        {
+            (PortfolioGuide.Planet, 0 or 1) => "setup-guide-v2-2",
+            (PortfolioGuide.Bridges, 3) => "setup-guide-v2-7",
+            (PortfolioGuide.Sectors, 1) => "setup-guide-v2-3",
+            (PortfolioGuide.Rocks, 0 or 3) => "setup-guide-v2-2",
+            _ => "setup-guide-v1"
+        };
+
         IEnumerator BuildPortfolioExample((PortfolioGuide Topic, int Choice) key, CancellationToken stop)
         {
             var options = PortfolioExampleOptions(key.Topic, key.Choice);
             var task = Task.Run(() =>
             {
-                try { return GenerateDraw("setup-guide-v1", 0, options, stop); }
+                try { return GenerateDraw(PortfolioExampleSeed(key.Topic, key.Choice), 0, options, stop); }
                 catch (OperationCanceledException) { return null; }
                 catch (Exception error) { Debug.LogException(error); return null; }
             });

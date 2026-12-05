@@ -94,19 +94,6 @@ namespace OpenZ.Multiplayer
             OpenFindPlayers();
         }
 
-        void DisableFindPlayers()
-        {
-            SetFindAvailable(false);
-            findEnabled = false;
-            if (!FindPreviewFlag) { PlayerPrefs.SetInt(FindPlayersEnabledPreference, 0); PlayerPrefs.Save(); }
-            ResetFindNotifications();
-            EndFindPlayers();
-            findDirectory = null;
-            if (findStatusRoot) { findStatusRoot.gameObject.SetActive(false); Destroy(findStatusRoot.gameObject); }
-            findState = new FindPlayersState();
-            ShowMultiplayerEntry();
-        }
-
         internal void OpenFindPlayers()
         {
             InitializeFindPlayers();

@@ -661,11 +661,18 @@ namespace OpenZ.Multiplayer
         {
             bool findLobby = R.OnlineMode && (findHostLink != null || findHandoff && !findHostByLink);
             bool privateFindLobby = findLobby && !findPublicHost;
-            var panel = OnlineDialog("INVITE PLAYERS", 490, 284, 940, privateFindLobby ? 294 : 464, "BACK TO LOBBY");
+            var panel = OnlineDialog("INVITE PLAYERS", 490, 284, 940, privateFindLobby ? 335 : 464, "BACK TO LOBBY");
             if (privateFindLobby)
             {
-                Label(panel, "Only players who accepted your Find Players invitation can join.", 32, 81, 876, 21, OzUi.Ink);
-                Label(panel, "They join from Find Players. This lobby is hidden from the public list.", 32, 127, 876, 18, OzUi.Muted);
+                Label(panel, "Invite players in Find Players. Your lobby stays open while you invite them.",
+                    32, 81, 876, 20, OzUi.Ink);
+                Label(panel, "Guests accept your invitation, then join from Find Players.", 32, 127, 876, 18, OzUi.Muted);
+                Button(panel, "INVITE IN FIND PLAYERS", 32, 205, 876, () =>
+                {
+                    OpenOnlinePopup(OnlinePopup.None);
+                    findGames = false;
+                    OpenFindPlayers();
+                }, true, height: 55);
                 return;
             }
             if (findLobby)

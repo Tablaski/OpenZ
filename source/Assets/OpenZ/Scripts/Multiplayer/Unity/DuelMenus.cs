@@ -36,6 +36,7 @@ namespace OpenZ.Multiplayer
         Text lobbyChatLog;
         float onlineChatPosition;
         bool advanced;
+        bool MultiplayerOptionsPage => page == Page.Connect && !advanced;
         string lastConnectionStatus, lastRoom;
         double endedAt = -1;
         public bool IsTyping => OzForkOptions.BindingChat ||
@@ -51,7 +52,6 @@ namespace OpenZ.Multiplayer
         }
 
         public void ShowConnect() { page = Page.Connect; dirty = true; }
-        public void SetInvitation(string value) { invite = value; advanced = value.IndexOf("address=", StringComparison.OrdinalIgnoreCase) >= 0; ShowConnect(); }
         string invitationNotice;
         public void ShowLobby() { ResetOnlineLobby(); invitationNotice = null; lobbyTab = LobbyTab.Map; roomTab = 0; roomModeration = null; roomFullMap = roomCustomUnits = combatDropdown = roomPresets = false; page = Page.Lobby; dirty = true; }
         internal void ShowEndLobby()
@@ -159,7 +159,7 @@ namespace OpenZ.Multiplayer
                 planningTime.Set(Math.Max(0, Math.Ceiling(left)) + " s");
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
-            if ((page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
             if (unitDialog)
             {
                 var room = root.rect.size - new Vector2(32, 32);
@@ -210,7 +210,7 @@ namespace OpenZ.Multiplayer
             }
             root = Hud.Node("Duel", canvas.transform); root.Fill();
             overlayRoot = root;
-            bool framedMenu = page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
+            bool framedMenu = MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
             if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
@@ -280,9 +280,12 @@ namespace OpenZ.Multiplayer
             if (!wordmark.sprite) Label(root, "OpenZ-VK", 80, 40, 370, 57, OzForkOptions.Brand);
             bool roomLobby = page == Page.Skirmish || page == Page.Lobby && R.SkirmishRoom;
             bool inlineHeading = roomLobby || page == Page.Portfolio || page == Page.ReplayLibrary;
-            Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
-                inlineHeading ? 395 : 80, inlineHeading ? 43 : 108, 800, inlineHeading ? 29 : 22, OzUi.Ink);
-            if (page != Page.Skirmish && page != Page.ReplayLibrary && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
+            if (!MultiplayerOptionsPage)
+            {
+                Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
+                    inlineHeading ? 395 : 80, inlineHeading ? 43 : 108, 800, inlineHeading ? 29 : 22, OzUi.Ink);
+                if (page != Page.Skirmish && page != Page.ReplayLibrary && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
+            }
             if (page == Page.Connect) BuildConnect();
             else if (page == Page.Skirmish) BuildSkirmish();
             else if (page == Page.Portfolio) BuildPortfolio();
@@ -327,7 +330,7 @@ namespace OpenZ.Multiplayer
         {
             if (!advanced)
             {
-                BuildOnlineConnect();
+                BuildMultiplayerOptions();
                 return;
             }
             Label(root, "TCP/IP", 80, 154, 850, 23, OzUi.Ink);
@@ -350,28 +353,17 @@ namespace OpenZ.Multiplayer
             Label(right, "Paste the invitation from the host.", 30, 340, 760, 19, OzUi.Muted);
             Button(root, "BACK", 80, 950, 300, () => { advanced = false; dirty = true; });
         }
-        void BuildOnlineConnect()
+        void BuildMultiplayerOptions()
         {
-            var left = Panel("Multiplayer Options", 80, 200, 940, 680);
-            var right = Panel("JOIN AN ONLINE GAME", 1045, 200, 785, 315);
-            Input(left, "YOUR NAME", 30, 99, 880, name, v => name = v, 32);
-            Button(left, "CREATE ONLINE GAME", 30, 177, 880, () => { SaveName(); R.ConnectOnline(name, true, "", skirmish: true); },
-                true, DuelRuntime.IsRoomMap(OzAiMapCatalog.ThreePlayerSkirmish), height: 65);
-            Label(left, "Invite players by link. Add bots and set up teams.", 34, 252, 870, 19, OzUi.Muted);
-            Button(left, "SKIRMISH", 30, 301, 880, ShowSkirmish, enabled: HasSkirmishScene(OzAiMapCatalog.ThreePlayerSkirmish), height: 65);
-            Label(left, "Play with bots, make teams, or go free for all.", 34, 376, 870, 19, OzUi.Muted);
-            Button(left, "TCP/IP", 30, 425, 880, () => { advanced = true; dirty = true; }, height: 65);
-            Label(left, "Host or join a direct game for up to eight players.", 34, 500, 870, 19, OzUi.Muted);
-            Button(left, FindOnlineConfigured ? "FIND PLAYERS" : OzForkOptions.FindPlayersPreviewLabel, 30, 552, 880, EnableFindPlayers, height: 57);
-            Input(right, "INVITATION LINK OR ROOM CODE", 30, 99, 725, invite, v => invite = v, 1000);
-            Button(right, "PASTE", 30, 174, 190, () => { invite = GUIUtility.systemCopyBuffer.Trim(); dirty = true; });
-            Button(right, "JOIN ONLINE GAME", 232, 174, 523, () =>
-            {
-                SaveName();
-                if (invite.TrimStart().StartsWith("openz://join?", StringComparison.OrdinalIgnoreCase) &&
-                    invite.IndexOf("address=", StringComparison.OrdinalIgnoreCase) >= 0) R.Join(name, invite);
-                else R.ConnectOnline(name, false, invite);
-            }, true);
+            var options = Panel("Multiplayer Options", 80, 200, 1750, 675);
+            Button(options, "Online Games", 48, 109, 520, EnableFindPlayers, primary: true, height: 90, centered: true);
+            Label(options, "Find players or host a private game and share an invitation link.",
+                625, 140, 1070, 24, OzUi.Ink);
+            Button(options, "Skirmish", 48, 293, 520, ShowSkirmish,
+                enabled: HasSkirmishScene(OzAiMapCatalog.ThreePlayerSkirmish), height: 90, centered: true);
+            Label(options, "Play against bots in teams or free-for-all.", 625, 324, 1070, 24, OzUi.Ink);
+            Button(options, "TCP/IP", 48, 477, 520, () => { advanced = true; dirty = true; }, height: 90, centered: true);
+            Label(options, "Host or join a direct connection over LAN or the internet.", 625, 508, 1070, 24, OzUi.Ink);
             Button(root, "BACK", 80, 950, 300, CloseOverlay);
         }
         const string LocalSkirmishHost = "local";

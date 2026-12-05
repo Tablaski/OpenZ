@@ -73,6 +73,9 @@ namespace OpenZ.Multiplayer
             if (findGames) BuildFindGames(body, height, hint);
             else BuildFindPeople(body, height, hint);
             Button(root, "BACK", 60, 976, 142, CloseFindPage);
+            if (!string.IsNullOrEmpty(DuelOnlineSettings.CurrentService))
+                Button(root, "HOST BY INVITATION LINK", 218, 976, 380, HostFindGameByLink,
+                    enabled: !R.InMatch && !R.Connected && !R.Connecting);
             Button(root, "JOIN BY LINK OR CODE", 1568, 976, 293, () => { findDialog = FindDialog.Link; dirty = true; }, enabled: !R.InMatch);
             if (findDialog != FindDialog.None) BuildFindDialog();
         }
@@ -307,8 +310,10 @@ namespace OpenZ.Multiplayer
                     {
                         findDialog = FindDialog.None;
                         findHandoff = true;
+                        SaveName();
                         string value = findLegacyDraft.Trim();
-                        if (value.StartsWith("openz://join?", StringComparison.OrdinalIgnoreCase) && value.Contains("address=")) R.Join(name, value);
+                        if (value.StartsWith("openz://join?", StringComparison.OrdinalIgnoreCase) &&
+                            value.IndexOf("address=", StringComparison.OrdinalIgnoreCase) >= 0) R.Join(name, value);
                         else R.ConnectOnline(name, false, value);
                     }), true);
                     break;

@@ -1590,12 +1590,14 @@ namespace OpenZ
             HatchGruntPlaceSide(r, t, s);                                                                    // row 54: and sideways, after the light tank v2's arms-in centring
             if ((r.obj.UsesHeavy1996 || r.obj.Type == ZFlameTank.Type) && r.turret && r.crewWeapon && r.crewWeapon.gameObject.activeSelf)
             {
+                bool raised = r.crewPop >= .999f && engaged;
+                if (r.crewHold) r.crewHold.AimHatchArm = raised && r.crewType == "laser";
                 if (!r.hatchWeapon || r.hatchWeapon.transform != t)
                 {
                     r.hatchWeapon = t.gameObject.AddComponent<HatchWeaponClearance>();
                     r.hatchWeapon.Bind(r.turret, r.crewWeapon);
                 }
-                r.hatchWeapon.Pose(r.crewPop >= .999f && engaged);
+                r.hatchWeapon.Pose(raised);
             }
             Band(r.crewSkin, t, r.crewHips, s);
             Play(r.crewAnim, ref r.crewClip, LightV2Clip(r, CommanderClip(r, engaged)), 1f, 0.15f);          // electrobot_v1: his forearms on the collar; 1.2 light tank v2: idle once his arms are in

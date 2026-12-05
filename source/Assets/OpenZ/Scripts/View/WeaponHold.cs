@@ -15,6 +15,7 @@ namespace OpenZ
         Animator anim;
         UnitAim gunAim;                                                          // combatview: aim direction while shooting
         public bool Suspended;                                                   // set by UnitView (grenade throw, death)
+        internal bool AimHatchArm;
         // every pose, worse while walking because the BS-01 upper mask has no Body): the tube rests ON the right shoulder pad,
         // the right hand is IK'd to the grip, the left fist to the front grip. Tunable live.
         [Tooltip("Tube axis rest point above the right shoulder joint (m)")] public float bazookaRestUp = 0.425f;
@@ -126,6 +127,14 @@ namespace OpenZ
                 aim = CarryAim(ToughAimEase.Ease(this, gunAim, aimBeforeV2, aim), out float pitchUp); float up0 = bazookaRestUp;   // K324: the Tough's drawn aim holds through a kill and eases onto a new target (View/ToughAimEase.cs)
                 bazookaRestUp = up0 + carryLift * Mathf.Sin(Mathf.Max(0f, pitchUp) * Mathf.Deg2Rad);
                 ShoulderHold(aim); bazookaRestUp = up0; return;
+            }
+            if (AimHatchArm && rArm && rFore && rHandBone)
+            {
+                // The Laser's lowered firing hand sits inside a turret. Aim its arm cannon from shoulder height.
+                float reach = (rFore.position - rArm.position).magnitude + (rHandBone.position - rFore.position).magnitude;
+                var right = Vector3.Cross(Vector3.up, aim).normalized;
+                var wrist = rArm.position + reach * (.75f * aim - .1f * Vector3.up + .1f * right);
+                TwoBone(rArm, rFore, rHandBone, wrist, rArm.position + reach * (right - Vector3.up));
             }
             weapon.rotation = Quaternion.LookRotation(-aim, Vector3.up);                    // weapon -z (barrel) along the aim
             weapon.position += rHand.position - grip.position;                               // grip in the palm

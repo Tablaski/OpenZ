@@ -37,7 +37,7 @@ namespace OpenZ.Multiplayer
         bool findPriorPause, findParked;
         float findPriorScale;
         Page findReturnPage;
-        bool findStatusFromLobby;
+        bool findStatusFromLobby, focusPvPResume;
         RectTransform findStatusRoot;
         int findStatusKey = -1;
         bool findUpdateChecked, findUpdateDeferred;
@@ -58,7 +58,8 @@ namespace OpenZ.Multiplayer
         bool FindDirectoryOpen => page == Page.FindPlayers || LobbyInvitePickerOpen;
         bool FindLobbyAvailability => page is Page.FindPlayers or Page.Lobby ||
             page == Page.PvP && (findStatusFromLobby || findReturnPage == Page.Lobby);
-        bool FindStatusBlocked => FindBriefing || BattlefieldLoading || originalMenu && originalMenu.IsLoadingSolo ||
+        bool FindStatusBlocked => FindBriefing || OpenZEnding.Running || OzBlueCameo.SceneShowing ||
+            BattlefieldLoading || originalMenu && originalMenu.IsLoadingSolo ||
             page == Page.FindPlayers && findDialog != FindDialog.None;
         bool FindLocalGame => ZGame.I && ZGame.I.World != null && ZGame.I.Replay == null && !R.InMatch &&
             SceneManager.GetActiveScene().name != "MainMenu" && OpenZHud.I;
@@ -239,6 +240,7 @@ namespace OpenZ.Multiplayer
                 HoldFindGame();
             }
             page = Page.PvP;
+            focusPvPResume = findPausedGame && !findStatusFromLobby;
             findToast = -1;
             dirty = true;
         }
@@ -355,7 +357,6 @@ namespace OpenZ.Multiplayer
             }
             if (!findEnabled)
             {
-                if (findLatestRelease != null || findStatusRoot) UpdatePvPStrip();
                 return;
             }
             if (findMode == 2) SetFindAvailable(FindLobbyAvailability);
@@ -400,7 +401,7 @@ namespace OpenZ.Multiplayer
             }
             if (findHostLink != null && !R.Connected) { findHostLink = null; RefreshFindDirectory(); }
             if (findToast >= 0 && now >= findToastEnd) { findToast = -1; findStatusKey = -1; }
-            if (FindTracksAlerts && !FindStatusBlocked && page is not (Page.FindPlayers or Page.PvP) &&
+            if (FindTracksAlerts && !FindStatusBlocked && page == Page.Entry && FindPvPWordmark() &&
                 findToast < 0 && findNotices.Count > 0 && now >= findNextToast)
             {
                 int next = findNotices[0];
@@ -410,7 +411,6 @@ namespace OpenZ.Multiplayer
                     findToast = next; findToastEnd = now + 5; findNextToast = now + 12; findStatusKey = -1;
                 }
             }
-            UpdatePvPStrip();
         }
 
         [Serializable] sealed class FindRelease

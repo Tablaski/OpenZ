@@ -64,6 +64,8 @@ namespace OpenZ
         RawImage[] bgPoster, bgLive, bgBlur;
         RectTransform mainRoot, selectRoot, loadingRoot; CanvasGroup mainCg, selectCg, loadingCg;
         internal bool IsLoadingSolo => view == View.Loading;
+        internal RectTransform PvPAnchor => view == View.Main ? pvpAnchor : null;
+        RectTransform pvpAnchor;
         Image logo; OzText eyebrow, footer, footer2; Image underline, rail; OzAnniversaryBadge badge30;
         RectTransform caption; CanvasGroup captionCg; OzText captionTitle, captionSub; (Image bg, Image edge, OzText text) captionChip; OzText testChipText;
         OzText versionLabel;
@@ -244,7 +246,10 @@ namespace OpenZ
             if (!forkLogo) Hud.Label(logo.transform, "LogoText", "OpenZ-VK", 90, OzForkOptions.Brand, -.02f).At(0, 0, OzH.L, false, OzMenuLayout.LogoW);
             underline = Hud.Kit(p, "Underline", "Menu/logo_underline", new OzRect(lx, OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap, 80, 3), OzKit.GetSprite("Menu/logo_underline") != null ? (Color?)null : OzUi.Amber, Image.Type.Simple);
             // Z turns 30 (1996-2026): the anniversary badge under the logo
-            badge30 = OzAnniversaryBadge.Build(p, lx, OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16, 12f);
+            float statusY = OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16;
+            pvpAnchor = Hud.Node("PvP anchor", p);
+            pvpAnchor.TL(lx, statusY - 4, 0, 0);
+            badge30 = OzAnniversaryBadge.Build(p, lx + 84, statusY, 12f);
 
             AddItem("PLAY SOLO", "SELECT FACTION", () => GoFaction());
             AddItem("MULTIPLAYER", "PLAY WITH FRIEND AND/OR BOTS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowMultiplayerEntry());

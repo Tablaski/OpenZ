@@ -10,6 +10,8 @@ namespace OpenZ
         const float CommandButtonGap = 4f, CommandButtonTextSize = 10f;
         const float RecordButtonWidth = 26f, DebugButtonWidth = 88f, ChatButtonWidth = 34f;
         RectTransform forkWordmark, commandButtons;
+        internal RectTransform PvPAnchor => hudVisible && Canvas && Canvas.isActiveAndEnabled && !Modal &&
+            !IsGhostViewer ? forkWordmark : null;
 
         internal void DebugPlaybackObstacles(List<Rect> obstacles, float scale, out Rect command, out Rect factories)
         {

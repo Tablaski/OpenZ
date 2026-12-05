@@ -14,23 +14,42 @@ namespace OpenZ.Multiplayer
     [Serializable] public sealed class DuelOnlineSettings
     {
         public string ServiceUrl = "";
-        public static string CurrentService => Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL") ?? PlayerPrefs.GetString("oz_duel_service", Load().ServiceUrl);
+        public static string CurrentService
+        {
+            get
+            {
+                string configured = Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL");
+                if (TryServiceUri(configured, out _)) return configured;
+                string saved = PlayerPrefs.GetString("oz_duel_service", "");
+                return TryServiceUri(saved, out _) ? saved : LoadDefault().ServiceUrl;
+            }
+        }
+
         public static DuelOnlineSettings Load()
+        {
+            var settings = LoadDefault();
+            string configured = Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL");
+            if (TryServiceUri(configured, out _)) settings.ServiceUrl = configured;
+            return settings;
+        }
+
+        static DuelOnlineSettings LoadDefault()
         {
             var asset = Resources.Load<TextAsset>("OpenZ/DuelOnline");
             string json = asset ? asset.text : ReadPlayerData("OPENZ_ONLINE");
-            var settings = json == null ? new DuelOnlineSettings() : JsonUtility.FromJson<DuelOnlineSettings>(json);
-            string configured = Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL");
-            if (!string.IsNullOrWhiteSpace(configured)) settings.ServiceUrl = configured;
-            return settings;
+            return (json == null ? null : JsonUtility.FromJson<DuelOnlineSettings>(json)) ?? new DuelOnlineSettings();
         }
         public static string ValidateService(string value)
         {
-            if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) ||
-                (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)))
+            if (!TryServiceUri(value, out var uri))
                 throw new ArgumentException("Online play is not configured yet. Set up the invitation service first, or use Advanced TCP/IP.");
             return uri.GetLeftPart(UriPartial.Authority);
         }
+
+        static bool TryServiceUri(string value, out Uri uri) =>
+            Uri.TryCreate(value?.Trim(), UriKind.Absolute, out uri) &&
+            string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
+            (uri.Scheme == "https" || (uri.Scheme == "http" && uri.IsLoopback));
 
         internal static string ReadPlayerData(string name)
         {

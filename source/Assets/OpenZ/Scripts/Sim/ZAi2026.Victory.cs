@@ -83,6 +83,7 @@ namespace OpenZ.Sim
                         extendedApproach: true, wholeArmy: wholeArmy);
                     AssignSiegeFire(assemblyFort, assemblyFort, siegeFire);
                 }
+                if (siegeCrew.Count != 0 && !wholeArmy) AssignCoveredTurretApproach(assemblyFort);
                 AssembleSiege(assemblyFort);
             }
             siegeTarget = siegeCrew.Count != 0 ? target : null;
@@ -115,6 +116,56 @@ namespace OpenZ.Sim
                 targetFort = fort;
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
+            }
+        }
+
+        void AssignCoveredTurretApproach(ZObject fort)
+        {
+            if (sight.HasLimitedInformation || !fort.GetCreationMovePoint(out int gx, out int gy)) return;
+            foreach (var enemy in enemies)
+                if (enemy.Owner == fort.Owner && ZWorld.CountsForElimination(enemy) &&
+                    !GuardsGate(enemy, fort, gx, gy)) return;
+
+            foreach (var gun in enemies)
+            {
+                if (gun.Owner != fort.Owner || gun.Kind != ZKind.Cannon || !GuardsGate(gun, fort, gx, gy)) continue;
+                ZObject best = null;
+                double finish = double.PositiveInfinity;
+                foreach (var unit in units)
+                {
+                    if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
+                        unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                        HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit) ||
+                        !unit.CanAttackObject(gun) || !SafeShot(unit, gun) || !CanCommitAttack(unit, gun)) continue;
+
+                    double distance = ZAiGeometry.Distance(unit, gun);
+                    int reach = unit.RangeTo(gun);
+                    double step = distance > reach ? (distance - reach + 2) / distance : 0;
+                    int x = unit.CenterX + (int)Math.Round((gun.CenterX - unit.CenterX) * step);
+                    int y = unit.CenterY + (int)Math.Round((gun.CenterY - unit.CenterY) * step);
+                    if (ThreatAlongMove(unit, x, y, includeFixed: false) != null ||
+                        world.EngageBarrierBetween(x, y, gun.CenterX, gun.CenterY) ||
+                        unit.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), gun)) continue;
+                    double arrival = step > 0 ? SalvageTravel(unit, x, y, before: finish) : 0;
+                    if (!double.IsFinite(arrival)) continue;
+
+                    double flight = unit.DamageIsMissile ?
+                        Math.Sqrt(ZAiGeometry.DistanceSquared(gun, x, y)) / Math.Max(1, unit.MissileSpeed) : 0;
+                    double hit = Math.Max(arrival, unit.AiWeaponWait) + flight;
+                    double shot = ZAiCombat.Firepower(unit) * unit.AttackSpeed;
+                    double kill = hit + Math.Max(0, Math.Ceiling(gun.Health / Math.Max(1, shot)) - 1) * unit.AttackSpeed;
+                    if (kill >= finish || CommittedFire(unit, gun, kill) >= gun.Health ||
+                        RouteDamage(unit, x, y, arrival) + FortWeaponExposure(unit, fort, x, y, kill) >= unit.Health) continue;
+                    best = unit;
+                    finish = kill;
+                }
+
+                if (best != null && (SalvageOrder(best, gun, WpMode.Attack) ||
+                    Issue(best, gun, WpMode.Attack, reason: "Suppress a fort turret while allied units bombard")))
+                {
+                    planned.Add(best.Id);
+                    siegeCrew.Add(best);
+                }
             }
         }
 

@@ -83,7 +83,7 @@ namespace OpenZ.Multiplayer
         internal void ShowRoomRemoval(bool banned, string note)
         {
             bool update = note == RoomCompatibility.UpdateNotice;
-            ReturnClientToFindPlayers();
+            ReturnClientToFindPlayers(retry: false);
             multiplayerNoticeTitle = banned ? "KICKED AND BANNED" : "KICKED FROM THE LOBBY";
             multiplayerNoticeBody = banned ? "The host removed you. You cannot rejoin this lobby." :
                 "The host removed you from the multiplayer lobby.";
@@ -92,10 +92,10 @@ namespace OpenZ.Multiplayer
             multiplayerNoticeUpdate = update;
         }
 
-        void ReturnClientToFindPlayers()
+        void ReturnClientToFindPlayers(bool retry)
         {
             OzConfirm.Dismiss();
-            Leave();
+            LeaveRoom(retry);
             findBanner = null;
             OpenFindPlayers(afterDisconnect: true);
         }
@@ -105,7 +105,7 @@ namespace OpenZ.Multiplayer
             string reason = R.Status;
             bool update = reason?.EndsWith(RoomCompatibility.UpdateNotice, StringComparison.Ordinal) == true;
             OzConfirm.Dismiss();
-            if (!R.IsHost) ReturnClientToFindPlayers();
+            if (!R.IsHost) ReturnClientToFindPlayers(retry: !update);
             else
             {
                 retryFindHost |= findHostLink != null || findHandoff && !findHostByLink;
@@ -779,9 +779,10 @@ namespace OpenZ.Multiplayer
                 Experimental.OzPortfolioKit.Pending = null;
                 Debug.LogException(error);
                 localSkirmish.ReturnToLobby(LocalSkirmishHost);
+                page = Page.Skirmish;
                 R.ReportError("Unable to load " + map.Name + ".");
             }
-            if (battlefieldLoad == null) yield break;
+            if (page != Page.SkirmishLoading || battlefieldLoad == null) yield break;
             yield return battlefieldLoad;
             Experimental.OzPortfolioKit.Pending = null;
             yield return null;
@@ -1546,13 +1547,16 @@ namespace OpenZ.Multiplayer
             chatField.SetTextWithoutNotify(chat);
             if (page == Page.Chat) FocusChatField();
         }
-        void Leave()
+        void Leave() => LeaveRoom(retry: false);
+
+        void LeaveRoom(bool retry)
         {
-            ReleaseFindRoomInvitations();
+            if (!retry) ReleaseFindRoomInvitations();
             findHandoff = findHostByLink = retryFindHost = false;
             R.Close();
             CloseOverlay();
-            if (SceneManager.GetActiveScene().name != "MainMenu") SceneManager.LoadSceneAsync("MainMenu");
+            if ((!retry || !findPausedGame) && SceneManager.GetActiveScene().name != "MainMenu")
+                SceneManager.LoadSceneAsync("MainMenu");
         }
         public void LeaveMatch() { Leave(); }
         RectTransform Panel(string title, float x, float y, float w, float h)

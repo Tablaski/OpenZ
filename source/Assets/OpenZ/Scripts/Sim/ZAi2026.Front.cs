@@ -456,9 +456,12 @@ namespace OpenZ.Sim
                 IsFrontCover(unit) || OpeningIdle(unit)) return false;
             if (flankFlags.Remove(unit, out var continuation) &&
                 CanUseFlankFlag(unit, continuation) &&
-                FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY) &&
-                Issue(unit, continuation, WpMode.Move, reason: "Take the flag from the flank")) return true;
-            if (!stoppedApproaches.TryGetValue(unit.Id, out var stopped)) return false;
+                FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY,
+                    allowDetour: true) &&
+                SendFlankFlag(unit, continuation)) return true;
+            var threat = stoppedApproaches.TryGetValue(unit.Id, out var stopped)
+                ? stopped.Threat : FortLaneTurret(unit);
+            if (threat == null) return false;
 
             ZObject target = null;
             int flankX = unit.CenterX, flankY = unit.CenterY;
@@ -471,10 +474,10 @@ namespace OpenZ.Sim
                 Consider(flag, unit.CenterX, flag.CenterY);
             }
             if (target == null &&
-                TryFlankStep(unit, stopped.Threat, out var next, out flankX, out flankY)) target = next;
+                TryFlankStep(unit, threat, out var next, out flankX, out flankY)) target = next;
             if (target == null) return false;
             if (flankX == unit.CenterX && flankY == unit.CenterY)
-                return Issue(unit, target, WpMode.Move, reason: "Take a flag clear of the blocked approach");
+                return SendFlankFlag(unit, target);
             if (!IssueMove(unit, flankX, flankY, "Move laterally toward a safe flag route")) return false;
             flankFlags[unit] = target;
             return true;
@@ -487,13 +490,44 @@ namespace OpenZ.Sim
                 double score = FlagImportance(flag) / (1 + eta);
                 if (score <= best || leg > 0 && RepeatsStoppedApproach(unit, -1, x, y) ||
                     !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
-                    !FlankLegIsClear(unit, x, y, flag.CenterX, flag.CenterY) ||
+                    !FlankLegIsClear(unit, x, y, flag.CenterX, flag.CenterY, allowDetour: true) ||
                     !CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) return;
                 target = flag;
                 flankX = x;
                 flankY = y;
                 best = score;
             }
+        }
+
+        bool SendFlankFlag(ZObject unit, ZObject flag)
+        {
+            double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
+            if (!CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) return false;
+            var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+            order.refId = flag.Id;
+            return orders.Send(unit, order, planned, reason: "Take the flag from the flank");
+        }
+
+        ZObject FortLaneTurret(ZObject unit)
+        {
+            if (unit.Kind != ZKind.Vehicle) return null;
+            ZObject threat = null;
+            double nearest = double.PositiveInfinity;
+            foreach (var cannon in enemies)
+            {
+                if (cannon.Kind != ZKind.Cannon || !cannon.CanAttackObject(unit)) continue;
+                double gap = ZAiGeometry.Distance(unit, cannon) - 1.5 * cannon.RangeTo(unit);
+                if (gap >= nearest || gap > tuning.CaptureHorizon * unit.AiTravelSpeed) continue;
+                foreach (var fort in enemies)
+                {
+                    if (!fort.IsFort || fort.Owner != cannon.Owner || !fort.GetCreationMovePoint(out int x, out int y) ||
+                        !GuardsGate(cannon, fort, x, y)) continue;
+                    nearest = gap;
+                    threat = cannon;
+                    break;
+                }
+            }
+            return threat;
         }
 
         bool CanUseFlankFlag(ZObject unit, ZObject flag) =>
@@ -534,14 +568,29 @@ namespace OpenZ.Sim
             return flag != null;
         }
 
-        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY)
+        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY, bool allowDetour = false)
         {
             if (endX < 0 || endY < 0 || endX >= world.Map.WidthPix || endY >= world.Map.HeightPix) return false;
+            if (x == endX && y == endY) return true;
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            if (world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false))
+                return FlankSegmentIsClear(unit, x, y, endX, endY);
+            if (!allowDetour ||
+                world.Path.FindPath(x, y, endX, endY, unit.IsRobot, false, out var route) == 0 || route == null)
+                return false;
+            foreach (var (nextX, nextY) in route)
+            {
+                if (!FlankSegmentIsClear(unit, x, y, nextX, nextY)) return false;
+                (x, y) = (nextX, nextY);
+            }
+            return FlankSegmentIsClear(unit, x, y, endX, endY);
+        }
+
+        bool FlankSegmentIsClear(ZObject unit, int x, int y, int endX, int endY)
+        {
             double dx = endX - x, dy = endY - y;
             double lengthSquared = dx * dx + dy * dy;
             if (lengthSquared < 1) return true;
-            using var grid = world.Path.Kind(world.GridKindOf(unit));
-            if (!world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false)) return false;
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||

@@ -119,8 +119,10 @@ namespace OpenZ.Sim
         void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)
         {
             double remaining = target.Health, previousImpact = 0, rate = 0;
+            double volley = target.Health;
             foreach (var shooter in shooters)
             {
+                if (target.Kind == ZKind.Cannon && volley <= 0) break;
                 var unit = shooter.Unit;
                 if (unit.WithinAttackRadius(target))
                 {
@@ -141,6 +143,9 @@ namespace OpenZ.Sim
                 siegeCrew.Add(unit);
                 if (target.Kind == ZKind.Cannon)
                 {
+                    // Budget confirmed commitments by their opening shots. Longer-range
+                    // bombardment can then proceed while the suppression teams move in.
+                    volley -= shooter.Damage;
                     if (rate > 0 && remaining / rate < shooter.FirstHit - previousImpact) continue;
                     remaining -= rate * (shooter.FirstHit - previousImpact) + shooter.Damage;
                     previousImpact = shooter.FirstHit;

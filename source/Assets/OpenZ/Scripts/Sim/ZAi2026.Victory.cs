@@ -49,10 +49,11 @@ namespace OpenZ.Sim
             if (!EmergencyAtHome)
                 foreach (var fort in enemies)
                 {
-                    if (!fort.IsFort || !sight.CanSee(fort.CenterX, fort.CenterY) || HasFortEntrant(fort)) continue;
+                    if (!fort.IsFort || !sight.CanSee(fort.CenterX, fort.CenterY)) continue;
                     bool onlyFortLeft = CanRallyWholeArmy(fort);
                     if (!onlyFortLeft && strategicRatio < 1.12) continue;
                     bool advantage = onlyFortLeft || HasSiegeAdvantage(fort);
+                    if (!advantage && HasFortEntrant(fort)) continue;
                     long distance = ZAiGeometry.DistanceSquared(home, fort.CenterX, fort.CenterY);
                     if (advantage && distance < closestFort)
                     {

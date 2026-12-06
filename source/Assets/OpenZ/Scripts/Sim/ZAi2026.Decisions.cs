@@ -38,13 +38,12 @@ namespace OpenZ.Sim
             {
                 if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                     HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) || OpeningIdle(unit)) continue;
-                var active = unit.PathMode == WpMode.Move ? world.Get(unit.Waypoints[0].refId) : null;
                 int zone = world.GetZoneIndex(unit.CenterX, unit.CenterY);
-                var flag = active?.Type == "flag" ? active : zone >= 0 ? world.Zones[zone].Flag : null;
+                var flag = zone >= 0 ? world.Zones[zone].Flag : null;
                 if (flag == null || world.AreAllied(team, flag.Owner) || !sight.CanSee(flag.CenterX, flag.CenterY) ||
                     !world.CanCaptureFlag(team, flag) || InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
 
-                bool alreadyGoing = active == flag;
+                bool alreadyGoing = GoingToFlag(unit, flag);
                 if (!alreadyGoing && (unit == fortReserve && gateReservePriority || unit.AttackObject?.IsUnit == true ||
                     assigned.ContainsKey(flag.Id))) continue;
                 if (unit.AttackObject?.IsUnit == true && unit.AttackObject.WithinAttackRadius(unit)) continue;
@@ -168,7 +167,7 @@ namespace OpenZ.Sim
         {
             if (!unit.CanAttack() || unit.PathMode is not (WpMode.None or WpMode.Attack) ||
                 unit.PathMode == WpMode.None && unit.AttackObject != null ||
-                unit == fortReserve || IsFrontCover(unit)) return false;
+                unit == fortReserve && gateReservePriority) return false;
             ZObject current = unit.PathMode == WpMode.Attack ? world.Get(unit.Waypoints[0].refId) : null;
             ZObject target = null;
             double earliest = double.PositiveInfinity;
@@ -243,6 +242,13 @@ namespace OpenZ.Sim
             if (!double.IsFinite(travel)) return false;
             double damage = RouteDamage(unit, flag.CenterX, flag.CenterY, travel + .5);
             if (damage >= unit.Health * .85) return false;
+            bool followingPath = GoingToFlag(unit, flag) && unit.IsMoving && !unit.PathPending;
+            int approachX = followingPath ? unit.PathTargetX : flag.CenterX;
+            int approachY = followingPath ? unit.PathTargetY : flag.CenterY;
+            var routeThreat = ThreatAlongMove(unit, approachX, approachY);
+            if (routeThreat != null && ZAiGeometry.Distance(unit, routeThreat) <=
+                1.5 * routeThreat.RangeTo(unit) + ContactLeadDistance(unit, routeThreat) &&
+                LosesImminentContact(unit, routeThreat, travel)) return false;
             flagInterceptors.Clear();
             double horizon = travel + 3;
             foreach (var guard in enemies)
@@ -451,7 +457,7 @@ namespace OpenZ.Sim
                 if (gap <= 0 || gap > Math.Min(enemy.RangeTo(unit) * .5, ContactLeadDistance(unit, enemy))) continue;
                 double eta = gap / Math.Max(1, enemy.AiTravelSpeed);
                 if (eta >= arrival || AlreadyRetreating(unit, enemy) ||
-                    ZAiCombat.Exchange(unit, enemy, true) >= tuning.HoldRatio ||
+                    !LosesImminentContact(unit, enemy, eta) ||
                     world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, unit.CenterX, unit.CenterY)) continue;
                 threat = enemy;
                 arrival = eta;
@@ -474,6 +480,23 @@ namespace OpenZ.Sim
             planned.Add(unit.Id);
             world.DebugDecision?.Invoke(unit, "AI 2026", "Hold outside a stronger approaching tank's fire");
             return true;
+        }
+
+        bool LosesImminentContact(ZObject unit, ZObject enemy, double contact)
+        {
+            if (ZAiCombat.Exchange(unit, enemy, true) < tuning.HoldRatio) return true;
+            if (enemy.Type != ZFlameTank.Type) return false;
+            double timeToBurn = Math.Ceiling(unit.Health / (double)Math.Max(1, enemy.Damage)) *
+                enemy.FlamePulseInterval;
+            double finish = Math.Max(contact, enemy.AiWeaponWait) + timeToBurn;
+            if (enemy.FlameBurstDuration > 0 && enemy.FlameCooldownDuration > 0 &&
+                timeToBurn > enemy.FlameBurstDuration) return false;
+            double fire = TimeToFire(unit, enemy, finish);
+            if (unit.DamageIsMissile)
+                fire += Math.Min(unit.RangeTo(enemy), ZAiGeometry.Distance(unit, enemy)) / Math.Max(1, unit.MissileSpeed);
+            double damage = ExpectedCombatFirepower(unit, enemy) * (Math.Max(0, finish - fire) +
+                (fire < finish ? unit.AttackSpeed : 0));
+            return damage < enemy.Health;
         }
 
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,

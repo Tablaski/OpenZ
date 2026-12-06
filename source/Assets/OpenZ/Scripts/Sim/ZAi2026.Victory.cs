@@ -64,11 +64,12 @@ namespace OpenZ.Sim
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
                     if (encircle) AssignReadyTurretFire(fort);
                     double horizon = advantage ? 240 : 42;
-                    Consider(fort, fort, horizon, advantage, extendedApproach: encircle, wholeArmy: onlyFortLeft);
+                    Consider(fort, fort, horizon, advantage, extendedApproach: encircle, wholeArmy: encircle);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
                     foreach (var guard in enemies)
                         if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner) && GuardsGate(guard, fort, gx, gy))
-                            Consider(guard, fort, encircle ? 110 : 45, true, extendedApproach: encircle);
+                            Consider(guard, fort, encircle ? 110 : 45, true, extendedApproach: encircle,
+                                wholeArmy: encircle);
                 }
 
             if (target != null) AssignSiegeFire(target, bestSiegeFire);

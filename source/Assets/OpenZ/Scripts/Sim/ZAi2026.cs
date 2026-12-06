@@ -254,12 +254,42 @@ namespace OpenZ.Sim
                 if (HandleTactics(unit) || (unit.Waypoints.Count != 0 && !IsHeadingToCapturedFlag(unit)) ||
                     HoldingFront(unit) || ScreenCovers(unit) || HoldingExit(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);
-                if (objective != null && CanReachAlternativeSooner(unit, objective))
+                if (objective != null && CanReachAlternativeSooner(unit, objective) &&
                     Issue(unit, objective, mode, mode == WpMode.EnterFort ||
-                        mode == WpMode.Move && level >= ZBotDifficulty.Alright && DangerousFor(objective) != null);
-                else if (unit.Waypoints.Count == 0 && !TryExploreFlag(unit) && AllowsTactic(Tactic.Scout, unit.Id))
-                    TryScout(unit);
+                        mode == WpMode.Move && level >= ZBotDifficulty.Alright && DangerousFor(objective) != null)) continue;
+                if (unit.Waypoints.Count != 0 || TryExploreFlag(unit)) continue;
+                if (AllowsTactic(Tactic.Scout, unit.Id)) TryScout(unit);
+                if (level == ZBotDifficulty.Zod && unit.Waypoints.Count == 0) TryRedeployIdle(unit);
             }
+        }
+
+        void TryRedeployIdle(ZObject unit)
+        {
+            if (unit == fortReserve || unit.AttackObject != null || !unit.CanAttack()) return;
+            double best = double.PositiveInfinity;
+            int bestX = 0, bestY = 0;
+            foreach (var ally in allies)
+            {
+                if (ally == unit || ally.Stunned || !ally.CanAttack() ||
+                    !ally.IsMoving && ally.AttackObject == null ||
+                    ally.PathMode is not (WpMode.Move or WpMode.Attack or WpMode.Agro)) continue;
+                long distance = ZAiGeometry.DistanceSquared(unit, ally.CenterX, ally.CenterY);
+                if (distance < 110L * 110 || distance > 600L * 600) continue;
+                var target = ally.Waypoints.Count != 0 ? world.Get(ally.Waypoints[0].refId) : ally.AttackObject;
+                int goalX = target?.CenterX ?? ally.PathTargetX, goalY = target?.CenterY ?? ally.PathTargetY;
+                double dx = goalX - ally.CenterX, dy = goalY - ally.CenterY;
+                double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+                double side = unit.Id % 2 == 0 ? 28 : -28;
+                int x = ally.CenterX + (int)((-dx * 48 - dy * side) / length);
+                int y = ally.CenterY + (int)((-dy * 48 + dx * side) / length);
+                if (ZAiGeometry.DistanceSquared(unit, x, y) < 70L * 70 || ThreatAlongMove(unit, x, y) != null) continue;
+                double eta = SalvageTravel(unit, x, y, before: best);
+                if (eta >= best || RouteDamage(unit, x, y, eta + 1) >= unit.Health * .40) continue;
+                best = eta;
+                bestX = x;
+                bestY = y;
+            }
+            if (double.IsFinite(best)) IssueMove(unit, bestX, bestY, "Reinforce an allied advance");
         }
 
         bool IsHeadingToCapturedFlag(ZObject unit)

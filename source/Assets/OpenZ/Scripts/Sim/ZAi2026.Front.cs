@@ -120,12 +120,20 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > 400L * 400) continue;
                     double time = SalvageTravel(unit, target.CenterX, target.CenterY);
                     if (time >= limit) continue;
+                    if (level == ZBotDifficulty.Zod)
+                    {
+                        frontRunners.Add((unit, time));
+                        continue;
+                    }
                     int slot = 0;
                     while (slot < frontRunners.Count && frontRunners[slot].Arrival <= time) slot++;
                     if (slot >= runnerCount) continue;
                     frontRunners.Insert(slot, (unit, time));
                     if (frontRunners.Count > runnerCount) frontRunners.RemoveAt(runnerCount);
                 }
+                if (level == ZBotDifficulty.Zod)
+                    frontRunners.Sort((left, right) => left.Arrival != right.Arrival ?
+                        left.Arrival.CompareTo(right.Arrival) : left.Unit.Id.CompareTo(right.Unit.Id));
                 foreach (var (candidate, arrival) in frontRunners)
                 {
                     double minimumPower = pressure * (opponentArrival < arrival ? 1.12 : .80);

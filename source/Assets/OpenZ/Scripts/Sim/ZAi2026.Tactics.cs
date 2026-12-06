@@ -171,20 +171,56 @@ namespace OpenZ.Sim
             if (EmergencyAtHome || unit == fortReserve || IsFrontCover(unit) ||
                 unit.Waypoints.Count != 0 || unit.AttackObject != null || OpeningIdle(unit)) return false;
             ZObject target = null;
+            ZObject flankTarget = null;
             double best = double.PositiveInfinity;
+            double nearestFlank = double.PositiveInfinity;
             foreach (var enemy in enemies)
             {
                 if (!IsFinishingTarget(unit, enemy) || ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
                     (long)(unit.AttackRadius + 96) * (unit.AttackRadius + 96)) continue;
                 double eta = FinishingShotTime(unit, enemy);
+                if (!double.IsFinite(eta) && level == ZBotDifficulty.Zod)
+                {
+                    double distance = ZAiGeometry.Distance(unit, enemy);
+                    if (distance < nearestFlank)
+                    {
+                        nearestFlank = distance;
+                        flankTarget = enemy;
+                    }
+                }
                 if (eta >= best || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
                 target = enemy;
                 best = eta;
             }
-            if (target == null) return false;
+            if (target == null) return flankTarget != null && TakeSafeFinishingAngle(unit, flankTarget);
             var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
                 y = target.CenterY, attackTo = true };
             return orders.Send(unit, order, planned, reason: "Finish an exposed unit");
+        }
+
+        bool TakeSafeFinishingAngle(ZObject unit, ZObject target)
+        {
+            if (!unit.CanAttackObject(target) || !SafeShot(unit, target)) return false;
+            double direction = Math.Atan2(unit.CenterY - target.CenterY, unit.CenterX - target.CenterX);
+            int range = Math.Max(1, unit.RangeTo(target) - 6);
+            int bestX = 0, bestY = 0;
+            double best = tuning.FightHorizon + 5;
+            for (int bearing = -2; bearing <= 2; bearing++)
+            {
+                if (bearing == 0) continue;
+                double angle = direction + bearing * Math.PI / 6;
+                int x = target.CenterX + (int)(Math.Cos(angle) * range);
+                int y = target.CenterY + (int)(Math.Sin(angle) * range);
+                if (!unit.InPlannedReach(target, x, y, unit.RangeTo(target)) ||
+                    world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
+                    unit.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), target)) continue;
+                double eta = SalvageTravel(unit, x, y, before: best);
+                if (eta >= best || RouteDamage(unit, x, y, eta + unit.AiWeaponWait + .5) >= unit.Health * .12) continue;
+                best = eta;
+                bestX = x;
+                bestY = y;
+            }
+            return best < tuning.FightHorizon + 5 && IssueMove(unit, bestX, bestY, "Find a safe shot on a wounded enemy");
         }
 
         static bool IsFinishingTarget(ZObject unit, ZObject enemy) => enemy.IsMobile &&

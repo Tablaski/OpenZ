@@ -491,7 +491,7 @@ namespace OpenZ.Sim
                         returnFire = ReliefDamage(unit, threat, firstShot, ExpectedCombatFirepower(unit, threat), deadline);
                 }
                 double needed = Math.Max(0, threat.Health * SupportDamageMargin - returnFire);
-                int limit = Math.Min(6, reliefShooters.Count);
+                int limit = reliefShooters.Count;
                 for (int i = 0; i < limit; i++)
                 {
                     var first = reliefShooters[i];

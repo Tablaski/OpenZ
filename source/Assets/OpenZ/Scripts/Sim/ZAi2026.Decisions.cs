@@ -545,6 +545,7 @@ namespace OpenZ.Sim
             if (unit.Kind == ZKind.Vehicle && order.mode == WpMode.Move && order.refId < 0 &&
                 WithdrawalInProgress(unit) && FortLaneTurret(unit) != null &&
                 FlankSegmentIsClear(unit, unit.CenterX, unit.CenterY, x, y, retreating: true)) return;
+            if (order.mode == WpMode.Move && CanContinueSiegeApproach(unit, order, x, y)) return;
             if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
                 (x, y) = FiringApproach(unit, target);
             if (!ReviewApproachingThreat(unit) || unit.Waypoints.Count != 0) return;

@@ -128,15 +128,38 @@ namespace OpenZ.Sim
             bool inRange = unit.WithinAttackRadius(fort);
             int x = inRange ? unit.CenterX : position.x, y = inRange ? unit.CenterY : position.y;
             double travel = inRange ? 0 : SalvageTravel(unit, x, y);
-            if (!double.IsFinite(travel)) return false;
-            double firstHit = Math.Max(travel, unit.AiWeaponWait) + (unit.DamageIsMissile ?
-                Math.Sqrt(ZAiGeometry.DistanceSquared(fort, x, y)) / Math.Max(1, unit.MissileSpeed) : 0);
-            if (!CanHoldSiegePosition(unit, fort, fort, x, y, travel, firstHit + unit.AttackSpeed, sustained: true) ||
+            if (!CanSurviveFirstFortVolley(unit, fort, x, y, travel) ||
                 inRange && !Issue(unit, fort, WpMode.Attack, reason: "Continue a viable fort bombardment")) return false;
 
             planned.Add(unit.Id);
             siegeCrew.Add(unit);
             return true;
+        }
+
+        bool CanContinueSiegeApproach(ZObject unit, ZWaypoint order, int x, int y)
+        {
+            if (!siegeMoves.TryGetValue(unit, out var move) || move.Target is not { IsFort: true } fort ||
+                move.Order.x != order.x || move.Order.y != order.y || !Alive(fort) ||
+                EmergencyAtHome || stalledSiegePositions.ContainsKey(unit) ||
+                ThreatAlongMove(unit, x, y) is not { IsMobile: false } gun ||
+                ZAiGeometry.Distance(unit, gun) > 1.5 * gun.RangeTo(unit) + ContactLeadDistance(unit, gun)) return false;
+
+            var mobile = NearTankContact(unit, out _);
+            if (mobile != null && UnfavorableApproach(unit, mobile) ||
+                ThreatAlongMove(unit, x, y, includeFixed: false) != null) return false;
+
+            // The ring triggers a review. An assigned firing position can be useful with limited exposure.
+            double leg = Math.Max(1, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y))) / Math.Max(1, unit.AiTravelSpeed);
+            return RouteDamage(unit, x, y, leg) < unit.Health * .4 &&
+                CanSurviveFirstFortVolley(unit, fort, order.x, order.y, SalvageTravel(unit, order.x, order.y));
+        }
+
+        bool CanSurviveFirstFortVolley(ZObject unit, ZObject fort, int x, int y, double travel)
+        {
+            if (!double.IsFinite(travel)) return false;
+            double firstHit = Math.Max(travel, unit.AiWeaponWait) + (unit.DamageIsMissile ?
+                Math.Sqrt(ZAiGeometry.DistanceSquared(fort, x, y)) / Math.Max(1, unit.MissileSpeed) : 0);
+            return CanHoldSiegePosition(unit, fort, fort, x, y, travel, firstHit + unit.AttackSpeed, sustained: true);
         }
 
         void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)

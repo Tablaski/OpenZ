@@ -192,7 +192,8 @@ namespace OpenZ.Sim
                     double remaining = turret.Health - CommittedFire(unit, turret, impact + unit.AttackSpeed);
                     double kill = impact + Math.Max(0, remaining - unit.Damage) / Math.Max(1, ZAiCombat.Firepower(unit));
                     if (remaining <= 0 || kill >= best ||
-                        !CanHoldSiegePosition(unit, fort, unit.CenterX, unit.CenterY, 0, kill + .5, sustained: true)) continue;
+                        !CanHoldSiegePosition(unit, fort, turret, unit.CenterX, unit.CenterY, 0, kill + .5,
+                            sustained: true)) continue;
                     target = turret;
                     best = kill;
                 }
@@ -508,7 +509,8 @@ namespace OpenZ.Sim
                 double impact = Math.Max(travel, unit.AiWeaponWait) +
                     (unit.DamageIsMissile ? distance / Math.Max(1, unit.MissileSpeed) : 0);
                 if (impact >= horizon) continue;
-                if ((!extendedApproach || travel == 0) && !CanHoldSiegePosition(unit, fort, x, y, travel, horizon, sustained)) continue;
+                if ((!extendedApproach || travel == 0) &&
+                    !CanHoldSiegePosition(unit, fort, target, x, y, travel, horizon, sustained)) continue;
                 double firepower = ZAiCombat.Firepower(unit);
                 siegeFire.Add(new SiegeShooter(unit, impact, firepower * unit.AttackSpeed, firepower, x, y));
             }
@@ -529,14 +531,26 @@ namespace OpenZ.Sim
             return rate > 0 ? last + remaining / rate : double.PositiveInfinity;
         }
 
-        bool CanHoldSiegePosition(ZObject unit, ZObject fort, int x, int y, double travel, double horizon, bool sustained)
-            => SiegePositionDamage(unit, fort, x, y, travel, horizon, sustained) < unit.Health * .8;
+        bool CanHoldSiegePosition(ZObject unit, ZObject fort, ZObject target, int x, int y, double travel,
+            double horizon, bool sustained) =>
+            SiegePositionDamage(unit, fort, target, x, y, travel, horizon, sustained) < unit.Health * .8;
 
-        double SiegePositionDamage(ZObject unit, ZObject fort, int x, int y, double travel, double horizon, bool sustained)
+        double SiegePositionDamage(ZObject unit, ZObject fort, ZObject target, int x, int y, double travel,
+            double horizon, bool sustained)
         {
             if (travel > 0 && ThreatAlongMove(unit, x, y, includeFixed: false) != null)
                 return double.PositiveInfinity;
             double firingWindow = sustained ? Math.Min(12, horizon - travel) : horizon - travel;
+            if (target.Kind == ZKind.Cannon)
+            {
+                double flight = unit.DamageIsMissile
+                    ? Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y)) / Math.Max(1, unit.MissileSpeed) : 0;
+                double expectedShot = ZAiCombat.Firepower(unit) * unit.AttackSpeed;
+                double bursts = Math.Ceiling(target.Health / Math.Max(1, expectedShot));
+                double suppression = Math.Max(0, unit.AiWeaponWait - travel) +
+                    Math.Max(0, bursts - 1) * unit.AttackSpeed + flight;
+                firingWindow = Math.Min(firingWindow, suppression + .5);
+            }
             double damage = FortWeaponExposure(unit, fort, x, y, travel + firingWindow) +
                 (travel > 0 ? RouteDamage(unit, x, y, travel) : 0);
             foreach (var guard in enemies)
@@ -569,7 +583,8 @@ namespace OpenZ.Sim
             {
                 double time = SalvageTravel(unit, current.Order.x, current.Order.y, before: horizon);
                 if (time < horizon && time < finishHorizon &&
-                    CanHoldSiegePosition(unit, fort, current.Order.x, current.Order.y, time, finishHorizon, sustained))
+                    CanHoldSiegePosition(unit, fort, target, current.Order.x, current.Order.y, time, finishHorizon,
+                        sustained))
                 {
                     x = current.Order.x;
                     y = current.Order.y;
@@ -592,7 +607,7 @@ namespace OpenZ.Sim
                 double score = time;
                 if (extendedApproach)
                 {
-                    double damage = SiegePositionDamage(unit, fort, px, py, time, finishHorizon, sustained);
+                    double damage = SiegePositionDamage(unit, fort, target, px, py, time, finishHorizon, sustained);
                     if (damage >= unit.Health * .8) continue;
                     score += 12 * damage / Math.Max(1, unit.Health);
                 }

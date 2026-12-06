@@ -137,13 +137,12 @@ namespace OpenZ.Sim
                     !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy)) continue;
                 var building = enemy.AttackObject ??
                     (enemy.PathMode == WpMode.Attack ? world.Get(enemy.Waypoints[0].refId) : null);
-                if (building == null || !building.IsProducer || !world.AreAllied(unit.Owner, building.Owner) ||
-                    !enemy.WithinAttackRadius(building)) continue;
+                if (building == null || !building.IsProducer || !world.AreAllied(unit.Owner, building.Owner)) continue;
                 double lossTime = building.Health / Math.Max(1, ZAiCombat.Firepower(enemy));
                 double eta = TimeToFire(unit, enemy, Math.Min(earliest, lossTime), allowFinishingApproach: true);
                 if (eta >= earliest || eta >= lossTime || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
                 var (x, y) = FiringApproach(unit, enemy);
-                if (RouteDamage(unit, x, y, eta + unit.AttackSpeed) >= unit.Health) continue;
+                if (RouteDamage(unit, x, y, eta + .5) >= unit.Health * .85) continue;
                 earliest = eta;
                 target = enemy;
             }
@@ -227,7 +226,8 @@ namespace OpenZ.Sim
                 double impact = Math.Max(approach, guard.AiWeaponWait) + (guard.DamageIsMissile ?
                     Math.Min(distance, range) / Math.Max(1, guard.MissileSpeed) : 0);
                 if (impact >= horizon) continue;
-                flagInterceptors.Add((impact, ZAiCombat.Power(guard), UnfavorableApproach(unit, guard)));
+                flagInterceptors.Add((impact, ZAiCombat.Power(guard),
+                    ShouldWithdraw(unit, guard, ZAiCombat.Exchange(unit, guard, true))));
             }
 
             double earliest = double.PositiveInfinity;
@@ -401,10 +401,21 @@ namespace OpenZ.Sim
         {
             if (!unit.CanAttack() || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
                 unit.PathMode == WpMode.Move && world.Get(unit.Waypoints[0].refId)?.Type == "flag") return false;
-            var threat = NearTankContact(unit, out double arrival);
-            if (threat == null || AlreadyRetreating(unit, threat) ||
-                ZAiCombat.Exchange(unit, threat, true) >= tuning.HoldRatio ||
-                threat.AttackObject != null && !world.AreAllied(unit.Owner, threat.AttackObject.Owner)) return false;
+            ZObject threat = null;
+            double arrival = double.PositiveInfinity;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsMobile || enemy.Stunned || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) continue;
+                double gap = ZAiGeometry.Distance(unit, enemy) - enemy.RangeTo(unit);
+                if (gap <= 0 || gap > Math.Min(enemy.RangeTo(unit) * .5, ContactLeadDistance(unit, enemy))) continue;
+                double eta = gap / Math.Max(1, enemy.AiTravelSpeed);
+                if (eta >= arrival || AlreadyRetreating(unit, enemy) ||
+                    ZAiCombat.Exchange(unit, enemy, true) >= tuning.HoldRatio ||
+                    world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, unit.CenterX, unit.CenterY)) continue;
+                threat = enemy;
+                arrival = eta;
+            }
+            if (threat == null) return false;
 
             double deadline = arrival + TimeBeforeNeutralized(unit, threat);
             double coveringDamage = 0;

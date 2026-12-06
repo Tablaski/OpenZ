@@ -136,9 +136,21 @@ namespace OpenZ.Sim
                 !world.CanCaptureFlag(team, flag) || !CanSecureProductionFlag(unit, flag, out double arrival)) return false;
             if (assigned.ContainsKey(flag.Id))
                 foreach (var runner in units)
-                    if (runner != unit && GoingToFlag(runner, flag) &&
+                {
+                    if (runner == unit || runner.Stunned || runner.BehaviorDodging) continue;
+                    if (GoingToFlag(runner, flag) &&
                         SalvageTravel(runner, flag.CenterX, flag.CenterY, boarding: true, before: arrival + 1) <= arrival + 1)
                         return false;
+                }
+            foreach (var runner in units)
+            {
+                if (runner == unit || runner.Stunned || runner.BehaviorDodging || !runner.CanOverwriteWP() ||
+                    planned.Contains(runner.Id) || runner == fortReserve || IsFrontCover(runner) ||
+                    !SalvageOrder(runner, site, WpMode.Attack) ||
+                    !CanSecureProductionFlag(runner, flag, out double otherArrival)) continue;
+                if (otherArrival < arrival - .1 || Math.Abs(otherArrival - arrival) <= .1 && runner.Id < unit.Id)
+                    return false;
+            }
             if (!Issue(unit, flag, WpMode.Move, reason: "Capture the attacked factory")) return false;
             unit.Disengage();
             foreach (var member in unit.Minions) member.Disengage();

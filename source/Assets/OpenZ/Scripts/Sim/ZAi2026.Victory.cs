@@ -60,6 +60,7 @@ namespace OpenZ.Sim
                     }
                     if (onlyFortLeft) AssignReadyTurretFire(fort);
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
+                    if (encircle) AssignReadyFortFire(fort);
                     double horizon = advantage ? 240 : 42;
                     Consider(fort, fort, horizon, advantage, extendedApproach: encircle, wholeArmy: onlyFortLeft);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
@@ -166,6 +167,24 @@ namespace OpenZ.Sim
             foreach (var enemy in enemies)
                 if (enemy != fort && (enemy.IsFort || enemy.IsMobile && enemy.CanAttack())) return false;
             return true;
+        }
+
+        void AssignReadyFortFire(ZObject fort)
+        {
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
+                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
+                    ClosingOnProductionFlag(unit) || !unit.CanAttackObject(fort) || !unit.WithinAttackRadius(fort) ||
+                    !SafeShot(unit, fort)) continue;
+                double firingTime = unit.AiWeaponWait + Math.Max(1, unit.AttackSpeed);
+                if (!CanHoldSiegePosition(unit, fort, unit.CenterX, unit.CenterY, 0, firingTime, sustained: true))
+                    continue;
+                if (!SalvageOrder(unit, fort, WpMode.Attack) &&
+                    !Issue(unit, fort, WpMode.Attack, reason: "Continue the siege from an open firing position")) continue;
+                planned.Add(unit.Id);
+                siegeCrew.Add(unit);
+            }
         }
 
         void AssignReadyTurretFire(ZObject fort)

@@ -155,7 +155,7 @@ namespace OpenZ.Sim
                     double shot = ZAiCombat.Firepower(unit) * unit.AttackSpeed;
                     double kill = hit + Math.Max(0, Math.Ceiling(gun.Health / Math.Max(1, shot)) - 1) * unit.AttackSpeed;
                     if (kill >= finish || CommittedFire(unit, gun, kill) >= gun.Health ||
-                        RouteDamage(unit, x, y, arrival) + FortWeaponExposure(unit, fort, x, y, kill) >= unit.Health) continue;
+                        RouteDamage(unit, x, y, kill, arrival) + FortWeaponExposure(unit, fort, x, y, kill) >= unit.Health) continue;
                     best = unit;
                     finish = kill;
                 }

@@ -435,8 +435,8 @@ namespace OpenZ.Sim
                 unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach));
         }
 
-        double RouteDamage(ZObject unit, int x, int y, double duration) =>
-            EvaluateRouteDamage(unit, x, y, duration, false, out _, out _);
+        double RouteDamage(ZObject unit, int x, int y, double duration, double? arrival = null) =>
+            EvaluateRouteDamage(unit, x, y, duration, false, out _, out _, arrival: arrival);
 
         ZObject ThreatAlongMove(ZObject unit, int x, int y, bool includeFixed = true)
         {
@@ -604,7 +604,8 @@ namespace OpenZ.Sim
         }
 
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,
-            out double crewDamage, out ZObject crewThreat, bool crewOnly = false, ZObject oneShotTarget = null)
+            out double crewDamage, out ZObject crewThreat, bool crewOnly = false, ZObject oneShotTarget = null,
+            double? arrival = null)
         {
             double damage = 0, peakCrewDamage = 0;
             crewDamage = 0;
@@ -617,8 +618,15 @@ namespace OpenZ.Sim
             int top = Math.Min(startY, y), bottom = Math.Max(startY, y);
             Span<(int X, int Y, double Time)> samples = stackalloc (int, int, double)[steps + 1];
             for (int step = 0; step <= steps; step++)
-                samples[step] = (startX + (x - startX) * step / steps, startY + (y - startY) * step / steps,
-                    duration * step / steps);
+            {
+                double time = duration * step / steps;
+                if (arrival is double travel)
+                {
+                    double progress = time >= travel ? 1 : time / travel;
+                    samples[step] = (startX + (int)((x - startX) * progress), startY + (int)((y - startY) * progress), time);
+                }
+                else samples[step] = (startX + (x - startX) * step / steps, startY + (y - startY) * step / steps, time);
+            }
             double predictionTime = Math.Min(duration, 2);
             foreach (var enemy in enemies)
             {

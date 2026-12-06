@@ -112,6 +112,13 @@ namespace OpenZ
                     28, y, 275, 46, () => { OzBattleOptions.SoloRadar = rule; ShowGaming(); }, selected: OzBattleOptions.SoloRadar == rule);
                 Hud.Label(panel, "Radar help " + rule, OzBattleOptions.RadarTip(rule), 17, OzUi.Ink).At(320, y + 12, OzH.L, false, 750);
             }
+            var combatReferences = MakeButton(panel, OzBattleOptions.AiCombatTablesLabel,
+                OzBattleOptions.AiCombatTablesLabel + (OzBattleOptions.AiCombatTables ? " ON" : " OFF"),
+                28, 714, 315, 35, () => { OzBattleOptions.AiCombatTables = !OzBattleOptions.AiCombatTables; ShowGaming(); },
+                selected: OzBattleOptions.AiCombatTables);
+            OzForkOptions.Highlight(combatReferences, OzBattleOptions.AiCombatTablesLabel);
+            Hud.Label(panel, "AI combat reference help", "Use measured results to judge small fights and viable escapes.",
+                17, OzUi.Ink).At(360, 721, OzH.L, false, 708);
             MakeButton(panel, "CLOSE", "CLOSE", 28, 757, 1044, 44, Dismiss);
             if (!choosingCustom || customs.Count == 0) return;
             var viewport = Hud.Node("Saved combat profiles", panel);

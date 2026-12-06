@@ -136,6 +136,21 @@ namespace OpenZ.Sim
 
             int matchup = knownMatchup != 0 ? knownMatchup : HitAndRunMatchup(own, target);
             int winChance = matchup >> 8;
+            if (CanUseCombatTables && knownMatchup == 0 && MatchesFreshReference(unit) && MatchesFreshReference(target))
+            {
+                int terrain = ReferenceTerrain(unit, target, firingX, firingY);
+                if (terrain >= 0)
+                {
+                    int result = ZAi2026CombatTables.Solo(terrain, own, DuelUnitIndex(target), true);
+                    if (result != ZAi2026CombatTables.Missing)
+                    {
+                        int band = result & 15;
+                        if (band < CombatReferenceBand) return false;
+                        winChance = band * 10;
+                        matchup = winChance << 8 | matchup & byte.MaxValue;
+                    }
+                }
+            }
             if (winChance < (expert ? 45 : 60)) return false;
             int maxHealth = Math.Max(1, unit.MaxHealth);
             double distancePenalty = distance / 8;

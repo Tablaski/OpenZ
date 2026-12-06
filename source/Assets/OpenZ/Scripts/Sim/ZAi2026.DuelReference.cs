@@ -155,12 +155,23 @@ namespace OpenZ.Sim
                 Occasion(unit.Id, target.Id, (int)Tactic.DuelJudgment) >= tuning.DuelJudgmentChance)
                 return exchange;
             var (x, y) = FiringApproach(unit, target);
-            return IsIsolatedDuel(unit, target, x, y, clearance: 0) ?
-                AdjustForDuelReference(unit, target, exchange) : exchange;
+            if (!world.UseAi2026CombatTables)
+                return IsIsolatedDuel(unit, target, x, y, clearance: 0) ? AdjustForDuelReference(unit, target, exchange) : exchange;
+            if (!CanUseCombatTables || !MatchesFreshReference(unit) || !MatchesFreshReference(target) ||
+                !ReferenceSides(unit, target, x, y, 0, true, out var ally, out var hostile)) return exchange;
+            if (ally != null || hostile != null) return JudgeReferenceGroup(unit, target, ally, hostile, x, y, exchange);
+            int terrain = ReferenceTerrain(unit, target, x, y);
+            return terrain < 0 ? exchange : CalibrateEngagement(exchange,
+                ZAi2026CombatTables.Solo(terrain, DuelUnitIndex(unit), DuelUnitIndex(target), false), inverted: false, group: false);
         }
 
-        bool IsIsolatedDuel(ZObject unit, ZObject target, int firingX, int firingY, int clearance)
+        bool IsIsolatedDuel(ZObject unit, ZObject target, int firingX, int firingY, int clearance) =>
+            ReferenceSides(unit, target, firingX, firingY, clearance, false, out _, out _);
+
+        bool ReferenceSides(ZObject unit, ZObject target, int firingX, int firingY, int clearance, bool allowPair,
+            out ZObject friendly, out ZObject hostile)
         {
+            friendly = hostile = null;
             // A stock squad is a single roster entry. Its individual members cannot stand in for the whole squad.
             if (unit.IsMinion || target.IsMinion || !unit.CanAttackObject(target) || !target.CanAttackObject(unit) ||
                 FightingElsewhere(unit, target) || FightingElsewhere(target, unit)) return false;
@@ -169,12 +180,22 @@ namespace OpenZ.Sim
             double joinWindow = 2.5 + Math.Min(3, approach / Math.Max(1, unit.AiTravelSpeed));
             foreach (var ally in allies)
                 if ((ally.Leader ?? ally) != unit &&
-                    CanInterveneInDuel(ally, target, target.CenterX, target.CenterY, joinWindow, clearance)) return false;
+                    CanInterveneInDuel(ally, target, target.CenterX, target.CenterY, joinWindow, clearance))
+                {
+                    var group = ally.Leader ?? ally;
+                    if (!allowPair || friendly != null && friendly != group) return false;
+                    friendly = group;
+                }
             foreach (var enemy in enemies)
                 if ((enemy.Leader ?? enemy) != target &&
                     (CanInterveneInDuel(enemy, unit, firingX, firingY, joinWindow, clearance) ||
                      (firingX != unit.CenterX || firingY != unit.CenterY) &&
-                     CanInterveneInDuel(enemy, unit, unit.CenterX, unit.CenterY, joinWindow, clearance))) return false;
+                     CanInterveneInDuel(enemy, unit, unit.CenterX, unit.CenterY, joinWindow, clearance)))
+                {
+                    var group = enemy.Leader ?? enemy;
+                    if (!allowPair || hostile != null && hostile != group) return false;
+                    hostile = group;
+                }
             if (ZWorld.FortGunDeviation)
                 foreach (var fort in forts)
                     if (FortIntervenesInDuel(fort, target.CenterX, target.CenterY)) return false;

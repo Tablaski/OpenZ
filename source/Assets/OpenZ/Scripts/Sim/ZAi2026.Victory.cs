@@ -75,7 +75,7 @@ namespace OpenZ.Sim
                 {
                     // A gun controlling one side need not hold up the teams that can attack from another side.
                     EstimateSiegeFire(assemblyFort, assemblyFort, 240, advance: true, sustained: true,
-                        extendedApproach: true);
+                        extendedApproach: true, wholeArmy: true);
                     AssignSiegeFire(assemblyFort, siegeFire);
                 }
                 AssembleSiege(assemblyFort);
@@ -111,8 +111,11 @@ namespace OpenZ.Sim
 
         void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)
         {
+            double remaining = target.Health;
+            double previousImpact = 0, rate = 0;
             foreach (var shooter in shooters)
             {
+                if (!target.IsFort && remaining <= rate * (shooter.FirstHit - previousImpact)) break;
                 var unit = shooter.Unit;
                 if (unit.WithinAttackRadius(target))
                 {
@@ -131,6 +134,9 @@ namespace OpenZ.Sim
                 }
                 planned.Add(unit.Id);
                 siegeCrew.Add(unit);
+                remaining -= rate * (shooter.FirstHit - previousImpact) + shooter.Damage;
+                previousImpact = shooter.FirstHit;
+                rate += shooter.Firepower;
             }
         }
 
@@ -461,7 +467,7 @@ namespace OpenZ.Sim
         }
 
         double EstimateSiegeFire(ZObject target, ZObject fort, double horizon, bool advance = false,
-            bool sustained = false, bool extendedApproach = false)
+            bool sustained = false, bool extendedApproach = false, bool wholeArmy = false)
         {
             siegeFire.Clear();
             if (horizon <= 0) return double.PositiveInfinity;
@@ -473,7 +479,8 @@ namespace OpenZ.Sim
                 int x = unit.CenterX, y = unit.CenterY;
                 double travel = 0;
                 if (!unit.WithinAttackRadius(target) &&
-                    (!advance || !FindSiegePosition(unit, target, fort, horizon, sustained, extendedApproach, out x, out y, out travel))) continue;
+                    (!advance || !FindSiegePosition(unit, target, fort, horizon, sustained, extendedApproach, wholeArmy,
+                        out x, out y, out travel))) continue;
                 double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y));
                 double impact = Math.Max(travel, unit.AiWeaponWait) +
                     (unit.DamageIsMissile ? distance / Math.Max(1, unit.MissileSpeed) : 0);
@@ -519,15 +526,15 @@ namespace OpenZ.Sim
             return damage;
         }
 
-        bool FindSiegePosition(ZObject unit, ZObject target, ZObject fort, double finishHorizon, bool sustained, bool extendedApproach,
-            out int x, out int y, out double arrival)
+        bool FindSiegePosition(ZObject unit, ZObject target, ZObject fort, double finishHorizon, bool sustained,
+            bool extendedApproach, bool wholeArmy, out int x, out int y, out double arrival)
         {
             x = y = 0;
-            double horizon = extendedApproach ? finishHorizon : sustained ? 32 : 12;
+            double horizon = wholeArmy ? finishHorizon : extendedApproach ? 80 : sustained ? 32 : 12;
             arrival = horizon;
             int approach = unit.AttackRadius + (sustained ? 650 : 250);
             if (target.IsFort && !unit.HasExplosives() ||
-                !extendedApproach &&
+                !wholeArmy &&
                 ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > (long)approach * approach) return false;
             double angle = Math.Atan2(unit.CenterY - target.CenterY, unit.CenterX - target.CenterX);
             int reach = unit.RangeTo(target);

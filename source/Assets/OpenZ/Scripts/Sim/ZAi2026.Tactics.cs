@@ -5,6 +5,7 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
+        const double TurnSafetyMargin = .5;
         readonly Dictionary<int, (int Enemy, int X, int Y, int RetreatX, int RetreatY, double Since, double Delay,
             double Gap, double ReviewedAt)> withdrawals = new();
 
@@ -227,12 +228,19 @@ namespace OpenZ.Sim
             if (threat == null || AlreadyRetreating(unit, threat) ||
                 withdrawals.TryGetValue(unit.Id, out var previous) && previous.Enemy == threat.Id &&
                 world.Time < previous.Since + previous.Delay) return false;
-            if (!IsTankThreat(threat) && ClosingOnProductionFlag(unit))
+            if (unit.PathMode == WpMode.Move && world.Get(unit.Waypoints[0].refId) is { Type: "flag" } flag &&
+                !world.AreAllied(team, flag.Owner) && world.CanCaptureFlag(team, flag))
             {
-                planned.Add(unit.Id);
-                return true;
+                double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: 12);
+                if (double.IsFinite(eta) && CanCompleteFlagRun(unit, flag, eta))
+                {
+                    planned.Add(unit.Id);
+                    return true;
+                }
             }
             if (BackOut(unit, threat, requireEscape: true, anticipate: true)) return true;
+            if (unit.WithinAttackRadius(threat) && CanStandAndFight(unit, threat) &&
+                StandAndFight(unit, threat, urgent: true)) return true;
             if (unit.PathMode is not (WpMode.Move or WpMode.Attack) || threat.WithinAttackRadius(unit) ||
                 !orders.Stop(unit, unit.AttackObject)) return false;
             planned.Add(unit.Id);
@@ -242,7 +250,7 @@ namespace OpenZ.Sim
 
         static double ContactLeadDistance(ZObject unit, ZObject threat) =>
             Math.Max(24, Math.Max(0, threat.AiTravelSpeed) + Math.Max(0, unit.AiTravelSpeed)) *
-            Math.Max(1, HalfTurnTime(unit));
+            Math.Max(1, HalfTurnTime(unit) + TurnSafetyMargin);
 
         ZObject NearTankContact(ZObject unit, out double arrival)
         {
@@ -598,9 +606,10 @@ namespace OpenZ.Sim
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false, bool anticipate = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            if (!((close || anticipate) && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true,
-                requireEscape: requireEscape && !anticipate, useReference: anticipate || !allowSafeStop && !requireEscape,
-                anticipate: anticipate)))
+            if (!((close || anticipate) && tuning.WithdrawalChance > 0 &&
+                (anticipate && TryRegroupUnderThreat(unit, threat) || TryRetreat(unit, threat, true,
+                    requireEscape: requireEscape && !anticipate, useReference: anticipate || !allowSafeStop && !requireEscape,
+                    anticipate: anticipate))))
             {
                 if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
@@ -622,6 +631,45 @@ namespace OpenZ.Sim
             var retreat = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
             withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay,
                 ZAiGeometry.Distance(unit, threat), world.Time);
+            return true;
+        }
+
+        bool TryRegroupUnderThreat(ZObject unit, ZObject threat)
+        {
+            double best = 8;
+            int bestX = 0, bestY = 0;
+            double opposition = ZAiCombat.Power(threat);
+            foreach (var anchor in allies)
+            {
+                if (!ProvidesFireSupport(anchor, unit, threat) || anchor.Health < anchor.MaxHealth * .40 ||
+                    ZAiGeometry.DistanceSquared(unit, anchor.CenterX, anchor.CenterY) > 360L * 360) continue;
+                double dx = anchor.CenterX - threat.CenterX, dy = anchor.CenterY - threat.CenterY;
+                double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+                if (length < threat.RangeTo(anchor) || length > threat.RangeTo(anchor) + anchor.RangeTo(threat) + 60)
+                    continue;
+                double supportingPower = ZAiCombat.Power(anchor);
+                foreach (var partner in allies)
+                    if (partner != anchor && ProvidesFireSupport(partner, unit, threat) &&
+                        ZAiGeometry.DistanceSquared(partner, anchor.CenterX, anchor.CenterY) <= 96L * 96)
+                        supportingPower += ZAiCombat.Power(partner);
+                if (supportingPower <= opposition * 1.15) continue;
+
+                double side = unit.Id % 2 == 0 ? 28 : -28;
+                int x = anchor.CenterX + (int)((dx * 40 - dy * side) / length);
+                int y = anchor.CenterY + (int)((dy * 40 + dx * side) / length);
+                if (ZAiGeometry.DistanceSquared(threat, x, y) <=
+                    ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY)) continue;
+                double turn = RetreatTurnTime(unit, x, y);
+                double eta = SalvageTravel(unit, x, y, before: best - turn) + turn;
+                if (eta >= best || !CanEscapeAfterTurning(unit, threat, x, y, covered: true, turn)) continue;
+                best = eta;
+                bestX = x;
+                bestY = y;
+            }
+            if (best >= 8 || !orders.Send(unit, ZWaypoint.Move(bestX, bestY), planned, reason: "Regroup under covering fire"))
+                return false;
+            unit.Disengage();
+            foreach (var member in unit.Minions) member.Disengage();
             return true;
         }
 
@@ -700,6 +748,7 @@ namespace OpenZ.Sim
             int bestX = 0, bestY = 0;
             double best = double.NegativeInfinity;
             double leastExposure = double.PositiveInfinity;
+            bool bestCanEscape = false;
             for (int turn = -1; turn <= 1; turn++)
             {
                 int x = unit.CenterX + (int)(dx * 92 - dy * turn * 52);
@@ -719,7 +768,14 @@ namespace OpenZ.Sim
                 }
                 if (!Reachable(unit, x, y)) continue;
                 double turnTime = anticipate ? RetreatTurnTime(unit, x, y) : 0;
-                if (checkEscape && !CanEscapeAfterTurning(unit, threat, x, y, cover, turnTime)) continue;
+                bool canEscape = !checkEscape || CanEscapeAfterTurning(unit, threat, x, y, cover, turnTime);
+                if (!canEscape)
+                {
+                    if (!anticipate || bestCanEscape) continue;
+                    double eta = SalvageTravel(unit, x, y, before: 8);
+                    if (!double.IsFinite(eta) || RouteDamage(unit, x, y, eta) +
+                        RouteDamage(unit, unit.CenterX, unit.CenterY, turnTime) >= unit.Health * .50) continue;
+                }
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
@@ -731,8 +787,9 @@ namespace OpenZ.Sim
                     if (reference != ZAi2026CombatTables.Missing) value += reference >= CombatReferenceBand ? 8 : -8;
                 }
                 double exposure = checkSafety ? RetreatExposure(unit, threat, x, y) : 0;
-                if (exposure > leastExposure) continue;
-                if (exposure == leastExposure && value <= best) continue;
+                if (canEscape == bestCanEscape && (exposure > leastExposure ||
+                    exposure == leastExposure && value <= best)) continue;
+                bestCanEscape = canEscape;
                 leastExposure = exposure;
                 best = value; bestX = x; bestY = y;
             }
@@ -746,10 +803,10 @@ namespace OpenZ.Sim
         static double RetreatTurnTime(ZObject unit, int x, int y)
         {
             double halfTurn = HalfTurnTime(unit);
-            if (!unit.IsMoving && !unit.BehaviorHeadingSet) return halfTurn;
+            if (!unit.IsMoving && !unit.BehaviorHeadingSet) return halfTurn + TurnSafetyMargin;
             double dx = x - unit.CenterX, dy = y - unit.CenterY;
             double facing = unit.BehaviorHeadingSet ? unit.BehaviorHeading : Math.Atan2(unit.Dy, unit.Dx);
-            return Math.Acos(Math.Cos(Math.Atan2(dy, dx) - facing)) * (halfTurn / Math.PI);
+            return Math.Acos(Math.Cos(Math.Atan2(dy, dx) - facing)) * (halfTurn / Math.PI) + TurnSafetyMargin;
         }
 
         static double HalfTurnTime(ZObject unit)
@@ -854,8 +911,7 @@ namespace OpenZ.Sim
                 WpMode option;
                 if (target.Type == "flag" && !world.AreAllied(team, target.Owner) && world.CanCaptureFlag(team, target))
                 {
-                    if (!CanApproachFlag(unit, target) ||
-                        !ForecastAllowsAdvance(unit, target, distance / Math.Max(1, unit.AiTravelSpeed)) ||
+                    if (!CanCompleteFlagRun(unit, target, distance / Math.Max(1, unit.AiTravelSpeed)) ||
                         (driverThreat != null && ReturnsThroughDriverFire(unit, target, driverThreat))) continue;
                     option = WpMode.Move;
                     value = 64;
@@ -915,8 +971,7 @@ namespace OpenZ.Sim
                 }
                 else continue;
                 value /= 1 + distance / Math.Max(90, unit.MoveSpeed * 7);
-                if (value <= bestScore || option == WpMode.Move && ThreatAlongMove(unit, target.CenterX, target.CenterY) != null ||
-                    !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
+                if (value <= bestScore || !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
                 best = target; mode = option; bestScore = value;
             }
             return best;

@@ -92,8 +92,11 @@ namespace OpenZ.Sim
             {
                 if (siegeCrew.Contains(unit) && MaintainsDefense(unit, position.Order)) continue;
                 if (!planned.Contains(unit.Id) && Alive(unit) && unit.Owner == team && unit.CanOverwriteWP() &&
-                    unit.Waypoints.Count != 0 && MaintainsDefense(unit, position.Order) && unit.AttackObject == null)
-                    orders.Stop(unit, null);
+                    unit.Waypoints.Count != 0 && MaintainsDefense(unit, position.Order))
+                {
+                    if (KeepFortBombardment(unit, position.Target, position.Order)) continue;
+                    if (unit.AttackObject == null) orders.Stop(unit, null);
+                }
                 releasedSiegeUnits.Add(unit);
             }
             foreach (var unit in releasedSiegeUnits) siegeMoves.Remove(unit);
@@ -113,6 +116,27 @@ namespace OpenZ.Sim
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
             }
+        }
+
+        bool KeepFortBombardment(ZObject unit, ZObject fort, ZWaypoint position)
+        {
+            if (EmergencyAtHome || unit == fortReserve || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
+                fort == null || !fort.IsFort || !Alive(fort) || !enemies.Contains(fort) ||
+                !unit.CanAttackObject(fort) || !SafeShot(unit, fort) || WithdrawalInProgress(unit) ||
+                stalledSiegePositions.ContainsKey(unit)) return false;
+
+            bool inRange = unit.WithinAttackRadius(fort);
+            int x = inRange ? unit.CenterX : position.x, y = inRange ? unit.CenterY : position.y;
+            double travel = inRange ? 0 : SalvageTravel(unit, x, y);
+            if (!double.IsFinite(travel)) return false;
+            double firstHit = Math.Max(travel, unit.AiWeaponWait) + (unit.DamageIsMissile ?
+                Math.Sqrt(ZAiGeometry.DistanceSquared(fort, x, y)) / Math.Max(1, unit.MissileSpeed) : 0);
+            if (!CanHoldSiegePosition(unit, fort, fort, x, y, travel, firstHit + unit.AttackSpeed, sustained: true) ||
+                inRange && !Issue(unit, fort, WpMode.Attack, reason: "Continue a viable fort bombardment")) return false;
+
+            planned.Add(unit.Id);
+            siegeCrew.Add(unit);
+            return true;
         }
 
         void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)

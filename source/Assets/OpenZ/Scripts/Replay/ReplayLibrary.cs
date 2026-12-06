@@ -98,16 +98,52 @@ namespace OpenZ.Replay
             {
                 RecurseSubdirectories = true,
                 IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                MatchCasing = MatchCasing.CaseInsensitive
             };
+            string debugRoot = DebugSession.DebugDirectory;
+            var archivedReports = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (Directory.Exists(debugRoot))
+                    foreach (string zip in Directory.EnumerateFiles(debugRoot, "*.zip", search))
+                        if (InArchivedFolder(debugRoot, zip)) archivedReports.Add(ReportKey(Path.GetFileName(zip)));
+            }
+            catch (Exception ex) when (IsFileError(ex)) { }
+
             foreach (string path in Directory.EnumerateFiles(root, "*", search).Where(path =>
                 path.EndsWith(".ozreplay", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".ozreplay.partial", StringComparison.OrdinalIgnoreCase)))
             {
+                if (InArchivedFolder(root, path)) continue;
                 ReplayEntry entry;
                 try { entry = ReadEntry(path); }
                 catch (Exception ex) when (IsFileError(ex)) { continue; }
+                if (entry.Details.importKind == ReplayImportKind.DebugZip && !string.IsNullOrEmpty(entry.Details.importFile) &&
+                    archivedReports.Contains(ReportKey(entry.Details.importFile))) continue;
                 yield return entry;
             }
+        }
+
+        static bool InArchivedFolder(string root, string path)
+        {
+            string directory = Path.GetDirectoryName(Path.GetRelativePath(root, path));
+            while (!string.IsNullOrEmpty(directory))
+            {
+                string name = Path.GetFileName(directory);
+                if (name.Equals("fixed", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("denied", StringComparison.OrdinalIgnoreCase)) return true;
+                directory = Path.GetDirectoryName(directory);
+            }
+            return false;
+        }
+
+        static string ReportKey(string file)
+        {
+            // The local filename includes a timestamp. Google Drive stores the same report under its ID alone.
+            string stem = Path.GetFileNameWithoutExtension(file);
+            if (stem.StartsWith("debug-", StringComparison.OrdinalIgnoreCase) &&
+                Guid.TryParseExact(stem.Substring(stem.LastIndexOf('-') + 1), "N", out var id)) return id.ToString("N");
+            return file;
         }
 
         static ReplayEntry ReadEntry(string path)

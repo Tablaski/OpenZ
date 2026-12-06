@@ -212,6 +212,14 @@ namespace OpenZ.Multiplayer
             PublishRoom();
         }
 
+        internal bool RenameRoomBot(MultiplayerRoom expectedRoom, int seat, int revision, string name)
+        {
+            if (room == null || room != expectedRoom || room.Launched || RoomHostReady ||
+                !room.RenameBot(RoomHostId, seat, revision, name)) return false;
+            PublishRoom();
+            return true;
+        }
+
         internal void CycleRoomAlliance(int seat)
         {
             if (room == null) return;

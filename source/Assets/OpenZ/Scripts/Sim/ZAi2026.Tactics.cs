@@ -239,8 +239,27 @@ namespace OpenZ.Sim
                 bestX = x;
                 bestY = y;
             }
-            return best < tuning.FightHorizon + 5 &&
-                IssueMove(unit, bestX, bestY, "Stage just outside the wounded target's range");
+            if (best < tuning.FightHorizon + 5)
+                return IssueMove(unit, bestX, bestY, "Stage just outside the wounded target's range");
+
+            double distance = ZAiGeometry.Distance(unit, target);
+            double step = Math.Min(distance - holdRange, unit.AiTravelSpeed * 4);
+            if (step <= 8) return false;
+            double progress = 0;
+            for (int bearing = -2; bearing <= 2; bearing++)
+            {
+                double angle = direction + Math.PI + bearing * Math.PI / 6;
+                int x = unit.CenterX + (int)(Math.Cos(angle) * step);
+                int y = unit.CenterY + (int)(Math.Sin(angle) * step);
+                double gain = distance - Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y));
+                if (gain <= progress || ThreatAlongMove(unit, x, y) != null) continue;
+                double eta = SalvageTravel(unit, x, y, before: tuning.FightHorizon + 5);
+                if (!double.IsFinite(eta) || RouteDamage(unit, x, y, eta + .5) >= unit.Health * .12) continue;
+                progress = gain;
+                bestX = x;
+                bestY = y;
+            }
+            return progress > 0 && IssueMove(unit, bestX, bestY, "Advance toward a safe finishing position");
         }
 
         static bool IsFinishingTarget(ZObject unit, ZObject enemy) => enemy.IsMobile &&

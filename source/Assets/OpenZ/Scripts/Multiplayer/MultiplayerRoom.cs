@@ -103,9 +103,25 @@ namespace OpenZ.Multiplayer
     {
         public readonly int Position, Alliance;
         public readonly ZBotDifficulty Difficulty;
+        public readonly string Name;
 
-        public RoomBot(int position, int alliance, ZBotDifficulty difficulty)
-        { Position = position; Alliance = alliance; Difficulty = difficulty; }
+        public RoomBot(int position, int alliance, ZBotDifficulty difficulty, string name = null)
+        { Position = position; Alliance = alliance; Difficulty = difficulty; Name = name; }
+
+        internal string DisplayName => Name ?? $"AI Bot {Position + 1}";
+
+        internal static string NormalizeName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            string normalized = DuelLobby.NormalizeName(name);
+            for (int i = 0; i < normalized.Length; i++)
+            {
+                if (!char.IsSurrogate(normalized[i])) continue;
+                if (!char.IsSurrogatePair(normalized, i)) throw new ArgumentException("Invalid name.");
+                i++;
+            }
+            return normalized;
+        }
     }
 
     /// <summary>Authoritative room setup. Callers supply the authenticated sender's connection identity.</summary>
@@ -237,7 +253,7 @@ namespace OpenZ.Multiplayer
                 foreach (var member in members.Values.Where(member => member.Seat.Position >= 0).ToArray())
                     members[member.Id] = new RoomMember(member.Id, member.Name, member.Seat, member.Seat.Position);
                 foreach (var bot in bots.Values.ToArray())
-                    bots[bot.Position] = new RoomBot(bot.Position, bot.Position, bot.Difficulty);
+                    bots[bot.Position] = new RoomBot(bot.Position, bot.Position, bot.Difficulty, bot.Name);
             }
         }
 
@@ -307,7 +323,7 @@ namespace OpenZ.Multiplayer
             foreach (int position in bots.Keys.Where(position => position >= capacity || occupied.Contains(position)).ToArray())
                 bots.Remove(position);
             foreach (var bot in bots.Values.Where(bot => bot.Alliance >= starts || rules.FreeForAll).ToArray())
-                bots[bot.Position] = new RoomBot(bot.Position, bot.Position, bot.Difficulty);
+                bots[bot.Position] = new RoomBot(bot.Position, bot.Position, bot.Difficulty, bot.Name);
 
             foreach (var member in oldMembers.Where(member => member.Seat.Position >= 0))
             {
@@ -341,7 +357,7 @@ namespace OpenZ.Multiplayer
             foreach (var member in members.Values.Where(member => member.Seat.MayUsePlayerCommands).ToArray())
                 members[member.Id] = new RoomMember(member.Id, member.Name, member.Seat, alliances[member.Seat.Position]);
             foreach (var bot in bots.Values.ToArray())
-                bots[bot.Position] = new RoomBot(bot.Position, alliances[bot.Position], bot.Difficulty);
+                bots[bot.Position] = new RoomBot(bot.Position, alliances[bot.Position], bot.Difficulty, bot.Name);
             InvalidateReady();
         }
 
@@ -353,8 +369,17 @@ namespace OpenZ.Multiplayer
             if (members.Values.Any(member => member.Seat.Position == position)) throw new InvalidOperationException("The starting position is occupied.");
             closed.Remove(position);
             if (bots.TryGetValue(position, out var existing) && existing.Alliance == alliance && existing.Difficulty == difficulty) return;
-            bots[position] = new RoomBot(position, alliance, difficulty);
+            bots[position] = new RoomBot(position, alliance, difficulty, existing.Name);
             InvalidateReady();
+        }
+
+        public bool RenameBot(string sender, int position, int revision, string name)
+        {
+            RequireHostSetup(sender);
+            if (revision != Revision || !bots.TryGetValue(position, out var bot)) return false;
+            string normalized = RoomBot.NormalizeName(name);
+            bots[position] = new RoomBot(position, bot.Alliance, bot.Difficulty, normalized);
+            return true;
         }
 
         public void RemoveBot(string sender, int position)
@@ -424,7 +449,7 @@ namespace OpenZ.Multiplayer
             foreach (var bot in previousBots)
             {
                 int seat = Swap(bot.Position);
-                bots[seat] = new RoomBot(seat, rules.FreeForAll ? seat : bot.Alliance, bot.Difficulty);
+                bots[seat] = new RoomBot(seat, rules.FreeForAll ? seat : bot.Alliance, bot.Difficulty, bot.Name);
             }
             var previousClosed = closed.ToArray();
             closed.Clear();

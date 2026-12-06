@@ -11,13 +11,13 @@ namespace OpenZ
         Transform turret;
         Transform[] muzzles, pilots, reservoirs;
         readonly Light[] jetLights = new Light[4];
-        readonly List<(MeshRenderer renderer, float position)> hotSections = new();
+        readonly List<MeshRenderer> heatedBarrelParts = new();
         MaterialPropertyBlock paint;
-        readonly List<Renderer> teamBands = new();
-        Team paintedTeam = (Team)(-1);
+        float displayedHeat;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        static readonly int Emission = Shader.PropertyToID("_EmissionColor");
-        static Material armor, armorEdge, armorPanel, trim, chrome, teamPaint, rubber, shadow, bronze, yellow, badge, ivory;
+        static readonly int HeatTint = Shader.PropertyToID("_EmissionMapColor");
+        const string SurfaceFolder = "OpenZ/FlameTank/flame-tank-";
+        static Material armor, armorEdge, armorPanel, trim, barrelSteel, teamPaint, rubber, shadow, bronze, yellow, badge, ivory;
         readonly Dictionary<Vector4, Mesh> boxes = new();
         ZObject unit;
         float lastPulse = -100, nextSmoke;
@@ -39,7 +39,9 @@ namespace OpenZ
             EnsureMaterials();
             visual.BuildTurret(pivot);
             visual.AddHullBands(view.transform);
-            visual.PaintBands();
+            if (!view.TryGetComponent<TeamPaint>(out var team))
+                team = view.gameObject.AddComponent<TeamPaint>();
+            team.Team = owner.Owner;
             visual.turret.localRotation = Quaternion.Euler(0, 180, 0);
             for (int i = 0; i < visual.jetLights.Length; i++)
             {
@@ -70,25 +72,10 @@ namespace OpenZ
                 float x = (sign < 0 ? bounds.min.x : bounds.max.x) + sign * .012f;
                 for (int stripe=0;stripe<2;stripe++)
                 {
-                    var band = Box("Pyro Tank team band",space,V(x,bounds.center.y,bounds.center.z + (stripe-.5f)*.38f),
+                    var band = Box("Pyro Tank owner band",space,V(x,bounds.center.y,bounds.center.z + (stripe-.5f)*.38f),
                         V(.032f,bounds.size.y*.67f,.25f),.012f,teamPaint);
                     band.localRotation = Quaternion.Euler(16,0,0);
-                    teamBands.Add(band.GetComponent<Renderer>());
                 }
-            }
-        }
-
-        void PaintBands()
-        {
-            Team team = TeamColors.Shown(unit.Owner);
-            if (team == paintedTeam) return;
-            paintedTeam = team;
-            Color color = TeamColors.OriginalPaint(team);
-            foreach (var renderer in teamBands)
-            {
-                renderer.GetPropertyBlock(paint);
-                paint.SetColor(BaseColor,color);
-                renderer.SetPropertyBlock(paint);
             }
         }
 
@@ -180,24 +167,29 @@ namespace OpenZ
             if (!alive)
                 foreach (var pilot in pilots)
                     if (pilot.gameObject.activeSelf) pilot.gameObject.SetActive(false);
-            if (alive) PaintBands();
             var world = alive ? unit.World : null;
-            bool firing = world != null && unit.FlameFiringAt(world.Time);
+            // Guests and replays receive fire events without running the attack tick locally.
+            float speed = Mathf.Clamp(ZGame.I ? ZGame.I.gameSpeed : 1f,.25f,1f);
+            bool firing = world != null && (world.DuelIsReplica
+                ? Time.time - lastPulse < OpenZPyroFire.JetHold/speed
+                : unit.FlameFiringAt(world.Time));
             float temperature = world != null ? (float)unit.FlameHeatAt(world.Time) : 0f;
-            if (alive && !firing)
+            if (!firing)
                 for (int i=0;i<muzzles.Length;i++) OpenZPyroFire.DragonStop(-unit.Id * 2 - 2 - i);
             if (firing) AimBarrels();
 
-            // TeamPaint uses material-slot blocks, which take precedence over renderer-wide blocks.
-            // The hit flash owns this emission channel until it restores the previous color.
-            if (!alive || !OpenZDamageStates.I || !OpenZDamageStates.I.IsFlashing(unit.Id))
+            if (temperature != displayedHeat)
             {
-                float heatGlow = Mathf.Pow(temperature, 1.4f);
-                foreach (var (renderer, position) in hotSections)
+                displayedHeat = temperature;
+                float glow = Mathf.Pow(temperature, 2.2f);
+                float whiteHeat = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.67f,.96f,temperature));
+                var tint = new Vector4(glow,glow*Mathf.Lerp(.48f,1f,whiteHeat),
+                    glow*Mathf.Lerp(.08f,1f,whiteHeat),1);
+                // The heat map and the hit flash use separate emission properties.
+                foreach (var renderer in heatedBarrelParts)
                 {
                     renderer.GetPropertyBlock(paint, 0);
-                    float glow = Mathf.Pow(position, 3f) * heatGlow;
-                    paint.SetColor(Emission, new Color(5.5f, 1.35f, .085f) * glow);
+                    paint.SetVector(HeatTint,tint);
                     renderer.SetPropertyBlock(paint, 0);
                 }
             }
@@ -255,50 +247,159 @@ namespace OpenZ
             }
         }
 
-        void HeatRenderer(float position, Transform part) => hotSections.Add((part.GetComponent<MeshRenderer>(),position));
-
         static void EnsureMaterials()
         {
             if (armor) return;
-            armor = Surface("Sand armor",new Color32(179,137,95,255),.08f,.34f,bump:1f);
-            armorEdge = Surface("Sand armor edges",new Color32(194,154,111,255),.08f,.34f,bump:1f);
-            armorPanel = Surface("Sand armor panels",new Color32(166,123,83,255),.08f,.34f,bump:1f);
+            var grain = Resources.Load<Texture2D>(SurfaceFolder + "steel-4k");
+            armor = PaintedArmor("Sand armor",new Color32(179,137,95,255),grain);
+            armorEdge = PaintedArmor("Sand armor edges",new Color32(194,154,111,255),grain);
+            armorPanel = PaintedArmor("Sand armor panels",new Color32(166,123,83,255),grain);
             trim = Surface("Gunmetal",new Color(.34f,.31f,.29f),.64f,.4f,bump:1f,wornSteel:true);
             rubber = Surface("Fuel hose",new Color(.10f,.094f,.084f),.03f,.27f);
             teamPaint = Surface("Team identification paint",Color.white,.22f,.43f);
+            // The default white base map is an opaque team mask for these dedicated pieces.
+            teamPaint.SetFloat("_TeamMode",3);
+            teamPaint.SetFloat("_Accent",1);
+            teamPaint.SetFloat("_TeamRef",1);
+            teamPaint.SetFloat("_ShadeMin",.95f);
+            teamPaint.SetFloat("_ShadeMax",1.15f);
             shadow = Surface("Dark bore",new Color(.055f,.042f,.032f),.15f,.22f);
             bronze = Surface("Copper pipe",new Color(.55f,.29f,.14f),.7f,.44f);
-            chrome = Surface("Chrome-plated steel",new Color32(223,226,228,255),.68f,.70f,bump:.20f);
+            barrelSteel = Surface("Satin barrel steel",Color.white,.69f,.52f,bump:.12f);
+            barrelSteel.SetFloat("_UnitLook",0);
+            barrelSteel.SetFloat("_Stylize",0);
+            barrelSteel.SetFloat("_UseVertexColor",1);
+            ApplyBarrelFinish(barrelSteel);
+            var heat = BarrelEmission();
+            barrelSteel.SetTexture("_EmissionMap",heat);
+            barrelSteel.SetFloat("_EmissionNight",0);
+            shadow.SetTexture("_EmissionMap",heat);
+            shadow.SetFloat("_EmissionNight",0);
             yellow = Surface("Reservoir indicator",new Color(1f,.52f,.12f),.15f,.44f);
             badge = Surface("Warning red",new Color(.44f,.027f,.017f),.08f,.35f);
             ivory = Surface("Stencil ivory",new Color(.87f,.81f,.70f),.08f,.33f);
         }
 
+        static void ApplyBarrelFinish(Material material)
+        {
+            const int size = 1024;
+            var albedo = new Color32[size*size];
+            var surface = new Color32[albedo.Length];
+            var random = new System.Random(2719);
+            for (int i = 0; i < albedo.Length; i++)
+            {
+                int grain = random.Next(-9,10);
+                albedo[i] = new Color32((byte)(184+grain),(byte)(195+grain),(byte)(211+grain),255);
+                surface[i] = new Color32(176,0,0,(byte)(132+grain));
+            }
+            // Fine tool marks and small warm oxidation specks on the perforated shields.
+            for (int mark = 0; mark < 2100; mark++)
+            {
+                int x = random.Next(size), y = random.Next(size);
+                bool tarnish = random.Next(4) == 0;
+                bool polished = random.Next(2) == 0;
+                int length = tarnish ? random.Next(3,10) : random.Next(5,25);
+                int width = tarnish ? random.Next(2,5) : random.Next(1,4);
+                int drift = random.Next(-18,19);
+                Color32 markColor = tarnish ? new Color32(109,86,67,255) :
+                    polished ? new Color32(236,240,246,255) : new Color32(134,148,170,255);
+                var markSurface = new Color32(tarnish ? (byte)134 : (byte)179,0,0,polished ? (byte)173 : (byte)103);
+                for (int step = 0; step < length && y + step < size; step++)
+                for (int lane = 0; lane < width; lane++)
+                {
+                    int column = (x + drift*step/length + lane + size) % size;
+                    int pixel = (y + step)*size + column;
+                    albedo[pixel] = markColor;
+                    surface[pixel] = markSurface;
+                }
+            }
+            material.SetTexture("_BaseMap",BarrelTexture("Barrel steel grain",size,albedo, false));
+            material.SetTexture("_MaskMap",BarrelTexture("Barrel steel finish",size,surface, true));
+            material.SetFloat("_UseMaskMap",1);
+        }
+
+        static Texture2D BarrelTexture(string name,int size,Color32[] pixels,bool linear)
+        {
+            var texture = new Texture2D(size,size,TextureFormat.RGBA32,true,linear)
+            {
+                name = name, wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear, anisoLevel = 4
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(true,true);
+            return texture;
+        }
+
+        static Material PaintedArmor(string name, Color sand, Texture2D grain)
+        {
+            // Balance the neutral 4K steel grain around the Medium Tank's sand paint.
+            Color neutral = ((Color)new Color32(126,119,108,255)).linear;
+            Color tone = sand.linear;
+            var tint = grain ? new Color(tone.r/neutral.r,tone.g/neutral.g,tone.b/neutral.b).gamma : sand;
+            var material = Surface(name,tint,.08f,.36f,bump:.9f);
+            if (grain) material.SetTexture("_BaseMap",grain);
+            material.SetFloat("_UseVertexColor",1);
+            return material;
+        }
+
+        static Texture2D BarrelEmission()
+        {
+            const int samples = 128;
+            var map = new Texture2D(1,samples,TextureFormat.RGBAHalf,false,true)
+            {
+                name = "Pyro barrel heat", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            var pixels = new Color[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float along = (float)i/(samples-1);
+                // Reserve the neutral HDR peak for the last part of the muzzle rim.
+                float rim = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.956f,1f,along));
+                float white = rim*rim;
+                pixels[i] = new Color(1.9f*Mathf.Pow(along,4f)+4.5f*white,
+                    .27f*Mathf.Pow(along,7f)+5.9f*white,.013f*Mathf.Pow(along,10f)+5.7f*white);
+            }
+            map.SetPixels(pixels);
+            map.Apply(false,true);
+            return map;
+        }
+
         static Material Surface(string name, Color color, float metal, float smooth, float bump=0, bool wornSteel=false)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (!shader) shader = Shader.Find("Standard");
-            var m = new Material(shader) { name = name, color = color };
+            // Use the same lighting path as the Medium Tank, with emission available in player builds.
+            var m = new Material(Shader.Find("OpenZ/TeamLit")) { name = name };
+            m.SetColor(BaseColor,color);
+            m.SetFloat("_TeamMode",0);
+            m.SetFloat("_Degreen",0);
             m.SetFloat("_Metallic",metal);
             m.SetFloat("_Smoothness",smooth);
-            m.EnableKeyword("_EMISSION");
-            m.SetColor(Emission,Color.black);
-            const string folder = "OpenZ/FlameTank/flame-tank-";
-            if (bump > 0 && Resources.Load<Texture2D>(folder + "normal-4k") is Texture2D normal)
+            m.SetFloat("_Stylize",1);
+            m.SetFloat("_Degrime",0);
+            m.SetFloat("_AmbientBoost",1.4f);
+            m.SetFloat("_NightClass",1);
+            m.SetFloat("_UnitLook",1);
+            m.SetVector("_UnitRamp",new Vector4(-.2f,.85f,.6f,0));
+            m.SetVector("_UnitShade",new Vector4(.7f,.12f,.05f,0));
+            m.SetVector("_UnitKick",new Vector4(.74f,.93f,0,.1f));
+            if (bump > 0)
             {
-                m.SetTexture("_BumpMap",normal);
-                m.SetFloat("_BumpScale",bump);
-                m.EnableKeyword("_NORMALMAP");
+                var normal = Resources.Load<Texture2D>(SurfaceFolder + "normal-4k");
+                if (normal)
+                {
+                    m.SetTexture("_BumpMap",normal);
+                    m.SetFloat("_BumpScale",bump);
+                    m.SetFloat("_UseNormalMap",1);
+                }
             }
             if (wornSteel)
             {
-                m.mainTexture = Resources.Load<Texture2D>(folder + "steel-4k");
-                var surface = Resources.Load<Texture2D>(folder + "surface-4k");
+                var steel = Resources.Load<Texture2D>(SurfaceFolder + "steel-4k");
+                if (steel) m.SetTexture("_BaseMap",steel);
+                var surface = Resources.Load<Texture2D>(SurfaceFolder + "surface-4k");
                 if (surface)
                 {
-                    m.SetTexture("_MetallicGlossMap",surface);
-                    m.SetFloat("_Smoothness",1);
-                    m.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    m.SetTexture("_MaskMap",surface);
+                    m.SetFloat("_UseMaskMap",1);
                 }
             }
             return m;
@@ -338,8 +439,7 @@ namespace OpenZ
             Tube("Hatch hub", hinge, V(0,.084f,.40f), Vector3.up, .047f, .22f, 0, armorEdge);
             Tube("Antenna mount", t, V(.55f,.89f,-.33f), Vector3.up, .14f, .105f, 0, trim);
             Tube("Whip antenna", t, V(.55f,1.28f,-.33f), Vector3.up, .69f, .028f, 0, trim);
-            var marker = Tube("Antenna marker", t, V(.55f,1.48f,-.33f), Vector3.up, .12f, .040f, 0, teamPaint);
-            teamBands.Add(marker.GetComponent<Renderer>());
+            Tube("Antenna owner marker", t, V(.55f,1.48f,-.33f), Vector3.up, .12f, .040f, 0, teamPaint);
             var vent = Node("Turret intake", t, V(0,.76f,.53f));
             vent.localRotation = Quaternion.Euler(28,0,0);
             Box("Intake frame", vent, Vector3.zero, V(.70f,.075f,.32f), .03f, armorEdge);
@@ -358,10 +458,8 @@ namespace OpenZ
                 var tank = Node("Rear reservoir", t, V(sign*.47f,.56f,-1.00f));
                 reservoirs[index] = tank;
                 Box("Armored reservoir", tank, Vector3.zero, V(.80f,.74f,.67f), .093f, armor);
-                var band = Box("Reservoir armor band", tank, V(0,0,.002f), V(.15f,.744f,.675f), .045f, teamPaint);
-                teamBands.Add(band.GetComponent<Renderer>());
-                var plate = Box("Rear inspection plate", tank, V(0,0,-.355f), V(.66f,.57f,.078f), .055f, teamPaint);
-                teamBands.Add(plate.GetComponent<Renderer>());
+                Box("Reservoir owner band", tank, Vector3.zero, V(.15f,.770f,.700f), .045f, teamPaint);
+                Box("Rear owner inspection plate", tank, V(0,0,-.355f), V(.66f,.57f,.078f), .032f, teamPaint);
                 for (int i = -1; i <= 1; i += 2)
                 for (int j = -1; j <= 1; j += 2)
                     Bolt(tank, V(i*.25f,j*.20f,-.405f), Vector3.back);
@@ -380,16 +478,16 @@ namespace OpenZ
                 for (int i = 0; i < 18; i++)
                     Tube("Hose rib", t, V(sign*1.026f,.225f,-.55f+i*.052f), Vector3.forward, .018f, .078f, .064f, trim, 12);
                 Tube("Receiver", t, V(x,.48f,.77f), Vector3.forward, .41f, .325f, 0, trim);
-                Tube("Rear collar", t, V(x,.48f,.96f), Vector3.forward, .15f, .294f, .159f, chrome);
+                Tube("Rear collar", t, V(x,.48f,.96f), Vector3.forward, .15f, .294f, .159f, barrelSteel, heated:true);
                 Tube("Inner barrel", t, V(x,.48f,1.49f), Vector3.forward, 1.15f, .199f, .166f, shadow, 32);
                 PerforatedJacket(t, V(x,.48f,1.00f));
-                HeatRenderer(1f, Tube("Muzzle heat band", t, V(x,.48f,2.01f), Vector3.forward, .18f, .240f, .173f, chrome, 36));
-                HeatRenderer(1f, Tube("Bright muzzle rim", t, V(x,.48f,2.104f), Vector3.forward, .037f, .241f, .170f, chrome, 36));
-                Tube("Warm inner bore", t, V(x,.48f,2.083f), Vector3.forward, .061f, .174f, .160f, bronze, 36);
+                Tube("Muzzle heat band", t, V(x,.48f,2.04f), Vector3.forward, .12f, .235f, .173f, barrelSteel, 36, heated:true);
+                Tube("Bright muzzle rim", t, V(x,.48f,2.104f), Vector3.forward, .037f, .241f, .170f, barrelSteel, 36, heated:true);
+                Tube("Dark inner rim", t, V(x,.48f,2.083f), Vector3.forward, .061f, .174f, .160f, shadow, 36, heated:true);
                 float px = x + sign*.115f;
                 Pipe("Pilot tube", t, bronze, .032f, V(px,.322f,2.052f), V(px,.29f,2.18f), V(px,.30f,2.26f),
                     V(px,.352f,2.31f), V(px,.415f,2.322f));
-                Tube("Pilot head", t, V(px,.409f,2.322f), Vector3.up, .057f, .043f, .024f, chrome, 16);
+                Tube("Pilot head", t, V(px,.409f,2.322f), Vector3.up, .057f, .043f, .024f, barrelSteel, 16);
                 muzzles[index] = Node("Flame socket", t, V(x,.48f,2.132f));
                 pilots[index] = Node("Pilot socket", t, V(px,.435f,2.322f));
             }
@@ -414,14 +512,26 @@ namespace OpenZ
 
         void PerforatedJacket(Transform parent, Vector3 origin)
         {
+            if (!jacketMesh) jacketMesh = BuildJacket(origin.z);
+            heatedBarrelParts.Add(Make("Perforated heat shield",parent,origin,jacketMesh,barrelSteel).GetComponent<MeshRenderer>());
+        }
+
+        static Mesh BuildJacket(float barrelOffset)
+        {
             var v = new List<Vector3>(); var tris = new List<int>();
+            var normals = new List<Vector3>(); var colors = new List<Color>();
+            var uv = new List<Vector2>();
             const int rows = 7, sides = 10, sample = 12;
-            const float pitch = .131f, radius = .229f, hole = .0375f;
+            const float pitch = .141f, radius = .229f, hole = .0375f;
             float step = 2*Mathf.PI/sides;
-            Vector3 P(float a, float z, float r) => V(Mathf.Cos(a)*r, Mathf.Sin(a)*r, z);
-            for (int row = 0; row < rows; row++)
+            void AddVertex(float angle,float z,float r,Vector3 normal,float shade)
             {
-            v.Clear(); tris.Clear();
+                v.Add(V(Mathf.Cos(angle)*r,Mathf.Sin(angle)*r,z));
+                normals.Add(normal);
+                uv.Add(new Vector2(angle/(2*Mathf.PI),BarrelHeatV(barrelOffset+z)));
+                colors.Add(new Color(shade,shade,shade,1));
+            }
+            for (int row = 0; row < rows; row++)
             for (int side = 0; side < sides; side++)
             {
                 float middle = (side + .5f)*step, z = (row+.5f)*pitch;
@@ -431,9 +541,13 @@ namespace OpenZ
                     float a = k*2*Mathf.PI/sample + Mathf.PI/4;
                     float u = Mathf.Cos(a), w = Mathf.Sin(a);
                     float edge = Mathf.Max(Mathf.Abs(u),Mathf.Abs(w));
-                    v.Add(P(middle + u/edge*step*.5f, z + w/edge*pitch*.5f, radius));
-                    v.Add(P(middle + u*hole/radius, z + w*hole, radius));
-                    v.Add(P(middle + u*hole/radius, z + w*hole, radius-.031f));
+                    float outerAngle = middle + u/edge*step*.5f;
+                    float lipAngle = middle + u*hole/radius;
+                    Vector3 radial = V(Mathf.Cos(lipAngle),Mathf.Sin(lipAngle),0);
+                    Vector3 wall = V(u*radial.y,-u*radial.x,-w);
+                    AddVertex(outerAngle,z+w/edge*pitch*.5f,radius,V(Mathf.Cos(outerAngle),Mathf.Sin(outerAngle),0),1);
+                    AddVertex(lipAngle,z+w*hole,radius,(radial+wall*.35f).normalized,1.14f);
+                    AddVertex(lipAngle,z+w*hole,radius-.031f,wall,.36f);
                 }
                 for (int k = 0; k < sample; k++)
                 {
@@ -442,8 +556,25 @@ namespace OpenZ
                     Quad(tris,a+1,b+1,b+2,a+2);
                 }
             }
-            var jacket = Make("Perforated heat shield", parent, origin, PersistMesh("Perforated jacket",v,tris), chrome).GetComponent<MeshRenderer>(); hotSections.Add((jacket, (row + .7f) / rows));
-            }
+            var mesh = PersistMesh("Perforated jacket",v,tris,normals,projectUv:false);
+            mesh.SetUVs(0,uv);
+            mesh.SetColors(colors);
+            mesh.RecalculateTangents();
+            return mesh;
+        }
+
+        static float BarrelHeatV(float position) => Mathf.InverseLerp(.89f,2.12f,position);
+
+        static void SetBarrelUv(Mesh mesh, float barrelOffset)
+        {
+            // All sections sample the same heat ramp along the whole barrel.
+            var uv = mesh.uv;
+            var vertices = mesh.vertices;
+            for (int i = 0; i < uv.Length; i++)
+                uv[i] = new Vector2(.5f+Mathf.Atan2(vertices[i].x,vertices[i].y)/(2*Mathf.PI),
+                    BarrelHeatV(barrelOffset+vertices[i].z));
+            mesh.uv = uv;
+            mesh.RecalculateTangents();
         }
 
         static Vector3 V(float x,float y,float z) => new Vector3(x,y,z);
@@ -465,55 +596,77 @@ namespace OpenZ
             tris.Add(a); tris.Add(b); tris.Add(c);
             tris.Add(a); tris.Add(c); tris.Add(d);
         }
-        static Mesh PersistMesh(string name,List<Vector3> v,List<int> tris,List<Vector3> normals=null)
+        static Mesh PersistMesh(string name,List<Vector3> v,List<int> tris,List<Vector3> normals=null,bool projectUv=true)
         {
             var mesh = new Mesh { name = name };
             mesh.SetVertices(v); mesh.SetTriangles(tris,0);
             if (normals==null) mesh.RecalculateNormals(); else mesh.SetNormals(normals);
-            AddSurfaceUv(mesh);
+            if (projectUv) AddSurfaceUv(mesh);
             return mesh;
         }
         Transform Box(string name,Transform parent,Vector3 p,Vector3 size,float bevel,Material m) =>
             Make(name,parent,p,BoxMesh(size,bevel),m);
 
+        static float[] BoxAxis(float outer, float inner, float bevel)
+        {
+            float wear = Mathf.Min(.45f*inner,.65f*bevel);
+            return new[] { -outer,-inner,-inner+wear,inner-wear,inner,outer };
+        }
+
         Mesh BoxMesh(Vector3 size,float bevel)
         {
+            // Keep the bevel's inner planes ordered even on thin armor plates.
+            bevel = Mathf.Min(bevel, Mathf.Min(size.x, Mathf.Min(size.y,size.z)) * .49f);
             var key = new Vector4(size.x,size.y,size.z,bevel);
             if (boxes.TryGetValue(key,out var cached)) return cached;
             var pts = new List<Vector3>(); var norms = new List<Vector3>(); var tris = new List<int>();
+            var colors = new List<Color>();
+            var uv = new List<Vector2>();
+            var tangents = new List<Vector4>();
             Vector3 outer = size*.5f, inner = outer-Vector3.one*bevel;
             Vector3[] faces = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            float[] edgeLight = { 1.15f,1.34f,.93f,.93f,1.34f,1.15f };
             foreach (Vector3 n in faces)
             {
                 Vector3 u = Vector3.Cross(Mathf.Abs(n.y)>.9f?Vector3.forward:Vector3.up,n);
                 Vector3 v = Vector3.Cross(n,u);
                 float U(Vector3 axis,Vector3 bound) => Vector3.Dot(new Vector3(Mathf.Abs(axis.x),Mathf.Abs(axis.y),Mathf.Abs(axis.z)),bound);
-                float[] h={-U(u,outer),-U(u,inner),U(u,inner),U(u,outer)};
-                float[] k={-U(v,outer),-U(v,inner),U(v,inner),U(v,outer)};
+                float[] h=BoxAxis(U(u,outer),U(u,inner),bevel);
+                float[] k=BoxAxis(U(v,outer),U(v,inner),bevel);
                 int first=pts.Count;
-                for (int y=0;y<4;y++)
-                for (int x=0;x<4;x++)
+                for (int y=0;y<k.Length;y++)
+                for (int x=0;x<h.Length;x++)
                 {
                     Vector3 p=n*U(n,outer)+u*h[x]+v*k[y];
                     Vector3 inside=V(Mathf.Clamp(p.x,-inner.x,inner.x),Mathf.Clamp(p.y,-inner.y,inner.y),Mathf.Clamp(p.z,-inner.z,inner.z));
                     Vector3 normal=(p-inside).normalized;
-                    pts.Add(inside+normal*bevel); norms.Add(normal);
+                    Vector3 vertex = inside+normal*bevel;
+                    pts.Add(vertex); norms.Add(normal);
+                    // Keep a single projection across each plate and its bevels.
+                    uv.Add(new Vector2(Vector3.Dot(vertex,u),Vector3.Dot(vertex,v))*.72f);
+                    Vector3 tangent = Vector3.ProjectOnPlane(u,normal).normalized;
+                    tangents.Add(new Vector4(tangent.x,tangent.y,tangent.z,1));
+                    float wear = Mathf.Max(edgeLight[x],edgeLight[y]);
+                    colors.Add(new Color(wear,wear,wear,1));
                 }
-                for (int y=0;y<3;y++)
-                for (int x=0;x<3;x++)
+                for (int y=0;y<k.Length-1;y++)
+                for (int x=0;x<h.Length-1;x++)
                 {
-                    int a=first+y*4+x; Quad(tris,a,a+1,a+5,a+4);
+                    int a=first+y*h.Length+x; Quad(tris,a,a+1,a+1+h.Length,a+h.Length);
                 }
             }
-            var result=PersistMesh("BeveledBox"+boxes.Count,pts,tris,norms);
+            var result=PersistMesh("BeveledBox"+boxes.Count,pts,tris,norms,projectUv:false);
+            result.SetColors(colors);
+            result.SetUVs(0,uv);
+            result.SetTangents(tangents);
             boxes.Add(key,result);
             return result;
         }
 
-        readonly Dictionary<Vector4,Mesh> tubes = new Dictionary<Vector4,Mesh>();
-        Transform Tube(string name,Transform parent,Vector3 p,Vector3 axis,float depth,float outer,float inner,Material m,int sides=16)
+        readonly Dictionary<(Vector4, float), Mesh> tubes = new();
+        Transform Tube(string name,Transform parent,Vector3 p,Vector3 axis,float depth,float outer,float inner,Material m,int sides=16,bool heated=false)
         {
-            var key=new Vector4(depth,outer,inner,sides);
+            var key=(new Vector4(depth,outer,inner,sides),heated ? p.z : 0f);
             if (!tubes.TryGetValue(key,out var mesh))
             {
                 var pts=new List<Vector3>(); var tris=new List<int>();
@@ -532,9 +685,11 @@ namespace OpenZ
                     if (inner>0) Quad(tris,a+3,b+3,b+2,a+2);
                 }
                 mesh=PersistMesh("Tube"+tubes.Count,pts,tris);
+                if (heated) SetBarrelUv(mesh,p.z);
                 tubes.Add(key,mesh);
             }
             var node=Make(name,parent,p,mesh,m);
+            if (heated) heatedBarrelParts.Add(node.GetComponent<MeshRenderer>());
             node.localRotation=Quaternion.FromToRotation(Vector3.forward,axis.normalized);
             return node;
         }

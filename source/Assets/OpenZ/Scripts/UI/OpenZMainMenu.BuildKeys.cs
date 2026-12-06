@@ -24,7 +24,7 @@ namespace OpenZ
             Restart => OzForkOptions.RestartProductionLabel,
             _ => UnitInfo.Name(type)
         };
-        static readonly string DefaultLetters = "GPS TYL EJIMH AOUN KRWC".Replace(" ", "");
+        static readonly string DefaultLetters = "GPS TYL EJIMH AOUN KFWC".Replace(" ", "");
         internal static string Preference(string type) => "oz_build_key_" + type;
         internal static Key Get(string type)
         {

@@ -114,6 +114,25 @@ namespace OpenZ
 
         public static void RegisterButton(HudButton b) { if (b != null && !buttons.Contains(b)) buttons.Add(b); }
         public void AddBlocker(RectTransform rt) { if (rt && !blockers.Contains(rt)) blockers.Add(rt); }
+        internal void RemoveBlocker(RectTransform rt) => blockers.Remove(rt);
+
+        internal void CollectMatchChatObstacles(List<Rect> occupied, float scale, RectTransform chatNotices)
+        {
+            if (!Canvas || !Canvas.isActiveAndEnabled) return;
+            foreach (var panel in blockers)
+                if (panel && panel != chatNotices && panel.gameObject.activeInHierarchy && !LowerHides(panel))
+                    occupied.Add(OverlayRect(panel, scale));
+        }
+
+        internal static Rect OverlayRect(RectTransform panel, float scale)
+        {
+            var rect = panel.rect;
+            var bottomLeft = panel.TransformPoint(rect.xMin, rect.yMin, 0);
+            var topRight = panel.TransformPoint(rect.xMax, rect.yMax, 0);
+            return Rect.MinMaxRect(bottomLeft.x / scale, (Screen.height - topRight.y) / scale,
+                topRight.x / scale, (Screen.height - bottomLeft.y) / scale);
+        }
+
         /// <summary>Full-screen roots of the pause menu / end screen: over them only their own buttons (Priority 100) react.</summary>
         public void AddModalBlocker(RectTransform rt) { if (rt && !modalBlockers.Contains(rt)) modalBlockers.Add(rt); }
 

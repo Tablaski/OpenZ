@@ -284,7 +284,7 @@ namespace OpenZ.Multiplayer
         {
             int host = localSkirmish.HostPosition;
             return bots.Select(bot => (Seat: bot.Position, Team: bot.Alliance,
-                Label: $"AI Bot {bot.Position + (bot.Position < host ? 1 : 0)}", Level: (ZBotDifficulty?)bot.Difficulty))
+                Label: bot.Name ?? $"AI Bot {bot.Position + (bot.Position < host ? 1 : 0)}", Level: (ZBotDifficulty?)bot.Difficulty))
                 .Prepend((Seat: host, Team: localSkirmish.Members.Single().Alliance, Label: "You", Level: (ZBotDifficulty?)null)).ToArray();
         }
 
@@ -378,6 +378,7 @@ namespace OpenZ.Multiplayer
             float cardWidth = width - 12;
             float cardHeight = difficulty.HasValue ? 80 : 38;
             float generationX = cardWidth - rightInset - SkirmishGenerationWidth;
+            float renameX = generationX - 84;
             var card = Hud.Node(name, parent);
             card.TL(6, y, cardWidth, cardHeight);
             if (freeForAll)
@@ -396,7 +397,8 @@ namespace OpenZ.Multiplayer
                 }, skirmishSelectedSeat == seat, height: cardHeight);
                 card.gameObject.AddComponent<SkirmishCardDrag>().Configure(this, seat, name);
             }
-            var caption = Label(card, freeForAll ? name : "::   " + name, nameX, 9, generationX - nameX - 8, 17,
+            var caption = Label(card, freeForAll ? name : "::   " + name, nameX, 9,
+                (difficulty.HasValue ? renameX : generationX) - nameX - 8, 17,
                 !freeForAll && skirmishSelectedSeat == seat ? (Color)OzUi.GM950 : OzUi.Ink);
             caption.graphic.raycastTarget = false;
             var fort = Hud.Img(card, "Starting fort", OzUi.OriginalTeamText((Team)(seat + 1)));
@@ -408,6 +410,8 @@ namespace OpenZ.Multiplayer
                 dirty = true;
             });
             if (!difficulty.HasValue) return;
+            FitBotName(caption);
+            Button(card, "RENAME", renameX, 6, 76, () => OpenBotRename(localSkirmish, seat), height: 26);
             bool modern = ZAiDifficulty.IsModern(difficulty.Value);
             BuildLobbyAiGeneration(card, new OzRect(generationX, 6, SkirmishGenerationWidth, 26), modern,
                 value => ApplyLevel(ZAiDifficulty.InGeneration(difficulty.Value, value)));

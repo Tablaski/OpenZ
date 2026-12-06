@@ -67,8 +67,7 @@ namespace OpenZ.Sim
                 }
 
             // Once the remaining defense is small, a safe approach can be worth more than waiting at the staging ring.
-            if (bestSiegeFire.Count < 2 && assemblyFort != null &&
-                observedOpposition <= Math.Max(3, units.Count / 6) && world.Time >= 120)
+            if (bestSiegeFire.Count < 2 && assemblyFort != null && observedOpposition <= 3 && world.Time >= 120)
             {
                 int guns = Math.Clamp(units.Count / 3, 6, 14);
                 Consider(assemblyFort, assemblyFort, guns, 240, true, extendedApproach: true);
@@ -216,9 +215,7 @@ namespace OpenZ.Sim
             foreach (var site in flag.LinkedObjects)
                 if (site.IsProducer && !site.IsFort && !site.Destroyed)
                 {
-                    double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: tuning.CaptureHorizon);
-                    return eta <= tuning.CaptureHorizon &&
-                        RouteDamage(unit, flag.CenterX, flag.CenterY, eta + 1) < unit.Health * .40;
+                    return CanSecureProductionFlag(unit, flag);
                 }
             return false;
         }
@@ -502,7 +499,8 @@ namespace OpenZ.Sim
                     {
                         double firstShot = TimeToFire(unit, target, quickest);
                         var (x, y) = FiringApproach(unit, target);
-                        if (firstShot >= quickest || RouteDamage(unit, x, y, firstShot) >= unit.Health * .65) continue;
+                        double budget = target.Kind == ZKind.Cannon ? .40 : .65;
+                        if (firstShot >= quickest || RouteDamage(unit, x, y, firstShot) >= unit.Health * budget) continue;
                         time = firstShot + target.Health / firepower;
                         if (time >= quickest) continue;
                     }

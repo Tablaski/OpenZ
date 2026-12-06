@@ -19,6 +19,7 @@ namespace OpenZ.Sim
             }
             if (TryHitAndRun(unit)) return true;
             if (ReviewApproachingThreat(unit)) return true;
+            if (TryCaptureAttackedFactory(unit)) return true;
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];
@@ -81,7 +82,7 @@ namespace OpenZ.Sim
                     if (target != null && target.IsUnit && enemies.Contains(target))
                     {
                         if (HoldEngagement(unit, target)) return true;
-                        if (target.Health <= unit.Damage && FinishingShotTime(unit, target) < double.PositiveInfinity)
+                        if (IsFinishingTarget(unit, target) && double.IsFinite(FinishingShotTime(unit, target)))
                             return true;
                         if (UnsupportedRobotChase(unit, target))
                         {
@@ -169,20 +170,25 @@ namespace OpenZ.Sim
             double best = double.PositiveInfinity;
             foreach (var enemy in enemies)
             {
-                if (!enemy.IsMobile || enemy.Health > unit.Damage || !unit.CanAttackObject(enemy) ||
-                    !SafeShot(unit, enemy) || ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
+                if (!IsFinishingTarget(unit, enemy) || ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
                     (long)(unit.AttackRadius + 96) * (unit.AttackRadius + 96)) continue;
                 double eta = FinishingShotTime(unit, enemy);
                 if (eta >= best || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
                 target = enemy;
                 best = eta;
             }
-            return target != null && Issue(unit, target, WpMode.Attack, reason: "Finish an exposed unit");
+            if (target == null) return false;
+            var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
+                y = target.CenterY, attackTo = true };
+            return orders.Send(unit, order, planned, reason: "Finish an exposed unit");
         }
+
+        static bool IsFinishingTarget(ZObject unit, ZObject enemy) => enemy.IsMobile &&
+            enemy.Health <= unit.Damage && enemy.Health * 4L <= enemy.MaxHealth;
 
         double FinishingShotTime(ZObject unit, ZObject target)
         {
-            double horizon = Math.Min(6, tuning.FightHorizon + (level >= ZBotDifficulty.Skilled ? 3 : 0));
+            double horizon = tuning.FightHorizon + (level >= ZBotDifficulty.Skilled ? 5 : 0);
             if (!unit.CanAttackObject(target) || !SafeShot(unit, target)) return double.PositiveInfinity;
             double eta = TimeToFire(unit, target, horizon, allowFinishingApproach: true);
             if (eta >= horizon) return double.PositiveInfinity;

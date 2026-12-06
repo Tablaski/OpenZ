@@ -8,6 +8,7 @@ namespace OpenZ.Sim
         readonly List<LocalChoice> localChoices = new(8);
         readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
         readonly List<(double Impact, double Power, bool Unfavorable)> flagInterceptors = new(8);
+        readonly Dictionary<ZObject, (ZObject Runner, double Arrival)> localFlagClaims = new();
         const double SupportDamageMargin = 1.15;
         double nextAdvanceSupportReview;
 
@@ -26,6 +27,46 @@ namespace OpenZ.Sim
                 Mode = mode;
                 Score = score;
                 Reason = reason;
+            }
+        }
+
+        void PlanLocalFlagClaims()
+        {
+            if (EmergencyAtHome) return;
+            localFlagClaims.Clear();
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                    HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) || OpeningIdle(unit)) continue;
+                var active = unit.PathMode == WpMode.Move ? world.Get(unit.Waypoints[0].refId) : null;
+                int zone = world.GetZoneIndex(unit.CenterX, unit.CenterY);
+                var flag = active?.Type == "flag" ? active : zone >= 0 ? world.Zones[zone].Flag : null;
+                if (flag == null || world.AreAllied(team, flag.Owner) || !sight.CanSee(flag.CenterX, flag.CenterY) ||
+                    !world.CanCaptureFlag(team, flag) || InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
+
+                bool alreadyGoing = active == flag;
+                if (!alreadyGoing && (unit == fortReserve && gateReservePriority || unit.AttackObject?.IsUnit == true ||
+                    assigned.ContainsKey(flag.Id))) continue;
+                if (unit.AttackObject?.IsUnit == true && unit.AttackObject.WithinAttackRadius(unit)) continue;
+                double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
+                if (!CanCompleteFlagRun(unit, flag, eta)) continue;
+                if (alreadyGoing)
+                {
+                    planned.Add(unit.Id);
+                    continue;
+                }
+                if (!localFlagClaims.TryGetValue(flag, out var current) || eta < current.Arrival)
+                    localFlagClaims[flag] = (unit, eta);
+            }
+
+            foreach (var (flag, claim) in localFlagClaims)
+            {
+                var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+                order.refId = flag.Id;
+                if (!orders.Send(claim.Runner, order, planned, urgent: true, reason: "Capture an available local flag"))
+                    continue;
+                claim.Runner.Disengage();
+                foreach (var member in claim.Runner.Minions) member.Disengage();
             }
         }
 

@@ -86,12 +86,14 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             RespondToDefense();
+            if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             foreach (var unit in units)
             {
                 if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (level >= ZBotDifficulty.Skilled)
                 {
+                    if (RetainWithdrawal(unit)) continue;
                     if (unit.PathMode == WpMode.Attack && TryRelieveBuildingUnderFire(unit)) continue;
                     if (AvoidOverrunningContact(unit)) continue;
                 }
@@ -145,10 +147,6 @@ namespace OpenZ.Sim
             PlanRepairCapture();
             if (expert || level == ZBotDifficulty.Skilled) PlanFrontDefense();
             PlanFront();
-            if (expert)
-            {
-                if (world.Time < 120) RedirectOpening();
-            }
             PlanOpeningClaims();
             if (expert) HoldProductionFlag();
         }

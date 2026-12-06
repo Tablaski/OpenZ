@@ -177,8 +177,13 @@ namespace OpenZ.Sim
                     !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy)) continue;
                 var building = enemy.AttackObject ??
                     (enemy.PathMode == WpMode.Attack ? world.Get(enemy.Waypoints[0].refId) : null);
-                if (building == null || !building.IsProducer || !world.AreAllied(unit.Owner, building.Owner)) continue;
-                double lossTime = building.Health / Math.Max(1, ZAiCombat.Firepower(enemy));
+                bool continuing = current == enemy;
+                bool protectingProduction = building != null && building.IsProducer &&
+                    world.AreAllied(unit.Owner, building.Owner);
+                if (!continuing && !protectingProduction) continue;
+                double lossTime = protectingProduction
+                    ? building.Health / Math.Max(1, ZAiCombat.Firepower(enemy))
+                    : double.PositiveInfinity;
                 double eta = TimeToFire(unit, enemy, Math.Min(earliest, lossTime), allowFinishingApproach: true);
                 if (eta >= earliest || eta >= lossTime || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
                 var (x, y) = FiringApproach(unit, enemy);
@@ -479,6 +484,15 @@ namespace OpenZ.Sim
             if (unit.PathMode != WpMode.None && !orders.Stop(unit, unit.AttackObject)) return false;
             planned.Add(unit.Id);
             world.DebugDecision?.Invoke(unit, "AI 2026", "Hold outside a stronger approaching tank's fire");
+            return true;
+        }
+
+        bool RetainWithdrawal(ZObject unit)
+        {
+            if (!withdrawals.TryGetValue(unit.Id, out var withdrawal) ||
+                world.Time >= withdrawal.Since + withdrawal.Delay || world.Get(withdrawal.Enemy) is not ZObject threat ||
+                !Alive(threat) || !enemies.Contains(threat) || !AlreadyRetreating(unit, threat)) return false;
+            planned.Add(unit.Id);
             return true;
         }
 

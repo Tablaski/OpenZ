@@ -75,6 +75,7 @@ export class SkirmishRoom {
         const hash = await admissionHash(proof);
         admission = room.admissions.find(entry => entry.hash === hash && entry.expires > Date.now());
         if (!admission) return json({ error: "Your private lobby approval is missing or has expired." }, 403);
+        if (room.bannedPeers?.includes(admission.peer)) return json({ error: "The host banned access to this lobby." }, 403);
       }
       room.players = room.players.filter(player => player.id === 1 || this.sockets(player.id).length || player.joined > Date.now() - MONITOR_MS);
       if (admission && room.players.some(player => player.peer === admission.peer))
@@ -101,6 +102,7 @@ export class SkirmishRoom {
         return json({ error: "Invalid admission request." }, 400);
       const now = Date.now();
       const peerId = peer.toLowerCase();
+      if (room.bannedPeers?.includes(peerId)) return json({ error: "The host banned access to this lobby." }, 403);
       if (room.players.some(member => member.peer === peerId && (this.sockets(member.id).length || member.joined > now - MONITOR_MS)))
         return json({ error: "This guest already has a seat." }, 409);
       const active = room.admissions.filter(entry => entry.expires > now);
@@ -149,19 +151,25 @@ export class SkirmishRoom {
     if (data.type === "moderate" && state.id === 1 && Number.isInteger(data.id) && data.id > 1) {
       const target = room.players.find(player => player.id === data.id);
       if (!target) return;
+      if (data.ban === true && target.peer) {
+        room.bannedPeers = [...new Set([...(room.bannedPeers ?? []), target.peer])];
+        room.admissions = room.admissions.filter(entry => entry.peer !== target.peer);
+      }
       if (data.ban === true && target.network) {
         room.bans = [...new Set([...(room.bans ?? []), target.network])];
         // Invalidate previously issued, unused seats from the banned network too.
         room.players = room.players.filter(player => player.id === 1 || player.id === target.id ||
           player.network !== target.network || this.sockets(player.id).length);
-        await this.ctx.storage.put("room", room);
       }
+      room.players = room.players.filter(player => player !== target);
+      await this.ctx.storage.put("room", room);
       const reason = data.ban === true ? "The host banned you from this lobby." : "The host removed you from this lobby.";
       const note = typeof data.note === "string" ? data.note.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 160) : "";
       for (const peer of this.sockets(target.id)) {
         this.send(peer, { type: "closed", note: note ? `${reason} ${note}` : reason });
-        peer.close(1008, reason);
+        try { peer.close(1008, reason); } catch { /* The endpoint may have just closed. */ }
       }
+      await this.updateAfterDeparture(room, target);
       return;
     }
     if (data.epoch !== room.epoch) return;
@@ -198,10 +206,14 @@ export class SkirmishRoom {
       return;
     }
     room.players = room.players.filter(candidate => candidate !== player);
+    await this.updateAfterDeparture(room, player);
+  }
+
+  async updateAfterDeparture(room, player) {
     if (!await this.updateRoute(room)) {
       await this.ctx.storage.put("room", room);
       this.roster(room);
-      if (room.sfu) await this.closeSubscriptions(room, id);
+      if (room.sfu) await this.closeSubscriptions(room, player.id);
     }
     await this.closePublications([player]);
   }

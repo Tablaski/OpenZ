@@ -49,7 +49,7 @@ namespace OpenZ.Multiplayer
         public string Map;
         public int Revision, Sequence, Starts, Capacity;
         public MatchStartBlocker StartBlocker;
-        public bool CanLaunch, Launched, MatchLoaded;
+        public bool CanLaunch, Launched, MatchLoaded, ModeratingPlayers;
         public Human[] Humans;
         public Bot[] Bots;
         public int[] Closed;
@@ -146,7 +146,7 @@ namespace OpenZ.Multiplayer
                 throw new ArgumentException("The connection must belong to a joined guest.", nameof(authenticatedGuest));
         }
 
-        public bool Publish(RoomCompatibilityView compatibility = null)
+        public bool Publish(RoomCompatibilityView compatibility = null, bool moderatingPlayers = false)
         {
             var view = new RoomSnapshot
             {
@@ -155,7 +155,7 @@ namespace OpenZ.Multiplayer
                 Humans = room.Members.Select(member => RoomSnapshot.Human.FromMember(member, room.HostId, guest, room.RosterId(member.Id))).ToArray(),
                 Bots = room.Bots.Select(bot => new RoomSnapshot.Bot
                 { Position = bot.Position, Alliance = bot.Alliance, Difficulty = bot.Difficulty }).ToArray(),
-                Rules = room.Rules, Closed = room.ClosedPositions, Compatibility = compatibility,
+                Rules = room.Rules, Closed = room.ClosedPositions, Compatibility = compatibility, ModeratingPlayers = moderatingPlayers,
             };
             return peer.Send(MultiplayerRoomPackets.Snapshot(view));
         }

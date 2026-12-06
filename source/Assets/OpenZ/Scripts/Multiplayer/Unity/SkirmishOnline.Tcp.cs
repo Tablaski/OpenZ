@@ -165,8 +165,9 @@ namespace OpenZ.Multiplayer
             {
                 if (!links.Remove(id, out var link)) return;
                 if (ban) tcpBans.Add(link.Tcp.RemoteAddress);
-                string message = string.IsNullOrWhiteSpace(note) ? "The host removed you from the lobby." :
-                    new string(note.Take(160).Where(c => !char.IsControl(c)).ToArray()).Replace('<', '(').Replace('>', ')');
+                string message = ban ? BanReason : KickReason;
+                if (!string.IsNullOrWhiteSpace(note))
+                    message += " " + new string(note.Take(160).Where(c => !char.IsControl(c)).ToArray());
                 _ = link.Tcp.RemoveAsync(message);
                 PublishTcpLinks();
             }

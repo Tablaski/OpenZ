@@ -334,6 +334,19 @@ namespace OpenZ.Multiplayer
             .ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
         }
 
+        internal const string KickReason = "The host removed you from this lobby.";
+        internal const string BanReason = "The host banned you from this lobby.";
+
+        internal bool TryGetModerationResult(out bool banned, out string note)
+        {
+            string reason = Failure ?? "";
+            banned = reason.StartsWith(BanReason, StringComparison.Ordinal);
+            note = null;
+            if (!banned && !reason.StartsWith(KickReason, StringComparison.Ordinal)) return false;
+            note = reason.Substring((banned ? BanReason : KickReason).Length).Trim();
+            return true;
+        }
+
         internal void ReportStalled(Link link)
         {
             if (link.Epoch != Epoch) return;

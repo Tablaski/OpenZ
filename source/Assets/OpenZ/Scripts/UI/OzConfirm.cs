@@ -48,11 +48,12 @@ namespace OpenZ
         void Build(int order)
         {
             canvas = gameObject.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = order;
+            gameObject.AddComponent<GraphicRaycaster>();
             var cs = gameObject.AddComponent<CanvasScaler>(); cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             cs.referenceResolution = new Vector2(1920, 1080); cs.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight; cs.matchWidthOrHeight = 1f;
             var root = Hud.Node("Root", transform); root.Fill();
             cg = root.gameObject.AddComponent<CanvasGroup>(); cg.blocksRaycasts = false;
-            scrim = Hud.Img(root, "Scrim", OzUi.A(OzUi.GM950, 0.7f)); scrim.rectTransform.Fill();
+            scrim = Hud.Img(root, "Scrim", OzUi.A(OzUi.GM950, 0.7f)); scrim.rectTransform.Fill(); scrim.raycastTarget = true;
             panel = Hud.Node("Panel", root).Place(new OzRect(OzAnchor.C, OzLayout.RefW * 0.5f - W * 0.5f, OzLayout.RefH * 0.5f - H * 0.5f, W, H));
             var back = Hud.Img(panel, "Back", OzUi.A(OzUi.GM950, 0.97f)); back.rectTransform.Fill(4, 4, 4, 4);
             Hud.Plate(panel, "md", 0f, OzUi.Alert);
@@ -74,6 +75,7 @@ namespace OpenZ
             onYes = y; onNo = n; sfx = s; canvas.sortingOrder = order;
             title.Set(what); body.Set(line);
             open = true; openAt = Time.unscaledTime; openFrame = Time.frameCount; hover = pressed = null;
+            cg.blocksRaycasts = true;
             gameObject.SetActive(true);
             Opened++;
             Play("ui_panel_open");

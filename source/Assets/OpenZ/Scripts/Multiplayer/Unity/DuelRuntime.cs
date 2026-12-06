@@ -206,21 +206,29 @@ namespace OpenZ.Multiplayer
             using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "");
         }
         internal string FindPlayersCompatibility() => RoomCompatibility.Family + ":2";
+        bool privateHostAdmission, tcpLoopbackOnly;
+
         public void Host(string name, int port, bool loopbackOnly = false)
         {
-            Close(); IsHost = true; TcpPort = port; localName = name; secret = DuelTcpPeer.NewInvitationSecret();
-            cancellation = new CancellationTokenSource();
+            Close(); IsHost = true; TcpPort = port; localName = name; tcpLoopbackOnly = loopbackOnly;
             try
             {
                 if (port < (loopbackOnly ? 0 : 1) || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
                 CreateSkirmishRoom(name);
-                var match = SkirmishOnline.HostTcp(port, secret, RoomCompatibility.Family, name, cancellation.Token, loopbackOnly);
-                peer = match;
-                TcpPort = match.ListeningTcpPort;
-                Status = "Waiting for players…";
+                StartTcpHost();
             }
             catch (Exception error) { Fail(error.Message); return; }
             Menus.ShowLobby();
+        }
+
+        void StartTcpHost()
+        {
+            secret = DuelTcpPeer.NewInvitationSecret();
+            cancellation = new CancellationTokenSource();
+            var match = SkirmishOnline.HostTcp(TcpPort, secret, RoomCompatibility.Family, localName, cancellation.Token, tcpLoopbackOnly);
+            peer = match;
+            TcpPort = match.ListeningTcpPort;
+            Status = "Waiting for players…";
         }
         public void Join(string name, string invitation)
         {
@@ -241,16 +249,35 @@ namespace OpenZ.Multiplayer
         public void ConnectOnline(string name, bool host, string invitation, bool skirmish = false,
             bool privateAdmission = false, string admissionProof = null)
         {
-            Close(); IsHost = host; OnlineMode = true; localName = name;
+            Close(); IsHost = host; OnlineMode = true; localName = name; privateHostAdmission = host && privateAdmission;
             try
             {
                 if (host && skirmish) CreateSkirmishRoom(name);
                 else if (host) { lobby = new DuelLobby(); lobby.Join(0, name); lobby.ChangeRules(0, HostDefaults()); View = DuelLobbyData.From(lobby); }
-                cancellation = new CancellationTokenSource(); online = new DuelOnline(cancellation.Token);
-                string service = DuelOnlineSettings.CurrentService;
-                connectTask = online.ConnectAsync(service, host, invitation, skirmish ? null : Fingerprint(), name,
-                    Environment.GetCommandLineArgs().Contains("-oz-duel-relay-only"), skirmish, privateAdmission, admissionProof);
-                Status = "Connecting…"; Menus.ShowLobby();
+                StartOnlineConnection(invitation, skirmish, privateAdmission, admissionProof);
+                Menus.ShowLobby();
+            }
+            catch (Exception error) { Fail(error.Message); }
+        }
+
+        void StartOnlineConnection(string invitation, bool skirmish, bool privateAdmission, string admissionProof)
+        {
+            cancellation = new CancellationTokenSource();
+            online = new DuelOnline(cancellation.Token);
+            connectTask = online.ConnectAsync(DuelOnlineSettings.CurrentService, IsHost, invitation,
+                skirmish ? null : Fingerprint(), localName, Environment.GetCommandLineArgs().Contains("-oz-duel-relay-only"),
+                skirmish, privateAdmission, admissionProof);
+            Status = "Connecting…";
+        }
+
+        internal void RetryHosting()
+        {
+            if (!IsHost || Connected || Connecting || room == null && lobby == null) return;
+            try
+            {
+                if (OnlineMode) StartOnlineConnection(null, room != null, privateHostAdmission, null);
+                else StartTcpHost();
+                Menus.ShowLobby();
             }
             catch (Exception error) { Fail(error.Message); }
         }
@@ -1094,11 +1121,21 @@ namespace OpenZ.Multiplayer
             ClearMatchRequest();
             ClearRoomVote();
             Disconnect();
-            Status = reason;
             Playing = false;
+            if (IsHost && room != null)
+            {
+                room.ReturnToLobby(RoomHostId);
+                foreach (var member in room.Members.Where(member => member.Id != RoomHostId).ToArray())
+                    room.RemoveHuman(RoomHostId, member.Id);
+                room.SetReady(RoomHostId, room.Revision, false);
+                ClearOnlineRoom();
+                if (session) ReturnToLobbyScene();
+                RefreshRoomCompatibility();
+            }
+            Status = reason;
             Menus.ShowError();
         }
-        public void ReportError(string reason) => Fail(reason);
+        public void ReportError(string reason) => Menus.ShowMultiplayerInputError(reason);
         public void Close()
         {
             ResetDebugNetwork();
@@ -1121,6 +1158,8 @@ namespace OpenZ.Multiplayer
         }
         void Disconnect()
         {
+            roomModerationTarget = 0;
+            SetRoomModeration(false);
             AllowFindPlayersLiveObservers = false;
             battlefieldLoadRequest++;
             if (Playing && peer != null) LogPerformance("disconnect");

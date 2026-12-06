@@ -127,7 +127,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        double TimeToFire(ZObject unit, ZObject target, double horizon)
+        double TimeToFire(ZObject unit, ZObject target, double horizon, bool allowFinishingApproach = false)
         {
             double control = StandoffControlTime(unit, target);
             if (double.IsFinite(control)) return control;
@@ -135,7 +135,7 @@ namespace OpenZ.Sim
             if (unit.WithinAttackRadius(target))
                 return recession > 0 && ZAiGeometry.Distance(unit, target) + recession * unit.AiWeaponWait > unit.RangeTo(target)
                     ? double.PositiveInfinity : unit.AiWeaponWait;
-            if (UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
+            if (!allowFinishingApproach && UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
             var (x, y) = FiringApproach(unit, target);
             double arrival = SalvageTravel(unit, x, y);
             if (recession > 0)
@@ -250,7 +250,11 @@ namespace OpenZ.Sim
             {
                 var threat = ThreatNeedingSupport(unit);
                 double contact = 0;
-                if (threat == null && anticipate) threat = ThreatOnAdvance(unit, out contact);
+                if (threat == null && anticipate)
+                {
+                    threat = ThreatOnAdvance(unit, out contact);
+                    if (threat == null && unit.Waypoints.Count == 0) threat = NearTankContact(unit, out contact);
+                }
                 if (threat == null || !enemies.Contains(threat) || contact <= 0 && !threat.WithinAttackRadius(unit) ||
                     !threat.CanAttackObject(unit)) continue;
                 double deadline = threat.AiWeaponWait + Math.Max(0, Math.Ceiling(unit.Health /

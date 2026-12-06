@@ -69,7 +69,7 @@ namespace OpenZ.Replay
                 capture?.Dispose();
                 world = game.World;
                 introductionSeen = false;
-                capture = armed ? new DebugCapture(game) : null;
+                capture = armed ? new DebugCapture(game, capturePoses: true) : null;
                 DuelRuntime.I?.DebugArmChanged();
             }
             if (!cameraView)
@@ -112,8 +112,9 @@ namespace OpenZ.Replay
                 Close(true);
             if (reading && clip != null && !pending)
             {
-                playTick += Time.unscaledDeltaTime * ReplayPlayback.Speeds[speedIndex] / ZConst.TICK;
-                selectedTick = Math.Min(report.triggerTick, (long)playTick);
+                playTick = Math.Min(report.triggerTick,
+                    playTick + Time.unscaledDeltaTime * ReplayPlayback.Speeds[speedIndex] / ZConst.TICK);
+                selectedTick = (long)playTick;
                 if (selectedTick >= report.triggerTick) reading = false;
             }
             if (clip != null && !pending && !showingReportGuide && !capturingIncidentImage && saving == null && battlefieldControl == 0 &&
@@ -151,7 +152,7 @@ namespace OpenZ.Replay
         {
             armed = value;
             pressedAt = double.NegativeInfinity;
-            if (armed) capture = new DebugCapture(game);
+            if (armed) capture = new DebugCapture(game, capturePoses: true);
             else { capture?.Dispose(); capture = null; ClearModels(); }
             DuelRuntime.I?.DebugArmChanged();
         }
@@ -229,6 +230,7 @@ namespace OpenZ.Replay
             incidentImage = null;
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
             selectedTick = trigger;
+            playTick = trigger;
             selectedUnit = -1;
             selectedUnits.Clear();
             ResetBattlefieldClick();
@@ -532,8 +534,9 @@ namespace OpenZ.Replay
         {
             reading = false;
             long target = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
-            if (target != selectedTick) ResetReviewRenderHistory();
+            if (target != playTick) ResetReviewRenderHistory();
             selectedTick = target;
+            playTick = target;
             ResetBattlefieldClick();
         }
 
@@ -541,7 +544,6 @@ namespace OpenZ.Replay
         {
             if (!reading && selectedTick >= report.triggerTick) Seek(firstTick);
             if (firstTick == report.triggerTick) return;
-            playTick = selectedTick;
             reading = !reading;
         }
 

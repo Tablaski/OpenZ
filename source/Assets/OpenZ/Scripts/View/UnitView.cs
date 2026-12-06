@@ -91,6 +91,7 @@ namespace OpenZ
         Death death; float deathT; Vector3 deathFrom, deathTo, spinAxis; float smokeT;
 
         public bool Dying => death != Death.None;
+        internal float DebugModelYaw => modelYaw;
         /// <summary>Seconds since this unit died (0 while it lives).</summary>
         public float DeadFor => death != Death.None ? deathT : 0f;
         /// <summary>ui_combat_v1: Time.time of the last shot this view showed (OnFire). BoardingView's hatch commander fires with it.</summary>

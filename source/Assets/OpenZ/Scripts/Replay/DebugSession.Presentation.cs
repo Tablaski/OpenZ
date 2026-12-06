@@ -9,13 +9,20 @@ namespace OpenZ.Replay
 {
     internal sealed partial class DebugSession
     {
+        sealed class ModelNode
+        {
+            public ModelNode parent;
+            public Vector3 position, scale;
+            public Quaternion rotation;
+        }
+
         sealed class MeshPart
         {
             public Mesh mesh;
             public Material[] materials;
             public MaterialPropertyBlock rendererProperties;
             public MaterialPropertyBlock[] materialProperties;
-            public Matrix4x4 offset;
+            public ModelNode node;
             public int layer, rendererPriority, sortingLayer, sortingOrder;
             public uint renderingLayerMask;
             public ShadowCastingMode shadows;
@@ -24,17 +31,27 @@ namespace OpenZ.Replay
             public ReflectionProbeUsage reflectionProbes;
         }
 
+        sealed class HistoricalModel
+        {
+            public MeshPart[] parts;
+            public float modelYaw;
+            public Vector3 scale;
+        }
+
         sealed class HistoricalView
         {
             public GameObject root;
+            public HistoricalModel model;
             public int frame;
         }
 
         readonly Dictionary<Renderer, bool> liveVisibility = new Dictionary<Renderer, bool>();
         readonly Dictionary<int, HistoricalView> historicalViews = new Dictionary<int, HistoricalView>();
-        readonly Dictionary<int, MeshPart[]> models = new Dictionary<int, MeshPart[]>();
-        readonly Dictionary<string, MeshPart[]> templates = new Dictionary<string, MeshPart[]>();
+        readonly Dictionary<(int id, string type, int owner), HistoricalModel> models = new();
+        readonly Dictionary<(string type, int owner), HistoricalModel> templates = new();
+        readonly Dictionary<int, int> nextPoseIndices = new Dictionary<int, int>();
         readonly List<Mesh> bakedMeshes = new List<Mesh>();
+        DebugFrame indexedPoseFrame;
         double scanAt;
         int cachedModels, historicalFrame;
         bool localFogReview, reviewFogHidden;
@@ -45,12 +62,10 @@ namespace OpenZ.Replay
 
         internal bool HidesReviewFog(Camera camera) => camera == lens && reviewFogHidden && CanToggleReviewFog;
 
-        static string ModelKey(DebugUnit unit) => unit.type + ":" + unit.owner;
-
-        MeshPart[] ModelFor(DebugUnit unit)
+        HistoricalModel ModelFor(DebugUnit unit)
         {
-            if (models.TryGetValue(unit.id, out var parts)) return parts;
-            return templates.TryGetValue(ModelKey(unit), out parts) ? parts : null;
+            if (models.TryGetValue((unit.id, unit.type, unit.owner), out var model) && model != null) return model;
+            return templates.TryGetValue((unit.type, unit.owner), out model) ? model : null;
         }
 
         bool ShowingIncident => selectedTick == report.triggerTick;
@@ -60,7 +75,7 @@ namespace OpenZ.Replay
             if (lens && lens.TryGetComponent<UniversalAdditionalCameraData>(out var data)) data.resetHistory = true;
         }
 
-        bool HasHistoricalModel(DebugUnit unit) => ModelFor(unit)?.Length > 0;
+        bool HasHistoricalModel(DebugUnit unit) => ModelFor(unit) != null;
 
         void LateUpdate()
         {
@@ -80,39 +95,89 @@ namespace OpenZ.Replay
                 return;
             }
             CacheModels(true);
+            var frame = clip.At(selectedTick, out var nextFrame);
+            IndexNextPoses(nextFrame);
+            float blend = nextFrame == null ? 0f : Mathf.Clamp01((float)((playTick - frame.tick) / (nextFrame.tick - frame.tick)));
             historicalFrame++;
-            foreach (var unit in clip.At(selectedTick).objects)
+            int poseIndex = 0, poseCount = frame.poses?.Length ?? 0;
+            for (int i = 0; i < frame.objects.Length; i++)
             {
+                var unit = frame.objects[i];
+                DebugPose? recorded = poseIndex < poseCount && frame.poses[poseIndex].index == i
+                    ? frame.poses[poseIndex++].pose : null;
                 if (!unit.mobile || unit.destroyed) continue;
-                if (!historicalViews.TryGetValue(unit.id, out var view))
+                var model = ModelFor(unit);
+                if (model == null) continue;
+                if (!historicalViews.TryGetValue(unit.id, out var view) || view.model != model)
                 {
-                    var parts = ModelFor(unit);
-                    if (parts == null) continue;
-                    view = CreateHistoricalView(parts);
-                    historicalViews.Add(unit.id, view);
+                    if (view != null && view.root)
+                    {
+                        view.root.SetActive(false);
+                        Destroy(view.root);
+                    }
+                    view = CreateHistoricalView(model);
+                    historicalViews[unit.id] = view;
                 }
-                Vector3 position = ZGame.PxToWorld(unit.x, unit.y);
-                position.y = game.GroundY(position.x, position.z);
-                view.root.transform.SetPositionAndRotation(position, Quaternion.Euler(0, unit.heading, 0));
+                var pose = HistoricalPose(unit, recorded, nextFrame, blend, model);
+                view.root.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                view.root.transform.localScale = pose.scale;
                 view.frame = historicalFrame;
                 view.root.SetActiveFast(true);
             }
             foreach (var view in historicalViews.Values) view.root.SetActiveFast(view.frame == historicalFrame);
         }
 
-        HistoricalView CreateHistoricalView(MeshPart[] parts)
+        void IndexNextPoses(DebugFrame frame)
+        {
+            if (frame == indexedPoseFrame) return;
+            indexedPoseFrame = frame;
+            nextPoseIndices.Clear();
+            if (frame?.poses == null) return;
+            for (int i = 0; i < frame.poses.Length; i++)
+                nextPoseIndices.Add(frame.objects[frame.poses[i].index].id, i);
+        }
+
+        DebugPose HistoricalPose(DebugUnit unit, DebugPose? recorded, DebugFrame next, float blend, HistoricalModel model)
+        {
+            if (recorded is DebugPose pose)
+            {
+                if (blend > 0f && nextPoseIndices.TryGetValue(unit.id, out int nextIndex))
+                {
+                    var (objectIndex, following) = next.poses[nextIndex];
+                    var nextUnit = next.objects[objectIndex];
+                    // Match the live robot view's six-metre snap threshold for discontinuous moves.
+                    if (nextUnit.owner == unit.owner && nextUnit.type == unit.type &&
+                        (following.position - pose.position).sqrMagnitude <= 36f)
+                        return new DebugPose(Vector3.Lerp(pose.position, following.position, blend),
+                            Quaternion.Slerp(pose.rotation, following.rotation, blend),
+                            Vector3.Lerp(pose.scale, following.scale, blend));
+                }
+                return pose;
+            }
+            Vector3 position = ZGame.PxToWorld(unit.x, unit.y);
+            position.y = game.GroundY(position.x, position.z);
+            return new DebugPose(position, Quaternion.Euler(0, unit.heading + model.modelYaw, 0), model.scale);
+        }
+
+        bool Project(DebugUnit unit, out Vector2 point)
+        {
+            if (!ShowingIncident && historicalViews.TryGetValue(unit.id, out var view) &&
+                view.frame == historicalFrame && view.root)
+                return Project(view.root.transform.position + Vector3.up * .25f, out point);
+            return Project(unit.x, unit.y, out point);
+        }
+
+        HistoricalView CreateHistoricalView(HistoricalModel model)
         {
             var root = new GameObject("Debug replay model");
             root.SetActive(false);
             SceneManager.MoveGameObjectToScene(root, game.gameObject.scene);
-            foreach (var part in parts)
+            var nodes = new Dictionary<ModelNode, Transform>();
+            foreach (var part in model.parts)
             {
                 if (!part.mesh) continue;
                 var partObject = new GameObject(part.mesh.name) { layer = part.layer };
-                partObject.transform.SetParent(root.transform, false);
-                partObject.transform.localPosition = part.offset.GetColumn(3);
-                partObject.transform.localRotation = part.offset.rotation;
-                partObject.transform.localScale = part.offset.lossyScale;
+                partObject.transform.SetParent(FindNode(part.node), false);
                 partObject.AddComponent<MeshFilter>().sharedMesh = part.mesh;
                 var renderer = partObject.AddComponent<MeshRenderer>();
                 renderer.renderingLayerMask = part.renderingLayerMask;
@@ -129,7 +194,19 @@ namespace OpenZ.Replay
                 for (int i = 0; i < part.materialProperties.Length; i++)
                     if (part.materialProperties[i] is MaterialPropertyBlock block) renderer.SetPropertyBlock(block, i);
             }
-            return new HistoricalView { root = root };
+            return new HistoricalView { root = root, model = model };
+
+            Transform FindNode(ModelNode node)
+            {
+                if (node == null) return root.transform;
+                if (nodes.TryGetValue(node, out var created)) return created;
+                created = new GameObject("Model transform").transform;
+                created.SetParent(FindNode(node.parent), false);
+                created.SetLocalPositionAndRotation(node.position, node.rotation);
+                created.localScale = node.scale;
+                nodes.Add(node, created);
+                return created;
+            }
         }
 
         void CacheModels(bool hideLive)
@@ -139,30 +216,45 @@ namespace OpenZ.Replay
             {
                 if (!pair.Value) continue;
                 var unit = world.GetAny(pair.Key);
-                bool needsModel = unit?.IsUnit == true && !unit.Destroyed && !pair.Value.Dying &&
-                    !models.ContainsKey(pair.Key) && cachedModels < 1024 &&
+                var key = (pair.Key, unit?.Type, (int)(unit?.Owner ?? Team.Neutral));
+                bool needsModel = unit?.IsUnit == true && pair.Value.Obj == unit && !unit.Destroyed && !pair.Value.Dying &&
+                    !models.ContainsKey(key) && cachedModels < 1024 &&
                     (!world.DuelIsReplica || !OzFogOfWar.Covers(unit));
                 if (!needsModel && !hideLive) continue;
                 var root = pair.Value.transform;
+                if (needsModel && root.TryGetComponent<TeamPaint>(out var paint))
+                    needsModel = paint.Team == unit.Owner && !paint.Filling;
+                if (!needsModel && !hideLive) continue;
                 var renderers = root.GetComponentsInChildren<Renderer>(true);
                 if (needsModel)
                 {
                     var parts = new List<MeshPart>();
-                    float modelYaw = UnitAim.ModelYaw(root.gameObject, unit, 180f);
-                    var modelSpace = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0, modelYaw, 0), root.lossyScale) * root.worldToLocalMatrix;
+                    var nodes = new Dictionary<Transform, ModelNode>();
+                    var lowerLods = LowerLodRenderers(root);
+                    int firstBake = bakedMeshes.Count;
+                    bool complete = true;
                     foreach (var renderer in renderers)
                     {
                         if (!renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy) continue;
-                        Mesh mesh = renderer.GetComponent<MeshFilter>()?.sharedMesh;
-                        if (!mesh && renderer is SkinnedMeshRenderer skinned && skinned.sharedMesh && bakedMeshes.Count < 256)
+                        if (lowerLods.Contains(renderer) || renderer is not (MeshRenderer or SkinnedMeshRenderer)) continue;
+                        var materials = renderer.sharedMaterials;
+                        if (materials.Length == 0) continue;
+                        Mesh mesh;
+                        if (renderer is SkinnedMeshRenderer skinned && skinned.sharedMesh)
                         {
+                            if (bakedMeshes.Count >= 256)
+                            {
+                                complete = false;
+                                break;
+                            }
                             mesh = new Mesh();
                             skinned.BakeMesh(mesh);
                             bakedMeshes.Add(mesh);
                         }
+                        else if (renderer is MeshRenderer && renderer.TryGetComponent<MeshFilter>(out var filter))
+                            mesh = filter.sharedMesh;
+                        else continue;
                         if (!mesh) continue;
-                        var materials = renderer.sharedMaterials;
-                        if (materials.Length == 0) continue;
                         var rendererProperties = new MaterialPropertyBlock();
                         renderer.GetPropertyBlock(rendererProperties);
                         var materialProperties = new MaterialPropertyBlock[materials.Length];
@@ -174,7 +266,7 @@ namespace OpenZ.Replay
                         }
                         parts.Add(new MeshPart
                         {
-                            mesh = mesh, materials = materials, offset = modelSpace * renderer.localToWorldMatrix,
+                            mesh = mesh, materials = materials, node = SnapshotNode(renderer.transform),
                             rendererProperties = rendererProperties.isEmpty ? null : rendererProperties,
                             materialProperties = materialProperties, layer = renderer.gameObject.layer,
                             renderingLayerMask = renderer.renderingLayerMask, rendererPriority = renderer.rendererPriority,
@@ -183,12 +275,34 @@ namespace OpenZ.Replay
                             lightProbes = renderer.lightProbeUsage, reflectionProbes = renderer.reflectionProbeUsage
                         });
                     }
-                    var model = parts.ToArray();
-                    if (model.Length > 0)
+                    if (!complete)
                     {
-                        models.Add(pair.Key, model);
-                        templates.TryAdd(unit.Type + ":" + (int)unit.Owner, model);
+                        // Use the team template when the skin budget is exhausted. A weapon without its body
+                        // is not a usable model.
+                        for (int i = firstBake; i < bakedMeshes.Count; i++) Destroy(bakedMeshes[i]);
+                        bakedMeshes.RemoveRange(firstBake, bakedMeshes.Count - firstBake);
+                        models.Add(key, null);
                         cachedModels++;
+                    }
+                    else if (parts.Count > 0)
+                    {
+                        var model = new HistoricalModel { parts = parts.ToArray(), modelYaw = pair.Value.DebugModelYaw, scale = root.lossyScale };
+                        models.Add(key, model);
+                        templates.TryAdd((unit.Type, (int)unit.Owner), model);
+                        cachedModels++;
+                    }
+
+                    ModelNode SnapshotNode(Transform source)
+                    {
+                        if (source == root) return null;
+                        if (nodes.TryGetValue(source, out var node)) return node;
+                        node = new ModelNode
+                        {
+                            parent = SnapshotNode(source.parent), position = source.localPosition,
+                            rotation = source.localRotation, scale = source.localScale
+                        };
+                        nodes.Add(source, node);
+                        return node;
                     }
                 }
                 if (!hideLive || unit?.IsUnit != true) continue;
@@ -198,6 +312,21 @@ namespace OpenZ.Replay
                     renderer.forceRenderingOff = true;
                 }
             }
+        }
+
+        static HashSet<Renderer> LowerLodRenderers(Transform root)
+        {
+            var lower = new HashSet<Renderer>();
+            foreach (var group in root.GetComponentsInChildren<LODGroup>())
+            {
+                if (!group.enabled) continue;
+                var levels = group.GetLODs();
+                for (int i = 1; i < levels.Length; i++)
+                    foreach (var renderer in levels[i].renderers) lower.Add(renderer);
+                if (levels.Length > 0)
+                    foreach (var renderer in levels[0].renderers) lower.Remove(renderer);
+            }
+            return lower;
         }
 
         void RestoreLiveViews()
@@ -211,6 +340,7 @@ namespace OpenZ.Replay
 
         void ClearHistoricalViews()
         {
+            IndexNextPoses(null);
             foreach (var view in historicalViews.Values)
             {
                 if (!view.root) continue;

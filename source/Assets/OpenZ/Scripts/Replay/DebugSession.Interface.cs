@@ -749,7 +749,7 @@ namespace OpenZ.Replay
             {
                 foreach (var unit in frame.objects)
                 {
-                    if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var p)) continue;
+                    if (!unit.mobile || unit.destroyed || !Project(unit, out var p)) continue;
                     if (!ShowingIncident && !HasHistoricalModel(unit))
                         Fill(new Rect(p.x - 4, p.y - 4, 8, 8), TeamColors.Of((Team)unit.owner));
                     if (showIntents && IsRecordedSelected(unit.id)) DrawRecordedIntent(unit, p);
@@ -784,7 +784,7 @@ namespace OpenZ.Replay
                     continue;
                 }
                 var unit = frame.objects.FirstOrDefault(item => item.id == mark.unit && !item.destroyed);
-                if (unit == null || !Project(unit.x, unit.y, out var p)) continue;
+                if (unit == null || !Project(unit, out var p)) continue;
                 if (repaint)
                 {
                     Outline(new Rect(p.x - 17, p.y - 17, 34, 34), OzUi.GM950, 5);
@@ -801,7 +801,7 @@ namespace OpenZ.Replay
             float distance = 24 * 24;
             foreach (var unit in frame.objects)
             {
-                if (!unit.mobile || unit.destroyed || !Project(unit.x, unit.y, out var point)) continue;
+                if (!unit.mobile || unit.destroyed || !Project(unit, out var point)) continue;
                 float square = (point - position).sqrMagnitude;
                 if (square < distance) { picked = unit; distance = square; }
             }

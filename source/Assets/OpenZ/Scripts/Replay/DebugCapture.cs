@@ -86,6 +86,19 @@ namespace OpenZ.Replay
         }
     }
 
+    internal readonly struct DebugPose
+    {
+        internal readonly Vector3 position, scale;
+        internal readonly Quaternion rotation;
+
+        internal DebugPose(Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            this.position = position;
+            this.rotation = rotation;
+            this.scale = scale;
+        }
+    }
+
     [Serializable]
     internal sealed class DebugFrame
     {
@@ -93,6 +106,8 @@ namespace OpenZ.Replay
         public double gameTime;
         public DebugUnit[] objects;
         public int[] territoryOwners;
+        // Local review only, in object order. Keep the simulation data in exported reports.
+        internal (int index, DebugPose pose)[] poses;
     }
 
     [Serializable]
@@ -222,14 +237,16 @@ namespace OpenZ.Replay
         Dictionary<int, DebugUnit> nextObjects = new Dictionary<int, DebugUnit>();
         readonly ZGame game;
         readonly ZWorld world;
+        readonly List<(int index, DebugPose pose)> sampledPoses;
         int[] territoryOwners = Array.Empty<int>();
         long lastTick = -1;
         int eventCursor, dropped;
         bool disposed;
 
-        internal DebugCapture(ZGame game)
+        internal DebugCapture(ZGame game, bool capturePoses = false)
         {
             this.game = game;
+            if (capturePoses) sampledPoses = new();
             world = game.World;
             eventCursor = world.Events.Count;
             world.DebugTick += AtTick;
@@ -292,6 +309,7 @@ namespace OpenZ.Replay
             var units = new DebugUnit[world.Objects.Count];
             int count = 0;
             nextObjects.Clear();
+            sampledPoses?.Clear();
             foreach (var unit in world.Objects)
             {
                 if (world.DuelIsReplica && OzFogOfWar.Covers(unit)) continue;
@@ -302,6 +320,13 @@ namespace OpenZ.Replay
                 var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote, ActiveAiIntent(unit));
                 if (!world.DuelIsReplica && unit.BehaviorDodging)
                     Decision(unit, "Dodging", unit.DebugDodgeMotion());
+                if (sampledPoses != null && record.mobile && !record.destroyed &&
+                    game.Views.TryGetValue(unit.Id, out var view) && view && view.Obj == unit &&
+                    !view.Dying && view.gameObject.activeInHierarchy)
+                {
+                    var root = view.transform;
+                    sampledPoses.Add((count, new DebugPose(root.position, root.rotation, root.lossyScale)));
+                }
                 nextObjects.Add(unit.Id, record);
                 units[count++] = record;
             }
@@ -309,7 +334,7 @@ namespace OpenZ.Replay
             if (units.Length != count) Array.Resize(ref units, count);
             frames.Enqueue(new DebugFrame {
                 tick = tick, gameTime = world.Time, objects = units,
-                territoryOwners = CaptureTerritoryOwners()
+                territoryOwners = CaptureTerritoryOwners(), poses = sampledPoses?.ToArray()
             });
             lastTick = tick;
             while (frames.Count > 1 && (frames.Count > FrameLimit || frames.Peek().tick < tick - WindowTicks - SampleTicks))
@@ -441,7 +466,9 @@ namespace OpenZ.Replay
             { UnityEngine.Debug.LogWarning("Native debug incident state unavailable: " + ex.GetType().Name); }
         }
 
-        internal DebugFrame At(long tick)
+        internal DebugFrame At(long tick) => At(tick, out _);
+
+        internal DebugFrame At(long tick, out DebugFrame next)
         {
             int lo = 0, hi = FramesInMemory.Length - 1;
             while (lo < hi)
@@ -450,6 +477,7 @@ namespace OpenZ.Replay
                 if (FramesInMemory[mid].tick <= tick) lo = mid;
                 else hi = mid - 1;
             }
+            next = lo + 1 < FramesInMemory.Length ? FramesInMemory[lo + 1] : null;
             return FramesInMemory[lo];
         }
 

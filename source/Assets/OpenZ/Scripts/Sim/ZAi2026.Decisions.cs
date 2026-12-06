@@ -159,8 +159,22 @@ namespace OpenZ.Sim
             if (ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 250L * 250 ||
                 InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) return false;
             double horizon = level >= ZBotDifficulty.Skilled ? 12 : tuning.CaptureHorizon;
-            eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: horizon);
+            eta = FlagRunArrival(unit, flag, horizon);
             return eta < horizon && CanCompleteFlagRun(unit, flag, eta);
+        }
+
+        double FlagRunArrival(ZObject unit, ZObject flag, double horizon)
+        {
+            if (GoingToFlag(unit, flag) && unit.IsMoving && !unit.PathPending && !unit.PathHeld)
+            {
+                var (x, y) = unit.PathFinalPoint;
+                if (Math.Abs(x - flag.CenterX) + Math.Abs(y - flag.CenterY) <= 16)
+                {
+                    double speed = unit.RealMoveSpeed > 0 ? unit.RealMoveSpeed : unit.AiTravelSpeed;
+                    return Math.Max(0, unit.PathRemaining() - 8) / Math.Max(1, speed) + ZConst.TICK;
+                }
+            }
+            return SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: horizon);
         }
 
         bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel)

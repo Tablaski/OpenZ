@@ -67,29 +67,19 @@ namespace OpenZ.Sim
                             Consider(guard, fort, encircle ? 110 : 45, true, extendedApproach: encircle);
                 }
 
-            if (target != null)
-                foreach (var shooter in bestSiegeFire)
-                {
-                    var unit = shooter.Unit;
-                    if (unit.WithinAttackRadius(target))
-                    {
-                        if (!SalvageOrder(unit, target, WpMode.Attack) &&
-                            !Issue(unit, target, WpMode.Attack, reason: "Concentrate fire on the fort")) continue;
-                    }
-                    else
-                    {
-                        var move = ZWaypoint.Move(shooter.X, shooter.Y);
-                        if ((unit.Waypoints.Count == 0 || !MaintainsDefense(unit, move)) &&
-                            !IssueMove(unit, move.x, move.y, "Take a covered position for fort fire")) continue;
-                        if (!siegeMoves.TryGetValue(unit, out var previous) || previous.Target != target || !previous.Order.Equals(move))
-                            siegeMoves[unit] = (move, target, unit.CenterX, unit.CenterY, world.Time);
-                    }
-                    planned.Add(unit.Id);
-                    siegeCrew.Add(unit);
-                }
+            if (target != null) AssignSiegeFire(target, bestSiegeFire);
             bestSiegeFire.Clear();
             if (assemblyFort != null && (targetFort == null || targetFort == assemblyFort))
+            {
+                if (target != assemblyFort && CanRallyWholeArmy(assemblyFort))
+                {
+                    // A gun controlling one side need not hold up the teams that can attack from another side.
+                    EstimateSiegeFire(assemblyFort, assemblyFort, 240, advance: true, sustained: true,
+                        extendedApproach: true);
+                    AssignSiegeFire(assemblyFort, siegeFire);
+                }
                 AssembleSiege(assemblyFort);
+            }
             siegeTarget = siegeCrew.Count != 0 ? target : null;
 
             releasedSiegeUnits.Clear();
@@ -116,6 +106,31 @@ namespace OpenZ.Sim
                 targetFort = fort;
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
+            }
+        }
+
+        void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)
+        {
+            foreach (var shooter in shooters)
+            {
+                var unit = shooter.Unit;
+                if (unit.WithinAttackRadius(target))
+                {
+                    if (!SalvageOrder(unit, target, WpMode.Attack) &&
+                        !Issue(unit, target, WpMode.Attack, reason: target.IsFort ?
+                            "Concentrate fire on the fort" : "Suppress a fort defender")) continue;
+                }
+                else
+                {
+                    var move = ZWaypoint.Move(shooter.X, shooter.Y);
+                    if ((unit.Waypoints.Count == 0 || !MaintainsDefense(unit, move)) &&
+                        !IssueMove(unit, move.x, move.y, "Take a covered position for fort fire")) continue;
+                    if (!siegeMoves.TryGetValue(unit, out var previous) || previous.Target != target ||
+                        !previous.Order.Equals(move))
+                        siegeMoves[unit] = (move, target, unit.CenterX, unit.CenterY, world.Time);
+                }
+                planned.Add(unit.Id);
+                siegeCrew.Add(unit);
             }
         }
 
@@ -508,10 +523,11 @@ namespace OpenZ.Sim
             out int x, out int y, out double arrival)
         {
             x = y = 0;
-            double horizon = extendedApproach ? 80 : sustained ? 32 : 12;
+            double horizon = extendedApproach ? finishHorizon : sustained ? 32 : 12;
             arrival = horizon;
             int approach = unit.AttackRadius + (sustained ? 650 : 250);
             if (target.IsFort && !unit.HasExplosives() ||
+                !extendedApproach &&
                 ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > (long)approach * approach) return false;
             double angle = Math.Atan2(unit.CenterY - target.CenterY, unit.CenterX - target.CenterX);
             int reach = unit.RangeTo(target);
@@ -563,7 +579,19 @@ namespace OpenZ.Sim
                 (!unit.LosActive || world.Sight.ClearFrom(px, py, world.Sight.ExemptOf(unit), target)) &&
                 (!stalledSiegePositions.TryGetValue(unit, out var blocked) ||
                     Math.Abs(blocked.X - px) + Math.Abs(blocked.Y - py) > 48) &&
-                !SiegePositionInUse(px, py);
+                !SiegePositionInUse(px, py) && !AssignedSiegePositionInUse(px, py);
+        }
+
+        bool AssignedSiegePositionInUse(int x, int y)
+        {
+            foreach (var unit in siegeCrew)
+            {
+                int px = unit.CenterX, py = unit.CenterY;
+                if (siegeMoves.TryGetValue(unit, out var move) && MaintainsDefense(unit, move.Order))
+                    (px, py) = (move.Order.x, move.Order.y);
+                if (Math.Abs(px - x) + Math.Abs(py - y) < 40) return true;
+            }
+            return false;
         }
 
         bool SiegePositionInUse(int x, int y)

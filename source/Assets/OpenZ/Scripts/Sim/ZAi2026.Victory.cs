@@ -78,6 +78,7 @@ namespace OpenZ.Sim
                 bool wholeArmy = CanRallyWholeArmy(assemblyFort);
                 if (target != assemblyFort && (wholeArmy || CanSpreadAroundFort(assemblyFort)))
                 {
+                    if (target != null) AssignRemainingFortDefenders(assemblyFort, target);
                     // A gun controlling one side need not hold up the teams that can attack from another side.
                     EstimateSiegeFire(assemblyFort, assemblyFort, 240, advance: true, sustained: true,
                         extendedApproach: true, wholeArmy: wholeArmy);
@@ -115,6 +116,22 @@ namespace OpenZ.Sim
                 targetFort = fort;
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
+            }
+        }
+
+        void AssignRemainingFortDefenders(ZObject fort, ZObject selectedTarget)
+        {
+            if (sight.HasLimitedInformation || !fort.GetCreationMovePoint(out int gateX, out int gateY)) return;
+            foreach (var enemy in enemies)
+                if (enemy.Owner == fort.Owner && ZWorld.CountsForElimination(enemy) &&
+                    !GuardsGate(enemy, fort, gateX, gateY)) return;
+
+            // These are the last units keeping the fort alive. Attack the other defenders in parallel.
+            foreach (var guard in enemies)
+            {
+                if (guard == selectedTarget || guard.Owner != fort.Owner || !ZWorld.CountsForElimination(guard)) continue;
+                EstimateSiegeFire(guard, fort, 110, advance: true, sustained: true, extendedApproach: true);
+                AssignSiegeFire(guard, fort, siegeFire, stopAfterVolley: true);
             }
         }
 
@@ -163,12 +180,13 @@ namespace OpenZ.Sim
             return CanHoldSiegePosition(unit, fort, target, x, y, travel, firstHit + unit.AttackSpeed, sustained: true);
         }
 
-        void AssignSiegeFire(ZObject target, ZObject fort, List<SiegeShooter> shooters)
+        void AssignSiegeFire(ZObject target, ZObject fort, List<SiegeShooter> shooters, bool stopAfterVolley = false)
         {
+            stopAfterVolley |= target.Kind == ZKind.Cannon;
             double volley = target.Health;
             foreach (var shooter in shooters)
             {
-                if (target.Kind == ZKind.Cannon && volley <= 0) break;
+                if (stopAfterVolley && volley <= 0) break;
                 var unit = shooter.Unit;
                 if (unit.WithinAttackRadius(target))
                 {
@@ -187,12 +205,8 @@ namespace OpenZ.Sim
                 }
                 planned.Add(unit.Id);
                 siegeCrew.Add(unit);
-                if (target.Kind == ZKind.Cannon)
-                {
-                    // Budget confirmed commitments by their opening shots. Longer-range
-                    // bombardment can then proceed while the suppression teams move in.
-                    volley -= shooter.Damage;
-                }
+                // Only issued or confirmed orders count toward the opening volley.
+                volley -= shooter.Damage;
             }
         }
 

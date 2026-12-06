@@ -198,13 +198,33 @@ namespace OpenZ.Sim
 
         bool ReviewApproachingThreat(ZObject unit)
         {
-            if (!unit.IsRobot || tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
+            if (tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
                 !unit.CanAttack()) return false;
             var threat = NearTankContact(unit, out _);
+            if (threat != null && !UnfavorableApproach(unit, threat)) threat = null;
+            if (threat == null && unit.PathMode == WpMode.Move)
+            {
+                var order = unit.Waypoints[0];
+                int x = unit.IsMoving && !unit.PathPending ? unit.PathTargetX : order.x;
+                int y = unit.IsMoving && !unit.PathPending ? unit.PathTargetY : order.y;
+                threat = ThreatAlongMove(unit, x, y);
+                if (threat != null && ZAiGeometry.Distance(unit, threat) >
+                    1.5 * threat.RangeTo(unit) + ContactLeadDistance(unit, threat)) threat = null;
+            }
             if (threat == null || AlreadyRetreating(unit, threat) ||
-                !ShouldWithdraw(unit, threat, Engagement(unit, threat, openingAttack: true))) return false;
-            return BackOut(unit, threat, requireEscape: true, anticipate: true);
+                withdrawals.TryGetValue(unit.Id, out var previous) && previous.Enemy == threat.Id &&
+                world.Time < previous.Since + previous.Delay) return false;
+            if (BackOut(unit, threat, requireEscape: true, anticipate: true)) return true;
+            if (unit.PathMode != WpMode.Move || threat.WithinAttackRadius(unit) ||
+                !orders.Stop(unit, unit.AttackObject)) return false;
+            planned.Add(unit.Id);
+            world.DebugDecision?.Invoke(unit, "AI 2026", "Stop before crossing hostile firing range");
+            return true;
         }
+
+        static double ContactLeadDistance(ZObject unit, ZObject threat) =>
+            Math.Max(24, Math.Max(0, threat.AiTravelSpeed) + Math.Max(0, unit.AiTravelSpeed)) *
+            (IsTankThreat(unit) ? 1.5 : 1);
 
         ZObject NearTankContact(ZObject unit, out double arrival)
         {
@@ -216,7 +236,8 @@ namespace OpenZ.Sim
                 if (!enemy.IsMobile || enemy.Stunned || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) continue;
                 int range = enemy.RangeTo(unit);
                 long distanceSquared = ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY);
-                if (distanceSquared <= (long)range * range || distanceSquared > (long)(range + 32) * (range + 32)) continue;
+                double anticipate = Math.Min(1.5 * range, range + ContactLeadDistance(unit, enemy));
+                if (distanceSquared <= (long)range * range || distanceSquared > anticipate * anticipate) continue;
                 double gap = Math.Sqrt(distanceSquared) - range;
                 if (gap >= closest ||
                     world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, unit.CenterX, unit.CenterY)) continue;
@@ -559,8 +580,9 @@ namespace OpenZ.Sim
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false, bool anticipate = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true,
-                requireEscape: requireEscape && !anticipate, useReference: anticipate || !allowSafeStop && !requireEscape)))
+            if (!((close || anticipate) && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true,
+                requireEscape: requireEscape && !anticipate, useReference: anticipate || !allowSafeStop && !requireEscape,
+                anticipate: anticipate)))
             {
                 if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
@@ -643,10 +665,10 @@ namespace OpenZ.Sim
         }
 
         bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false,
-            bool requireEscape = false, bool useReference = false)
+            bool requireEscape = false, bool useReference = false, bool anticipate = false)
         {
             if ((requireEscape || level != ZBotDifficulty.Zod) && !CanOpenGap(unit, threat)) return false;
-            bool checkEscape = requireEscape || level == ZBotDifficulty.Zod;
+            bool checkEscape = anticipate || requireEscape || level == ZBotDifficulty.Zod;
             if (!replaceStalled && AlreadyRetreating(unit, threat) && (!checkEscape ||
                 CanEscapeAlong(unit, threat, unit.Waypoints[0].x, unit.Waypoints[0].y, covered: true))) return true;
 
@@ -678,7 +700,8 @@ namespace OpenZ.Sim
                         }
                 }
                 if (!Reachable(unit, x, y)) continue;
-                if (checkEscape && !CanEscapeAlong(unit, threat, x, y, cover)) continue;
+                double turnTime = anticipate ? RetreatTurnTime(unit, x, y) : 0;
+                if (checkEscape && !CanEscapeAlong(unit, threat, x, y, cover, turnTime)) continue;
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
@@ -702,12 +725,23 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered)
+        static double RetreatTurnTime(ZObject unit, int x, int y)
+        {
+            if (!IsTankThreat(unit)) return 0;
+            if (!unit.IsMoving && !unit.BehaviorHeadingSet) return 1.5;
+            double dx = x - unit.CenterX, dy = y - unit.CenterY;
+            double facing = unit.IsMoving ? Math.Atan2(unit.Dy, unit.Dx) : unit.BehaviorHeading;
+            return Math.Acos(Math.Cos(Math.Atan2(dy, dx) - facing)) * (1.5 / Math.PI);
+        }
+
+        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered, double turnTime = 0)
         {
             double eta = SalvageTravel(unit, x, y);
             if (double.IsInfinity(eta)) return false;
             double damageBudget = unit.Health * .85;
-            double routeDamage = RouteDamage(unit, x, y, eta);
+            double routeDamage = RouteDamage(unit, x, y, eta) +
+                (turnTime > 0 ? RouteDamage(unit, unit.CenterX, unit.CenterY, turnTime) : 0);
+            eta += turnTime;
             if (routeDamage >= damageBudget || level == ZBotDifficulty.Zod &&
                 routeDamage + IncomingEscapeBlast(world.PendingMissiles, unit, x, y, eta) +
                 IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, eta) >= damageBudget) return false;
@@ -848,7 +882,8 @@ namespace OpenZ.Sim
                 }
                 else continue;
                 value /= 1 + distance / Math.Max(90, unit.MoveSpeed * 7);
-                if (value <= bestScore || !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
+                if (value <= bestScore || option == WpMode.Move && ThreatAlongMove(unit, target.CenterX, target.CenterY) != null ||
+                    !Reachable(unit, target.CenterX, target.CenterY, option == WpMode.Move ? 2 : 6)) continue;
                 best = target; mode = option; bestScore = value;
             }
             return best;

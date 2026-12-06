@@ -210,6 +210,57 @@ namespace OpenZ.Sim
         double RouteDamage(ZObject unit, int x, int y, double duration) =>
             EvaluateRouteDamage(unit, x, y, duration, false, out _, out _);
 
+        ZObject ThreatAlongMove(ZObject unit, int x, int y, bool includeFixed = true)
+        {
+            if (tuning.WithdrawalChance <= 0 || !unit.CanAttack()) return null;
+            double dx = x - unit.CenterX, dy = y - unit.CenterY;
+            double lengthSquared = dx * dx + dy * dy;
+            if (lengthSquared < 1) return null;
+            ZObject threat = null;
+            double earliest = 1;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || !includeFixed && !enemy.IsMobile || enemy.Stunned ||
+                    !enemy.CanAttackObject(unit)) continue;
+                double ex = enemy.CenterX - unit.CenterX, ey = enemy.CenterY - unit.CenterY;
+                double projection = ex * dx + ey * dy;
+                if (projection <= 0) continue;
+                double step = Math.Min(1, projection / lengthSquared);
+                double gapX = ex - dx * step, gapY = ey - dy * step;
+                double reach = 1.5 * enemy.RangeTo(unit);
+                if (gapX * gapX + gapY * gapY > reach * reach) continue;
+                double startGap = ex * ex + ey * ey - reach * reach;
+                double entry = startGap <= 0 ? 0 :
+                    startGap / (projection + Math.Sqrt(Math.Max(0, projection * projection - lengthSquared * startGap)));
+                if (entry >= earliest || !UnfavorableApproach(unit, enemy)) continue;
+                int px = unit.CenterX + (int)(dx * step), py = unit.CenterY + (int)(dy * step);
+                if (world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, px, py) ||
+                    enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy), px, py, 0))
+                    continue;
+                earliest = entry;
+                threat = enemy;
+            }
+            return threat;
+        }
+
+        bool UnfavorableApproach(ZObject unit, ZObject enemy)
+        {
+            if (ShouldWithdraw(unit, enemy, Engagement(unit, enemy, openingAttack: true))) return true;
+            if (level < ZBotDifficulty.Skilled || !CanUseCombatTables || !MatchesFreshReference(unit) ||
+                !MatchesFreshReference(enemy) || HasFireSupport(unit, enemy)) return false;
+            // Both tested surfaces agree. A road crossing can otherwise invalidate a single-terrain reference.
+            int own = DuelUnitIndex(unit), hostile = DuelUnitIndex(enemy);
+            return world.Map.ClassAt(unit.CenterX >> 4, unit.CenterY >> 4) <= ZClass.Road &&
+                world.Map.ClassAt(enemy.CenterX >> 4, enemy.CenterY >> 4) <= ZClass.Road &&
+                LosesFrontalReference(0) && LosesFrontalReference(1);
+
+            bool LosesFrontalReference(int terrain)
+            {
+                int result = ZAi2026CombatTables.Solo(terrain, own, hostile, hitAndRun: false);
+                return result != ZAi2026CombatTables.Missing && (result & 15) <= 1 && (result >> 4) >= 9;
+            }
+        }
+
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,
             out double crewDamage, out ZObject crewThreat, bool crewOnly = false)
         {

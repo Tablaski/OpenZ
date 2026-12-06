@@ -87,6 +87,9 @@ namespace OpenZ.Sim
             ChooseDefense();
             RespondToDefense();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
+            foreach (var unit in units)
+                if (!planned.Contains(unit.Id) && unit.PathMode == WpMode.Move && !unit.Stunned &&
+                    !unit.BehaviorDodging && unit.CanOverwriteWP()) ReviewApproachingThreat(unit);
             if (world.Time >= nextStrategy)
             {
                 nextStrategy = world.Time + tuning.Strategy;
@@ -316,6 +319,7 @@ namespace OpenZ.Sim
             if (planned.Contains(unit.Id) || mode == WpMode.Attack && UnsupportedRobotChase(unit, target)) return false;
             int x = target.CenterX, y = target.CenterY;
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
+            if (mode == WpMode.Move && !(urgent && EmergencyAtHome) && ThreatAlongMove(unit, x, y) != null) return false;
             var wp = new ZWaypoint { mode = mode, refId = target.Id, x = x, y = y,
                 attackTo = mode == WpMode.Attack };
             if (urgent || !mayGroup || level == ZBotDifficulty.Noob ||
@@ -335,7 +339,7 @@ namespace OpenZ.Sim
                     ZAiGeometry.DistanceSquared(other, unit.CenterX, unit.CenterY) > 100L * 100 ||
                     InWithdrawalArea(other, x, y) ||
                     !Reachable(other, x, y, 4)) continue;
-                if (target.Type == "flag" && !CanApproachFlag(other, target)) continue;
+                if (target.Type == "flag" && (!CanApproachFlag(other, target) || ThreatAlongMove(other, x, y) != null)) continue;
                 group.Add(other);
             }
             return orders.Send(group, wp, planned, reason) > 0;

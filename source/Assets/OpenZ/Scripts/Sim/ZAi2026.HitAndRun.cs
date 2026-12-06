@@ -132,6 +132,10 @@ namespace OpenZ.Sim
             double intoRange = approach / Math.Max(1, distance);
             int firingX = unit.CenterX + (int)((target.CenterX - unit.CenterX) * intoRange);
             int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
+            if (approach > 0 && (stoppedApproaches.ContainsKey(unit.Id) || FortLaneTurret(unit) != null) &&
+                (RepeatsStoppedApproach(unit, target.Id, firingX, firingY) ||
+                    !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, firingX, firingY, allowDetour: true,
+                        duelTarget: target))) return false;
             if (!IsIsolatedDuel(unit, target, firingX, firingY, expert ? 16 : 32)) return false;
 
             int matchup = knownMatchup != 0 ? knownMatchup : HitAndRunMatchup(own, target);

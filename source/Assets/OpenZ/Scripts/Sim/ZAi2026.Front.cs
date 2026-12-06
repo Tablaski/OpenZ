@@ -568,38 +568,40 @@ namespace OpenZ.Sim
             return flag != null;
         }
 
-        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY, bool allowDetour = false)
+        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY, bool allowDetour = false,
+            ZObject duelTarget = null)
         {
             if (endX < 0 || endY < 0 || endX >= world.Map.WidthPix || endY >= world.Map.HeightPix) return false;
             if (x == endX && y == endY) return true;
             using var grid = world.Path.Kind(world.GridKindOf(unit));
             if (world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false))
-                return FlankSegmentIsClear(unit, x, y, endX, endY);
+                return FlankSegmentIsClear(unit, x, y, endX, endY, duelTarget: duelTarget);
             if (!allowDetour ||
                 world.Path.FindPath(x, y, endX, endY, unit.IsRobot, false, out var route) == 0 || route == null)
                 return false;
             foreach (var (nextX, nextY) in route)
             {
-                if (!FlankSegmentIsClear(unit, x, y, nextX, nextY)) return false;
+                if (!FlankSegmentIsClear(unit, x, y, nextX, nextY, duelTarget: duelTarget)) return false;
                 (x, y) = (nextX, nextY);
             }
-            return FlankSegmentIsClear(unit, x, y, endX, endY);
+            return FlankSegmentIsClear(unit, x, y, endX, endY, duelTarget: duelTarget);
         }
 
-        bool FlankSegmentIsClear(ZObject unit, int x, int y, int endX, int endY)
+        bool FlankSegmentIsClear(ZObject unit, int x, int y, int endX, int endY, bool retreating = false,
+            ZObject duelTarget = null)
         {
             double dx = endX - x, dy = endY - y;
             double lengthSquared = dx * dx + dy * dy;
             if (lengthSquared < 1) return true;
             foreach (var enemy in enemies)
             {
-                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
+                if (enemy == duelTarget || !enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
                     enemy.IsMobile && !UnfavorableApproach(unit, enemy)) continue;
                 double toward = ((enemy.CenterX - x) * dx + (enemy.CenterY - y) * dy) / lengthSquared;
                 double step = Math.Clamp(toward, 0, 1);
                 int px = x + (int)(dx * step), py = y + (int)(dy * step);
                 int firingRange = enemy.RangeTo(unit);
-                double reach = 1.5 * firingRange;
+                double reach = retreating ? firingRange : 1.5 * firingRange;
                 if (toward <= 0 && ZAiGeometry.DistanceSquared(enemy, x, y) > (long)firingRange * firingRange)
                     continue;
                 if (ZAiGeometry.DistanceSquared(enemy, px, py) <= reach * reach &&

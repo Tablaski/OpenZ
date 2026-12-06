@@ -542,6 +542,8 @@ namespace OpenZ.Sim
             var order = unit.Waypoints[0];
             int x = unit.IsMoving && !unit.PathPending ? unit.PathTargetX : order.x;
             int y = unit.IsMoving && !unit.PathPending ? unit.PathTargetY : order.y;
+            if (order.mode == WpMode.Move && order.refId < 0 && WithdrawalInProgress(unit) &&
+                FlankSegmentIsClear(unit, unit.CenterX, unit.CenterY, x, y, retreating: true)) return;
             if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
                 (x, y) = FiringApproach(unit, target);
             if (!ReviewApproachingThreat(unit) || unit.Waypoints.Count != 0) return;

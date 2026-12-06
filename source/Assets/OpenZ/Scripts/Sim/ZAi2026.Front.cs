@@ -578,9 +578,9 @@ namespace OpenZ.Sim
             using var grid = world.Path.Kind(world.GridKindOf(unit));
             if (world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false))
                 return FlankSegmentIsClear(unit, x, y, endX, endY, duelTarget: duelTarget);
-            if (!allowDetour ||
-                world.Path.FindPath(x, y, endX, endY, unit.IsRobot, false, out var route) == 0 || route == null)
-                return false;
+            if (!allowDetour) return false;
+            var route = world.Path.PreviewDetour(x, y, endX, endY, unit.IsRobot);
+            if (route == null || route.Count == 0) return false;
             foreach (var (nextX, nextY) in route)
             {
                 if (!FlankSegmentIsClear(unit, x, y, nextX, nextY, duelTarget: duelTarget)) return false;

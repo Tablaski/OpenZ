@@ -263,12 +263,21 @@ namespace OpenZ.Sim
             bool force = ForceSearch; ForceSearch = false;
             if (!force && DirectPathPossible(sx, sy, ex, ey, isRobot, hasExplosives)) return 0;
             if (!InSameRegion(sx, sy, ex, ey, isRobot)) return 0;
-            var tiles = isRobot ? (hasExplosives ? robotNoRocks : robot) : (hasExplosives ? VGN : VG); /* 1.5 DV192 / DV193 (kit sim_notes11) */
             int requestId = NextRequestId();
             AStarRuns++;                                                                   // DV44 path budget (ZCommit.cs): searches per tick
-            points = AStar(sx, sy, ex, ey, isRobot, tiles);
+            points = AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives));
             return requestId;
         }
+
+        internal List<(int X, int Y)> PreviewDetour(int sx, int sy, int ex, int ey, bool isRobot)
+        {
+            if (!InSameRegion(sx, sy, ex, ey, isRobot)) return null;
+            // A candidate route has no order or deferred path request.
+            return AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives: false));
+        }
+
+        Info[,] TilesFor(bool isRobot, bool hasExplosives) =>
+            isRobot ? (hasExplosives ? robotNoRocks : robot) : (hasExplosives ? VGN : VG);
 
         internal int NextRequestId()
         {

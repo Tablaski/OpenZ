@@ -543,7 +543,7 @@ namespace OpenZ.Sim
             int x = unit.IsMoving && !unit.PathPending ? unit.PathTargetX : order.x;
             int y = unit.IsMoving && !unit.PathPending ? unit.PathTargetY : order.y;
             if (unit.Kind == ZKind.Vehicle && order.mode == WpMode.Move && order.refId < 0 &&
-                WithdrawalInProgress(unit) &&
+                WithdrawalInProgress(unit) && FortLaneTurret(unit) != null &&
                 FlankSegmentIsClear(unit, unit.CenterX, unit.CenterY, x, y, retreating: true)) return;
             if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
                 (x, y) = FiringApproach(unit, target);

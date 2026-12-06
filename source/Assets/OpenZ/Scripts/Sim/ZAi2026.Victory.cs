@@ -60,7 +60,7 @@ namespace OpenZ.Sim
                     if (onlyFortLeft) AssignReadyTurretFire(fort);
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
                     double horizon = advantage ? 240 : 42;
-                    Consider(fort, fort, horizon, advantage, extendedApproach: encircle);
+                    Consider(fort, fort, horizon, advantage, extendedApproach: encircle, wholeArmy: onlyFortLeft);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
                     foreach (var guard in enemies)
                         if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner) && GuardsGate(guard, fort, gx, gy))
@@ -93,10 +93,11 @@ namespace OpenZ.Sim
             }
             foreach (var unit in releasedSiegeUnits) siegeMoves.Remove(unit);
 
-            void Consider(ZObject option, ZObject fort, double horizon, bool advantage, bool extendedApproach = false)
+            void Consider(ZObject option, ZObject fort, double horizon, bool advantage, bool extendedApproach = false,
+                bool wholeArmy = false)
             {
                 double finish = EstimateSiegeFire(option, fort, horizon, advance: true,
-                    sustained: advantage, extendedApproach: extendedApproach);
+                    sustained: advantage, extendedApproach: extendedApproach, wholeArmy: wholeArmy);
                 if (siegeFire.Count == 0 || !advantage && finish >= horizon) return;
                 // Removing a defender still leaves the fort to take.
                 double score = (finish + (option == fort ? 0 : 20)) * (option == siegeTarget ? .85 : 1);

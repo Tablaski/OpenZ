@@ -73,7 +73,7 @@ namespace OpenZ.Sim
                 bool mate = u == sq || u.Leader == sq;
                 int agro = u.AttackRadius + S.agro_distance;
                 if (!mate && !ZObject.Within(u.CenterX, u.CenterY, v.CenterX, v.CenterY, agro)) continue;
-                if (!u.CanSee(a) || u.SkipUnreachable(a)) continue;                                  // DV153: a fort tower gun in reach is never dropped as 'unreachable' (Sim/ZObject.TowerAnswer.cs)
+                if (!u.CanAutomaticallyApproachTowerGun(a) || !u.CanSee(a) || u.SkipUnreachable(a)) continue;
                 double dx = u.CenterX - a.CenterX, dy = u.CenterY - a.CenterY;
                 int leash = Math.Max(0, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy)) - agro) + HelpLeashExtra;
                 u.Waypoints.Add(new ZWaypoint { mode = u.ChaseMode(a), refId = a.Id, x = a.CenterX, y = a.CenterY, leash = leash });   // DV153: a fort tower gun out of reach: an ATTACK to a spot with a clear shot; else Zod's AGRO

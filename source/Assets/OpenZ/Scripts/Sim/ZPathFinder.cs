@@ -23,7 +23,7 @@ namespace OpenZ.Sim
         int nextThreadId;
         internal bool[] JungleRavineFloor { get; set; }
 
-        bool IsJungleRavineFloor(int x, int y) => JungleRavineFloor != null && JungleRavineFloor[y * W + x];
+        internal bool IsJungleRavineFloor(int x, int y) => JungleRavineFloor != null && TileOnMap(x, y) && JungleRavineFloor[y * W + x];
         /// <summary>OpenZ pathing layer: bumped on every passability change (ZReach components and lanes are cached by it).</summary>
         public int Version { get; private set; }
         /// <summary>OpenZ pathing layer: the next FindPath skips the straight-line shortcut and runs the A* (set when the unit's

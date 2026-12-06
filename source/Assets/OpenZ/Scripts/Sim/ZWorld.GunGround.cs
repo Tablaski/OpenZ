@@ -20,13 +20,16 @@ namespace OpenZ.Sim
         public bool GunGroundOk(int tx, int ty)
         {
             if (!GunGroundRule) return true;
+            bool jungle = IsOfficialJungleTerrain;
             bool ground = true;
             for (int j = 0; j < 2; j++)
                 for (int i = 0; i < 2; i++)
                 {
                     var c = Map.ClassAt(tx + i, ty + j);
-                    if (c != ZClass.Ground && c != ZClass.Road) ground = false;
+                    if ((c != ZClass.Ground && c != ZClass.Road) || jungle && Path.IsJungleRavineFloor(tx + i, ty + j)) ground = false;
                 }
+            // The narrow bank west of the north approach road slopes into the water and cannot support a gun footprint.
+            if (jungle && tx is 30 or 31 && ty is >= 22 and <= 25) ground = false;
             return ground || AreaIsFortTurret(tx, ty);                      // a fort tower spot: the gun stands on the fort, not on the ground
         }
 

@@ -184,11 +184,10 @@ namespace OpenZ.Sim
                 double lossTime = protectingProduction
                     ? building.Health / Math.Max(1, ZAiCombat.Firepower(enemy))
                     : double.PositiveInfinity;
-                double eta = TimeToFire(unit, enemy, Math.Min(earliest, lossTime), allowFinishingApproach: true);
-                if (eta >= earliest || eta >= lossTime || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
-                var (x, y) = FiringApproach(unit, enemy);
-                if (RouteDamage(unit, x, y, eta + .5) >= unit.Health * .85) continue;
-                earliest = eta;
+                double impact = FinishingImpactUnderFire(unit, enemy, Math.Min(earliest, lossTime));
+                if (impact >= earliest || impact >= lossTime || CommittedFire(unit, enemy, impact) >= enemy.Health)
+                    continue;
+                earliest = impact;
                 target = enemy;
             }
             if (target == null) return false;
@@ -200,6 +199,37 @@ namespace OpenZ.Sim
             var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
                 y = target.CenterY, attackTo = true };
             return orders.Send(unit, order, planned, reason: "Stop a wounded attacker damaging allied production");
+        }
+
+        double FinishingImpactUnderFire(ZObject unit, ZObject enemy, double deadline)
+        {
+            double distance = Math.Max(1, ZAiGeometry.Distance(unit, enemy));
+            int reach = unit.RangeTo(enemy);
+            double approach = unit.WithinAttackRadius(enemy) ? 0 : Math.Clamp((distance - reach + 2) / distance, 0, 1);
+            int x = unit.CenterX + (int)((enemy.CenterX - unit.CenterX) * approach);
+            int y = unit.CenterY + (int)((enemy.CenterY - unit.CenterY) * approach);
+            if (!unit.InPlannedReach(enemy, x, y, reach) ||
+                world.EngageBarrierBetween(x, y, enemy.CenterX, enemy.CenterY) ||
+                unit.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), enemy))
+                return double.PositiveInfinity;
+            double travel = approach > 0 ? SalvageTravel(unit, x, y, before: deadline) : 0;
+            if (!double.IsFinite(travel)) return double.PositiveInfinity;
+            double distanceAtShot = distance * (1 - approach);
+            double impact = Math.Max(travel, unit.AiWeaponWait) +
+                (unit.DamageIsMissile ? distanceAtShot / Math.Max(1, unit.MissileSpeed) : 0);
+            if (impact >= deadline) return double.PositiveInfinity;
+            double damage = EvaluateRouteDamage(unit, x, y, impact, false, out _, out _, oneShotTarget: enemy);
+            if (!enemy.Stunned && enemy.CanAttackObject(unit))
+            {
+                int retaliation = enemy.RangeTo(unit);
+                double entry = distance <= retaliation ? 0 :
+                    travel * (distance - retaliation) / Math.Max(1, distance - distanceAtShot);
+                double first = Math.Max(entry, enemy.AiWeaponWait) + (enemy.DamageIsMissile ?
+                    Math.Min(distance, retaliation) / Math.Max(1, enemy.MissileSpeed) : 0);
+                if (first <= impact)
+                    damage += enemy.Damage * (1 + Math.Floor((impact - first) / Math.Max(.2, enemy.AttackSpeed)));
+            }
+            return damage < unit.Health * .85 ? impact : double.PositiveInfinity;
         }
 
         bool TryCaptureAttackedFactory(ZObject unit)
@@ -519,7 +549,8 @@ namespace OpenZ.Sim
         }
 
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,
-            out double crewDamage, out ZObject crewThreat, bool crewOnly = false)
+            out double crewDamage, out ZObject crewThreat, bool crewOnly = false, ZObject oneShotTarget = null,
+            IReadOnlyDictionary<ZObject, double> suppression = null)
         {
             double damage = 0, peakCrewDamage = 0;
             crewDamage = 0;
@@ -537,10 +568,13 @@ namespace OpenZ.Sim
             double predictionTime = Math.Min(duration, 2);
             foreach (var enemy in enemies)
             {
-                if (!enemy.IsUnit || enemy.Stunned || crewOnly && !enemy.CanSnipe || !enemy.CanAttackObject(unit)) continue;
+                if (enemy == oneShotTarget || !enemy.IsUnit || enemy.Stunned ||
+                    crewOnly && !enemy.CanSnipe || !enemy.CanAttackObject(unit)) continue;
                 double ready = enemy.AiWeaponWait;
                 double firstShot = ready;
-                if (firstShot > duration) continue;
+                double activeUntil = suppression != null && suppression.TryGetValue(enemy, out double suppressedAt)
+                    ? Math.Min(duration, suppressedAt) : duration;
+                if (firstShot > activeUntil) continue;
                 int reach = enemy.RangeTo(unit);
                 contacts.TryGetValue(enemy.Id, out var contact);
                 int enemyX = enemy.CenterX, enemyY = enemy.CenterY;
@@ -556,6 +590,7 @@ namespace OpenZ.Sim
                 double damageToCrew = 0;
                 foreach (var (px, py, time) in samples)
                 {
+                    if (time > activeUntil) break;
                     if (time + halfStep < ready || time < firstShot && driverRate <= 0) continue;
                     double lookAhead = Math.Min(time, 2);
                     int ex = enemyX + (int)(lookAhead * contact.Vx);
@@ -566,7 +601,7 @@ namespace OpenZ.Sim
                         enemy.LosActive && !world.Sight.Clear(ex, ey, world.Sight.ExemptOf(enemy), px, py, 0)) continue;
                     if (driverRate > 0)
                     {
-                        double exposure = Math.Max(0, Math.Min(duration, time + halfStep) -
+                        double exposure = Math.Max(0, Math.Min(activeUntil, time + halfStep) -
                             Math.Max(ready, time - halfStep));
                         damageToCrew += driverRate * exposure;
                     }

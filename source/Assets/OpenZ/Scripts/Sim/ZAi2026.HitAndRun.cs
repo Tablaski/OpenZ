@@ -136,7 +136,10 @@ namespace OpenZ.Sim
 
             int matchup = knownMatchup != 0 ? knownMatchup : HitAndRunMatchup(own, target);
             int winChance = matchup >> 8;
-            if (CanUseCombatTables && knownMatchup == 0 && MatchesFreshReference(unit) && MatchesFreshReference(target))
+            int minimumWin = expert ? 45 : 60;
+            // Keep the rank of an existing favorable opening. A new measurement can admit a borderline option.
+            if (winChance < minimumWin && winChance >= minimumWin - 10 && CanUseCombatTables && knownMatchup == 0 &&
+                MatchesFreshReference(unit) && MatchesFreshReference(target))
             {
                 int terrain = ReferenceTerrain(unit, target, firingX, firingY);
                 if (terrain >= 0)
@@ -151,7 +154,7 @@ namespace OpenZ.Sim
                     }
                 }
             }
-            if (winChance < (expert ? 45 : 60)) return false;
+            if (winChance < minimumWin) return false;
             int maxHealth = Math.Max(1, unit.MaxHealth);
             double distancePenalty = distance / 8;
             if (minimumRank > double.NegativeInfinity &&

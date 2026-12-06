@@ -122,7 +122,8 @@ namespace OpenZ.Sim
                 if (priority != closest && Issue(unit, priority, WpMode.Attack, reason: "Prioritize group fire"))
                     return true;
             }
-            double exchange = Engagement(unit, closest);
+            bool openingAttack = unit.Waypoints.Count == 0 && !homeThreatened;
+            double exchange = Engagement(unit, closest, openingAttack: openingAttack);
             if (!CanCommitAttack(unit, closest, exchange))
             {
                 if (distance > closest.RangeTo(unit) + 36 ||
@@ -214,11 +215,11 @@ namespace OpenZ.Sim
             return damage;
         }
 
-        double Engagement(ZObject unit, ZObject target, bool assessDuel = true)
+        double Engagement(ZObject unit, ZObject target, bool assessDuel = true, bool openingAttack = false)
         {
             double weight = tuning.ApproachSupportWeight;
             double exchange = ZAiCombat.Exchange(unit, target, level >= ZBotDifficulty.Skilled);
-            if (assessDuel) exchange = JudgeDuel(unit, target, exchange);
+            if (assessDuel) exchange = JudgeDuel(unit, target, exchange, openingAttack);
             if (level == ZBotDifficulty.Zod)
                 exchange = exchange * GrenadeFirepowerMultiplier(unit, target) / GrenadeFirepowerMultiplier(target, unit);
             if (weight == 0) return exchange;
@@ -487,8 +488,8 @@ namespace OpenZ.Sim
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            if (!(close && tuning.WithdrawalChance > 0 && EscapeReferencePermits(unit, threat) &&
-                TryRetreat(unit, threat, true, requireEscape: requireEscape)))
+            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true, requireEscape: requireEscape,
+                useReference: !allowSafeStop && !requireEscape)))
             {
                 if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
@@ -570,7 +571,8 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false, bool requireEscape = false)
+        bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false,
+            bool requireEscape = false, bool useReference = false)
         {
             if ((requireEscape || level != ZBotDifficulty.Zod) && !CanOpenGap(unit, threat)) return false;
             bool checkEscape = requireEscape || level == ZBotDifficulty.Zod;
@@ -610,6 +612,12 @@ namespace OpenZ.Sim
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
                 if (!unit.IsRobot) value += 8 * world.Map.TileWalkSpeed(x, y);
+                // The straight-line trial can rank viable routes. It cannot veto a live, covered escape.
+                if (turn == 0 && !cover && useReference)
+                {
+                    int reference = EscapeReference(unit, threat);
+                    if (reference != ZAi2026CombatTables.Missing) value += reference >= CombatReferenceBand ? 8 : -8;
+                }
                 double exposure = checkSafety ? RetreatExposure(unit, threat, x, y) : 0;
                 if (exposure > leastExposure) continue;
                 if (exposure == leastExposure && value <= best) continue;

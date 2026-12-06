@@ -321,7 +321,16 @@ namespace OpenZ.Sim
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
             if (mode == WpMode.Attack && target.IsProducer && !target.IsFort && !CanBombardFactory(unit, target))
                 return false;
-            if (mode == WpMode.Move && !(urgent && EmergencyAtHome) && ThreatAlongMove(unit, x, y) != null) return false;
+            if (mode == WpMode.Move && !(urgent && EmergencyAtHome))
+            {
+                if (target.Type == "flag")
+                {
+                    if (!world.AreAllied(team, target.Owner) &&
+                        !CanCompleteFlagRun(unit, target, ZAiGeometry.Distance(unit, target) / Math.Max(1, unit.AiTravelSpeed)))
+                        return false;
+                }
+                else if (ThreatAlongMove(unit, x, y) != null) return false;
+            }
             if (mode == WpMode.Attack && !urgent && target.IsMobile && !unit.WithinAttackRadius(target) &&
                 !target.WithinAttackRadius(unit))
             {
@@ -347,7 +356,8 @@ namespace OpenZ.Sim
                     ZAiGeometry.DistanceSquared(other, unit.CenterX, unit.CenterY) > 100L * 100 ||
                     InWithdrawalArea(other, x, y) ||
                     !Reachable(other, x, y, 4)) continue;
-                if (target.Type == "flag" && (!CanApproachFlag(other, target) || ThreatAlongMove(other, x, y) != null)) continue;
+                if (target.Type == "flag" &&
+                    !CanCompleteFlagRun(other, target, ZAiGeometry.Distance(other, target) / Math.Max(1, other.AiTravelSpeed))) continue;
                 group.Add(other);
             }
             return orders.Send(group, wp, planned, reason) > 0;

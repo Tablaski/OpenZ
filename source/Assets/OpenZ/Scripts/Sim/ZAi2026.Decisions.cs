@@ -7,6 +7,7 @@ namespace OpenZ.Sim
     {
         readonly List<LocalChoice> localChoices = new(8);
         readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
+        readonly List<(double Impact, double Power, bool Unfavorable)> flagInterceptors = new(8);
         const double SupportDamageMargin = 1.15;
         double nextAdvanceSupportReview;
 
@@ -44,18 +45,16 @@ namespace OpenZ.Sim
                 bool alreadyGoing = GoingToFlag(unit, target);
                 if (!alreadyGoing && assigned.ContainsKey(target.Id)) continue;
                 double eta = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
-                if (eta > tuning.CaptureHorizon || !ForecastAllowsAdvance(unit, target, eta)) continue;
+                if (eta > tuning.CaptureHorizon || !CanCompleteFlagRun(unit, target, eta)) continue;
                 double damage = level >= ZBotDifficulty.Skilled ?
                     RouteDamage(unit, target.CenterX, target.CenterY, eta + 1) : 0;
-                if (level < ZBotDifficulty.Skilled && !CanApproachFlag(unit, target)) continue;
-                if (damage >= unit.Health * .40) continue;
                 if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle)
                 {
                     double fire = IncomingSalvageDamage(unit, target.CenterX, target.CenterY);
                     double approachingFire = IncomingSalvageDamage(unit,
                         (unit.CenterX + target.CenterX) / 2, (unit.CenterY + target.CenterY) / 2);
                     damage = Math.Max(damage, (fire + approachingFire) * Math.Min(6, eta + 3));
-                    if (damage >= unit.Health * .40) continue;
+                    if (damage >= unit.Health * .85) continue;
                 }
                 double score = (2 + FlagImportance(target) * .10) / (1 + eta / 6) *
                     (1 - damage / Math.Max(1, unit.Health));
@@ -161,8 +160,62 @@ namespace OpenZ.Sim
                 InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) return false;
             double horizon = level >= ZBotDifficulty.Skilled ? 12 : tuning.CaptureHorizon;
             eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: horizon);
-            return eta < horizon && ForecastAllowsAdvance(unit, flag, eta) &&
-                RouteDamage(unit, flag.CenterX, flag.CenterY, eta + 1) < unit.Health * .40;
+            return eta < horizon && CanCompleteFlagRun(unit, flag, eta);
+        }
+
+        bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel)
+        {
+            if (!double.IsFinite(travel)) return false;
+            double damage = RouteDamage(unit, flag.CenterX, flag.CenterY, travel + .5);
+            if (damage >= unit.Health * .85) return false;
+            flagInterceptors.Clear();
+            double horizon = travel + 3;
+            foreach (var guard in enemies)
+            {
+                if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
+                int range = guard.RangeTo(unit);
+                double dx = flag.CenterX - guard.CenterX, dy = flag.CenterY - guard.CenterY;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                double gap = Math.Max(0, distance - range + 4);
+                if (!guard.IsMobile && distance > range || gap > Math.Max(1, guard.AiTravelSpeed) * horizon) continue;
+                double fraction = guard.IsMobile ? Math.Min(1, gap / Math.Max(1, distance)) : 0;
+                int x = guard.CenterX + (int)(dx * fraction), y = guard.CenterY + (int)(dy * fraction);
+                if (world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) ||
+                    guard.LosActive && !world.Sight.Clear(x, y, world.Sight.ExemptOf(guard), flag.CenterX, flag.CenterY, 0))
+                    continue;
+                double approach = fraction > 0 ? SalvageTravel(guard, x, y, before: horizon) : 0;
+                double impact = Math.Max(approach, guard.AiWeaponWait) + (guard.DamageIsMissile ?
+                    Math.Min(distance, range) / Math.Max(1, guard.MissileSpeed) : 0);
+                if (impact >= horizon) continue;
+                flagInterceptors.Add((impact, ZAiCombat.Power(guard), UnfavorableApproach(unit, guard)));
+            }
+
+            if (flagInterceptors.Count == 0) return true;
+            flagInterceptors.Sort((left, right) => left.Impact.CompareTo(right.Impact));
+            double enemyPower = 0, enoughToIntercept = ZAiCombat.Power(unit) * 1.15;
+            foreach (var ally in allies)
+            {
+                if (ally == unit || ally.Stunned || !ally.CanAttack()) continue;
+                int range = ally.AttackRadius;
+                if (ZAiGeometry.DistanceSquared(ally, flag.CenterX, flag.CenterY) <= (long)range * range &&
+                    !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, flag.CenterX, flag.CenterY))
+                    enoughToIntercept += ZAiCombat.Power(ally) * .65;
+            }
+            double earliest = double.PositiveInfinity;
+            foreach (var guard in flagInterceptors)
+            {
+                enemyPower += guard.Power;
+                if (!guard.Unfavorable && enemyPower <= enoughToIntercept) continue;
+                earliest = guard.Impact;
+                break;
+            }
+            if (!double.IsFinite(earliest)) return true;
+            if (earliest <= travel + .5) return false;
+            foreach (var site in flag.LinkedObjects)
+                if (site.IsProducer && !site.IsFort && !site.Destroyed && HostileSite(site) && !world.UnitLimitReached(team) &&
+                    world.CanInheritProduction(site, team) && site.ProductionTimeLeft > travel + .5 &&
+                    site.ProductionTimeLeft + .5 < earliest) return true;
+            return false;
         }
 
         bool CanBombardFactory(ZObject unit, ZObject site)
@@ -180,6 +233,9 @@ namespace OpenZ.Sim
                 Math.Max(1, unit.DamageIsMissile ? unit.Damage : unit.Damage * unit.DamageChance));
             double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
             if (window > 30) return false;
+            var (fireX, fireY) = unit.WithinAttackRadius(site) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, site);
+            if (RouteDamage(unit, fireX, fireY, firstShot) +
+                IncomingSalvageDamage(unit, fireX, fireY) * (window - firstShot) >= unit.Health * .65) return false;
 
             foreach (var guard in enemies)
             {

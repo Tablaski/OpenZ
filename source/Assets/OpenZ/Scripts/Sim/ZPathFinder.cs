@@ -210,26 +210,46 @@ namespace OpenZ.Sim
         /// <summary>ZPath_Finding_Bresenham (zpath_finding.cpp:13-92): tiles after the start up to and including the end.</summary>
         public static IEnumerable<(int x, int y)> Bresenham(int stx, int sty, int etx, int ety, int w, int h)
         {
-            if (stx < 0 || sty < 0 || stx >= w || sty >= h || etx < 0 || ety < 0 || etx >= w || ety >= h) yield break;
-            int nx = stx, ny = sty, dx = etx - stx, dy = ety - sty;
-            int stepX = dx < 0 ? -1 : 1, stepY = dy < 0 ? -1 : 1;
-            dx = Math.Abs(dx * 2); dy = Math.Abs(dy * 2);
-            int fraction = dy > dx ? dx * 2 - dy : dy * 2 - dx;
-            while (true)
+            foreach (var tile in WalkTiles(stx, sty, etx, ety, w, h)) yield return tile;
+        }
+
+        internal static TileLine WalkTiles(int stx, int sty, int etx, int ety, int w, int h) => new(stx, sty, etx, ety, w, h);
+
+        internal struct TileLine
+        {
+            readonly int endX, endY, dx, dy, stepX, stepY;
+            readonly bool valid;
+            int x, y, fraction;
+
+            internal TileLine(int stx, int sty, int etx, int ety, int w, int h)
             {
+                valid = stx >= 0 && sty >= 0 && stx < w && sty < h && etx >= 0 && ety >= 0 && etx < w && ety < h;
+                x = stx; y = sty; endX = etx; endY = ety;
+                int spanX = valid ? etx - stx : 0, spanY = valid ? ety - sty : 0;
+                stepX = spanX < 0 ? -1 : 1; stepY = spanY < 0 ? -1 : 1;
+                dx = Math.Abs(spanX * 2); dy = Math.Abs(spanY * 2);
+                fraction = dy > dx ? dx * 2 - dy : dy * 2 - dx;
+            }
+
+            public TileLine GetEnumerator() => this;
+            public (int x, int y) Current => (x, y);
+
+            public bool MoveNext()
+            {
+                if (!valid) return false;
                 if (dy > dx)
                 {
-                    if (ny == ety) yield break;
-                    if (fraction >= 0) { nx += stepX; fraction -= dy; }
-                    ny += stepY; fraction += dx;
+                    if (y == endY) return false;
+                    if (fraction >= 0) { x += stepX; fraction -= dy; }
+                    y += stepY; fraction += dx;
                 }
                 else
                 {
-                    if (nx == etx) yield break;
-                    if (fraction >= 0) { ny += stepY; fraction -= dx; }
-                    nx += stepX; fraction += dy;
+                    if (x == endX) return false;
+                    if (fraction >= 0) { y += stepY; fraction -= dx; }
+                    x += stepX; fraction += dy;
                 }
-                yield return (nx, ny);
+                return true;
             }
         }
 

@@ -51,6 +51,7 @@ namespace OpenZ.Sim
             this.seed = seed;
             this.level = level;
             tuning = ZAiTuning.For(level);
+            if (CanUseCombatTables) ZAi2026CombatTables.Warm();
             sight = new ZAiSight(world, team);
             orders = new ZAiOrders(world, team, tuning);
             teamPlay = new ZAiTeamPlay(world, team);

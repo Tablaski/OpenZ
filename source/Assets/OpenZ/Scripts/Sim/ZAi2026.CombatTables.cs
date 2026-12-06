@@ -83,11 +83,11 @@ namespace OpenZ.Sim
         int ReferenceTerrain(ZObject first, ZObject second, int x, int y)
         {
             var map = world.Map;
-            int terrain = (int)map.ClassAt(first.CenterX / 16, first.CenterY / 16);
-            if (terrain > (int)ZClass.Water || (int)map.ClassAt(second.CenterX / 16, second.CenterY / 16) != terrain ||
-                (int)map.ClassAt(x / 16, y / 16) != terrain ||
-                (int)map.ClassAt((first.CenterX + x) / 32, (first.CenterY + y) / 32) != terrain ||
-                (int)map.ClassAt((first.CenterX + second.CenterX) / 32, (first.CenterY + second.CenterY) / 32) != terrain)
+            int terrain = (int)map.ClassAt(first.CenterX >> 4, first.CenterY >> 4);
+            if (terrain > (int)ZClass.Water || (int)map.ClassAt(second.CenterX >> 4, second.CenterY >> 4) != terrain ||
+                (int)map.ClassAt(x >> 4, y >> 4) != terrain ||
+                (int)map.ClassAt((first.CenterX + x) >> 5, (first.CenterY + y) >> 5) != terrain ||
+                (int)map.ClassAt((first.CenterX + second.CenterX) >> 5, (first.CenterY + second.CenterY) >> 5) != terrain)
                 return -1;
             return terrain;
         }

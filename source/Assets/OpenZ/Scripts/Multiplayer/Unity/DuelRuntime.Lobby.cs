@@ -74,9 +74,9 @@ namespace OpenZ.Multiplayer
             public string World, Search, Map, Unit;
             public int X, Y;
 
-            internal bool SameNavigation(RoomSetupView other) => other != null &&
+            internal bool SameNavigation(RoomSetupView other) => ReferenceEquals(this, other) || other != null &&
                 Tab == other.Tab && Seat == other.Seat && Panel == other.Panel && Slot == other.Slot &&
-                Scroll == other.Scroll && Fort == other.Fort && Official == other.Official &&
+                Fort == other.Fort && Official == other.Official &&
                 MapPage == other.MapPage && MapSize == other.MapSize && World == other.World &&
                 Search == other.Search && Map == other.Map && Unit == other.Unit &&
                 AiIdle == other.AiIdle && AiCapture == other.AiCapture &&
@@ -86,7 +86,7 @@ namespace OpenZ.Multiplayer
                 SameItems(Teams, other.Teams) && SameItems(Choices, other.Choices) && SameItems(Formations, other.Formations);
 
             static bool SameItems<T>(T[] first, T[] second) =>
-                first == null ? second == null : second != null && first.SequenceEqual(second);
+                ReferenceEquals(first, second) || first != null && second != null && first.SequenceEqual(second);
 
             internal bool IsValid() => Tab >= 0 && Tab < 5 && Seat >= 0 && Seat < 8 &&
                 Panel >= SetupPanel.Rules && Panel <= SetupPanel.Position &&
@@ -111,19 +111,28 @@ namespace OpenZ.Multiplayer
         }
 
         RoomSetupView lastRoomSetupSent, receivedRoomSetup;
-        double nextRoomSetupSend, roomSetupHeartbeat, lastRoomSetupReceived;
+        const double RoomSetupInterval = 1.0 / 60;
+        double nextRoomSetupSample, roomSetupHeartbeat, lastRoomSetupReceived;
         internal RoomSetupView HostSetup => !session && JoinedRoom?.Launched == false &&
             Now - lastRoomSetupReceived < 2.5 ? receivedRoomSetup : null;
 
+        internal bool SampleRoomSetup()
+        {
+            double now = Now;
+            if (room == null || room.Launched || session || !Connected || now < nextRoomSetupSample) return false;
+            // Keep the cadence across frame boundaries, without catching up in bursts after a stall.
+            nextRoomSetupSample = Math.Max(now + RoomSetupInterval / 2, nextRoomSetupSample + RoomSetupInterval);
+            return true;
+        }
+
         internal void PublishRoomSetup(RoomSetupView view)
         {
-            if (room == null || room.Launched || session || !Connected || view == null || Now < nextRoomSetupSend) return;
-            bool changed = !view.SameNavigation(lastRoomSetupSent) || view.Pointer != lastRoomSetupSent.Pointer ||
+            bool changed = !view.SameNavigation(lastRoomSetupSent) || view.Scroll != lastRoomSetupSent.Scroll ||
+                view.Pointer != lastRoomSetupSent.Pointer ||
                 view.Pointer && (view.X != lastRoomSetupSent.X || view.Y != lastRoomSetupSent.Y || view.Click != lastRoomSetupSent.Click);
             if (!changed && Now < roomSetupHeartbeat) return;
             var packet = new DuelPacket(DuelMessage.RoomLobbyStatus,
                 System.Text.Encoding.UTF8.GetBytes(UnityEngine.JsonUtility.ToJson(new RoomLobbyStatus { Setup = view })));
-            nextRoomSetupSend = Now + .05;
             if (!RoomTransport.Send(packet)) return;
             lastRoomSetupSent = view;
             roomSetupHeartbeat = Now + .75;
@@ -132,7 +141,7 @@ namespace OpenZ.Multiplayer
         void ResetRoomSetup()
         {
             lastRoomSetupSent = receivedRoomSetup = null;
-            nextRoomSetupSend = roomSetupHeartbeat = lastRoomSetupReceived = 0;
+            nextRoomSetupSample = roomSetupHeartbeat = lastRoomSetupReceived = 0;
         }
 
         internal LobbyPing[] RoomPings { get; private set; } = Array.Empty<LobbyPing>();

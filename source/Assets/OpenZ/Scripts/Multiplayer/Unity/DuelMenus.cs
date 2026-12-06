@@ -213,6 +213,7 @@ namespace OpenZ.Multiplayer
                 }
             }
             setupMarker = null;
+            setupProfileViewport = setupPresetViewport = null;
             unitDialog = null;
             if (overlayRoot) { overlayRoot.gameObject.SetActive(false); Destroy(overlayRoot.gameObject); }
             if (page != Page.Lobby && page != Page.Skirmish) ReleaseLobbyFlyby();

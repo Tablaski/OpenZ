@@ -16,13 +16,16 @@ namespace OpenZ.Multiplayer
         float onlinePresetScroll = 1;
         float onlineRosterPosition = 1;
         string[] setupProfileNames, setupPresetNames, setupPresetFormations;
-        float nextSetupSampleAt;
+        string[] setupWindowNames, setupWindowFormations;
+        SetupView setupChoiceWindow;
+        ScrollRect setupProfileViewport, setupPresetViewport;
         int setupClick, observedSetupClick;
         SetupView displayedSetup;
         InputField retainedLobbyChatInput;
         RectTransform setupMarker;
         RawImage setupPulse;
         float setupPulseUntil;
+        bool setupPointerVisible;
         Vector2 setupMarkerPosition;
         static Texture2D setupRing;
 
@@ -33,10 +36,12 @@ namespace OpenZ.Multiplayer
             followHost = PlayerPrefs.GetInt(FollowHostPreference, 1) != 0;
             followPaused = false;
             onlineProfileScroll = onlinePresetScroll = onlineRosterPosition = 1;
-            nextSetupSampleAt = 0;
             displayedSetup = null;
+            setupChoiceWindow = null;
+            setupWindowNames = setupWindowFormations = null;
             observedSetupClick = setupClick = 0;
             setupPulseUntil = 0;
+            setupPointerVisible = false;
         }
 
         void PauseHostSetup(bool refresh = true)
@@ -93,13 +98,17 @@ namespace OpenZ.Multiplayer
             roomCustomUnits = view.Panel == SetupPanel.AllowedUnits;
             roomPresets = view.Panel == SetupPanel.Presets;
             combatDropdown = view.Panel == SetupPanel.CombatProfiles;
-            if (combatDropdown) onlineProfileScroll = view.Scroll / SetupView.ScrollScale;
-            if (roomPresets) onlinePresetScroll = view.Scroll / SetupView.ScrollScale;
+            if (view.Panel != displayedSetup?.Panel || view.ChoiceStart != displayedSetup?.ChoiceStart)
+            {
+                if (combatDropdown) onlineProfileScroll = view.Scroll / SetupView.ScrollScale;
+                if (roomPresets) onlinePresetScroll = view.Scroll / SetupView.ScrollScale;
+            }
             if (view.Panel == SetupPanel.Position)
             {
                 onlinePlayerMenu = "seat:" + view.PositionSeat;
                 onlineBotModern = view.BotGeneration == 0 ? null : view.BotGeneration == 2;
-                onlineRosterPosition = view.Scroll / SetupView.ScrollScale;
+                if (displayedSetup?.Panel != SetupPanel.Position)
+                    onlineRosterPosition = view.Scroll / SetupView.ScrollScale;
             }
             else if (IsPositionSetupMenu(out _)) CloseOnlinePlayerMenu();
             onlineUnitFort = view.Fort;
@@ -132,22 +141,35 @@ namespace OpenZ.Multiplayer
                 ShareHostSetup();
                 return;
             }
-            if (!setupMarker) return;
             var view = FollowingHost ? R.HostSetup : null;
+            if (view != null)
+            {
+                float scroll = view.Scroll / SetupView.ScrollScale;
+                switch (view.Panel)
+                {
+                    case SetupPanel.CombatProfiles: FollowSetupScroll(setupProfileViewport, scroll, ref onlineProfileScroll); break;
+                    case SetupPanel.Presets: FollowSetupScroll(setupPresetViewport, scroll, ref onlinePresetScroll); break;
+                    case SetupPanel.Position: FollowSetupScroll(skirmishTeamViewport, scroll, ref onlineRosterPosition); break;
+                }
+            }
+            if (!setupMarker)
+            {
+                setupPointerVisible = false;
+                return;
+            }
             if (view?.Pointer != true)
             {
+                setupPointerVisible = false;
                 setupMarker.gameObject.SetActive(false);
                 if (view != null) observedSetupClick = view.Click;
                 return;
             }
             var target = new Vector2(view.X, -view.Y);
-            if (!setupMarker.gameObject.activeSelf)
-            {
-                setupMarkerPosition = target;
-                setupMarker.gameObject.SetActive(true);
-            }
-            setupMarkerPosition = Vector2.Lerp(setupMarkerPosition, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 30f));
+            setupMarkerPosition = setupPointerVisible
+                ? Vector2.Lerp(setupMarkerPosition, target, SetupFollowBlend) : target;
             setupMarker.anchoredPosition = setupMarkerPosition;
+            setupMarker.gameObject.SetActive(true);
+            setupPointerVisible = true;
             if (observedSetupClick != view.Click)
             {
                 observedSetupClick = view.Click;
@@ -156,6 +178,18 @@ namespace OpenZ.Multiplayer
             float pulse = Mathf.Clamp01((setupPulseUntil - Time.unscaledTime) / .28f);
             setupPulse.color = new Color(.42f, .92f, .97f, pulse * .8f);
             setupPulse.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.95f, 1f, pulse);
+        }
+
+        static float SetupFollowBlend => 1f - Mathf.Exp(-Time.unscaledDeltaTime * 40f);
+
+        static void FollowSetupScroll(ScrollRect viewport, float target, ref float position)
+        {
+            if (!viewport || position == target || viewport.content.rect.height <= viewport.viewport.rect.height) return;
+            // Let the scroll listener handle local input before applying another remote position.
+            if (Mathf.Abs(viewport.verticalNormalizedPosition - position) > .007f) return;
+            position = Mathf.Abs(target - position) < .0001f ? target : Mathf.Lerp(position, target, SetupFollowBlend);
+            viewport.StopMovement();
+            viewport.verticalNormalizedPosition = position;
         }
 
         void ShareHostSetup()
@@ -184,8 +218,7 @@ namespace OpenZ.Multiplayer
                 point.x <= (panel == SetupPanel.Rules || panel == SetupPanel.CombatProfiles ? 1152 : 1860);
             pointer &= tabs || setupArea;
             if (pointer && mouse.leftButton.wasPressedThisFrame) setupClick = setupClick == int.MaxValue ? 1 : setupClick + 1;
-            if (Time.unscaledTime < nextSetupSampleAt) return;
-            nextSetupSampleAt = Time.unscaledTime + .045f;
+            if (!R.SampleRoomSetup()) return;
             var view = new SetupView
             {
                 Tab = roomTab, Panel = panel, Seat = roomTab == 3 ? onlinePlayerSeat : 0, Pointer = pointer,
@@ -237,15 +270,32 @@ namespace OpenZ.Multiplayer
 
         static int QuantizeSetupScroll(float scroll) => Mathf.RoundToInt(Mathf.Clamp01(scroll) * SetupView.ScrollScale);
 
-        static void ShareSetupChoices(SetupView view, string[] choices, string[] formations, float scroll, int row, int viewport, int padding)
+        void ShareSetupChoices(SetupView view, string[] choices, string[] formations, float scroll, int row, int viewport, int padding)
         {
             view.Scroll = QuantizeSetupScroll(scroll);
             if (choices == null) return;
             view.ChoiceCount = choices.Length;
             float offset = Mathf.Max(0, choices.Length * row + padding - viewport) * (1 - scroll);
             view.ChoiceStart = Mathf.Max(0, Mathf.FloorToInt(offset / row) - 1);
-            view.Choices = choices.Skip(view.ChoiceStart).Take(12).ToArray();
-            view.Formations = formations?.Skip(view.ChoiceStart).Take(12).ToArray();
+            if (setupChoiceWindow?.ChoiceStart != view.ChoiceStart || setupWindowNames != choices || setupWindowFormations != formations)
+            {
+                int count = Math.Min(12, choices.Length - view.ChoiceStart);
+                view.Choices = new string[count];
+                Array.Copy(choices, view.ChoiceStart, view.Choices, 0, count);
+                if (formations != null)
+                {
+                    view.Formations = new string[count];
+                    Array.Copy(formations, view.ChoiceStart, view.Formations, 0, count);
+                }
+                setupChoiceWindow = view;
+                setupWindowNames = choices;
+                setupWindowFormations = formations;
+            }
+            else
+            {
+                view.Choices = setupChoiceWindow.Choices;
+                view.Formations = setupChoiceWindow.Formations;
+            }
         }
 
         bool IsPositionSetupMenu(out int seat)
@@ -260,6 +310,7 @@ namespace OpenZ.Multiplayer
             if (!FollowingHost) return;
             setupMarker = Hud.Node("Host setup pointer", root);
             setupMarker.TL(0, 0, 0, 0);
+            setupMarker.gameObject.AddComponent<Canvas>();
             var group = setupMarker.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             if (!setupRing)

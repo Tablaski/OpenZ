@@ -277,7 +277,12 @@ namespace OpenZ.Multiplayer
             var rosterScroll = content.parent.GetComponent<ScrollRect>();
             skirmishTeamViewport = rosterScroll;
             rosterScroll.verticalNormalizedPosition = onlineRosterPosition;
-            rosterScroll.onValueChanged.AddListener(value => onlineRosterPosition = value.y);
+            rosterScroll.onValueChanged.AddListener(value =>
+            {
+                if (displayedSetup?.Panel == SetupPanel.Position && Mathf.Abs(value.y - onlineRosterPosition) > .007f)
+                    PauseHostSetup();
+                onlineRosterPosition = value.y;
+            });
             float y = 0;
             if (freeForAll)
                 foreach (int seat in occupied) SeatRow(seat);

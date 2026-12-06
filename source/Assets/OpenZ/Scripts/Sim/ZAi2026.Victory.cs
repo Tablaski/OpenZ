@@ -499,8 +499,10 @@ namespace OpenZ.Sim
                     {
                         double firstShot = TimeToFire(unit, target, quickest);
                         var (x, y) = FiringApproach(unit, target);
-                        double budget = target.Kind == ZKind.Cannon ? .40 : .65;
-                        if (firstShot >= quickest || RouteDamage(unit, x, y, firstShot) >= unit.Health * budget) continue;
+                        if (firstShot >= quickest) continue;
+                        double incoming = RouteDamage(unit, x, y, firstShot) / Math.Max(1, unit.Health);
+                        if (incoming >= .65 || target.Kind == ZKind.Cannon && incoming >= .40 &&
+                            !HasTimelyCoveringFire(unit, target, firstShot)) continue;
                         time = firstShot + target.Health / firepower;
                         if (time >= quickest) continue;
                     }
@@ -546,6 +548,23 @@ namespace OpenZ.Sim
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
                 unit.Waypoints[0].refId == best.Id) return true;
             return Issue(unit, best, WpMode.Attack);
+        }
+
+        bool HasTimelyCoveringFire(ZObject unit, ZObject target, double firstShot)
+        {
+            if (strategicRatio < 1.55 || units.Count < 6 || EmergencyAtHome) return false;
+            foreach (var ally in units)
+            {
+                if (ally == unit || ally.Stunned || HasMissionOtherThanCombat(ally) ||
+                    !ally.CanAttackObject(target) || !SafeShot(ally, target) ||
+                    ally.AttackObject != null && ally.AttackObject != target ||
+                    ZAiGeometry.DistanceSquared(ally, unit.CenterX, unit.CenterY) > 180L * 180) continue;
+                double eta = TimeToFire(ally, target, firstShot);
+                if (eta >= firstShot) continue;
+                var (x, y) = FiringApproach(ally, target);
+                if (RouteDamage(ally, x, y, eta) < ally.Health * .40) return true;
+            }
+            return false;
         }
 
     }

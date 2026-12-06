@@ -127,6 +127,30 @@ namespace OpenZ.Sim
             return false;
         }
 
+        bool TryCaptureAttackedFactory(ZObject unit)
+        {
+            if (EmergencyAtHome || unit == fortReserve || IsFrontCover(unit) || unit.Waypoints.Count == 0) return false;
+            var order = unit.Waypoints[0];
+            if (order.mode != WpMode.Attack || world.Get(order.refId) is not { IsProducer: true, IsFort: false } site ||
+                world.ZoneOf(site)?.Flag is not ZObject flag || world.AreAllied(team, flag.Owner) ||
+                assigned.ContainsKey(flag.Id) || !world.CanCaptureFlag(team, flag) ||
+                !CanSecureProductionFlag(unit, flag)) return false;
+            if (!Issue(unit, flag, WpMode.Move, reason: "Capture the attacked factory")) return false;
+            unit.Disengage();
+            foreach (var member in unit.Minions) member.Disengage();
+            return true;
+        }
+
+        bool CanSecureProductionFlag(ZObject unit, ZObject flag)
+        {
+            if (ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 250L * 250 ||
+                InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) return false;
+            double horizon = level >= ZBotDifficulty.Skilled ? 12 : tuning.CaptureHorizon;
+            double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: horizon);
+            return eta < horizon && ForecastAllowsAdvance(unit, flag, eta) &&
+                RouteDamage(unit, flag.CenterX, flag.CenterY, eta + 1) < unit.Health * .40;
+        }
+
         double TimeToFire(ZObject unit, ZObject target, double horizon, bool allowFinishingApproach = false)
         {
             double control = StandoffControlTime(unit, target);

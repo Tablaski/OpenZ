@@ -620,7 +620,8 @@ namespace OpenZ.Sim
             {
                 if (guard.IsUnit && world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
                     ZAiGeometry.DistanceSquared(guard, x, y) <= (long)guard.RangeTo(unit) * guard.RangeTo(unit) &&
-                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y))
+                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y) &&
+                    (!guard.LosActive || world.Sight.Clear(guard.CenterX, guard.CenterY, world.Sight.ExemptOf(guard), x, y, 0)))
                     damage += ZAiCombat.Firepower(guard) * firingWindow;
             }
             return damage;
@@ -655,32 +656,46 @@ namespace OpenZ.Sim
                     return true;
                 }
             }
-            double best = horizon;
+            double best = horizon, bestArrival = horizon;
+            int bestX = 0, bestY = 0;
             int bearingCount = extendedApproach ? 16 : sustained ? 5 : 3;
             double angleStep = extendedApproach ? Math.PI / 8 : Math.PI / 5;
-            for (int bearing = 0; bearing < bearingCount; bearing++)
-            {
-                int offset = bearing % 2 == 0 ? -bearing / 2 : (bearing + 1) / 2;
-                double direction = angle + offset * angleStep;
-                int px = target.CenterX + (int)(Math.Cos(direction) * (range + wallOffset));
-                int py = target.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
-                if (!CanUsePosition(px, py)) continue;
-                double time = SalvageTravel(unit, px, py, before: Math.Min(best, finishHorizon));
-                if (!double.IsFinite(time)) continue;
-                double score = time;
-                if (extendedApproach)
-                {
-                    double damage = SiegePositionDamage(unit, fort, target, px, py, time, finishHorizon, sustained);
-                    if (damage >= unit.Health * .8) continue;
-                    score += 12 * damage / Math.Max(1, unit.Health);
-                }
-                if (score >= best) continue;
-                best = score;
-                arrival = time;
-                x = px;
-                y = py;
-            }
+            int outer = range + wallOffset;
+            int inner = wallOffset + ZObject.FortGunMinEdgePx - unit.WidthPix / 2;
+            Search(outer);
+            // Standoff range can leave short-range infantry in the fort gun's envelope.
+            if (extendedApproach && target.IsFort && ZWorld.FortGunDeviation && !fort.FortGunDestroyed &&
+                inner < outer && inner > wallOffset) Search(inner, fortGunDeadZone: true);
+            x = bestX;
+            y = bestY;
+            arrival = bestArrival;
             return arrival < horizon;
+
+            void Search(int radius, bool fortGunDeadZone = false)
+            {
+                for (int bearing = 0; bearing < bearingCount; bearing++)
+                {
+                    int offset = bearing % 2 == 0 ? -bearing / 2 : (bearing + 1) / 2;
+                    double direction = angle + offset * angleStep;
+                    int px = target.CenterX + (int)(Math.Cos(direction) * radius);
+                    int py = target.CenterY + (int)(Math.Sin(direction) * radius);
+                    if (fortGunDeadZone && fort.FortGunCanReach(px, py) || !CanUsePosition(px, py)) continue;
+                    double time = SalvageTravel(unit, px, py, before: Math.Min(best, finishHorizon));
+                    if (!double.IsFinite(time)) continue;
+                    double score = time;
+                    if (extendedApproach)
+                    {
+                        double damage = SiegePositionDamage(unit, fort, target, px, py, time, finishHorizon, sustained);
+                        if (damage >= unit.Health * .8) continue;
+                        score += 12 * damage / Math.Max(1, unit.Health);
+                    }
+                    if (score >= best) continue;
+                    best = score;
+                    bestArrival = time;
+                    bestX = px;
+                    bestY = py;
+                }
+            }
 
             bool CanUsePosition(int px, int py) => unit.InPlannedReach(target, px, py, reach) &&
                 !world.EngageBarrierBetween(px, py, target.CenterX, target.CenterY) &&

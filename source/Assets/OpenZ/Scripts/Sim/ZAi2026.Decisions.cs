@@ -435,8 +435,8 @@ namespace OpenZ.Sim
                 unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach));
         }
 
-        double RouteDamage(ZObject unit, int x, int y, double duration, double? arrival = null) =>
-            EvaluateRouteDamage(unit, x, y, duration, false, out _, out _, arrival: arrival);
+        double RouteDamage(ZObject unit, int x, int y, double duration) =>
+            EvaluateRouteDamage(unit, x, y, duration, false, out _, out _);
 
         ZObject ThreatAlongMove(ZObject unit, int x, int y, bool includeFixed = true)
         {

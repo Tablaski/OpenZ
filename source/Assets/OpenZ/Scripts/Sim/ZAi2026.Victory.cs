@@ -56,7 +56,9 @@ namespace OpenZ.Sim
                         assemblyFort = fort;
                         closestFort = distance;
                     }
-                    bool encircle = advantage && (CanRallyWholeArmy(fort) || world.Time >= 120 && CanSpreadAroundFort(fort));
+                    bool onlyFortLeft = advantage && CanRallyWholeArmy(fort);
+                    if (onlyFortLeft) AssignReadyTurretFire(fort);
+                    bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
                     double horizon = advantage ? 240 : 42;
                     Consider(fort, fort, horizon, advantage, extendedApproach: encircle);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
@@ -140,6 +142,39 @@ namespace OpenZ.Sim
             foreach (var enemy in enemies)
                 if (enemy != fort && (enemy.IsFort || enemy.IsMobile && enemy.CanAttack())) return false;
             return true;
+        }
+
+        void AssignReadyTurretFire(ZObject fort)
+        {
+            if (!fort.GetCreationMovePoint(out int gateX, out int gateY)) return;
+            foreach (var unit in units)
+            {
+                if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
+                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
+                    ClosingOnProductionFlag(unit)) continue;
+                ZObject target = null;
+                double best = double.PositiveInfinity;
+                foreach (var turret in enemies)
+                {
+                    if (turret.Kind != ZKind.Cannon || !world.AreAllied(turret.Owner, fort.Owner) ||
+                        !GuardsGate(turret, fort, gateX, gateY) || !unit.CanAttackObject(turret) ||
+                        !unit.WithinAttackRadius(turret) || !SafeShot(unit, turret)) continue;
+                    double impact = unit.AiWeaponWait + (unit.DamageIsMissile ?
+                        ZAiGeometry.Distance(unit, turret) / Math.Max(1, unit.MissileSpeed) : 0);
+                    double remaining = turret.Health - CommittedFire(unit, turret, impact + unit.AttackSpeed);
+                    double kill = impact + Math.Max(0, remaining - unit.Damage) / Math.Max(1, ZAiCombat.Firepower(unit));
+                    if (remaining <= 0 || kill >= best ||
+                        !CanHoldSiegePosition(unit, fort, unit.CenterX, unit.CenterY, 0, kill + .5, sustained: true)) continue;
+                    target = turret;
+                    best = kill;
+                }
+                if (target != null && (SalvageOrder(unit, target, WpMode.Attack) ||
+                    Issue(unit, target, WpMode.Attack, reason: "Suppress a reachable fort turret")))
+                {
+                    planned.Add(unit.Id);
+                    siegeCrew.Add(unit);
+                }
+            }
         }
 
         void AssembleSiege(ZObject fort)

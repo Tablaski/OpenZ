@@ -224,9 +224,8 @@ namespace OpenZ.Sim
             if (!double.IsFinite(earliest)) return true;
             if (earliest <= travel + .5) return false;
             foreach (var site in flag.LinkedObjects)
-                if (site.IsProducer && !site.IsFort && !site.Destroyed && HostileSite(site) && !world.UnitLimitReached(team) &&
-                    world.CanInheritProduction(site, team) && site.ProductionTimeLeft > travel + .5 &&
-                    site.ProductionTimeLeft + .5 < earliest) return true;
+                if (site.IsProducer && !site.IsFort && !site.Destroyed && HostileSite(site) &&
+                    world.CanInheritProduction(site, team) && site.ProductionTimeLeft > travel + .5) return true;
             return false;
         }
 

@@ -174,10 +174,11 @@ namespace OpenZ.Sim
             ZObject flankTarget = null;
             double best = double.PositiveInfinity;
             double nearestFlank = double.PositiveInfinity;
+            double approachRange = unit.AttackRadius + Math.Max(96, unit.AiTravelSpeed * (tuning.FightHorizon + 5));
             foreach (var enemy in enemies)
             {
                 if (!IsFinishingTarget(unit, enemy) || ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
-                    (long)(unit.AttackRadius + 96) * (unit.AttackRadius + 96)) continue;
+                    approachRange * approachRange) continue;
                 double eta = FinishingShotTime(unit, enemy);
                 if (!double.IsFinite(eta) && level == ZBotDifficulty.Zod)
                 {
@@ -205,7 +206,7 @@ namespace OpenZ.Sim
             int range = Math.Max(1, unit.RangeTo(target) - 6);
             int bestX = 0, bestY = 0;
             double best = tuning.FightHorizon + 5;
-            for (int bearing = -2; bearing <= 2; bearing++)
+            for (int bearing = -5; bearing <= 6; bearing++)
             {
                 if (bearing == 0) continue;
                 double angle = direction + bearing * Math.PI / 6;
@@ -226,7 +227,7 @@ namespace OpenZ.Sim
             int holdRange = target.RangeTo(unit) + 32;
             if (ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) <=
                 (long)(holdRange + 32) * (holdRange + 32)) return false;
-            for (int bearing = -2; bearing <= 2; bearing++)
+            for (int bearing = -5; bearing <= 6; bearing++)
             {
                 double angle = direction + bearing * Math.PI / 6;
                 int x = target.CenterX + (int)(Math.Cos(angle) * holdRange);

@@ -86,6 +86,7 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             RespondToDefense();
+            PlanLocalFlagClaims();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             foreach (var unit in units)
             {

@@ -93,7 +93,6 @@ namespace OpenZ.Sim
                 if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (level >= ZBotDifficulty.Skilled)
                 {
-                    if (RetainWithdrawal(unit)) continue;
                     if (unit.PathMode == WpMode.Attack && TryRelieveBuildingUnderFire(unit)) continue;
                     if (AvoidOverrunningContact(unit)) continue;
                 }

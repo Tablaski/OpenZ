@@ -58,9 +58,8 @@ namespace OpenZ.Sim
                         assemblyFort = fort;
                         closestFort = distance;
                     }
-                    if (onlyFortLeft) AssignReadyTurretFire(fort);
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
-                    if (encircle) AssignReadyFortFire(fort);
+                    if (encircle) AssignReadyTurretFire(fort);
                     double horizon = advantage ? 240 : 42;
                     Consider(fort, fort, horizon, advantage, extendedApproach: encircle, wholeArmy: onlyFortLeft);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
@@ -115,11 +114,8 @@ namespace OpenZ.Sim
 
         void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)
         {
-            double remaining = target.Health;
-            double previousImpact = 0, rate = 0;
             foreach (var shooter in shooters)
             {
-                if (!target.IsFort && remaining <= rate * (shooter.FirstHit - previousImpact)) break;
                 var unit = shooter.Unit;
                 if (unit.WithinAttackRadius(target))
                 {
@@ -138,9 +134,6 @@ namespace OpenZ.Sim
                 }
                 planned.Add(unit.Id);
                 siegeCrew.Add(unit);
-                remaining -= rate * (shooter.FirstHit - previousImpact) + shooter.Damage;
-                previousImpact = shooter.FirstHit;
-                rate += shooter.Firepower;
             }
         }
 
@@ -169,24 +162,6 @@ namespace OpenZ.Sim
             return true;
         }
 
-        void AssignReadyFortFire(ZObject fort)
-        {
-            foreach (var unit in units)
-            {
-                if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
-                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
-                    ClosingOnProductionFlag(unit) || !unit.CanAttackObject(fort) || !unit.WithinAttackRadius(fort) ||
-                    !SafeShot(unit, fort)) continue;
-                double firingTime = unit.AiWeaponWait + Math.Max(1, unit.AttackSpeed);
-                if (!CanHoldSiegePosition(unit, fort, unit.CenterX, unit.CenterY, 0, firingTime, sustained: true))
-                    continue;
-                if (!SalvageOrder(unit, fort, WpMode.Attack) &&
-                    !Issue(unit, fort, WpMode.Attack, reason: "Continue the siege from an open firing position")) continue;
-                planned.Add(unit.Id);
-                siegeCrew.Add(unit);
-            }
-        }
-
         void AssignReadyTurretFire(ZObject fort)
         {
             if (!fort.GetCreationMovePoint(out int gateX, out int gateY)) return;
@@ -194,7 +169,7 @@ namespace OpenZ.Sim
             {
                 if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
                     !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
-                    ClosingOnProductionFlag(unit)) continue;
+                    ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit)) continue;
                 ZObject target = null;
                 double best = double.PositiveInfinity;
                 foreach (var turret in enemies)
@@ -227,7 +202,8 @@ namespace OpenZ.Sim
             {
                 if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
                     unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
-                    HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) || unit.AttackObject != null ||
+                    HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit) ||
+                    unit.AttackObject != null ||
                     !unit.CanAttack() || !onlyFortLeft && (!unit.HasExplosives() || !unit.CanAttackObject(fort) ||
                     unit.Health < unit.MaxHealth * .55)) continue;
 
@@ -496,7 +472,8 @@ namespace OpenZ.Sim
             foreach (var unit in units)
             {
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
-                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || advance && ClosingOnProductionFlag(unit) ||
+                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                    advance && (ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit)) ||
                     !unit.CanAttackObject(target) || !SafeShot(unit, target)) continue;
                 int x = unit.CenterX, y = unit.CenterY;
                 double travel = 0;

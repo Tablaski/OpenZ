@@ -46,7 +46,7 @@ namespace OpenZ.Replay
             get
             {
                 var side = Side;
-                var rect = new Rect(14, 74, 320, 78);
+                var rect = new Rect(14, 74, 320, 100);
                 if (!rect.Overlaps(side) && !rect.Overlaps(PlaybackBounds) && !rect.Contains(unitClickPosition)) return rect;
                 rect.x = Width - rect.width - 14;
                 if (!rect.Overlaps(side) && !rect.Overlaps(PlaybackBounds) && !rect.Contains(unitClickPosition)) return rect;
@@ -187,7 +187,7 @@ namespace OpenZ.Replay
 
         static readonly (GUIContent Heading, GUIContent Body)[] ReportGuide =
         {
-            (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order and path. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
+            (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order, path, health and attack range. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
             (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Double-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
             (new GUIContent("Review the recording"), new GUIContent($"The report captures the whole match state for up to {DebugCapture.WindowSeconds} seconds. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
             (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
@@ -462,7 +462,7 @@ namespace OpenZ.Replay
             DrawReplayPanel(panel);
             GUI.Label(new Rect(panel.x + 12, panel.y + 7, panel.width - 24, 28), "RECORDED ORDER", heading);
             string unitName = UnitInfo.Name(unit.type);
-            var order = unit.order switch
+            var order = InspectedUnit(frame, unit).order switch
             {
                 null => "Order unavailable",
                 nameof(Sim.WpMode.None) => "No current order",
@@ -470,6 +470,8 @@ namespace OpenZ.Replay
             };
             string recordedOrder = $"{unitName} #{unit.id}: {order}";
             HelpLabel(new Rect(panel.x + 12, panel.y + 38, panel.width - 24, 34), recordedOrder, recordedOrder, label);
+            if (unit.maxHp > 0)
+                GUI.Label(new Rect(panel.x + 12, panel.y + 72, panel.width - 24, 21), $"HP  {unit.hp} / {unit.maxHp}", label);
         }
 
         static readonly int ReportDragId = "Debug report title".GetHashCode();
@@ -767,7 +769,7 @@ namespace OpenZ.Replay
                     if (!unit.mobile || unit.destroyed || !Project(unit, out var p)) continue;
                     if (!ShowingIncident && !HasHistoricalModel(unit))
                         Fill(new Rect(p.x - 4, p.y - 4, 8, 8), TeamColors.Of((Team)unit.owner));
-                    if (showIntents && IsRecordedSelected(unit.id)) DrawRecordedIntent(unit, p);
+                    if (IsRecordedSelected(unit.id)) DrawRecordedStatus(frame, unit, p);
                 }
             }
 
@@ -837,9 +839,10 @@ namespace OpenZ.Replay
                 if (!selectedUnits.Remove(picked.id)) selectedUnits.Add(picked.id);
             }
             selectedUnit = selectedUnits.Count > 0 ? selectedUnits[selectedUnits.Count - 1] : -1;
+            inspectionSelection++;
         }
 
-        void DrawRecordedIntent(DebugUnit unit, Vector2 point)
+        void DrawRecordedStatus(DebugFrame frame, DebugUnit unit, Vector2 point)
         {
             if (point.x < 0 || point.x > Width || point.y < 0 || point.y > Height) return;
             var bar = new Rect(point.x - 20, point.y - 19, 40, 5);
@@ -849,7 +852,8 @@ namespace OpenZ.Replay
                 Fill(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * Mathf.Clamp01(unit.hp / (float)unit.maxHp), 3),
                     OzUi.HpBar);
             }
-            var text = new GUIContent(unit.intent ?? "Intent unavailable");
+            if (!showIntents) return;
+            var text = new GUIContent(InspectedUnit(frame, unit).intent ?? "Intent unavailable");
             float width = Mathf.Ceil(intentLabel.CalcSize(text).x) + 2;
             float height = Mathf.Ceil(intentLabel.CalcHeight(text, width)) + 3f;
             var chip = new Rect(Mathf.Clamp(point.x - width * .5f, 0, Width - width), bar.y - height - 3, width, height);

@@ -20,7 +20,7 @@ namespace OpenZ.Replay
         static readonly string[] OrderNames = Enum.GetValues(typeof(WpMode)).Cast<WpMode>()
             .OrderBy(value => (int)value).Select(value => value.ToString()).ToArray();
         static readonly string[] WaitNames = Enum.GetNames(typeof(ZPathWait));
-        public int id, x, y, owner, hp, maxHp, target, goalX, goalY, heldBy, replans;
+        public int id, x, y, owner, hp, maxHp, target, goalX, goalY, heldBy, replans, radius;
         public float heading;
         public string type, order, wait, reason, intent;
         public bool mobile, destroyed;
@@ -31,23 +31,24 @@ namespace OpenZ.Replay
         {
             bool mobile = unit.IsUnit, destroyed = unit.Destroyed;
             inspect &= mobile;
-            var waypoint = inspect && unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
+            var waypoint = mobile && unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
             int owner = (int)unit.Owner;
             float heading = unit.Dx == 0 && unit.Dy == 0 && previous != null ? previous.heading :
                 mobile ? Mathf.Atan2(unit.Dx, -unit.Dy) * Mathf.Rad2Deg : 0f;
             var order = inspect ? OrderNames[(int)waypoint.mode + 1] : remote?.order;
+            int radius = mobile ? unit.RingRadius : 0;
             var intent = inspect && !destroyed ? DescribeIntent(unit, waypoint, aiIntent, describeTarget) : remote?.intent;
             var wait = inspect ? unit.PathPending ? "Pending" : WaitNames[(int)unit.PathWait] : remote?.wait;
             var reason = inspect ? unit.PathState.LastOrderEnd : remote?.reason;
             int target = inspect ? waypoint.refId : remote?.target ?? -1;
-            int goalX = inspect ? waypoint.x : remote?.goalX ?? 0;
-            int goalY = inspect ? waypoint.y : remote?.goalY ?? 0;
+            int goalX = remote?.goalX ?? waypoint.x;
+            int goalY = remote?.goalY ?? waypoint.y;
             int heldBy = inspect ? unit.PathState.heldBy?.Id ?? -1 : remote?.heldBy ?? -1;
             int replans = inspect ? unit.PathState.Repaths : remote?.replans ?? 0;
             var route = inspect ? unit.DebugRoute(previous?.route) : remote?.route ?? Array.Empty<int>();
             if (previous != null && previous.x == unit.CenterX && previous.y == unit.CenterY &&
                 previous.owner == owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
-                previous.type == unit.Type && previous.mobile == mobile && previous.destroyed == destroyed &&
+                previous.type == unit.Type && previous.mobile == mobile && previous.destroyed == destroyed && previous.radius == radius &&
                 previous.heading == heading && previous.order == order && previous.target == target && previous.intent == intent &&
                 previous.goalX == goalX && previous.goalY == goalY && previous.wait == wait && previous.heldBy == heldBy &&
                 previous.reason == reason && previous.replans == replans && ReferenceEquals(previous.route, route))
@@ -55,7 +56,7 @@ namespace OpenZ.Replay
             return new DebugUnit
             {
                 id = unit.Id, x = unit.CenterX, y = unit.CenterY, owner = owner,
-                hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = mobile,
+                hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = mobile, radius = radius,
                 destroyed = destroyed, heading = heading, order = order, target = target, intent = intent,
                 goalX = goalX, goalY = goalY, wait = wait, heldBy = heldBy, reason = reason, replans = replans, route = route
             };

@@ -45,18 +45,19 @@ namespace OpenZ.Sim
             ZObject target = null, targetFort = null, assemblyFort = null;
             double best = double.PositiveInfinity;
             long closestFort = long.MaxValue;
-            if (strategicRatio >= 1.12 && !EmergencyAtHome)
+            if (!EmergencyAtHome)
                 foreach (var fort in enemies)
                 {
                     if (!fort.IsFort || !sight.CanSee(fort.CenterX, fort.CenterY) || HasFortEntrant(fort)) continue;
-                    bool advantage = HasSiegeAdvantage(fort);
+                    bool onlyFortLeft = CanRallyWholeArmy(fort);
+                    if (!onlyFortLeft && strategicRatio < 1.12) continue;
+                    bool advantage = onlyFortLeft || HasSiegeAdvantage(fort);
                     long distance = ZAiGeometry.DistanceSquared(home, fort.CenterX, fort.CenterY);
                     if (advantage && distance < closestFort)
                     {
                         assemblyFort = fort;
                         closestFort = distance;
                     }
-                    bool onlyFortLeft = advantage && CanRallyWholeArmy(fort);
                     if (onlyFortLeft) AssignReadyTurretFire(fort);
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
                     double horizon = advantage ? 240 : 42;
@@ -71,11 +72,12 @@ namespace OpenZ.Sim
             bestSiegeFire.Clear();
             if (assemblyFort != null && (targetFort == null || targetFort == assemblyFort))
             {
-                if (target != assemblyFort && CanRallyWholeArmy(assemblyFort))
+                bool wholeArmy = CanRallyWholeArmy(assemblyFort);
+                if (target != assemblyFort && (wholeArmy || CanSpreadAroundFort(assemblyFort)))
                 {
                     // A gun controlling one side need not hold up the teams that can attack from another side.
                     EstimateSiegeFire(assemblyFort, assemblyFort, 240, advance: true, sustained: true,
-                        extendedApproach: true, wholeArmy: true);
+                        extendedApproach: true, wholeArmy: wholeArmy);
                     AssignSiegeFire(assemblyFort, siegeFire);
                 }
                 AssembleSiege(assemblyFort);

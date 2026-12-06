@@ -453,7 +453,8 @@ namespace OpenZ.Sim
         {
             if (unit.PathMode != WpMode.None || unit.AttackObject is ZObject engaged && unit.WithinAttackRadius(engaged) ||
                 unit == fortReserve ||
-                IsFrontCover(unit) || OpeningIdle(unit)) return false;
+                IsFrontCover(unit) || OpeningIdle(unit) ||
+                siegeTarget != null && Alive(siegeTarget) && unit.CanAttackObject(siegeTarget)) return false;
             if (flankFlags.Remove(unit, out var continuation) &&
                 CanUseFlankFlag(unit, continuation) &&
                 FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY,
@@ -521,7 +522,7 @@ namespace OpenZ.Sim
                 foreach (var fort in enemies)
                 {
                     if (!fort.IsFort || fort.Owner != cannon.Owner || !fort.GetCreationMovePoint(out int x, out int y) ||
-                        !GuardsGate(cannon, fort, x, y)) continue;
+                        !GuardsGate(cannon, fort, x, y) || HasSiegeAdvantage(fort)) continue;
                     nearest = gap;
                     threat = cannon;
                     break;

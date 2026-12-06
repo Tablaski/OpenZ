@@ -190,8 +190,16 @@ namespace OpenZ.Sim
                 flagInterceptors.Add((impact, ZAiCombat.Power(guard), UnfavorableApproach(unit, guard)));
             }
 
-            if (flagInterceptors.Count == 0) return true;
-            flagInterceptors.Sort((left, right) => left.Impact.CompareTo(right.Impact));
+            double earliest = double.PositiveInfinity;
+            if (level == ZBotDifficulty.Zod)
+            {
+                var forecast = ReinforcementsAt(flag);
+                if (forecast.LeadThreat != null && forecast.LeadAt <= travel + 7 &&
+                    !ForecastAllowsAdvance(unit, flag, travel)) earliest = forecast.LeadAt;
+            }
+            if (flagInterceptors.Count == 0 && !double.IsFinite(earliest)) return true;
+            if (flagInterceptors.Count > 1)
+                flagInterceptors.Sort((left, right) => left.Impact.CompareTo(right.Impact));
             double enemyPower = 0, enoughToIntercept = ZAiCombat.Power(unit) * 1.15;
             foreach (var ally in allies)
             {
@@ -201,12 +209,11 @@ namespace OpenZ.Sim
                     !world.EngageBarrierBetween(ally.CenterX, ally.CenterY, flag.CenterX, flag.CenterY))
                     enoughToIntercept += ZAiCombat.Power(ally) * .65;
             }
-            double earliest = double.PositiveInfinity;
             foreach (var guard in flagInterceptors)
             {
                 enemyPower += guard.Power;
                 if (!guard.Unfavorable && enemyPower <= enoughToIntercept) continue;
-                earliest = guard.Impact;
+                earliest = Math.Min(earliest, guard.Impact);
                 break;
             }
             if (!double.IsFinite(earliest)) return true;

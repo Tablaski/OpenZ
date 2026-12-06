@@ -52,8 +52,7 @@ namespace OpenZ
             var bar = OzHudLayout.BoxNow(OzPanel.Command);
             var unit = OzHudLayout.BoxNow(OzPanel.Unit);
             var minimap = OzHudLayout.BoxNow(OzPanel.Minimap);
-            float rowWidth = RecordButtonWidth + CommandButtonGap + DebugButtonWidth;
-            if (DuelRuntime.Active) rowWidth += CommandButtonGap + ChatButtonWidth;
+            float rowWidth = RecordButtonWidth + CommandButtonGap + (DuelRuntime.Active ? ChatButtonWidth : DebugButtonWidth);
 
             var row = new Rect(bar.xMax + CommandButtonGap, bar.y + OzLayout.KeyY, rowWidth, OzLayout.KeyH);
             if (row.xMax > width || row.Overlaps(unit) || row.Overlaps(minimap))
@@ -95,7 +94,7 @@ namespace OpenZ
             DrawForkWordmark(badge, 112, 40);
             TickForkHud();
             if (!DuelRuntime.Active) return;
-            var chat = MakeCommandButton("Chat", "CHAT", RecordButtonWidth + DebugButtonWidth + 2 * CommandButtonGap, ChatButtonWidth);
+            var chat = MakeCommandButton("Chat", "CHAT", RecordButtonWidth + CommandButtonGap, ChatButtonWidth);
             chat.OnClick = c => DuelRuntime.I.Menus.OpenChat();
             chat.Tooltip = "CHAT|Open text chat. Set its shortcut in OPTIONS > GAME.|";
         }

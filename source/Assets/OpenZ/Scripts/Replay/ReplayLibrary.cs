@@ -94,7 +94,13 @@ namespace OpenZ.Replay
         {
             string root = ReplayRecorder.DirectoryPath;
             if (!Directory.Exists(root)) yield break;
-            foreach (string path in Directory.EnumerateFiles(root).Where(path =>
+            var search = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            };
+            foreach (string path in Directory.EnumerateFiles(root, "*", search).Where(path =>
                 path.EndsWith(".ozreplay", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".ozreplay.partial", StringComparison.OrdinalIgnoreCase)))
             {
                 ReplayEntry entry;

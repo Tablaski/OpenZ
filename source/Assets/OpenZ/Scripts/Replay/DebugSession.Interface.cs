@@ -103,26 +103,16 @@ namespace OpenZ.Replay
                     if (pending)
                     {
                         Notice("WAITING FOR DEBUG PAUSE");
-                        if (HelpButton(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST", introducing
-                            ? "Cancel Debug Mode activation and let the match continue."
-                            : "Withdraw the request to pause the match for a debug report."))
+                        if (HelpButton(new Rect(Width - 151, 73, 136, 24), "CANCEL REQUEST",
+                            "Withdraw the request to pause the match for a debug report."))
                         {
-                            bool cancelActivation = introducing;
                             runtime?.CancelPendingDebugPause();
                             Close(true);
-                            if (cancelActivation) ToggleArmed();
                         }
                     }
                     else if (runtime?.DebugPaused == true)
                     {
-                        var box = new Rect((Width - 360) / 2, 20, 360, 77);
-                        DrawReplayPanel(box);
-                        GUI.Label(new Rect(box.x + 14, box.y + 7, 330, 23), "DEBUG PAUSE", heading);
-                        string name = string.IsNullOrEmpty(runtime.DebugPauseName) ? "A player" : runtime.DebugPauseName;
-                        GUI.Label(new Rect(box.x + 14, box.y + 33, 330, 20), name + " paused the match for Debug.", label);
-                        if (runtime.IsHost && runtime.CanRecoverDebugPause &&
-                            HelpButton(new Rect(box.x + 226, box.y + 50, 121, 21), "RESUME MATCH",
-                                "End the debug pause and let everyone continue playing.")) runtime.EndDebugPause();
+                        DrawRemoteDebugPause(runtime);
                     }
                     else if (Time.unscaledTimeAsDouble < noticeUntil)
                     {
@@ -135,6 +125,25 @@ namespace OpenZ.Replay
                 DrawHoverHelp();
             }
             finally { GUI.matrix = previous; GUI.depth = previousDepth; }
+        }
+
+        void DrawRemoteDebugPause(Multiplayer.DuelRuntime runtime)
+        {
+            bool canResume = runtime.IsHost && runtime.CanRecoverDebugPause;
+            string name = string.IsNullOrEmpty(runtime.DebugPauseName) ? "A player" : runtime.DebugPauseName;
+            var body = new GUIContent($"{name} paused the match to review a gameplay recording and write a bug report.\n\n" +
+                (canResume ? "You can resume play for everyone from this screen."
+                           : "The match will resume for everyone when the player submits or closes the report."));
+            float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
+            float textHeight = label.CalcHeight(body, textWidth);
+            float height = 68 + textHeight + (canResume ? 40 : 0);
+            var box = new Rect((Width - boxWidth) * .5f, (Height - height) * .5f, boxWidth, height);
+            if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .55f));
+            DrawReplayPanel(box);
+            GUI.Label(new Rect(box.x + 20, box.y + 14, textWidth, 26), "MATCH PAUSED FOR DEBUG", heading);
+            GUI.Label(new Rect(box.x + 20, box.y + 47, textWidth, textHeight), body, label);
+            if (canResume && HelpButton(new Rect(box.xMax - 164, box.yMax - 44, 144, 28), "RESUME MATCH",
+                "End the debug pause and let everyone continue playing.", primaryButton)) runtime.EndDebugPause();
         }
 
         void DrawIntroduction()
@@ -167,7 +176,13 @@ namespace OpenZ.Replay
             if (!string.IsNullOrEmpty(inviteUrl) && HelpButton(new Rect(box.x + 20, y, textWidth, linkHeight),
                 "Join ZZone on Discord: " + inviteUrl, "Open the ZZone server invite.", introductionLink))
                 OzLinks.Open(OzLinks.DebugDiscordInvite, "Debug Mode help");
-            if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton)) Close(true);
+            if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton))
+            {
+                introductionSeen = true;
+                PlayerPrefs.SetInt(OzForkPreferences.DebugIntroductionSeenKey, 1);
+                PlayerPrefs.Save();
+                Close(true);
+            }
         }
 
         static readonly (GUIContent Heading, GUIContent Body)[] ReportGuide =

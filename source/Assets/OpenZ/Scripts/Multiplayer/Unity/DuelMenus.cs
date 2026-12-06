@@ -146,14 +146,20 @@ namespace OpenZ.Multiplayer
             }
             else endedAt = -1;
             if (page == Page.Diagnostics && !R.Playing) { page = Page.Entry; dirty = true; }
-            if (!R.EndLobbyOpen && !R.MatchMenusBlocked && R.InMatch && R.Playing && Keyboard.current != null)
+            if (!R.EndLobbyOpen && !R.MatchMenusBlocked && R.InMatch && Keyboard.current != null)
             {
-                if (page == Page.Entry && !pauseOpen && !OzConfirm.Blocks && !IsTyping && DiagnosticsGesture())
-                { page = Page.Diagnostics; dirty = true; }
-                else if (page == Page.Entry && !(R.Game && R.Game.World.GameOver) &&
-                    !pauseOpen && !OzConfirm.Blocks && !IsTyping && !OzBuildKeys.TakesPriority(Keyboard.current, ChatKey) && Keyboard.current[ChatKey].wasPressedThisFrame) OpenChat();
-                else if (page is not (Page.Entry or Page.ReplayLiveNote or Page.ReplayViewer) && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
-                { page = Page.Entry; dirty = true; }
+                bool battlefieldInput = page == Page.Entry && !pauseOpen && !OzConfirm.Blocks && !IsTyping;
+                if ((R.Playing || R.Planning) && battlefieldInput && CornerGesture(right: true))
+                    Replay.DebugSession.For(R.Game)?.ToggleArmed();
+                else if (R.Playing)
+                {
+                    if (battlefieldInput && CornerGesture(right: false))
+                    { page = Page.Diagnostics; dirty = true; }
+                    else if (battlefieldInput && !(R.Game && R.Game.World.GameOver) &&
+                        !OzBuildKeys.TakesPriority(Keyboard.current, ChatKey) && Keyboard.current[ChatKey].wasPressedThisFrame) OpenChat();
+                    else if (page is not (Page.Entry or Page.ReplayLiveNote or Page.ReplayViewer) && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
+                    { page = Page.Entry; dirty = true; }
+                }
             }
             TickReplayPage();
             FollowSetupNavigation();

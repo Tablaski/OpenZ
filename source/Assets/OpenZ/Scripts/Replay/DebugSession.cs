@@ -48,8 +48,8 @@ namespace OpenZ.Replay
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
         bool showIntents;
-        internal bool CanOpen => armed && introductionSeen && capture != null && clip == null && !introducing && !pending && saving == null && game.World != null &&
-            !game.World.GameOver && (!DuelRuntime.Active || DuelRuntime.I.CanStartDebugPause);
+        internal bool CanOpen => armed && capture != null && clip == null && !introducing && !pending && saving == null && game.World != null &&
+            !game.World.GameOver && (DuelRuntime.Active ? DuelRuntime.I.CanStartDebugPause : introductionSeen);
 
         internal void Initialize(ZGame owner, OpenZHud ownerHud)
         {
@@ -57,6 +57,7 @@ namespace OpenZ.Replay
             game = owner;
             hud = ownerHud;
             showIntents = PlayerPrefs.GetInt(ShowIntentsKey, 1) != 0;
+            introductionSeen = PlayerPrefs.GetInt(OzForkPreferences.DebugIntroductionSeenKey, 0) != 0;
         }
 
         void Update()
@@ -68,7 +69,6 @@ namespace OpenZ.Replay
                 ClearModels();
                 capture?.Dispose();
                 world = game.World;
-                introductionSeen = false;
                 capture = armed ? new DebugCapture(game, capturePoses: true) : null;
                 DuelRuntime.I?.DebugArmChanged();
             }
@@ -78,7 +78,7 @@ namespace OpenZ.Replay
                 lens = cameraView ? cameraView.GetComponent<Camera>() : null;
             }
             var kb = Keyboard.current;
-            if (armed && !introductionSeen && !introducing && !world.GameOver) OpenIntroduction();
+            if (!DuelRuntime.Active && armed && !introductionSeen && !introducing && !world.GameOver) OpenIntroduction();
             if (pending)
             {
                 if (DuelRuntime.Active && DuelRuntime.I.DebugOwnsPause)
@@ -86,12 +86,8 @@ namespace OpenZ.Replay
                     if (world.TickIndex >= DuelRuntime.I.DebugPauseTick)
                     {
                         pending = false;
-                        if (introducing) introductionSeen = true;
-                        else
-                        {
-                            report.pauseTick = DuelRuntime.I.DebugPauseTick;
-                            report.match = DuelRuntime.I.DebugMatchId;
-                        }
+                        report.pauseTick = DuelRuntime.I.DebugPauseTick;
+                        report.match = DuelRuntime.I.DebugMatchId;
                     }
                 }
                 else if (!DuelRuntime.Active || DuelRuntime.I.DebugPaused)
@@ -161,16 +157,7 @@ namespace OpenZ.Replay
         {
             oldPaused = game.paused;
             oldScale = Time.timeScale;
-            if (DuelRuntime.Active)
-            {
-                if (!DuelRuntime.I.StartDebugPause()) return;
-                pending = true;
-            }
-            else
-            {
-                PauseSolo();
-                introductionSeen = true;
-            }
+            PauseSolo();
             introducing = true;
         }
 
@@ -223,7 +210,7 @@ namespace OpenZ.Replay
             oldPaused = game.paused;
             oldScale = Time.timeScale;
             clip = fragment;
-            showingReportGuide = PlayerPrefs.GetInt(OzForkPreferences.DebugReportGuideSeenKey, 0) == 0;
+            showingReportGuide = !DuelRuntime.Active && PlayerPrefs.GetInt(OzForkPreferences.DebugReportGuideSeenKey, 0) == 0;
             localFogReview = !DuelRuntime.Active && !world.DuelIsReplica;
             reviewFogHidden = false;
             ResetPlaybackControls();

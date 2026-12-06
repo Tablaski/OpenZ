@@ -9,6 +9,7 @@ namespace OpenZ
             if (!game || game.Replay || OzUnitEditor.Active) return;
             var session = game.gameObject.AddComponent<Replay.DebugSession>();
             session.Initialize(game, this);
+            if (Multiplayer.DuelRuntime.Active) return;
             debugButton = MakeCommandButton("DebugReport", "DEBUG MODE", RecordButtonWidth + CommandButtonGap, DebugButtonWidth);
             debugButton.OnClick = _ => session.ToggleArmed();
             RefreshDebugButton();

@@ -457,18 +457,20 @@ namespace OpenZ.Sim
                 CanUseFlankFlag(unit, continuation) &&
                 FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY) &&
                 Issue(unit, continuation, WpMode.Move, reason: "Take the flag from the flank")) return true;
-            if (!stoppedApproaches.ContainsKey(unit.Id)) return false;
+            if (!stoppedApproaches.TryGetValue(unit.Id, out var stopped)) return false;
 
             ZObject target = null;
             int flankX = unit.CenterX, flankY = unit.CenterY;
             double best = 0;
             foreach (var flag in objectives)
             {
-                if (!CanUseFlankFlag(unit, flag) || flankFlags.ContainsValue(flag)) continue;
+                if (!CanUseFlankFlag(unit, flag)) continue;
                 Consider(flag, unit.CenterX, unit.CenterY);
                 Consider(flag, flag.CenterX, unit.CenterY);
                 Consider(flag, unit.CenterX, flag.CenterY);
             }
+            if (target == null &&
+                TryFlankStep(unit, stopped.Threat, out var next, out flankX, out flankY)) target = next;
             if (target == null) return false;
             if (flankX == unit.CenterX && flankY == unit.CenterY)
                 return Issue(unit, target, WpMode.Move, reason: "Take a flag clear of the blocked approach");
@@ -494,12 +496,46 @@ namespace OpenZ.Sim
         }
 
         bool CanUseFlankFlag(ZObject unit, ZObject flag) =>
-            flag.Type == "flag" && !world.AreAllied(team, flag.Owner) && !assigned.ContainsKey(flag.Id) &&
+            flag.Type == "flag" && !world.AreAllied(team, flag.Owner) &&
             world.CanCaptureFlag(team, flag) && !InWithdrawalArea(unit, flag.CenterX, flag.CenterY) &&
             !RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY);
 
+        bool TryFlankStep(ZObject unit, ZObject threat, out ZObject flag, out int x, out int y)
+        {
+            flag = null;
+            x = y = 0;
+            if (!Alive(threat) || !enemies.Contains(threat)) return false;
+            double direction = Math.Atan2(unit.CenterY - threat.CenterY, unit.CenterX - threat.CenterX);
+            double step = unit.AiTravelSpeed * (tuning.FightHorizon + HalfTurnTime(unit));
+            double best = 0;
+            for (int bearing = -2; bearing <= 2; bearing++)
+            {
+                double angle = direction + bearing * Math.PI / 4;
+                int px = unit.CenterX + (int)(Math.Cos(angle) * step);
+                int py = unit.CenterY + (int)(Math.Sin(angle) * step);
+                if (!FlankLegIsClear(unit, unit.CenterX, unit.CenterY, px, py) ||
+                    RepeatsStoppedApproach(unit, -1, px, py)) continue;
+                foreach (var candidate in objectives)
+                {
+                    if (!CanUseFlankFlag(unit, candidate)) continue;
+                    double progress = ZAiGeometry.Distance(unit, candidate) -
+                        Math.Sqrt(ZAiGeometry.DistanceSquared(candidate, px, py));
+                    if (progress <= 0) continue;
+                    double score = FlagImportance(candidate) * progress /
+                        (step + Math.Sqrt(ZAiGeometry.DistanceSquared(candidate, px, py)));
+                    if (score <= best) continue;
+                    best = score;
+                    flag = candidate;
+                    x = px;
+                    y = py;
+                }
+            }
+            return flag != null;
+        }
+
         bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY)
         {
+            if (endX < 0 || endY < 0 || endX >= world.Map.WidthPix || endY >= world.Map.HeightPix) return false;
             double dx = endX - x, dy = endY - y;
             double lengthSquared = dx * dx + dy * dy;
             if (lengthSquared < 1) return true;

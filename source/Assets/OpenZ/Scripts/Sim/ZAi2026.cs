@@ -291,6 +291,7 @@ namespace OpenZ.Sim
                 int x = ally.CenterX + (int)((-dx * 48 - dy * side) / length);
                 int y = ally.CenterY + (int)((-dy * 48 + dx * side) / length);
                 if (ZAiGeometry.DistanceSquared(unit, x, y) < 70L * 70 || RepeatsStoppedApproach(unit, -1, x, y) ||
+                    stoppedApproaches.ContainsKey(unit.Id) && !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
                     ThreatAlongMove(unit, x, y) != null) continue;
                 double eta = SalvageTravel(unit, x, y, before: best);
                 if (eta >= best || RouteDamage(unit, x, y, eta + 1) >= unit.Health * .40) continue;

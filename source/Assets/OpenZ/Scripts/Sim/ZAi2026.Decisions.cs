@@ -9,8 +9,8 @@ namespace OpenZ.Sim
         readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
         readonly List<(double Impact, double Power, bool Unfavorable)> flagInterceptors = new(8);
         readonly Dictionary<ZObject, (ZObject Runner, double Arrival)> localFlagClaims = new();
-        readonly Dictionary<int, (ZWaypoint Order, int UnitX, int UnitY, ZObject Threat, int ThreatX, int ThreatY)>
-            stoppedApproaches = new();
+        readonly Dictionary<int, (ZWaypoint Order, int X, int Y, int UnitX, int UnitY, ZObject Threat,
+            int ThreatX, int ThreatY)> stoppedApproaches = new();
         const double SupportDamageMargin = 1.15;
         double nextAdvanceSupportReview;
 
@@ -548,7 +548,8 @@ namespace OpenZ.Sim
             var threat = ThreatAlongMove(unit, x, y, includeFixed: order.mode == WpMode.Move) ??
                 NearTankContact(unit, out _);
             if (threat != null)
-                stoppedApproaches[unit.Id] = (order, unit.CenterX, unit.CenterY, threat, threat.CenterX, threat.CenterY);
+                stoppedApproaches[unit.Id] =
+                    (order, x, y, unit.CenterX, unit.CenterY, threat, threat.CenterX, threat.CenterY);
         }
 
         bool RepeatsStoppedApproach(ZObject unit, int target, int x, int y)
@@ -568,7 +569,9 @@ namespace OpenZ.Sim
                 return false;
             }
             if (target >= 0 && target == stopped.Order.refId) return true;
-            long dx = (long)stopped.Order.x - stopped.UnitX, dy = (long)stopped.Order.y - stopped.UnitY;
+            if ((long)(stopped.Order.x - x) * (stopped.Order.x - x) +
+                (long)(stopped.Order.y - y) * (stopped.Order.y - y) <= clearanceSquared) return true;
+            long dx = (long)stopped.X - stopped.UnitX, dy = (long)stopped.Y - stopped.UnitY;
             long proposedX = (long)x - unit.CenterX, proposedY = (long)y - unit.CenterY;
             long dot = dx * proposedX + dy * proposedY;
             if (dot <= 0) return false;

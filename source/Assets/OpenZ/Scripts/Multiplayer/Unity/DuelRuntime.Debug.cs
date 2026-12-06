@@ -13,6 +13,8 @@ namespace OpenZ.Multiplayer
         {
             public string match;
             public int operation;
+            public long tick, pauseTick;
+            public int[] units;
         }
 
         [Serializable] sealed class DebugState
@@ -26,7 +28,8 @@ namespace OpenZ.Multiplayer
         [Serializable] sealed class DebugRoutes
         {
             public string match;
-            public long tick;
+            public long tick, pauseTick;
+            public bool inspection;
             public DebugUnit[] units;
         }
 
@@ -37,7 +40,7 @@ namespace OpenZ.Multiplayer
         DebugClip debugCompanionClip;
         DebugReport debugCompanionReport;
         System.Threading.Tasks.Task<string> debugCompanionSave;
-        double debugNextSync, debugNextRoutes;
+        double debugNextSync, debugNextRoutes, debugNextInspection;
         int debugPendingOperation;
         bool debugReleaseOnAcquire;
         internal bool DebugPaused => debugState?.owner >= 0;
@@ -67,7 +70,7 @@ namespace OpenZ.Multiplayer
             debugCompanionClip = null;
             debugCompanionReport = null;
             debugArmedPeers.Clear();
-            debugNextSync = debugNextRoutes = 0;
+            debugNextSync = debugNextRoutes = debugNextInspection = 0;
             debugPendingOperation = 0;
             debugReleaseOnAcquire = false;
         }
@@ -122,6 +125,10 @@ namespace OpenZ.Multiplayer
         bool SendDebugControl(int operation) => SendDebug(DuelMessage.DebugControl,
             new DebugControl { match = DebugMatchId, operation = operation });
 
+        internal bool RequestDebugInspection(long tick, int[] units) => !IsHost && DebugOwnsPause &&
+            SendDebug(DuelMessage.DebugControl, new DebugControl { match = DebugMatchId, operation = 5,
+                tick = tick, pauseTick = DebugPauseTick, units = units });
+
         bool SendDebug(DuelMessage kind, object value, SkirmishOnline.Link recipient = null)
         {
             var packet = new DuelPacket(kind, System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(value)));
@@ -134,6 +141,7 @@ namespace OpenZ.Multiplayer
         {
             var next = new DebugState { match = DebugMatchId, owner = owner, name = name, tick = Game.World.TickIndex,
                 modernAi = DebugHasModernAi };
+            debugNextInspection = 0;
             if (owner >= 0 && owner != DebugLocalId) debugCompanionClip =
                 DebugSession.For(Game)?.FreezeCompanion(next.tick) ?? debugCompanionCapture?.Freeze(next.tick);
             else debugCompanionClip = null;
@@ -167,7 +175,7 @@ namespace OpenZ.Multiplayer
             if (!Playing || !Game || Game.World == null || Game.World.GameOver) return true;
             if (SkirmishRoom && sender == null) return true;
             EnsureDebugMatch(Game);
-            if (packet.Kind == DuelMessage.DebugControl && IsHost && packet.Payload.Length <= 256)
+            if (packet.Kind == DuelMessage.DebugControl && IsHost && packet.Payload.Length <= 512)
             {
                 int id = sender?.Id ?? 1;
                 Team team = sender == null ? DebugGuestTeam : room.HumanTeam(RoomGuest(id));
@@ -194,6 +202,7 @@ namespace OpenZ.Multiplayer
                             PublishDebugPause(-1, null);
                         }
                         break;
+                    case 5: SendDebugInspection(control, id, team, sender); break;
                 }
             }
             else if (!IsHost && (sender == null || sender.Id == 1))
@@ -219,10 +228,34 @@ namespace OpenZ.Multiplayer
                     var routes = ReadJson<DebugRoutes>(packet);
                     if (routes != null && routes.match == DebugMatchId && routes.units != null &&
                         DebugSession.For(Game) is DebugSession debug && debug.Armed)
-                        debug.AddRoutes(routes.tick, routes.units);
+                    {
+                        if (!routes.inspection) debug.AddRoutes(routes.tick, routes.units);
+                        else if (DebugOwnsPause && routes.pauseTick == DebugPauseTick && routes.units.Length <= 24)
+                            debug.AcceptDebugInspection(routes.tick, routes.units);
+                    }
                 }
             }
             return true;
+        }
+
+        void SendDebugInspection(DebugControl request, int requester, Team team, SkirmishOnline.Link recipient)
+        {
+            if (!DebugPaused || debugState.owner != requester || request.pauseTick != DebugPauseTick ||
+                request.units == null || request.units.Length is 0 or > 24 || Now < debugNextInspection ||
+                debugCompanionClip?.FramesInMemory.Length is not > 0) return;
+            var frames = debugCompanionClip.FramesInMemory;
+            if (request.tick < frames[0].tick || request.tick > DebugPauseTick) return;
+            debugNextInspection = Now + .07;
+            var frame = debugCompanionClip.At(request.tick);
+            var selected = new HashSet<int>(request.units);
+            var world = Game.World;
+            // Guest review keeps its own fog-filtered frame. Return inspector fields without coordinates, targets or routes.
+            var units = frame.objects.Where(unit => unit.mobile && !unit.destroyed && selected.Contains(unit.id) &&
+                    (world.AreAllied(team, (Team)unit.owner) || world.PlayerCanSeeOrderPoint(team, unit.x, unit.y)))
+                .Select(unit => new DebugUnit { id = unit.id, order = unit.order, intent = unit.intent, radius = unit.radius })
+                .ToArray();
+            SendDebug(DuelMessage.DebugRoutes, new DebugRoutes { match = DebugMatchId, tick = request.tick,
+                pauseTick = DebugPauseTick, inspection = true, units = units }, recipient);
         }
 
         void UpdateDebugNetwork(ZGame game)

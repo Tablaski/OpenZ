@@ -63,6 +63,9 @@ namespace OpenZ
         }
 
         readonly List<Ring> rings = new List<Ring>();
+        readonly Dictionary<int, Ring> reviewRings = new();
+        readonly HashSet<int> reviewIds = new();
+        readonly List<int> expiredReviewRings = new();
         readonly Stack<Ring> pool = new Stack<Ring>();
         readonly HashSet<int> lastSel = new HashSet<int>(), curSel = new HashSet<int>();
         readonly Dictionary<Team, Material> mats = new Dictionary<Team, Material>();
@@ -91,6 +94,7 @@ namespace OpenZ
         void OnDestroy()
         {
             foreach (var r in rings) if (r.mesh) Destroy(r.mesh);
+            foreach (var r in reviewRings.Values) if (r.mesh) Destroy(r.mesh);
             foreach (var r in pool) if (r.mesh) Destroy(r.mesh);
             foreach (var kv in mats) if (kv.Value) Destroy(kv.Value);
             BlindDestroy();                                                                                // the blind sectors' meshes and material (AttackRangeRings.BlindSectors.cs)
@@ -132,6 +136,14 @@ namespace OpenZ
             if (!game) game = input && input.game ? input.game : ZGame.I;
             if (!input || !game || game.World == null) return;
             if (inkDark != OzUeHooks.DarkMarks) { inkDark = !inkDark; foreach (var kv in mats) if (kv.Value) kv.Value.SetColor("_Color", DotColour(kv.Key)); }   // 1.3 item 26: false in every level
+            var debug = Replay.DebugSession.For(game);
+            if (debug?.Reviewing == true)
+            {
+                DrawReviewRings(debug);
+                return;
+            }
+            foreach (var ring in reviewRings.Values) Recycle(ring);
+            reviewRings.Clear();
             var sel = input.Selection;
             // what changed? (a box drag grows the selection every frame: wait for its release, which sets SelectTime)
             curSel.Clear(); bool added = false;
@@ -161,6 +173,47 @@ namespace OpenZ
                 Timing(r, age, now);                                                                          // the one burst / hold / fade of every ring (Timing)
             }
             for (int i = 0; i < rings.Count; i++) Draw(rings[i], now, now - rings[i].t0, cam);                 // the one drawing of every ring (Draw)
+        }
+
+        void DrawReviewRings(Replay.DebugSession debug)
+        {
+            reviewIds.Clear();
+            if (debug.RecordedSelectionFrame is Replay.DebugFrame frame)
+            {
+                float now = Time.unscaledTime;
+                var cam = Camera.main;
+                foreach (var unit in frame.objects)
+                {
+                    if (!unit.mobile || unit.destroyed || !debug.IsRecordedSelected(unit.id)) continue;
+                    int radius = debug.InspectedUnit(frame, unit).radius;
+                    if (radius <= 0) continue;
+                    reviewIds.Add(unit.id);
+                    var team = (Team)unit.owner;
+                    if (!reviewRings.TryGetValue(unit.id, out var ring))
+                    {
+                        ring = pool.Count > 0 ? pool.Pop() : new Ring();
+                        Begin(ring, unit.type, team, radius, now);
+                        reviewRings.Add(unit.id, ring);
+                    }
+                    else if (ring.radiusPx != radius || ring.team != team || ring.type != unit.type)
+                        Begin(ring, unit.type, team, radius, now);
+                    ring.center = ZGame.PxToWorld(unit.x, unit.y);
+                    ring.curR = ring.radius;
+                    ring.a = alpha;
+                    float distance = cam ? Vector3.Distance(cam.transform.position, ring.center) : 40f;
+                    Build(ring, now, Mathf.Clamp(distance / 40f, zoomScale.x, zoomScale.y), recorded: true);
+                    var material = Mat(team);
+                    if (material) Graphics.DrawMesh(ring.mesh, Matrix4x4.identity, material, 0, null, 0, null, ShadowCastingMode.Off, false);
+                }
+            }
+            expiredReviewRings.Clear();
+            foreach (int id in reviewRings.Keys)
+                if (!reviewIds.Contains(id)) expiredReviewRings.Add(id);
+            foreach (int id in expiredReviewRings)
+            {
+                Recycle(reviewRings[id]);
+                reviewRings.Remove(id);
+            }
         }
 
         Vector3 Middle(List<ZObject> us)
@@ -275,7 +328,7 @@ namespace OpenZ
             lerp = Mathf.Lerp(h[i0], h[i1], t); max = Mathf.Max(h[i0], h[i1]);
         }
 
-        void Build(Ring r, float now, float size)
+        void Build(Ring r, float now, float size, bool recorded = false)
         {
             int n = r.n; if (n == 0) return;
             float phase = now * crawlDegPerSec * Mathf.Deg2Rad;                                               // Zod radius_i crawl
@@ -307,9 +360,9 @@ namespace OpenZ
                 GridH(r.h, ang, out _, out float hc);
                 p.y = hc + up;
                 byte a = core;
-                if (unionSameType && Covered(r, p)) a = 0;
+                if (!recorded && unionSameType && Covered(r, p)) a = 0;
                 if (edgeClip && a != 0) a = EdgeAlpha(a, p.x, p.z);                                           // 1.3: outside the play area the dot is not drawn, eased over the last half metre (AttackRangeRings.PlayEdge.cs)
-                var ca = BlindRingDotGrey(r, d, ang, a);                                                   // K333b / K333c: over a blind arc of its gun the dot fades out for its grey twin (AttackRangeRings.BlindClearer.cs)
+                var ca = recorded ? new Color32(255, 255, 255, a) : BlindRingDotGrey(r, d, ang, a);
                 int b = d * V;
                 r.v[b] = p; r.c[b] = ca;
                 for (int i = 0; i < 6; i++)

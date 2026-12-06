@@ -18,6 +18,10 @@ namespace OpenZ.Replay
         readonly List<DebugMark> marks = new List<DebugMark>();
         readonly HashSet<string> categories = new HashSet<string>();
         readonly List<int> selectedUnits = new List<int>();
+        readonly Dictionary<int, DebugUnit> inspectedUnits = new();
+        long inspectionRequestTick = -1, inspectedTick = -1;
+        int inspectionSelection, requestedSelection;
+        double nextInspectionRequest;
         ZGame game;
         OpenZHud hud;
         ZWorld world;
@@ -47,6 +51,8 @@ namespace OpenZ.Replay
         internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage &&
             selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
+        internal DebugUnit InspectedUnit(DebugFrame frame, DebugUnit unit) =>
+            inspectedTick == frame.tick && inspectedUnits.TryGetValue(unit.id, out var detail) ? detail : unit;
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
         bool showIntents;
         internal bool CanOpen => armed && capture != null && clip == null && !introducing && !pending && saving == null && game.World != null &&
@@ -114,6 +120,7 @@ namespace OpenZ.Replay
                 selectedTick = (long)playTick;
                 if (selectedTick >= report.triggerTick) reading = false;
             }
+            RequestSelectedUnitDetails();
             if (clip != null && !pending && !showingReportGuide && !capturingIncidentImage && saving == null && battlefieldControl == 0 &&
                 Application.isFocused && !EditingText && kb?.spaceKey.wasPressedThisFrame == true)
                 TogglePlayback();
@@ -172,6 +179,31 @@ namespace OpenZ.Replay
         internal void AddRoutes(long tick, DebugUnit[] units) => capture?.AddRemote(tick, units);
         internal DebugClip FreezeCompanion(long tick) => capture?.Freeze(tick);
 
+        void RequestSelectedUnitDetails()
+        {
+            if (world == null || !world.DuelIsReplica || !DuelRuntime.Active || !DuelRuntime.I.DebugOwnsPause ||
+                RecordedSelectionFrame is not DebugFrame frame || Time.unscaledTimeAsDouble < nextInspectionRequest) return;
+            if (inspectionRequestTick == frame.tick && requestedSelection == inspectionSelection) return;
+            var ids = selectedUnits.Skip(Math.Max(0, selectedUnits.Count - 24)).Where(id =>
+                frame.objects.Any(unit => unit.id == id && unit.mobile && !unit.destroyed)).ToArray();
+            if (ids.Length == 0) return;
+            nextInspectionRequest = Time.unscaledTimeAsDouble + .1;
+            if (DuelRuntime.I.RequestDebugInspection(frame.tick, ids))
+            {
+                if (inspectionRequestTick != frame.tick) inspectedUnits.Clear();
+                inspectionRequestTick = frame.tick;
+                requestedSelection = inspectionSelection;
+            }
+        }
+
+        internal void AcceptDebugInspection(long tick, DebugUnit[] units)
+        {
+            if (tick != inspectionRequestTick || RecordedSelectionFrame is not DebugFrame frame || frame.tick != tick) return;
+            inspectedTick = tick;
+            foreach (var unit in units)
+                if (unit != null && IsRecordedSelected(unit.id)) inspectedUnits[unit.id] = unit;
+        }
+
         internal bool HandleTab(bool eligible)
         {
             if (!DoubleTabPressed(Keyboard.current, eligible && CanOpen && Application.isFocused)) return false;
@@ -221,6 +253,8 @@ namespace OpenZ.Replay
             playTick = trigger;
             selectedUnit = -1;
             selectedUnits.Clear();
+            inspectedUnits.Clear();
+            inspectionRequestTick = inspectedTick = -1;
             ResetBattlefieldClick();
             nextMark = 1;
             marks.Clear();

@@ -57,26 +57,15 @@ namespace OpenZ.Sim
                         assemblyFort = fort;
                         closestFort = distance;
                     }
-                    int guns = advantage ? Math.Clamp(units.Count / 3, 6, 14) : 4;
+                    bool encircle = advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
+                    int guns = encircle ? units.Count : advantage ? Math.Clamp(units.Count / 3, 6, 14) : 4;
                     double horizon = advantage ? 240 : 42;
-                    Consider(fort, fort, guns, horizon, advantage);
+                    Consider(fort, fort, guns, horizon, advantage, extendedApproach: encircle);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
                     foreach (var guard in enemies)
                         if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner) && GuardsGate(guard, fort, gx, gy))
-                            Consider(guard, fort, guns, 45, true);
+                            Consider(guard, fort, guns, encircle ? 110 : 45, true, extendedApproach: encircle);
                 }
-
-            // Once the remaining defense is small, a safe approach can be worth more than waiting at the staging ring.
-            if (bestSiegeFire.Count < 2 && assemblyFort != null && observedOpposition <= 3 && world.Time >= 120)
-            {
-                int guns = Math.Clamp(units.Count / 3, 6, 14);
-                Consider(assemblyFort, assemblyFort, guns, 240, true, extendedApproach: true);
-                if (assemblyFort.GetCreationMovePoint(out int gx, out int gy))
-                    foreach (var guard in enemies)
-                        if (guard.IsUnit && world.AreAllied(guard.Owner, assemblyFort.Owner) &&
-                            GuardsGate(guard, assemblyFort, gx, gy))
-                            Consider(guard, assemblyFort, guns, 110, true, extendedApproach: true);
-            }
 
             if (target != null)
                 foreach (var shooter in bestSiegeFire)
@@ -101,7 +90,10 @@ namespace OpenZ.Sim
                 }
             bestSiegeFire.Clear();
             if (assemblyFort != null && (targetFort == null || targetFort == assemblyFort))
-                AssembleSiege(assemblyFort, Math.Clamp(units.Count / 3, 6, 14));
+            {
+                bool spread = world.Time >= 120 && CanSpreadAroundFort(assemblyFort);
+                AssembleSiege(assemblyFort, spread ? units.Count : Math.Clamp(units.Count / 3, 6, 14), spread);
+            }
             siegeTarget = siegeCrew.Count != 0 ? target : null;
 
             releasedSiegeUnits.Clear();
@@ -132,7 +124,24 @@ namespace OpenZ.Sim
             }
         }
 
-        void AssembleSiege(ZObject fort, int limit)
+        bool CanSpreadAroundFort(ZObject fort)
+        {
+            double nearbyDefense = 0, offensivePower = 0;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsMobile || !world.AreAllied(fort.Owner, enemy.Owner)) continue;
+                int range = Math.Max(360, enemy.AttackRadius + enemy.MoveSpeed * 8);
+                if (ZAiGeometry.DistanceSquared(enemy, fort.CenterX, fort.CenterY) <= (long)range * range)
+                    nearbyDefense += ZAiCombat.Power(enemy);
+            }
+            foreach (var unit in units)
+                if (unit.HasExplosives() && !unit.Stunned &&
+                    ZAiGeometry.DistanceSquared(unit, fort.CenterX, fort.CenterY) <= 900L * 900)
+                    offensivePower += ZAiCombat.Power(unit);
+            return offensivePower > Math.Max(1, nearbyDefense) * (sight.HasLimitedInformation ? 4 : 3);
+        }
+
+        void AssembleSiege(ZObject fort, int limit, bool spread)
         {
             if (siegeCrew.Count >= limit) return;
             int newOrders = 0;
@@ -152,7 +161,7 @@ namespace OpenZ.Sim
                     continue;
                 }
 
-                if (newOrders >= 4 || !FindAssemblyPoint(unit, fort, out var move) ||
+                if (!spread && newOrders >= 4 || !FindAssemblyPoint(unit, fort, out var move) ||
                     !IssueMove(unit, move.x, move.y, "Assemble the siege")) continue;
                 siegeMoves[unit] = (move, null, unit.CenterX, unit.CenterY, world.Time);
                 siegeCrew.Add(unit);
@@ -401,8 +410,12 @@ namespace OpenZ.Sim
         }
 
         bool CanHoldSiegePosition(ZObject unit, ZObject fort, int x, int y, double travel, double horizon, bool sustained)
+            => SiegePositionDamage(unit, fort, x, y, travel, horizon, sustained) < unit.Health * .8;
+
+        double SiegePositionDamage(ZObject unit, ZObject fort, int x, int y, double travel, double horizon, bool sustained)
         {
-            if (travel > 0 && ThreatAlongMove(unit, x, y, includeFixed: false) != null) return false;
+            if (travel > 0 && ThreatAlongMove(unit, x, y, includeFixed: false) != null)
+                return double.PositiveInfinity;
             double firingWindow = sustained ? Math.Min(12, horizon - travel) : horizon - travel;
             double damage = FortWeaponExposure(unit, fort, x, y, travel + firingWindow) +
                 (travel > 0 ? RouteDamage(unit, x, y, travel) : 0);
@@ -413,7 +426,7 @@ namespace OpenZ.Sim
                     !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y))
                     damage += ZAiCombat.Firepower(guard) * firingWindow;
             }
-            return damage < unit.Health * .8;
+            return damage;
         }
 
         bool FindSiegePosition(ZObject unit, ZObject target, ZObject fort, double finishHorizon, bool sustained, bool extendedApproach,
@@ -443,16 +456,27 @@ namespace OpenZ.Sim
                     return true;
                 }
             }
-            int arc = extendedApproach ? 4 : sustained ? 2 : 1;
-            for (int bearing = -arc; bearing <= arc; bearing++)
+            double best = horizon;
+            int bearingCount = extendedApproach ? 16 : sustained ? 5 : 3;
+            double angleStep = extendedApproach ? Math.PI / 8 : Math.PI / 5;
+            for (int bearing = 0; bearing < bearingCount; bearing++)
             {
-                double direction = angle + bearing * Math.PI / 5;
+                int offset = bearing % 2 == 0 ? -bearing / 2 : (bearing + 1) / 2;
+                double direction = angle + offset * angleStep;
                 int px = target.CenterX + (int)(Math.Cos(direction) * (range + wallOffset));
                 int py = target.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
                 if (!CanUsePosition(px, py)) continue;
-                double time = SalvageTravel(unit, px, py, before: arrival);
-                if (time >= arrival || extendedApproach && (time >= finishHorizon ||
-                    !CanHoldSiegePosition(unit, fort, px, py, time, finishHorizon, sustained))) continue;
+                double time = SalvageTravel(unit, px, py, before: Math.Min(best, finishHorizon));
+                if (!double.IsFinite(time)) continue;
+                double score = time;
+                if (extendedApproach)
+                {
+                    double damage = SiegePositionDamage(unit, fort, px, py, time, finishHorizon, sustained);
+                    if (damage >= unit.Health * .8) continue;
+                    score += 12 * damage / Math.Max(1, unit.Health);
+                }
+                if (score >= best) continue;
+                best = score;
                 arrival = time;
                 x = px;
                 y = py;

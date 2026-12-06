@@ -348,6 +348,21 @@ namespace OpenZ.Sim
             building.AiHelpFactoryFor = previousOwner;
             return true;
         }
+        internal bool CanInheritProduction(ZObject building, Team capturingTeam)
+        {
+            if (building.Owner == capturingTeam || capturingTeam == Team.Neutral || !building.Building) return false;
+            int mode = FactoryCaptureMode(building.Owner);
+            return mode == 0 || mode == 1 && !WeakProduction(building.CurUnit);
+        }
+
+        int FactoryCaptureMode(Team previousOwner)
+        {
+            int seat = (int)previousOwner - 1;
+            return skirmishRules != null ? (uint)seat < 8 ? skirmishRules.AiFactoryCapture[seat] : 0 :
+                duelRules?.AppliesPlayerBalancing == true && previousOwner == (duelRules.HandicapSlot == 0 ? Team.Red : Team.Blue)
+                    ? (duelRules.AiCancelProduction ? 2 : duelRules.AiManageProduction ? 1 : 0) : 0;
+        }
+
         void FilterProductionRoster()
         {
             foreach (var b in Objects) b.StoredCannons.RemoveAll(t => !DuelAllowsUnit(t));
@@ -430,21 +445,6 @@ namespace OpenZ.Sim
             ZoneOwnage = fraction;
             if (IsProducer && CurUnit != null && Building) DuelUpdateProductionTime(progress);
             return true;
-        }
-
-        internal bool CanInheritProduction(ZObject building, Team capturingTeam)
-        {
-            if (building.Owner == capturingTeam || capturingTeam == Team.Neutral || !building.Building) return false;
-            int mode = FactoryCaptureMode(building.Owner);
-            return mode == 0 || mode == 1 && !WeakProduction(building.CurUnit);
-        }
-
-        int FactoryCaptureMode(Team previousOwner)
-        {
-            int seat = (int)previousOwner - 1;
-            return skirmishRules != null ? (uint)seat < 8 ? skirmishRules.AiFactoryCapture[seat] : 0 :
-                duelRules?.AppliesPlayerBalancing == true && previousOwner == (duelRules.HandicapSlot == 0 ? Team.Red : Team.Blue)
-                    ? (duelRules.AiCancelProduction ? 2 : duelRules.AiManageProduction ? 1 : 0) : 0;
         }
 
         internal void DuelUpdateProductionTime(double progress)

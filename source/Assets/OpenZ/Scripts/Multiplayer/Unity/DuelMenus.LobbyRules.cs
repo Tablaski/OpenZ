@@ -161,6 +161,7 @@ namespace OpenZ.Multiplayer
             if (OnlineRoomPage)
             {
                 var scroll = rows.parent.GetComponent<ScrollRect>();
+                setupPresetViewport = scroll;
                 scroll.verticalNormalizedPosition = onlinePresetScroll;
                 scroll.onValueChanged.AddListener(value =>
                 {
@@ -329,6 +330,7 @@ namespace OpenZ.Multiplayer
                 if (OnlineRoomPage)
                 {
                     var scroll = content.parent.GetComponent<ScrollRect>();
+                    setupProfileViewport = scroll;
                     scroll.verticalNormalizedPosition = onlineProfileScroll;
                     scroll.onValueChanged.AddListener(value =>
                     {

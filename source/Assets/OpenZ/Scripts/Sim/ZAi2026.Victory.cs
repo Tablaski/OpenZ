@@ -24,7 +24,7 @@ namespace OpenZ.Sim
 
         List<SiegeShooter> siegeFire = new(16), bestSiegeFire = new(16);
         readonly List<(ZObject Unit, double EarliestArrival)> siegeCandidates = new();
-        readonly Dictionary<ZObject, (ZWaypoint Order, ZObject Target, int X, int Y, double CheckedAt)> siegeMoves = new();
+        readonly Dictionary<ZObject, (ZWaypoint Order, ZObject Target, ZObject Fort, int X, int Y, double CheckedAt)> siegeMoves = new();
         readonly Dictionary<ZObject, (int X, int Y, double Until)> stalledSiegePositions = new();
         readonly HashSet<ZObject> siegeCrew = new();
         readonly List<ZObject> releasedSiegeUnits = new();
@@ -71,7 +71,7 @@ namespace OpenZ.Sim
                                 wholeArmy: encircle);
                 }
 
-            if (target != null) AssignSiegeFire(target, bestSiegeFire);
+            if (target != null) AssignSiegeFire(target, targetFort, bestSiegeFire);
             bestSiegeFire.Clear();
             if (assemblyFort != null && (targetFort == null || targetFort == assemblyFort))
             {
@@ -81,7 +81,7 @@ namespace OpenZ.Sim
                     // A gun controlling one side need not hold up the teams that can attack from another side.
                     EstimateSiegeFire(assemblyFort, assemblyFort, 240, advance: true, sustained: true,
                         extendedApproach: true, wholeArmy: wholeArmy);
-                    AssignSiegeFire(assemblyFort, siegeFire);
+                    AssignSiegeFire(assemblyFort, assemblyFort, siegeFire);
                 }
                 AssembleSiege(assemblyFort);
             }
@@ -128,7 +128,7 @@ namespace OpenZ.Sim
             bool inRange = unit.WithinAttackRadius(fort);
             int x = inRange ? unit.CenterX : position.x, y = inRange ? unit.CenterY : position.y;
             double travel = inRange ? 0 : SalvageTravel(unit, x, y);
-            if (!CanSurviveFirstFortVolley(unit, fort, x, y, travel) ||
+            if (!CanSurviveFirstSiegeVolley(unit, fort, fort, x, y, travel) ||
                 inRange && !Issue(unit, fort, WpMode.Attack, reason: "Continue a viable fort bombardment")) return false;
 
             planned.Add(unit.Id);
@@ -138,8 +138,8 @@ namespace OpenZ.Sim
 
         bool CanContinueSiegeApproach(ZObject unit, ZWaypoint order, int x, int y)
         {
-            if (!siegeMoves.TryGetValue(unit, out var move) || move.Target is not { IsFort: true } fort ||
-                move.Order.x != order.x || move.Order.y != order.y || !Alive(fort) ||
+            if (!siegeMoves.TryGetValue(unit, out var move) || move.Target == null || !Alive(move.Target) ||
+                move.Order.x != order.x || move.Order.y != order.y || !Alive(move.Fort) ||
                 EmergencyAtHome || stalledSiegePositions.ContainsKey(unit) ||
                 ThreatAlongMove(unit, x, y) is not { IsMobile: false } gun ||
                 ZAiGeometry.Distance(unit, gun) > 1.5 * gun.RangeTo(unit) + ContactLeadDistance(unit, gun)) return false;
@@ -151,18 +151,19 @@ namespace OpenZ.Sim
             // The ring triggers a review. An assigned firing position can be useful with limited exposure.
             double leg = Math.Max(1, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y))) / Math.Max(1, unit.AiTravelSpeed);
             return RouteDamage(unit, x, y, leg) < unit.Health * .4 &&
-                CanSurviveFirstFortVolley(unit, fort, order.x, order.y, SalvageTravel(unit, order.x, order.y));
+                CanSurviveFirstSiegeVolley(unit, move.Fort, move.Target, order.x, order.y,
+                    SalvageTravel(unit, order.x, order.y));
         }
 
-        bool CanSurviveFirstFortVolley(ZObject unit, ZObject fort, int x, int y, double travel)
+        bool CanSurviveFirstSiegeVolley(ZObject unit, ZObject fort, ZObject target, int x, int y, double travel)
         {
             if (!double.IsFinite(travel)) return false;
             double firstHit = Math.Max(travel, unit.AiWeaponWait) + (unit.DamageIsMissile ?
-                Math.Sqrt(ZAiGeometry.DistanceSquared(fort, x, y)) / Math.Max(1, unit.MissileSpeed) : 0);
-            return CanHoldSiegePosition(unit, fort, fort, x, y, travel, firstHit + unit.AttackSpeed, sustained: true);
+                Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y)) / Math.Max(1, unit.MissileSpeed) : 0);
+            return CanHoldSiegePosition(unit, fort, target, x, y, travel, firstHit + unit.AttackSpeed, sustained: true);
         }
 
-        void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)
+        void AssignSiegeFire(ZObject target, ZObject fort, List<SiegeShooter> shooters)
         {
             double volley = target.Health;
             foreach (var shooter in shooters)
@@ -182,7 +183,7 @@ namespace OpenZ.Sim
                         !IssueMove(unit, move.x, move.y, "Take a covered position for fort fire")) continue;
                     if (!siegeMoves.TryGetValue(unit, out var previous) || previous.Target != target ||
                         !previous.Order.Equals(move))
-                        siegeMoves[unit] = (move, target, unit.CenterX, unit.CenterY, world.Time);
+                        siegeMoves[unit] = (move, target, fort, unit.CenterX, unit.CenterY, world.Time);
                 }
                 planned.Add(unit.Id);
                 siegeCrew.Add(unit);
@@ -278,7 +279,7 @@ namespace OpenZ.Sim
                 if (!assembly && (!onlyFortLeft || !FindSafeSiegeRally(unit, fort, out move))) continue;
                 if (!IssueMove(unit, move.x, move.y, assembly ? "Assemble the siege" : "Bring the reserve to the remaining fort"))
                     continue;
-                siegeMoves[unit] = (move, null, unit.CenterX, unit.CenterY, world.Time);
+                siegeMoves[unit] = (move, null, fort, unit.CenterX, unit.CenterY, world.Time);
                 siegeCrew.Add(unit);
             }
         }
@@ -399,7 +400,7 @@ namespace OpenZ.Sim
                     (move.Target == null ? unit.AttackObject == null : !unit.WithinAttackRadius(move.Target));
                 if (stoppedShort || held && Math.Abs(unit.CenterX - move.X) + Math.Abs(unit.CenterY - move.Y) < 12)
                     stalledSiegePositions[unit] = (move.Order.x, move.Order.y, world.Time + 14);
-                siegeMoves[unit] = (move.Order, move.Target, unit.CenterX, unit.CenterY, world.Time);
+                siegeMoves[unit] = (move.Order, move.Target, move.Fort, unit.CenterX, unit.CenterY, world.Time);
             }
             releasedSiegeUnits.Clear();
             foreach (var (unit, blocked) in stalledSiegePositions)

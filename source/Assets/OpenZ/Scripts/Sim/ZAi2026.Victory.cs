@@ -78,7 +78,6 @@ namespace OpenZ.Sim
                 bool wholeArmy = CanRallyWholeArmy(assemblyFort);
                 if (target != assemblyFort && (wholeArmy || CanSpreadAroundFort(assemblyFort)))
                 {
-                    if (target != null) AssignRemainingFortDefenders(assemblyFort, target);
                     // A gun controlling one side need not hold up the teams that can attack from another side.
                     EstimateSiegeFire(assemblyFort, assemblyFort, 240, advance: true, sustained: true,
                         extendedApproach: true, wholeArmy: wholeArmy);
@@ -116,22 +115,6 @@ namespace OpenZ.Sim
                 targetFort = fort;
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
-            }
-        }
-
-        void AssignRemainingFortDefenders(ZObject fort, ZObject selectedTarget)
-        {
-            if (sight.HasLimitedInformation || !fort.GetCreationMovePoint(out int gateX, out int gateY)) return;
-            foreach (var enemy in enemies)
-                if (enemy.Owner == fort.Owner && ZWorld.CountsForElimination(enemy) &&
-                    !GuardsGate(enemy, fort, gateX, gateY)) return;
-
-            // These are the last units keeping the fort alive. Attack the other defenders in parallel.
-            foreach (var guard in enemies)
-            {
-                if (guard == selectedTarget || guard.Owner != fort.Owner || !ZWorld.CountsForElimination(guard)) continue;
-                EstimateSiegeFire(guard, fort, 110, advance: true, sustained: true, extendedApproach: true);
-                AssignSiegeFire(guard, fort, siegeFire, stopAfterVolley: true);
             }
         }
 
@@ -180,13 +163,12 @@ namespace OpenZ.Sim
             return CanHoldSiegePosition(unit, fort, target, x, y, travel, firstHit + unit.AttackSpeed, sustained: true);
         }
 
-        void AssignSiegeFire(ZObject target, ZObject fort, List<SiegeShooter> shooters, bool stopAfterVolley = false)
+        void AssignSiegeFire(ZObject target, ZObject fort, List<SiegeShooter> shooters)
         {
-            stopAfterVolley |= target.Kind == ZKind.Cannon;
             double volley = target.Health;
             foreach (var shooter in shooters)
             {
-                if (stopAfterVolley && volley <= 0) break;
+                if (target.Kind == ZKind.Cannon && volley <= 0) break;
                 var unit = shooter.Unit;
                 if (unit.WithinAttackRadius(target))
                 {
@@ -205,8 +187,12 @@ namespace OpenZ.Sim
                 }
                 planned.Add(unit.Id);
                 siegeCrew.Add(unit);
-                // Only issued or confirmed orders count toward the opening volley.
-                volley -= shooter.Damage;
+                if (target.Kind == ZKind.Cannon)
+                {
+                    // Budget confirmed commitments by their opening shots. Longer-range
+                    // bombardment can then proceed while the suppression teams move in.
+                    volley -= shooter.Damage;
+                }
             }
         }
 
@@ -596,7 +582,8 @@ namespace OpenZ.Sim
 
         bool CanHoldSiegePosition(ZObject unit, ZObject fort, ZObject target, int x, int y, double travel,
             double horizon, bool sustained) =>
-            SiegePositionDamage(unit, fort, target, x, y, travel, horizon, sustained) < unit.Health * .8;
+            SiegePositionDamage(unit, fort, target, x, y, travel, horizon, sustained) <
+                unit.Health * (sustained && target == fort ? 1 : .8);
 
         double SiegePositionDamage(ZObject unit, ZObject fort, ZObject target, int x, int y, double travel,
             double horizon, bool sustained)
@@ -620,8 +607,7 @@ namespace OpenZ.Sim
             {
                 if (guard.IsUnit && world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
                     ZAiGeometry.DistanceSquared(guard, x, y) <= (long)guard.RangeTo(unit) * guard.RangeTo(unit) &&
-                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y) &&
-                    (!guard.LosActive || world.Sight.Clear(guard.CenterX, guard.CenterY, world.Sight.ExemptOf(guard), x, y, 0)))
+                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y))
                     damage += ZAiCombat.Firepower(guard) * firingWindow;
             }
             return damage;
@@ -656,46 +642,32 @@ namespace OpenZ.Sim
                     return true;
                 }
             }
-            double best = horizon, bestArrival = horizon;
-            int bestX = 0, bestY = 0;
+            double best = horizon;
             int bearingCount = extendedApproach ? 16 : sustained ? 5 : 3;
             double angleStep = extendedApproach ? Math.PI / 8 : Math.PI / 5;
-            int outer = range + wallOffset;
-            int inner = wallOffset + ZObject.FortGunMinEdgePx - unit.WidthPix / 2;
-            Search(outer);
-            // Standoff range can leave short-range infantry in the fort gun's envelope.
-            if (extendedApproach && target.IsFort && ZWorld.FortGunDeviation && !fort.FortGunDestroyed &&
-                inner < outer && inner > wallOffset) Search(inner, fortGunDeadZone: true);
-            x = bestX;
-            y = bestY;
-            arrival = bestArrival;
-            return arrival < horizon;
-
-            void Search(int radius, bool fortGunDeadZone = false)
+            for (int bearing = 0; bearing < bearingCount; bearing++)
             {
-                for (int bearing = 0; bearing < bearingCount; bearing++)
+                int offset = bearing % 2 == 0 ? -bearing / 2 : (bearing + 1) / 2;
+                double direction = angle + offset * angleStep;
+                int px = target.CenterX + (int)(Math.Cos(direction) * (range + wallOffset));
+                int py = target.CenterY + (int)(Math.Sin(direction) * (range + wallOffset));
+                if (!CanUsePosition(px, py)) continue;
+                double time = SalvageTravel(unit, px, py, before: Math.Min(best, finishHorizon));
+                if (!double.IsFinite(time)) continue;
+                double score = time;
+                if (extendedApproach)
                 {
-                    int offset = bearing % 2 == 0 ? -bearing / 2 : (bearing + 1) / 2;
-                    double direction = angle + offset * angleStep;
-                    int px = target.CenterX + (int)(Math.Cos(direction) * radius);
-                    int py = target.CenterY + (int)(Math.Sin(direction) * radius);
-                    if (fortGunDeadZone && fort.FortGunCanReach(px, py) || !CanUsePosition(px, py)) continue;
-                    double time = SalvageTravel(unit, px, py, before: Math.Min(best, finishHorizon));
-                    if (!double.IsFinite(time)) continue;
-                    double score = time;
-                    if (extendedApproach)
-                    {
-                        double damage = SiegePositionDamage(unit, fort, target, px, py, time, finishHorizon, sustained);
-                        if (damage >= unit.Health * .8) continue;
-                        score += 12 * damage / Math.Max(1, unit.Health);
-                    }
-                    if (score >= best) continue;
-                    best = score;
-                    bestArrival = time;
-                    bestX = px;
-                    bestY = py;
+                    double damage = SiegePositionDamage(unit, fort, target, px, py, time, finishHorizon, sustained);
+                    if (damage >= unit.Health * (sustained && target == fort ? 1 : .8)) continue;
+                    score += 12 * damage / Math.Max(1, unit.Health);
                 }
+                if (score >= best) continue;
+                best = score;
+                arrival = time;
+                x = px;
+                y = py;
             }
+            return arrival < horizon;
 
             bool CanUsePosition(int px, int py) => unit.InPlannedReach(target, px, py, reach) &&
                 !world.EngageBarrierBetween(px, py, target.CenterX, target.CenterY) &&

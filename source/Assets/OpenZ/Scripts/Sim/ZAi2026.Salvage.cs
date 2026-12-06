@@ -203,6 +203,18 @@ namespace OpenZ.Sim
         double SalvageTravel(ZObject unit, int x, int y, bool boarding = false, double before = double.PositiveInfinity)
         {
             if (x < 0 || y < 0 || x >= world.Map.WidthPix || y >= world.Map.HeightPix) return double.PositiveInfinity;
+            if (boarding && unit.IsMoving && !unit.PathPending && !unit.PathHeld && unit.PathMode == WpMode.Move)
+            {
+                var order = unit.Waypoints[0];
+                var (endX, endY) = unit.PathFinalPoint;
+                if (order.x == x && order.y == y && Math.Abs(endX - x) + Math.Abs(endY - y) <= 16 &&
+                    world.Get(order.refId)?.Type == "flag")
+                {
+                    // Pending or stalled claims fall back to a fresh path estimate.
+                    double eta = Math.Max(0, unit.PathRemaining() - 8) / Math.Max(1, unit.RealMoveSpeed) + ZConst.TICK;
+                    return eta < before ? eta : double.PositiveInfinity;
+                }
+            }
             double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
             if (boarding) distance = Math.Max(0, distance - 8);
             double startTerrain = world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY);

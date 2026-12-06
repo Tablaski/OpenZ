@@ -451,7 +451,8 @@ namespace OpenZ.Sim
 
         bool TryAlternateFlagRoute(ZObject unit)
         {
-            if (unit.PathMode != WpMode.None || unit.AttackObject != null || unit == fortReserve ||
+            if (unit.PathMode != WpMode.None || unit.AttackObject is ZObject engaged && unit.WithinAttackRadius(engaged) ||
+                unit == fortReserve ||
                 IsFrontCover(unit) || OpeningIdle(unit)) return false;
             if (flankFlags.Remove(unit, out var continuation) &&
                 CanUseFlankFlag(unit, continuation) &&

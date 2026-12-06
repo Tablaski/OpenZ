@@ -487,7 +487,8 @@ namespace OpenZ.Sim
         bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true, requireEscape: requireEscape)))
+            if (!(close && tuning.WithdrawalChance > 0 && EscapeReferencePermits(unit, threat) &&
+                TryRetreat(unit, threat, true, requireEscape: requireEscape)))
             {
                 if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);

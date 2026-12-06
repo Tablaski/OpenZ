@@ -8,6 +8,12 @@ namespace OpenZ
     {
         internal const string SoloLabel = "GAMING OPTIONS", RadarLabel = "RADAR LOSS", SoloRadarKey = "oz_vk_solo_radar_loss";
         internal const string ClassicMissileLabel = "MISSILE LAUNCHER", ClassicMissileKey = "oz_vk_solo_classic_missile_launcher";
+        internal const string AiCombatTablesLabel = "AI 2026 COMBAT REFERENCES", AiCombatTablesKey = "oz_vk_ai2026_combat_tables";
+        internal static bool AiCombatTables
+        {
+            get => PlayerPrefs.GetInt(AiCombatTablesKey, 1) != 0;
+            set { PlayerPrefs.SetInt(AiCombatTablesKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
         internal static bool ClassicMissileLauncher
         {
             get => PlayerPrefs.GetInt(ClassicMissileKey, 0) == 1;

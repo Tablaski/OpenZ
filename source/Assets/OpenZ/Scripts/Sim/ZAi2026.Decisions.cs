@@ -251,9 +251,13 @@ namespace OpenZ.Sim
             int approachX = followingPath ? unit.PathTargetX : flag.CenterX;
             int approachY = followingPath ? unit.PathTargetY : flag.CenterY;
             var routeThreat = ThreatAlongMove(unit, approachX, approachY);
-            if (routeThreat != null && ZAiGeometry.Distance(unit, routeThreat) <=
-                1.5 * routeThreat.RangeTo(unit) + ContactLeadDistance(unit, routeThreat) &&
-                LosesImminentContact(unit, routeThreat, travel)) return false;
+            if (routeThreat != null)
+            {
+                double gap = ZAiGeometry.Distance(unit, routeThreat) - routeThreat.RangeTo(unit);
+                double closing = Math.Max(0, routeThreat.AiTravelSpeed) + Math.Max(0, unit.AiTravelSpeed);
+                if (gap <= .5 * routeThreat.RangeTo(unit) + ContactLeadDistance(unit, routeThreat) &&
+                    LosesImminentContact(unit, routeThreat, Math.Max(0, gap) / Math.Max(1, closing))) return false;
+            }
             flagInterceptors.Clear();
             double horizon = travel + 3;
             foreach (var guard in enemies)
@@ -420,11 +424,16 @@ namespace OpenZ.Sim
                 double startGap = ex * ex + ey * ey - reach * reach;
                 double entry = startGap <= 0 ? 0 :
                     startGap / (projection + Math.Sqrt(Math.Max(0, projection * projection - lengthSquared * startGap)));
-                if (entry >= earliest || !UnfavorableApproach(unit, enemy)) continue;
+                if (entry >= earliest) continue;
                 int px = unit.CenterX + (int)(dx * step), py = unit.CenterY + (int)(dy * step);
                 if (world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, px, py) ||
                     enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy), px, py, 0))
                     continue;
+                double contact = Math.Max(0, Math.Sqrt(ex * ex + ey * ey) - enemy.RangeTo(unit)) /
+                    Math.Max(1, enemy.AiTravelSpeed + unit.AiTravelSpeed);
+                if (!UnfavorableApproach(unit, enemy) &&
+                    (enemy.Type != ZFlameTank.Type || HasFireSupport(unit, enemy) ||
+                    !LosesImminentContact(unit, enemy, contact))) continue;
                 earliest = entry;
                 threat = enemy;
             }
@@ -487,14 +496,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool RetainWithdrawal(ZObject unit)
-        {
-            if (!withdrawals.TryGetValue(unit.Id, out var withdrawal) ||
-                world.Time >= withdrawal.Since + withdrawal.Delay || world.Get(withdrawal.Enemy) is not ZObject threat ||
-                !Alive(threat) || !enemies.Contains(threat) || !AlreadyRetreating(unit, threat)) return false;
-            planned.Add(unit.Id);
-            return true;
-        }
+        bool WithdrawalInProgress(ZObject unit) =>
+            withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time < withdrawal.Since + withdrawal.Delay &&
+            world.Get(withdrawal.Enemy) is ZObject threat && Alive(threat) && enemies.Contains(threat) &&
+            AlreadyRetreating(unit, threat);
 
         bool LosesImminentContact(ZObject unit, ZObject enemy, double contact)
         {

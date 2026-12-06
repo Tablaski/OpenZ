@@ -549,8 +549,7 @@ namespace OpenZ.Sim
         }
 
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,
-            out double crewDamage, out ZObject crewThreat, bool crewOnly = false, ZObject oneShotTarget = null,
-            IReadOnlyDictionary<ZObject, double> suppression = null)
+            out double crewDamage, out ZObject crewThreat, bool crewOnly = false, ZObject oneShotTarget = null)
         {
             double damage = 0, peakCrewDamage = 0;
             crewDamage = 0;
@@ -572,9 +571,7 @@ namespace OpenZ.Sim
                     crewOnly && !enemy.CanSnipe || !enemy.CanAttackObject(unit)) continue;
                 double ready = enemy.AiWeaponWait;
                 double firstShot = ready;
-                double activeUntil = suppression != null && suppression.TryGetValue(enemy, out double suppressedAt)
-                    ? Math.Min(duration, suppressedAt) : duration;
-                if (firstShot > activeUntil) continue;
+                if (firstShot > duration) continue;
                 int reach = enemy.RangeTo(unit);
                 contacts.TryGetValue(enemy.Id, out var contact);
                 int enemyX = enemy.CenterX, enemyY = enemy.CenterY;
@@ -590,7 +587,6 @@ namespace OpenZ.Sim
                 double damageToCrew = 0;
                 foreach (var (px, py, time) in samples)
                 {
-                    if (time > activeUntil) break;
                     if (time + halfStep < ready || time < firstShot && driverRate <= 0) continue;
                     double lookAhead = Math.Min(time, 2);
                     int ex = enemyX + (int)(lookAhead * contact.Vx);
@@ -601,7 +597,7 @@ namespace OpenZ.Sim
                         enemy.LosActive && !world.Sight.Clear(ex, ey, world.Sight.ExemptOf(enemy), px, py, 0)) continue;
                     if (driverRate > 0)
                     {
-                        double exposure = Math.Max(0, Math.Min(activeUntil, time + halfStep) -
+                        double exposure = Math.Max(0, Math.Min(duration, time + halfStep) -
                             Math.Max(ready, time - halfStep));
                         damageToCrew += driverRate * exposure;
                     }

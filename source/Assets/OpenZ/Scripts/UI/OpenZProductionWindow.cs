@@ -236,8 +236,10 @@ namespace OpenZ
             }
             var m = Mouse.current; var kb = Keyboard.current; if (m == null) return;
             var b = Building;
+            var menus = Multiplayer.DuelRuntime.I ? Multiplayer.DuelRuntime.I.Menus : null;
+            bool chatOpen = menus && menus.MatchChatOpen;
             if (b != null && (b.Owner != hud.Player || W.Get(b.Id) == null)) { Close(); b = null; }            // captured or gone (gwproduction.cpp:106-111)
-            if (b != null && kb != null && kb.escapeKey.wasPressedThisFrame && !hud.Rally.Armed && hud.input.Placing == null && !hud.Modal) { Close(); b = null; }
+            if (!chatOpen && b != null && kb != null && kb.escapeKey.wasPressedThisFrame && !hud.Rally.Armed && hud.input.Placing == null && !hud.Modal) { Close(); b = null; }
             // Zod (zplayer.cpp:3313-3331, zplayer_events.cpp:229-232) opens the window on the PRESS on an own fort / factory with no
             // own unit under the pointer and keeps the selection, so a box-select that began on a building opened the menu instead
             // of the box. b30: the window opens when that press is let go as a CLICK: still on the same building, the pointer
@@ -245,7 +247,8 @@ namespace OpenZ
             // PlayerInput as a box by OpenZHud.Update, which also closes an open window). The selection is kept as before
             // (OpenZHud holds that press back from PlayerInput). Any other press on the map closes the window (and PlayerInput
             // deselects / starts a box as usual).
-            if (m.leftButton.wasPressedThisFrame && !hud.Modal && b != null && hud.PressCapture == OpenZHud.Capture.None && hud.input.Placing == null) { Close(); b = null; }
+            if (!chatOpen && m.leftButton.wasPressedThisFrame && !hud.Modal && b != null && hud.PressCapture == OpenZHud.Capture.None &&
+                hud.input.Placing == null && !(menus && menus.MatchChatOwnsPointer(m.position.ReadValue()))) { Close(); b = null; }
             if (m.leftButton.wasReleasedThisFrame && !hud.Modal && hud.PressCapture == OpenZHud.Capture.Building && hud.PressBuilding != null)
             {
                 Vector2 up = m.position.ReadValue(); float slop = OpenZHud.BuildingClickSlopPx;

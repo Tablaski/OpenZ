@@ -14,7 +14,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus : MonoBehaviour
     {
-        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
+        enum Page { Entry, Connect, Lobby, Loading, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
         Page page, builtPage;
         bool pauseWasOpen;
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
@@ -30,8 +30,6 @@ namespace OpenZ.Multiplayer
         OzText ping, lobbyConnectionStatus, planningTime;
         Image planningProgress;
         InputField chatField;
-        OzText chatHistory;
-        int chatHistoryLines;
         ScrollRect lobbyChatScroll;
         Text lobbyChatLog;
         float onlineChatPosition;
@@ -43,7 +41,7 @@ namespace OpenZ.Multiplayer
             (EventSystem.current && EventSystem.current.currentSelectedGameObject &&
              EventSystem.current.currentSelectedGameObject.TryGetComponent<InputField>(out var input) && input.isFocused);
         Key ChatKey => (Key)PlayerPrefs.GetInt("oz_duel_chat_key", (int)Key.Enter);
-        public bool CapturesInput => page != Page.Entry || R.RoomModerationActive ||
+        public bool CapturesInput => page != Page.Entry || MatchChatOpen || R.RoomModerationActive ||
             multiplayerNoticeTitle != null || (R.InMatch && !R.Playing && !R.Planning);
         public void Refresh() { dirty = true; }
         internal void ShowMultiplayerEntry()
@@ -174,6 +172,7 @@ namespace OpenZ.Multiplayer
         public void CloseOverlay()
         {
             if (page == Page.RoomPlayers) R.EndRoomModeration();
+            CloseMatchChat();
             FindFirstObjectByType<OpenZPauseMenu>()?.Close();
             page = Page.Entry;
             dirty = true;
@@ -187,10 +186,15 @@ namespace OpenZ.Multiplayer
             if (notices.Count > 4) notices.RemoveAt(0);
             if (page == Page.Entry) dirty = true;
         }
-        public void OpenChat() { if (R.MatchMenusBlocked) return; FindFirstObjectByType<OpenZPauseMenu>()?.Close(); page = Page.Chat; dirty = true; }
         void Awake() { name = PlayerPrefs.GetString("oz_duel_name", "PLAYER"); }
         void Update()
         {
+            if (botRenameOverlay)
+            {
+                if (page != botRenamePage) CloseBotRename();
+                else if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                { CloseBotRename(); return; }
+            }
             TickFindPlayers();
             int proposalWait = (int)Math.Ceiling(R.ProposalWait);
             if (proposalWait != lastProposalWait) { lastProposalWait = proposalWait; if (page == Page.Lobby) dirty = true; }
@@ -229,7 +233,7 @@ namespace OpenZ.Multiplayer
             if (page == Page.Diagnostics && !R.Playing) { page = Page.Entry; dirty = true; }
             if (!R.EndLobbyOpen && !R.MatchMenusBlocked && R.InMatch && Keyboard.current != null)
             {
-                bool battlefieldInput = page == Page.Entry && !pauseOpen && !OzConfirm.Blocks && !IsTyping;
+                bool battlefieldInput = page == Page.Entry && !pauseOpen && !OzConfirm.Blocks && !MatchChatOpen && !IsTyping;
                 if ((R.Playing || R.Planning) && battlefieldInput && CornerGesture(right: true))
                     Replay.DebugSession.For(R.Game)?.ToggleArmed();
                 else if (R.Playing)
@@ -263,6 +267,7 @@ namespace OpenZ.Multiplayer
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
             if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if (botRenamePanel) botRenamePanel.localScale = root.localScale;
             UpdatePvPStrip();
             if (unitDialog)
             {
@@ -277,11 +282,6 @@ namespace OpenZ.Multiplayer
         }
         void Build()
         {
-            // Keep the active chat field, including its caret and selection, through refreshes.
-            if (page == Page.Chat && builtPage == Page.Chat && chatField)
-            {
-                return;
-            }
             builtPage = page;
             findMenuWordmark = null;
             if (page != Page.Lobby)
@@ -302,11 +302,14 @@ namespace OpenZ.Multiplayer
             setupMarker = null;
             setupProfileViewport = setupPresetViewport = null;
             unitDialog = null;
+            if (chatNotices && OpenZHud.I) OpenZHud.I.RemoveBlocker(chatNotices);
+            chatNotices = null;
+            matchChatObstacles.Clear();
             if (overlayRoot) { overlayRoot.gameObject.SetActive(false); Destroy(overlayRoot.gameObject); }
             if (page != Page.Lobby && page != Page.Skirmish) ReleaseLobbyFlyby();
             lobbyFlybyImage = null;
             ping = lobbyConnectionStatus = planningTime = null; planningProgress = null; chatField = null;
-            chatHistory = null; lobbyChatScroll = null; lobbyChatLog = null;
+            lobbyChatScroll = null; lobbyChatLog = null;
             if (!canvas)
             {
                 var go = new GameObject("DuelCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -315,6 +318,12 @@ namespace OpenZ.Multiplayer
                 var scaler = go.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1;
             }
             root = Hud.Node("Duel", canvas.transform); root.Fill();
+            if (matchChatPanel) matchChatPanel.SetAsLastSibling();
+            if (botRenameOverlay)
+            {
+                if (page == botRenamePage) botRenameOverlay.SetAsLastSibling();
+                else CloseBotRename();
+            }
             overlayRoot = root;
             bool framedMenu = MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
             if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
@@ -344,6 +353,7 @@ namespace OpenZ.Multiplayer
                 if (R.Planning || ZGame.I && ZGame.I.SkirmishPlanningSeconds > 0)
                 {
                     var banner = Panel("OPENING ORDERS", 24, 922, 600, 74);
+                    matchChatObstacles.Add(banner);
                     var countdownBacking = Hud.Img(banner, "Countdown backing", new Color(.1f, .12f, .09f, .92f));
                     countdownBacking.rectTransform.Fill(); countdownBacking.transform.SetAsFirstSibling(); countdownBacking.raycastTarget = false;
                     planningTime = Hud.Label(banner, "Countdown", "", 28, OzUi.Amber).At(576, 14, OzH.R, false, 190);
@@ -353,24 +363,12 @@ namespace OpenZ.Multiplayer
                     planningProgress = Hud.Img(track.transform, "Time remaining", OzUi.Amber);
                     planningProgress.rectTransform.Fill(); planningProgress.raycastTarget = false;
                 }
-                if (R.Playing && !FindObjectsByType<OpenZPauseMenu>(FindObjectsSortMode.None).Any(p => p.IsOpen))
-                    for (int i = 0; i < notices.Count; i++)
-                    {
-                        float y = 922 - (notices.Count - 1 - i) * 78;
-                        var entry = notices[i];
-                        var notice = entry.chat
-                            ? Button(root, "", 24, y, 1040, OpenChat, false, true, 74)
-                            : Panel("", 24, y, 1040, 74);
-                        notice.name = entry.chat ? "Incoming chat" : "Match notice";
-                        Label(notice, entry.text, 14, 10, 1010, 17, OzUi.Ink).Body(14, 10, 1010);
-                        if (entry.chat) FindFirstObjectByType<OpenZHud>()?.AddBlocker(notice);
-                    }
+                if (R.Playing && !pauseWasOpen) BuildMatchNotices();
                 BuildMultiplayerNotice();
                 return;
             }
             if (page == Page.ReplayViewer) { BuildReplayViewer(); return; }
             if (page == Page.ReplayLiveNote) { BuildLiveReplayNotes(); return; }
-            if (page == Page.Chat) { BuildChat(); return; }
             if (page == Page.RoomVote) { BuildMapChange(); return; }
             if (page == Page.Diagnostics) { BuildDiagnosticsPanel(); return; }
             if (page == Page.MatchRequest || page == Page.Reconnect) { BuildMatchRequestPage(); return; }
@@ -404,7 +402,6 @@ namespace OpenZ.Multiplayer
             else if (page == Page.Portfolio) BuildPortfolio();
             else if (page == Page.ReplayLibrary) BuildReplayLibrary();
             else if (page == Page.Lobby) { if (R.SkirmishRoom) BuildOnlineRoom(); else BuildLobby(); }
-            else if (page == Page.Game) BuildGameMenu();
             else if (page == Page.End)
             {
                 bool won = R.Game.World.IsWinningSeat(R.LocalTeam);
@@ -422,6 +419,7 @@ namespace OpenZ.Multiplayer
         {
             var panel = Hud.Img(root, "Paused match", OzUi.GM950);
             panel.rectTransform.TL(710, 457, 500, 166);
+            matchChatObstacles.Add(panel.rectTransform);
             Label(panel.transform, "MATCH PAUSED", 24, 16, 452, 28, OzUi.Ink);
             Label(panel.transform, R.OwnsMatchPause ? $"Hold Esc for {OpenZPauseMenu.DuelEscapeHoldSeconds} seconds to resume." : R.MatchPausePlayer + " paused the match.",
                 24, 60, 452, 18, OzUi.Muted).Body(24, 60, 452);
@@ -1452,21 +1450,6 @@ namespace OpenZ.Multiplayer
             ReleaseLobbyFlyby();
             if (mapPreview) Destroy(mapPreview);
         }
-        void BuildGameMenu()
-        {
-            OpenChat();
-        }
-        void BuildChat()
-        {
-            BuildChatPanel(70, 750, 920, 290);
-            Button(root, "CLOSE CHAT", 1020, 960, 240, CloseOverlay);
-            FocusChatField();
-        }
-        void FocusChatField()
-        {
-            EventSystem.current.SetSelectedGameObject(chatField.gameObject);
-            chatField.ActivateInputField();
-        }
         void BuildLobbyChat()
         {
             var panel = Panel("LOBBY CHAT", 80, 776, 1740, 211);
@@ -1483,27 +1466,9 @@ namespace OpenZ.Multiplayer
             Button(panel, "SEND", 1574, 151, 142, SendChat);
         }
 
-        void BuildChatPanel(float x, float y, float w, float h)
-        {
-            var panel = Panel("TEXT CHAT", x, y, w, h);
-            chatHistoryLines = h > 200 ? 5 : 2;
-            float historyY = 48;
-            if (R.CanChooseChatAudience)
-            {
-                Button(panel, "TO TEAM", 20, 48, 130, () => { R.ChatToAll = false; dirty = true; }, !R.ChatToAll, height: 30);
-                Button(panel, "TO ALL", 158, 48, 130, () => { R.ChatToAll = true; dirty = true; }, R.ChatToAll, height: 30);
-                historyY = 86;
-                chatHistoryLines = Math.Max(1, chatHistoryLines - 1);
-            }
-            chatHistory = Label(panel, "", 20, historyY, w - 40, 17, OzUi.Ink);
-            RefreshChatHistory();
-            chatField = Input(panel, "", 20, h - 62, w - 210, chat, v => chat = v, 240);
-            chatField.onSubmit.AddListener(_ => SendChat());
-            Button(panel, "SEND", w - 175, h - 62, 150, SendChat);
-        }
         internal void RefreshChatHistory()
         {
-            chatHistory?.Set(string.Join("\n", R.Chat.Skip(Math.Max(0, R.Chat.Count - chatHistoryLines))));
+            RefreshMatchChatHistory();
             if (!lobbyChatLog || !lobbyChatScroll) return;
             var content = lobbyChatScroll.content;
             float viewport = lobbyChatScroll.viewport.rect.height;
@@ -1540,12 +1505,12 @@ namespace OpenZ.Multiplayer
             return true;
         }
 
-        void SendChat()
+        void SendChat() => SendChat(chatField);
+        void SendChat(InputField field)
         {
             R.SendChat(chat);
             chat = "";
-            chatField.SetTextWithoutNotify(chat);
-            if (page == Page.Chat) FocusChatField();
+            field.SetTextWithoutNotify(chat);
         }
         void Leave() => LeaveRoom(retry: false);
 
@@ -1610,11 +1575,12 @@ namespace OpenZ.Multiplayer
                 legacy.verticalOverflow = VerticalWrapMode.Truncate;
             }
         }
-        InputField Input(Transform parent, string caption, float x, float y, float w, string value, Action<string> change, int max)
+        InputField Input(Transform parent, string caption, float x, float y, float w, string value, Action<string> change, int max,
+            float height = 46, int fontSize = 19, float padding = 12)
         {
             if (caption != "") Label(parent, caption, x, y - 30, w, 16, OzUi.Muted);
-            var box = Hud.Img(parent, "Input", OzUi.GM950); box.rectTransform.TL(x, y, w, 46); box.raycastTarget = true;
-            var text = Hud.Node("Text", box.transform).gameObject.AddComponent<Text>(); text.font = HudFonts.Body; text.fontSize = 19; text.color = OzUi.Ink; text.alignment = TextAnchor.MiddleLeft; text.rectTransform.Fill(12, 0, 12, 0); text.supportRichText = false;
+            var box = Hud.Img(parent, "Input", OzUi.GM950); box.rectTransform.TL(x, y, w, height); box.raycastTarget = true;
+            var text = Hud.Node("Text", box.transform).gameObject.AddComponent<Text>(); text.font = HudFonts.Body; text.fontSize = fontSize; text.color = OzUi.Ink; text.alignment = TextAnchor.MiddleLeft; text.rectTransform.Fill(padding, 0, padding, 0); text.supportRichText = false;
             var input = box.gameObject.AddComponent<InputField>(); input.textComponent = text; input.characterLimit = max; input.text = value; input.onValueChanged.AddListener(v => change(v));
             return input;
         }

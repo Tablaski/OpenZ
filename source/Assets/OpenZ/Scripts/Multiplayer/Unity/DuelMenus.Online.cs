@@ -79,7 +79,7 @@ namespace OpenZ.Multiplayer
                     member.Ready, member.Id == hosted.HostId, member.Id == hosted.HostId, member.Seat.Role == MatchSeatRole.Observer)).ToArray()
                 : joined.Humans.Select(member => new OnlinePerson(member.Id, member.Name, member.Position, member.Alliance,
                     member.Ready, member.Host, member.Local, member.Observer)).ToArray();
-            var bots = hosted?.Bots ?? joined.Bots.Select(bot => new RoomBot(bot.Position, bot.Alliance, bot.Difficulty)).ToArray();
+            var bots = hosted?.Bots ?? joined.Bots.Select(bot => new RoomBot(bot.Position, bot.Alliance, bot.Difficulty, bot.Name)).ToArray();
             var closed = hosted?.ClosedPositions ?? joined.Closed;
             var local = people.First(person => person.Local);
             string[] tabs = { "MAP", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER BALANCING", "BATTLE RULES" };
@@ -444,8 +444,11 @@ namespace OpenZ.Multiplayer
                 else if (botsBySeat.TryGetValue(seat, out var bot))
                 {
                     OzAiMapBadge.Head(row.transform, new OzRect(72, 5, 21, 21));
-                    Label(row.transform, freeForAll ? "AI · " + ZAiDifficulty.Label(bot.Difficulty) : "AI Bot " + (seat + 1),
-                        99, 9, 171, 16, OzUi.Ink);
+                    FitBotName(Label(row.transform, bot.DisplayName, 99, 9, 171, 16, OzUi.Ink));
+                    if (editable)
+                        Button(row.transform, "RENAME", 315, 5, 76, () => OpenBotRename(R.HostedRoom, seat), height: 26);
+                    if (freeForAll)
+                        Label(row.transform, ZAiDifficulty.Label(bot.Difficulty), 406, 10, 160, 14, OzUi.Muted);
                     if (!freeForAll)
                     {
                         bool modern = ZAiDifficulty.IsModern(bot.Difficulty);
@@ -1084,7 +1087,7 @@ namespace OpenZ.Multiplayer
                 return;
             }
             var roster = people.Where(person => person.Seat >= 0).Select(person => (person.Seat, person.Name, person.Team, Bot: false))
-                .Concat(bots.Select(bot => (Seat: bot.Position, Name: "AI Bot " + (bot.Position + 1), Team: bot.Alliance, Bot: true)))
+                .Concat(bots.Select(bot => (Seat: bot.Position, Name: bot.DisplayName, Team: bot.Alliance, Bot: true)))
                 .OrderBy(member => member.Seat).ToArray();
             if (roster.Length == 0) return;
             if (!roster.Any(member => member.Seat == onlinePlayerSeat)) onlinePlayerSeat = roster[0].Seat;
@@ -1134,7 +1137,9 @@ namespace OpenZ.Multiplayer
                 if (member.Bot) OzAiMapBadge.Head(card, new OzRect(43, 11, 20, 20));
                 int nameX = member.Bot ? 70 : 44;
                 Color ink = activeCard ? OzUi.GM950 : OzUi.Ink;
-                Label(card, member.Name, nameX, 12, (modified ? 219 : 241) - nameX, 17, ink).graphic.raycastTarget = false;
+                var nameLabel = Label(card, member.Name, nameX, 12, (modified ? 219 : 241) - nameX, 17, ink);
+                nameLabel.graphic.raycastTarget = false;
+                if (member.Bot) FitBotName(nameLabel);
                 if (modified)
                     Hud.Icon(card, "Custom player balancing", "wrench", 224, 12, 18, activeCard ? ink : OzUi.Amber).raycastTarget = false;
             }

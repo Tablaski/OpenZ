@@ -44,6 +44,7 @@ namespace OpenZ.Multiplayer
         {
             public int Position, Alliance;
             public Sim.ZBotDifficulty Difficulty;
+            public string Name;
         }
 
         public string Map;
@@ -154,7 +155,7 @@ namespace OpenZ.Multiplayer
                 StartBlocker = room.StartBlocker, CanLaunch = room.CanLaunch, Launched = room.Launched, MatchLoaded = room.MatchLoaded,
                 Humans = room.Members.Select(member => RoomSnapshot.Human.FromMember(member, room.HostId, guest, room.RosterId(member.Id))).ToArray(),
                 Bots = room.Bots.Select(bot => new RoomSnapshot.Bot
-                { Position = bot.Position, Alliance = bot.Alliance, Difficulty = bot.Difficulty }).ToArray(),
+                { Position = bot.Position, Alliance = bot.Alliance, Difficulty = bot.Difficulty, Name = bot.Name }).ToArray(),
                 Rules = room.Rules, Closed = room.ClosedPositions, Compatibility = compatibility, ModeratingPlayers = moderatingPlayers,
             };
             return peer.Send(MultiplayerRoomPackets.Snapshot(view));
@@ -243,6 +244,11 @@ namespace OpenZ.Multiplayer
                 incoming.Humans.Count(member => member.Local) != 1 || incoming.Humans.Count(member => member.Host) != 1 ||
                 (View != null && (incoming.Sequence <= View.Sequence || incoming.Revision < View.Revision))) return false;
             if (blocked && incoming.Rules?.Valid != true) incoming.Rules = new SkirmishRules();
+            foreach (var bot in incoming.Bots)
+            {
+                try { bot.Name = RoomBot.NormalizeName(bot.Name); }
+                catch (ArgumentException) { bot.Name = null; }
+            }
             View = incoming;
             return true;
         }

@@ -6,6 +6,15 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open 
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.296 (6 Dec 2026)
+
+- Solo + Multiplayer — In solo and Skirmish, AI 2026 can reposition to isolate an opponent and keep firing during a withdrawal when the unit supports moving fire. Zod searches more angles, while Skilled and Alright use shorter searches.
+- Solo — AI 2026 can also look for a safe way to close in on a wounded opponent.
+- Multiplayer — Use battlefield chat during a match and rename bots in hosted Skirmish lobbies.
+- Replay Games — Debug review labels marked areas separately from marked points.
+- Solo + Multiplayer — The Pyro Tank has updated barrel materials and firing effects.
+- Controls — A default production shortcut moves from R to F. Saved bindings are preserved.
+
 ## OpenZ-VK 1.5.295 (6 Dec 2026)
 
 - Replay Games — A local review inbox separates pending Debug reports from recorded matches. Replay IDs and report IDs can be copied for discussion, and reports can open their embedded incident replay or screenshot.

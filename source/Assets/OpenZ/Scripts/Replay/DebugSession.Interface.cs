@@ -790,13 +790,16 @@ namespace OpenZ.Replay
         DebugMark BattlefieldHighlights(DebugFrame frame, bool repaint)
         {
             DebugMark pointedArea = null;
+            int areaNumber = 0;
             foreach (var mark in marks.Where(item => item.tick <= selectedTick).GroupBy(item => item.number)
-                .Select(group => group.OrderByDescending(item => item.tick).First()))
+                .OrderBy(group => group.Key).Select(group => group.OrderByDescending(item => item.tick).First()))
             {
                 if (mark.removed) continue;
                 if (mark.unit < 0)
                 {
-                    if (DrawArea(mark.x, mark.y, mark.endX, mark.endY, mark.areaHeight, out var origin) && Marker(origin, mark.number, repaint))
+                    areaNumber++;
+                    if (DrawArea(mark.x, mark.y, mark.endX, mark.endY, mark.areaHeight, out var origin) &&
+                        Marker(origin, areaNumber, repaint, "A"))
                         pointedArea = mark;
                     continue;
                 }
@@ -1060,7 +1063,7 @@ namespace OpenZ.Replay
             }
         }
 
-        bool Marker(Vector2 point, int number, bool repaint)
+        bool Marker(Vector2 point, int number, bool repaint, string prefix = "#")
         {
             var rect = new Rect(point.x - 19, point.y - 12, 38, 24);
             if (repaint)
@@ -1068,7 +1071,7 @@ namespace OpenZ.Replay
                 Fill(rect, Panel);
                 Outline(rect, MarkColor, 2);
                 marker.normal.textColor = MarkColor;
-                GUI.Label(rect, $"#{number}", marker);
+                GUI.Label(rect, $"{prefix}{number}", marker);
             }
             return rect.Contains(Event.current.mousePosition);
         }

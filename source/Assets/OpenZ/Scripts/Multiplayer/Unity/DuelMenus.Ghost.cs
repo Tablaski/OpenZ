@@ -98,6 +98,7 @@ namespace OpenZ.Multiplayer
 
         internal bool HideGhostLocalPointer(Vector2 pointer) => page == Page.Entry && ghostBand && ghostBand.gameObject.activeInHierarchy &&
             R.GhostFollowing && R.CurrentGhostView != null && Application.isFocused && !OpenZHud.Contains(ghostBand, pointer) &&
+            !MatchChatOwnsPointer(pointer) &&
             pointer.x >= 0 && pointer.y >= 0 && pointer.x < Screen.width && pointer.y < Screen.height;
 
         internal void TickGhostView()
@@ -205,7 +206,7 @@ namespace OpenZ.Multiplayer
         void HandleGhostKeys()
         {
             var kb = Keyboard.current;
-            if (page != Page.Entry || kb == null || !R.Playing || !R.MatchGhost || IsTyping || OzConfirm.Blocks ||
+            if (page != Page.Entry || kb == null || !R.Playing || !R.MatchGhost || MatchChatOpen || IsTyping || OzConfirm.Blocks ||
                 OpenZHud.I && OpenZHud.I.Pause && OpenZHud.I.Pause.IsOpen) return;
             if (kb.qKey.wasPressedThisFrame) R.CycleGhostTarget(-1);
             if (kb.eKey.wasPressedThisFrame) R.CycleGhostTarget(1);

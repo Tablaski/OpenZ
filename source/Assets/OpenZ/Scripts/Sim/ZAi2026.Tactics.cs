@@ -198,10 +198,11 @@ namespace OpenZ.Sim
 
         bool ReviewApproachingThreat(ZObject unit)
         {
-            if (tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
+            if (!unit.IsRobot || tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
                 !unit.CanAttack()) return false;
             var threat = NearTankContact(unit, out _);
-            if (threat == null || !ShouldWithdraw(unit, threat, Engagement(unit, threat, openingAttack: true))) return false;
+            if (threat == null || AlreadyRetreating(unit, threat) ||
+                !ShouldWithdraw(unit, threat, Engagement(unit, threat, openingAttack: true))) return false;
             return BackOut(unit, threat, requireEscape: true, anticipate: true);
         }
 

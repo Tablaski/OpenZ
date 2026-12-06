@@ -215,7 +215,7 @@ namespace OpenZ.Sim
             foreach (var site in flag.LinkedObjects)
                 if (site.IsProducer && !site.IsFort && !site.Destroyed)
                 {
-                    return CanSecureProductionFlag(unit, flag);
+                    return CanSecureProductionFlag(unit, flag, out _);
                 }
             return false;
         }

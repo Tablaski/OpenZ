@@ -580,7 +580,7 @@ namespace OpenZ.Sim
                 if (CannonNotPlacable(o, x, right, y, bottom)) return false;
             }
             if (!GunGroundOk(tx, ty)) return false;                                                    // DV80 gun ground: not on water, not on impassable ground (ZWorld.GunGround.cs)
-            return GunSiteReachable(b, z, tx, ty);
+            return true;
         }
         static bool WithinSelection(ZObject o, int l, int r, int t, int btm) =>
             !(l >= o.LocX + o.WidthPix || r <= o.LocX || t >= o.LocY + o.HeightPix || btm <= o.LocY);   // zobject.cpp:940-951

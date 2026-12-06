@@ -547,9 +547,12 @@ namespace OpenZ.Sim
             if (!ReviewApproachingThreat(unit) || unit.Waypoints.Count != 0) return;
             var threat = ThreatAlongMove(unit, x, y, includeFixed: order.mode == WpMode.Move) ??
                 NearTankContact(unit, out _);
-            if (threat != null)
-                stoppedApproaches[unit.Id] =
-                    (order, x, y, unit.CenterX, unit.CenterY, threat, threat.CenterX, threat.CenterY);
+            if (threat == null) return;
+            stoppedApproaches[unit.Id] =
+                (order, x, y, unit.CenterX, unit.CenterY, threat, threat.CenterX, threat.CenterY);
+            if (level != ZBotDifficulty.Zod) return;
+            planned.Remove(unit.Id);
+            if (!TryAlternateFlagRoute(unit)) planned.Add(unit.Id);
         }
 
         bool RepeatsStoppedApproach(ZObject unit, int target, int x, int y)

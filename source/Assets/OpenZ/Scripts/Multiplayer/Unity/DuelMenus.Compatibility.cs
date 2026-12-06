@@ -92,14 +92,14 @@ namespace OpenZ.Multiplayer
             DrawRoomUpdatePrompt(() => { updatePromptSeen = true; dirty = true; }, inLobby: true);
         }
 
-        void DrawRoomUpdatePrompt(Action close, bool inLobby = false)
+        void DrawRoomUpdatePrompt(Action close, bool inLobby = false, string backLabel = "BACK TO MENU")
         {
             var panel = OnlineDialog("A COMPATIBLE BUILD IS REQUIRED", 528, 370, 864, 300, "CLOSE", close);
             Label(panel, inLobby ? "This lobby needs a compatible build before you can play." :
                 "The host removed you because this lobby needs a compatible build.", 32, 90, 800, 22, OzUi.Ink);
             Label(panel, "Download the latest OpenZ-VK release on GitHub, then rejoin the lobby.", 32, 135, 800, 19, OzUi.Muted);
             Button(panel, "DOWNLOAD ON GITHUB", 32, 212, 312, () => Application.OpenURL(FindReleasePage), true, height: 52);
-            Button(panel, inLobby ? "STAY IN LOBBY" : "BACK TO MENU", 366, 212, 262, close, height: 52);
+            Button(panel, inLobby ? "STAY IN LOBBY" : backLabel, 366, 212, 262, close, height: 52);
         }
 
         void DrawUnavailableOnlineMap()

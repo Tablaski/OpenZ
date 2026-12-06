@@ -68,7 +68,23 @@ namespace OpenZ.Multiplayer
         }
 
         internal void ShowRoomPlayers() { FindFirstObjectByType<OpenZPauseMenu>()?.Close(); roomModeration = null; page = Page.RoomPlayers; dirty = true; }
-        public void ShowError() { page = Page.Error; dirty = true; }
+        public void ShowError()
+        {
+            bool failedHandoff = findHandoff;
+            ReleaseFindRoomInvitations();
+            findRoomSession |= failedHandoff;
+            findHandoff = findHostByLink = false;
+            page = Page.Error;
+            if (failedHandoff && !RoomUpdateRequired)
+            {
+                findBanner = R.Status;
+                R.Close();
+                findRoomSession = false;
+                page = Page.FindPlayers;
+            }
+            dirty = true;
+        }
+        bool RoomUpdateRequired => R.Status?.EndsWith(RoomCompatibility.UpdateNotice, StringComparison.Ordinal) == true;
         public void ShowInGameMenu() { if (R.MatchMenusBlocked) return; CloseOverlay(); FindFirstObjectByType<OpenZPauseMenu>()?.Open(); }
         public void ShowCommunications() { OpenChat(); }
         internal void ShowRoomVote()
@@ -305,15 +321,15 @@ namespace OpenZ.Multiplayer
             }
             else if (page == Page.Error)
             {
-                if (R.Status?.EndsWith(RoomCompatibility.UpdateNotice, StringComparison.Ordinal) == true)
+                Action back = findRoomSession ? ReturnToFindPlayers : Leave;
+                if (RoomUpdateRequired)
                 {
-                    DrawRoomUpdatePrompt(Leave);
+                    DrawRoomUpdatePrompt(back, backLabel: findRoomSession ? "FIND PLAYERS" : "BACK TO MENU");
                     return;
                 }
                 Label(root, "CONNECTION LOST", 180, 300, 1400, 34, OzUi.AlertText);
                 Label(root, R.Status, 180, 370, 1400, 22, OzUi.Ink);
-                Button(root, "BACK TO MENU", 180, 470, 400, Leave);
-                Button(root, "ADVANCED TCP/IP", 180, 565, 600, () => { Leave(); advanced = true; ShowConnect(); });
+                Button(root, findRoomSession ? "BACK TO FIND PLAYERS" : "BACK TO MENU", 180, 470, 400, back);
             }
         }
 
@@ -1423,7 +1439,14 @@ namespace OpenZ.Multiplayer
             chatField.SetTextWithoutNotify(chat);
             if (page == Page.Chat) FocusChatField();
         }
-        void Leave() { R.Close(); CloseOverlay(); if (SceneManager.GetActiveScene().name != "MainMenu") SceneManager.LoadSceneAsync("MainMenu"); }
+        void Leave()
+        {
+            ReleaseFindRoomInvitations();
+            findRoomSession = findHandoff = findHostByLink = false;
+            R.Close();
+            CloseOverlay();
+            if (SceneManager.GetActiveScene().name != "MainMenu") SceneManager.LoadSceneAsync("MainMenu");
+        }
         public void LeaveMatch() { Leave(); }
         RectTransform Panel(string title, float x, float y, float w, float h)
         {

@@ -42,7 +42,7 @@ namespace OpenZ.Multiplayer
         public static string ValidateService(string value)
         {
             if (!TryServiceUri(value, out var uri))
-                throw new ArgumentException("Online play is not configured yet. Set up the invitation service first, or use Advanced TCP/IP.");
+                throw new ArgumentException("Online play is not configured. Set up the invitation service first.");
             return uri.GetLeftPart(UriPartial.Authority);
         }
 
@@ -235,8 +235,8 @@ namespace OpenZ.Multiplayer
                 // Signaling is no longer needed; closing it does not close the peer connection.
                 return peer;
             }
-            catch (DllNotFoundException) { throw new IOException("The WebRTC library is missing. Reinstall the complete player folder or use Advanced TCP/IP."); }
-            catch (OperationCanceledException) { throw new IOException("Connection cancelled or timed out. " + RelayNotice + " Try a new invitation or Advanced TCP/IP."); }
+            catch (DllNotFoundException) { throw new IOException("The WebRTC library is missing. Reinstall the complete player folder."); }
+            catch (OperationCanceledException) { throw new IOException("Connection cancelled or timed out. " + RelayNotice + " Try a new invitation."); }
             finally
             {
                 var signaling = socket; socket = null;

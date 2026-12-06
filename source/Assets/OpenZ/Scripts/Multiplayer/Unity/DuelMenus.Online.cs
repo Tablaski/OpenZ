@@ -737,8 +737,9 @@ namespace OpenZ.Multiplayer
                 var row = FindRow(list, i, listWidth, rowHeight, selected);
                 Label(row, player.name, 16, 15, 438, 21, OzUi.Ink);
                 Label(row, player.activity, 468, 17, 308, 18, OzUi.Muted);
-                Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 804, 7, 152,
-                    () => ToggleFindSelection(player.id, slots), enabled: selected || !invited && findSelected.Count < slots, height: 40);
+                Button(row, selected ? "REMOVE" : invited ? "CANCEL INVITE" : "SELECT", 777, 7, 179,
+                    () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, slots); },
+                    enabled: selected || invited || findSelected.Count < slots, height: 40);
             }
             if (!findAvailable)
             {

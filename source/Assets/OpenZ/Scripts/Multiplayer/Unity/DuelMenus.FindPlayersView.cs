@@ -114,9 +114,10 @@ namespace OpenZ.Multiplayer
                         ? "Measure latency to this player over Epic Online Services. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
-                Button(row, selected ? "REMOVE" : invited ? "INVITED" : "SELECT", 801, 12, 122,
-                    () => ToggleFindSelection(player.id, inviteSlots),
-                    enabled: selected || !invited && player.activity != "In Multiplayer" && findSelected.Count < inviteSlots, height: 43);
+                var selection = Button(row, selected ? "REMOVE" : invited ? "CANCEL" : "SELECT", 801, 12, 122,
+                    () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, inviteSlots); },
+                    enabled: selected || invited || player.activity != "In Multiplayer" && findSelected.Count < inviteSlots, height: 43);
+                if (invited) AddLobbyTip(selection, hint, "Cancel the invitation and release its reservation.");
                 Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
                     enabled: !FindOnlineConfigured || findAvailable, height: 43);
             }

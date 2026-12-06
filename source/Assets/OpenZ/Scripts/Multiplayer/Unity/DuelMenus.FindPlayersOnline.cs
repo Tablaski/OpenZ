@@ -236,10 +236,13 @@ namespace OpenZ.Multiplayer
             {
                 bool exists = oldInvitations.TryGetValue(invitation.id, out int response);
                 if (exists && response == invitation.response) continue;
+                string peer = invitation.from == findId ? invitation.to : invitation.from;
+                bool withdrawal = exists && invitation.response == -1 && (response == 1 || invitation.from == findId);
+                if (withdrawal && invitation.to == findId) ForgetFindGroup(peer);
                 bool sent = exists
-                    ? SendFindOnline(invitation.from, FindPacket("response", invitation.id, response: invitation.response))
+                    ? SendFindOnline(peer, FindPacket("response", invitation.id, response: invitation.response), report: !withdrawal)
                     : SendFindOnline(invitation.to, FindPacket("invite", invitation.id, invitation.batch));
-                if (sent) continue;
+                if (sent || withdrawal) continue;
                 if (exists) invitation.response = response;
                 else findState.invitations.Remove(invitation);
             }
@@ -279,17 +282,24 @@ namespace OpenZ.Multiplayer
                     break;
                 case "invite":
                     if (!findAvailable || invitation != null || !Guid.TryParseExact(packet.id, "N", out _) ||
-                        !Guid.TryParseExact(packet.batch, "N", out _) ||
-                        findState.invitations.Any(entry => entry.from == sender && entry.to == findId && entry.response >= 0)) return;
+                        !Guid.TryParseExact(packet.batch, "N", out _)) return;
                     if (findState.invitations.Count >= 100) return;
+                    // A fresh invitation from the same host also recovers a missed withdrawal.
+                    var replaced = findState.invitations.Where(entry => entry.from == sender && entry.to == findId && entry.response >= 0);
+                    foreach (var entry in replaced) entry.response = -1;
+                    ForgetFindGroup(sender);
                     findState.invitations.Add(new FindInvitation { id = packet.id, batch = packet.batch, from = sender, to = findId,
                         until = FindPlayersDirectory.Expires(10) });
                     break;
                 case "response":
-                    if (invitation == null || invitation.from != findId || invitation.to != sender || invitation.response != 0 ||
-                        (packet.response != 1 && packet.response != -1) || invitation.until < FindPlayersDirectory.Now) return;
+                    if (invitation == null || invitation.response < 0 || invitation.until < FindPlayersDirectory.Now) return;
+                    bool fromGuest = invitation.from == findId && invitation.to == sender;
+                    bool fromHost = invitation.to == findId && invitation.from == sender;
+                    if (packet.response == 1 ? !fromGuest || invitation.response != 0 :
+                        packet.response != -1 || !fromGuest && !fromHost) return;
                     invitation.response = packet.response;
-                    if (packet.response == 1) findOnlineDirty = true;
+                    if (fromHost) ForgetFindGroup(sender);
+                    findOnlineDirty = true;
                     break;
                 case "private-game":
                     if (!findState.Accepted(findId).Any(entry => entry.from == sender && entry.to == findId)) return;
@@ -335,6 +345,16 @@ namespace OpenZ.Multiplayer
                 default: return;
             }
             ApplyFindDirectory(findState, true, findState);
+        }
+
+        void ForgetFindGroup(string host)
+        {
+            findRemoteGroups.Remove(host);
+            findPrivateUpdates.Remove(host);
+            findState.games.RemoveAll(game => !game.isPublic && game.host == host);
+            if (findAdmission.host != host) return;
+            findAdmission = default;
+            if (findBanner == FindWaitingForAdmission) findBanner = null;
         }
 
         void RequestFindAdmission(FindGame game)
@@ -385,6 +405,7 @@ namespace OpenZ.Multiplayer
             if (page != Page.FindPlayers || R.Connected || R.Connecting || R.InMatch ||
                 !findState.Accepted(findId).Any(entry => entry.from == sender && entry.to == findId)) return;
             findHandoff = true;
+            findJoinedHost = sender;
             R.ConnectOnline(name, false, pending.room, admissionProof: pending.proof);
         }
 

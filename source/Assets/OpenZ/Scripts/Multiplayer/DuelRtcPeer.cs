@@ -83,7 +83,7 @@ namespace OpenZ.Multiplayer
             try
             {
                 while (!DuelRtcNative.rtcIsOpen(game))
-                { if (DuelRtcNative.rtcIsClosed(game)) throw new IOException("Unable to connect. Try again or use Advanced TCP/IP."); await Task.Delay(10, stop.Token).ConfigureAwait(false); }
+                { if (DuelRtcNative.rtcIsClosed(game)) throw new IOException("Unable to connect. Try again."); await Task.Delay(10, stop.Token).ConfigureAwait(false); }
                 var localCandidate = new StringBuilder(2048); var remoteCandidate = new StringBuilder(2048);
                 DuelRtcNative.Check(DuelRtcNative.rtcGetSelectedCandidatePair(pc, localCandidate, localCandidate.Capacity, remoteCandidate, remoteCandidate.Capacity));
                 UsesRelay = localCandidate.ToString().Contains("typ relay") || remoteCandidate.ToString().Contains("typ relay");

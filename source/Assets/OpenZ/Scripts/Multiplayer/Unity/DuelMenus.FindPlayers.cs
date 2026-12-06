@@ -30,6 +30,8 @@ namespace OpenZ.Multiplayer
         string findIncoming, findWaiting, findBanner, findGameTarget, findHostLink, findLegacyDraft = "";
         string findLastActivity;
         bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff, findHostByLink;
+        bool findRoomSession;
+        string findJoinedHost;
         int findMode, findModeDraft, findAlerts, findToast = -1;
         int findRoomRevision = -1;
         double findNextRefresh, findToastEnd, findNextToast, findReadAfter;
@@ -381,17 +383,10 @@ namespace OpenZ.Multiplayer
                 if (findDialog != FindDialog.None) { findDialog = FindDialog.None; dirty = true; }
                 else CloseFindPage();
             }
-            if (findHandoff && page == Page.Error)
-            {
-                findHandoff = false;
-                findHostByLink = false;
-                findBanner = R.Status;
-                page = Page.FindPlayers;
-                dirty = true;
-            }
             if (findHandoff && R.Connected && (R.IsHost || R.JoinedRoom != null))
             {
                 findHandoff = false;
+                findRoomSession = true;
                 if (R.IsHost && !findHostByLink) findHostLink = R.OnlineMode ? R.OnlineRoom : R.Invitation("127.0.0.1", R.TcpPort);
                 findHostByLink = false;
                 bool hadGame = findPausedGame;
@@ -444,11 +439,46 @@ namespace OpenZ.Multiplayer
 
         string FindName(string id) => findState.players.FirstOrDefault(player => player.id == id)?.name ?? "Player";
 
+        void ReleaseFindRoomInvitations()
+        {
+            bool hosting = findHostLink != null || findHandoff && R.IsHost && !findHostByLink;
+            string host = findJoinedHost;
+            findJoinedHost = null;
+            findHostLink = null;
+            if (!findState.invitations.Any(ReservedForRoom)) return;
+            UpdateFindDirectory(state =>
+            {
+                foreach (var invitation in state.invitations.Where(ReservedForRoom)) invitation.response = -1;
+            });
+
+            bool ReservedForRoom(FindInvitation invitation) => invitation.response >= 0 &&
+                invitation.until >= FindPlayersDirectory.Now && (hosting && invitation.from == findId ||
+                host != null && invitation.from == host && invitation.to == findId);
+        }
+
+        void ReturnToFindPlayers()
+        {
+            string reason = R.Status;
+            Leave();
+            findReturnPage = Page.Entry;
+            OpenFindPlayers();
+            findBanner = reason;
+        }
+
         HashSet<string> FindReservedGuests(FindPlayersState state)
         {
             long now = FindPlayersDirectory.Now;
             return state.invitations.Where(invitation => invitation.from == findId && invitation.response >= 0 && invitation.until >= now)
                 .Select(invitation => invitation.to).ToHashSet(StringComparer.Ordinal);
+        }
+
+        void CancelFindInvitation(string guest)
+        {
+            UpdateFindDirectory(state =>
+            {
+                foreach (var invitation in state.invitations.Where(entry => entry.from == findId && entry.to == guest && entry.response >= 0))
+                    invitation.response = -1;
+            });
         }
 
         void ToggleFindSelection(string playerId, int inviteSlots)
@@ -551,6 +581,7 @@ namespace OpenZ.Multiplayer
                 }
 #endif
                 findHandoff = true;
+                findJoinedHost = game.host;
                 if (FindOnlineConfigured) R.ConnectOnline(name, false, game.invitation);
                 else R.Join(name, game.invitation);
             });

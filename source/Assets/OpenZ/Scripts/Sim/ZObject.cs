@@ -510,7 +510,8 @@ namespace OpenZ.Sim
             {
                 if (!o.IsUnit || o.Owner == Team.Neutral || World.AreAllied(Owner, o.Owner) || o.Destroyed) continue;
                 if (ZAi2026.IsRobotAgainstTank(this, o) && !WithinAttackRadius(o) && World.HasModernBot(Owner)) continue;
-                if (WithinAgroRadius(o) && !SkipUnreachable(o) && CalmMayFight(o)) (choices ??= new List<ZObject>()).Add(o);   // DV153: a fort tower gun in reach is never dropped as 'unreachable' (Sim/ZObject.TowerAnswer.cs); b49: on the player's order only an enemy it can hit from its way (ZObject.Calm.cs)
+                if (WithinAgroRadius(o) && !SkipUnreachable(o) && CalmMayFight(o) && CanAutomaticallyApproachTowerGun(o))
+                    (choices ??= new List<ZObject>()).Add(o);
             }
             if (choices == null) return false;
             var c = RamFirstPrefer(choices, choices[World.Rng.Next(choices.Count)]); /* 1.5 DV189 (kit ram_first): the nearest RAM-FIRST choice, the draw kept */                           // quirk 11.11: random, not closest
@@ -868,7 +869,7 @@ namespace OpenZ.Sim
                 if (o.Owner != Team.Neutral && o.Owner != Owner && CanAttackObject(o))
                 {
                     if (WithinAttackRadius(o)) { if (!PrefersExposed || o.CanBeSniped()) { Engage(o); return; } inRange ??= o; }   // combat_nb_v1 DV27
-                    if (idle && !startHold && WithinAgroRadius(o) && !PathUnreachable(o) &&
+                    if (idle && !startHold && WithinAgroRadius(o) && !PathUnreachable(o) && CanAutomaticallyApproachTowerGun(o) &&
                         (!ZAi2026.IsRobotAgainstTank(this, o) || !World.HasModernBot(Owner)))
                         (agro ??= new List<ZObject>()).Add(o);   // DV69: no chase in the calm start
                 }

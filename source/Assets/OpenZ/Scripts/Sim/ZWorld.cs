@@ -102,6 +102,24 @@ namespace OpenZ.Sim
 
         bool[] JungleRavineFloor()
         {
+            if (LowPitsDeviation && IsOfficialJungleTerrain)
+            {
+                // The east gorge beside the central road has no ford. Its floor is below the playable banks.
+                var floor = new bool[Map.width * Map.height];
+                for (int y = 66; y <= 92; y++)
+                {
+                    int left = y switch
+                    {
+                        >= 87 and <= 89 => 55,
+                        >= 67 and <= 69 or 77 or 78 => 56,
+                        _ => 57
+                    };
+                    int right = y >= 90 ? 61 : 60;
+                    for (int x = left; x <= right; x++)
+                        if (Map.ClassAt(x, y) is ZClass.Ground or ZClass.Water) floor[y * Map.width + x] = true;
+                }
+                return floor;
+            }
             if (!Map.aiMap || Map.planet != "jungle") return null;
             var terraces = new OpenZ.Experimental.OzJungleTerracesV4(Map);
             if (!terraces.HasTerraces) return null;
@@ -122,6 +140,8 @@ namespace OpenZ.Sim
             }
             return blocked;
         }
+
+        bool IsOfficialJungleTerrain => !Map.aiMap && Map.file == L16MapFile && Map.width == 104 && Map.height == 128;
 
         // ------------------------------------------------------------------ object creation (zserver.cpp:623-833)
         static Team ParseOwner(string owner) => ZMapData.ParseOwner(owner);

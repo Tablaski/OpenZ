@@ -171,7 +171,7 @@ namespace OpenZ.Sim
 
         bool Dir(int sx, int sy, int ex, int ey, int exA, int exB)
         {
-            foreach (var (x, y) in ZPathFinder.Bresenham(sx, sy, ex, ey, w, h))
+            foreach (var (x, y) in ZPathFinder.WalkTiles(sx, sy, ex, ey, w, h))
             {
                 if (x == ex && y == ey) break;                                                  // the end tiles never block
                 int id = tileObj[y * w + x];

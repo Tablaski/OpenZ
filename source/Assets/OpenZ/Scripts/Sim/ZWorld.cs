@@ -671,8 +671,8 @@ namespace OpenZ.Sim
 
         public bool EngageBarrierBetween(int x1, int y1, int x2, int y2)          // zmap.cpp:2266-2295
         {
-            foreach (var (x, y) in ZPathFinder.Bresenham(x1 >> 4, y1 >> 4, x2 >> 4, y2 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
-            foreach (var (x, y) in ZPathFinder.Bresenham(x2 >> 4, y2 >> 4, x1 >> 4, y1 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
+            foreach (var (x, y) in ZPathFinder.WalkTiles(x1 >> 4, y1 >> 4, x2 >> 4, y2 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
+            foreach (var (x, y) in ZPathFinder.WalkTiles(x2 >> 4, y2 >> 4, x1 >> 4, y1 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
             return false;
         }
 

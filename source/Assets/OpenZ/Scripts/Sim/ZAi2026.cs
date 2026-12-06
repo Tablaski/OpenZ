@@ -356,7 +356,7 @@ namespace OpenZ.Sim
                 if (target.Type == "flag")
                 {
                     if (!world.AreAllied(team, target.Owner) &&
-                        !CanCompleteFlagRun(unit, target, ZAiGeometry.Distance(unit, target) / Math.Max(1, unit.AiTravelSpeed)))
+                        !CanCompleteFlagRun(unit, target, SalvageTravel(unit, x, y, boarding: true)))
                         return false;
                 }
                 else if (ThreatAlongMove(unit, x, y) != null) return false;
@@ -387,7 +387,7 @@ namespace OpenZ.Sim
                     InWithdrawalArea(other, x, y) ||
                     !Reachable(other, x, y, 4)) continue;
                 if (target.Type == "flag" &&
-                    !CanCompleteFlagRun(other, target, ZAiGeometry.Distance(other, target) / Math.Max(1, other.AiTravelSpeed))) continue;
+                    !CanCompleteFlagRun(other, target, SalvageTravel(other, x, y, boarding: true))) continue;
                 group.Add(other);
             }
             return orders.Send(group, wp, planned, reason) > 0;

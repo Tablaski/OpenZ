@@ -210,7 +210,7 @@ namespace OpenZ.Sim
                     flag.Owner != Team.Neutral && world.AreAllied(team, flag.Owner)) continue;
                 double gap = ZAiGeometry.Distance(unit, flag);
                 if (gap < 65 || gap > 365) continue;
-                if (!CanCompleteFlagRun(unit, flag, gap / Math.Max(1, unit.AiTravelSpeed)))
+                if (!CanCompleteFlagRun(unit, flag, SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true)))
                     orders.Stop(unit, null);
             }
         }

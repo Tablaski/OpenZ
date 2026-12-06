@@ -199,6 +199,7 @@ namespace OpenZ
                 case ZWorld.GunSpot.OutsideZone: return "OUTSIDE THE ZONE";
                 case ZWorld.GunSpot.Water: return "NOT IN WATER";
                 case ZWorld.GunSpot.RoughGround: return "GROUND TOO ROUGH";
+                case ZWorld.GunSpot.NoGroundRoute: return "NO LAND ROUTE";
                 case ZWorld.GunSpot.Blocked: return "SPOT IS BLOCKED";
                 default: return null;
             }

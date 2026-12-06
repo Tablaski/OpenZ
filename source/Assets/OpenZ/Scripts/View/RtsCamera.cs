@@ -164,7 +164,10 @@ namespace OpenZ
 
         void Update()
         {
-            if (OpenZ.Replay.DebugSession.For(ZGame.I)?.HasHelpOverlay == true) return;
+            var debug = OpenZ.Replay.DebugSession.For(ZGame.I);
+            bool debugHelp = debug?.HasHelpOverlay == true;
+            bool reviewScroll = debug?.CanScrollReviewCamera == true;
+            if (debugHelp && !reviewScroll) return;
             var replay = ZGame.I ? ZGame.I.Replay : null;
             bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
             if (replay)
@@ -183,8 +186,8 @@ namespace OpenZ
             var kb = Keyboard.current; var mouse = Mouse.current;
             if (debugCamera)
             {
-                if (OpenZ.Replay.DebugSession.For(ZGame.I).EditingText) kb = null;
-                if (mouse != null && OpenZ.Replay.DebugSession.For(ZGame.I).OverPanel(mouse.position.ReadValue())) mouse = null;
+                if (debugHelp || debug.EditingText) kb = null;
+                if (debugHelp || mouse != null && debug.OverPanel(mouse.position.ReadValue())) mouse = null;
             }
             if (replay)
             {
@@ -197,7 +200,7 @@ namespace OpenZ
                 }
             }
             Vector2 dir = Vector2.zero;
-            if (!replay && InputLocked)
+            if (!replay && InputLocked && !reviewScroll)
             {
                 if ((kb != null && kb.anyKey.isPressed) || (mouse != null && Mathf.Abs(mouse.scroll.ReadValue().y) > 0.01f)) LockedInputs++;
                 kb = null; mouse = null; flying = false;
@@ -233,11 +236,13 @@ namespace OpenZ
                     if (p.x < edgePx) dir.x -= 1; else if (p.x > Screen.width - edgePx) dir.x += 1;
                     if (p.y < edgePx) dir.y -= 1; else if (p.y > Screen.height - edgePx) dir.y += 1;
                 }
-                float wheel = OzTrackpadScroll.Wheel(this, mouse, kb, flying);                         // TRACKPAD SCROLL (OzTrackpadScroll.cs): ZOOM (default) = this wheel as before; MOVE MAP = the scroll pans, Ctrl / Cmd + scroll zooms; Ctrl / Cmd + + / - zoom
-                WheelInput(wheel, Time.unscaledDeltaTime);                                                   // v1.3 item 35: the same lines, in WheelInput (+ the notch limit per second)
             }
+            // Report panels may own clicks and drags. The wheel still belongs to the review camera.
+            var wheelMouse = reviewScroll ? Mouse.current : mouse;
+            if (wheelMouse != null && Application.isFocused)
+                WheelInput(OzTrackpadScroll.Wheel(this, wheelMouse, kb, flying, reviewScroll), Time.unscaledDeltaTime);
             UpdateConfine(kb);
-            bool radarZoom = OzRadarLoss.I && OzRadarLoss.I.Zoom;
+            bool radarZoom = !reviewScroll && OzRadarLoss.I && OzRadarLoss.I.Zoom;
             if (radarZoom || radarZoomWasLocked)
             {
                 pitch = Mathf.MoveTowards(pitch, radarZoom ? RadarLockPitch : startingRadarPitch, 150 * Time.unscaledDeltaTime);
@@ -393,9 +398,9 @@ namespace OpenZ
         /// up / down travel divided by the sine of the pitch (the ground is seen at a slant), so the point under the fingers stays
         /// under them. A fly-to or a follow ends, as for a pan key; the map limits apply as always (Place). Ignored while the
         /// ending holds the view.</summary>
-        public void DragPixels(Vector2 px)
+        public void DragPixels(Vector2 px, bool reviewScroll = false)
         {
-            if (!Application.isPlaying || InputLocked) return;
+            if (!Application.isPlaying || InputLocked && !reviewScroll) return;
             float sin = Mathf.Max(0.3f, Mathf.Sin(pitch * Mathf.Deg2Rad));
             float mPerPx = 2f * height * Mathf.Tan(16f * Mathf.Deg2Rad) / Mathf.Max(1, Screen.height) / sin;
             var mv = new Vector3(-px.x, 0f, -px.y / sin) * mPerPx;
@@ -404,9 +409,9 @@ namespace OpenZ
         }
 
         /// <summary>Touch and gamepad: zoom by a factor of the height (under 1 = closer), eased and limited like the wheel.</summary>
-        public void ZoomBy(float factor)
+        public void ZoomBy(float factor, bool reviewScroll = false)
         {
-            if (!Application.isPlaying || InputLocked || factor <= 0f) return;
+            if (!Application.isPlaying || InputLocked && !reviewScroll || factor <= 0f) return;
             if (targetHeight < 0) targetHeight = height;
             targetHeight = Mathf.Clamp(targetHeight * factor, minHeight, maxHeight);
         }

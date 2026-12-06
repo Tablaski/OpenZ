@@ -43,6 +43,7 @@ namespace OpenZ.Replay
         internal bool Armed => armed;
         internal bool HasHelpOverlay => introducing || showingReportGuide;
         internal bool Reviewing => clip != null;
+        internal bool CanScrollReviewCamera => clip != null && !pending && !capturingIncidentImage;
         internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage &&
             selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);

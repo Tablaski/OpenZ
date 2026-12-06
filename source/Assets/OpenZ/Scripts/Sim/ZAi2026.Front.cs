@@ -451,7 +451,8 @@ namespace OpenZ.Sim
 
         bool TryAlternateFlagRoute(ZObject unit)
         {
-            if (unit.PathMode != WpMode.None || unit.AttackObject is ZObject engaged && unit.WithinAttackRadius(engaged) ||
+            if (unit.Kind != ZKind.Vehicle || unit.PathMode != WpMode.None ||
+                unit.AttackObject is ZObject engaged && unit.WithinAttackRadius(engaged) ||
                 unit == fortReserve ||
                 IsFrontCover(unit) || OpeningIdle(unit) ||
                 siegeTarget != null && Alive(siegeTarget) && unit.CanAttackObject(siegeTarget)) return false;

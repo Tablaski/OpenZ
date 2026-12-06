@@ -55,6 +55,61 @@ namespace OpenZ.Replay
     internal static class ReplayLibrary
     {
         const int MaxDetails = 1024 * 1024;
+        const int MaxIncidentImage = 16 * 1024 * 1024;
+
+        internal sealed class PendingReport
+        {
+            internal string Path;
+            internal DebugReport Report;
+            internal bool HasReplay, HasImage;
+
+            internal bool Matches(ReplayEntry entry) => entry.Details.importKind == ReplayImportKind.DebugZip &&
+                (string.Equals(Report.id, entry.Header.MatchId.ToString("N"), StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(Report.id, ReportKey(entry.Details.importFile ?? ""), StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static PendingReport[] PendingReports()
+        {
+            string root = DebugSession.DebugDirectory;
+            if (!File.Exists(Path.Combine(root, ".review-inbox"))) return Array.Empty<PendingReport>();
+            var reports = new Dictionary<Guid, PendingReport>();
+            foreach (string folder in Directory.EnumerateDirectories(root).OrderByDescending(path => path, StringComparer.Ordinal))
+            {
+                if (!DateTime.TryParseExact(Path.GetFileName(folder), "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)) continue;
+                foreach (string path in Directory.EnumerateFiles(folder, "*.zip").OrderBy(path => path, StringComparer.Ordinal))
+                {
+                    try
+                    {
+                        using var zip = ZipFile.OpenRead(path);
+                        var metadata = UniqueEntry(zip, "report.json");
+                        if (metadata == null || metadata.Length > MaxDetails) continue;
+                        using var buffer = new MemoryStream();
+                        using (var stream = metadata.Open()) CopyBounded(stream, buffer, MaxDetails);
+                        var report = JsonUtility.FromJson<DebugReport>(Encoding.UTF8.GetString(buffer.ToArray()));
+                        if (report == null || !Guid.TryParseExact(report.id, "N", out var id)) continue;
+                        var replay = UniqueEntry(zip, "incident.ozreplay");
+                        var image = UniqueEntry(zip, "incident.jpg");
+                        bool hasReplay = replay != null && replay.Length > 0 && replay.Length <= ReplayArchive.MaxArchiveSize;
+                        bool hasImage = image != null && image.Length > 0 && image.Length <= MaxIncidentImage;
+                        if (hasReplay || hasImage)
+                            reports.TryAdd(id, new PendingReport { Path = path, Report = report, HasReplay = hasReplay, HasImage = hasImage });
+                    }
+                    catch (Exception ex) when (IsFileError(ex)) { }
+                }
+            }
+            return reports.Values.OrderByDescending(item => item.Report.utc, StringComparer.Ordinal).ToArray();
+        }
+
+        internal static byte[] ReadIncidentImage(string path)
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var image = UniqueEntry(zip, "incident.jpg") ?? throw new InvalidDataException("This report has no incident image.");
+            using var stream = image.Open();
+            using var buffer = new MemoryStream();
+            CopyBounded(stream, buffer, MaxIncidentImage);
+            return buffer.ToArray();
+        }
 
         internal static (string Scene, OzPortfolioMap Map, string Error) Resolve(ReplayHeader header)
         {

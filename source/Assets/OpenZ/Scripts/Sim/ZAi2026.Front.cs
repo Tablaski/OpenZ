@@ -6,6 +6,7 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         const double OpeningClaimEnd = 65;
+        readonly Dictionary<ZObject, ZObject> flankFlags = new();
 
         sealed class FrontAssignment
         {
@@ -446,6 +447,81 @@ namespace OpenZ.Sim
                     FrontPressure(flag, out _) <= 0)
                     best = Math.Max(best, OpeningFlagScore(unit, flag));
             return best / 6;
+        }
+
+        bool TryAlternateFlagRoute(ZObject unit)
+        {
+            if (unit.PathMode != WpMode.None || unit.AttackObject != null || unit == fortReserve ||
+                IsFrontCover(unit) || OpeningIdle(unit)) return false;
+            if (flankFlags.Remove(unit, out var continuation) &&
+                CanUseFlankFlag(unit, continuation) &&
+                FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY) &&
+                Issue(unit, continuation, WpMode.Move, reason: "Take the flag from the flank")) return true;
+            if (!stoppedApproaches.ContainsKey(unit.Id)) return false;
+
+            ZObject target = null;
+            int flankX = unit.CenterX, flankY = unit.CenterY;
+            double best = 0;
+            foreach (var flag in objectives)
+            {
+                if (!CanUseFlankFlag(unit, flag) || flankFlags.ContainsValue(flag)) continue;
+                Consider(flag, unit.CenterX, unit.CenterY);
+                Consider(flag, flag.CenterX, unit.CenterY);
+                Consider(flag, unit.CenterX, flag.CenterY);
+            }
+            if (target == null) return false;
+            if (flankX == unit.CenterX && flankY == unit.CenterY)
+                return Issue(unit, target, WpMode.Move, reason: "Take a flag clear of the blocked approach");
+            if (!IssueMove(unit, flankX, flankY, "Move laterally toward a safe flag route")) return false;
+            flankFlags[unit] = target;
+            return true;
+
+            void Consider(ZObject flag, int x, int y)
+            {
+                double leg = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
+                double approach = leg + Math.Sqrt(ZAiGeometry.DistanceSquared(flag, x, y));
+                double eta = approach / Math.Max(1, unit.AiTravelSpeed);
+                double score = FlagImportance(flag) / (1 + eta);
+                if (score <= best || leg > 0 && RepeatsStoppedApproach(unit, -1, x, y) ||
+                    !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
+                    !FlankLegIsClear(unit, x, y, flag.CenterX, flag.CenterY) ||
+                    !CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) return;
+                target = flag;
+                flankX = x;
+                flankY = y;
+                best = score;
+            }
+        }
+
+        bool CanUseFlankFlag(ZObject unit, ZObject flag) =>
+            flag.Type == "flag" && !world.AreAllied(team, flag.Owner) && !assigned.ContainsKey(flag.Id) &&
+            world.CanCaptureFlag(team, flag) && !InWithdrawalArea(unit, flag.CenterX, flag.CenterY) &&
+            !RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY);
+
+        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY)
+        {
+            double dx = endX - x, dy = endY - y;
+            double lengthSquared = dx * dx + dy * dy;
+            if (lengthSquared < 1) return true;
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            if (!world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false)) return false;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
+                    enemy.IsMobile && !UnfavorableApproach(unit, enemy)) continue;
+                double toward = ((enemy.CenterX - x) * dx + (enemy.CenterY - y) * dy) / lengthSquared;
+                double step = Math.Clamp(toward, 0, 1);
+                int px = x + (int)(dx * step), py = y + (int)(dy * step);
+                int firingRange = enemy.RangeTo(unit);
+                double reach = 1.5 * firingRange;
+                if (toward <= 0 && ZAiGeometry.DistanceSquared(enemy, x, y) > (long)firingRange * firingRange)
+                    continue;
+                if (ZAiGeometry.DistanceSquared(enemy, px, py) <= reach * reach &&
+                    !world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, px, py) &&
+                    (!enemy.LosActive || world.Sight.Clear(enemy.CenterX, enemy.CenterY,
+                        world.Sight.ExemptOf(enemy), px, py, 0))) return false;
+            }
+            return true;
         }
 
         double FrontPressure(ZObject flag, out double earliest) => FrontPressure(flag, out earliest, out _);

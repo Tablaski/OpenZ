@@ -96,7 +96,7 @@ namespace OpenZ.Sim
                     if (unit.PathMode == WpMode.Attack && TryRelieveBuildingUnderFire(unit)) continue;
                     if (AvoidOverrunningContact(unit)) continue;
                 }
-                if (unit.PathMode is WpMode.Move or WpMode.Attack) ReviewApproachingThreat(unit);
+                if (unit.PathMode is WpMode.Move or WpMode.Attack) CheckAdvance(unit);
             }
             PlanLocalFlagClaims();
             if (world.Time >= nextStrategy)
@@ -258,6 +258,7 @@ namespace OpenZ.Sim
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
                 if (level >= ZBotDifficulty.Skilled && unit.PathMode == WpMode.None && TryRelieveBuildingUnderFire(unit))
                     continue;
+                if (level == ZBotDifficulty.Zod && TryAlternateFlagRoute(unit)) continue;
                 if (HandleTactics(unit) || (unit.Waypoints.Count != 0 && !IsHeadingToCapturedFlag(unit)) ||
                     HoldingFront(unit) || ScreenCovers(unit) || HoldingExit(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);
@@ -289,7 +290,8 @@ namespace OpenZ.Sim
                 double side = unit.Id % 2 == 0 ? 28 : -28;
                 int x = ally.CenterX + (int)((-dx * 48 - dy * side) / length);
                 int y = ally.CenterY + (int)((-dy * 48 + dx * side) / length);
-                if (ZAiGeometry.DistanceSquared(unit, x, y) < 70L * 70 || ThreatAlongMove(unit, x, y) != null) continue;
+                if (ZAiGeometry.DistanceSquared(unit, x, y) < 70L * 70 || RepeatsStoppedApproach(unit, -1, x, y) ||
+                    ThreatAlongMove(unit, x, y) != null) continue;
                 double eta = SalvageTravel(unit, x, y, before: best);
                 if (eta >= best || RouteDamage(unit, x, y, eta + 1) >= unit.Health * .40) continue;
                 best = eta;
@@ -356,6 +358,8 @@ namespace OpenZ.Sim
             if (planned.Contains(unit.Id) || mode == WpMode.Attack && UnsupportedRobotChase(unit, target)) return false;
             int x = target.CenterX, y = target.CenterY;
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
+            if (!urgent && (mode == WpMode.Move || mode == WpMode.Attack && !unit.WithinAttackRadius(target)) &&
+                RepeatsStoppedApproach(unit, target.Id, x, y)) return false;
             if (mode == WpMode.Attack && target.IsProducer && !target.IsFort && !CanBombardFactory(unit, target))
                 return false;
             if (mode == WpMode.Move && !(urgent && EmergencyAtHome))
@@ -401,6 +405,7 @@ namespace OpenZ.Sim
         }
 
         bool IssueMove(ZObject unit, int x, int y, [CallerMemberName] string reason = "") =>
+            !RepeatsStoppedApproach(unit, -1, x, y) &&
             orders.Send(unit, new ZWaypoint { mode = WpMode.Move, refId = -1, x = x, y = y }, planned, reason: reason);
 
         // Keep the same decision across repeated reviews of the same opportunity.

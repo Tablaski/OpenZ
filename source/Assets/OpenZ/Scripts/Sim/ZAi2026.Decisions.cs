@@ -9,6 +9,8 @@ namespace OpenZ.Sim
         readonly List<(ZObject Unit, double Shot, double Firepower, double Score)> reliefShooters = new(8);
         readonly List<(double Impact, double Power, bool Unfavorable)> flagInterceptors = new(8);
         readonly Dictionary<ZObject, (ZObject Runner, double Arrival)> localFlagClaims = new();
+        readonly Dictionary<int, (ZWaypoint Order, int UnitX, int UnitY, ZObject Threat, int ThreatX, int ThreatY)>
+            stoppedApproaches = new();
         const double SupportDamageMargin = 1.15;
         double nextAdvanceSupportReview;
 
@@ -44,6 +46,7 @@ namespace OpenZ.Sim
                     !world.CanCaptureFlag(team, flag) || InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
 
                 bool alreadyGoing = GoingToFlag(unit, flag);
+                if (!alreadyGoing && RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY)) continue;
                 if (!alreadyGoing && (unit == fortReserve && gateReservePriority || unit.AttackObject?.IsUnit == true ||
                     assigned.ContainsKey(flag.Id))) continue;
                 if (unit.AttackObject?.IsUnit == true && unit.AttackObject.WithinAttackRadius(unit)) continue;
@@ -272,21 +275,24 @@ namespace OpenZ.Sim
             return eta < horizon && CanCompleteFlagRun(unit, flag, eta);
         }
 
-        bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel)
+        bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel, bool routeChecked = false)
         {
             if (!double.IsFinite(travel)) return false;
-            double damage = RouteDamage(unit, flag.CenterX, flag.CenterY, travel + .5);
-            if (damage >= unit.Health * .85) return false;
-            bool followingPath = GoingToFlag(unit, flag) && unit.IsMoving && !unit.PathPending;
-            int approachX = followingPath ? unit.PathTargetX : flag.CenterX;
-            int approachY = followingPath ? unit.PathTargetY : flag.CenterY;
-            var routeThreat = ThreatAlongMove(unit, approachX, approachY);
-            if (routeThreat != null)
+            if (!routeChecked)
             {
-                double gap = ZAiGeometry.Distance(unit, routeThreat) - routeThreat.RangeTo(unit);
-                double closing = Math.Max(0, routeThreat.AiTravelSpeed) + Math.Max(0, unit.AiTravelSpeed);
-                if (gap <= .5 * routeThreat.RangeTo(unit) + ContactLeadDistance(unit, routeThreat) &&
-                    LosesImminentContact(unit, routeThreat, Math.Max(0, gap) / Math.Max(1, closing))) return false;
+                double damage = RouteDamage(unit, flag.CenterX, flag.CenterY, travel + .5);
+                if (damage >= unit.Health * .85) return false;
+                bool followingPath = GoingToFlag(unit, flag) && unit.IsMoving && !unit.PathPending;
+                int approachX = followingPath ? unit.PathTargetX : flag.CenterX;
+                int approachY = followingPath ? unit.PathTargetY : flag.CenterY;
+                var routeThreat = ThreatAlongMove(unit, approachX, approachY);
+                if (routeThreat != null)
+                {
+                    double gap = ZAiGeometry.Distance(unit, routeThreat) - routeThreat.RangeTo(unit);
+                    double closing = Math.Max(0, routeThreat.AiTravelSpeed) + Math.Max(0, unit.AiTravelSpeed);
+                    if (gap <= .5 * routeThreat.RangeTo(unit) + ContactLeadDistance(unit, routeThreat) &&
+                        LosesImminentContact(unit, routeThreat, Math.Max(0, gap) / Math.Max(1, closing))) return false;
+                }
             }
             flagInterceptors.Clear();
             double horizon = travel + 3;
@@ -530,6 +536,45 @@ namespace OpenZ.Sim
             withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time < withdrawal.Since + withdrawal.Delay &&
             world.Get(withdrawal.Enemy) is ZObject threat && Alive(threat) && enemies.Contains(threat) &&
             AlreadyRetreating(unit, threat);
+
+        void CheckAdvance(ZObject unit)
+        {
+            var order = unit.Waypoints[0];
+            int x = unit.IsMoving && !unit.PathPending ? unit.PathTargetX : order.x;
+            int y = unit.IsMoving && !unit.PathPending ? unit.PathTargetY : order.y;
+            if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
+                (x, y) = FiringApproach(unit, target);
+            if (!ReviewApproachingThreat(unit) || unit.Waypoints.Count != 0) return;
+            var threat = ThreatAlongMove(unit, x, y, includeFixed: order.mode == WpMode.Move) ??
+                NearTankContact(unit, out _);
+            if (threat != null)
+                stoppedApproaches[unit.Id] = (order, unit.CenterX, unit.CenterY, threat, threat.CenterX, threat.CenterY);
+        }
+
+        bool RepeatsStoppedApproach(ZObject unit, int target, int x, int y)
+        {
+            if (!stoppedApproaches.TryGetValue(unit.Id, out var stopped)) return false;
+            if (!Alive(stopped.Threat) || !enemies.Contains(stopped.Threat))
+            {
+                stoppedApproaches.Remove(unit.Id);
+                return false;
+            }
+            int clearance = Math.Max(unit.WidthPix, stopped.Threat.RangeTo(unit) / 4);
+            long clearanceSquared = (long)clearance * clearance;
+            if (ZAiGeometry.DistanceSquared(unit, stopped.UnitX, stopped.UnitY) > clearanceSquared ||
+                ZAiGeometry.DistanceSquared(stopped.Threat, stopped.ThreatX, stopped.ThreatY) > clearanceSquared)
+            {
+                stoppedApproaches.Remove(unit.Id);
+                return false;
+            }
+            if (target >= 0 && target == stopped.Order.refId) return true;
+            long dx = (long)stopped.Order.x - stopped.UnitX, dy = (long)stopped.Order.y - stopped.UnitY;
+            long proposedX = (long)x - unit.CenterX, proposedY = (long)y - unit.CenterY;
+            long dot = dx * proposedX + dy * proposedY;
+            if (dot <= 0) return false;
+            double cross = (double)dx * proposedY - (double)dy * proposedX;
+            return cross * cross <= clearanceSquared * (dx * dx + dy * dy);
+        }
 
         bool LosesImminentContact(ZObject unit, ZObject enemy, double contact)
         {

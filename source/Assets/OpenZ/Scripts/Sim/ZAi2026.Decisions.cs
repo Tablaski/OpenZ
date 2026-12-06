@@ -123,6 +123,41 @@ namespace OpenZ.Sim
             return false;
         }
 
+        bool TryRelieveBuildingUnderFire(ZObject unit)
+        {
+            if (!unit.CanAttack() || unit.PathMode is not (WpMode.None or WpMode.Attack) ||
+                unit.PathMode == WpMode.None && unit.AttackObject != null ||
+                unit == fortReserve || IsFrontCover(unit)) return false;
+            ZObject current = unit.PathMode == WpMode.Attack ? world.Get(unit.Waypoints[0].refId) : null;
+            ZObject target = null;
+            double earliest = double.PositiveInfinity;
+            foreach (var enemy in enemies)
+            {
+                if (current != null && enemy != current || !IsFinishingTarget(unit, enemy) ||
+                    !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy)) continue;
+                var building = enemy.AttackObject ??
+                    (enemy.PathMode == WpMode.Attack ? world.Get(enemy.Waypoints[0].refId) : null);
+                if (building == null || !building.IsProducer || !world.AreAllied(unit.Owner, building.Owner) ||
+                    !enemy.WithinAttackRadius(building)) continue;
+                double lossTime = building.Health / Math.Max(1, ZAiCombat.Firepower(enemy));
+                double eta = TimeToFire(unit, enemy, Math.Min(earliest, lossTime), allowFinishingApproach: true);
+                if (eta >= earliest || eta >= lossTime || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
+                var (x, y) = FiringApproach(unit, enemy);
+                if (RouteDamage(unit, x, y, eta + unit.AttackSpeed) >= unit.Health) continue;
+                earliest = eta;
+                target = enemy;
+            }
+            if (target == null) return false;
+            if (target == current)
+            {
+                planned.Add(unit.Id);
+                return true;
+            }
+            var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
+                y = target.CenterY, attackTo = true };
+            return orders.Send(unit, order, planned, reason: "Stop a wounded attacker damaging allied production");
+        }
+
         bool TryCaptureAttackedFactory(ZObject unit)
         {
             if (EmergencyAtHome || unit == fortReserve || IsFrontCover(unit) || unit.Waypoints.Count == 0) return false;
@@ -360,6 +395,33 @@ namespace OpenZ.Sim
                 int result = ZAi2026CombatTables.Solo(terrain, own, hostile, hitAndRun: false);
                 return result != ZAi2026CombatTables.Missing && (result & 15) <= 1 && (result >> 4) >= 9;
             }
+        }
+
+        bool AvoidOverrunningContact(ZObject unit)
+        {
+            if (!unit.CanAttack() || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
+                unit.PathMode == WpMode.Move && world.Get(unit.Waypoints[0].refId)?.Type == "flag") return false;
+            var threat = NearTankContact(unit, out double arrival);
+            if (threat == null || AlreadyRetreating(unit, threat) ||
+                ZAiCombat.Exchange(unit, threat, true) >= tuning.HoldRatio ||
+                threat.AttackObject != null && !world.AreAllied(unit.Owner, threat.AttackObject.Owner)) return false;
+
+            double deadline = arrival + TimeBeforeNeutralized(unit, threat);
+            double coveringDamage = 0;
+            foreach (var ally in allies)
+            {
+                if (!ProvidesFireSupport(ally, unit, threat) || !ally.WithinAttackRadius(threat)) continue;
+                double shot = ally.AiWeaponWait + (ally.DamageIsMissile ?
+                    ZAiGeometry.Distance(ally, threat) / Math.Max(1, ally.MissileSpeed) : 0);
+                coveringDamage += ReliefDamage(ally, threat, shot, ExpectedCombatFirepower(ally, threat), deadline);
+                if (coveringDamage >= threat.Health * SupportDamageMargin) return false;
+            }
+            if (BackOut(unit, threat, requireEscape: true, anticipate: true)) return true;
+            if (unit.WithinAttackRadius(threat) && CanStandAndFight(unit, threat)) return false;
+            if (unit.PathMode != WpMode.None && !orders.Stop(unit, unit.AttackObject)) return false;
+            planned.Add(unit.Id);
+            world.DebugDecision?.Invoke(unit, "AI 2026", "Hold outside a stronger approaching tank's fire");
+            return true;
         }
 
         double EvaluateRouteDamage(ZObject unit, int x, int y, double duration, bool forecastingOpenLid,

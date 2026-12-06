@@ -88,8 +88,15 @@ namespace OpenZ.Sim
             RespondToDefense();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             foreach (var unit in units)
-                if (!planned.Contains(unit.Id) && unit.PathMode is WpMode.Move or WpMode.Attack && !unit.Stunned &&
-                    !unit.BehaviorDodging && unit.CanOverwriteWP()) ReviewApproachingThreat(unit);
+            {
+                if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
+                if (level >= ZBotDifficulty.Skilled)
+                {
+                    if (unit.PathMode == WpMode.Attack && TryRelieveBuildingUnderFire(unit)) continue;
+                    if (AvoidOverrunningContact(unit)) continue;
+                }
+                if (unit.PathMode is WpMode.Move or WpMode.Attack) ReviewApproachingThreat(unit);
+            }
             if (world.Time >= nextStrategy)
             {
                 nextStrategy = world.Time + tuning.Strategy;
@@ -251,6 +258,8 @@ namespace OpenZ.Sim
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit == diversionUnit && AssaultReady ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 if (tuning.SalvageChance > 0 && HoldingSalvageOrder(unit)) continue;
+                if (level >= ZBotDifficulty.Skilled && unit.PathMode == WpMode.None && TryRelieveBuildingUnderFire(unit))
+                    continue;
                 if (HandleTactics(unit) || (unit.Waypoints.Count != 0 && !IsHeadingToCapturedFlag(unit)) ||
                     HoldingFront(unit) || ScreenCovers(unit) || HoldingExit(unit) || OpeningIdle(unit)) continue;
                 var objective = PickObjective(unit, out var mode);

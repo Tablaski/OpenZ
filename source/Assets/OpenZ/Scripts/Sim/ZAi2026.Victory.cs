@@ -186,6 +186,7 @@ namespace OpenZ.Sim
                         break;
                     }
                 if (occupied) continue;
+                if (ThreatAlongMove(unit, x, y, includeFixed: false) != null) continue;
                 double arrival = SalvageTravel(unit, x, y, before: 38);
                 if (!CanSurviveFortApproach(unit, fort, x, y, arrival, .33)) continue;
                 order = ZWaypoint.Move(x, y);
@@ -401,6 +402,7 @@ namespace OpenZ.Sim
 
         bool CanHoldSiegePosition(ZObject unit, ZObject fort, int x, int y, double travel, double horizon, bool sustained)
         {
+            if (travel > 0 && ThreatAlongMove(unit, x, y, includeFixed: false) != null) return false;
             double firingWindow = sustained ? Math.Min(12, horizon - travel) : horizon - travel;
             double damage = FortWeaponExposure(unit, fort, x, y, travel + firingWindow) +
                 (travel > 0 ? RouteDamage(unit, x, y, travel) : 0);

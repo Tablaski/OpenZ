@@ -178,6 +178,11 @@ namespace OpenZ.Sim
                 double distance = Math.Sqrt(dx * dx + dy * dy);
                 double gap = Math.Max(0, distance - range + 4);
                 if (!guard.IsMobile && distance > range || gap > Math.Max(1, guard.AiTravelSpeed) * horizon) continue;
+                if (gap > 24)
+                {
+                    contacts.TryGetValue(guard.Id, out var motion);
+                    if (Math.Max(dx * motion.Vx + dy * motion.Vy, dx * guard.Dx + dy * guard.Dy) <= 0) continue;
+                }
                 double fraction = guard.IsMobile ? Math.Min(1, gap / Math.Max(1, distance)) : 0;
                 int x = guard.CenterX + (int)(dx * fraction), y = guard.CenterY + (int)(dy * fraction);
                 if (world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) ||

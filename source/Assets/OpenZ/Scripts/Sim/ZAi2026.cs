@@ -120,6 +120,7 @@ namespace OpenZ.Sim
             }
             if (tuning.SalvageChance > 0) PlanSalvage();
             if (!expert) return;
+            if (!immediateFinish) PlanGrenadeClaims();
             if (!immediateFinish && !PlanEndgame(18)) TryTakeOpenFort();
             PlanRangedFinish();
             PlanFortSecurity();
@@ -139,7 +140,6 @@ namespace OpenZ.Sim
             if (expert)
             {
                 if (world.Time < 120) RedirectOpening();
-                PlanGrenadeClaims();
             }
             PlanOpeningClaims();
             if (expert) HoldProductionFlag();

@@ -351,7 +351,7 @@ namespace OpenZ.Sim
 
         void PlanGrenadeClaims()
         {
-            if (world.Time >= 125 || world.Time < nextGrenadeClaim || EmergencyAtHome) return;
+            if (world.Time < nextGrenadeClaim || EmergencyAtHome) return;
             nextGrenadeClaim = world.Time + .65;
             ZObject runner = null, prize = null;
             double best = 0;

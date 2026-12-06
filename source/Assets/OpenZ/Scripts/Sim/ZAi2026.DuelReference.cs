@@ -147,7 +147,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        double JudgeDuel(ZObject unit, ZObject target, double exchange)
+        double JudgeDuel(ZObject unit, ZObject target, double exchange, bool openingAttack)
         {
             if (unit.IsMinion || !target.IsUnit || target.IsMinion || !target.CanAttack() ||
                 DuelAlreadyInProgress(unit, target) ||
@@ -155,14 +155,17 @@ namespace OpenZ.Sim
                 Occasion(unit.Id, target.Id, (int)Tactic.DuelJudgment) >= tuning.DuelJudgmentChance)
                 return exchange;
             var (x, y) = FiringApproach(unit, target);
-            if (!world.UseAi2026CombatTables)
+            if (!openingAttack || !CanUseCombatTables || !MatchesFreshReference(unit) || !MatchesFreshReference(target))
                 return IsIsolatedDuel(unit, target, x, y, clearance: 0) ? AdjustForDuelReference(unit, target, exchange) : exchange;
-            if (!CanUseCombatTables || !MatchesFreshReference(unit) || !MatchesFreshReference(target) ||
-                !ReferenceSides(unit, target, x, y, 0, true, out var ally, out var hostile)) return exchange;
+            if (!ReferenceSides(unit, target, x, y, 0, true, out var ally, out var hostile)) return exchange;
             if (ally != null || hostile != null) return JudgeReferenceGroup(unit, target, ally, hostile, x, y, exchange);
             int terrain = ReferenceTerrain(unit, target, x, y);
-            return terrain < 0 ? exchange : CalibrateEngagement(exchange,
-                ZAi2026CombatTables.Solo(terrain, DuelUnitIndex(unit), DuelUnitIndex(target), false), inverted: false, group: false);
+            double previous = AdjustForDuelReference(unit, target, exchange);
+            if (terrain < 0) return previous;
+            int measured = ZAi2026CombatTables.Solo(terrain, DuelUnitIndex(unit), DuelUnitIndex(target), false);
+            // The existing ground correction already uses the matched native duel data. Keep its health-adjusted scale.
+            return terrain == 0 && previous != exchange ? previous :
+                CalibrateEngagement(previous, measured, inverted: false, group: false);
         }
 
         bool IsIsolatedDuel(ZObject unit, ZObject target, int firingX, int firingY, int clearance) =>

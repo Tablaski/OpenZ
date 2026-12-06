@@ -59,7 +59,7 @@ namespace OpenZ.Sim
 
     internal sealed partial class ZAi2026
     {
-        readonly Dictionary<int, (int Threat, double Until, bool Permitted)> escapeDecisions = new();
+        readonly Dictionary<int, (int Threat, double Until, int Band)> escapeDecisions = new();
         readonly List<int> expiredEscapeDecisions = new();
 
         bool CanUseCombatTables => world.UseAi2026CombatTables && world.CustomStatsInUse == null;
@@ -157,11 +157,11 @@ namespace OpenZ.Sim
             return separation + (projection * projection >= .15 * spacing * axis ? 1 : 0);
         }
 
-        bool EscapeReferencePermits(ZObject unit, ZObject threat)
+        int EscapeReference(ZObject unit, ZObject threat)
         {
-            if (!CanUseCombatTables || AlreadyRetreating(unit, threat)) return true;
+            if (!CanUseCombatTables || AlreadyRetreating(unit, threat)) return ZAi2026CombatTables.Missing;
             if (escapeDecisions.TryGetValue(unit.Id, out var saved) && saved.Threat == threat.Id && world.Time < saved.Until)
-                return saved.Permitted;
+                return saved.Band;
             if (escapeDecisions.Count > 64)
             {
                 expiredEscapeDecisions.Clear();
@@ -170,9 +170,8 @@ namespace OpenZ.Sim
                 foreach (int id in expiredEscapeDecisions) escapeDecisions.Remove(id);
             }
             int probability = ReadEscapeReference(unit, threat);
-            bool permitted = probability == ZAi2026CombatTables.Missing || probability >= CombatReferenceBand;
-            escapeDecisions[unit.Id] = (threat.Id, world.Time + 8, permitted);
-            return permitted;
+            escapeDecisions[unit.Id] = (threat.Id, world.Time + 8, probability);
+            return probability;
         }
 
         int ReadEscapeReference(ZObject unit, ZObject threat)
@@ -182,7 +181,7 @@ namespace OpenZ.Sim
             double length = Math.Sqrt(dx * dx + dy * dy);
             if (own < 0 || own >= 17 || enemy < 0 || enemy >= ZAi2026CombatTables.GroupRoster || unit.IsMinion ||
                 threat.IsMinion || !MatchesFreshReference(threat) || !threat.CanAttackObject(unit) ||
-                length < Math.Max(1, threat.RangeTo(unit) - 16) || length > threat.RangeTo(unit) + 32)
+                length <= threat.RangeTo(unit) || length > threat.RangeTo(unit) + 32)
                 return ZAi2026CombatTables.Missing;
             int x = unit.CenterX + (int)(dx * 92 / length), y = unit.CenterY + (int)(dy * 92 / length);
             int terrain = ReferenceTerrain(unit, threat, x, y);

@@ -67,7 +67,8 @@ namespace OpenZ.Sim
                 }
 
             // Once the remaining defense is small, a safe approach can be worth more than waiting at the staging ring.
-            if (bestSiegeFire.Count < 2 && assemblyFort != null && observedOpposition <= 3 && world.Time >= 120)
+            if (bestSiegeFire.Count < 2 && assemblyFort != null &&
+                observedOpposition <= Math.Max(3, units.Count / 6) && world.Time >= 120)
             {
                 int guns = Math.Clamp(units.Count / 3, 6, 14);
                 Consider(assemblyFort, assemblyFort, guns, 240, true, extendedApproach: true);
@@ -140,7 +141,7 @@ namespace OpenZ.Sim
             {
                 if (planned.Contains(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
                     unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
-                    HoldingSalvageOrder(unit) || unit.AttackObject != null || !unit.HasExplosives() ||
+                    HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) || unit.AttackObject != null || !unit.HasExplosives() ||
                     !unit.CanAttackObject(fort) || unit.Health < unit.MaxHealth * .55) continue;
 
                 if (siegeMoves.TryGetValue(unit, out var previous) && unit.Waypoints.Count != 0 &&
@@ -204,6 +205,22 @@ namespace OpenZ.Sim
                 if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner))
                     defense += ZAiCombat.Power(guard);
             return attack > Math.Max(1, defense) * (sight.HasLimitedInformation ? 3 : 2);
+        }
+
+        bool ClosingOnProductionFlag(ZObject unit)
+        {
+            if (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode != WpMode.Move ||
+                world.Get(unit.Waypoints[0].refId) is not { Type: "flag" } flag ||
+                world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) ||
+                ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 250L * 250) return false;
+            foreach (var site in flag.LinkedObjects)
+                if (site.IsProducer && !site.IsFort && !site.Destroyed)
+                {
+                    double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: tuning.CaptureHorizon);
+                    return eta <= tuning.CaptureHorizon &&
+                        RouteDamage(unit, flag.CenterX, flag.CenterY, eta + 1) < unit.Health * .40;
+                }
+            return false;
         }
 
         void ReviewSiegeProgress()
@@ -353,7 +370,7 @@ namespace OpenZ.Sim
             foreach (var unit in units)
             {
                 if (planned.Contains(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
-                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                    !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || advance && ClosingOnProductionFlag(unit) ||
                     !unit.CanAttackObject(target) || !SafeShot(unit, target)) continue;
                 int x = unit.CenterX, y = unit.CenterY;
                 double travel = 0;
@@ -481,8 +498,7 @@ namespace OpenZ.Sim
                         ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target);
                     if (time >= quickest || exchange < .85 || !CanCommitAttack(unit, target, exchange) ||
                         !inRange && !Reachable(unit, target.CenterX, target.CenterY, 6)) continue;
-                    if (!inRange && level == ZBotDifficulty.Zod &&
-                        (target.IsMobile || !HasTimelySiegeSupport(unit, target, arrival)))
+                    if (!inRange && level >= ZBotDifficulty.Skilled)
                     {
                         double firstShot = TimeToFire(unit, target, quickest);
                         var (x, y) = FiringApproach(unit, target);
@@ -534,20 +550,5 @@ namespace OpenZ.Sim
             return Issue(unit, best, WpMode.Attack);
         }
 
-        bool HasTimelySiegeSupport(ZObject unit, ZObject target, double arrival)
-        {
-            if (target.Kind != ZKind.Cannon || strategicRatio < 1.55 || units.Count < 6 || EmergencyAtHome) return false;
-            foreach (var ally in units)
-            {
-                if (ally == unit || ally.Stunned || !ally.CanAttackObject(target) || !SafeShot(ally, target) ||
-                    ally.AttackObject != null && ally.AttackObject != target || HasMissionOtherThanCombat(ally) ||
-                    ZAiGeometry.DistanceSquared(ally, unit.CenterX, unit.CenterY) > 180L * 180) continue;
-                if (ally.WithinAttackRadius(target)) return true;
-                double gap = ZAiGeometry.Distance(ally, target) - ally.RangeTo(target);
-                if (gap <= Math.Max(1, ally.AiTravelSpeed) * (arrival + 3) && Reachable(ally, target.CenterX, target.CenterY, 6))
-                    return true;
-            }
-            return false;
-        }
     }
 }

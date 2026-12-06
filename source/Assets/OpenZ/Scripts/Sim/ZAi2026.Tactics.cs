@@ -18,6 +18,7 @@ namespace OpenZ.Sim
                 return true;
             }
             if (TryHitAndRun(unit)) return true;
+            if (ReviewApproachingThreat(unit)) return true;
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];
@@ -80,6 +81,8 @@ namespace OpenZ.Sim
                     if (target != null && target.IsUnit && enemies.Contains(target))
                     {
                         if (HoldEngagement(unit, target)) return true;
+                        if (target.Health <= unit.Damage && FinishingShotTime(unit, target) < double.PositiveInfinity)
+                            return true;
                         if (UnsupportedRobotChase(unit, target))
                         {
                             if (micro && TryDriverCrossfire(unit, target)) return true;
@@ -96,6 +99,7 @@ namespace OpenZ.Sim
             if (micro && TryBridge(unit)) return true;
             if (micro && !homeThreatened && TryAssault(unit)) return true;
             if (!unit.CanAttack()) return false;
+            if (TryFinishExposedUnit(unit)) return true;
             if (micro && TryStartDriverCrossfire(unit)) return true;
             if (level == ZBotDifficulty.Zod && TryFinishOpposition(unit, immediateFortOnly: true)) return true;
             if (ChooseLocalAction(unit, micro)) return true;
@@ -155,6 +159,65 @@ namespace OpenZ.Sim
             if (distance > unit.AttackRadius && !Reachable(unit, closest.CenterX, closest.CenterY, 6)) return false;
             if (micro && distance > unit.AttackRadius * .75 && exchange > 1.1 && TryCrossfire(unit, closest)) return true;
             return Issue(unit, closest, WpMode.Attack);
+        }
+
+        bool TryFinishExposedUnit(ZObject unit)
+        {
+            if (EmergencyAtHome || unit == fortReserve || IsFrontCover(unit) ||
+                unit.Waypoints.Count != 0 || unit.AttackObject != null || OpeningIdle(unit)) return false;
+            ZObject target = null;
+            double best = double.PositiveInfinity;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsMobile || enemy.Health > unit.Damage || !unit.CanAttackObject(enemy) ||
+                    !SafeShot(unit, enemy) || ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) >
+                    (long)(unit.AttackRadius + 96) * (unit.AttackRadius + 96)) continue;
+                double eta = FinishingShotTime(unit, enemy);
+                if (eta >= best || CommittedFire(unit, enemy, eta) >= enemy.Health) continue;
+                target = enemy;
+                best = eta;
+            }
+            return target != null && Issue(unit, target, WpMode.Attack, reason: "Finish an exposed unit");
+        }
+
+        double FinishingShotTime(ZObject unit, ZObject target)
+        {
+            double horizon = Math.Min(6, tuning.FightHorizon + (level >= ZBotDifficulty.Skilled ? 3 : 0));
+            if (!unit.CanAttackObject(target) || !SafeShot(unit, target)) return double.PositiveInfinity;
+            double eta = TimeToFire(unit, target, horizon, allowFinishingApproach: true);
+            if (eta >= horizon) return double.PositiveInfinity;
+            var (x, y) = FiringApproach(unit, target);
+            return RouteDamage(unit, x, y, eta + 1) < unit.Health * .12 ? eta : double.PositiveInfinity;
+        }
+
+        bool ReviewApproachingThreat(ZObject unit)
+        {
+            if (tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
+                !unit.CanAttack()) return false;
+            var threat = NearTankContact(unit, out _);
+            if (threat == null || !ShouldWithdraw(unit, threat, Engagement(unit, threat, openingAttack: true))) return false;
+            return BackOut(unit, threat, requireEscape: true, anticipate: true);
+        }
+
+        ZObject NearTankContact(ZObject unit, out double arrival)
+        {
+            arrival = 0;
+            ZObject threat = null;
+            double closest = double.PositiveInfinity;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsMobile || enemy.Stunned || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) continue;
+                int range = enemy.RangeTo(unit);
+                long distanceSquared = ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY);
+                if (distanceSquared <= (long)range * range || distanceSquared > (long)(range + 32) * (range + 32)) continue;
+                double gap = Math.Sqrt(distanceSquared) - range;
+                if (gap >= closest ||
+                    world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, unit.CenterX, unit.CenterY)) continue;
+                threat = enemy;
+                closest = gap;
+            }
+            if (threat != null) arrival = closest / Math.Max(1, threat.AiTravelSpeed);
+            return threat;
         }
 
         bool InMicroFocus(ZObject unit) => !sight.ZoomLimited ||
@@ -314,9 +377,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal static bool IsRobotAgainstTank(ZObject unit, ZObject target) => unit.IsRobot &&
-            target.Kind == ZKind.Vehicle &&
+        static bool IsTankThreat(ZObject target) => target.Kind == ZKind.Vehicle &&
             (target.Type is "light" or "medium" or "heavy" or ZMTank.Type or ZFlameTank.Type || ZBigTanks.Is(target.Type));
+
+        internal static bool IsRobotAgainstTank(ZObject unit, ZObject target) => unit.IsRobot && IsTankThreat(target);
 
         bool UnsupportedRobotChase(ZObject unit, ZObject target) =>
             IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target) &&
@@ -485,11 +549,11 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false)
+        bool BackOut(ZObject unit, ZObject threat, bool allowSafeStop = false, bool requireEscape = false, bool anticipate = false)
         {
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
-            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true, requireEscape: requireEscape,
-                useReference: !allowSafeStop && !requireEscape)))
+            if (!(close && tuning.WithdrawalChance > 0 && TryRetreat(unit, threat, true,
+                requireEscape: requireEscape && !anticipate, useReference: anticipate || !allowSafeStop && !requireEscape)))
             {
                 if (requireEscape) return false;
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);

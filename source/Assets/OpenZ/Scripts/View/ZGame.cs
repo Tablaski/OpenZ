@@ -293,6 +293,8 @@ namespace OpenZ
             // duel game creation
             OpenZ.Multiplayer.DuelRuntime.PrepareGame(this); World = ZWorld.Create(st.text, mapJson, seed, !skirmish && ParkedStartOn(level)); if (onlineSkirmish) World.Map.skirmish = true; OzBehaviorLibrary.AtWorldStart(this); OpenZ.Multiplayer.DuelRuntime.WorldCreated(this);
             World.UseAi2026CombatTables = !OpenZ.Multiplayer.DuelRuntime.Active && OzBattleOptions.AiCombatTables;
+            World.UseAi2026IsolationManeuvers = OzBattleOptions.AiIsolationManeuvers &&
+                (!OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost);
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {

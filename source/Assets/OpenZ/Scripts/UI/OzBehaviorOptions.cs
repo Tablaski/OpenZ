@@ -57,7 +57,7 @@ namespace OpenZ
                 events.transform.SetParent(transform, false); events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
             var scrim = Hud.Img(transform, "Scrim", OzUi.A(OzUi.GM950, .9f)); scrim.rectTransform.Fill(); scrim.raycastTarget = true;
-            var panel = Hud.Node("Profile panel", transform); panel.TL(410, 130, 1100, 820);
+            var panel = Hud.Node("Profile panel", transform); panel.TL(410, 108, 1100, 864);
             var back = Hud.Img(panel, "Background", OzUi.GM950); back.rectTransform.Fill(); back.raycastTarget = true;
             Hud.Plate(panel, "md", 0, OzForkOptions.Brand);
             var logo = Resources.Load<Sprite>("OpenZ/Kit/Wordmarks/wm_openz_vk_menu");
@@ -119,7 +119,14 @@ namespace OpenZ
             OzForkOptions.Highlight(combatReferences, OzBattleOptions.AiCombatTablesLabel);
             Hud.Label(panel, "AI combat reference help", "Use measured results to judge small fights and viable escapes.",
                 17, OzUi.Ink).At(360, 721, OzH.L, false, 708);
-            MakeButton(panel, "CLOSE", "CLOSE", 28, 757, 1044, 44, Dismiss);
+            var isolation = MakeButton(panel, OzBattleOptions.AiIsolationLabel,
+                OzBattleOptions.AiIsolationLabel + (OzBattleOptions.AiIsolationManeuvers ? " ON" : " OFF"),
+                28, 757, 315, 35, () => { OzBattleOptions.AiIsolationManeuvers = !OzBattleOptions.AiIsolationManeuvers; ShowGaming(); },
+                selected: OzBattleOptions.AiIsolationManeuvers);
+            OzForkOptions.Highlight(isolation, OzBattleOptions.AiIsolationLabel);
+            Hud.Label(panel, "AI isolation maneuver help", "Enable AI firing angles and retreats in solo and hosted skirmishes.",
+                17, OzUi.Ink).At(360, 764, OzH.L, false, 708);
+            MakeButton(panel, "CLOSE", "CLOSE", 28, 800, 1044, 44, Dismiss);
             if (!choosingCustom || customs.Count == 0) return;
             var viewport = Hud.Node("Saved combat profiles", panel);
             float height = Mathf.Min(240, customs.Count * 52 + 8);

@@ -83,10 +83,16 @@ namespace OpenZ.Sim
             Observe();
             if (home == null) return;
             orders.BeginCycle();
+            BeginIsolationCycle();
             if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             RespondToDefense();
             if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
+            if (world.UseAi2026IsolationManeuvers && level >= ZBotDifficulty.Alright)
+                foreach (var unit in units)
+                    if (!planned.Contains(unit.Id) && !unit.Stunned && !unit.BehaviorDodging &&
+                        unit.CanOverwriteWP() && (ContinueIsolationManeuver(unit) || StartIsolationManeuver(unit)))
+                        planned.Add(unit.Id);
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             foreach (var unit in units)
             {

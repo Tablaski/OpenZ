@@ -52,7 +52,8 @@ namespace OpenZ
             label == ChatLabel || label == AiGenerationLabel ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
-            label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
+            label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
+            label == OzBattleOptions.AiIsolationLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||
             label == DuelBinaryEventsLabel || label == DuelCompressionLabel || OzSettingTips.IsCustomGraphics(label);

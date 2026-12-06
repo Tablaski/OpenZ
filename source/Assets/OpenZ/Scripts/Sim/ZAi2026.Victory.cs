@@ -28,7 +28,6 @@ namespace OpenZ.Sim
         readonly Dictionary<ZObject, (int X, int Y, double Until)> stalledSiegePositions = new();
         readonly HashSet<ZObject> siegeCrew = new();
         readonly List<ZObject> releasedSiegeUnits = new();
-        readonly Dictionary<ZObject, double> siegeSuppression = new();
         ZObject siegeTarget;
         double nextSiegeReview;
 
@@ -42,7 +41,6 @@ namespace OpenZ.Sim
             }
             nextSiegeReview = world.Time + 1;
             siegeCrew.Clear();
-            siegeSuppression.Clear();
             ReviewSiegeProgress();
 
             ZObject target = null, targetFort = null, assemblyFort = null;
@@ -118,7 +116,6 @@ namespace OpenZ.Sim
 
         void AssignSiegeFire(ZObject target, List<SiegeShooter> shooters)
         {
-            double remaining = target.Health, previousImpact = 0, rate = 0;
             double volley = target.Health;
             foreach (var shooter in shooters)
             {
@@ -146,14 +143,8 @@ namespace OpenZ.Sim
                     // Budget confirmed commitments by their opening shots. Longer-range
                     // bombardment can then proceed while the suppression teams move in.
                     volley -= shooter.Damage;
-                    if (rate > 0 && remaining / rate < shooter.FirstHit - previousImpact) continue;
-                    remaining -= rate * (shooter.FirstHit - previousImpact) + shooter.Damage;
-                    previousImpact = shooter.FirstHit;
-                    rate += shooter.Firepower;
                 }
             }
-            if (rate > 0)
-                siegeSuppression[target] = previousImpact + Math.Max(0, remaining) / rate;
         }
 
         bool CanSpreadAroundFort(ZObject fort)
@@ -547,18 +538,13 @@ namespace OpenZ.Sim
                 return double.PositiveInfinity;
             double firingWindow = sustained ? Math.Min(12, horizon - travel) : horizon - travel;
             double damage = FortWeaponExposure(unit, fort, x, y, travel + firingWindow) +
-                (travel > 0 ? EvaluateRouteDamage(unit, x, y, travel, false, out _, out _,
-                    suppression: siegeSuppression) : 0);
+                (travel > 0 ? RouteDamage(unit, x, y, travel) : 0);
             foreach (var guard in enemies)
             {
                 if (guard.IsUnit && world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
                     ZAiGeometry.DistanceSquared(guard, x, y) <= (long)guard.RangeTo(unit) * guard.RangeTo(unit) &&
                     !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, x, y))
-                {
-                    double exposure = siegeSuppression.TryGetValue(guard, out double suppressedAt)
-                        ? Math.Clamp(suppressedAt - travel, 0, firingWindow) : firingWindow;
-                    damage += ZAiCombat.Firepower(guard) * exposure;
-                }
+                    damage += ZAiCombat.Firepower(guard) * firingWindow;
             }
             return damage;
         }

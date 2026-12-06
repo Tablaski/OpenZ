@@ -2,9 +2,17 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open **Multiplayer → Online Games** to find compatible players and public matches, invite a private group, or share an invitation link. Use TCP/IP for direct play with up to eight players or choose local Skirmish to play with bots. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use a free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings and review key moments.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open **Multiplayer → Online Games** to find compatible players and public matches, invite a private group, or share an invitation link. Use TCP/IP for direct play with up to eight players or choose local Skirmish to play with bots. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use a free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings and review key moments. A local review inbox can also group pending Debug reports separately for follow-up.
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.295 (6 Dec 2026)
+
+- Replay Games — A local review inbox separates pending Debug reports from recorded matches. Replay IDs and report IDs can be copied for discussion, and reports can open their embedded incident replay or screenshot.
+- Solo — AI 2026 coordinates attacks on defended forts, looks for safer flag approaches, and weighs incoming fire before committing to a fight.
+- Multiplayer — Find Players can recover after a lost connection, private lobby invitations can be retried, and the lobby follows host setup changes more smoothly.
+- Solo + Multiplayer — Debug review shows recorded unit appearance, orders, health and attack range. Fixed and dismissed reports are kept out of the replay list.
+- Solo + Multiplayer — Cannons can be placed on valid dry ground inside their factory zone even when it has no land connection to the factory.
 
 ## OpenZ-VK 1.5.287 (6 Dec 2026)
 

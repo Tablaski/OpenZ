@@ -20,6 +20,9 @@ namespace OpenZ.Sim
             if (TryHitAndRun(unit)) return true;
             if (ReviewApproachingThreat(unit)) return true;
             if (TryCaptureAttackedFactory(unit)) return true;
+            if (unit.PathMode == WpMode.Attack && world.Get(unit.Waypoints[0].refId) is
+                { IsProducer: true, IsFort: false } factory && !CanBombardFactory(unit, factory))
+                orders.Stop(unit, factory);
             if (unit.Waypoints.Count > 0)
             {
                 var waypoint = unit.Waypoints[0];
@@ -224,6 +227,11 @@ namespace OpenZ.Sim
             if (threat == null || AlreadyRetreating(unit, threat) ||
                 withdrawals.TryGetValue(unit.Id, out var previous) && previous.Enemy == threat.Id &&
                 world.Time < previous.Since + previous.Delay) return false;
+            if (!IsTankThreat(threat) && ClosingOnProductionFlag(unit))
+            {
+                planned.Add(unit.Id);
+                return true;
+            }
             if (BackOut(unit, threat, requireEscape: true, anticipate: true)) return true;
             if (unit.PathMode is not (WpMode.Move or WpMode.Attack) || threat.WithinAttackRadius(unit) ||
                 !orders.Stop(unit, unit.AttackObject)) return false;
@@ -234,7 +242,7 @@ namespace OpenZ.Sim
 
         static double ContactLeadDistance(ZObject unit, ZObject threat) =>
             Math.Max(24, Math.Max(0, threat.AiTravelSpeed) + Math.Max(0, unit.AiTravelSpeed)) *
-            (IsTankThreat(unit) ? 1.5 : 1);
+            Math.Max(1, HalfTurnTime(unit));
 
         ZObject NearTankContact(ZObject unit, out double arrival)
         {
@@ -711,7 +719,7 @@ namespace OpenZ.Sim
                 }
                 if (!Reachable(unit, x, y)) continue;
                 double turnTime = anticipate ? RetreatTurnTime(unit, x, y) : 0;
-                if (checkEscape && !CanEscapeAlong(unit, threat, x, y, cover, turnTime)) continue;
+                if (checkEscape && !CanEscapeAfterTurning(unit, threat, x, y, cover, turnTime)) continue;
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
@@ -737,14 +745,29 @@ namespace OpenZ.Sim
 
         static double RetreatTurnTime(ZObject unit, int x, int y)
         {
-            if (!IsTankThreat(unit)) return 0;
-            if (!unit.IsMoving && !unit.BehaviorHeadingSet) return 1.5;
+            double halfTurn = HalfTurnTime(unit);
+            if (!unit.IsMoving && !unit.BehaviorHeadingSet) return halfTurn;
             double dx = x - unit.CenterX, dy = y - unit.CenterY;
-            double facing = unit.IsMoving ? Math.Atan2(unit.Dy, unit.Dx) : unit.BehaviorHeading;
-            return Math.Acos(Math.Cos(Math.Atan2(dy, dx) - facing)) * (1.5 / Math.PI);
+            double facing = unit.BehaviorHeadingSet ? unit.BehaviorHeading : Math.Atan2(unit.Dy, unit.Dx);
+            return Math.Acos(Math.Cos(Math.Atan2(dy, dx) - facing)) * (halfTurn / Math.PI);
         }
 
-        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered, double turnTime = 0)
+        static double HalfTurnTime(ZObject unit)
+        {
+            if (unit.Behavior is not ZBehaviorValues movement || !movement.On(ZBehaviorKey.Enabled)) return 1.5;
+            if (movement.On(ZBehaviorKey.Lateral) && !movement.On(ZBehaviorKey.TurnFirst)) return 0;
+            double rate = movement[ZBehaviorKey.TurnRate];
+            if (rate <= 0) return 0;
+            double acceleration = movement[ZBehaviorKey.TurnAcceleration];
+            if (acceleration <= 0) return 180 / rate;
+            double accelerationAngle = rate * rate / (2 * acceleration);
+            return accelerationAngle >= 180 ? Math.Sqrt(360 / acceleration) : 180 / rate + rate / (2 * acceleration);
+        }
+
+        bool CanEscapeAlong(ZObject unit, ZObject threat, int x, int y, bool covered) =>
+            CanEscapeAfterTurning(unit, threat, x, y, covered, 0);
+
+        bool CanEscapeAfterTurning(ZObject unit, ZObject threat, int x, int y, bool covered, double turnTime)
         {
             double eta = SalvageTravel(unit, x, y);
             if (double.IsInfinity(eta)) return false;
@@ -885,7 +908,7 @@ namespace OpenZ.Sim
                 else if (target.IsProducer && !target.IsFort && AllowsTactic(Tactic.RaidFactory, unit.Id, target.Id) &&
                     unit.CanAttackObject(target) &&
                     !world.AreAllied(team, target.Owner) && target.Owner != Team.Neutral && SafeShot(unit, target) &&
-                    unit.AttackRadius >= 175 && DangerousFor(target) == null)
+                    unit.AttackRadius >= 175 && DangerousFor(target) == null && CanBombardFactory(unit, target))
                 {
                     option = WpMode.Attack;
                     value = 42;

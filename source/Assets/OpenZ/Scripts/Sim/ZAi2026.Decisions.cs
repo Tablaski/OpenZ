@@ -90,11 +90,8 @@ namespace OpenZ.Sim
                 foreach (var site in objectives)
                 {
                     if (!site.IsProducer || site.IsFort || !HostileSite(site) ||
-                        !TryFactoryShot(unit, site, out double delay) || world.UnitLimitReached(site.Owner)) continue;
-                    var flag = world.ZoneOf(site)?.Flag;
-                    int capture = localChoices.FindIndex(choice => choice.Mode == WpMode.Move && choice.Target == flag);
-                    if (capture >= 0 && SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true) + .5 <
-                        site.ProductionTimeLeft) continue;
+                        !TryFactoryShot(unit, site, out double delay) || world.UnitLimitReached(site.Owner) ||
+                        !CanBombardFactory(unit, site)) continue;
                     if (delay < 2.5 && site.Health > unit.Damage) continue;
                     double score = Math.Min(3.2, 1 + delay / 3);
                     localChoices.Add(new LocalChoice(site, WpMode.Attack, score, "Delay production before capture"));
@@ -166,6 +163,43 @@ namespace OpenZ.Sim
             eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: horizon);
             return eta < horizon && ForecastAllowsAdvance(unit, flag, eta) &&
                 RouteDamage(unit, flag.CenterX, flag.CenterY, eta + 1) < unit.Health * .40;
+        }
+
+        bool CanBombardFactory(ZObject unit, ZObject site)
+        {
+            var flag = world.ZoneOf(site)?.Flag;
+            if (flag == null) return true;
+            if (world.AreAllied(team, flag.Owner) ||
+                world.CanCaptureFlag(team, flag) && CanSecureProductionFlag(unit, flag, out _)) return false;
+
+            double firstShot = TimeToFire(unit, site, 30);
+            if (!double.IsFinite(firstShot)) return false;
+            if (unit.DamageIsMissile)
+                firstShot += Math.Min(unit.RangeTo(site), ZAiGeometry.Distance(unit, site)) / Math.Max(1, unit.MissileSpeed);
+            double shots = Math.Ceiling(Math.Min(site.Health, site.MaxHealth * .25) /
+                Math.Max(1, unit.DamageIsMissile ? unit.Damage : unit.Damage * unit.DamageChance));
+            double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
+            if (window > 30) return false;
+
+            foreach (var guard in enemies)
+            {
+                if (!guard.IsUnit || guard.Stunned || !world.AreAllied(guard.Owner, site.Owner) ||
+                    !guard.CanAttackObject(unit) || guard.AiWeaponWait > window) continue;
+                int range = guard.RangeTo(unit);
+                if (ZAiGeometry.DistanceSquared(guard, flag.CenterX, flag.CenterY) > (long)range * range ||
+                    world.EngageBarrierBetween(guard.CenterX, guard.CenterY, flag.CenterX, flag.CenterY) ||
+                    guard.LosActive && !world.Sight.Clear(guard.CenterX, guard.CenterY, world.Sight.ExemptOf(guard),
+                        flag.CenterX, flag.CenterY, 0) || CommittedFire(unit, guard, window) >= guard.Health) continue;
+                bool viableCapture = false;
+                foreach (var runner in units)
+                    if (GoingToFlag(runner, flag) && CanSecureProductionFlag(runner, flag, out double eta) && eta < window)
+                    {
+                        viableCapture = true;
+                        break;
+                    }
+                return !viableCapture;
+            }
+            return false;
         }
 
         double TimeToFire(ZObject unit, ZObject target, double horizon, bool allowFinishingApproach = false)

@@ -319,6 +319,8 @@ namespace OpenZ.Sim
             if (planned.Contains(unit.Id) || mode == WpMode.Attack && UnsupportedRobotChase(unit, target)) return false;
             int x = target.CenterX, y = target.CenterY;
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
+            if (mode == WpMode.Attack && target.IsProducer && !target.IsFort && !CanBombardFactory(unit, target))
+                return false;
             if (mode == WpMode.Move && !(urgent && EmergencyAtHome) && ThreatAlongMove(unit, x, y) != null) return false;
             if (mode == WpMode.Attack && !urgent && target.IsMobile && !unit.WithinAttackRadius(target) &&
                 !target.WithinAttackRadius(unit))

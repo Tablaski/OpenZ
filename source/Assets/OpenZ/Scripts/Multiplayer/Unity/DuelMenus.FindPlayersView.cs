@@ -91,7 +91,7 @@ namespace OpenZ.Multiplayer
             Label(left, "ACTIVITY", 325, 70, 235, 16, OzUi.Muted);
             Label(left, "BUILD", 549, 70, 109, 16, OzUi.Muted);
             if (FindOnlineConfigured) Label(left, "CONNECTION", 655, 70, 180, 16, OzUi.Muted);
-            var people = FindAvailablePlayers.OrderBy(player => player.activity == "Idle" ? 0 : 1)
+            var people = FindVisiblePlayers.OrderBy(player => player.activity == "Idle" ? 0 : 1)
                 .ThenBy(player => player.name, StringComparer.OrdinalIgnoreCase).ToArray();
             var reserved = FindReservedGuests(findState);
             int inviteSlots = Math.Max(0, FindInvitationLimit - reserved.Count);
@@ -109,17 +109,17 @@ namespace OpenZ.Multiplayer
                 if (FindOnlineConfigured)
                 {
                     var ping = Button(row, FindConnectionLabel(player.id), 625, 12, 167,
-                        () => CheckFindConnection(player.id), enabled: findAvailable, height: 43);
+                        () => CheckFindConnection(player.id), enabled: findAvailable && !player.InMatch, height: 43);
                     AddLobbyTip(ping, hint, findAvailable
                         ? "Measure latency to this player over Epic Online Services. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
                 var selection = Button(row, selected ? "REMOVE" : invited ? "CANCEL" : "SELECT", 801, 12, 122,
                     () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, inviteSlots); },
-                    enabled: selected || invited || player.activity != "In Multiplayer" && findSelected.Count < inviteSlots, height: 43);
+                    enabled: selected || invited || player.CanInvite && findSelected.Count < inviteSlots, height: 43);
                 if (invited) AddLobbyTip(selection, hint, "Cancel the invitation and release its reservation.");
                 Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
-                    enabled: !FindOnlineConfigured || findAvailable, height: 43);
+                    enabled: !player.InMatch && (!FindOnlineConfigured || findAvailable), height: 43);
             }
             Label(left, findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots"),
                 28, height - 77, 560, 20, OzUi.Muted);
@@ -182,6 +182,11 @@ namespace OpenZ.Multiplayer
                 var message = conversation[i];
                 Label(log, message.from == findId ? "You" : FindName(message.from), 12, i * 67 + 7, 555, 18, OzUi.Amber);
                 Label(log, message.text, 12, i * 67 + 31, 555, 17, OzUi.Ink).Body(12, i * 67 + 31, 555);
+            }
+            if (FindChatTargetBusy(findState))
+            {
+                Label(dm, "This player is in a multiplayer match.", 24, dmHeight - 51, 585, 18, OzUi.Muted);
+                return;
             }
             var input = Input(dm, "", 24, dmHeight - 58, 445, findChatDraft, value => findChatDraft = value, 160);
             input.onEndEdit.AddListener(_ => { if (Keyboard.current?.enterKey.wasPressedThisFrame == true) SendFindMessage(); });

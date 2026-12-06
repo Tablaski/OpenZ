@@ -67,7 +67,7 @@ namespace OpenZ.Multiplayer
             if (hosted == null && joined == null) { BuildLobby(); return; }
             if (map == null) { DrawUnavailableOnlineMap(); return; }
             var rules = hosted?.RequestedRules ?? joined.Rules;
-            if (hosted != null && !onlineInviteShown && !R.EndLobbyOpen)
+            if (hosted != null && (R.Connected || R.Connecting) && !onlineInviteShown && !R.EndLobbyOpen)
             {
                 onlineInviteShown = true;
                 if (IsPrivateFindPlayersLobby) OpenLobbyInvitePicker();
@@ -90,10 +90,15 @@ namespace OpenZ.Multiplayer
             }
             if (hosted != null && !R.InMatch)
             {
-                if (IsFindPlayersLobby)
-                    Button(root, "Invite Players", IsPrivateFindPlayersLobby ? 1560 : 1250, 41, 300, OpenLobbyInvitePicker, true);
-                if (!IsPrivateFindPlayersLobby)
-                    Button(root, "Invitation Link", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.InvitationLink), !IsFindPlayersLobby);
+                if (!R.Connected && !R.Connecting)
+                    Button(root, "RETRY CONNECTION", 1560, 41, 300, RetryHostConnection, true);
+                else
+                {
+                    if (IsFindPlayersLobby)
+                        Button(root, "Invite Players", IsPrivateFindPlayersLobby ? 1560 : 1250, 41, 300, OpenLobbyInvitePicker, true);
+                    if (!IsPrivateFindPlayersLobby)
+                        Button(root, "Invitation Link", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.InvitationLink), !IsFindPlayersLobby);
+                }
             }
             else
             {
@@ -669,7 +674,9 @@ namespace OpenZ.Multiplayer
                 string message = onlineModerationNoteOpen ? roomModerationNote : "";
                 string id = person.Id;
                 CloseOnlinePlayerMenu();
-                OzConfirm.Ask(ban ? "BAN THIS PLAYER?" : "KICK THIS PLAYER?", person.Name, () => R.ModerateRoomPlayer(id, ban, message), null);
+                OzConfirm.Ask(ban ? "KICK AND BAN THIS PLAYER?" : "KICK THIS PLAYER?",
+                    person.Name + (ban ? " will be removed and blocked from rejoining this lobby." : " will be removed from this lobby."),
+                    () => R.ModerateRoomPlayer(id, ban, message), null, canvas.sortingOrder + 10);
             }
         }
 
@@ -725,7 +732,7 @@ namespace OpenZ.Multiplayer
 
             var reserved = FindReservedGuests(findState);
             int slots = Math.Max(0, FindInvitationLimit - reserved.Count);
-            var people = FindAvailablePlayers.Where(player => player.activity != "In Multiplayer")
+            var people = FindVisiblePlayers.Where(player => player.CanInvite)
                 .OrderBy(player => player.name, StringComparer.OrdinalIgnoreCase).ToArray();
             findSelected.IntersectWith(people.Where(player => !reserved.Contains(player.id)).Select(player => player.id));
             var list = Scroll(panel, 32, 160, listWidth, listHeight, false, Math.Max(listHeight, people.Length * rowHeight));

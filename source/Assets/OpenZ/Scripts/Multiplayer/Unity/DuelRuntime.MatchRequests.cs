@@ -46,9 +46,9 @@ namespace OpenZ.Multiplayer
         internal bool MatchMapSuggested => matchRequest?.Suggested == true;
         internal string MatchMap => matchRequest?.Map;
         internal bool ConnectionInterrupted => connectionDeadline >= 0;
-        internal bool MatchMenusBlocked => matchRequest != null || activeRoomVote != 0 || ConnectionInterrupted;
+        internal bool MatchMenusBlocked => matchRequest != null || activeRoomVote != 0 || ConnectionInterrupted || RoomModerationActive;
         internal bool MatchSuspended => MatchMenusBlocked || MatchPaused;
-        internal static bool MatchPlayPaused => Active && (I.MatchPaused || I.MapChangeActive || I.DebugPaused);
+        internal static bool MatchPlayPaused => Active && (I.MatchPaused || I.MapChangeActive || I.DebugPaused || I.RoomModerationActive);
         internal bool MapChangeActive => CurrentMatchRequest == MatchRequestKind.Map || activeRoomVote != 0;
         internal bool MapChangeOwner => SkirmishRoom ? RoomPosition == roomVoteState?.Seat : MatchRequestOwner;
         internal string MapChangeRequester => SkirmishRoom ? roomVoteState?.Name : matchRequest?.Seat == 0 ? View?.HostName : View?.GuestName;

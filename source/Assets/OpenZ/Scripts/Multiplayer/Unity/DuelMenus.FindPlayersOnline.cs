@@ -104,7 +104,7 @@ namespace OpenZ.Multiplayer
             if (!named && (findAvailable || findMode != 1)) return;
             if (findOnline == null)
             {
-                if (!searching && findHostLink == null) return;
+                if (!searching && findHostLink == null && !R.InMatch) return;
                 try
                 {
                     findOnline = new FindPlayersEosConnection(FindOnlineConfig, OzForkVersion.Number);
@@ -135,7 +135,7 @@ namespace OpenZ.Multiplayer
             PublishPrivateGame(game);
             if (game?.isPublic != true) game = null;
             if (game != null) game.guests.Clear();
-            string signature = self.available || game != null
+            string signature = self.available || self.InMatch || game != null
                 ? string.Join("|", self.name, self.build, self.activity, self.available, JsonUtility.ToJson(game)) : "";
             double now = Time.realtimeSinceStartupAsDouble;
             if (ShouldRequestFindPresence(signature, now))
@@ -254,6 +254,8 @@ namespace OpenZ.Multiplayer
 
         bool SendFindOnline(string target, FindPlayersPacket packet, bool report = true)
         {
+            if ((packet.type is "invite" or "message") &&
+                (R.InMatch || findState.players.Any(player => player.id == target && player.InMatch))) return false;
             var result = findOnlineMessages.Send(target, packet);
             if (result == Result.Success) return true;
             if (report) ReportFindOnline("Find Players could not send to " + FindName(target) + " (" + result + ").");
@@ -262,7 +264,7 @@ namespace OpenZ.Multiplayer
 
         void ReceiveFindOnline(string sender, FindPlayersPacket packet)
         {
-            if (packet.compatibility != findCompatibility) return;
+            if (packet.compatibility != findCompatibility || R.InMatch && (packet.type is "invite" or "message")) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (!findPacketLimits.TryGetValue(sender, out var rate) || now - rate.start >= 5) rate = (now, 0);
             if (rate.count >= 12) return;
@@ -327,7 +329,7 @@ namespace OpenZ.Multiplayer
                     CompleteFindAdmission(sender, packet);
                     return;
                 case "probe":
-                    if (!findAvailable || !Guid.TryParseExact(packet.id, "N", out _)) return;
+                    if (R.InMatch || !findAvailable || !Guid.TryParseExact(packet.id, "N", out _)) return;
                     AcceptIncomingFindProbeBurst(now);
                     SendFindOnline(sender, FindPacket("probe-reply", packet.id), report: false);
                     return;

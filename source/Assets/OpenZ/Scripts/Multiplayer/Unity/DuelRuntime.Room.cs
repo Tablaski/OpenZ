@@ -20,6 +20,10 @@ namespace OpenZ.Multiplayer
         DuelReplica.CaptureBuffer roomCapture;
         SkirmishNetworkTuning roomTuning;
         int roomEpoch, roomDrainIndex, roomEndReadyEpoch = -1;
+        int roomModerationTarget;
+        double roomModerationDeadline;
+        internal bool RoomModerationActive { get; private set; }
+        internal bool RoomModerationPending => roomModerationTarget != 0;
         DuelPacket roomFinalStats;
         bool roomFinalStatsPending;
         bool roomFullState, roomReplicaChanged;
@@ -47,7 +51,8 @@ namespace OpenZ.Multiplayer
         double roomVoteDeadline;
         internal string RoomVoteMap => roomVoteMap;
         internal double RoomVoteSeconds => Math.Max(0, roomVoteDeadline - Now);
-        internal bool RoomCanVote => RoomPosition >= 0 && Playing && Game && !Game.World.GameOver && !Game.World.SkirmishEliminated(LocalTeam);
+        internal bool RoomCanVote => !RoomModerationActive && RoomPosition >= 0 && Playing && Game &&
+            !Game.World.GameOver && !Game.World.SkirmishEliminated(LocalTeam);
         internal bool CanCastRoomMapVote => RoomCanVote && !MapChangeOwner && !localRoomBallot && roomVoteMap != null;
         internal int RoomVotesNeeded => roomVoteState?.VotesNeeded ?? 0;
         internal bool SkirmishRoom => room != null || roomGuest != null;
@@ -90,8 +95,64 @@ namespace OpenZ.Multiplayer
 
         internal void ModerateRoomPlayer(string id, bool ban, string note)
         {
-            if (room == null || !int.TryParse(id, out int number) || !room.Members.Any(member => member.Id == id)) return;
+            if (room == null || !int.TryParse(id, out int number) || !CanModerateRoomPlayer(id) ||
+                !room.Members.Any(member => member.Id == id)) return;
+            if (RoomModerationActive)
+            {
+                if (RoomModerationPending) return;
+                roomModerationTarget = number;
+                roomModerationDeadline = Now + 12;
+            }
             RoomTransport.RemoveParticipant(number, ban, note);
+        }
+
+        internal bool CanModerateRoomPlayer(string id) => int.TryParse(id, out int number) &&
+            RoomTransport?.Remotes.Any(link => link.Id == number) == true && !roomDeparted.Contains(number);
+
+        internal bool BeginRoomModeration()
+        {
+            if (room == null || !Connected || !Playing || !Game || Game.World.GameOver ||
+                MatchSuspended || DebugPaused) return false;
+            SetRoomModeration(true);
+            PublishRoom();
+            return true;
+        }
+
+        internal void EndRoomModeration()
+        {
+            if (!IsHost || !RoomModerationActive || RoomModerationPending) return;
+            SetRoomModeration(false);
+            PublishRoom();
+        }
+
+        void SetRoomModeration(bool active)
+        {
+            if (RoomModerationActive == active) return;
+            RoomModerationActive = active;
+            if (Game && Game.World != null)
+            {
+                Game.World.DuelOrdersPaused = MatchPlayPaused;
+                Game.PauseSkirmishPlanning(active || MapChangeActive || DebugPaused);
+                if (active) OpenZHud.I?.Production?.Close();
+            }
+            if (session) Time.timeScale = MatchPlayPaused ? 0 : 1;
+            if (active && !IsHost && Playing)
+            {
+                OzConfirm.Dismiss();
+                Menus.CloseOverlay();
+            }
+            Menus.Refresh();
+        }
+
+        void UpdateRoomModeration(SkirmishOnline.Link[] remotes)
+        {
+            if (!RoomModerationPending) return;
+            bool present = remotes.Any(link => link.Id == roomModerationTarget);
+            if (present && Now < roomModerationDeadline) return;
+            roomModerationTarget = 0;
+            EndRoomModeration();
+            Menus.CloseOverlay();
+            if (present) Menus.ShowMultiplayerInputError("The room service could not confirm the removal. Check the player list before trying again.");
         }
 
         internal void SwapRoomForts(int source, int destination)
@@ -113,7 +174,7 @@ namespace OpenZ.Multiplayer
         void PublishRoom()
         {
             RefreshRoomCompatibility();
-            foreach (var pair in roomLinks) pair.Value.Publish(CompatibilityForGuest(pair.Key));
+            foreach (var pair in roomLinks) pair.Value.Publish(CompatibilityForGuest(pair.Key), RoomModerationActive);
             PublishRoomChanges();
             Menus.Refresh();
         }
@@ -206,7 +267,7 @@ namespace OpenZ.Multiplayer
             {
                 case DuelMessage.RoomCommand:
                 case DuelMessage.RoomOrder:
-                    if (packet.Kind == DuelMessage.RoomOrder && (MapChangeActive || DebugPaused)) return true;
+                    if (packet.Kind == DuelMessage.RoomOrder && MatchPlayPaused) return true;
                     if (sender != null && roomLinks.TryGetValue(sender.Id, out var link) && link.Receive(packet, false) && packet.Kind == DuelMessage.RoomCommand)
                     {
                         PublishRoom();
@@ -221,6 +282,7 @@ namespace OpenZ.Multiplayer
                     string previousMapHash = JoinedRoom?.Compatibility?.MapHash;
                     if (!guest.Receive(packet)) return true;
                     roomGuest = guest;
+                    SetRoomModeration(JoinedRoom.Launched && JoinedRoom.ModeratingPlayers);
                     if (previousMapHash != JoinedRoom.Compatibility?.MapHash) sentGridReceipt = null;
                     Menus.Refresh();
                     if (JoinedRoom.Launched && (!session || loadedRoomRevision != JoinedRoom.Revision))
@@ -248,7 +310,7 @@ namespace OpenZ.Multiplayer
                     }
                     return true;
                 case DuelMessage.RoomVoteRequest:
-                    if (room != null && room.Launched && sender != null && roomLinks.ContainsKey(sender.Id) && packet.Payload.Length <= 512)
+                    if (room != null && room.Launched && !RoomModerationActive && sender != null && roomLinks.ContainsKey(sender.Id) && packet.Payload.Length <= 512)
                         ReceiveRoomVoteRequest(ReadJson<RoomVoteRequest>(packet), room.HumanTeam(RoomGuest(sender.Id)));
                     return true;
                 case DuelMessage.RoomVoteState:
@@ -272,7 +334,9 @@ namespace OpenZ.Multiplayer
             var transport = RoomTransport;
             if (transport.Closed)
             {
-                if (transport.IsTcp && !IsHost && !transport.TcpRemovedByHost && Playing && Game && !Game.World.GameOver)
+                if (!IsHost && transport.TryGetModerationResult(out bool banned, out string note))
+                    Menus.ShowRoomRemoval(banned, note);
+                else if (transport.IsTcp && !IsHost && !transport.TcpRemovedByHost && Playing && Game && !Game.World.GameOver)
                     RecoverRoomTcp(transport);
                 else Fail(transport.Failure ?? "The room connection closed.");
                 return;
@@ -304,7 +368,11 @@ namespace OpenZ.Multiplayer
                 Menus.Refresh();
                 return;
             }
-            if (IsHost) UpdateRoomParticipants(remotes);
+            if (IsHost)
+            {
+                UpdateRoomParticipants(remotes);
+                UpdateRoomModeration(remotes);
+            }
             ExchangeRoomCapabilities(remotes);
             if (peer == null) return;
 
@@ -552,7 +620,7 @@ namespace OpenZ.Multiplayer
                     HandleDebugPacket(packet, sender);
                     return;
                 case DuelMessage.Surrender:
-                    if (IsHost && Playing && Game && !MapChangeActive && room.HumanTeam(RoomGuest(sender.Id)) != Team.Neutral)
+                    if (IsHost && Playing && Game && !MapChangeActive && !RoomModerationActive && room.HumanTeam(RoomGuest(sender.Id)) != Team.Neutral)
                         Game.World.SurrenderSkirmish(room.HumanTeam(RoomGuest(sender.Id)));
                     return;
                 case DuelMessage.EndReady:
@@ -658,6 +726,8 @@ namespace OpenZ.Multiplayer
 
         void ReturnRoomToLobby()
         {
+            roomModerationTarget = 0;
+            SetRoomModeration(false);
             room.ReturnToLobby(RoomHostId);
             foreach (int id in roomDeparted) room.RemoveHuman(RoomHostId, RoomGuest(id));
             roomDeparted.Clear();
@@ -738,7 +808,7 @@ namespace OpenZ.Multiplayer
             world.SetSkirmishAlliances(alliances);
             world.ConfigureSkirmishRules(snapshot.Rules, snapshot.Closed, replica: true, officialMap: OzAiMapCatalog.FindOfficialMap(snapshot.Map) != null);
             roomGuest.AttachBattlefield(world);
-            world.DuelForward = order => RoomPosition >= 0 && Playing && Connected && !MapChangeActive && !world.SkirmishEliminated(LocalTeam) && roomGuest.SendOrder(order);
+            world.DuelForward = order => RoomPosition >= 0 && Playing && Connected && !MatchPlayPaused && !world.SkirmishEliminated(LocalTeam) && roomGuest.SendOrder(order);
         }
 
         void FinishRoomLoading()
@@ -770,6 +840,11 @@ namespace OpenZ.Multiplayer
             }
             startAt = lastSnapshot = Now;
             Game.StartSkirmishPlanning(RoomRules.PlanningSeconds);
+            if (RoomModerationActive)
+            {
+                Game.World.DuelOrdersPaused = true;
+                Game.PauseSkirmishPlanning(true);
+            }
             Playing = true;
             if (RoomObserver)
             {

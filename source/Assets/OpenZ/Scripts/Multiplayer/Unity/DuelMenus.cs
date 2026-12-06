@@ -14,7 +14,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus : MonoBehaviour
     {
-        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, Error, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
+        enum Page { Entry, Connect, Lobby, Loading, Game, Chat, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
         Page page, builtPage;
         bool pauseWasOpen;
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
@@ -43,7 +43,8 @@ namespace OpenZ.Multiplayer
             (EventSystem.current && EventSystem.current.currentSelectedGameObject &&
              EventSystem.current.currentSelectedGameObject.TryGetComponent<InputField>(out var input) && input.isFocused);
         Key ChatKey => (Key)PlayerPrefs.GetInt("oz_duel_chat_key", (int)Key.Enter);
-        public bool CapturesInput => page != Page.Entry || (R.InMatch && !R.Playing && !R.Planning);
+        public bool CapturesInput => page != Page.Entry || R.RoomModerationActive ||
+            multiplayerNoticeTitle != null || (R.InMatch && !R.Playing && !R.Planning);
         public void Refresh() { dirty = true; }
         internal void ShowMultiplayerEntry()
         {
@@ -67,24 +68,98 @@ namespace OpenZ.Multiplayer
             dirty = true;
         }
 
-        internal void ShowRoomPlayers() { FindFirstObjectByType<OpenZPauseMenu>()?.Close(); roomModeration = null; page = Page.RoomPlayers; dirty = true; }
-        public void ShowError()
+        internal void ShowRoomPlayers()
         {
-            bool failedHandoff = findHandoff;
-            ReleaseFindRoomInvitations();
-            findRoomSession |= failedHandoff;
-            findHandoff = findHostByLink = false;
-            page = Page.Error;
-            if (failedHandoff && !RoomUpdateRequired)
-            {
-                findBanner = R.Status;
-                R.Close();
-                findRoomSession = false;
-                page = Page.FindPlayers;
-            }
+            if (!R.BeginRoomModeration()) return;
+            CloseOverlay();
+            roomModeration = null;
+            page = Page.RoomPlayers;
             dirty = true;
         }
-        bool RoomUpdateRequired => R.Status?.EndsWith(RoomCompatibility.UpdateNotice, StringComparison.Ordinal) == true;
+
+        string multiplayerNoticeTitle, multiplayerNoticeBody;
+        bool multiplayerNoticeUpdate, retryFindHost;
+
+        internal void ShowRoomRemoval(bool banned, string note)
+        {
+            bool update = note == RoomCompatibility.UpdateNotice;
+            ReturnClientToFindPlayers();
+            multiplayerNoticeTitle = banned ? "KICKED AND BANNED" : "KICKED FROM THE LOBBY";
+            multiplayerNoticeBody = banned ? "The host removed you. You cannot rejoin this lobby." :
+                "The host removed you from the multiplayer lobby.";
+            if (!update && !string.IsNullOrWhiteSpace(note))
+                multiplayerNoticeBody += "\n" + SafeModerationText(note);
+            multiplayerNoticeUpdate = update;
+        }
+
+        void ReturnClientToFindPlayers()
+        {
+            OzConfirm.Dismiss();
+            Leave();
+            findBanner = null;
+            OpenFindPlayers(afterDisconnect: true);
+        }
+
+        public void ShowError()
+        {
+            string reason = R.Status;
+            bool update = reason?.EndsWith(RoomCompatibility.UpdateNotice, StringComparison.Ordinal) == true;
+            OzConfirm.Dismiss();
+            if (!R.IsHost) ReturnClientToFindPlayers();
+            else
+            {
+                retryFindHost |= findHostLink != null || findHandoff && !findHostByLink;
+                ReleaseFindRoomInvitations();
+                findHandoff = findHostByLink = false;
+                CloseOnlinePlayerMenu();
+                OpenOnlinePopup(OnlinePopup.None);
+                page = R.HostedRoom != null || R.View != null ? Page.Lobby : Page.Connect;
+            }
+            multiplayerNoticeTitle = "MULTIPLAYER CONNECTION LOST";
+            multiplayerNoticeBody = (R.IsHost ? "The lobby connection stopped. Your lobby settings are still here." :
+                "Could not stay connected to the lobby. You can try joining again from Find Players.") +
+                (string.IsNullOrWhiteSpace(reason) ? "" : "\n" + SafeModerationText(reason));
+            multiplayerNoticeUpdate = update;
+            dirty = true;
+        }
+
+        static string SafeModerationText(string text) => new string(text.Where(c => !char.IsControl(c)).Take(160).ToArray())
+            .Replace('<', '(').Replace('>', ')');
+
+        internal void ShowMultiplayerInputError(string reason)
+        {
+            multiplayerNoticeTitle = "MULTIPLAYER";
+            multiplayerNoticeBody = SafeModerationText(reason);
+            multiplayerNoticeUpdate = false;
+            dirty = true;
+        }
+
+        void RetryHostConnection()
+        {
+            findHandoff = retryFindHost;
+            retryFindHost = false;
+            R.RetryHosting();
+        }
+
+        void BuildMultiplayerNotice()
+        {
+            if (multiplayerNoticeTitle == null) return;
+            void Close()
+            {
+                multiplayerNoticeTitle = multiplayerNoticeBody = null;
+                multiplayerNoticeUpdate = false;
+                dirty = true;
+            }
+            if (multiplayerNoticeUpdate)
+            {
+                DrawRoomUpdatePrompt(Close, backLabel: "OK");
+                return;
+            }
+            DimMultiplayerBackground();
+            var panel = Panel(multiplayerNoticeTitle, 540, 401, 840, 278);
+            Label(panel, multiplayerNoticeBody, 30, 66, 780, 21, OzUi.Ink).Body(30, 66, 780);
+            Button(panel, "OK", 323, 206, 194, Close, true);
+        }
         public void ShowInGameMenu() { if (R.MatchMenusBlocked) return; CloseOverlay(); FindFirstObjectByType<OpenZPauseMenu>()?.Open(); }
         public void ShowCommunications() { OpenChat(); }
         internal void ShowRoomVote()
@@ -96,7 +171,13 @@ namespace OpenZ.Multiplayer
             dirty = true;
         }
         internal void CloseRoomVote() { if (page == Page.RoomVote) CloseOverlay(); }
-        public void CloseOverlay() { FindFirstObjectByType<OpenZPauseMenu>()?.Close(); page = Page.Entry; dirty = true; }
+        public void CloseOverlay()
+        {
+            if (page == Page.RoomPlayers) R.EndRoomModeration();
+            FindFirstObjectByType<OpenZPauseMenu>()?.Close();
+            page = Page.Entry;
+            dirty = true;
+        }
         public void NotifyChat(string message) => NotifyMatch(message, chat: true);
 
         internal void NotifyMatch(string message, bool chat = false)
@@ -249,7 +330,12 @@ namespace OpenZ.Multiplayer
             if (!originalMenu) originalMenu = FindFirstObjectByType<OpenZMainMenu>();
             if (originalMenu) originalMenu.enabled = page == Page.Entry;
             findStatusKey = -1;
-            if (page == Page.FindPlayers) { BuildFindPlayers(); return; }
+            if (page == Page.FindPlayers) { BuildFindPlayers(); BuildMultiplayerNotice(); return; }
+            if (page == Page.RoomPlayers || R.RoomModerationActive && !R.IsHost && R.Playing)
+            {
+                BuildInMatchRoomPlayers();
+                return;
+            }
             if (page == Page.PvP) { BuildPvPStatus(); return; }
             if (page == Page.Entry)
             {
@@ -279,6 +365,7 @@ namespace OpenZ.Multiplayer
                         Label(notice, entry.text, 14, 10, 1010, 17, OzUi.Ink).Body(14, 10, 1010);
                         if (entry.chat) FindFirstObjectByType<OpenZHud>()?.AddBlocker(notice);
                     }
+                BuildMultiplayerNotice();
                 return;
             }
             if (page == Page.ReplayViewer) { BuildReplayViewer(); return; }
@@ -318,7 +405,6 @@ namespace OpenZ.Multiplayer
             else if (page == Page.ReplayLibrary) BuildReplayLibrary();
             else if (page == Page.Lobby) { if (R.SkirmishRoom) BuildOnlineRoom(); else BuildLobby(); }
             else if (page == Page.Game) BuildGameMenu();
-            else if (page == Page.RoomPlayers) BuildInMatchRoomPlayers();
             else if (page == Page.End)
             {
                 bool won = R.Game.World.IsWinningSeat(R.LocalTeam);
@@ -326,18 +412,9 @@ namespace OpenZ.Multiplayer
                 Label(root, "THE DUEL HAS ENDED", 180, 390, 1400, 24, OzUi.Ink);
                 Button(root, "BACK TO MENU", 180, 500, 600, Leave, true);
             }
-            else if (page == Page.Error)
-            {
-                Action back = findRoomSession ? ReturnToFindPlayers : Leave;
-                if (RoomUpdateRequired)
-                {
-                    DrawRoomUpdatePrompt(back, backLabel: findRoomSession ? "FIND PLAYERS" : "BACK TO MENU");
-                    return;
-                }
-                Label(root, "CONNECTION LOST", 180, 300, 1400, 34, OzUi.AlertText);
-                Label(root, R.Status, 180, 370, 1400, 22, OzUi.Ink);
-                Button(root, findRoomSession ? "BACK TO FIND PLAYERS" : "BACK TO MENU", 180, 470, 400, back);
-            }
+            if (page == Page.Lobby && R.IsHost && !R.SkirmishRoom && !R.Connected && !R.Connecting)
+                Button(root, "RETRY CONNECTION", 760, 998, 400, RetryHostConnection, true, height: 40);
+            BuildMultiplayerNotice();
         }
 
 
@@ -608,7 +685,7 @@ namespace OpenZ.Multiplayer
             Input(panel, "Optional message to this player", 30, 103, width - 60, roomModerationNote, value => roomModerationNote = value, 160);
             Button(panel, "KICK PLAYER", 30, 172, (width - 75) / 2, () => Confirm(false));
             Button(panel, "KICK AND BAN", (width - 75) / 2 + 45, 172, (width - 75) / 2, () => Confirm(true));
-            Label(panel, "A ban applies to this lobby and blocks rejoins from the same network.", 30, 248, width - 60, 16, OzUi.Muted);
+            Label(panel, "A ban blocks the player from rejoining this lobby. A kick lets them rejoin.", 30, 248, width - 60, 16, OzUi.Muted);
             if (OnlineRoomPage && member.Seat.Role == MatchSeatRole.Human)
                 Button(panel, "MOVE TO GHOSTS", 30, 296, width - 60, () =>
                 {
@@ -616,23 +693,46 @@ namespace OpenZ.Multiplayer
                     roomModeration = null;
                     dirty = true;
                 }, enabled: OnlineEditing);
-            void Confirm(bool ban) => OzConfirm.Ask(ban ? "BAN THIS PLAYER?" : "KICK THIS PLAYER?", member.Name, () =>
-            { R.ModerateRoomPlayer(member.Id, ban, roomModerationNote); roomModeration = null; dirty = true; }, null);
+            void Confirm(bool ban) => OzConfirm.Ask(ban ? "KICK AND BAN THIS PLAYER?" : "KICK THIS PLAYER?",
+                member.Name + (ban ? " will be removed and blocked from rejoining this lobby." : " will be removed from this lobby."),
+                () => { R.ModerateRoomPlayer(member.Id, ban, roomModerationNote); roomModeration = null; dirty = true; },
+                null, canvas.sortingOrder + 10);
+        }
+
+        void DimMultiplayerBackground()
+        {
+            var shade = Hud.Img(root, "Multiplayer popup backdrop", new Color(0, 0, 0, .66f));
+            shade.rectTransform.Fill();
+            shade.raycastTarget = true;
+            EventSystem.current?.SetSelectedGameObject(null);
         }
 
         void BuildInMatchRoomPlayers()
         {
-            if (R.HostedRoom == null) { CloseOverlay(); return; }
-            var panel = Panel("MATCH PLAYERS", 980, 222, 840, 545);
-            int y = 55;
-            foreach (var player in R.HostedRoom.Members.Where(member => member.Id != R.HostedRoom.HostId))
+            if (!R.RoomModerationActive) { CloseOverlay(); return; }
+            DimMultiplayerBackground();
+            if (!R.IsHost || R.RoomModerationPending)
+            {
+                var waiting = Panel("MATCH PAUSED", 610, 460, 700, 160);
+                Label(waiting, "The host is managing players. The match will resume when they finish.",
+                    30, 65, 640, 22, OzUi.Ink).Body(30, 65, 640);
+                return;
+            }
+            if (roomModeration != null && R.CanModerateRoomPlayer(roomModeration))
+            {
+                BuildRoomModeration(535, 343, 850);
+                return;
+            }
+            var panel = Panel("MANAGE MATCH PLAYERS", 540, 243, 840, 594);
+            Label(panel, "The match is paused. Select a player to kick or ban.", 30, 55, 780, 21, OzUi.Ink);
+            int y = 101;
+            foreach (var player in R.HostedRoom.Members.Where(member => R.CanModerateRoomPlayer(member.Id)))
             {
                 string id = player.Id;
-                Button(panel, player.Name, 30, y, 770, () => SelectRoomModeration(id), height: 40);
+                Button(panel, player.Name, 30, y, 780, () => SelectRoomModeration(id), height: 40);
                 y += 52;
             }
-            if (roomModeration != null) BuildRoomModeration(80, 222, 850);
-            Button(root, "BACK TO MATCH", 980, 795, 320, CloseOverlay);
+            Button(panel, "RESUME MATCH", 260, 518, 320, CloseOverlay, true);
         }
 
         void DrawAllForOneButton(Transform panel, float x, float y, float height, SkirmishRules rules,
@@ -1449,7 +1549,7 @@ namespace OpenZ.Multiplayer
         void Leave()
         {
             ReleaseFindRoomInvitations();
-            findRoomSession = findHandoff = findHostByLink = false;
+            findHandoff = findHostByLink = retryFindHost = false;
             R.Close();
             CloseOverlay();
             if (SceneManager.GetActiveScene().name != "MainMenu") SceneManager.LoadSceneAsync("MainMenu");

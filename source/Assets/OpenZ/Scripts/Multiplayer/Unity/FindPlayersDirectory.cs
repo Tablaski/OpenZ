@@ -11,6 +11,9 @@ namespace OpenZ.Multiplayer
     {
         public string id, name, build, compatibility, activity;
         public bool available;
+        internal const string MultiplayerMatch = "Playing Multiplayer";
+        internal bool InMatch => activity == MultiplayerMatch;
+        internal bool CanInvite => available && !InMatch && activity != "In Multiplayer";
         public long seen;
     }
 
@@ -41,7 +44,8 @@ namespace OpenZ.Multiplayer
         internal static string Clean(string value, int limit) => new string((value ?? "").Where(c =>
             !char.IsControl(c) && c != '<' && c != '>').Take(limit).ToArray()).Trim();
 
-        internal static string Activity(string value) => value is "Playing Solo" or "Playing Skirmish" or "In Multiplayer" ? value : "Idle";
+        internal static string Activity(string value) =>
+            value is "Playing Solo" or "Playing Skirmish" or "In Multiplayer" or FindPlayer.MultiplayerMatch ? value : "Idle";
 
         internal static FindGame ReadGame(string value, string host, string name, string compatibility)
         {

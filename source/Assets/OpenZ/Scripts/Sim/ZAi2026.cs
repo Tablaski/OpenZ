@@ -88,7 +88,7 @@ namespace OpenZ.Sim
             RespondToDefense();
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
             foreach (var unit in units)
-                if (!planned.Contains(unit.Id) && unit.PathMode == WpMode.Move && !unit.Stunned &&
+                if (!planned.Contains(unit.Id) && unit.PathMode is WpMode.Move or WpMode.Attack && !unit.Stunned &&
                     !unit.BehaviorDodging && unit.CanOverwriteWP()) ReviewApproachingThreat(unit);
             if (world.Time >= nextStrategy)
             {
@@ -320,6 +320,12 @@ namespace OpenZ.Sim
             int x = target.CenterX, y = target.CenterY;
             if (mode == WpMode.EnterFort && !target.GetCreationMovePoint(out x, out y)) return false;
             if (mode == WpMode.Move && !(urgent && EmergencyAtHome) && ThreatAlongMove(unit, x, y) != null) return false;
+            if (mode == WpMode.Attack && !urgent && target.IsMobile && !unit.WithinAttackRadius(target) &&
+                !target.WithinAttackRadius(unit))
+            {
+                var (fireX, fireY) = FiringApproach(unit, target);
+                if (ThreatAlongMove(unit, fireX, fireY, includeFixed: false) != null) return false;
+            }
             var wp = new ZWaypoint { mode = mode, refId = target.Id, x = x, y = y,
                 attackTo = mode == WpMode.Attack };
             if (urgent || !mayGroup || level == ZBotDifficulty.Noob ||

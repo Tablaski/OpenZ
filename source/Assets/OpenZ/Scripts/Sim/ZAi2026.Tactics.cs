@@ -200,14 +200,24 @@ namespace OpenZ.Sim
         {
             if (tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
                 !unit.CanAttack()) return false;
+            if (HandleDriverCrossfire(unit))
+            {
+                planned.Add(unit.Id);
+                return true;
+            }
             var threat = NearTankContact(unit, out _);
             if (threat != null && !UnfavorableApproach(unit, threat)) threat = null;
-            if (threat == null && unit.PathMode == WpMode.Move)
+            if (threat == null && unit.PathMode is WpMode.Move or WpMode.Attack)
             {
                 var order = unit.Waypoints[0];
                 int x = unit.IsMoving && !unit.PathPending ? unit.PathTargetX : order.x;
                 int y = unit.IsMoving && !unit.PathPending ? unit.PathTargetY : order.y;
-                threat = ThreatAlongMove(unit, x, y);
+                if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
+                {
+                    if (unit.WithinAttackRadius(target)) return false;
+                    (x, y) = FiringApproach(unit, target);
+                }
+                threat = ThreatAlongMove(unit, x, y, includeFixed: order.mode == WpMode.Move);
                 if (threat != null && ZAiGeometry.Distance(unit, threat) >
                     1.5 * threat.RangeTo(unit) + ContactLeadDistance(unit, threat)) threat = null;
             }
@@ -215,7 +225,7 @@ namespace OpenZ.Sim
                 withdrawals.TryGetValue(unit.Id, out var previous) && previous.Enemy == threat.Id &&
                 world.Time < previous.Since + previous.Delay) return false;
             if (BackOut(unit, threat, requireEscape: true, anticipate: true)) return true;
-            if (unit.PathMode != WpMode.Move || threat.WithinAttackRadius(unit) ||
+            if (unit.PathMode is not (WpMode.Move or WpMode.Attack) || threat.WithinAttackRadius(unit) ||
                 !orders.Stop(unit, unit.AttackObject)) return false;
             planned.Add(unit.Id);
             world.DebugDecision?.Invoke(unit, "AI 2026", "Stop before crossing hostile firing range");

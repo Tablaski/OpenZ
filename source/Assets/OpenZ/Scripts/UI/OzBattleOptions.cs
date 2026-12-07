@@ -10,6 +10,13 @@ namespace OpenZ
         internal const string ClassicMissileLabel = "MISSILE LAUNCHER", ClassicMissileKey = "oz_vk_solo_classic_missile_launcher";
         internal const string AiCombatTablesLabel = "AI 2026 COMBAT REFERENCES", AiCombatTablesKey = "oz_vk_ai2026_combat_tables";
         internal const string AiIsolationLabel = "AI 2026 ISOLATION MANEUVERS", AiIsolationKey = "oz_vk_ai2026_isolation_maneuvers";
+        internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
+        internal static bool AutoDebug
+        {
+            get => PlayerPrefs.GetInt(AutoDebugKey, 1) != 0;
+            set { PlayerPrefs.SetInt(AutoDebugKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
         internal static bool AiIsolationManeuvers
         {
             get => PlayerPrefs.GetInt(AiIsolationKey, 1) != 0;

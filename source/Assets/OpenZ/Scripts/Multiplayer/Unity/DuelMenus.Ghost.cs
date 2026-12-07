@@ -141,20 +141,32 @@ namespace OpenZ.Multiplayer
             var score = hud.GhostScorePanel;
             if (!score || !score.gameObject.activeInHierarchy) { ghostBand.gameObject.SetActiveFast(false); return; }
             score.GetWorldCorners(ghostCorners);
-            float scale = Mathf.Max(.01f, canvas.scaleFactor);
-            float room = ghostCorners[1].x / scale - gap - left;
-            float y = (Screen.height - ghostCorners[1].y) / scale;
-            float scoreHeight = (ghostCorners[1].y - ghostCorners[0].y) / scale;
+            var scoreTop = ghostLayer.InverseTransformPoint(ghostCorners[1]);
+            var scoreBottom = ghostLayer.InverseTransformPoint(ghostCorners[0]);
+            float room = scoreTop.x - ghostLayer.rect.xMin - gap - left;
+            float y = ghostLayer.rect.yMax - scoreTop.y;
+            float scoreHeight = scoreTop.y - scoreBottom.y;
             const float minWidth = 224;
             bool besideScore = room >= minWidth;
             float width = besideScore ? Mathf.Min(room, maxWidth) : Mathf.Min(maxWidth, ghostLayer.rect.width - left * 2);
-            float height = Mathf.Clamp(scoreHeight, 92, 122);
+            float height = replayPvPAnchor ? ghostSeatButtons.Count > 4 ? 132 : 119 : Mathf.Clamp(scoreHeight, 92, 122);
             var pos = new Vector2(left, y + (besideScore ? 0 : scoreHeight + 8));
             if (ghostBand.anchoredPosition != new Vector2(pos.x, -pos.y) || ghostBandWidth != width || ghostBandHeight != height)
                 ghostBand.TL(pos.x, pos.y, width, height);
             if (ghostBandWidth == width && ghostBandHeight == height) return;
             ghostBandWidth = width;
             ghostBandHeight = height;
+
+            if (replayPvPAnchor)
+            {
+                ghostFreeButton.TL(width - 91, 37, 77, 29);
+                ghostStatus.rectTransform.TL(106, 73, width - 120, 16);
+                const int columns = 4;
+                float replaySeatWidth = Mathf.Min(39, (width - 120) / columns);
+                for (int i = 0; i < ghostSeatButtons.Count; i++)
+                    ghostSeatButtons[i].TL(106 + i % columns * replaySeatWidth, 92 + i / columns * 19, replaySeatWidth - 4, 17);
+                return;
+            }
 
             const float inset = 14, spacing = 5, buttonHeight = 32;
             float freeWidth = width < 275 ? 61 : 88;

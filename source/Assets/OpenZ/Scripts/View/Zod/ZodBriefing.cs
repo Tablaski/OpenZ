@@ -128,6 +128,7 @@ namespace OpenZ
         public static bool Speaking => ZodSpeaking();
         /// <summary>True while the level-start briefing owns the game (sim waiting, camera flying).</summary>
         public static bool BriefingActive => I && I.mode == Mode.Level && (I.phase == Phase.Briefing || I.phase == Phase.Handing);
+        internal static RectTransform PvPTransmission => I && I.comms?.Visible == true ? I.comms.Window : null;
 
         void Awake()
         {

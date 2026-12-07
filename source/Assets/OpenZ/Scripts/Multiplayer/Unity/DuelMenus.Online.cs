@@ -772,18 +772,22 @@ namespace OpenZ.Multiplayer
             return maps.Where(map => OzAiMapCatalog.LobbyPlayerCount(map, maps) == size).ToArray();
         }
 
-        void DrawOnlineGallery(bool inMatch = false)
+        void DrawOnlineGallery(bool inMatch = false, Action<OzAiMap> chooseReference = null)
         {
-            bool canApply = inMatch || OnlineEditing;
+            bool reference = chooseReference != null;
+            bool canApply = reference || inMatch || OnlineEditing;
             onlineRenderedSearch = new string(onlineMapSearch.Where(c => !char.IsControl(c)).ToArray());
             var panel = inMatch
                 ? OnlineDialog("SELECT MAP", 160, 108, 1600, 916, "BACK TO ASK TO CHANGE MAP",
                     () => { choosingRequestMap = false; dirty = true; })
+                : reference ? OnlineDialog("CHOOSE A REFERENCE MAP", 160, 82, 1600, 916, "BACK TO SETUP", ClosePortfolioReferenceGallery)
                 : OnlineDialog(canApply ? "CHOOSE A MAP" : "BROWSE MAPS", 160, 82, 1600, 916, "BACK TO LOBBY", setup: true);
-            Button(panel, "OPENZ MAPS", 24, 67, 250, () => SwitchCatalog(true), onlineOfficial,
+            bool saved = reference && portfolioReferenceSaved;
+            Button(panel, "OPENZ MAPS", 24, 67, 250, () => SwitchCatalog(true), onlineOfficial && !saved,
                 !inMatch || Catalog(2, true).Length > 0);
-            Button(panel, "AI MAPS", 284, 67, 250, () => SwitchCatalog(false), !onlineOfficial);
-            if (onlineOfficial) Label(panel, "2 PLAYERS", 555, 82, 340, 17, OzUi.Muted);
+            Button(panel, "AI MAPS", 284, 67, 250, () => SwitchCatalog(false), !onlineOfficial && !saved);
+            if (reference) Button(panel, "MAPS PORTFOLIO", 544, 67, 250, () => SwitchCatalog(false, true), saved);
+            if (reference || onlineOfficial) Label(panel, "2 PLAYERS", reference ? 815 : 555, 82, 240, 17, OzUi.Muted);
             else for (int i = 0; i < onlineMapSizes.Length; i++)
             {
                 int size = onlineMapSizes[i];
@@ -815,7 +819,7 @@ namespace OpenZ.Multiplayer
                 bool current = inMatch && map.Id == R.Game.level;
                 var card = Button(panel, current ? map.Name + " (CURRENT MAP)" : map.Name, 24 + i % 3 * 520, 173 + i / 3 * 316, 510,
                     () => { PauseHostSetup(); onlineProposedMap = map.Id; dirty = true; }, map.Id == onlineProposedMap, !current, height: 304);
-                var texture = SkirmishMinimap(map);
+                var texture = saved ? PortfolioCandidateImage(OzPortfolioLibrary.Find(map.Id)) : SkirmishMinimap(map);
                 if (texture)
                 {
                     var image = Hud.Node("Complete minimap", card).gameObject.AddComponent<RawImage>();
@@ -829,20 +833,22 @@ namespace OpenZ.Multiplayer
             }
             if (maps.Length == 0) Label(panel, "No maps match these filters.", 32, 193, 1000, 23, OzUi.Ink);
             var candidate = maps.FirstOrDefault(map => map.Id == onlineProposedMap);
-            var room = R.HostedRoom;
+            var room = reference ? null : R.HostedRoom;
             var active = inMatch || room == null ? Array.Empty<RoomMember>() :
                 room.Members.Where(member => member.Seat.Role != MatchSeatRole.Observer).ToArray();
-            int activeCount = inMatch || room != null ? active.Length : R.JoinedRoom.Humans.Count(member => !member.Observer);
-            bool needsSelection = !inMatch && activeCount > onlineMapSize;
+            int activeCount = reference || inMatch || room != null ? active.Length : R.JoinedRoom.Humans.Count(member => !member.Observer);
+            bool needsSelection = !reference && !inMatch && activeCount > onlineMapSize;
             Button(panel, "<", 24, 833, 78, () => { PauseHostSetup(); onlineMapPage--; dirty = true; }, enabled: onlineMapPage > 0);
             Label(panel, $"Page {onlineMapPage + 1} / {last + 1}", 115, 850, 280, 18, OzUi.Muted);
             Button(panel, ">", 260, 833, 78, () => { PauseHostSetup(); onlineMapPage++; dirty = true; }, enabled: onlineMapPage < last);
             if (candidate != null)
                 Label(panel, needsSelection ? $"Choose {onlineMapSize} active players. The others stay as ghosts." :
                     $"{candidate.Name} · {onlineMapSize} active positions", 360, 847, 850, 17, OzUi.Ink);
-            Button(panel, inMatch ? "CONFIRM MAP" : needsSelection ? (canApply ? "CHOOSE ACTIVE PLAYERS" : "VIEW ACTIVE PLAYERS") : "SELECT MAP",
+            Button(panel, reference ? "USE AS REFERENCE" : inMatch ? "CONFIRM MAP" : needsSelection ?
+                (canApply ? "CHOOSE ACTIVE PLAYERS" : "VIEW ACTIVE PLAYERS") : "SELECT MAP",
                 1206, 829, 370, () =>
             {
+                if (reference) { chooseReference(candidate); return; }
                 if (inMatch) { SelectMapChangeDraft(candidate.Id); return; }
                 if (!canApply) { OpenOnlinePopup(OnlinePopup.ActivePlayers); return; }
                 if (active.Length <= onlineMapSize)
@@ -861,6 +867,14 @@ namespace OpenZ.Multiplayer
 
             OzAiMap[] Catalog(int size, bool official)
             {
+                if (reference)
+                {
+                    if (portfolioReferenceSaved)
+                        return OzPortfolioLibrary.Entries.OrderBy(map => map.title, StringComparer.OrdinalIgnoreCase)
+                            .Select(map => new OzAiMap(map.id, map.title, map.grid.planet, map.id, 0,
+                                true, false, false, false, portfolioTemplate: "")).ToArray();
+                    return PortfolioReferenceCatalog.Where(map => map.IsOfficial == official).ToArray();
+                }
                 if (!inMatch) return OnlineGalleryMaps(size, official);
                 var catalog = DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official && map.Starts == size);
                 if (!R.SkirmishRoom) return catalog.Where(map => DuelRules.IsMapAllowed(map.Id)).ToArray();
@@ -870,11 +884,12 @@ namespace OpenZ.Multiplayer
                 return catalog.Where(map => map.Starts >= humans).ToArray();
             }
 
-            void SwitchCatalog(bool official)
+            void SwitchCatalog(bool official, bool portfolio = false)
             {
                 PauseHostSetup();
+                if (reference) portfolioReferenceSaved = portfolio;
                 onlineOfficial = official;
-                onlineMapSize = official ? 2 : Catalog(onlineMapSize, false).Length > 0 ? onlineMapSize :
+                onlineMapSize = reference || official ? 2 : Catalog(onlineMapSize, false).Length > 0 ? onlineMapSize :
                     inMatch ? onlineMapSizes.FirstOrDefault(size => Catalog(size, false).Length > 0) : 3;
                 onlineMapPage = 0;
                 onlineWorld = "";

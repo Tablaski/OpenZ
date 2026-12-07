@@ -57,7 +57,7 @@ namespace OpenZ
                 events.transform.SetParent(transform, false); events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
             var scrim = Hud.Img(transform, "Scrim", OzUi.A(OzUi.GM950, .9f)); scrim.rectTransform.Fill(); scrim.raycastTarget = true;
-            var panel = Hud.Node("Profile panel", transform); panel.TL(410, 108, 1100, 864);
+            var panel = Hud.Node("Profile panel", transform); panel.TL(410, 86, 1100, 908);
             var back = Hud.Img(panel, "Background", OzUi.GM950); back.rectTransform.Fill(); back.raycastTarget = true;
             Hud.Plate(panel, "md", 0, OzForkOptions.Brand);
             var logo = Resources.Load<Sprite>("OpenZ/Kit/Wordmarks/wm_openz_vk_menu");
@@ -69,7 +69,7 @@ namespace OpenZ
         {
             var panel = Sheet();
             Hud.Label(panel, "Title", "GAMING OPTIONS · SOLO", 30, OzForkOptions.Accent).At(275, 35, OzH.L, false, 785);
-            Hud.Label(panel, "Help", "These settings apply to your next solo mission.", 18, OzUi.Ink).At(28, 113, OzH.L, false, 1044);
+            Hud.Label(panel, "Help", "Choose combat and radar settings for your next solo mission.", 18, OzUi.Ink).At(28, 113, OzH.L, false, 1044);
             string tanks = OzBehaviorLibrary.SelectedId(ZBehaviorFamily.Tanks);
             string robots = OzBehaviorLibrary.SelectedId(ZBehaviorFamily.Robots);
             var customs = OzBehaviorLibrary.AvailableCustomProfiles();
@@ -126,7 +126,18 @@ namespace OpenZ
             OzForkOptions.Highlight(isolation, OzBattleOptions.AiIsolationLabel);
             Hud.Label(panel, "AI isolation maneuver help", "Enable AI firing angles and retreats in solo and hosted skirmishes.",
                 17, OzUi.Ink).At(360, 764, OzH.L, false, 708);
-            MakeButton(panel, "CLOSE", "CLOSE", 28, 800, 1044, 44, Dismiss);
+            Hud.Label(panel, "Debug automatic start", OzBattleOptions.AutoDebugLabel, 19, OzForkOptions.Accent)
+                .At(28, 809, OzH.L, false, 315);
+            bool autoDebug = OzBattleOptions.AutoDebug;
+            var debugYes = MakeButton(panel, "Auto debug yes", "YES", 360, 800, 72, 35,
+                () => { OzBattleOptions.AutoDebug = true; ShowGaming(); }, selected: autoDebug);
+            var debugNo = MakeButton(panel, "Auto debug no", "NO", 440, 800, 72, 35,
+                () => { OzBattleOptions.AutoDebug = false; ShowGaming(); }, selected: !autoDebug);
+            OzForkOptions.Highlight(debugYes, OzBattleOptions.AutoDebugLabel);
+            OzForkOptions.Highlight(debugNo, OzBattleOptions.AutoDebugLabel);
+            Hud.Label(panel, "Debug automatic start help", "Start keeping Debug history in Solo and Skirmish.",
+                17, OzUi.Ink).At(528, 807, OzH.L, false, 540);
+            MakeButton(panel, "CLOSE", "CLOSE", 28, 844, 1044, 44, Dismiss);
             if (!choosingCustom || customs.Count == 0) return;
             var viewport = Hud.Node("Saved combat profiles", panel);
             float height = Mathf.Min(240, customs.Count * 52 + 8);

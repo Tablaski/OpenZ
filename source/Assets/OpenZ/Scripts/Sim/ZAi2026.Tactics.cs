@@ -28,6 +28,14 @@ namespace OpenZ.Sim
             {
                 var waypoint = unit.Waypoints[0];
                 var mode = waypoint.mode;
+                if (mode == WpMode.PickupGrenades && world.Get(waypoint.refId) is ZObject box &&
+                    GrenadeRunThreat(unit, box) is ZObject grenadeThreat)
+                {
+                    if (TryRetreat(unit, grenadeThreat, allowCover: true, anticipate: true, reduceExposure: true))
+                        return true;
+                    if (unit.WithinAttackRadius(grenadeThreat) && CanStandAndFight(unit, grenadeThreat) &&
+                        StandAndFight(unit, grenadeThreat, urgent: true)) return true;
+                }
                 if (level == ZBotDifficulty.Zod && mode == WpMode.UnitRepair &&
                     world.Get(waypoint.refId) is ZObject station && PursuitMakesRepairUnsafe(unit, station, out var pursuer))
                     return BackOut(unit, pursuer);
@@ -806,9 +814,9 @@ namespace OpenZ.Sim
         }
 
         bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false,
-            bool requireEscape = false, bool useReference = false, bool anticipate = false)
+            bool requireEscape = false, bool useReference = false, bool anticipate = false, bool reduceExposure = false)
         {
-            if ((requireEscape || level != ZBotDifficulty.Zod) && !CanOpenGap(unit, threat)) return false;
+            if ((requireEscape || level != ZBotDifficulty.Zod && !reduceExposure) && !CanOpenGap(unit, threat)) return false;
             bool checkEscape = anticipate || requireEscape || level == ZBotDifficulty.Zod;
             if (!replaceStalled && AlreadyRetreating(unit, threat) && (!checkEscape ||
                 CanEscapeAlong(unit, threat, unit.Waypoints[0].x, unit.Waypoints[0].y, covered: true))) return true;
@@ -848,8 +856,11 @@ namespace OpenZ.Sim
                 {
                     if (!anticipate || bestCanEscape) continue;
                     double eta = SalvageTravel(unit, x, y, before: 8);
-                    if (!double.IsFinite(eta) || RouteDamage(unit, x, y, eta) +
-                        RouteDamage(unit, unit.CenterX, unit.CenterY, turnTime) >= unit.Health * .50) continue;
+                    if (!double.IsFinite(eta)) continue;
+                    double damage = RouteDamage(unit, x, y, eta) +
+                        RouteDamage(unit, unit.CenterX, unit.CenterY, turnTime);
+                    if (damage >= unit.Health * .50 && (!reduceExposure ||
+                        damage >= RouteDamage(unit, unit.CenterX, unit.CenterY, eta + turnTime))) continue;
                 }
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
@@ -861,7 +872,7 @@ namespace OpenZ.Sim
                     int reference = EscapeReference(unit, threat);
                     if (reference != ZAi2026CombatTables.Missing) value += reference >= CombatReferenceBand ? 8 : -8;
                 }
-                double exposure = checkSafety ? RetreatExposure(unit, threat, x, y) : 0;
+                double exposure = checkSafety || reduceExposure ? RetreatExposure(unit, threat, x, y) : 0;
                 if (canEscape == bestCanEscape && (exposure > leastExposure ||
                     exposure == leastExposure && value <= best)) continue;
                 bestCanEscape = canEscape;
@@ -869,7 +880,8 @@ namespace OpenZ.Sim
                 best = value; bestX = x; bestY = y;
             }
             if (best == double.NegativeInfinity ||
-                !orders.Send(unit, ZWaypoint.Move(bestX, bestY), planned, urgent: replaceStalled, reason: nameof(TryRetreat))) return false;
+                !orders.Send(unit, ZWaypoint.Move(bestX, bestY), planned, urgent: replaceStalled || reduceExposure,
+                    reason: reduceExposure ? "Move out of approaching fire" : nameof(TryRetreat))) return false;
             unit.Disengage();
             foreach (var member in unit.Minions) member.Disengage();
             return true;

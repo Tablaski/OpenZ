@@ -18,7 +18,7 @@ namespace OpenZ.Multiplayer
         OzAiMap[] skirmishOfficialMaps, skirmishAiMaps;
         string skirmishOfficialSelection, skirmishAiSelection;
         string skirmishPortfolioSelection, pendingPortfolioSelection;
-        bool skirmishShowFlyby;
+        bool skirmishShowFlyby, skirmishFromGenerator;
         int skirmishAiSize, skirmishMapPage, skirmishSelectedSeat = -1, skirmishExtraTeam = -1;
         int skirmishDragFrame = -1;
         float skirmishTeamScroll = 1;
@@ -42,8 +42,11 @@ namespace OpenZ.Multiplayer
             root.localScale = Vector3.one * Mathf.Min(available.x / 1920, available.y / 1080);
         }
 
-        void ShowSkirmish()
+        void ShowSkirmish() => ShowSkirmish(false);
+
+        void ShowSkirmish(bool fromGenerator)
         {
+            skirmishFromGenerator = fromGenerator;
             roomTab = 0;
             skirmishSelectedSeat = -1;
             pickerGroup = -1;
@@ -54,7 +57,7 @@ namespace OpenZ.Multiplayer
 
         internal void ReturnToLocalSkirmishLobby()
         {
-            ShowSkirmish();
+            ShowSkirmish(skirmishFromGenerator);
             OzScenes.MainMenu();
         }
 
@@ -99,7 +102,8 @@ namespace OpenZ.Multiplayer
                 BuildSkirmishTeams(rules, 1188, 672);
             }
 
-            Button(root, "BACK TO MULTIPLAYER", 60, 988, 320, ShowMultiplayerEntry, height: 52);
+            Button(root, skirmishFromGenerator ? "BACK TO GENERATOR" : "BACK TO MULTIPLAYER", 60, 988, 320,
+                skirmishFromGenerator ? ShowPortfolio : ShowMultiplayerEntry, height: 52);
             bool canLaunch = localSkirmish.CanLaunchWithHostReady;
             if (!canLaunch) Label(root, "Assign at least two opposing teams.", 400, 1003, 1040, 20, OzUi.Amber);
             Button(root, "START GAME", 1580, 988, 280, LaunchLocalSkirmish, true, canLaunch, height: 52);

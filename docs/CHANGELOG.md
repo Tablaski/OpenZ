@@ -6,6 +6,34 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open 
 
 Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.5.303 (7 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 weighs flag defense and recapture against the cover available on its other fronts and incoming reinforcements. Zod can prioritize a factory flag when a valuable enemy build can still be inherited.
+
+## OpenZ-VK 1.5.302 (7 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 gives threatened factories more cover as units near completion, with more weight for units that take longer to build. A defender that arrives late can still help recover a lost flag.
+
+## OpenZ-VK 1.5.301 (7 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 can hand off flag captures to a unit passing closer when it can reach the flag safely and sooner.
+- Solo + Multiplayer — AI 2026 can keep a unit covering a threatened friendly flag and release it when the opponent turns away. Infantry can support an allied tank already engaging an enemy tank.
+
+## OpenZ-VK 1.5.300 (7 Dec 2026)
+
+- PvP status is available from the main menu, during local Solo and Skirmish matches, in replay playback, and on local match results. Opening it during a local match or replay pauses play and gives the panel its own space beside the game view.
+- Multiplayer replays show the recorded participants in the spectator controls. Camera follow is available for the recorded viewpoint.
+
+## OpenZ-VK 1.5.299 (7 Dec 2026)
+
+- Map Generator — Each reel keeps spinning while it waits for a map. Results appear one at a time, even when several maps are ready together.
+
+## OpenZ-VK 1.5.298 (7 Dec 2026)
+
+- Map Generator — Choose fort turrets and starting vehicles in two four-slot galleries. Equipment is placed automatically for both teams. New maps start with a Howitzer and a Missile Cannon on each fort and empty vehicle slots.
+- Map Generator — Map Setup shows fixed examples, including for each specialty. Reference maps use the multiplayer map gallery. Skirmish opened from the generator returns to it.
+- Map Generator — Reels keep spinning while candidates are pending. Ready maps can be held, setup can be edited during a draw, and the draw ends if the search takes too long.
+
 ## OpenZ-VK 1.5.296 (6 Dec 2026)
 
 - Solo + Multiplayer — In solo and Skirmish, AI 2026 can reposition to isolate an opponent and keep firing during a withdrawal when the unit supports moving fire. Zod searches more angles, while Skilled and Alright use shorter searches.

@@ -7,10 +7,11 @@ namespace OpenZ.Sim
     public static class DuelMissionDefaults
     {
         public static string[] OutsideUnits() => new[] { "", "", "", "" };
+        internal static string[] FortTurrets() => new[] { "howitzer", "missile_cannon", "", "" };
 
         public static DuelArmySettings Create()
         {
-            var army = new DuelArmySettings { FortTurrets = new[] { "howitzer", "missile_cannon", "", "" } };
+            var army = new DuelArmySettings { FortTurrets = FortTurrets() };
             army.StartingUnits.AddRange(OutsideUnits());
             return army;
         }
@@ -68,9 +69,12 @@ namespace OpenZ.Sim
 
         void PlaceFortTurrets(ZObject fort, string[] types, int budget)
         {
-            var turrets = types.Where(type => !string.IsNullOrEmpty(type)).OrderByDescending(FortTurretPower).Take(budget).ToArray();
+            var turrets = OrderedFortTurrets(types).Take(budget).ToArray();
             if (turrets.Length == 0) return;
-            var mounts = DuelFortMounts(fort);
+            fort.GetCreationMovePoint(out _, out int gateY);
+            var mounts = FortTurretMounts(Map, fort.LocX, fort.LocY, gateY < fort.LocY,
+                Objects.Where(bridge => bridge.IsBridge && !bridge.Destroyed)
+                    .Select(bridge => (bridge.LocX, bridge.LocY, bridge.WidthPix, bridge.HeightPix)));
             for (int i = 0; i < turrets.Length; i++)
             {
                 var gun = CreateObject("cannon", turrets[i], mounts[i].x, mounts[i].y, fort.Owner);
@@ -78,15 +82,18 @@ namespace OpenZ.Sim
             }
         }
 
+        internal static IOrderedEnumerable<string> OrderedFortTurrets(string[] types) =>
+            types.Where(type => !string.IsNullOrEmpty(type)).OrderByDescending(FortTurretPower);
+
         static int FortTurretPower(string type) => type == "missile_cannon" ? 4 :
             type == "howitzer" ? 3 : type == "gun" ? 2 : 1;
 
-        (int x, int y)[] DuelFortMounts(ZObject fort)
+        internal static (int x, int y)[] FortTurretMounts(ZMapData map, int fortX, int fortY, bool facesNorth,
+            System.Collections.Generic.IEnumerable<(int x, int y, int width, int height)> bridges)
         {
-            fort.GetCreationMovePoint(out _, out int gateY);
-            int frontY = gateY < fort.LocY ? fort.LocY : fort.LocY + 48;
-            int rearY = frontY == fort.LocY ? fort.LocY + 48 : fort.LocY;
-            int left = fort.LocX + 16, right = fort.LocX + 112;
+            int frontY = facesNorth ? fortY : fortY + 48;
+            int rearY = facesNorth ? fortY + 48 : fortY;
+            int left = fortX + 16, right = fortX + 112;
             var mounts = new[] { (x: left, y: frontY), (x: right, y: frontY), (x: left, y: rearY), (x: right, y: rearY) };
             var distances = Enumerable.Repeat(long.MaxValue, mounts.Length).ToArray();
             void Compare(int x, int y, int width, int height)
@@ -99,11 +106,11 @@ namespace OpenZ.Sim
                     distances[i] = Math.Min(distances[i], dx * dx + dy * dy);
                 }
             }
-            for (int y = 0; y < Map.height; y++)
-                for (int x = 0; x < Map.width; x++)
-                    if (Map.ClassAt(x, y) == ZClass.Road) Compare(x * ZConst.TILE, y * ZConst.TILE, ZConst.TILE, ZConst.TILE);
-            foreach (var bridge in Objects)
-                if (bridge.IsBridge && !bridge.Destroyed) Compare(bridge.LocX, bridge.LocY, bridge.WidthPix, bridge.HeightPix);
+            for (int y = 0; y < map.height; y++)
+                for (int x = 0; x < map.width; x++)
+                    if (map.ClassAt(x, y) == ZClass.Road) Compare(x * ZConst.TILE, y * ZConst.TILE, ZConst.TILE, ZConst.TILE);
+            foreach (var (x, y, width, height) in bridges)
+                Compare(x, y, width, height);
             if (distances[1] < distances[0]) (mounts[0], mounts[1]) = (mounts[1], mounts[0]);
             if (distances[3] < distances[2]) (mounts[2], mounts[3]) = (mounts[3], mounts[2]);
             return mounts;

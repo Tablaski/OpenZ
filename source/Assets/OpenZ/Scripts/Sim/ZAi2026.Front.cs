@@ -21,54 +21,6 @@ namespace OpenZ.Sim
         ZObject frontCover => primaryFront.Cover;
         readonly List<(ZObject Unit, double Arrival)> frontRunners = new(3);
         readonly Dictionary<int, (double Pressure, double Earliest, ZObject Lead)> observedFrontPressure = new();
-        double nextProductionFlagReview;
-
-        void HoldProductionFlag()
-        {
-            if (EmergencyAtHome || world.Time < nextProductionFlagReview) return;
-            nextProductionFlagReview = world.Time + .75;
-            ZObject defender = null, intruder = null;
-            double best = 0;
-            foreach (var flag in world.Flags)
-            {
-                if (flag.Owner != team) continue;
-                int factories = 0;
-                foreach (var site in flag.LinkedObjects)
-                    if (site.Owner == team && site.IsProducer && !site.IsFort && Alive(site)) factories++;
-                if (factories == 0) continue;
-                foreach (var enemy in enemies)
-                {
-                    if (!enemy.IsUnit || !enemy.IsMobile || enemy.IsShuttle || !enemy.CanMove || enemy.Stunned ||
-                        !world.CanCaptureFlag(enemy.Owner, flag)) continue;
-                    double gap = ZAiGeometry.Distance(enemy, flag);
-                    if (gap > 225) continue;
-                    if (gap > 60 && (!contacts.TryGetValue(enemy.Id, out var observed) ||
-                        (flag.CenterX - observed.X) * observed.Vx + (flag.CenterY - observed.Y) * observed.Vy <= gap * 2))
-                        continue;
-                    double arrival = SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
-                    if (arrival > 9) continue;
-                    foreach (var unit in units)
-                    {
-                        if (planned.Contains(unit.Id) || IsFrontCover(unit) || unit == fortReserve || unit == sortieCrew ||
-                            siegeCrew.Contains(unit) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
-                            HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
-                            !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy) ||
-                            ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY) > 360L * 360) continue;
-                        double shot = TimeToFire(unit, enemy, arrival + 1);
-                        if (shot > arrival + 1 || !unit.WithinAttackRadius(enemy) && !CanCommitAttack(unit, enemy))
-                            continue;
-                        double value = factories * (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
-                            (1 + shot + arrival * .3);
-                        if (value <= best) continue;
-                        best = value;
-                        defender = unit;
-                        intruder = enemy;
-                    }
-                }
-            }
-            if (defender != null && !SalvageOrder(defender, intruder, WpMode.Attack))
-                Issue(defender, intruder, WpMode.Attack, reason: "Defend a production flag");
-        }
 
         void PlanFront()
         {
@@ -349,6 +301,27 @@ namespace OpenZ.Sim
         }
 
         double nextGrenadeClaim;
+
+        ZObject GrenadeRunThreat(ZObject unit, ZObject box)
+        {
+            double distance = ZAiGeometry.Distance(unit, box);
+            if (distance <= unit.WidthPix) return null;
+            double travel = distance / Math.Max(1, unit.AiTravelSpeed);
+            var threat = ThreatAlongMove(unit, box.CenterX, box.CenterY, includeFixed: false, considerLethalRisk: true);
+            if (threat == null || !IsTankThreat(threat)) return null;
+            if (threat.AttackObject is ZObject engaged && engaged != unit &&
+                ZAiGeometry.DistanceSquared(engaged, unit.CenterX, unit.CenterY) >
+                    (long)(threat.DamageRadius + 24) * (threat.DamageRadius + 24)) return null;
+            double horizon = Math.Min(2, travel + .5);
+            double step = Math.Min(1, horizon / travel);
+            int x = unit.CenterX + (int)((box.CenterX - unit.CenterX) * step);
+            int y = unit.CenterY + (int)((box.CenterY - unit.CenterY) * step);
+            if (!threat.WithinAttackRadius(unit) && IsClosingOn(unit, threat) &&
+                ZAiGeometry.Distance(threat, unit) - threat.RangeTo(unit) <= threat.AiTravelSpeed * horizon &&
+                threat.AiWeaponWait <= horizon && threat.Damage >= unit.Health * .9) return threat;
+            return EvaluateRouteDamage(unit, x, y, horizon, false, out _, out _, onlyThreat: threat) >=
+                unit.Health * .9 ? threat : null;
+        }
 
         void PlanGrenadeClaims()
         {

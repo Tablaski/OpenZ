@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 43;
+        public const int Schema = 44;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
         internal static string DebugIntroductionSeenKey => "oz_vk_debug_introduction_seen_" + DebugInstallId;
@@ -97,6 +97,7 @@ namespace OpenZ
                 Add(OzBattleOptions.SoloRadarKey, "Int");
                 Add(OzBattleOptions.AiCombatTablesKey, "Int");
                 Add(OzBattleOptions.AiIsolationKey, "Int");
+                Add(OzBattleOptions.AutoDebugKey, "Int");
                 Add(OzBattleOptions.ClassicMissileKey, "Int");
                 Add(OzAiSoloChoice.Key, "Int");
                 Add(OzAiSoloChoice.LastModernKey, "Int");

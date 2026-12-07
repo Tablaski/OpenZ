@@ -125,7 +125,7 @@ namespace OpenZ.Replay
                 string path = biome == null ? null : OzPortfolioKit.ScenePath(biome.template);
                 if (path == null || !Application.CanStreamedLevelBeLoaded(path))
                     return (null, null, "The map template is unavailable.");
-                if (header.MapHash.Length == 0 || !MatchesMap(header.MapHash, Encoding.UTF8.GetBytes(JsonUtility.ToJson(portfolio.RecordingGrid()))))
+                if (header.MapHash.Length == 0 || !MatchesMap(header.MapHash, Encoding.UTF8.GetBytes(portfolio.RecordingFingerprintInput())))
                     return (null, null, "The installed custom map cannot be verified against this recording.");
                 return (path, portfolio, null);
             }

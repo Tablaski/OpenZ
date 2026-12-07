@@ -13,6 +13,7 @@ namespace OpenZ.Sim
         const long MaximumPackageBytes = 12 * 1024 * 1024;
         const int MaximumEntriesPerPackage = 20;
         const int PackageSchemaWithSeparateDefaults = 2;
+        const int PackageSchemaWithArmySlots = 3;
         static Dictionary<string, OzPortfolioMap> entries;
         static string Folder => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
         static string MapPath(string id) => Path.Combine(Folder, id + ".json");
@@ -94,7 +95,8 @@ namespace OpenZ.Sim
             if (!file.Exists || file.Length <= 0 || file.Length > MaximumPackageBytes)
                 throw new InvalidDataException("The selected map package has an invalid size.");
             var package = JsonUtility.FromJson<Package>(File.ReadAllText(file.FullName));
-            if (package == null || (package.schema != OzPortfolioMap.CurrentSchema && package.schema != PackageSchemaWithSeparateDefaults) ||
+            if (package == null || (package.schema != OzPortfolioMap.CurrentSchema && package.schema != PackageSchemaWithSeparateDefaults &&
+                package.schema != PackageSchemaWithArmySlots) ||
                 package.maps == null ||
                 package.maps.Length == 0 || package.maps.Length > MaximumEntriesPerPackage ||
                 package.maps.Any(map => !ValidEntry(map)) ||
@@ -119,14 +121,16 @@ namespace OpenZ.Sim
                 new OzPortfolioMap { id = entry.id, title = entry.title, seed = entry.seed, grid = entry.grid,
                     factoryLevel = entry.factoryLevel, vehicleFactoryLevel = entry.vehicleFactoryLevel,
                     robotFactoryLevel = entry.robotFactoryLevel, fortLevel = entry.fortLevel,
-                    vehicleChoice = entry.vehicleChoice, startingVehicles = entry.startingVehicles, fortTurrets = entry.fortTurrets }).ToArray();
+                    vehicleChoice = entry.vehicleChoice, startingVehicles = entry.startingVehicles, fortTurrets = entry.fortTurrets,
+                    fortTurretSlots = entry.fortTurretSlots, startingVehicleSlots = entry.startingVehicleSlots }).ToArray();
             if (maps.Length == 0 || maps.Length > MaximumEntriesPerPackage)
                 throw new InvalidDataException("Select between one and twenty maps.");
             string path = Path.GetFullPath(destination);
             if (!Path.GetExtension(path).Equals(".ozmap", StringComparison.OrdinalIgnoreCase)) path += ".ozmap";
             if (File.Exists(path)) throw new IOException("A map package already exists at that location.");
             var package = new Package { maps = maps };
-            if (maps.Any(map => map.HasSeparateDefaults)) package.schema = PackageSchemaWithSeparateDefaults;
+            if (maps.Any(map => map.HasFortTurretSlots || map.HasStartingVehicleSlots)) package.schema = PackageSchemaWithArmySlots;
+            else if (maps.Any(map => map.HasSeparateDefaults)) package.schema = PackageSchemaWithSeparateDefaults;
             var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(package));
             if (bytes.LongLength > MaximumPackageBytes) throw new InvalidDataException("The selected maps exceed the package limit.");
             AtomicWrite(path, bytes, replace: false);
@@ -164,6 +168,8 @@ namespace OpenZ.Sim
             ValidTech(entry.robotFactoryLevel) && ValidTech(entry.fortLevel) &&
             entry.vehicleChoice >= 0 && entry.vehicleChoice <= 4 && entry.fortTurrets?.Length == 4 &&
             entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
+            ValidSlots(entry.fortTurretSlots, OzPortfolioMap.CannonTypes) &&
+            ValidSlots(entry.startingVehicleSlots, OzPortfolioMap.StartingVehicleTypes) &&
             entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid) &&
             entry.ValidCannonGuards() &&
             (entry.startingVehicles == null || entry.startingVehicles.Length == 0 ||
@@ -171,6 +177,9 @@ namespace OpenZ.Sim
                 entry.startingVehicles.Length == OzPortfolioMap.VehicleSlots(entry.grid).Length);
 
         static bool ValidTech(int level) => level >= 0 && level <= 6;
+
+        static bool ValidSlots(string[] slots, string[] allowed) => slots == null || slots.Length == 0 ||
+            slots.Length == 4 && slots.All(type => string.IsNullOrEmpty(type) || allowed.Contains(type));
 
         static void AtomicWrite(string path, byte[] bytes, bool replace = true)
         {

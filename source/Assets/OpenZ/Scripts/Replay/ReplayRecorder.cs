@@ -73,7 +73,7 @@ namespace OpenZ.Replay
             using var sha = SHA256.Create();
             string mapHash = map ? BitConverter.ToString(sha.ComputeHash(map.bytes)).Replace("-", "") : "";
             var custom = OzPortfolioLibrary.Find(game.level);
-            if (custom != null) mapHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(JsonUtility.ToJson(custom.RecordingGrid())))).Replace("-", "");
+            if (custom != null) mapHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(custom.RecordingFingerprintInput()))).Replace("-", "");
             var mapName = custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
             var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,

@@ -25,6 +25,7 @@ namespace OpenZ.Replay
         public string type, order, wait, reason, intent;
         public bool mobile, destroyed;
         public int[] route;
+        internal string positioningIntent;
 
         internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null,
             string aiIntent = null, bool describeTarget = true)
@@ -38,6 +39,18 @@ namespace OpenZ.Replay
             var order = inspect ? OrderNames[(int)waypoint.mode + 1] : remote?.order;
             int radius = mobile ? unit.RingRadius : 0;
             var intent = inspect && !destroyed ? DescribeIntent(unit, waypoint, aiIntent, describeTarget) : remote?.intent;
+            string positioningIntent = null;
+            if (!destroyed && unit.CanMove && intent != null && previous != null && previous.owner == owner)
+            {
+                positioningIntent = previous.positioningIntent;
+                if (previous.x != unit.CenterX || previous.y != unit.CenterY)
+                    positioningIntent = PositioningLabel(previous.order, previous.intent) ??
+                        PositioningLabel(order, intent) ?? positioningIntent;
+                if (intent == "Idle" && positioningIntent != null)
+                    intent = previous.positioningIntent == positioningIntent &&
+                        previous.intent?.StartsWith("Idle (last: ", StringComparison.Ordinal) == true
+                        ? previous.intent : $"Idle (last: {positioningIntent})";
+            }
             var wait = inspect ? unit.PathPending ? "Pending" : WaitNames[(int)unit.PathWait] : remote?.wait;
             var reason = inspect ? unit.PathState.LastOrderEnd : remote?.reason;
             int target = inspect ? waypoint.refId : remote?.target ?? -1;
@@ -50,6 +63,7 @@ namespace OpenZ.Replay
                 previous.owner == owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
                 previous.type == unit.Type && previous.mobile == mobile && previous.destroyed == destroyed && previous.radius == radius &&
                 previous.heading == heading && previous.order == order && previous.target == target && previous.intent == intent &&
+                previous.positioningIntent == positioningIntent &&
                 previous.goalX == goalX && previous.goalY == goalY && previous.wait == wait && previous.heldBy == heldBy &&
                 previous.reason == reason && previous.replans == replans && ReferenceEquals(previous.route, route))
                 return previous;
@@ -58,9 +72,18 @@ namespace OpenZ.Replay
                 id = unit.Id, x = unit.CenterX, y = unit.CenterY, owner = owner,
                 hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = mobile, radius = radius,
                 destroyed = destroyed, heading = heading, order = order, target = target, intent = intent,
+                positioningIntent = positioningIntent,
                 goalX = goalX, goalY = goalY, wait = wait, heldBy = heldBy, reason = reason, replans = replans, route = route
             };
         }
+
+        static string PositioningLabel(string order, string intent) => order switch
+        {
+            "Move" or "ForceMove" or "Enter" or "Attack" or "Agro" or "EnterFort" or
+                "CraneRepair" or "UnitRepair" or "PickupGrenades" => intent,
+            _ when intent == "Retreat" => intent,
+            _ => null
+        };
 
         static string DescribeIntent(ZObject unit, ZWaypoint waypoint, string aiIntent, bool describeTarget)
         {
@@ -140,6 +163,7 @@ namespace OpenZ.Replay
         public int generatorVersion, generatorFactoryLevel, generatorStartingVehicles;
         public int generatorVehicleFactoryLevel, generatorRobotFactoryLevel, generatorFortLevel;
         public int[] generatorFortTurrets, generatorStartingVehicleSlots;
+        public string[] generatorFortTurretTypes, generatorStartingVehicleTypes;
         public string[] categories, bots;
         public DebugPlayerAi[] aiOpponentsByPlayer;
         public string unityVersion, platform, operatingSystem, graphicsApi, graphicsDevice;
@@ -377,6 +401,16 @@ namespace OpenZ.Replay
                 "Take a covered position for fort fire" => "Position for fort fire",
                 "Defend a production flag" => "Defend factory flag",
                 "Screen a threatened production front" => "Screen factory front",
+                "PlanFortSecurity" => "Guard fort",
+                "Defend fort approach" => "Defend fort approach",
+                "Rally before taking the tank fight" => "Rally with another tank",
+                "Close on the enemy tank with support" => "Approach tank with support",
+                "Take a covered angle with the leading tank" => "Take a covered firing angle",
+                "Engage the tank together" => "Engage with another tank",
+                "Cover a tank withdrawing from infantry" => "Cover a withdrawing tank",
+                "Cover the first tank making contact" => "Cover the leading tank",
+                "Reinforce an allied advance" => "Reinforce allied advance",
+                "Put an idle unit on a reachable objective" => "Go to a reachable flag",
                 "Delay a dangerous enemy reinforcement" => "Delay dangerous reinforcement",
                 "Counterattack a fort bombardment" => "Counterattack fort bombardment",
                 "Suppress the gate together" => "Suppress gate defenses",

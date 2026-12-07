@@ -335,7 +335,7 @@ namespace OpenZ
             BindViews();
             if (localSkirmish != null)
             {
-                localSkirmish.ConfigureWorld(World, seed);
+                localSkirmish.ConfigureWorld(World, seed, portfolio?.startingVehicleSlots);
                 DuelBindStartingViews();
                 if (player != Team.Red)
                 {

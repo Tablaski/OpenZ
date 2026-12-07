@@ -5,14 +5,356 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        readonly List<(ZObject Unit, ZWaypoint Post)> frontScreen = new(6);
-        readonly List<(ZObject Unit, ZWaypoint Post)> nextFrontScreen = new(6);
+        readonly List<(ZObject Unit, ZObject Flag, ZWaypoint Post)> frontScreen = new(6);
+        readonly List<(ZObject Unit, ZObject Flag, ZWaypoint Post)> nextFrontScreen = new(6);
         readonly List<(ZObject Flag, ZObject Contact, ZUnitSettings Threat, double Pressure, double Score)> defensiveAxes = new();
+        readonly Dictionary<ZObject, (ZObject Enemy, double Arrival)> flagThreats = new();
+        readonly HashSet<ZObject> threatenedTerritory = new();
         double nextScreenReview;
+        (ZObject Unit, ZObject Flag, ZObject Enemy, ZWaypoint Order) flagDefense;
+        double nextFlagDefense;
+
+        void DefendThreatenedFlag()
+        {
+            if (EmergencyAtHome)
+            {
+                ReleaseFlagDefense();
+                return;
+            }
+            if (world.Time < nextFlagDefense)
+            {
+                if (flagDefense.Unit != null && MaintainsDefense(flagDefense.Unit, flagDefense.Order))
+                {
+                    if (flagDefense.Unit.Kind == ZKind.Vehicle && AvoidDriverExposure(flagDefense.Unit, flagDefense.Order))
+                    {
+                        flagDefense = default;
+                        return;
+                    }
+                    planned.Add(flagDefense.Unit.Id);
+                }
+                return;
+            }
+            nextFlagDefense = world.Time + Math.Max(.75, tuning.Tactics);
+            ReviewFlagThreats();
+            ZObject defender = null, threatened = null, intruder = null;
+            ZWaypoint defense = default;
+            double best = 0;
+            bool atCapacity = world.UnitLimitReached(team);
+            foreach (var flag in world.Flags)
+            {
+                double importance = FlagImportance(flag);
+                if (flag.Owner == team)
+                {
+                    if (!flagThreats.TryGetValue(flag, out var risk) || CanStopFlagRunner(risk.Enemy, risk.Arrival)) continue;
+                    var (enemy, arrival) = risk;
+                    double output = atCapacity ? 0 : ImminentFlagOutput(flag);
+                    foreach (var unit in units)
+                    {
+                        if (!CanRespondToContact(unit, enemy) ||
+                            !TryFlagDefenseOrder(unit, enemy, flag, arrival, out var order, out double eta)) continue;
+                        var (x, y) = order.mode == WpMode.Move ? (order.x, order.y) : FiringApproach(unit, enemy);
+                        if (!CanShiftTerritorialCover(unit, flag, x, y, eta)) continue;
+                        double late = Math.Max(0, eta - arrival);
+                        double value = importance * (1 + output) *
+                            (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
+                            (1 + .18 * eta + .08 * arrival + .12 * late);
+                        if (unit == flagDefense.Unit && flag == flagDefense.Flag) value *= 1.35;
+                        Consider(unit, flag, enemy, order, value);
+                    }
+                    continue;
+                }
+                if (!CanConsiderTerritorialCapture(flag, atCapacity, out bool recover, out bool canSteal)) continue;
+                foreach (var unit in units)
+                {
+                    if (!AvailableTerritorialDefender(unit) || unit.AttackObject != null ||
+                        assigned.ContainsKey(flag.Id) && !GoingToFlag(unit, flag) || !CanUseFlankFlag(unit, flag)) continue;
+                    double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
+                    if (!double.IsFinite(eta)) continue;
+                    double output = canSteal ? ImminentFlagOutput(flag, eta, capture: true) : 0;
+                    if (!recover && output <= 0) continue;
+                    double value = importance * (recover ? 1 + 2 * output : 2 * output) / (1 + .18 * eta);
+                    if (unit == flagDefense.Unit && flag == flagDefense.Flag) value *= 1.35;
+                    if (value <= best || !CanCompleteFlagRun(unit, flag, eta) ||
+                        !recover && !CanHoldTerritory(unit, flag, flag.CenterX, flag.CenterY, eta)) continue;
+                    var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+                    order.refId = flag.Id;
+                    Consider(unit, flag, null, order, value);
+                }
+            }
+            if (defender == null)
+            {
+                ReleaseFlagDefense();
+                return;
+            }
+            string reason = intruder != null ? "Intercept a threat to an owned flag" : threatenedTerritory.Contains(threatened)
+                ? "Recover threatened territory" : "Capture a flag before valuable production completes";
+            if (!MaintainsDefense(defender, defense) &&
+                !orders.Send(defender, defense, planned, urgent: true, reason: reason)) return;
+            if (defender != flagDefense.Unit) ReleaseFlagDefense();
+            flagDefense = (defender, threatened, intruder, defense);
+            planned.Add(defender.Id);
+
+            void Consider(ZObject unit, ZObject flag, ZObject enemy, ZWaypoint order, double value)
+            {
+                if (value <= best) return;
+                (defender, threatened, intruder, defense, best) = (unit, flag, enemy, order, value);
+            }
+        }
+
+        void ReviewFlagThreats()
+        {
+            flagThreats.Clear();
+            foreach (var flag in world.Flags)
+            {
+                if (flag.Owner != team) continue;
+                double first = double.PositiveInfinity;
+                ZObject capturer = null;
+                foreach (var enemy in enemies)
+                {
+                    double eta = FlagThreatArrival(enemy, flag);
+                    if (eta >= first) continue;
+                    first = eta;
+                    capturer = enemy;
+                }
+                if (capturer == null) continue;
+                flagThreats.Add(flag, (capturer, first));
+                threatenedTerritory.Add(flag);
+            }
+        }
+
+        bool CanConsiderTerritorialCapture(ZObject flag, bool atCapacity, out bool recover, out bool canSteal)
+        {
+            recover = threatenedTerritory.Contains(flag);
+            canSteal = level == ZBotDifficulty.Zod && !atCapacity;
+            if (world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) || !sight.CanSee(flag.CenterX, flag.CenterY))
+                return false;
+            if (recover) return true;
+            if (!canSteal) return false;
+            foreach (var site in flag.LinkedObjects)
+                if (site.Building && site.ProductionTimeLeft > 0 && world.CanInheritProduction(site, team)) return true;
+            return false;
+        }
+
+        double ImminentFlagOutput(ZObject flag, double arrival = 0, bool capture = false)
+        {
+            if (capture) arrival = Math.Max(arrival, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time);
+            double value = 0;
+            double reference = Math.Max(1, world.S.Unit("jeep")?.build_time ?? 81);
+            foreach (var site in flag.LinkedObjects)
+            {
+                if (!site.IsProducer || site.IsFort || !Alive(site) || !site.Building ||
+                    (capture ? !world.CanInheritProduction(site, team) : site.Owner != team) ||
+                    site.CurUnit == null || world.S.Unit(site.CurUnit) is not ZUnitSettings output) continue;
+                double remaining = site.ProductionTimeLeft - arrival;
+                if (capture && remaining <= .5) continue;
+                // In the absence of currency, nominal production time measures the investment in the unit.
+                double cost = Math.Clamp(output.build_time / reference, .5, 4);
+                double horizon = (level >= ZBotDifficulty.Skilled ? 14 : 9) + 4 * cost;
+                value += cost * .4 * Math.Max(0, 1 - remaining / horizon);
+            }
+            return Math.Min(1.75, value);
+        }
+
+        bool CanRespondToContact(ZObject unit, ZObject enemy) => AvailableTerritorialDefender(unit) &&
+            (unit.AttackObject == null || unit.AttackObject == enemy) && unit.CanAttackObject(enemy) && SafeShot(unit, enemy);
+
+        bool AvailableTerritorialDefender(ZObject unit) =>
+            !planned.Contains(unit.Id) && unit != sortieCrew && unit != diversionUnit &&
+            (unit != fortReserve || !gateReservePriority && !homeThreatened) && !siegeCrew.Contains(unit) &&
+            !unit.Stunned && !unit.BehaviorDodging && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
+            !HoldingSalvageOrder(unit) && !WithdrawalInProgress(unit) && !ClosingOnProductionFlag(unit) &&
+            !OpeningIdle(unit);
+
+        double FlagThreatArrival(ZObject enemy, ZObject flag)
+        {
+            if (enemy.Kind is not (ZKind.Robot or ZKind.Vehicle) || !enemy.CanMove || enemy.IsShuttle ||
+                enemy.IsFortDefender || enemy.IsMinion || enemy.Stunned || !world.CanCaptureFlag(enemy.Owner, flag))
+                return double.PositiveInfinity;
+            double dx = flag.CenterX - enemy.CenterX, dy = flag.CenterY - enemy.CenterY;
+            if (!sight.HasLimitedInformation && (ApproachingCapture(enemy, flag) ||
+                enemy.Waypoints.Count != 0 && enemy.Waypoints[0] is { mode: WpMode.Move or WpMode.ForceMove } move &&
+                Math.Abs(move.x - flag.CenterX) * 2 < enemy.WidthPix + flag.WidthPix &&
+                Math.Abs(move.y - flag.CenterY) * 2 < enemy.HeightPix + flag.HeightPix))
+                return SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
+            if (!contacts.TryGetValue(enemy.Id, out var motion)) return double.PositiveInfinity;
+            double speed = Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy);
+            if (speed < 2) return double.PositiveInfinity;
+            double forward = (dx * motion.Vx + dy * motion.Vy) / speed;
+            double lateral = Math.Abs(dx * motion.Vy - dy * motion.Vx) / speed;
+            if (forward <= 0 || lateral > Math.Min(80, 28 + .22 * forward) ||
+                world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, flag.CenterX, flag.CenterY))
+                return double.PositiveInfinity;
+            return Math.Max(0, forward - 20) / speed;
+        }
+
+        bool TryFlagDefenseOrder(ZObject unit, ZObject enemy, ZObject flag, double arrival, out ZWaypoint order, out double eta)
+        {
+            order = default;
+            eta = TimeToFire(unit, enemy, double.PositiveInfinity);
+            if (double.IsFinite(eta) && (unit.WithinAttackRadius(enemy) && !ShouldWithdraw(unit, enemy) ||
+                eta <= arrival && !enemy.IsMoving && CanCommitAttack(unit, enemy)) &&
+                TimeBeforeNeutralized(unit, enemy) > eta + unit.AttackSpeed)
+            {
+                var (x, y) = unit.WithinAttackRadius(enemy) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, enemy);
+                if (CanHoldTerritory(unit, flag, x, y, eta))
+                {
+                    order = new ZWaypoint { mode = WpMode.Attack, refId = enemy.Id, x = enemy.CenterX,
+                        y = enemy.CenterY, attackTo = true };
+                    return true;
+                }
+            }
+            int range = unit.RangeTo(enemy);
+            double dx = enemy.CenterX - flag.CenterX, dy = enemy.CenterY - flag.CenterY;
+            double distance = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            if (flagDefense.Unit == unit && flagDefense.Flag == flag &&
+                flagDefense.Order.mode == WpMode.Move && ViablePost(flagDefense.Order.x, flagDefense.Order.y, out eta))
+            {
+                order = flagDefense.Order;
+                return true;
+            }
+            foreach (var (screen, covered, post) in frontScreen)
+                if (screen == unit && covered == flag && ViablePost(post.x, post.y, out eta))
+                {
+                    order = post;
+                    return true;
+                }
+            bool outRanged = UnsupportedRobotChase(unit, enemy) && range < enemy.RangeTo(unit);
+            double stand = Math.Min(80, range * .55);
+            double best = double.PositiveInfinity;
+            double nearX = unit.CenterX - flag.CenterX, nearY = unit.CenterY - flag.CenterY;
+            double nearLength = Math.Max(1, Math.Sqrt(nearX * nearX + nearY * nearY));
+            int nearPostX = flag.CenterX + (int)(nearX / nearLength * range * .82);
+            int nearPostY = flag.CenterY + (int)(nearY / nearLength * range * .82);
+            if (ViablePost(nearPostX, nearPostY, out double nearTravel))
+            {
+                order = ZWaypoint.Move(nearPostX, nearPostY);
+                best = nearTravel;
+            }
+            for (int side = -1; side <= 1; side++)
+            {
+                double front = side == 0 && !outRanged ? .7 : -.6;
+                int x = flag.CenterX + (int)(stand * (front * dx + side * dy) / distance);
+                int y = flag.CenterY + (int)(stand * (front * dy - side * dx) / distance);
+                if (!ViablePost(x, y, out double travel) || travel >= best) continue;
+                best = travel;
+                order = ZWaypoint.Move(x, y);
+            }
+            eta = best;
+            return double.IsFinite(eta);
+
+            bool ViablePost(int x, int y, out double travel)
+            {
+                travel = double.PositiveInfinity;
+                if (ZAiGeometry.DistanceSquared(flag, x, y) > (long)range * range) return false;
+                travel = SalvageTravel(unit, x, y);
+                return double.IsFinite(travel) &&
+                    !world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) &&
+                    (!unit.LosActive || world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), flag.CenterX, flag.CenterY, 0)) &&
+                    CanHoldTerritory(unit, flag, x, y, travel);
+            }
+        }
+
+        bool CanHoldTerritory(ZObject unit, ZObject flag, int x, int y, double travel)
+        {
+            double until = travel + TerritorialSupportWindow(unit);
+            if (EvaluateRouteDamage(unit, x, y, until, false, out _, out _, arrival: travel) >= unit.Health * .35)
+                return false;
+            double opposition = TerritorialOpposition(flag, until, travel);
+            return opposition <= (ZAiCombat.Power(unit) + RemainingFlagCover(flag, unit)) * 1.15;
+        }
+
+        bool CanShiftTerritorialCover(ZObject unit, ZObject destination, int x, int y, double travel)
+        {
+            double until = travel + TerritorialSupportWindow(unit);
+            foreach (var flag in world.Flags)
+            {
+                if (flag == destination || flag.Owner != team || CoversFlagFrom(unit, flag, x, y) ||
+                    !CoversFlag(unit, flag) && !AssignedFlagCover(unit, flag))
+                    continue;
+                double opposition = TerritorialOpposition(flag, until);
+                if (opposition > 0 && RemainingFlagCover(flag, unit) < opposition / 1.15) return false;
+            }
+            return true;
+        }
+
+        bool AssignedFlagCover(ZObject unit, ZObject flag)
+        {
+            foreach (var (guard, covered, post) in frontScreen)
+                if (guard == unit && covered == flag && MaintainsDefense(unit, post) &&
+                    CoversFlagFrom(unit, flag, post.x, post.y)) return true;
+            return false;
+        }
+
+        static double TerritorialSupportWindow(ZObject unit) =>
+            Math.Max(2 * unit.AttackSpeed, unit.AttackRadius / Math.Max(1, unit.AiTravelSpeed));
+
+        double TerritorialOpposition(ZObject flag, double until, double arriveAt = 0)
+        {
+            double pressure = 0;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsUnit || enemy.Stunned || !enemy.CanAttack()) continue;
+                double dx = flag.CenterX - enemy.CenterX, dy = flag.CenterY - enemy.CenterY;
+                double gap = Math.Sqrt(dx * dx + dy * dy) - enemy.AttackRadius;
+                bool committed = !sight.HasLimitedInformation && ApproachingCapture(enemy, flag);
+                contacts.TryGetValue(enemy.Id, out var contact);
+                double closing = dx * contact.Vx + dy * contact.Vy;
+                if (gap > 0)
+                {
+                    if (!enemy.IsMobile || gap > until * Math.Max(1, enemy.AiTravelSpeed)) continue;
+                    if (!committed && closing <= 0) continue;
+                }
+                else if (!committed && closing < 0 && arriveAt > 0)
+                {
+                    double ahead = Math.Min(arriveAt, world.Time - contact.HeadingSince);
+                    double tx = dx - ahead * contact.Vx, ty = dy - ahead * contact.Vy;
+                    if (tx * tx + ty * ty > (long)enemy.AttackRadius * enemy.AttackRadius) continue;
+                }
+                if (world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, flag.CenterX, flag.CenterY) ||
+                    enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy),
+                        flag.CenterX, flag.CenterY, 0)) continue;
+                pressure += ZAiCombat.Power(enemy);
+            }
+            if (flagThreats.TryGetValue(flag, out var threat) && threat.Arrival <= until)
+                pressure = Math.Max(pressure, Math.Max(1, ZAiCombat.Power(threat.Enemy)));
+            foreach (var entry in reinforcements)
+                if (entry.Time <= until && ForecastContact(entry, flag, out double arrival, out double power) && arrival <= until)
+                    pressure += power;
+            return pressure;
+        }
+
+        double RemainingFlagCover(ZObject flag, ZObject leaving)
+        {
+            double strength = 0;
+            foreach (var ally in allies)
+                if (ally != leaving && !ally.Stunned && ally.CanAttack() && CoversFlag(ally, flag))
+                    strength += ZAiCombat.Power(ally);
+            return strength;
+        }
+
+        bool CoversFlag(ZObject unit, ZObject flag) =>
+            CoversFlagFrom(unit, flag, unit.CenterX, unit.CenterY) &&
+            (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode != WpMode.Move ||
+                CoversFlagFrom(unit, flag, unit.Waypoints[0].x, unit.Waypoints[0].y));
+
+        bool CoversFlagFrom(ZObject unit, ZObject flag, int x, int y) =>
+            ZAiGeometry.DistanceSquared(flag, x, y) <= (long)unit.AttackRadius * unit.AttackRadius &&
+            !world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) &&
+            (!unit.LosActive || world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), flag.CenterX, flag.CenterY, 0));
+
+        void ReleaseFlagDefense()
+        {
+            var (unit, _, enemy, order) = flagDefense;
+            flagDefense = default;
+            if (unit != null && Alive(unit) && unit.Owner == team && !planned.Contains(unit.Id) && unit.CanOverwriteWP() &&
+                unit.Waypoints.Count != 0 && MaintainsDefense(unit, order) &&
+                (unit.AttackObject == null || unit.AttackObject == enemy && !unit.WithinAttackRadius(enemy)))
+                orders.Stop(unit, enemy);
+        }
 
         void PlanFrontDefense()
         {
-            if (EmergencyAtHome || world.Time < 65 || siegeCrew.Count != 0 && observedOpposition <= 3)
+            if (EmergencyAtHome || siegeCrew.Count != 0 && observedOpposition <= 3)
             {
                 if (frontScreen.Count == 0) return;
                 nextFrontScreen.Clear();
@@ -24,11 +366,12 @@ namespace OpenZ.Sim
             {
                 nextScreenReview = world.Time + tuning.Strategy;
                 ReviewFrontDefense();
-                ReviewUnsupportedAdvances();
+                if (level >= ZBotDifficulty.Skilled && world.Time >= 65) ReviewUnsupportedAdvances();
             }
-            foreach (var (unit, post) in frontScreen)
+            foreach (var (unit, flag, post) in frontScreen)
             {
-                if (!Alive(unit) || unit.Owner != team || planned.Contains(unit.Id) || unit.Stunned ||
+                if (flag.Owner != team || flagDefense.Unit == unit && flagDefense.Flag != flag ||
+                    !Alive(unit) || unit.Owner != team || planned.Contains(unit.Id) || unit.Stunned ||
                     unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                     unit.AttackObject != null) continue;
                 // Once contact is made, the normal tactics can fire, move or withdraw.
@@ -46,6 +389,8 @@ namespace OpenZ.Sim
         {
             nextFrontScreen.Clear();
             defensiveAxes.Clear();
+            bool routine = level >= ZBotDifficulty.Skilled && world.Time >= 65;
+            bool atCapacity = world.UnitLimitReached(team);
             foreach (var flag in world.Flags)
             {
                 if (flag.Owner != team) continue;
@@ -56,12 +401,18 @@ namespace OpenZ.Sim
                         producing = true;
                         break;
                     }
-                if (!producing) continue;
-                double value = FlagImportance(flag);
+                double output = producing && !atCapacity ? ImminentFlagOutput(flag) : 0;
+                bool directThreat = flagThreats.ContainsKey(flag);
+                if (!routine && output <= 0 && !directThreat) continue;
+                double value = FlagImportance(flag) * (1 + output);
                 double live = FrontPressure(flag, out _, out var contact);
+                if (!producing && !directThreat && (level != ZBotDifficulty.Zod || live <= 0 ||
+                    ZAiGeometry.DistanceSquared(home, flag.CenterX, flag.CenterY) < 280L * 280)) continue;
                 var forecast = ReinforcementsAt(flag);
-                if (live <= 0 && (world.Time < 90 || forecast.First > 24)) continue;
-                double pressure = live + .65 * forecast.Near + .15 * (forecast.Soon - forecast.Near);
+                if (live <= 0 && !directThreat && (!routine || world.Time < 90 || !double.IsFinite(forecast.First))) continue;
+                double forecastWeight = 1 / (1 + forecast.First / 24);
+                double future = .65 * forecast.Near + .15 * (forecast.Soon - forecast.Near);
+                double pressure = (live + (live > 0 || directThreat ? future : forecastWeight * future)) * (1 + output * .35);
                 if (pressure <= 0) continue;
                 double longTerm = Math.Min(pressure, Math.Max(0, forecast.Later - forecast.Soon));
                 double score = value * (pressure + .08 * longTerm);
@@ -74,7 +425,7 @@ namespace OpenZ.Sim
             });
 
             // Keep at least half the mobile force available for other objectives and fort defense.
-            int budget = Math.Min(level == ZBotDifficulty.Skilled ? 2 : 6, units.Count / 2);
+            int budget = Math.Min(level == ZBotDifficulty.Zod ? 6 : level == ZBotDifficulty.Skilled ? 2 : 1, units.Count / 2);
             int axes = Math.Min(Math.Min(defensiveAxes.Count, tuning.FrontCapacity), budget);
             for (int i = 0; i < axes && nextFrontScreen.Count < budget; i++)
             {
@@ -112,7 +463,7 @@ namespace OpenZ.Sim
                     unit == primaryFront.Cover || unit == secondaryFront.Cover ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                     HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
-                    ZAiGeometry.DistanceSquared(unit, x, y) > 520L * 520 || InWithdrawalArea(unit, x, y) ||
+                    InWithdrawalArea(unit, x, y) ||
                     ScreenContains(nextFrontScreen, unit)) continue;
                 if (unit.Waypoints.Count != 0 && unit.Waypoints[0].mode == WpMode.Move &&
                     unit.Waypoints[0].refId >= 0 && world.Get(unit.Waypoints[0].refId) is ZObject target &&
@@ -122,8 +473,10 @@ namespace OpenZ.Sim
                     if (eta <= 3 || CanApproachFlag(unit, target) && ForecastAllowsAdvance(unit, target, eta)) continue;
                 }
                 if (unit.AttackObject != null && ZAiGeometry.DistanceSquared(unit, x, y) > 80L * 80) continue;
-                double travel = SalvageTravel(unit, x, y, before: 18);
-                if (travel >= 18) continue;
+                double travel = SalvageTravel(unit, x, y);
+                if (!double.IsFinite(travel) || !CanShiftTerritorialCover(unit, flag, x, y, travel) ||
+                    EvaluateRouteDamage(unit, x, y, travel + unit.AttackSpeed, false, out _, out _, arrival: travel) >=
+                        unit.Health * .35) continue;
                 double strength = ZAiCombat.Power(unit) * ScreenMatchup(unit.AttackRadius, unit.MoveSpeed, threat);
                 if (contact != null)
                 {
@@ -139,13 +492,13 @@ namespace OpenZ.Sim
                 power = strength;
             }
             if (winner == null) return false;
-            nextFrontScreen.Add((winner, ZWaypoint.Move(x, y)));
+            nextFrontScreen.Add((winner, flag, ZWaypoint.Move(x, y)));
             return true;
         }
 
         void ReplaceScreen()
         {
-            foreach (var (unit, order) in frontScreen)
+            foreach (var (unit, _, order) in frontScreen)
                 if (!ScreenContains(nextFrontScreen, unit) && Alive(unit) && unit.Owner == team &&
                     !planned.Contains(unit.Id) && unit.CanOverwriteWP() && unit.AttackObject == null &&
                     unit.Waypoints.Count != 0 && MaintainsDefense(unit, order))
@@ -164,7 +517,7 @@ namespace OpenZ.Sim
 
         bool ScreenCovers(ZObject unit) => ScreenContains(frontScreen, unit);
 
-        static bool ScreenContains(List<(ZObject Unit, ZWaypoint Post)> screen, ZObject unit)
+        static bool ScreenContains(List<(ZObject Unit, ZObject Flag, ZWaypoint Post)> screen, ZObject unit)
         {
             foreach (var member in screen)
                 if (member.Unit == unit) return true;

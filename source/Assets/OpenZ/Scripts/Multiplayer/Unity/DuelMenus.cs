@@ -41,7 +41,7 @@ namespace OpenZ.Multiplayer
             (EventSystem.current && EventSystem.current.currentSelectedGameObject &&
              EventSystem.current.currentSelectedGameObject.TryGetComponent<InputField>(out var input) && input.isFocused);
         Key ChatKey => (Key)PlayerPrefs.GetInt("oz_duel_chat_key", (int)Key.Enter);
-        public bool CapturesInput => page != Page.Entry || MatchChatOpen || R.RoomModerationActive ||
+        public bool CapturesInput => page != Page.Entry || findClosedFrame == Time.frameCount || MatchChatOpen || R.RoomModerationActive ||
             multiplayerNoticeTitle != null || (R.InMatch && !R.Playing && !R.Planning);
         public void Refresh() { dirty = true; }
         internal void ShowMultiplayerEntry()
@@ -171,6 +171,7 @@ namespace OpenZ.Multiplayer
         internal void CloseRoomVote() { if (page == Page.RoomVote) CloseOverlay(); }
         public void CloseOverlay()
         {
+            if (page == Page.PvP) RestoreFindGame();
             if (page == Page.RoomPlayers) R.EndRoomModeration();
             CloseMatchChat();
             FindFirstObjectByType<OpenZPauseMenu>()?.Close();
@@ -249,7 +250,7 @@ namespace OpenZ.Multiplayer
             TickReplayPage();
             FollowSetupNavigation();
             if (dirty) { dirty = false; Build(); }
-            if (page == Page.ReplayViewer) UpdateReplayLabels();
+            if (page == Page.ReplayViewer || FindReplayStatus) UpdateReplayLabels();
             if (page == Page.Diagnostics) UpdateDiagnosticsPanel();
             if ((page == Page.MatchRequest || page == Page.RoomVote) && R.MapChangeActive)
                 requestTime?.Set(Math.Ceiling(R.MapChangeSeconds) + " s");
@@ -266,8 +267,9 @@ namespace OpenZ.Multiplayer
                 planningTime.Set(Math.Max(0, Math.Ceiling(left)) + " s");
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
-            if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || FindReplayStatus || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
             if (botRenamePanel) botRenamePanel.localScale = root.localScale;
+            LayoutPvPPanel();
             UpdatePvPStrip();
             if (unitDialog)
             {
@@ -283,7 +285,14 @@ namespace OpenZ.Multiplayer
         void Build()
         {
             builtPage = page;
-            findMenuWordmark = null;
+            replayPvPAnchor = null;
+            if (findPanelLayer)
+            {
+                findPanelLayer.gameObject.SetActive(false);
+                Destroy(findPanelLayer.gameObject);
+                findPanelLayer = null;
+            }
+            if (page != Page.PvP) RestorePvPViewport();
             if (page != Page.Lobby)
             {
                 lobbyDraft = null;
@@ -325,7 +334,7 @@ namespace OpenZ.Multiplayer
                 else CloseBotRename();
             }
             overlayRoot = root;
-            bool framedMenu = MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
+            bool framedMenu = MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || FindReplayStatus || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
             if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
@@ -345,7 +354,12 @@ namespace OpenZ.Multiplayer
                 BuildInMatchRoomPlayers();
                 return;
             }
-            if (page == Page.PvP) { BuildPvPStatus(); return; }
+            if (page == Page.PvP)
+            {
+                if (FindReplayStatus) BuildReplayViewer();
+                BuildPvPStatus();
+                return;
+            }
             if (page == Page.Entry)
             {
                 if (R.MatchPaused && !pauseWasOpen) BuildPausedMatch();
@@ -387,7 +401,6 @@ namespace OpenZ.Multiplayer
             }
             var wordmark = Hud.Kit(root, "ForkWordmark", "Wordmarks/wm_openz_vk_menu", new OzRect(80, 4, 300, 100), null, Image.Type.Simple);
             wordmark.preserveAspect = true; wordmark.enabled = wordmark.sprite != null;
-            if (MultiplayerOptionsPage) findMenuWordmark = wordmark.rectTransform;
             if (!wordmark.sprite) Label(root, "OpenZ-VK", 80, 40, 370, 57, OzForkOptions.Brand);
             bool roomLobby = page == Page.Skirmish || page == Page.Lobby && R.SkirmishRoom;
             bool inlineHeading = roomLobby || page == Page.Portfolio || page == Page.ReplayLibrary;
@@ -1361,12 +1374,12 @@ namespace OpenZ.Multiplayer
         }
 
         void BuildArmyGallery(bool fort, int slot, string selected, Func<string, bool> allows, Action<string> choose, Action close,
-            bool editable = true, bool heavy1996 = false)
+            bool editable = true, bool heavy1996 = false, bool vehiclesOnly = false)
         {
             var shade = Hud.Img(root, "UnitPickerShade", new Color(0, 0, 0, .85f));
             shade.rectTransform.Fill();
             shade.raycastTarget = true;
-            string title = fort ? "ON THE FORT · SELECT CANNON" : "OUTSIDE THE FORT · SELECT UNIT";
+            string title = fort ? "ON THE FORT · SELECT CANNON" : vehiclesOnly ? "SELECT STARTING VEHICLE" : "OUTSIDE THE FORT · SELECT UNIT";
             var panel = Panel(title + " · SLOT " + (slot % 4 + 1), 340, 180, 1240, 720);
             FitUnitDialog(shade.rectTransform, panel, 1240, 720);
             var backing = Hud.Img(panel, "UnitPickerBackground", OzUi.GM950);
@@ -1374,9 +1387,11 @@ namespace OpenZ.Multiplayer
             backing.transform.SetAsFirstSibling();
             backing.raycastTarget = true;
             Button(panel, "CLOSE", 1030, 14, 180, close);
-            Label(panel, fort ? "Fort mounts accept cannons only." : "One squad, vehicle or cannon per slot.", 24, 72, 1150, 18, OzUi.Muted);
+            Label(panel, fort ? "Fort mounts accept cannons only." : vehiclesOnly ? "Choose one vehicle or leave the slot empty." :
+                "One squad, vehicle or cannon per slot.", 24, 72, 1150, 18, OzUi.Muted);
             float categoryY = 112;
             if (fort) Category("TURRETS", DuelRules.AllowedFortTurrets.Where(allows).ToArray());
+            else if (vehiclesOnly) Category("VEHICLES", OzPortfolioMap.StartingVehicleTypes);
             else
             {
                 var units = DuelRules.AllowedExtras.Where(allows).ToArray();
@@ -1443,6 +1458,7 @@ namespace OpenZ.Multiplayer
         }
         void OnDestroy()
         {
+            RestorePvPViewport();
             ReleasePortfolioViews();
             foreach (var minimap in skirmishGeneratedMinimaps.Values)
                 if (minimap) Destroy(minimap);

@@ -12,6 +12,7 @@ namespace OpenZ.Sim
         readonly List<(ZObject Unit, ZWaypoint Order, double Score)> defenseCandidates =
             new List<(ZObject Unit, ZWaypoint Order, double Score)>();
         readonly Dictionary<int, (ZWaypoint Order, double Until)> defenseCommitments = new();
+        readonly List<ZWaypoint> occupiedDefensePosts = new(4);
         ZObject bridgeShooter, preparedBridge;
         double bridgeShotBefore, bridgePlanExpires;
         ZObject sortieCrew, sortieCannon, sortieFlag, diversionUnit;
@@ -50,6 +51,9 @@ namespace OpenZ.Sim
                 return;
             }
             bool fort = defenseFort.IsFort;
+            bool emergency = EmergencyAtHome || fort && defenseFort != home &&
+                (defenseThreat.AttackObject == defenseFort ||
+                    !sight.HasLimitedInformation && SalvageOrder(defenseThreat, defenseFort, WpMode.EnterFort));
             if (respondingTo != defenseFort)
             {
                 respondingTo = defenseFort;
@@ -64,10 +68,12 @@ namespace OpenZ.Sim
                 gateX = entranceX;
                 gateY = entranceY;
             }
+            if (fort && level == ZBotDifficulty.Zod && !emergency &&
+                TurretsCanStopIncursion(gateX, gateY)) return;
             defenseCandidates.Clear();
             foreach (var unit in units)
             {
-                if (unit == sortieCrew || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                if (planned.Contains(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                     !unit.CanAttackObject(defenseThreat) || ZAiGeometry.DistanceSquared(unit, gateX, gateY) > 600L * 600 ||
                     defenseFort != home && !teamPlay.CanRelease(unit, home, defenseFort, homeThreatened) ||
                     HasMissionOtherThanCombat(unit) &&
@@ -76,6 +82,16 @@ namespace OpenZ.Sim
                 if (!TryDefenseOrder(unit, fort, gateX, gateY, out var order, out double eta)) continue;
                 if (level == ZBotDifficulty.Zod && fort)
                     KeepEffectiveDefense(unit, gateX, gateY, ref order, ref eta);
+                if (!emergency && HasCoordinatedOrder(unit) && !MaintainsDefense(unit, order)) continue;
+                if (fort && level >= ZBotDifficulty.Skilled && !emergency &&
+                    order.mode == WpMode.Move && unit.AttackObject == defenseThreat &&
+                    unit.WithinAttackRadius(defenseThreat) && SafeShot(unit, defenseThreat) &&
+                    !ShouldWithdraw(unit, defenseThreat))
+                {
+                    order = new ZWaypoint { mode = WpMode.Attack, refId = defenseThreat.Id,
+                        x = defenseThreat.CenterX, y = defenseThreat.CenterY, attackTo = true };
+                    eta = unit.AiWeaponWait;
+                }
                 // Lower profiles can overestimate the usefulness of a slower defender.
                 double error = (fort ? tuning.FortRankingError : 0) * Occasion(unit.Id, defenseFort.Id, 31);
                 double score = eta * (1 + error) + error * 4 - (MaintainsDefense(unit, order) ? .75 : 0);
@@ -87,10 +103,15 @@ namespace OpenZ.Sim
                 return order != 0 ? order : a.Unit.Id.CompareTo(b.Unit.Id);
             });
             int committed = 0;
+            int standbyBudget = fort && level == ZBotDifficulty.Zod && !emergency
+                ? FortStandbyBudget(gateX, gateY) : 0;
+            occupiedDefensePosts.Clear();
             foreach (var candidate in defenseCandidates)
             {
                 var unit = candidate.Unit;
                 var order = candidate.Order;
+                bool standby = fort && level == ZBotDifficulty.Zod && !emergency && order.mode == WpMode.Move;
+                if (standby && (occupiedDefensePosts.Count >= standbyBudget || OverlapsDefensePost(order))) continue;
                 if (!MaintainsDefense(unit, order))
                 {
                     if (!orders.Send(unit, order, planned, urgent: fort,
@@ -100,8 +121,53 @@ namespace OpenZ.Sim
                 }
                 planned.Add(unit.Id);
                 withdrawals.Remove(unit.Id);
+                if (standby) occupiedDefensePosts.Add(order);
                 if (++committed >= defenseCommitment) break;
             }
+        }
+
+        int FortStandbyBudget(int gateX, int gateY)
+        {
+            if (defenseFort != home) return 1;
+            int firstX = 0, firstY = 0;
+            foreach (var flag in world.Flags)
+            {
+                if (world.AreAllied(team, flag.Owner) ||
+                    ZAiGeometry.DistanceSquared(flag, gateX, gateY) > 540L * 540 ||
+                    world.EngageBarrierBetween(flag.CenterX, flag.CenterY, gateX, gateY)) continue;
+                int x = (2 * gateX + flag.CenterX) / 3, y = (2 * gateY + flag.CenterY) / 3;
+                if (CannonCovers(x, y)) continue;
+                int dx = flag.CenterX - gateX, dy = flag.CenterY - gateY;
+                if (firstX == 0 && firstY == 0) (firstX, firstY) = (dx, dy);
+                else if (Math.Abs(dx * firstY - dy * firstX) > dx * firstX + dy * firstY) return 2;
+            }
+            return 1;
+        }
+
+        bool OverlapsDefensePost(ZWaypoint order)
+        {
+            foreach (var post in occupiedDefensePosts)
+                if (Math.Abs(post.x - order.x) + Math.Abs(post.y - order.y) < 32) return true;
+            return false;
+        }
+
+        bool TurretsCanStopIncursion(int gateX, int gateY)
+        {
+            double deadline = defenseFort == home ? Math.Min(5, homeThreat.Deadline) : 5;
+            if (deadline <= .5 || defenseThreat.AttackObject == defenseFort) return false;
+            double damage = 0;
+            foreach (var cannon in allies)
+            {
+                if (cannon.Kind != ZKind.Cannon || cannon.Stunned || !cannon.CanAttackObject(defenseThreat) ||
+                    !cannon.WithinAttackRadius(defenseThreat) || !CannonProvidesCoverage(cannon, gateX, gateY) ||
+                    !SafeShot(cannon, defenseThreat) ||
+                    cannon.AttackObject != null && cannon.AttackObject != defenseThreat) continue;
+                double hit = cannon.AiWeaponWait + (cannon.DamageIsMissile ?
+                    ZAiGeometry.Distance(cannon, defenseThreat) / Math.Max(1, cannon.MissileSpeed) : 0);
+                damage += ReliefDamage(cannon, defenseThreat, hit, ExpectedCombatFirepower(cannon, defenseThreat), deadline);
+                if (damage >= defenseThreat.Health * SupportDamageMargin) return true;
+            }
+            return false;
         }
 
         void KeepEffectiveDefense(ZObject unit, int gateX, int gateY, ref ZWaypoint order, ref double eta)
@@ -236,10 +302,10 @@ namespace OpenZ.Sim
             if (IsRobotAgainstTank(unit, enemy)) return TryDriverCrossfire(unit, enemy);
             if (!AllowsTactic(Tactic.Crossfire, unit.Id, enemy.Id) || unit.Waypoints.Count != 0 || unit.MoveSpeed < 12 ||
                 flanks.TryGetValue(unit.Id, out var last) && last.Target == enemy.Id && world.Time - last.Time < 25) return false;
-            bool engaged = false;
+            ZObject engaged = null;
             foreach (var ally in allies)
-                if (ally != unit && ally.AttackObject == enemy) { engaged = true; break; }
-            if (!engaged) return false;
+                if (ally != unit && ally.AttackObject == enemy) { engaged = ally; break; }
+            if (engaged == null) return false;
 
             double dx = enemy.CenterX - unit.CenterX, dy = enemy.CenterY - unit.CenterY;
             double distance = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
@@ -247,8 +313,15 @@ namespace OpenZ.Sim
             int x = unit.CenterX + (int)((dx * step - dy * side) / distance);
             int y = unit.CenterY + (int)((dy * step + dx * side) / distance);
             if (ZAiGeometry.DistanceSquared(enemy, x, y) < (long)enemy.AttackRadius * enemy.AttackRadius * .65 ||
-                !Reachable(unit, x, y) || !IssueMove(unit, x, y)) return false;
+                !unit.InPlannedReach(enemy, x, y, unit.RangeTo(enemy)) ||
+                world.EngageBarrierBetween(x, y, enemy.CenterX, enemy.CenterY) ||
+                unit.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), enemy) ||
+                !Reachable(unit, x, y)) return false;
+            double travel = SalvageTravel(unit, x, y, before: 4);
+            if (travel >= 4 || RouteDamage(unit, x, y, travel + unit.AiWeaponWait) >= unit.Health * .4 ||
+                !IssueMove(unit, x, y)) return false;
             flanks[unit.Id] = (enemy.Id, world.Time);
+            CommitCoordinatedFire(unit, engaged, enemy);
             return true;
         }
 

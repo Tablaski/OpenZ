@@ -58,6 +58,7 @@ namespace OpenZ.Multiplayer
 
         void ExitReplayPlayback()
         {
+            if (FindReplayStatus) CloseFindPage();
             replayStatsCancel?.Cancel();
             replayStatsCancel?.Dispose();
             replayStatsCancel = null;
@@ -100,7 +101,7 @@ namespace OpenZ.Multiplayer
             replayTrack = BuildReplayTrack(panel, 15, 36, 1170, 27, 0);
             Hint(replayTrack.transform, "Click or drag to jump in time. Orange markers are bookmarks and light markers are comments.");
 
-            var play = Control("", 15, 50, replayViewer.TogglePlay, "Play or pause the recording.", true);
+            var play = Control("", 15, 50, replayViewer.TogglePlay, "Play or pause the recording.", true, !FindReplayStatus);
             play.name = "Play or pause";
             replayPlayIconPlaying = replayViewer.Playing;
             replayPlayIcon = Hud.Icon(play, "Playback icon", replayPlayIconPlaying ? "pause" : "play",
@@ -115,9 +116,9 @@ namespace OpenZ.Multiplayer
             Control("STATS", 884, 70, () => { replayCharts = !replayCharts; dirty = true; }, "Show or hide the territories and unit counts.", replayCharts);
             Hint(BuildReplaySpeedSlider(panel), "Adjust playback from 0.25x slow motion to 4x fast-forward.");
 
-            RectTransform Control(string caption, float x, float width, Action action, string help, bool primary = false)
+            RectTransform Control(string caption, float x, float width, Action action, string help, bool primary = false, bool enabled = true)
             {
-                var button = Button(panel, caption, x, 70, width, action, primary, height: 34);
+                var button = Button(panel, caption, x, 70, width, action, primary, enabled, height: 34);
                 Hint(button, help);
                 return button;
             }
@@ -229,11 +230,19 @@ namespace OpenZ.Multiplayer
         void BuildReplayGhostBand()
         {
             BuildGhostBand(overlayRoot, "REPLAY", OzUi.Amber);
-            if (replayViewer.Entry.HasPerspective)
+            replayPvPAnchor = Hud.Node("PvP beneath replay wordmark", ghostBand);
+            replayPvPAnchor.TL(20, 38, 66, 30);
+            int recorder = replayViewer.Entry.Header.Seat;
+            bool multiplayer = replayViewer.Entry.Header.Mode == ReplayMode.Multiplayer;
+            for (int seat = 1; seat <= 8; seat++)
             {
-                int seat = replayViewer.Entry.Header.Seat;
-                ghostSeatButtons.Add(GhostButton(seat.ToString(), "Follow recorder", OzUi.Mark((Team)seat),
-                    replayViewer.Following, () => SetReplayFollow(true), true));
+                bool recorded = seat == recorder && replayViewer.Entry.HasPerspective;
+                bool participant = multiplayer && replayStatistics?.Teams[seat] == true;
+                if (!recorded && !participant) continue;
+                var button = GhostButton(seat.ToString(), recorded ? "Follow recorder" : TeamColors.Name((Team)seat),
+                    OzUi.Mark((Team)seat), recorded && replayViewer.Following, () => SetReplayFollow(true), true);
+                button.GetComponent<Button>().interactable = recorded;
+                ghostSeatButtons.Add(button);
             }
             ghostFreeButton = GhostButton("FREE CAM", "Free camera", OzUi.Amber,
                 !replayViewer.Following, () => SetReplayFollow(false));
@@ -370,7 +379,7 @@ namespace OpenZ.Multiplayer
                 replayStatsTask = null;
                 dirty = true;
             }
-            if (replayDialog == ReplayDialog.None && Keyboard.current?.spaceKey.wasPressedThisFrame == true)
+            if (!FindReplayStatus && replayDialog == ReplayDialog.None && Keyboard.current?.spaceKey.wasPressedThisFrame == true)
             {
                 var events = EventSystem.current;
                 var selected = events ? events.currentSelectedGameObject : null;

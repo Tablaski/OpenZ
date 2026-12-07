@@ -53,7 +53,8 @@ namespace OpenZ
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
-            label == OzBattleOptions.AiIsolationLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
+            label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AutoDebugLabel ||
+            label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||
             label == DuelBinaryEventsLabel || label == DuelCompressionLabel || OzSettingTips.IsCustomGraphics(label);

@@ -10,7 +10,7 @@ namespace OpenZ
     {
         // @layout begin
         // ---- main menu (guide 9.14): left column
-        public const float MenuX = 110, EyebrowX = 112, EyebrowY = 86, EyebrowSize = 12;
+        public const float MenuX = 110, EyebrowX = 112, EyebrowY = 94, EyebrowSize = 12;
         public const float LogoY = 112, LogoPad = 40, LogoW = 517, LogoH = 187, UnderlineGap = 22;
         public const float ItemY0 = 376, ItemStep = 51, ItemSize = 26, ItemHoverSize = 32, ItemShift = 10, ItemCapDY = 6;
         public const float ItemHitDX = -20, ItemHitDY = -6, ItemHitW = 460, ItemHitH = 50;

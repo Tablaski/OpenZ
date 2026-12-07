@@ -76,6 +76,8 @@ namespace OpenZ.Replay
                 ClearModels();
                 capture?.Dispose();
                 world = game.World;
+                armed = !DuelRuntime.Active && OzBattleOptions.AutoDebug;
+                pressedAt = double.NegativeInfinity;
                 capture = armed ? new DebugCapture(game, capturePoses: true) : null;
                 DuelRuntime.I?.DebugArmChanged();
             }
@@ -502,7 +504,7 @@ namespace OpenZ.Replay
             var custom = OzPortfolioLibrary.Find(game.level);
             var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
             string grid = JsonUtility.ToJson(world.Map);
-            string replayHash = custom != null ? DebugClip.Hash(JsonUtility.ToJson(custom.RecordingGrid())) :
+            string replayHash = custom != null ? DebugClip.Hash(custom.RecordingFingerprintInput()) :
                 asset ? DebugClip.Hash(asset.bytes) : DebugClip.Hash(grid);
             report.mapHash = DebugClip.Hash(grid);
             report.seed = custom?.seed;
@@ -515,6 +517,8 @@ namespace OpenZ.Replay
             report.generatorStartingVehicles = custom?.vehicleChoice ?? 0;
             report.generatorStartingVehicleSlots = custom?.startingVehicles;
             report.generatorFortTurrets = custom?.fortTurrets;
+            report.generatorFortTurretTypes = custom?.fortTurretSlots;
+            report.generatorStartingVehicleTypes = custom?.startingVehicleSlots;
             var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
                 DuelReplica.SchemaHash, OzForkVersion.Number,

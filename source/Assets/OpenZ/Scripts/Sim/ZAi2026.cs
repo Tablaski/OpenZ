@@ -42,7 +42,7 @@ namespace OpenZ.Sim
         double respondAt;
         (ZObject Front, Team Owner, ZObject Secondary, ZObject Threat) lastProductionContext;
         bool EmergencyAtHome => homeThreatened &&
-            (level != ZBotDifficulty.Zod || homeThreat.Deadline <= 16 || homeThreat.Enemy?.AttackObject == home);
+            (level < ZBotDifficulty.Skilled || homeThreat.Deadline <= 16);
 
         internal ZAi2026(ZWorld world, Team team, int seed, ZBotDifficulty level)
         {
@@ -86,7 +86,11 @@ namespace OpenZ.Sim
             BeginIsolationCycle();
             if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
-            RespondToDefense();
+            CoverRetreatingVehicle();
+            if (EmergencyAtHome || defenseFort != home) RespondToDefense();
+            ContinueCoordinatedFire();
+            PlanTankRally();
+            SupportEngagedTank();
             if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
             if (world.UseAi2026IsolationManeuvers && level >= ZBotDifficulty.Alright)
                 foreach (var unit in units)
@@ -94,6 +98,8 @@ namespace OpenZ.Sim
                         unit.CanOverwriteWP() && (ContinueIsolationManeuver(unit) || StartIsolationManeuver(unit)))
                         planned.Add(unit.Id);
             if (level >= ZBotDifficulty.Skilled) CoordinateCombatSupport();
+            DefendThreatenedFlag();
+            if (!EmergencyAtHome && defenseFort == home) RespondToDefense();
             foreach (var unit in units)
             {
                 if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
@@ -112,6 +118,7 @@ namespace OpenZ.Sim
             }
             PlanFortMissions();
             PlanMapObjectives();
+            if (level == ZBotDifficulty.Zod && !EmergencyAtHome) PlanFortSecurity();
             PlanHitAndRun();
             Act();
             ReviewProduction();
@@ -138,22 +145,17 @@ namespace OpenZ.Sim
             if (!immediateFinish) PlanGrenadeClaims();
             if (!immediateFinish && !PlanEndgame(18)) TryTakeOpenFort();
             PlanRangedFinish();
-            PlanFortSecurity();
+            if (EmergencyAtHome) PlanFortSecurity();
         }
 
         void PlanMapObjectives()
         {
-            if (level == ZBotDifficulty.Noob)
-            {
-                PlanFront();
-                return;
-            }
-            bool expert = level == ZBotDifficulty.Zod;
-            PlanRepairCapture();
-            if (expert || level == ZBotDifficulty.Skilled) PlanFrontDefense();
+            if (level != ZBotDifficulty.Noob) PlanRepairCapture();
+            PlanFrontDefense();
             PlanFront();
+            if (level == ZBotDifficulty.Noob)
+                return;
             PlanOpeningClaims();
-            if (expert) HoldProductionFlag();
         }
 
         void ReviewProduction()
@@ -227,6 +229,13 @@ namespace OpenZ.Sim
         void ChooseDefense()
         {
             var own = ZAiTeamPlay.FortThreat(home, enemies);
+            if (level >= ZBotDifficulty.Skilled)
+            {
+                var forecast = ForecastHomeThreat();
+                if (forecast.Enemy == null || own.Enemy == null ||
+                    own.Enemy != forecast.Enemy && own.Enemy.AttackObject != home)
+                    own = forecast;
+            }
             if (level == ZBotDifficulty.Zod) own = WarnOfFortApproach(own);
             homeThreat = own;
             var help = teamPlay.Relief(forts, enemies, tuning, Occasion);
@@ -273,13 +282,14 @@ namespace OpenZ.Sim
                         mode == WpMode.Move && level >= ZBotDifficulty.Alright && DangerousFor(objective) != null)) continue;
                 if (unit.Waypoints.Count != 0 || TryExploreFlag(unit)) continue;
                 if (AllowsTactic(Tactic.Scout, unit.Id)) TryScout(unit);
-                if (level == ZBotDifficulty.Zod && unit.Waypoints.Count == 0) TryRedeployIdle(unit);
+                if (unit.Waypoints.Count == 0)
+                    ReviewIdleUnit(unit);
             }
         }
 
-        void TryRedeployIdle(ZObject unit)
+        bool TryRedeployIdle(ZObject unit)
         {
-            if (unit == fortReserve || unit.AttackObject != null || !unit.CanAttack()) return;
+            if (unit == fortReserve || unit.AttackObject != null || !unit.CanAttack()) return false;
             double best = double.PositiveInfinity;
             int bestX = 0, bestY = 0;
             foreach (var ally in allies)
@@ -305,7 +315,7 @@ namespace OpenZ.Sim
                 bestX = x;
                 bestY = y;
             }
-            if (double.IsFinite(best)) IssueMove(unit, bestX, bestY, "Reinforce an allied advance");
+            return double.IsFinite(best) && IssueMove(unit, bestX, bestY, "Reinforce an allied advance");
         }
 
         bool IsHeadingToCapturedFlag(ZObject unit)
@@ -442,7 +452,7 @@ namespace OpenZ.Sim
         {
             internal readonly string Type;
             internal readonly int X, Y, Speed, AttackRange;
-            internal readonly double SeenAt, Power, Vx, Vy;
+            internal readonly double SeenAt, Power, Vx, Vy, PreviousVx, PreviousVy, HeadingSince;
             internal readonly bool Mobile, Producer;
             internal Contact(ZObject o, double now, double power, Contact previous)
             {
@@ -452,6 +462,9 @@ namespace OpenZ.Sim
                 double dt = now - previous.SeenAt;
                 Vx = Mobile && previous.Type != null && dt > 0 && dt <= 2 ? (X - previous.X) / dt : 0;
                 Vy = Mobile && previous.Type != null && dt > 0 && dt <= 2 ? (Y - previous.Y) / dt : 0;
+                PreviousVx = previous.Vx;
+                PreviousVy = previous.Vy;
+                HeadingSince = Vx * PreviousVx + Vy * PreviousVy > 0 ? previous.HeadingSince : now;
             }
         }
     }

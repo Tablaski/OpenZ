@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenZ.Multiplayer;
 
 namespace OpenZ.Sim
 {
@@ -26,6 +27,7 @@ namespace OpenZ.Sim
         public int vehicleFactoryLevel, robotFactoryLevel, fortLevel;
         public int[] startingVehicles;
         public int[] fortTurrets = new int[4];
+        public string[] fortTurretSlots, startingVehicleSlots;
         public int[] scores = new int[3];
 
         internal static readonly string[] CannonTypes = { "gatling", "gun", "howitzer", "missile_cannon" };
@@ -37,6 +39,10 @@ namespace OpenZ.Sim
             public bool besideFlag;
         }
         internal static readonly string[] VehicleTypes = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" };
+        internal static readonly string[] StartingVehicleTypes = DuelRules.AllowedExtras.Where(type =>
+            !ZBuildLists.IsRobot(type) && !ZBuildLists.IsCannon(type) && type != "heroes").ToArray();
+        internal bool HasFortTurretSlots => fortTurretSlots?.Length == 4;
+        internal bool HasStartingVehicleSlots => startingVehicleSlots?.Length == 4;
         internal bool Playable => builtWith == TerrainVersion;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
             startingVehicles?.Any(choice => choice != 0) == true;
@@ -91,12 +97,43 @@ namespace OpenZ.Sim
             return cannon == null ? 1 : cannon.oid + 2;
         }
 
+        internal string[] FortTurretChoices() => HasFortTurretSlots ? fortTurretSlots :
+            Enumerable.Range(0, 4).Select(slot =>
+            {
+                int choice = fortTurrets[slot];
+                if (choice == 0) choice = Math.Max(OriginalTurret("red", slot), OriginalTurret("blue", slot));
+                return choice > 1 ? CannonTypes[choice - 2] : "";
+            }).ToArray();
+
+        internal string[] StartingVehicleChoices()
+        {
+            if (HasStartingVehicleSlots) return startingVehicleSlots;
+            var choices = DuelMissionDefaults.OutsideUnits();
+            var slots = VehicleSlots(grid);
+            for (int i = 0; i < Math.Min(choices.Length, slots.Length); i++)
+            {
+                int choice = VehicleOverride(i);
+                int index = slots[i].Red >= 0 ? slots[i].Red : slots[i].Blue;
+                if (choice == 0) choice = grid.objects[index].oid + 2;
+                if (choice > 1) choices[i] = VehicleTypes[choice - 2];
+            }
+            return choices;
+        }
+
         internal ZMapData MatchGrid(int vehicleTech = 0, int robotTech = 0)
         {
             var map = RecordingGrid();
             if (!authoredPickups || FactoryOverrides != (0, 0, 0) || vehicleTech > 0 || robotTech > 0)
                 AdaptPickups(map, vehicleTech, robotTech);
             return map;
+        }
+
+        internal string RecordingFingerprintInput()
+        {
+            string json = UnityEngine.JsonUtility.ToJson(RecordingGrid());
+            return HasStartingVehicleSlots && startingVehicleSlots.Any(type => !string.IsNullOrEmpty(type))
+                ? json + "\n" + string.Join(",", startingVehicleSlots)
+                : json;
         }
 
         // The replay checkpoint stores the actual units. Keep the map fingerprint
@@ -116,7 +153,9 @@ namespace OpenZ.Sim
                 };
                 if (level > 0) obj.blevel = level - 1;
             }
-            if (vehicleChoice != 0 || startingVehicles?.Length > 0)
+            if (HasStartingVehicleSlots)
+                map.objects.RemoveAll(obj => obj.ot == 4 && (obj.owner == "red" || obj.owner == "blue"));
+            else if (vehicleChoice != 0 || startingVehicles?.Length > 0)
             {
                 var slots = VehicleSlots(map);
                 var originalObjects = map.objects.ToArray();
@@ -140,6 +179,32 @@ namespace OpenZ.Sim
                 }
             }
             var forts = map.objects.Where(o => o.kind.StartsWith("building:fort_", StringComparison.Ordinal)).ToArray();
+            if (HasFortTurretSlots)
+            {
+                var turrets = ZWorld.OrderedFortTurrets(fortTurretSlots).ToArray();
+                foreach (var fort in forts)
+                {
+                    for (int slot = 0; slot < 4; slot++)
+                    {
+                        var (x, y) = TurretTile(fort, slot);
+                        map.objects.RemoveAll(obj => obj.ot == 3 && obj.x == x && obj.y == y);
+                    }
+                    if (turrets.Length == 0) continue;
+                    var mounts = ZWorld.FortTurretMounts(map, fort.x * ZConst.TILE, fort.y * ZConst.TILE,
+                        fort.kind == "building:fort_back", map.objects
+                            .Where(obj => obj.health_percent > 0 && (obj.kind == "building:bridge_vert" || obj.kind == "building:bridge_horz"))
+                            .Select(obj =>
+                            {
+                                var (width, height) = ZWorld.BuildingSize(obj.Type, obj.extra_links);
+                                return (obj.x * ZConst.TILE, obj.y * ZConst.TILE, width * ZConst.TILE, height * ZConst.TILE);
+                            }));
+                    for (int i = 0; i < turrets.Length; i++)
+                        map.objects.Add(new ZMapData.Obj { x = mounts[i].x / ZConst.TILE, y = mounts[i].y / ZConst.TILE,
+                            owner = fort.owner, kind = "cannon:" + turrets[i], ot = 3,
+                            oid = Array.IndexOf(CannonTypes, turrets[i]), health_percent = 100 });
+                }
+                return map;
+            }
             foreach (var fort in forts)
             for (int i = 0; i < fortTurrets.Length; i++)
             {

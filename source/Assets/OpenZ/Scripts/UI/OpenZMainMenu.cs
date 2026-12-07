@@ -64,7 +64,7 @@ namespace OpenZ
         RawImage[] bgPoster, bgLive, bgBlur;
         RectTransform mainRoot, selectRoot, loadingRoot; CanvasGroup mainCg, selectCg, loadingCg;
         internal bool IsLoadingSolo => view == View.Loading;
-        internal RectTransform PvPAnchor => view == View.Main ? pvpAnchor : null;
+        internal RectTransform PvPAnchor => view == View.Main && side == Side.None && sideClosing == Side.None ? pvpAnchor : null;
         RectTransform pvpAnchor;
         Image logo; OzText eyebrow, footer, footer2; Image underline, rail; OzAnniversaryBadge badge30;
         RectTransform caption; CanvasGroup captionCg; OzText captionTitle, captionSub; (Image bg, Image edge, OzText text) captionChip; OzText testChipText;
@@ -248,7 +248,7 @@ namespace OpenZ
             // Z turns 30 (1996-2026): the anniversary badge under the logo
             float statusY = OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16;
             pvpAnchor = Hud.Node("PvP anchor", p);
-            pvpAnchor.TL(lx, statusY - 4, 0, 0);
+            pvpAnchor.TL(16, 16, 0, 0);
             badge30 = OzAnniversaryBadge.Build(p, lx + 84, statusY, 12f);
 
             AddItem("PLAY SOLO", "SELECT FACTION", () => GoFaction());

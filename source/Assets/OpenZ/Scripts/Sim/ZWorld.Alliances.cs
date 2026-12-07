@@ -15,7 +15,8 @@ namespace OpenZ.Sim
         internal bool SkirmishAllForOne => SkirmishHasTeams && skirmishRules?.AllForOne == true && !skirmishRules.FreeForAll;
         internal bool SkirmishHasTeams { get; private set; }
 
-        internal void ConfigureSkirmishRules(SkirmishRules rules, int[] closed, bool replica = false, bool officialMap = false)
+        internal void ConfigureSkirmishRules(SkirmishRules rules, int[] closed, bool replica = false, bool officialMap = false,
+            string[] portfolioStartingVehicles = null)
         {
             rules = rules.Copy();
             skirmishRules = rules;
@@ -60,6 +61,8 @@ namespace OpenZ.Sim
                 }
             }
             BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
+            var mapVehicles = portfolioStartingVehicles?.Length == 4 ? portfolioStartingVehicles
+                .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)).ToArray() : Array.Empty<string>();
             for (int seat = 0; seat < skirmishAlliances.Length; seat++)
             {
                 if (closed.Contains(seat)) continue;
@@ -67,6 +70,7 @@ namespace OpenZ.Sim
                 var fort = Objects.FirstOrDefault(unit => unit.IsFort && unit.Owner == team);
                 if (rules.OverrideFortTurrets && fort != null)
                     PlaceFortTurrets(fort, rules.FortTurrets, MAX_UNITS_PER_TEAM - Objects.Count(unit => unit.IsUnit && unit.Owner == team && !unit.Destroyed));
+                if (mapVehicles.Length != 0 && fort != null) PlaceSkirmishStartingUnits(team, mapVehicles);
                 PlaceSkirmishStartingUnits(team, rules.Common);
             }
             LimitModernBotStartingUnits();

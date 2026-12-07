@@ -160,6 +160,14 @@ namespace OpenZ.Sim
                 settings.referenceJunctions = reference.Junctions && random.Next(4) != 0;
             }
             if (options.Forts != 0) settings.forts = options.Forts;
+            // After several foundations, favor a simpler layout for settings left on Auto.
+            if (attempt >= 24)
+            {
+                if (options.Size < 0) settings.size = options.Sectors == 2 || options.RequiresIslands && options.Shape == 3 ? 2 : 1;
+                if (options.Shape == 0) settings.shape = 1;
+                if (options.Sectors < 0) settings.sectors = Math.Min(1, settings.sectors);
+                if (options.Rocks < 0 && reference == null) settings.rocks = Math.Min(1, settings.rocks);
+            }
 
             var feature = options.Feature;
             if (feature == Specialty.Varied)

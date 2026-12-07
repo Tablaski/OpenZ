@@ -590,6 +590,8 @@ namespace OpenZ
         }
 
         bool Revealed => skipped || OzMotion.Now - t0 > 3.45f;
+        internal bool PvPReady => IsShown && Revealed;
+        internal RectTransform PvPContent => root;
         void Skip() { if (!skipped) { skipAt = OzMotion.Now; OzSfx.Ui("ui_cancel"); } skipped = true; }   // sound_v3
 
         void HandleKeys()

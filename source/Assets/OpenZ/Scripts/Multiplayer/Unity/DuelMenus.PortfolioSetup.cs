@@ -2,9 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Collections;
-using System.Threading;
-using System.Threading.Tasks;
 using OpenZ.Sim;
 using UnityEngine;
 using static OpenZ.Sim.OzPortfolioGenerator;
@@ -14,23 +11,20 @@ namespace OpenZ.Multiplayer
     public sealed partial class DuelMenus
     {
         enum PortfolioReferenceMode { None, Random, Selected }
-        enum PortfolioSetupPicker { None, Specialty, Reference }
         enum PortfolioGuide { Planet, Size, Forts, Routes, Specialty, Bridges, Shape, Sectors, Rocks, Reference }
 
         static readonly string[] PortfolioSpecialties =
             { "Varied", "None", "Car Parks", "Bridge Works", "Island Outposts", "Factory Complexes" };
+        const string PortfolioExamplePath = "OpenZ/AiMaps/GeneratorExamples/";
         readonly DrawOptions portfolioSettings = new();
         DrawOptions portfolioAppliedSettings;
         bool portfolioMoreOptions, portfolioEditingDraw;
         string portfolioSeed = "";
         PortfolioGuide portfolioGuide;
-        readonly Dictionary<(PortfolioGuide Topic, int Choice), (Texture2D Image, string Caption)> portfolioGuideExamples = new();
-        Coroutine portfolioGuideWork;
-        CancellationTokenSource portfolioGuideCancellation;
-        (PortfolioGuide Topic, int Choice)? portfolioGuideRequest;
         PortfolioReferenceMode portfolioReferenceMode, portfolioAppliedReferenceMode;
-        PortfolioSetupPicker portfolioSetupPicker;
-        int portfolioReferencePage;
+        bool portfolioReferenceGallery, portfolioReferenceSaved;
+        string portfolioGuideImageKey;
+        Texture2D portfolioGuideImage;
         PortfolioReference portfolioReference, portfolioAppliedReference, portfolioDrawReference;
         OzAiMap[] portfolioReferenceCatalog;
         Texture2D portfolioReferencePreview;
@@ -63,41 +57,25 @@ namespace OpenZ.Multiplayer
             int y = 63;
             var settings = portfolioSettings;
 
-            void GuideButton(PortfolioGuide topic, string title)
+            void Row(PortfolioGuide topic, string title, string[] values, int active, Action<int> save, int segmentsPerRow = 0)
             {
-                Label(panel, title, 26, y + 9, 280, 21, OzUi.Ink);
-                PortfolioButton(panel, "?", 242, y + 5, 37, () => { portfolioGuide = topic; dirty = true; },
-                    height: 29, selectedChoice: portfolioGuide == topic);
-                ReelLine(panel, title + " divider", 26, y + 43, 1170, 1, PortfolioBorder);
-            }
-
-            void Row(PortfolioGuide topic, string title, string[] values, int active, Action<int> save)
-            {
-                GuideButton(topic, title);
-                int width = (900 - (values.Length - 1) * 8) / values.Length;
+                Label(panel, title, 26, y + 9, 258, 21, OzUi.Ink);
+                int columns = segmentsPerRow == 0 ? values.Length : segmentsPerRow;
+                int rows = (values.Length + columns - 1) / columns;
+                ReelLine(panel, title + " divider", 26, y + rows * 44 - 1, 1170, 1, PortfolioBorder);
+                int gap = segmentsPerRow == 0 ? 8 : 0;
+                int width = (900 - (columns - 1) * gap) / columns;
                 for (int i = 0; i < values.Length; i++)
                 {
                     int option = i;
-                    PortfolioButton(panel, values[i], 296 + i * (width + 8), y, width, () =>
+                    PortfolioButton(panel, values[i], 296 + i % columns * (width + gap), y + i / columns * 44, width, () =>
                     {
-                        save(option);
                         portfolioGuide = topic;
                         portfolioStatus = "";
-                        dirty = true;
+                        save(option);
                     }, height: 39, selectedChoice: active == i);
                 }
-                y += 50;
-            }
-
-            void Picker(string title, string value, Action open)
-            {
-                GuideButton(PortfolioGuide.Specialty, title);
-                PortfolioButton(panel, value + "  (Choose)", 296, y, 900, () =>
-                {
-                    portfolioGuide = PortfolioGuide.Specialty;
-                    open();
-                }, height: 39);
-                y += 50;
+                y += 50 + (rows - 1) * 44;
             }
 
             Row(PortfolioGuide.Planet, "Planet", new[] { "Any", "Desert", "Volcanic", "Arctic", "Jungle", "City" },
@@ -108,11 +86,8 @@ namespace OpenZ.Multiplayer
                 settings.Forts, i => settings.Forts = i);
             Row(PortfolioGuide.Routes, "Main Routes", new[] { "Varied", "Direct", "Crossroads", "Detours", "Island Links" },
                 (int)settings.Routes, i => settings.Routes = (MainRoutes)i);
-            Picker("Map Specialty", PortfolioSpecialties[(int)settings.Feature], () =>
-            {
-                portfolioSetupPicker = PortfolioSetupPicker.Specialty;
-                dirty = true;
-            });
+            Row(PortfolioGuide.Specialty, "Map Specialty", PortfolioSpecialties, (int)settings.Feature,
+                i => settings.Feature = (Specialty)i, segmentsPerRow: 3);
             Row(PortfolioGuide.Bridges, "Bridges", new[] { "Auto", "None", "Intact", "Mixed", "Destroyed" },
                 settings.Bridges, i => settings.Bridges = i);
 
@@ -135,11 +110,7 @@ namespace OpenZ.Multiplayer
                 y += 50;
                 Row(PortfolioGuide.Reference, "Reference Map", new[] { "None", "Random Reference", "Choose Map" }, (int)portfolioReferenceMode, i =>
                 {
-                    if (i == (int)PortfolioReferenceMode.Selected)
-                    {
-                        portfolioReferencePage = 0;
-                        portfolioSetupPicker = PortfolioSetupPicker.Reference;
-                    }
+                    if (i == (int)PortfolioReferenceMode.Selected) OpenPortfolioReferenceGallery();
                     else portfolioReferenceMode = (PortfolioReferenceMode)i;
                 });
             }
@@ -163,7 +134,6 @@ namespace OpenZ.Multiplayer
             PortfolioButton(panel, portfolioKeep.Count > 0 ? "DRAW OPEN SLOTS" : "GENERATE 5 MAPS", 1468, 731, 300,
                 () => StartPortfolioDraw(false), true, portfolioRoll == null && conflict == null &&
                 portfolioKeep.Count < portfolioDraw.Length, height: 53);
-            if (portfolioSetupPicker != PortfolioSetupPicker.None) BuildPortfolioSetupPicker();
         }
 
         void EditPortfolioDraw()
@@ -211,32 +181,22 @@ namespace OpenZ.Multiplayer
             PortfolioMat(guide, "Example frame", 16, 129, 490, 414);
             if (topic == PortfolioGuide.Reference && portfolioReferenceMode == PortfolioReferenceMode.Selected && portfolioReference != null)
             {
-                StopPortfolioGuide();
                 DrawPortfolioImage(guide, PortfolioReferenceImage(portfolioReference), 24, 137, 474, 398);
                 Label(guide, portfolioReference.Name + " / " + portfolioReference.Source, 18, 554, 486, 18, OzUi.Ink);
             }
             else
             {
-                var key = topic == PortfolioGuide.Reference ? (PortfolioGuide.Planet, settings.Planet + 1) : (topic, choice);
-                if (portfolioGuideExamples.TryGetValue(key, out var example))
+                string key = $"{topic}-{choice}";
+                if (portfolioGuideImageKey != key)
                 {
-                    StopPortfolioGuide();
-                    DrawPortfolioImage(guide, example.Image, 24, 137, 474, 398);
-                    Label(guide, example.Caption, 18, 554, 486, 17, OzUi.Ink);
+                    portfolioGuideImageKey = key;
+                    portfolioGuideImage = Resources.Load<Texture2D>(PortfolioExamplePath + key);
                 }
+                if (portfolioGuideImage)
+                    DrawPortfolioImage(guide, portfolioGuideImage, 24, 137, 474, 398);
                 else
-                {
-                    if (portfolioGuideRequest != key)
-                    {
-                        StopPortfolioGuide();
-                        portfolioGuideRequest = key;
-                        portfolioGuideCancellation = new CancellationTokenSource();
-                        portfolioGuideWork = StartCoroutine(BuildPortfolioExample(key, portfolioGuideCancellation.Token));
-                    }
-                    Label(guide, "Preparing example minimap", 34, 312, 454, 19, OzUi.Muted);
-                }
+                    Label(guide, "Example unavailable", 34, 312, 454, 19, OzUi.Muted);
             }
-
             var markers = topic switch
             {
                 PortfolioGuide.Bridges => new[] { (OzPortfolioMinimap.Marker.Bridge, "Bridge"), (OzPortfolioMinimap.Marker.Vehicle, "Vehicle") },
@@ -261,96 +221,6 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        static DrawOptions PortfolioExampleOptions(PortfolioGuide topic, int choice)
-        {
-            var options = new DrawOptions { Planet = 0, Size = 1, Shape = 1, Sectors = 1, Rocks = 1, Feature = Specialty.None };
-            switch (topic)
-            {
-                case PortfolioGuide.Planet: options.Planet = choice == 0 ? 0 : choice - 1; break;
-                case PortfolioGuide.Size: options.Size = choice == 0 ? 1 : choice - 1; break;
-                case PortfolioGuide.Forts: options.Forts = choice; break;
-                case PortfolioGuide.Routes: options.Routes = (MainRoutes)choice; break;
-                case PortfolioGuide.Specialty: options.Feature = choice == 0 ? Specialty.CarParks : (Specialty)choice; break;
-                case PortfolioGuide.Bridges:
-                    options.Planet = choice is 1 or 3 ? 0 : 4;
-                    options.Bridges = choice == 0 ? 2 : choice;
-                    if (choice >= 3) options.Feature = Specialty.BridgeWorks;
-                    break;
-                case PortfolioGuide.Shape: options.Shape = choice == 0 ? 1 : choice; break;
-                case PortfolioGuide.Sectors:
-                    options.Sectors = choice == 0 ? 1 : choice - 1;
-                    if (options.Sectors == 2) options.Size = 2;
-                    break;
-                case PortfolioGuide.Rocks: options.Rocks = choice == 0 ? 2 : choice - 1; break;
-            }
-            return options;
-        }
-
-        static string PortfolioExampleSeed(PortfolioGuide topic, int choice) => (topic, choice) switch
-        {
-            (PortfolioGuide.Planet, 0 or 1) => "setup-guide-v2-2",
-            (PortfolioGuide.Bridges, 3) => "setup-guide-v2-7",
-            (PortfolioGuide.Sectors, 1) => "setup-guide-v2-3",
-            (PortfolioGuide.Rocks, 0) => "setup-guide-v2-2",
-            (PortfolioGuide.Rocks, 3) => "setup-guide-v2-29",
-            _ => "setup-guide-v1"
-        };
-
-        IEnumerator BuildPortfolioExample((PortfolioGuide Topic, int Choice) key, CancellationToken stop)
-        {
-            var options = PortfolioExampleOptions(key.Topic, key.Choice);
-            var task = Task.Run(() =>
-            {
-                try { return GenerateDraw(PortfolioExampleSeed(key.Topic, key.Choice), 0, options, stop); }
-                catch (OperationCanceledException) { return null; }
-                catch (Exception error) { Debug.LogException(error); return null; }
-            });
-            // Always yield before the coroutine can clear its own handle.
-            do { yield return null; } while (!task.IsCompleted);
-            Texture2D image = null;
-            string caption = "Example unavailable";
-            var map = task.Result;
-            if (map != null)
-            {
-                var grid = map.grid;
-                image = OzPortfolioMinimap.Build(grid, 1024);
-                string detail = key.Topic switch
-                {
-                    PortfolioGuide.Rocks => grid.objects.Count(o => o.kind == "map_item:rock") + " rocks",
-                    PortfolioGuide.Sectors => grid.zones.Count + " territories",
-                    PortfolioGuide.Bridges => PortfolioBridgeSummary(grid),
-                    _ => grid.width + " x " + grid.height + " tiles"
-                };
-                caption = "Example: " + PortfolioMapMeta(map) + "  |  " + detail;
-            }
-            if (portfolioGuideExamples.Count >= 8)
-            {
-                var old = portfolioGuideExamples.First();
-                if (old.Value.Image) Destroy(old.Value.Image);
-                portfolioGuideExamples.Remove(old.Key);
-            }
-            portfolioGuideExamples[key] = (image, caption);
-            portfolioGuideWork = null;
-            StopPortfolioGuide();
-            PortfolioRefresh();
-        }
-
-        void StopPortfolioGuide()
-        {
-            if (portfolioGuideWork != null) StopCoroutine(portfolioGuideWork);
-            portfolioGuideWork = null;
-            portfolioGuideCancellation?.Cancel();
-            portfolioGuideCancellation?.Dispose();
-            portfolioGuideCancellation = null;
-            portfolioGuideRequest = null;
-        }
-
-        static string PortfolioBridgeSummary(ZMapData grid)
-        {
-            var bridges = grid.objects.Where(o => o.ot == 2 && o.oid is 6 or 7).ToArray();
-            int broken = bridges.Count(o => o.health_percent == 0);
-            return bridges.Length == 0 ? "No bridges" : (bridges.Length - broken) + " intact / " + broken + " destroyed";
-        }
         static string PortfolioSpecialtyHelp(Specialty feature) => feature switch
         {
             Specialty.None => "Draw without a featured specialty.",
@@ -361,74 +231,46 @@ namespace OpenZ.Multiplayer
             _ => "Let the generator mix compatible map specialties."
         };
 
-        void BuildPortfolioSetupPicker()
-        {
-            bool specialty = portfolioSetupPicker == PortfolioSetupPicker.Specialty;
-            var modal = PortfolioPanel(specialty ? "Map Specialty" : "Choose a Reference Map", 405, 238, 1110, 638, true);
-            if (specialty)
-            {
-                for (int i = 0; i < PortfolioSpecialties.Length; i++)
-                {
-                    var option = (Specialty)i;
-                    int top = 60 + i * 72;
-                    PortfolioButton(modal, PortfolioSpecialties[i], 24, top, 300, () =>
-                    {
-                        portfolioSettings.Feature = option;
-                        portfolioSetupPicker = PortfolioSetupPicker.None;
-                        dirty = true;
-                    }, height: 51, selectedChoice: portfolioSettings.Feature == option);
-                    Label(modal, PortfolioSpecialtyHelp(option), 350, top + 15, 726, 19, OzUi.Ink);
-                }
-            }
-            else
-            {
-                var references = PortfolioReferences(includeSaved: true)
-                    .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Source, StringComparer.Ordinal)
-                    .ThenBy(item => item.Id, StringComparer.Ordinal).ToArray();
-                const int perPage = 8;
-                int pages = Math.Max(1, (references.Length + perPage - 1) / perPage);
-                portfolioReferencePage = Math.Min(portfolioReferencePage, pages - 1);
-                var visible = references.Skip(portfolioReferencePage * perPage).Take(perPage).ToArray();
-                for (int i = 0; i < visible.Length; i++)
-                {
-                    var reference = visible[i];
-                    PortfolioButton(modal, reference.Name + "  /  " + reference.Source, 24, 61 + i * 56, 1060, () =>
-                    {
-                        if (!PortfolioReferenceImage(reference))
-                        {
-                            portfolioStatus = "That reference has no available two-player map data.";
-                            portfolioSetupPicker = PortfolioSetupPicker.None;
-                            dirty = true;
-                            return;
-                        }
-                        portfolioReference = reference;
-                        portfolioReferenceMode = PortfolioReferenceMode.Selected;
-                        portfolioStatus = "";
-                        portfolioSetupPicker = PortfolioSetupPicker.None;
-                        dirty = true;
-                    }, height: 47, selectedChoice: portfolioReference?.Id == reference.Id);
-                }
-                if (references.Length == 0) Label(modal, "No two-player maps are available.", 24, 74, 1062, 22, OzUi.Muted);
-                PortfolioButton(modal, "Previous", 24, 551, 162, () => { portfolioReferencePage--; dirty = true; },
-                    enabled: portfolioReferencePage > 0, height: 48);
-                Label(modal, $"Page {portfolioReferencePage + 1} / {pages}", 208, 565, 207, 19, OzUi.Muted);
-                PortfolioButton(modal, "Next", 414, 551, 162, () => { portfolioReferencePage++; dirty = true; },
-                    enabled: portfolioReferencePage + 1 < pages, height: 48);
-            }
-            PortfolioButton(modal, "Cancel", 910, 551, 174,
-                () => { portfolioSetupPicker = PortfolioSetupPicker.None; dirty = true; }, height: 48);
-        }
-
-        IEnumerable<PortfolioReference> PortfolioReferences(bool includeSaved)
-        {
-            portfolioReferenceCatalog ??= OzAiMapCatalog.OfficialSkirmishMaps.Concat(OzAiMapCatalog.SkirmishMaps)
+        OzAiMap[] PortfolioReferenceCatalog => portfolioReferenceCatalog ??=
+            OzAiMapCatalog.OfficialSkirmishMaps.Concat(OzAiMapCatalog.SkirmishMaps)
                 .Where(map => map.Starts == 2 && HasSkirmishScene(map))
                 .OrderBy(map => map.Id, StringComparer.Ordinal).ToArray();
-            foreach (var map in portfolioReferenceCatalog)
+
+        void OpenPortfolioReferenceGallery()
+        {
+            portfolioReferenceGallery = true;
+            portfolioReferenceSaved = portfolioReference?.Source == "Maps Portfolio";
+            onlineOfficial = portfolioReference == null || portfolioReference.Source == "OpenZ";
+            onlineProposedMap = portfolioReference?.Id;
+            onlineMapSize = 2;
+            onlineMapPage = 0;
+            onlineWorld = onlineMapSearch = "";
+        }
+
+        void ClosePortfolioReferenceGallery()
+        {
+            portfolioReferenceGallery = false;
+            dirty = true;
+        }
+
+        void ChoosePortfolioReference(OzAiMap map) => PortfolioAction(() =>
+        {
+            var reference = new PortfolioReference(map.Id, map.Name, map.IsPortfolio ? "Maps Portfolio" : map.IsOfficial ? "OpenZ" : "AI Maps");
+            if (!PortfolioReferenceImage(reference))
+            {
+                portfolioStatus = "That reference has no available two-player map data.";
+                ClosePortfolioReferenceGallery();
+                return;
+            }
+            portfolioReference = reference;
+            portfolioReferenceMode = PortfolioReferenceMode.Selected;
+            portfolioStatus = "";
+            ClosePortfolioReferenceGallery();
+        });
+        IEnumerable<PortfolioReference> PortfolioReferences()
+        {
+            foreach (var map in PortfolioReferenceCatalog)
                 yield return new PortfolioReference(map.Id, map.Name, map.IsOfficial ? "OpenZ" : "AI Maps");
-            if (!includeSaved) yield break;
-            foreach (var map in OzPortfolioLibrary.Entries)
-                yield return new PortfolioReference(map.id, map.title, "Maps Portfolio");
         }
 
         static ZMapData PortfolioReferenceGrid(string id) => OzPortfolioLibrary.Find(id)?.grid ?? ReadRoomGrid(id);
@@ -457,7 +299,7 @@ namespace OpenZ.Multiplayer
                 options.Reference = portfolioReferenceProfile;
                 return true;
             }
-            var catalog = PortfolioReferences(includeSaved: false).ToArray();
+            var catalog = PortfolioReferences().ToArray();
             if (catalog.Length == 0) return false;
             int start = ReferenceIndex(seed, catalog.Length);
             for (int i = 0; i < catalog.Length; i++)

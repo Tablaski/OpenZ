@@ -97,6 +97,7 @@ namespace OpenZ.Replay
         }
 
         internal void Pause() => Playing = false;
+        internal void ResumeAfterPvP() => Playing = true;
 
         internal void Step(float seconds)
         {

@@ -79,6 +79,7 @@ namespace OpenZ.Sim
             // Keep their explicit settings and search more candidate foundations.
             int attemptLimit = draw != null ? draw.RequiresIslands || draw.Sectors == 2 ? 4608 : 3072 : fullyRandom ? 384 :
                 settings.size >= 2 && settings.sectors == 2 ? 1200 : settings.planet == 2 ? 576 : 256;
+            const int broadenDrawSearchAt = 16;
             for (int attempt = 0; attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
@@ -89,14 +90,18 @@ namespace OpenZ.Sim
                         widerSearch: attempt >= 192);
                 var layout = new Layout(settings, new RandomSeed(seed + "/foundation/" + attempt / 8),
                     new RandomSeed(seed + "/layout/" + attempt), stop);
-                var grid = layout.Build(allowFlankOnly);
+                // Prefer a central contest on the later reels. A valid flank layout
+                // remains eligible once a reel has tried several foundations.
+                bool broadenDrawSearch = draw != null && attempt >= broadenDrawSearchAt;
+                var grid = layout.Build(allowFlankOnly || broadenDrawSearch);
                 if (grid == null)
                 {
                     rejections.TryGetValue(layout.Failure, out int rejected);
                     rejections[layout.Failure] = rejected + 1;
                     continue;
                 }
-                string hash = Digest(seed);
+                // A revised search can find a different layout for a previously saved seed.
+                string hash = Digest(broadenDrawSearch ? seed + "/draw-search-v2" : seed);
                 string id = "PM" + hash.Substring(0, 20);
                 var words = MapNames[grid.planet];
                 int first = Convert.ToInt32(hash.Substring(20, 4), 16) % words.First.Length;
@@ -108,6 +113,8 @@ namespace OpenZ.Sim
                     generationPlan = layout.Plan, generationFeature = layout.Feature,
                     generationReference = draw?.Reference?.Id,
                     cannonGuards = layout.CannonGuards(),
+                    fortTurretSlots = DuelMissionDefaults.FortTurrets(),
+                    startingVehicleSlots = DuelMissionDefaults.OutsideUnits(),
                     title = words.First[first] + " " + words.Second[second]
                 };
             }
@@ -2217,6 +2224,7 @@ namespace OpenZ.Sim
             int[] TravelDistances(bool[] blocked, IEnumerable<int> starts, bool vehicle = true, bool weighted = false,
                 bool swim = false, HashSet<int> driedTerrain = null)
             {
+                stop.ThrowIfCancellationRequested();
                 var distances = Enumerable.Repeat(-1, w * h).ToArray();
                 var queue = new Queue<int>();
                 var queued = new bool[w * h];

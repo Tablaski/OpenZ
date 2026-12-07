@@ -19,10 +19,12 @@ namespace OpenZ.Multiplayer
         enum ReplayDialog { None, Rename, Import, Export, Bookmark, Comment, Notes, IncidentImage }
         ReplayEntry[] replayEntries = Array.Empty<ReplayEntry>();
         ReplayEntry[] replayRecordings = Array.Empty<ReplayEntry>();
-        ReplayEntry replaySelected;
+        ReplayEntry[] debugRecordings = Array.Empty<ReplayEntry>();
+        ReplayEntry replaySelected, debugSelected;
         ReplayLibrary.PendingReport[] pendingReports = Array.Empty<ReplayLibrary.PendingReport>();
         ReplayLibrary.PendingReport pendingReport;
         bool showDebugReports;
+        int debugReplayCount;
         Vector2 debugReportScroll;
         ReplayDialog replayDialog;
         string replayText = "", replayStatus = "";
@@ -39,24 +41,38 @@ namespace OpenZ.Multiplayer
         {
             page = Page.ReplayLibrary;
             replayDialog = ReplayDialog.None;
-            ReloadReplayEntries(replaySelected?.Header.MatchId);
+            ReloadReplayEntries();
             dirty = true;
         }
 
-        void ReloadReplayEntries(Guid? select)
+        void ReloadReplayEntries(Guid? imported = null)
         {
             try
             {
                 string reportId = pendingReport?.Report.id;
-                pendingReports = ReplayLibrary.PendingReports();
-                pendingReport = pendingReports.FirstOrDefault(item => item.Report.id == reportId) ?? pendingReports.FirstOrDefault();
-                if (pendingReport == null) showDebugReports = false;
-                replayEntries = ReplayLibrary.Entries()
+                var reports = ReplayLibrary.PendingReports();
+                var entries = ReplayLibrary.Entries()
                     .OrderBy(entry => recentReplayImports.TryGetValue(entry.Header.MatchId, out int index) ? index : int.MaxValue)
                     .ThenByDescending(entry => entry.Header.CreatedUtc).ToArray();
-                replayRecordings = pendingReports.Length == 0 ? replayEntries :
-                    replayEntries.Where(entry => !pendingReports.Any(report => report.Matches(entry))).ToArray();
-                replaySelected = replayRecordings.FirstOrDefault(entry => entry.Header.MatchId == select) ?? replayRecordings.FirstOrDefault();
+                pendingReports = reports;
+                replayEntries = entries;
+                replayRecordings = entries.Where(entry => entry.Details.importKind != ReplayImportKind.DebugZip).ToArray();
+                debugRecordings = entries.Where(entry => entry.Details.importKind == ReplayImportKind.DebugZip &&
+                    !reports.Any(report => report.HasReplay && report.Matches(entry))).ToArray();
+                debugReplayCount = debugRecordings.Length + reports.Count(report => report.HasReplay);
+
+                var importedEntry = entries.FirstOrDefault(entry => entry.Header.MatchId == imported);
+                var importedReport = importedEntry == null ? null : reports.FirstOrDefault(report => report.HasReplay && report.Matches(importedEntry));
+                bool importedDebug = importedEntry?.Details.importKind == ReplayImportKind.DebugZip;
+                Guid? selectedId = importedDebug ? replaySelected?.Header.MatchId : imported ?? replaySelected?.Header.MatchId;
+                replaySelected = replayRecordings.FirstOrDefault(entry => entry.Header.MatchId == selectedId) ?? replayRecordings.FirstOrDefault();
+
+                Guid? debugId = importedDebug ? imported : debugSelected?.Header.MatchId;
+                debugSelected = debugRecordings.FirstOrDefault(entry => entry.Header.MatchId == debugId);
+                pendingReport = debugSelected != null ? null : importedReport ?? reports.FirstOrDefault(report => report.Report.id == reportId) ?? reports.FirstOrDefault();
+                if (pendingReport == null) debugSelected ??= debugRecordings.FirstOrDefault();
+                if (debugReplayCount == 0) showDebugReports = false;
+                else if (importedEntry != null) showDebugReports = importedDebug;
             }
             catch (Exception ex) when (ReplayLibrary.IsFileError(ex)) { replayStatus = ex.Message; }
         }
@@ -65,12 +81,11 @@ namespace OpenZ.Multiplayer
         {
             Button(root, "MAIN MENU", 1610, 37, 238, () => { replayStatus = ""; CloseOverlay(); });
             var library = Panel(showDebugReports ? "DEBUG REPORTS" : "RECORDED MATCHES", 72, 131, 1776, 810);
-            bool review = pendingReports.Length > 0;
-            if (review)
+            if (debugReplayCount > 0)
             {
                 Button(library, "REPLAY", 1310, 12, 180, () => ShowReplayTab(false), !showDebugReports);
-                Button(library, $"DEBUG ({pendingReports.Length})", 1502, 12, 244, () => ShowReplayTab(true), showDebugReports);
-                if (showDebugReports) { BuildPendingReports(library); return; }
+                Button(library, $"DEBUG ({debugReplayCount})", 1502, 12, 244, () => ShowReplayTab(true), showDebugReports);
+                if (showDebugReports) { BuildDebugReplays(library); return; }
             }
             var recordings = replayRecordings;
             Label(library, "REPLAY NAME", 44, 70, 410, 16, OzUi.Muted);
@@ -100,15 +115,7 @@ namespace OpenZ.Multiplayer
                 int y = i * 58;
                 Action select = () => { replaySelected = entry; replayStatus = ""; dirty = true; };
                 var row = Button(list, "", 0, y, 1728, select, entry == replaySelected, height: 54);
-                bool imported = !string.IsNullOrEmpty(entry.Details.importFile);
-                ClipReplayText(Label(row, entry.Title, 20, review || imported ? 5 : 15, 433, 19, OzUi.Ink));
-                if (review)
-                {
-                    string id = entry.Header.MatchId.ToString("D");
-                    Label(row, id, 20, 30, 322, 14, OzUi.Ink2);
-                    Button(row, "COPY ID", 342, 25, 100, () => CopyReplayId(id), height: 24);
-                }
-                else if (imported) ClipReplayText(Label(row, entry.Details.importFile, 20, 30, 433, 14, OzUi.Ink2));
+                ClipReplayText(Label(row, entry.Title, 20, 15, 433, 19, OzUi.Ink));
                 ClipReplayText(Label(row, entry.SourceLabel, 466, 17, 151, 16, OzUi.Ink));
                 var map = Hud.Img(row, "Map hover area", Color.clear);
                 map.rectTransform.TL(622, 0, 286, 54);
@@ -145,8 +152,7 @@ namespace OpenZ.Multiplayer
                     hoverPreview.gameObject.SetActive(true);
                 };
                 ClipReplayText(Label(row, entry.Mode, 918, 17, 132, 16, OzUi.Ink));
-                ClipReplayText(Label(row, entry.Details.importKind == ReplayImportKind.DebugZip ? "Incident" :
-                    entry.Complete ? entry.Outcome.ToString() : "Incomplete", 1058, 17, 135, 16, OzUi.Ink));
+                ClipReplayText(Label(row, entry.Complete ? entry.Outcome.ToString() : "Incomplete", 1058, 17, 135, 16, OzUi.Ink));
                 Label(row, entry.Header.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), 1207, 17, 214, 16, OzUi.Ink);
                 Label(row, ReplayPlayback.Clock(entry.Duration), 1430, 17, 127, 16, OzUi.Ink);
                 if (entry.Details.viewed) ReplayViewedCheck(list, y);
@@ -158,8 +164,7 @@ namespace OpenZ.Multiplayer
             if (available)
             {
                 ClipReplayText(Label(library, selected.Title, 32, 588, 875, 27, OzUi.Ink));
-                string capture = selected.Details.importKind == ReplayImportKind.DebugZip ? "Incident snapshot" :
-                    $"{selected.Segments} recorded segment(s)";
+                string capture = $"{selected.Segments} recorded segment(s)";
                 Label(library, $"{capture}  |  OpenZ-VK {selected.Header.Build}  |  {PerspectiveSummary(selected)}",
                     32, 630, 975, 17, OzUi.Muted);
                 if (resolved.Error != null) Label(library, resolved.Error, 32, 667, 980, 17, OzUi.AlertText);
@@ -172,9 +177,7 @@ namespace OpenZ.Multiplayer
             }, primary: true, enabled: available && resolved.Error == null);
             Button(library, "RENAME", 290, 727, 175, () => OpenReplayDialog(ReplayDialog.Rename, selected.Title), enabled: available);
             Button(library, "IMPORT FILES", 478, 727, 175, PickReplayToImport, enabled: replayImport == null);
-            Button(library, "EXPORT", 666, 727, 175, () =>
-                OpenReplayDialog(ReplayDialog.Export, Path.Combine(ReplayRecorder.DirectoryPath, selected.Header.MatchId.ToString("N") + "-export.ozreplay")),
-                enabled: available && selected.Complete);
+            Button(library, "EXPORT", 666, 727, 175, () => PickReplayExportPath(selected), enabled: available && selected.Complete);
             ClipReplayText(Label(root, replayStatus, 74, 975, 1760, 19, OzUi.Amber));
             if (replayDialog != ReplayDialog.None) BuildReplayDialog();
         }
@@ -194,12 +197,12 @@ namespace OpenZ.Multiplayer
             dirty = true;
         }
 
-        void BuildPendingReports(RectTransform library)
+        void BuildDebugReplays(RectTransform library)
         {
             Label(library, "REPORT", 44, 70, 680, 16, OzUi.Muted);
             Label(library, "MAP", 775, 70, 380, 16, OzUi.Muted);
             Label(library, "CAPTURE", 1180, 70, 300, 16, OzUi.Muted);
-            var list = Scroll(library, 24, 105, 1728, 460, false, Mathf.Max(460, 58 * pendingReports.Length));
+            var list = Scroll(library, 24, 105, 1728, 460, false, Mathf.Max(460, 58 * (pendingReports.Length + debugRecordings.Length)));
             list.anchoredPosition = debugReportScroll;
             list.parent.GetComponent<ScrollRect>().onValueChanged.AddListener(_ => debugReportScroll = list.anchoredPosition);
             for (int i = 0; i < pendingReports.Length; i++)
@@ -209,6 +212,7 @@ namespace OpenZ.Multiplayer
                 var row = Button(list, "", 0, i * 58, 1728, () =>
                 {
                     pendingReport = item;
+                    debugSelected = null;
                     replayStatus = "";
                     replayDialog = ReplayDialog.None;
                     dirty = true;
@@ -219,6 +223,26 @@ namespace OpenZ.Multiplayer
                 Button(row, "COPY ID", 342, 25, 100, () => CopyReplayId(report.id), height: 24);
                 ClipReplayText(Label(row, report.map ?? "", 751, 17, 380, 17, OzUi.Ink));
                 Label(row, item.HasReplay ? "Incident replay" : "Screenshot", 1156, 17, 300, 16, OzUi.Ink);
+            }
+
+            for (int i = 0; i < debugRecordings.Length; i++)
+            {
+                var entry = debugRecordings[i];
+                var row = Button(list, "", 0, (i + pendingReports.Length) * 58, 1728, () =>
+                {
+                    debugSelected = entry;
+                    pendingReport = null;
+                    replayStatus = "";
+                    replayDialog = ReplayDialog.None;
+                    dirty = true;
+                }, entry == debugSelected, height: 54);
+                string id = entry.Header.MatchId.ToString("D");
+                ClipReplayText(Label(row, entry.Title, 20, 5, 680, 19, OzUi.Ink));
+                Label(row, id, 20, 30, 322, 14, OzUi.Ink2);
+                Button(row, "COPY ID", 342, 25, 100, () => CopyReplayId(id), height: 24);
+                ClipReplayText(Label(row, entry.Header.MapName, 751, 17, 380, 17, OzUi.Ink));
+                Label(row, "Incident replay", 1156, 17, 300, 16, OzUi.Ink);
+                if (entry.Details.viewed) ReplayViewedCheck(list, (i + pendingReports.Length) * 58);
             }
 
             var selected = pendingReport;
@@ -238,8 +262,22 @@ namespace OpenZ.Multiplayer
                     Button(library, "VIEW SNAPSHOT", buttonX, 727, 245, () => OpenReplayDialog(ReplayDialog.IncidentImage),
                         primary: !selected.HasReplay);
             }
+            else if (debugSelected != null)
+            {
+                var entry = debugSelected;
+                var resolved = ReplayLibrary.Resolve(entry.Header);
+                ClipReplayText(Label(library, entry.Title, 32, 588, 875, 27, OzUi.Ink));
+                Label(library, $"Incident snapshot  |  OpenZ-VK {entry.Header.Build}  |  {PerspectiveSummary(entry)}",
+                    32, 630, 975, 17, OzUi.Muted);
+                if (resolved.Error != null) Label(library, resolved.Error, 32, 667, 980, 17, OzUi.AlertText);
+                Button(library, "OPEN INCIDENT", 32, 727, 245, () => PlayPendingReplay(entry), primary: true, enabled: resolved.Error == null);
+                Button(library, "RENAME", 290, 727, 175, () => OpenReplayDialog(ReplayDialog.Rename, entry.Title));
+                Button(library, "EXPORT", 666, 727, 175, () => PickReplayExportPath(entry), enabled: entry.Complete);
+            }
+            Button(library, "IMPORT FILES", 478, 727, 175, PickReplayToImport, enabled: replayImport == null);
             ClipReplayText(Label(root, replayStatus, 74, 975, 1760, 19, OzUi.Amber));
             if (replayDialog == ReplayDialog.IncidentImage && selected != null) BuildIncidentImage(selected);
+            else if (replayDialog != ReplayDialog.None) BuildReplayDialog();
         }
 
         void OpenPendingReplay(ReplayLibrary.PendingReport report)
@@ -396,6 +434,25 @@ namespace OpenZ.Multiplayer
 #endif
         }
 
+        void PickReplayExportPath(ReplayEntry entry)
+        {
+            string filename = entry.Header.MatchId.ToString("N") + "-export.ozreplay";
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            try
+            {
+                string destination = WindowsImportPicker.Save("Export replay", "OpenZ-VK recordings (*.ozreplay)\0*.ozreplay\0",
+                    ReplayRecorder.DirectoryPath, filename, "ozreplay");
+                if (destination == null) return;
+                ReplayLibrary.Export(entry, destination);
+                replayStatus = "Recording exported.";
+            }
+            catch (Exception ex) when (ReplayLibrary.IsFileError(ex)) { replayStatus = ex.Message; }
+            dirty = true;
+#else
+            OpenReplayDialog(ReplayDialog.Export, Path.Combine(ReplayRecorder.DirectoryPath, filename));
+#endif
+        }
+
         void BeginReplayImport(params string[] paths)
         {
             replayStatus = $"Validating {paths.Length} file(s)...";
@@ -423,11 +480,12 @@ namespace OpenZ.Multiplayer
                 switch (replayDialog)
                 {
                     case ReplayDialog.Rename:
-                        replaySelected.Details.title = value;
-                        ReplayLibrary.Save(replaySelected);
+                        var selected = showDebugReports ? debugSelected : replaySelected;
+                        selected.Details.title = value;
+                        ReplayLibrary.Save(selected);
                         break;
                     case ReplayDialog.Export:
-                        ReplayLibrary.Export(replaySelected, value);
+                        ReplayLibrary.Export(showDebugReports ? debugSelected : replaySelected, value);
                         replayStatus = "Recording exported.";
                         break;
                     case ReplayDialog.Import:
@@ -511,6 +569,7 @@ namespace OpenZ.Multiplayer
                         recentReplayImports.Clear();
                         foreach (Guid id in result.Imported) recentReplayImports.Add(id, recentReplayImports.Count);
                         replayScroll = Vector2.zero;
+                        debugReportScroll = Vector2.zero;
                         ReloadReplayEntries(result.Imported[0]);
                     }
                     replayStatus = $"{result.Imported.Length} imported.";
@@ -532,7 +591,7 @@ namespace OpenZ.Multiplayer
                     CloseLiveReplayNotes();
                 return;
             }
-            if (page != Page.ReplayLibrary && page != Page.ReplayViewer) return;
+            if (findClosedFrame == Time.frameCount || page != Page.ReplayLibrary && page != Page.ReplayViewer && !FindReplayStatus) return;
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (replayDialog != ReplayDialog.None) { replayDialog = ReplayDialog.None; dirty = true; }
@@ -540,7 +599,7 @@ namespace OpenZ.Multiplayer
                 else if (replayControls) ToggleReplayControls();
                 else if (replayViewer) ExitReplayPlayback();
             }
-            if (page == Page.ReplayViewer) TickReplayViewer();
+            if (page == Page.ReplayViewer || FindReplayStatus) TickReplayViewer();
         }
     }
 
@@ -590,26 +649,39 @@ namespace OpenZ.Multiplayer
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool GetOpenFileNameW([In, Out] OpenFileName dialog);
 
+        [DllImport("comdlg32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetSaveFileNameW([In, Out] OpenFileName dialog);
+
         [DllImport("comdlg32.dll")]
         static extern uint CommDlgExtendedError();
 
         internal static string[] Open(string title, string filter, bool multiple = false)
+            => Pick(title, filter, multiple);
+
+        internal static string Save(string title, string filter, string directory, string filename, string extension)
+            => Pick(title, filter, false, filename, directory, extension).FirstOrDefault();
+
+        static string[] Pick(string title, string filter, bool multiple, string filename = null,
+            string directory = null, string extension = null)
         {
             const int capacity = 32768;
             const uint noChangeDirectory = 0x8, allowMultiSelect = 0x200, pathMustExist = 0x800, fileMustExist = 0x1000, explorer = 0x80000;
+            bool save = filename != null;
             var dialog = new OpenFileName
             {
                 Size = Marshal.SizeOf<OpenFileName>(), Owner = GetActiveWindow(), FilterIndex = 1,
-                MaxFile = capacity, Title = title,
-                Flags = explorer | noChangeDirectory | pathMustExist | fileMustExist | (multiple ? allowMultiSelect : 0u)
+                MaxFile = capacity, Title = title, InitialDirectory = directory, DefaultExtension = extension,
+                Flags = explorer | noChangeDirectory | pathMustExist | (save ? 0u : fileMustExist) | (multiple ? allowMultiSelect : 0u)
             };
             try
             {
                 dialog.Filter = Marshal.StringToHGlobalUni(filter);
                 dialog.File = Marshal.AllocHGlobal(capacity * sizeof(char));
                 var buffer = new char[capacity];
+                filename?.CopyTo(0, buffer, 0, filename.Length);
                 Marshal.Copy(buffer, 0, dialog.File, capacity);
-                if (GetOpenFileNameW(dialog))
+                if (save ? GetSaveFileNameW(dialog) : GetOpenFileNameW(dialog))
                 {
                     if (!multiple) return new[] { Marshal.PtrToStringUni(dialog.File) };
                     Marshal.Copy(dialog.File, buffer, 0, capacity);

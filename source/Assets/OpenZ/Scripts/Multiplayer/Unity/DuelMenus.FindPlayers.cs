@@ -37,8 +37,11 @@ namespace OpenZ.Multiplayer
         ZGame findPausedGame;
         bool findPriorPause, findParked;
         float findPriorScale;
+        OpenZ.Replay.ReplayPlayback findPausedReplay;
+        bool findPriorReplayPlaying;
         Page findReturnPage;
-        bool findStatusFromLobby, focusPvPResume;
+        bool focusPvPResume;
+        int findClosedFrame = -1;
         RectTransform findStatusRoot;
         int findStatusKey = -1;
         bool findUpdateChecked, findUpdateDeferred;
@@ -57,13 +60,24 @@ namespace OpenZ.Multiplayer
         static bool FindBriefing => ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive;
         bool FindTracksAlerts => findEnabled && !R.InMatch && (findAvailable || findMode == 1);
         bool FindDirectoryOpen => page == Page.FindPlayers || LobbyInvitePickerOpen;
-        bool FindLobbyAvailability => page is Page.FindPlayers or Page.Lobby ||
-            page == Page.PvP && (findStatusFromLobby || findReturnPage == Page.Lobby);
-        bool FindStatusBlocked => R.InMatch || multiplayerNoticeTitle != null || FindBriefing || OpenZEnding.Running || OzBlueCameo.SceneShowing ||
-            BattlefieldLoading || originalMenu && originalMenu.IsLoadingSolo ||
+        bool FindLobbyAvailability => page is Page.FindPlayers or Page.Lobby;
+        bool FindStatusBlocked => R.InMatch || multiplayerNoticeTitle != null || OzConfirm.Blocks || FindBriefing ||
+            OpenZEnding.Running || OzBlueCameo.SceneShowing || BattlefieldLoading || originalMenu && originalMenu.IsLoadingSolo ||
             page == Page.FindPlayers && findDialog != FindDialog.None;
         bool FindLocalGame => ZGame.I && ZGame.I.World != null && ZGame.I.Replay == null && !R.InMatch &&
-            SceneManager.GetActiveScene().name != "MainMenu" && OpenZHud.I;
+            !OzUeHooks.Active && SceneManager.GetActiveScene().name != "MainMenu" && OpenZHud.I;
+        bool FindResults => FindLocalGame && OpenZHud.I.EndScreen && OpenZHud.I.EndScreen.PvPReady;
+        bool FindBattlefield => FindLocalGame && !ZGame.I.World.GameOver && ZGame.I.SkirmishPlanningSeconds == 0;
+        bool FindReplayContext => replayViewer && !replayViewer.InGap && replayDialog == ReplayDialog.None;
+        bool FindReplayStatus => page == Page.PvP && findReturnPage == Page.ReplayViewer && replayViewer;
+        bool FindPvPPanelContext => findReturnPage switch
+        {
+            Page.ReplayViewer => FindReplayContext,
+            Page.Entry => SceneManager.GetActiveScene().name == "MainMenu"
+                ? originalMenu && originalMenu.PvPAnchor
+                : (FindBattlefield || FindResults) && OpenZHud.I.PvPAnchor,
+            _ => false
+        };
         string FindActivity => R.InMatch ? FindPlayer.MultiplayerMatch : R.Connected || R.Connecting ? "In Multiplayer" :
             FindLocalGame ? (ZGame.I.World.Map.skirmish ? "Playing Skirmish" : "Playing Solo") : "Idle";
         string FindHeldMode => findPausedGame && findPausedGame.World.Map.skirmish ? "Skirmish" : "Solo";
@@ -110,7 +124,7 @@ namespace OpenZ.Multiplayer
             InitializeFindPlayers();
             if (!findEnabled && !afterDisconnect) { ShowConnect(); return; }
             if (page != Page.FindPlayers && page != Page.PvP) findReturnPage = page;
-            if (FindLocalGame) { HoldFindGame(); findParked = true; }
+            if (FindBattlefield) { HoldFindGame(); findParked = true; }
             page = Page.FindPlayers;
             if (findMode == 2) SetFindAvailable(true);
             findDialog = afterDisconnect || PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag ? FindDialog.None : FindDialog.Welcome;
@@ -213,38 +227,37 @@ namespace OpenZ.Multiplayer
             }
             findPausedGame = null;
             findParked = false;
+            if (findPausedReplay && findPriorReplayPlaying) findPausedReplay.ResumeAfterPvP();
+            findPausedReplay = null;
+            findPriorReplayPlaying = false;
         }
 
         void CloseFindPage()
         {
-            if (page == Page.PvP && findStatusFromLobby)
-            {
-                findStatusFromLobby = false;
-                page = Page.FindPlayers;
-                dirty = true;
-                return;
-            }
             bool resume = findParked || findPausedGame;
             if (findParked && findBatch != null && findState.invitations.Any(i => i.batch == findBatch && i.response == 0))
                 findAutoBatch = findBatch;
             RestoreFindGame();
             findDialog = FindDialog.None;
             page = resume ? Page.Entry : findReturnPage;
+            findClosedFrame = Time.frameCount;
             dirty = true;
         }
 
         internal void OpenPvPStatus()
         {
-            if (FindStatusBlocked) return;
             if (page == Page.PvP) { CloseFindPage(); return; }
-            findStatusFromLobby = page == Page.FindPlayers;
-            if (!findStatusFromLobby)
+            if (FindStatusBlocked || !FindPvPAnchor()) return;
+            findReturnPage = page;
+            if (page == Page.ReplayViewer && replayViewer)
             {
-                findReturnPage = page;
-                HoldFindGame();
+                findPausedReplay = replayViewer;
+                findPriorReplayPlaying = replayViewer.Playing;
+                replayViewer.Pause();
             }
+            else if (FindBattlefield) HoldFindGame();
             page = Page.PvP;
-            focusPvPResume = findPausedGame && !findStatusFromLobby;
+            focusPvPResume = findPausedGame || findPausedReplay;
             findToast = -1;
             dirty = true;
         }
@@ -363,6 +376,11 @@ namespace OpenZ.Multiplayer
             {
                 return;
             }
+            if (page == Page.PvP && !R.InMatch && (FindStatusBlocked || !FindPvPPanelContext))
+            {
+                if (findReturnPage == Page.ReplayViewer && !replayViewer) CloseOverlay();
+                else CloseFindPage();
+            }
             if (findMode == 2) SetFindAvailable(FindLobbyAvailability);
 #if OPENZ_EOS
             if (FindOnlineConfigured) TickFindOnline();
@@ -403,7 +421,7 @@ namespace OpenZ.Multiplayer
             }
             if (findHostLink != null && !R.Connected) { findHostLink = null; RefreshFindDirectory(); }
             if (findToast >= 0 && now >= findToastEnd) { findToast = -1; findStatusKey = -1; }
-            if (FindTracksAlerts && !FindStatusBlocked && page == Page.Entry && FindPvPWordmark() &&
+            if (FindTracksAlerts && !FindStatusBlocked && page == Page.Entry && FindPvPAnchor() &&
                 findToast < 0 && findNotices.Count > 0 && now >= findNextToast)
             {
                 int next = findNotices[0];

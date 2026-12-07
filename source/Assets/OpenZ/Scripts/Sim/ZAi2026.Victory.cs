@@ -54,6 +54,8 @@ namespace OpenZ.Sim
                     if (!onlyFortLeft && strategicRatio < 1.12) continue;
                     bool advantage = onlyFortLeft || HasSiegeAdvantage(fort);
                     if (!advantage && HasFortEntrant(fort)) continue;
+                    bool flank = !advantage && world.Time >= 120 && strategicRatio >= 1.6 &&
+                        CanPressIsolatedFort(fort) && CanSpreadAroundFort(fort);
                     long distance = ZAiGeometry.DistanceSquared(home, fort.CenterX, fort.CenterY);
                     if (advantage && distance < closestFort)
                     {
@@ -62,8 +64,8 @@ namespace OpenZ.Sim
                     }
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
                     if (encircle) AssignReadyTurretFire(fort);
-                    double horizon = advantage ? 240 : 42;
-                    Consider(fort, fort, horizon, advantage, extendedApproach: encircle, wholeArmy: encircle);
+                    Consider(fort, fort, advantage || flank ? 240 : 42, advantage || flank,
+                        extendedApproach: encircle || flank, wholeArmy: encircle);
                     if (!advantage || !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
                     foreach (var guard in enemies)
                         if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner) && GuardsGate(guard, fort, gx, gy))
@@ -93,10 +95,10 @@ namespace OpenZ.Sim
             {
                 if (siegeCrew.Contains(unit) && MaintainsDefense(unit, position.Order)) continue;
                 if (!planned.Contains(unit.Id) && Alive(unit) && unit.Owner == team && unit.CanOverwriteWP() &&
-                    unit.Waypoints.Count != 0 && MaintainsDefense(unit, position.Order))
+                    MaintainsDefense(unit, position.Order))
                 {
                     if (KeepFortBombardment(unit, position.Target, position.Order)) continue;
-                    if (unit.AttackObject == null) orders.Stop(unit, null);
+                    if (unit.Waypoints.Count != 0 && unit.AttackObject == null) orders.Stop(unit, null);
                 }
                 releasedSiegeUnits.Add(unit);
             }
@@ -117,6 +119,20 @@ namespace OpenZ.Sim
                 // Retain every eligible shooter in case the first orders cannot be issued.
                 (bestSiegeFire, siegeFire) = (siegeFire, bestSiegeFire);
             }
+        }
+
+        bool CanPressIsolatedFort(ZObject fort)
+        {
+            if (sight.HasLimitedInformation) return false;
+            int mobileDefenders = 0;
+            foreach (var enemy in enemies)
+            {
+                if (enemy != fort && enemy.IsFort) return false;
+                if (enemy.IsMobile && !enemy.IsMinion && !enemy.IsFortDefender && !enemy.Stunned &&
+                    enemy.CanAttack() && ZAiGeometry.DistanceSquared(enemy, fort.CenterX, fort.CenterY) <= 460L * 460 &&
+                    ++mobileDefenders > 1) return false;
+            }
+            return true;
         }
 
         void AssignCoveredTurretApproach(ZObject fort)
@@ -178,6 +194,7 @@ namespace OpenZ.Sim
                 stalledSiegePositions.ContainsKey(unit)) return false;
 
             bool inRange = unit.WithinAttackRadius(fort);
+            if (!inRange && unit.Waypoints.Count == 0) return false;
             int x = inRange ? unit.CenterX : position.x, y = inRange ? unit.CenterY : position.y;
             double travel = inRange ? 0 : SalvageTravel(unit, x, y);
             if (!CanSurviveFirstSiegeVolley(unit, fort, fort, x, y, travel) ||

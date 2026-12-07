@@ -14,10 +14,177 @@ namespace OpenZ.Sim
         int perimeterX, perimeterY;
         double perimeterArrival;
         readonly HashSet<int> cornerDefenders = new();
+        readonly List<(ZObject Unit, int X, int Y, double Travel, double Health, bool AtGate, bool Bombards)> fortForecast = new();
+        readonly List<ZObject> fortForecastDefenders = new();
+        readonly HashSet<int> forecastVolleys = new();
+        readonly Dictionary<int, int> forecastGrenades = new();
+        ZAiTeamPlay.Threat forecastHomeThreat;
+        double nextHomeForecast;
+
+        ZAiTeamPlay.Threat ForecastHomeThreat()
+        {
+            if (world.Time < nextHomeForecast && forecastHomeThreat.Fort == home &&
+                (forecastHomeThreat.Enemy == null || Alive(forecastHomeThreat.Enemy) && enemies.Contains(forecastHomeThreat.Enemy)))
+                return forecastHomeThreat;
+            nextHomeForecast = world.Time + (level == ZBotDifficulty.Zod ? .75 : 1.5);
+            fortForecast.Clear();
+            forecastGrenades.Clear();
+            bool hasGate = home.GetCreationMovePoint(out int gateX, out int gateY);
+            const int horizon = 28, step = 2;
+            foreach (var attacker in enemies)
+            {
+                if (!attacker.IsUnit || attacker.Stunned || !attacker.CanAttack() && !attacker.CanMove ||
+                    ZAiGeometry.Distance(attacker, home) > attacker.AttackRadius + horizon * attacker.AiTravelSpeed + 100)
+                    continue;
+                int intent = attacker.PathMode == WpMode.Dodge ? 1 : 0;
+                bool explicitEntry = !sight.HasLimitedInformation && attacker.Waypoints.Count > intent &&
+                    attacker.Waypoints[intent].mode == WpMode.EnterFort && attacker.Waypoints[intent].refId == home.Id;
+                bool aiming = attacker.AttackObject == home ||
+                    !sight.HasLimitedInformation && SalvageOrder(attacker, home, WpMode.Attack);
+                bool canEnter = hasGate && attacker.CanMove && home.CanEnterFort(attacker.Owner);
+                bool canBombard = attacker.CanAttackObject(home);
+                if (!canEnter && !canBombard) continue;
+                int x = attacker.CenterX, y = attacker.CenterY;
+                if (attacker.CanMove)
+                {
+                    if (explicitEntry && canEnter) (x, y) = (gateX, gateY);
+                    else if (aiming && canBombard && !attacker.WithinAttackRadius(home))
+                        (x, y) = FiringApproach(attacker, home);
+                    else if (contacts.TryGetValue(attacker.Id, out var motion) && world.Time - motion.HeadingSince >= 1.5 &&
+                        (home.CenterX - x) * motion.Vx + (home.CenterY - y) * motion.Vy >
+                            ZAiGeometry.Distance(attacker, home) * 2 &&
+                        (home.CenterX - x) * motion.PreviousVx + (home.CenterY - y) * motion.PreviousVy > 0)
+                    {
+                        int predictedX = x + (int)(motion.Vx * 14), predictedY = y + (int)(motion.Vy * 14);
+                        if (!world.EngageBarrierBetween(x, y, predictedX, predictedY))
+                            (x, y) = (predictedX, predictedY);
+                    }
+                }
+                bool advances = x != attacker.CenterX || y != attacker.CenterY;
+                bool alongGate = canEnter && (explicitEntry || advances &&
+                    ZAiGeometry.DistanceSquared(home, x, y) < ZAiGeometry.DistanceSquared(attacker, home.CenterX, home.CenterY) &&
+                    (long)(x - gateX) * (x - gateX) + (long)(y - gateY) * (y - gateY) < 120L * 120);
+                bool bombards = canBombard && (aiming || advances && !explicitEntry);
+                if (!alongGate && !bombards) continue;
+                double travel = Math.Sqrt(ZAiGeometry.DistanceSquared(attacker, x, y)) /
+                    Math.Max(1, attacker.AiTravelSpeed);
+                if (travel > 0 && (explicitEntry || aiming))
+                {
+                    travel = SalvageTravel(attacker, x, y, boarding: explicitEntry && canEnter, before: horizon + step);
+                    if (!double.IsFinite(travel)) (x, y) = (attacker.CenterX, attacker.CenterY);
+                }
+                fortForecast.Add((attacker, x, y, travel, attacker.Health, alongGate, bombards));
+            }
+            if (fortForecast.Count == 0)
+                return forecastHomeThreat = new ZAiTeamPlay.Threat(home, null, 0);
+
+            fortForecastDefenders.Clear();
+            foreach (var ally in allies)
+                if (!ally.Stunned && ally.CanAttack() && (!ally.IsMobile || ally.IsFortDefender ||
+                    ally.AttackObject != null && ZAiGeometry.Distance(ally, home) <= 370))
+                    fortForecastDefenders.Add(ally);
+            ZObject primary = null;
+            double deadline = double.PositiveInfinity, bombardment = double.PositiveInfinity, urgency = 0, damage = 0;
+            for (int time = 0; time <= 240;)
+            {
+                // Each defender spends one volley per interval. Attackers share the damage they do to the fort.
+                int interval = time < horizon ? step : 8;
+                forecastVolleys.Clear();
+                double firepower = 0, grenadeDamage = 0;
+                double nextSuppression = double.PositiveInfinity;
+                ZObject heaviest = null;
+                double highest = 0;
+                for (int i = 0; i < fortForecast.Count; i++)
+                {
+                    var threat = fortForecast[i];
+                    if (threat.Health <= 0) continue;
+                    var unit = threat.Unit;
+                    double fraction = Math.Min(1, time / Math.Max(1, threat.Travel));
+                    int px = unit.CenterX + (int)((threat.X - unit.CenterX) * fraction);
+                    int py = unit.CenterY + (int)((threat.Y - unit.CenterY) * fraction);
+                    double defensePower = 0;
+                    foreach (var defender in fortForecastDefenders)
+                    {
+                        if (defender.Stunned || !defender.CanAttackObject(unit) ||
+                            defender.AiWeaponWait > time || defender.IsMobile && !defender.IsFortDefender &&
+                                (defender.AttackObject != unit || ZAiGeometry.Distance(defender, home) > 370)) continue;
+                        if (ZAiGeometry.DistanceSquared(defender, px, py) > (long)defender.RangeTo(unit) * defender.RangeTo(unit))
+                            continue;
+                        if (world.EngageBarrierBetween(defender.CenterX, defender.CenterY, px, py) ||
+                            defender.LosActive && !world.Sight.Clear(defender.CenterX, defender.CenterY,
+                                world.Sight.ExemptOf(defender), px, py, 0)) continue;
+                        // Charge the volley to the first live attacker in that defender's firing arc.
+                        if (!forecastVolleys.Add(defender.Id)) continue;
+                        defensePower += ExpectedCombatFirepower(defender, unit);
+                    }
+                    threat.Health -= defensePower * interval;
+                    fortForecast[i] = threat;
+                    if (threat.Health <= 0) continue;
+                    if (threat.AtGate && (long)(px - gateX) * (px - gateX) + (long)(py - gateY) * (py - gateY) <= 30L * 30 &&
+                        time < deadline)
+                    {
+                        deadline = time;
+                        primary = unit;
+                        urgency = Math.Max(urgency, 2);
+                    }
+                    if (!threat.Bombards || unit.AiWeaponWait > time ||
+                        !unit.InPlannedReach(home, px, py, unit.RangeTo(home)) ||
+                        world.EngageBarrierBetween(px, py, home.CenterX, home.CenterY) ||
+                        unit.LosActive && !world.Sight.ClearFrom(px, py, world.Sight.ExemptOf(unit), home)) continue;
+                    var grenadeCarrier = unit.Leader ?? unit;
+                    double rate = ZAiCombat.Firepower(unit);
+                    if (!unit.HasExplosivesFlag && grenadeCarrier.Grenades > 0)
+                    {
+                        forecastGrenades.TryGetValue(grenadeCarrier.Id, out int used);
+                        if (used < grenadeCarrier.Grenades)
+                        {
+                            forecastGrenades[grenadeCarrier.Id] = used + 1;
+                            grenadeDamage += world.S.grenade_damage * ZConst.MAX_UNIT_HEALTH;
+                            heaviest ??= unit;
+                        }
+                        continue;
+                    }
+                    firepower += rate;
+                    if (defensePower > 0) nextSuppression = Math.Min(nextSuppression, threat.Health / defensePower);
+                    if (rate > highest)
+                    {
+                        highest = rate;
+                        heaviest = unit;
+                    }
+                }
+                double incoming = firepower * interval + grenadeDamage;
+                if (heaviest != null && damage + incoming >= home.Health)
+                {
+                    bombardment = time + Math.Max(0, home.Health - damage - grenadeDamage) / Math.Max(1, firepower);
+                }
+                else if (heaviest != null && time >= horizon && firepower > 0 &&
+                    (home.Health - damage - grenadeDamage) / firepower <= nextSuppression)
+                {
+                    // The settled attackers can finish before local fire removes the first shooter.
+                    bombardment = time + Math.Max(0, home.Health - damage - grenadeDamage) / firepower;
+                }
+                if (double.IsFinite(bombardment))
+                {
+                    if (bombardment < deadline)
+                    {
+                        primary = heaviest;
+                        deadline = bombardment;
+                    }
+                    urgency = Math.Max(urgency, Math.Clamp(60 / Math.Max(1, bombardment), .5, 4));
+                    break;
+                }
+                if (time >= horizon && incoming == 0) break;
+                damage += incoming;
+                time += interval;
+            }
+            forecastHomeThreat = new ZAiTeamPlay.Threat(home, primary, urgency, deadline, bombardment);
+            return forecastHomeThreat;
+        }
 
         ZAiTeamPlay.Threat WarnOfFortApproach(ZAiTeamPlay.Threat current)
         {
-            if (sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y)) return current;
+            if (current.Enemy == null || sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y))
+                return current;
             double deadline = Math.Min(30, current.BombardmentDeadline);
             ZObject runner = null;
             // Armor can open an entry route by destroying the guns before anyone moves to enter.
@@ -32,10 +199,11 @@ namespace OpenZ.Sim
                 deadline = arrival;
                 runner = attacker;
             }
+            bool coveredGate = CannonCovers(x, y);
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsUnit || enemy.IsMinion || enemy.Stunned || !enemy.CanMove ||
-                    enemy.Waypoints.Count == 0 || !home.CanEnterFort(enemy.Owner)) continue;
+                    enemy.Waypoints.Count == 0 || !home.CanEnterFort(enemy.Owner) || coveredGate) continue;
                 int index = enemy.Waypoints[0].mode == WpMode.Dodge ? 1 : 0;
                 if (index >= enemy.Waypoints.Count) continue;
                 var order = enemy.Waypoints[index];

@@ -80,8 +80,23 @@ namespace OpenZ.Sim
         readonly Dictionary<int, ZObject> graveyard = new Dictionary<int, ZObject>(); readonly Queue<int> graveOrder = new Queue<int>();
         public ZObject GetAny(int id) => byId.TryGetValue(id, out var o) ? o : graveyard.TryGetValue(id, out var d) ? d : null;
 
-        public void Emit(ZEventType t, ZObject a, ZObject b = null, int x = 0, int y = 0, float value = 0, int radius = 0, bool flag = false, bool flag2 = false) =>
+        internal bool MoveSpeed1996;
+
+        internal void NoteEnemyFire1996(ZObject target, Team attacker)
+        {
+            if (MoveSpeed1996 && target != null && target.IsUnit && target.MoveSpeed > 0 && !target.Destroyed &&
+                target.Owner != Team.Neutral && attacker != Team.Neutral && !AreAllied(attacker, target.Owner))
+                target.NoteEnemyFire1996();
+        }
+
+        public void Emit(ZEventType t, ZObject a, ZObject b = null, int x = 0, int y = 0, float value = 0, int radius = 0, bool flag = false, bool flag2 = false)
+        {
+            if (MoveSpeed1996 && a != null &&
+                (t == ZEventType.Hitscan || t == ZEventType.DriverShot || t == ZEventType.MechHandGun ||
+                 t == ZEventType.ElectroBolt || t == ZEventType.EvilShot))
+                NoteEnemyFire1996(b, a.Owner);
             Events.Add(new ZEvent { type = t, objId = a?.Id ?? -1, otherId = b?.Id ?? -1, x = x, y = y, value = value, radius = radius, flag = flag, flag2 = flag2, end = Time + value });
+        }
 
         /// <summary>zmap.cpp:2004-2034 InitPathfinding from the tile classes, then vehicle wide weights.</summary>
         void InitPathfinding()
@@ -559,6 +574,7 @@ namespace OpenZ.Sim
             SetFortBlastReach(m, weaponRange);
             newMissiles.Add(m);
             UnitTesting?.TrackProjectile(m);
+            if (MoveSpeed1996 && m.targetId >= 0) NoteEnemyFire1996(Get(m.targetId), m.team);
             NoteIncoming(m); // DV150: note shells aimed at a medium tank.
         }
         public void AddMissileForTest(ZMissile m)
@@ -638,7 +654,7 @@ namespace OpenZ.Sim
                 int dmg = m.nuke ? NestBlastCover(o, mag, PlaygroundNukeDamage(m, o, mag)) :
                     ProjectileBlastDamage(m, o, mag, ratio);
                 int hp0 = o.Health;
-                o.DamageHealth(dmg, m.attackerId);
+                o.DamageHealth(dmg, m.attackerId, m.team);
                 if (m.nuke) PlaygroundNukeNote(m, o, mag, hp0);                      // 1.3 item 2: the check's record of the NUKE's wave (rule time, distance)
                 if (m.team != Team.Neutral && o.Health < hp0) { o.LastEnemyHit = Time; if (o.IsFort) { o.FortGunTakeHit(dmg); o.NoteFortAttack(m.attackerId, m.x, m.y); } }   // combat_nb_v1: NB31 hit time, DV25 the gun shares the fort's hits; fort_defender_v1 DV41: the attack's side
                 o.LastMissileHit = Time;
@@ -888,6 +904,7 @@ namespace OpenZ.Sim
         void ResetObjectTeam(ZObject o, Team t)
         {
             o.Owner = t;
+            o.ClearMoveSpeed1996();
             o.ClearStun(true);                                                      // electrobot_v1 DV45: sniped driver, eject, capture end a stun (StunEnd, early)
             Emit(ZEventType.OwnerChanged, o, null, 0, 0, (float)t);
         }
@@ -1027,7 +1044,9 @@ namespace OpenZ.Sim
             o.ClearOrderModes(); foreach (var m in o.Minions) m?.ClearOrderModes();                // DV68: any new order ends a patrol / hold
             o.ChargeOrdered();                                                                     // DV121: a new order ends a jeep's charge or its drive back at once (Sim/ZObject.JeepCharge.cs)
             o.RamOrdered();                                                                        // 1.5 DV182: a new order ends a Mammoth's ram at once (Sim/ZObject.MammothRam.cs)
-            if (!o.CanOverwriteWP()) { var first = o.Waypoints[0]; o.Waypoints.Clear(); o.Waypoints.Add(first); }
+            bool replacesFirst = o.CanOverwriteWP();
+            bool move1996 = false;
+            if (!replacesFirst) { var first = o.Waypoints[0]; o.Waypoints.Clear(); o.Waypoints.Add(first); }
             else o.Waypoints.Clear();
             foreach (var w0 in list)
             {
@@ -1035,6 +1054,9 @@ namespace OpenZ.Sim
                 w.playerGiven = true;
                 if (!CheckWaypoint(o, ref w)) continue;
                 w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder && VehicleInCombatRange(o);
+                if (MoveSpeed1996 && o.Waypoints.Count == 0)
+                    move1996 = w.mode == WpMode.Move && w.IsPlayerMoveOrder &&
+                        (w0.mode == WpMode.Move || w0.mode == WpMode.ForceMove) && !w.fightOnWay;
                 o.Waypoints.Add(w);
             }
             BoxOrderNote(o);                                                        // 1.5 N29b (kit ue_boxes_range_n29b, DV194): a new order ends a box order; an order onto a box is noted for its group's firing places (Sim/ZWorld.UeBoxGroup.cs); returns at once in every level
@@ -1049,6 +1071,11 @@ namespace OpenZ.Sim
             { o.Disengage(); foreach (var m in o.Minions) m?.Disengage(); }
             Pathing?.OnOrder(o);                                                    // OpenZ pathing: group moves get their own spots
             o.CloneMinionWayPoints();
+            if (MoveSpeed1996 && replacesFirst)
+            {
+                o.ApplyMoveOrder1996(move1996);
+                foreach (var member in o.Minions) member?.ApplyMoveOrder1996(move1996);
+            }
             if (DebugDecision != null)
             {
                 var accepted = o.Waypoints.Count > 0 ? o.Waypoints[0] : ZWaypoint.Cleared;

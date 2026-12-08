@@ -49,11 +49,12 @@ namespace OpenZ
             label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel ||
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
-            label == ChatLabel || label == AiGenerationLabel ||
+            label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
             label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AutoDebugLabel ||
+            label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
             label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||
@@ -70,6 +71,67 @@ namespace OpenZ
             stripe.rectTransform.anchorMax = new Vector2(0, 1); stripe.rectTransform.sizeDelta = new Vector2(3, -6);
             stripe.raycastTarget = false;
             var text = row.Content.Find("Label")?.GetComponent<UnityEngine.UI.Graphic>(); if (text) text.color = Accent;
+        }
+    }
+
+    sealed class OzHoverSounds
+    {
+        internal const string Label = "HOVER SOUNDS";
+        internal const string Preference = "oz_vk_hover_sounds";
+        const string Tip = "HOVER SOUNDS|Play sounds when the pointer moves over the battlefield or in-game controls.|";
+        static bool? enabled;
+        internal static bool Enabled => enabled ??= PlayerPrefs.GetInt(Preference, 1) != 0;
+
+        readonly HudButton on, off;
+        internal HudButton Row { get; }
+
+        internal OzHoverSounds(RectTransform panel, float width, System.Action<HudButton, System.Action> bind, System.Action<string> play)
+        {
+            Row = HudButton.Make(panel, "HoverSounds", null, new Vector2(width, OzLayout.OptToggleH), HudButtonKind.Small);
+            Row.Tooltip = Tip;
+            Row.Priority = 100;
+            Hud.Label(Row.Content, "Label", Label, OzLayout.OptRowText, OzUi.Ink, 0.1f, OzStyle.Plain)
+                .At(16, OzLayout.OptToggleH * 0.5f, OzH.L, true, width - 162f);
+            OzForkOptions.Highlight(Row, Label);
+            on = BuildButton("ON", width - 136f, true);
+            off = BuildButton("OFF", width - 74f, false);
+            Refresh();
+
+            HudButton BuildButton(string label, float x, bool value)
+            {
+                var button = HudButton.Make(Row.Rt, label, label, new Vector2(62f, 22f), HudButtonKind.Small, 11f, 0.06f);
+                button.Rt.anchorMin = Vector2.zero;
+                button.Rt.anchorMax = Vector2.up;
+                button.Rt.offsetMin = new Vector2(x, 5f);
+                button.Rt.offsetMax = new Vector2(x + 62f, -5f);
+                button.Priority = 101;
+                button.SelectedColor = OzForkOptions.Accent;
+                button.SelectedLabelColor = OzForkOptions.Accent;
+                button.Tooltip = Tip;
+                bind(button, () =>
+                {
+                    if (value == Enabled) return;
+                    enabled = value;
+                    PlayerPrefs.SetInt(Preference, value ? 1 : 0);
+                    PlayerPrefs.Save();
+                    Refresh();
+                    play(value ? "ui_toggle_on" : "ui_toggle_off");
+                });
+                return button;
+            }
+        }
+
+        internal void Refresh()
+        {
+            bool value = Enabled;
+            Show(on, value);
+            Show(off, !value);
+
+            static void Show(HudButton button, bool selected)
+            {
+                button.Selected = selected;
+                button.Refresh();
+            }
         }
     }
 }

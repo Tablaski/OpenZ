@@ -44,7 +44,7 @@ namespace OpenZ
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             { OzSfx.Ui("ui_cancel"); Close(); }
         }
-        void Close() { if (choosingCustom) ShowGaming(); else Dismiss(); }
+        void Close() { if (choosingCustom) { choosingCustom = false; BuildGamingTab(); } else Dismiss(); }
         void OnDestroy() { if (instance == this) instance = null; }
         RectTransform Sheet()
         {
@@ -57,7 +57,7 @@ namespace OpenZ
                 events.transform.SetParent(transform, false); events.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
             var scrim = Hud.Img(transform, "Scrim", OzUi.A(OzUi.GM950, .9f)); scrim.rectTransform.Fill(); scrim.raycastTarget = true;
-            var panel = Hud.Node("Profile panel", transform); panel.TL(410, 86, 1100, 908);
+            var panel = Hud.Node("Profile panel", transform); panel.TL(410, 218, 1100, 611);
             var back = Hud.Img(panel, "Background", OzUi.GM950); back.rectTransform.Fill(); back.raycastTarget = true;
             Hud.Plate(panel, "md", 0, OzForkOptions.Brand);
             var logo = Resources.Load<Sprite>("OpenZ/Kit/Wordmarks/wm_openz_vk_menu");
@@ -65,95 +65,171 @@ namespace OpenZ
             return panel;
         }
 
+        enum GamingTab { Combat, Radar, MatchStart }
+
+        GamingTab tab;
+        RectTransform panel, content;
+
         void BuildGaming()
         {
-            var panel = Sheet();
+            panel = Sheet();
             Hud.Label(panel, "Title", "GAMING OPTIONS · SOLO", 30, OzForkOptions.Accent).At(275, 35, OzH.L, false, 785);
-            Hud.Label(panel, "Help", "Choose combat and radar settings for your next solo mission.", 18, OzUi.Ink).At(28, 113, OzH.L, false, 1044);
+            BuildGamingTab();
+        }
+
+        void BuildGamingTab()
+        {
+            if (content)
+            {
+                content.gameObject.SetActive(false);
+                Destroy(content.gameObject);
+            }
+            content = Hud.Node("Gaming options", panel);
+            content.Fill();
+            Tab(GamingTab.Combat, "COMBAT", 28);
+            Tab(GamingTab.Radar, "RADAR", 377);
+            Tab(GamingTab.MatchStart, "MATCH START", 726);
+            MakeButton(content, "CLOSE", "CLOSE", 28, 542, 1044, 46, Dismiss);
+
+            switch (tab)
+            {
+                case GamingTab.Combat: BuildCombat(); break;
+                case GamingTab.Radar: BuildRadar(); break;
+                case GamingTab.MatchStart: BuildMatchStart(); break;
+            }
+
+            void Tab(GamingTab value, string label, int x)
+            {
+                MakeButton(content, label, label, x, 105, 346, 42, () =>
+                {
+                    if (tab == value && !choosingCustom) return;
+                    tab = value;
+                    choosingCustom = false;
+                    BuildGamingTab();
+                }, selected: tab == value);
+            }
+        }
+
+        void BuildCombat()
+        {
+            const int width = 297, helpX = 355;
             string tanks = OzBehaviorLibrary.SelectedId(ZBehaviorFamily.Tanks);
             string robots = OzBehaviorLibrary.SelectedId(ZBehaviorFamily.Robots);
             var customs = OzBehaviorLibrary.AvailableCustomProfiles();
-            const int width = 310;
-            ProfileButton("OPENZ", "native", 158, "Standard OpenZ combat behavior.", false);
-            ProfileButton("OPENZ-VK", ZBehaviorProfile.ExperimentalDodgeId, 222, OzBehaviorLibrary.SmartDodgingHelp, true);
-            bool legacySelection = (tanks != "native" || robots != "native") &&
-                (tanks != ZBehaviorProfile.ExperimentalDodgeId || robots != "native");
             var activeCustom = customs.Find(profile => profile.Matches(tanks, robots));
-            string current = activeCustom?.Name;
-            MakeButton(panel, "Custom profiles", "CUSTOM" +
-                (current == null ? "" : " · " + current) + (customs.Count > 0 ? "  v" : ""), 28, 286, width, 50,
-                () => Open(options => { options.choosingCustom = !choosingCustom; options.BuildGaming(); }),
+            bool legacy = (tanks != "native" || robots != "native") &&
+                (tanks != ZBehaviorProfile.ExperimentalDodgeId || robots != "native");
+            ProfileButton("OPENZ", "native", 198, "Use standard OpenZ combat behavior.", false);
+            ProfileButton("OPENZ-VK", ZBehaviorProfile.ExperimentalDodgeId, 254, OzBehaviorLibrary.SmartDodgingHelp, true);
+            MakeButton(content, "Custom profiles", "CUSTOM" +
+                (activeCustom == null ? "" : " · " + activeCustom.Name) + (customs.Count > 0 ? "  v" : ""),
+                28, 310, width, 45, () => { choosingCustom = !choosingCustom; BuildGamingTab(); },
                 selected: activeCustom != null, enabled: customs.Count > 0);
-            string help = customs.Count == 0 ? "Save a profile in Unit Editor > Dynamics to enable Custom." :
-                "Choose an experimental or saved combat profile.";
-            Hud.Label(panel, "Custom help", help, 17, OzUi.Ink).At(360, 303, OzH.L, false, 708);
-            if (legacySelection && activeCustom == null)
-                Hud.Label(panel, "Legacy selection", "Your earlier combat settings remain active.", 17, OzUi.Ink)
-                    .At(360, 331, OzH.L, false, 708);
+            string help = customs.Count == 0 ? "Save a profile in Unit Editor > Dynamics to use it here." :
+                "Choose a saved combat profile.";
+            Hud.Label(content, "Custom help", help, 18, OzUi.Ink).At(helpX, 326, OzH.L, false, 717);
+            if (legacy && activeCustom == null)
+                Hud.Label(content, "Legacy selection", "Your earlier combat settings remain active.", 15, OzUi.Muted)
+                    .At(helpX, 350, OzH.L, false, 717);
 
-            void ProfileButton(string name, string id, int y, string helpText, bool classic)
+            Divider(378);
+            Hud.Label(content, "1996 move setting", OzBattleOptions.MoveSpeed1996Label, 18, OzForkOptions.Accent)
+                .At(28, 415, OzH.L, false, 304);
+            Toggle("1996 move", "OFF", "ON", 403, !OzBattleOptions.MoveSpeed1996, off => OzBattleOptions.MoveSpeed1996 = !off);
+            Hud.Label(content, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 17, OzUi.Ink).Body(533, 404, 539);
+
+            if (choosingCustom && customs.Count > 0)
+            {
+                var viewport = Hud.Node("Saved combat profiles", content);
+                viewport.TL(28, 357, width + 8, Mathf.Min(181, customs.Count * 52 + 8));
+                viewport.gameObject.AddComponent<RectMask2D>();
+                viewport.gameObject.AddComponent<Image>().color = OzUi.GM950;
+                var rows = Hud.Node("Profiles", viewport);
+                rows.TL(0, 0, width + 8, customs.Count * 52 + 8);
+                var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+                scroll.viewport = viewport;
+                scroll.content = rows;
+                scroll.horizontal = false;
+                scroll.movementType = ScrollRect.MovementType.Clamped;
+                for (int i = 0; i < customs.Count; i++)
+                {
+                    var profile = customs[i];
+                    MakeButton(rows, "Profile " + i, profile.Name, 4, 4 + i * 52, width, 46,
+                        () => Select(profile), selected: profile == activeCustom);
+                }
+            }
+
+            void Select(OzBehaviorLibrary.CombatProfile profile)
+            {
+                OzBehaviorLibrary.SelectCombat(profile);
+                choosingCustom = false;
+                BuildGamingTab();
+            }
+
+            void ProfileButton(string label, string id, int y, string description, bool experimental)
             {
                 bool selected = tanks == id && robots == "native";
-                var button = MakeButton(panel, name, name, 28, y, width, 50,
-                    () => { OzBehaviorLibrary.SelectCombat(OzBehaviorLibrary.Standard(classic)); ShowGaming(); }, selected: selected);
-                if (classic)
+                var button = MakeButton(content, label, label, 28, y, width, 45,
+                    () => Select(OzBehaviorLibrary.Standard(experimental)), selected: selected);
+                if (experimental)
                 {
-                    OzBehaviorLibrary.ExperimentalIcon(button.Rt, 38, 15, selected ? OzUi.GM950 : OzUi.Ink);
-                    Hud.Label(panel, name + " help", helpText, 17, OzUi.Ink).Body(360, y + 10, 708);
+                    OzBehaviorLibrary.ExperimentalIcon(button.Rt, 38, 12, selected ? OzUi.GM950 : OzUi.Ink);
+                    Hud.Label(content, label + " help", description, 18, OzUi.Ink).Body(helpX, y + 3, 717);
                 }
-                else Hud.Label(panel, name + " help", helpText, 17, OzUi.Ink).At(360, y + 17, OzH.L, false, 708);
+                else Hud.Label(content, label + " help", description, 18, OzUi.Ink).At(helpX, y + 16, OzH.L, false, 717);
             }
-            Hud.Label(panel, "Radar", "WHEN YOU HAVE NO WORKING RADAR", 22, OzForkOptions.Accent).At(28, 427, OzH.L, false, 1044);
-            for (int i = 0; i < 4; i++)
+        }
+
+        void BuildRadar()
+        {
+            Hud.Label(content, "Radar", "WHEN YOU HAVE NO WORKING RADAR", 22, OzForkOptions.Accent).At(28, 197, OzH.L, false, 1044);
+            for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
             {
                 var rule = (RadarLossRule)i;
-                int y = 467 + i * 65;
-                MakeButton(panel, "Radar " + rule, OzBattleOptions.RadarName(rule),
-                    28, y, 275, 46, () => { OzBattleOptions.SoloRadar = rule; ShowGaming(); }, selected: OzBattleOptions.SoloRadar == rule);
-                Hud.Label(panel, "Radar help " + rule, OzBattleOptions.RadarTip(rule), 17, OzUi.Ink).At(320, y + 12, OzH.L, false, 750);
+                int y = 232 + i * 63;
+                MakeButton(content, "Radar " + rule, OzBattleOptions.RadarName(rule), 28, y, 297, 47,
+                    () => { OzBattleOptions.SoloRadar = rule; BuildGamingTab(); }, selected: OzBattleOptions.SoloRadar == rule);
+                Hud.Label(content, "Radar help " + rule, OzBattleOptions.RadarTip(rule), 18, OzUi.Ink)
+                    .At(355, y + 16, OzH.L, false, 717);
             }
-            var combatReferences = MakeButton(panel, OzBattleOptions.AiCombatTablesLabel,
-                OzBattleOptions.AiCombatTablesLabel + (OzBattleOptions.AiCombatTables ? " ON" : " OFF"),
-                28, 714, 315, 35, () => { OzBattleOptions.AiCombatTables = !OzBattleOptions.AiCombatTables; ShowGaming(); },
-                selected: OzBattleOptions.AiCombatTables);
-            OzForkOptions.Highlight(combatReferences, OzBattleOptions.AiCombatTablesLabel);
-            Hud.Label(panel, "AI combat reference help", "Use measured results to judge small fights and viable escapes.",
-                17, OzUi.Ink).At(360, 721, OzH.L, false, 708);
-            var isolation = MakeButton(panel, OzBattleOptions.AiIsolationLabel,
-                OzBattleOptions.AiIsolationLabel + (OzBattleOptions.AiIsolationManeuvers ? " ON" : " OFF"),
-                28, 757, 315, 35, () => { OzBattleOptions.AiIsolationManeuvers = !OzBattleOptions.AiIsolationManeuvers; ShowGaming(); },
-                selected: OzBattleOptions.AiIsolationManeuvers);
-            OzForkOptions.Highlight(isolation, OzBattleOptions.AiIsolationLabel);
-            Hud.Label(panel, "AI isolation maneuver help", "Enable AI firing angles and retreats in solo and hosted skirmishes.",
-                17, OzUi.Ink).At(360, 764, OzH.L, false, 708);
-            Hud.Label(panel, "Debug automatic start", OzBattleOptions.AutoDebugLabel, 19, OzForkOptions.Accent)
-                .At(28, 809, OzH.L, false, 315);
-            bool autoDebug = OzBattleOptions.AutoDebug;
-            var debugYes = MakeButton(panel, "Auto debug yes", "YES", 360, 800, 72, 35,
-                () => { OzBattleOptions.AutoDebug = true; ShowGaming(); }, selected: autoDebug);
-            var debugNo = MakeButton(panel, "Auto debug no", "NO", 440, 800, 72, 35,
-                () => { OzBattleOptions.AutoDebug = false; ShowGaming(); }, selected: !autoDebug);
-            OzForkOptions.Highlight(debugYes, OzBattleOptions.AutoDebugLabel);
-            OzForkOptions.Highlight(debugNo, OzBattleOptions.AutoDebugLabel);
-            Hud.Label(panel, "Debug automatic start help", "Start keeping Debug history in Solo and Skirmish.",
-                17, OzUi.Ink).At(528, 807, OzH.L, false, 540);
-            MakeButton(panel, "CLOSE", "CLOSE", 28, 844, 1044, 44, Dismiss);
-            if (!choosingCustom || customs.Count == 0) return;
-            var viewport = Hud.Node("Saved combat profiles", panel);
-            float height = Mathf.Min(240, customs.Count * 52 + 8);
-            viewport.TL(28, 339, width + 8, height);
-            viewport.gameObject.AddComponent<RectMask2D>();
-            viewport.gameObject.AddComponent<Image>().color = OzUi.GM950;
-            var content = Hud.Node("Profiles", viewport);
-            content.TL(0, 0, width + 8, customs.Count * 52 + 8);
-            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = viewport; scroll.content = content;
-            scroll.horizontal = false; scroll.movementType = ScrollRect.MovementType.Clamped;
-            for (int i = 0; i < customs.Count; i++)
+        }
+
+        void BuildMatchStart()
+        {
+            Hud.Label(content, "Opening orders", OzBattleOptions.OpeningOrdersLabel, 22, OzForkOptions.Accent).At(28, 200, OzH.L, false, 310);
+            Hud.Label(content, "Opening orders help",
+                "Give orders before the battle begins. Units stay still and the match clock waits until the countdown ends.",
+                18, OzUi.Ink).Body(355, 196, 717);
+            var opening = Hud.Node("Opening orders slider", content);
+            opening.TL(355, 245, 717, 100);
+            DuelMenus.LobbySlider(opening, "Opening orders seconds", 0, 38, 717, 0, DuelRules.MaxPlanningSeconds,
+                OzBattleOptions.SoloOpeningOrders, "Off · 0 s", DuelRules.MaxPlanningSeconds + " s",
+                value => value == 0 ? "OFF" : value + " s", 625, true, value => OzBattleOptions.SoloOpeningOrders = value);
+
+            Divider(369);
+            Hud.Label(content, "Debug automatic start", OzBattleOptions.AutoDebugLabel, 18, OzForkOptions.Accent)
+                .At(28, 408, OzH.L, false, 304);
+            Toggle("Auto debug", "YES", "NO", 396, OzBattleOptions.AutoDebug, value => OzBattleOptions.AutoDebug = value);
+            Hud.Label(content, "Debug automatic start help", OzBattleOptions.AutoDebugHelp, 17, OzUi.Ink).Body(533, 398, 539);
+        }
+
+        void Divider(int y)
+        {
+            var line = Hud.Img(content, "Divider", OzUi.A(OzUi.Ink, .18f));
+            line.rectTransform.TL(28, y, 1044, 1);
+            line.raycastTarget = false;
+        }
+
+        void Toggle(string name, string left, string right, int y, bool leftSelected, Action<bool> save)
+        {
+            MakeButton(content, name + " " + left, left, 355, y, 76, 40, () => Change(true), selected: leftSelected);
+            MakeButton(content, name + " " + right, right, 441, y, 76, 40, () => Change(false), selected: !leftSelected);
+
+            void Change(bool selectLeft)
             {
-                var profile = customs[i];
-                MakeButton(content, "Profile " + i, profile.Name, 4, 4 + i * 52, width, 46,
-                    () => { OzBehaviorLibrary.SelectCombat(profile); ShowGaming(); }, selected: profile == activeCustom);
+                if (selectLeft == leftSelected) return;
+                save(selectLeft);
+                BuildGamingTab();
             }
         }
 

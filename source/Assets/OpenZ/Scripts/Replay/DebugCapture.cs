@@ -194,6 +194,7 @@ namespace OpenZ.Replay
         public string difficulty, dynamicsProfile, tankProfileId, tankProfileName, robotProfileId, robotProfileName;
         public string unitStatsProfile, radarLoss, unitRoster;
         public int worldSeed, vehicleFactoryTech, robotFactoryTech, planningSeconds, headStartUnits;
+        public bool moveSpeed1996;
         public int customShuttleHp, customShuttleSpeedPx;
         public bool nativeMapTech, mayhem, startingShuttle, headStartSelected, headStartRefusedMayhem, retryEvilZod;
         public bool radarFogActive, radarZoomLocked, radarJammed, campaignFog;

@@ -378,6 +378,7 @@ namespace OpenZ.Sim
 
         bool BehaviorHoldFire()
         {
+            if (MoveBoost1996) return true;
             var p = Behavior; if (p == null) return false;
             if (World.Time < behaviorFireUntil) return true;
             return BehaviorDodging && (!p.On(ZBehaviorKey.FireDodge) || IsRunning && !p.On(ZBehaviorKey.FireBoost));

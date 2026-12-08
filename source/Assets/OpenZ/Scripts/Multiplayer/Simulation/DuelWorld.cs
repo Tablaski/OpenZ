@@ -222,6 +222,7 @@ namespace OpenZ.Sim
             var robots = DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots);
             SetBehavior(tanks); SetBehavior(robots);
             duelRules = rules.Copy(); DuelIsReplica = replica;
+            MoveSpeed1996 = !rules.DisableMoveSpeed1996;
             UseHeavy1996 = rules.UseHeavy1996 && rules.Allows(DuelUnitRoster.Heavy);
             ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);
             Bots.Clear(); Array.Clear(TechBonus, 0, TechBonus.Length);

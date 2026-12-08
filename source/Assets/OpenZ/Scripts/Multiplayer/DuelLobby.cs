@@ -27,8 +27,10 @@ namespace OpenZ.Multiplayer
     public sealed class DuelRules
     {
         public const int MaxPlanningSeconds = 20;
+        internal const string MoveSpeed1996Label = "1996 Move and Speed boost setting";
         public string Map = "L02";
         public int PlanningSeconds;
+        public bool DisableMoveSpeed1996;
         public double TerritoryBonus = .5;
         public double MinimumBuildSeconds = 1;
         public double FortLoserMaximum;
@@ -167,7 +169,7 @@ namespace OpenZ.Multiplayer
 
         public DuelRules Copy() => new DuelRules
         {
-            Map = Map, PlanningSeconds = PlanningSeconds, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
+            Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
             FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
             NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
             RadarLoss = RadarLoss,

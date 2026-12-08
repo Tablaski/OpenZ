@@ -23,7 +23,7 @@ namespace OpenZ.Sim
         void SprintPace()
         {
             if (!SprintNow) return;
-            RealMoveSpeed = RealMoveSpeed * ZWorld.SprintPct / 100;
+            if (!MoveBoost1996) RealMoveSpeed = RealMoveSpeed * ZWorld.SprintPct / 100;
             World.SprintTicks++;
         }
     }

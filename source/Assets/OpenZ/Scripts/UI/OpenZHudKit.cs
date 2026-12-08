@@ -322,6 +322,7 @@ namespace OpenZ
         public bool Interactable = true, Selected, Hovered, Pressed, Dead, Alert, Empty;
         public HudButtonKind Kind; public HudButtonStyle Style;
         public Color LabelColor = OzUi.Ink;
+        public Color SelectedLabelColor = OzUi.AmberHi;
         public Color BgColor = HudStyle.SlateDeep, EdgeColor = HudStyle.Line, SelectedColor = HudStyle.Amber;   // flat fallback only
         OzButtonState shownState = (OzButtonState)(-1); bool shownEmpty; float sink;
 
@@ -400,7 +401,7 @@ namespace OpenZ
             {
                 var c = st == OzButtonState.Primary || st == OzButtonState.PrimaryHover ? (Color)OzUi.GM950
                       : st == OzButtonState.Disabled || Empty ? (Color)OzUi.Dim
-                      : Selected ? (Color)OzUi.AmberHi
+                      : Selected ? SelectedLabelColor
                       : st == OzButtonState.Danger || st == OzButtonState.DangerHover ? (Color)OzUi.AlertText
                       : LabelColor;
                 Label.color = c;

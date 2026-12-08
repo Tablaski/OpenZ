@@ -69,6 +69,9 @@ namespace OpenZ.Multiplayer
                 skirmishAiMaps = OzAiMapCatalog.SkirmishMaps.Where(HasSkirmishScene).ToArray();
                 var initial = OzAiMapCatalog.ThreePlayerSkirmish;
                 localSkirmish = new MultiplayerRoom(LocalSkirmishHost, "Commander", initial.Id, allowSoloConversions: true);
+                var initialRules = localSkirmish.Rules;
+                initialRules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, 1) == 0;
+                if (initialRules.DisableMoveSpeed1996) localSkirmish.SetRules(LocalSkirmishHost, initialRules);
                 SelectSkirmishMap(initial, initial.Starts);
             }
             if (pendingPortfolioSelection != null)
@@ -279,7 +282,7 @@ namespace OpenZ.Multiplayer
             Label(preview, (map.IsOfficial ? "OpenZ Maps" : "AI Maps") + " · " + size,
                 map.IsOfficial ? 24 : 52, 501, 650, 17, OzUi.Muted);
             BuildRoomMapTech(preview, 24, 535, roomMapTech, rules, true, SaveLocalRules, compact: true);
-            BuildRoomOpeningOrders(preview, 467, 535, 257, rules, true, SaveLocalRules);
+            BuildRoomOpeningOrders(preview, 467, 535, 257, rules, true, SaveLocalRules, localDebug: true);
         }
 
         const string AllForOneDescription = "When an ally loses their fort, all allies lose immediately.";

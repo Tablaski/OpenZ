@@ -124,7 +124,13 @@ namespace OpenZ
             if (h != hover)
             {
                 if (hover != null) { hover.Hovered = false; hover.Refresh(); }
-                hover = h; if (h != null) { h.Hovered = true; h.Refresh(); Play("ui_hover"); }
+                hover = h;
+                if (h != null)
+                {
+                    h.Hovered = true;
+                    h.Refresh();
+                    if (!OpenZHud.I || OzHoverSounds.Enabled) Play("ui_hover");
+                }
             }
             if (m.leftButton.wasPressedThisFrame)
             {

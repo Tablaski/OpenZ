@@ -504,7 +504,7 @@ namespace OpenZ.Sim
         /// <summary>zobject.cpp:3285-3339 attack-move: a random enemy unit within agro range gets an ATTACK waypoint in front.</summary>
         bool CheckAttackTo(ZWaypoint wp)
         {
-            if (!wp.attackTo || !CanOverwriteWP()) return false;
+            if (!wp.attackTo || MoveBoost1996 || !CanOverwriteWP()) return false;
             List<ZObject> choices = null;
             foreach (var o in World.NearUnits(CenterX, CenterY, NbAgroReach(), ZWorld.PerfFastRules ? World.UnitObjects : World.Objects))   // 1.3 item 25 (units, same order); 1.4 speed-up 5 (Sim/ZWorld.NeighbourGrid.cs): only the units in agro reach, same order: the same choices and the same draw
             {
@@ -845,7 +845,7 @@ namespace OpenZ.Sim
         void CheckPassiveEngage(double time, bool engageOnly = false) { if (time < nextPassiveCheck) return; int rp = ZRuleProf.Enter(ZRuleProf.Targets); CheckPassiveEngageCore(time, engageOnly); ZRuleProf.Exit(rp); }   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
         void CheckPassiveEngageCore(double time, bool engageOnly)                      // electrobot_v1 DV45: engageOnly = stunned (no new waypoint)
         {
-            if (time < nextPassiveCheck) return;
+            if (time < nextPassiveCheck || MoveBoost1996) return;
             nextPassiveCheck = time + 0.5;
             GrabWatch(time);                                                                   // DV84: an own auto-capture that failed or stalls is given up and remembered (ZObject.GrabCertain.cs)
             AutoFlagDrop(time);                                                                // DV130: a flag run of its own ends while the squad is under fire (a player's robot; Sim/ZObject.NoAutoFlag.cs)
@@ -934,6 +934,31 @@ namespace OpenZ.Sim
             return best;
         }
         double DistanceFrom(ZObject o) => Dist(CenterX, CenterY, o.CenterX, o.CenterY);
+
+        // Incoming fire and a newly accepted move have separate lifetimes on the simulation clock.
+        const int EnemyFireMemoryTicks = 75, MoveBoostTicks = 120;
+        long enemyFireUntil1996 = -1, moveBoostUntil1996 = -1;
+
+        internal void NoteEnemyFire1996()
+        {
+            if (World.TickIndex > enemyFireUntil1996) moveBoostUntil1996 = -1;
+            enemyFireUntil1996 = World.TickIndex + EnemyFireMemoryTicks;
+        }
+
+        internal void ApplyMoveOrder1996(bool move)
+        {
+            moveBoostUntil1996 = move && World.TickIndex <= enemyFireUntil1996
+                ? World.TickIndex + MoveBoostTicks : -1;
+        }
+
+        internal void ClearMoveSpeed1996()
+        {
+            enemyFireUntil1996 = moveBoostUntil1996 = -1;
+        }
+
+        bool MoveBoost1996 => World.MoveSpeed1996 && World.TickIndex <= moveBoostUntil1996 &&
+            World.TickIndex <= enemyFireUntil1996 && Waypoints.Count > 0 && Waypoints[0].IsPlayerMoveOrder &&
+            Waypoints[0].mode == WpMode.Move && !Waypoints[0].fightOnWay;
 
         // ------------------------------------------------------------------ firing
         /// <summary>zobject.cpp:2102-2213</summary>
@@ -1047,22 +1072,28 @@ namespace OpenZ.Sim
 
         // ------------------------------------------------------------------ damage
         /// <summary>zobject.cpp:309-381</summary>
-        public void SetHealth(int h, int attackerId = -1)
+        public void SetHealth(int h, int attackerId = -1) => SetHealth(h, attackerId, null);
+
+        void SetHealth(int h, int attackerId, Team? attackerTeam)
         {
             World.UnitTesting?.HealthChange(this, ref h, attackerId);
             bool was = Destroyed;
             int previous = Health;
             Health = Math.Max(0, Math.Min(MaxHealth, h));
+            if (World.MoveSpeed1996 && Health < previous)
+                World.NoteEnemyFire1996(this, attackerTeam ?? World.GetAny(attackerId)?.Owner ?? Team.Neutral);
             if (previous != Health)
                 World.DebugDecision?.Invoke(this, "Health", $"{previous} -> {Health}, attacker {attackerId}");
             if (was && !Destroyed) World.OnRevive(this);
             else if (!was && Destroyed) World.OnKilled(this);
         }
-        public int DamageHealth(int amount, int attackerId = -1)
+        public int DamageHealth(int amount, int attackerId = -1) => DamageHealth(amount, attackerId, null);
+
+        internal int DamageHealth(int amount, int attackerId, Team? attackerTeam)
         {
             if (Health <= 0) return Health;
             int before = Health;
-            SetHealth(Health - amount, attackerId);
+            SetHealth(Health - amount, attackerId, attackerTeam);
             CripplingHit(before - Health, attackerId);
             if (Kind == ZKind.Building) RecalcBuildTime();                                                 // every hit (:361-381)
             return Health;
@@ -1083,6 +1114,7 @@ namespace OpenZ.Sim
 
         double RunSpeed()
         {
+            if (MoveBoost1996) return ZWorld.SprintPct / 100.0;
             double behaviorRun = BehaviorRunSpeed();
             if (behaviorRun >= 0) return behaviorRun;
             if (IsEvilZod) return ZEvilZod.WalkFactor;                                                 // DV161: he never runs, door, step aside and crocodile included: his walk is his walk (Sim/ZEvilZod.cs)

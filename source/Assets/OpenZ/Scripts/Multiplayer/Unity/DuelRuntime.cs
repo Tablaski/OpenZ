@@ -32,7 +32,7 @@ namespace OpenZ.Multiplayer
         public string Map, HostName, GuestName;
         public string HostRelease, GuestRelease;
         public int Revision, Phase, HandicapSlot, PlanningSeconds;
-        public bool HostReady, GuestReady, HandicapEnabled, TeamsSwapped;
+        public bool HostReady, GuestReady, HandicapEnabled, TeamsSwapped, DisableMoveSpeed1996;
         public double TerritoryBonus, MinimumBuildSeconds, FortLoserMaximum, TerritoryReductionCap;
         public double FortSpeedup;
         public bool ProgressiveTerritoryCap, ProgressiveFortSpeedup, NerfedHowitzers;
@@ -55,7 +55,7 @@ namespace OpenZ.Multiplayer
         public static DuelLobbyData From(DuelLobby l)
         {
             var r = l.Rules;
-            return new DuelLobbyData { Map = r.Map, PlanningSeconds = r.PlanningSeconds, HostName = l.Name(0), GuestName = l.Name(1), Revision = l.Revision,
+            return new DuelLobbyData { Map = r.Map, PlanningSeconds = r.PlanningSeconds, DisableMoveSpeed1996 = r.DisableMoveSpeed1996, HostName = l.Name(0), GuestName = l.Name(1), Revision = l.Revision,
                 Phase = (int)l.Phase, HostReady = l.Ready(0), GuestReady = l.Ready(1), HandicapEnabled = r.HandicapEnabled, TeamsSwapped = l.TeamsSwapped,
                 HandicapSlot = r.HandicapSlot, TerritoryBonus = r.TerritoryBonus, MinimumBuildSeconds = r.MinimumBuildSeconds, FortLoserMaximum = r.FortLoserMaximum, TerritoryReductionCap = r.TerritoryReductionCap,
                 FortSpeedup = r.FortSpeedup, ProgressiveTerritoryCap = r.ProgressiveTerritoryCap, ProgressiveFortSpeedup = r.ProgressiveFortSpeedup,
@@ -69,7 +69,7 @@ namespace OpenZ.Multiplayer
         }
         public DuelRules ReadRules()
         {
-            var rules = new DuelRules { Map = Map, PlanningSeconds = PlanningSeconds, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
+            var rules = new DuelRules { Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
                 FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
                 NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
                 Common = Common.Read(), Handicap = Handicap.Read(), HandicapEnabled = HandicapEnabled, HandicapSlot = HandicapSlot,
@@ -197,7 +197,7 @@ namespace OpenZ.Multiplayer
         }
         string Fingerprint()
         {
-            var text = new StringBuilder("OpenZ-VK-duel-19-debug-pause\n" + DuelReplica.SchemaHash);
+            var text = new StringBuilder("OpenZ-VK-duel-20-move-speed-1996\n" + DuelReplica.SchemaHash);
             text.Append(Resources.Load<TextAsset>("OpenZ/default_settings").text);
             var maps = OzLevelDef.All.Select(m => m.Id).Where(DuelRules.IsMapAllowed)
                 .Concat(OzAiMapCatalog.All.Where(m => m.Duel).Select(m => m.Id));

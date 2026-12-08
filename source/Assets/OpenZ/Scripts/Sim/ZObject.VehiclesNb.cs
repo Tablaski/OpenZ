@@ -88,7 +88,7 @@ namespace OpenZ.Sim
         /// <summary>End of ProcessServer, every tick (after Zod's own attack code, which never fires for a crane).</summary>
         void CraneGunStep(double time)
         {
-            if (Type != "crane" || Kind != ZKind.Vehicle) return;
+            if (Type != "crane" || Kind != ZKind.Vehicle || MoveBoost1996) return;
             if (!ZWorld.CraneGunDeviation || Owner == Team.Neutral || Drivers.Count == 0) { cgTarget = null; cgUpSince = -1; return; }
             var u = CraneRifle; if (u == null) return;
             if (CraneHatchHeld(time)) return;                                                   // DV141: while the crane works, on a bridge / in a door lane (DV82) or in a ruin the driver stays inside (Sim/ZObject.CraneSnipe.cs)

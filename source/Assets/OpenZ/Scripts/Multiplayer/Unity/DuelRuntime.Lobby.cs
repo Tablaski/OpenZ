@@ -249,6 +249,8 @@ namespace OpenZ.Multiplayer
                 else if (seats != previousRoomSeats) Add("Positions", "Players, teams or positions updated");
                 if (rules.FreeForAll != old.FreeForAll) Add("Mode", rules.FreeForAll ? "Mode → Free for All" : "Mode → Teams");
                 if (rules.AllForOne != old.AllForOne) Add("All for one", rules.AllForOne ? "All for one → On" : "All for one → Off");
+                if (rules.DisableMoveSpeed1996 != old.DisableMoveSpeed1996)
+                    Add("1996 move speed", OzBattleOptions.MoveSpeed1996Label + (rules.DisableMoveSpeed1996 ? " → Off" : " → On"));
                 if (rules.PlanningSeconds != old.PlanningSeconds) Add("Planning", $"Opening orders → {rules.PlanningSeconds} s");
                 if (rules.VehicleTech != old.VehicleTech || rules.RobotTech != old.RobotTech) Add("Tech", "Factory tech updated");
                 if (rules.TerritoryCap != old.TerritoryCap || rules.ProgressiveTerritory != old.ProgressiveTerritory ||

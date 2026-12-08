@@ -207,7 +207,7 @@ namespace OpenZ
                     var c = OzUnitFacts.For(hud.W.S, t.unit);
                     if (c == null) { Hide(); return; }
                     Fill(c); shown = t; shownCard = c;
-                    if (ProofHover == null) OzSfx.Ui("ui_hover", 0.5f);
+                    if (ProofHover == null) AudioDirector.HoverUI(volMul: 0.5f);
                 }
                 if (!visible) { visible = true; shownAt = now; root.gameObject.SetActive(true); }
                 lostAt = -1f;

@@ -567,7 +567,16 @@ namespace OpenZ
             if (inRange != rawIn && now - rawSince >= RangeHold)
             {
                 inRange = rawIn;
-                if (inRange) { WhitenRises++; if (now - lockAt >= LockBlipGap) { lockAt = now; LockBlips++; AudioDirector.UI("ui_target_lock", LockVol, 1f); } }   // the game's own "you can shoot it" blip
+                if (inRange)
+                {
+                    WhitenRises++;
+                    if (OzHoverSounds.Enabled && now - lockAt >= LockBlipGap)
+                    {
+                        lockAt = now;
+                        LockBlips++;
+                        AudioDirector.UI("ui_target_lock", LockVol);
+                    }
+                }
             }
             wRamp = Mathf.MoveTowards(wRamp, inRange ? 1f : 0f, dt / WhitenSeconds);
             float night = Mathf.Clamp01(Shader.GetGlobalFloat(NightId));

@@ -6,11 +6,30 @@ namespace OpenZ
 {
     internal static class OzBattleOptions
     {
-        internal const string SoloLabel = "GAMING OPTIONS", RadarLabel = "RADAR LOSS", SoloRadarKey = "oz_vk_solo_radar_loss";
+        internal const string SoloLabel = "GAMING OPTIONS", OpeningOrdersLabel = "OPENING ORDERS", RadarLabel = "RADAR LOSS", SoloRadarKey = "oz_vk_solo_radar_loss";
         internal const string ClassicMissileLabel = "MISSILE LAUNCHER", ClassicMissileKey = "oz_vk_solo_classic_missile_launcher";
         internal const string AiCombatTablesLabel = "AI 2026 COMBAT REFERENCES", AiCombatTablesKey = "oz_vk_ai2026_combat_tables";
         internal const string AiIsolationLabel = "AI 2026 ISOLATION MANEUVERS", AiIsolationKey = "oz_vk_ai2026_isolation_maneuvers";
         internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
+        internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;
+        internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
+        internal const string SkirmishMoveSpeed1996Key = "oz_vk_skirmish_move_speed_1996";
+        internal const string HostedMoveSpeed1996Key = "oz_vk_hosted_move_speed_1996";
+        internal const string MoveSpeed1996Help = "After an enemy shot targets a unit, even if it misses, a new move order boosts speed and pauses automatic fire. Both effects end when the boost expires or enough time passes without another enemy shot.";
+        internal const string AutoDebugHelp = "Begin recording gameplay as soon as the match starts and capture the opening for Debug reports.";
+
+        internal static bool MoveSpeed1996
+        {
+            get => PlayerPrefs.GetInt(MoveSpeed1996Key, 1) != 0;
+            set { PlayerPrefs.SetInt(MoveSpeed1996Key, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        internal static int SoloOpeningOrders
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(SoloOpeningOrdersKey), 0, DuelRules.MaxPlanningSeconds);
+            set { PlayerPrefs.SetInt(SoloOpeningOrdersKey, Mathf.Clamp(value, 0, DuelRules.MaxPlanningSeconds)); PlayerPrefs.Save(); }
+        }
+
         internal static bool AutoDebug
         {
             get => PlayerPrefs.GetInt(AutoDebugKey, 1) != 0;

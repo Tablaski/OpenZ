@@ -540,6 +540,8 @@ namespace OpenZ.Multiplayer
                     Button(panel, "OFF", 851, 406, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
                     Button(panel, "ON", 959, 406, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
                 }
+                BuildMoveSpeed1996(panel, 30, rules.FreeForAll ? 330 : 483, 851, !rules.DisableMoveSpeed1996, editable,
+                    enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
                 profileChoices?.SetAsLastSibling();
                 return;
 
@@ -756,7 +758,13 @@ namespace OpenZ.Multiplayer
 
         void SaveLocalRules(SkirmishRules rules)
         {
+            bool moveRuleChanged = localSkirmish.Rules.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
             localSkirmish.SetRules(LocalSkirmishHost, rules);
+            if (moveRuleChanged)
+            {
+                PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
+                PlayerPrefs.Save();
+            }
             dirty = true;
         }
 
@@ -891,16 +899,34 @@ namespace OpenZ.Multiplayer
             }, enabled: editable && (rules.VehicleTech != 0 || rules.RobotTech != 0), height: 36);
         }
 
-        void BuildRoomOpeningOrders(Transform panel, float x, float y, float width, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        void BuildRoomOpeningOrders(Transform panel, float x, float y, float width, SkirmishRules rules, bool editable,
+            Action<SkirmishRules> save, bool localDebug = false)
         {
             var opening = Hud.Img(panel, "Opening orders", OzUi.GM950).rectTransform;
-            opening.TL(x, y, width, 173);
+            opening.TL(x, y, width, localDebug ? 139 : 173);
             bool narrow = width < 300;
             Label(opening, "OPENING ORDERS", 16, 16, width - 115, narrow ? 15 : 20, OzUi.Amber);
             Label(opening, narrow ? "Queue orders before play." : "Queue orders before units start moving.", 16, 58, width - 32, 17, OzUi.Muted);
-            LobbySlider(opening, "Opening orders seconds", 16, 97, width - 32, 0, DuelRules.MaxPlanningSeconds,
+            LobbySlider(opening, "Opening orders seconds", 16, localDebug ? 77 : 97, width - 32, 0, DuelRules.MaxPlanningSeconds,
                 rules.PlanningSeconds, "Off · 0 s", "20 s", value => value + " s", width - 104, editable,
                 value => { rules.PlanningSeconds = value; save(rules); });
+            if (!localDebug) return;
+
+            var debug = Hud.Img(panel, "Debug Mode at Match Start", OzUi.GM950).rectTransform;
+            debug.TL(x, y + 145, width, 80);
+            bool autoDebug = OzBattleOptions.AutoDebug;
+            Label(debug, OzBattleOptions.AutoDebugLabel, 16, 8, width - 32, 15, OzUi.Amber);
+            Button(debug, "YES", 16, 33, 48, () => SetAutoDebug(true), autoDebug, height: 32, showSelection: true);
+            Button(debug, "NO", 70, 33, 48, () => SetAutoDebug(false), !autoDebug, height: 32, showSelection: true);
+            Hud.Label(debug, "Debug automatic start help", "Record from match start for Debug reports.", 14, OzUi.Muted)
+                .Body(130, 32, width - 146);
+
+            void SetAutoDebug(bool enabled)
+            {
+                if (OzBattleOptions.AutoDebug == enabled) return;
+                OzBattleOptions.AutoDebug = enabled;
+                dirty = true;
+            }
         }
 
         Texture2D RoomTacticalPreview(string id)
@@ -1138,7 +1164,7 @@ namespace OpenZ.Multiplayer
             Button(parent, "+", 596, y, 50, () => apply(active + 1 == mapLevel ? 0 : active + 1), false, editable && mapLevel > 0 && active < 6, 40);
         }
 
-        static void LobbySlider(Transform panel, string name, float x, float y, float w, int min, int max, int initial,
+        internal static void LobbySlider(Transform panel, string name, float x, float y, float w, int min, int max, int initial,
             string left, string right, Func<int, string> format, float readoutX, bool editable, Action<int> commit,
             bool reverse = false, Action<int> preview = null, bool centered = false)
         {
@@ -1289,7 +1315,7 @@ namespace OpenZ.Multiplayer
             Button(units, "CUSTOM", 24, 278, 630, () => { lobbyDialog = LobbyDialog.Units; dirty = true; },
                 rules.UnitPreset == DuelUnitPreset.Custom, true, 58).name = "CUSTOM ALLOWED UNITS";
 
-            var battle = Panel("BATTLE RULES", 778, 250, 1042, 515);
+            var battle = Panel("BATTLE RULES", 778, 250, 1042, 588);
             string tanks = ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
             string robots = ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
             var profileChoices = BuildCombatProfileChoices(battle, 24, 62, 990, tanks, robots, editable, (profile, kind) =>
@@ -1307,8 +1333,19 @@ namespace OpenZ.Multiplayer
                     () => { rules.RadarLoss = option; EditLobbyRules(rules); }, rules.RadarLoss == option, editable);
                 AddLobbyTip(choice, tip, OzBattleOptions.RadarTip(option));
             }
-            if (R.IsHost) Button(battle, "SWAP RED / BLUE", 705, 444, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null);
+            BuildMoveSpeed1996(battle, 24, 431, 811, !rules.DisableMoveSpeed1996, editable,
+                enabled => { rules.DisableMoveSpeed1996 = !enabled; EditLobbyRules(rules); });
+            if (R.IsHost) Button(battle, "SWAP RED / BLUE", 705, 527, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null);
             profileChoices?.SetAsLastSibling();
+        }
+
+        void BuildMoveSpeed1996(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
+        {
+            Label(panel, OzBattleOptions.MoveSpeed1996Label, x, y, switchX - x - 25, 20, OzUi.Amber);
+            Hud.Label(panel, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 16, OzUi.Muted)
+                .Body(x, y + 31, switchX - x - 25);
+            Button(panel, "OFF", switchX, y - 1, 97, () => save(false), !enabled, editable, showSelection: true);
+            Button(panel, "ON", switchX + 108, y - 1, 97, () => save(true), enabled, editable, showSelection: true);
         }
 
         void BuildMapPreview(Transform parent, DuelRules rules)

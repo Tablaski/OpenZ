@@ -68,7 +68,13 @@ namespace OpenZ.Multiplayer
         internal void SetRoomRules(SkirmishRules rules)
         {
             if (room == null || room.Launched) return;
+            bool moveRuleChanged = room.Rules.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
             room.SetRules(RoomHostId, rules);
+            if (moveRuleChanged)
+            {
+                PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
+                PlayerPrefs.Save();
+            }
             PublishRoom();
         }
 
@@ -165,6 +171,9 @@ namespace OpenZ.Multiplayer
         void CreateSkirmishRoom(string name)
         {
             room = new MultiplayerRoom(RoomHostId, name, OzAiMapCatalog.ThreePlayerSkirmish.Id);
+            var rules = room.Rules;
+            rules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.HostedMoveSpeed1996Key, 1) == 0;
+            if (rules.DisableMoveSpeed1996) room.SetRules(RoomHostId, rules);
             FillRoomBots();
             RefreshRoomCompatibility();
         }

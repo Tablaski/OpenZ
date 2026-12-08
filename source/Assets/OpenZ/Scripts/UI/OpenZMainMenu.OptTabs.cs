@@ -19,6 +19,7 @@ namespace OpenZ
         const float OptW = 600f;                                                                              // panel units; x optionsScale on the canvas
         int optTab; RectTransform optMainPage;
         OzGraphicsQualityButtons graphicsQuality;
+        OzHoverSounds hoverSounds;
         readonly List<HudButton> optTabBtns = new List<HudButton>();
 
         /// <summary>BuildOptions: the page for MAIN's fixed controls (difficulty, volume sliders), moved down to clear the tab strip.</summary>
@@ -66,6 +67,7 @@ namespace OpenZ
             optTab = tab; dragging = null;
             foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
             if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
+            if (tab == OzSettingTips.TabMain) hoverSounds.Refresh();
             if (optMainPage) optMainPage.gameObject.SetActiveFast(tab == OzSettingTips.TabMain);
             for (int i = 0; i < optTabBtns.Count; i++) SetSelected(optTabBtns[i], i == tab);
         }

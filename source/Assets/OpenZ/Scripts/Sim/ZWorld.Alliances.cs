@@ -20,6 +20,7 @@ namespace OpenZ.Sim
         {
             rules = rules.Copy();
             skirmishRules = rules;
+            MoveSpeed1996 = !rules.DisableMoveSpeed1996;
             if (officialMap)
             {
                 for (int seat = 0; seat < rules.BuildPercent.Length; seat++) rules.BuildPercent[seat] = 100;

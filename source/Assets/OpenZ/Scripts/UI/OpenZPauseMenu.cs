@@ -36,6 +36,7 @@ namespace OpenZ
         sealed class Slider { public RectTransform track; public Image fill, thumb; public OzText value; public string key, bus; public float v, w; public Action<float> apply; }
         readonly List<Slider> sliders = new List<Slider>(); Slider dragging;
         OzGraphicsQualityButtons graphicsQuality;
+        OzHoverSounds hoverSounds;
         sealed class Toggle { public Func<string> cycleName; public HudButton row; public Image knob, track; public OzText state, value; public Func<bool> get; public Action<bool> set; public bool scale, chatter, robots; public string label; public int tab; }
         readonly List<Toggle> toggles = new List<Toggle>();
         int optTab; readonly List<HudButton> optTabBtns = new List<HudButton>();                             // options tabs (OzSettingTips.TabNames)
@@ -189,6 +190,8 @@ namespace OpenZ
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX", v => OzAudio.Set("SFX", v), OzSettingTips.Effects);
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer", v => OzAudio.Set("Announcer", v), OzSettingTips.Announcer);
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots", v => OzAudio.Set("Robots", v), OzSettingTips.Robots);
+            hoverSounds = new OzHoverSounds(p, w, (button, select) => button.OnClick = _ => select(), id => OzSfx.Ui(id));
+            toggles.Add(new Toggle { row = hoverSounds.Row, label = OzHoverSounds.Label, tab = OzSettingTips.TabMain });
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => { PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0); ApplyEdgeScroll(); });
             AddToggle(p, 1, "HEALTH BARS ON EVERY DAMAGED UNIT", () => OpenZUnitOverlay.AlwaysBars, v => OpenZUnitOverlay.AlwaysBars = v);
             AddToggle(p, 2, "CAMERA SHAKE ON EXPLOSIONS", () => PlayerPrefs.GetInt("oz_shake", 1) == 1, v => PlayerPrefs.SetInt("oz_shake", v ? 1 : 0));
@@ -410,6 +413,11 @@ namespace OpenZ
                 rows.Sort((r1, r2) => { int o = OzForkOptions.Compare(r1.label, r2.label); return o != 0 ? o : toggles.IndexOf(r1).CompareTo(toggles.IndexOf(r2)); });
                 float top = tab == OzSettingTips.TabMain ? OzLayout.OptToggleY0 + OzLayout.OptTabShift : OzLayout.OptTabRowY0;
                 float step = OzLayout.OptToggleStep, rowH = OzLayout.OptToggleH;
+                if (tab == OzSettingTips.TabMain && rows.Count > 1)
+                {
+                    step = Mathf.Min(step, (OzLayout.PauseH - top - rowH - 12f) / (rows.Count - 1));
+                    rowH = Mathf.Min(rowH, step - 4f);
+                }
                 if (rows.Count > RoomyRows) { step = OzLayout.OptToggleStep * (RoomyRows - 1) / (rows.Count - 1); rowH = Mathf.Min(rowH, step - 4f); }   // v1.3: more rows than fit the 600 panel: the tab keeps a 9-row tab's height
                 for (int k = 0; k < rows.Count; k++) rows[k].row.Rt.Place(new OzRect(x, top + step * k, w, rowH));
             }
@@ -422,6 +430,7 @@ namespace OpenZ
             optTab = tab; dragging = null;
             foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
             if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
+            if (tab == OzSettingTips.TabMain) hoverSounds.Refresh();
             if (optMainPage) optMainPage.gameObject.SetActiveFast(tab == OzSettingTips.TabMain);
             for (int i = 0; i < optTabBtns.Count; i++) if (optTabBtns[i].Selected != (i == tab)) { optTabBtns[i].Selected = i == tab; optTabBtns[i].Refresh(); }
         }
@@ -686,7 +695,7 @@ namespace OpenZ
                 if (t.label == OzTouch.Label) { t.value.Set(OzText.Tab($"◀  {OzTouch.ModeName}  ▶")); continue; }
                 if (t.label == OzTrackpadScroll.Label) { t.value.Set(OzText.Tab($"◀  {OzTrackpadScroll.Name}  ▶")); continue; }   // TRACKPAD SCROLL: ZOOM / MOVE MAP
                 if (t.label == OzShuttleOrdersOption.Label) { t.value.Set(OzText.Tab($"◀  {OzShuttleOrdersOption.Name}  ▶")); continue; }   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY / ANYWHERE
-                if (t.label == OzQuality.Label) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label) continue;
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.label == OzFogLookOption.Label) { t.value.Set(OzText.Tab($"◀  {OzFogLookOption.Name}  ▶")); continue; }   // 1.4 FOG LOOK
                 if (t.label == OzFpsCap.Label) { t.value.Set(OzText.Tab($"◀  {OzFpsCap.Name}  ▶")); continue; }

@@ -146,6 +146,7 @@ namespace OpenZ
         /// <summary>True while a blue voice line is on (the other voices wait).</summary>
         public static bool Speaking => BlueSpeaking();
         /// <summary>True while the blue briefing owns the game (sim waiting, camera flying).</summary>
+        internal static bool OpeningOrdersWait => I && I.phase != Phase.Play;
         public static bool BriefingActive => I && (I.phase == Phase.Briefing || I.phase == Phase.Handing);
         public static bool SceneShowing => I && I.show != null && !I.show.done;
 

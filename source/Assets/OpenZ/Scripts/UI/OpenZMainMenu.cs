@@ -342,6 +342,15 @@ namespace OpenZ
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX");
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer");
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots");
+            int hoverLabelIndex = hots.Count;
+            hoverSounds = new OzHoverSounds(p, w, (button, select) =>
+            {
+                AddHot(button.Rt, View.Main, select, null, button, null, Side.Options);
+                optTips[button.Rt] = button.Tooltip;
+            }, Sfx);
+            toggles.Add(new Toggle { row = hoverSounds.Row, label = OzHoverSounds.Label, tab = OzSettingTips.TabMain });
+            hots.Insert(hoverLabelIndex, new Hot { rt = hoverSounds.Row.Rt, view = View.Main, side = Side.Options, sfx = "" });
+            optTips[hoverSounds.Row.Rt] = hoverSounds.Row.Tooltip;
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0));
             AddToggle(p, 1, "HEALTH BARS ON EVERY DAMAGED UNIT", () => OpenZUnitOverlay.AlwaysBars, v => OpenZUnitOverlay.AlwaysBars = v);
             AddToggle(p, 2, "CAMERA SHAKE ON EXPLOSIONS", () => PlayerPrefs.GetInt("oz_shake", 1) == 1, v => PlayerPrefs.SetInt("oz_shake", v ? 1 : 0));
@@ -505,7 +514,7 @@ namespace OpenZ
             optCpuHint.Set(OpenZDifficulty.Hint(difficulty));
             foreach (var t in toggles)
             {
-                if (t.label == OzQuality.Label) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label) continue;
                 if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }

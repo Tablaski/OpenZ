@@ -298,6 +298,9 @@ namespace OpenZ
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
+                World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
+                SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
+                soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
                 SoloAi2026 = OzAiSoloChoice.Level;
                 World.ModernBotFog = IsMayhem;
                 World.CampaignFogTeam = IsMayhem ? player : Team.Neutral;
@@ -594,6 +597,8 @@ namespace OpenZ
         /// <summary>Ending profile (log only): rule ticks run in the last frame and the time they took (ms).</summary>
         public static int RuleTicksLastFrame; public static float RuleMsLastFrame;
 
+        internal int SoloOpeningOrdersSeconds { get; private set; }
+        bool soloOpeningOrdersPending;
         internal int SkirmishPlanningSeconds { get; private set; }
         double skirmishPlanningUntil, skirmishPlanningPausedAt = -1;
         internal double SkirmishPlanningLeft => System.Math.Max(0, skirmishPlanningUntil -
@@ -618,6 +623,14 @@ namespace OpenZ
             void Update()
         {
             if (Replay) { Replay.Step(Time.unscaledDeltaTime); return; }
+            if (soloOpeningOrdersPending)
+            {
+                if (paused || ZodBriefing.OpeningOrdersWait || OzBlueCameo.OpeningOrdersWait) return;
+                soloOpeningOrdersPending = false;
+                StartSkirmishPlanning(SoloOpeningOrdersSeconds);
+                OpenZ.Multiplayer.DuelRuntime.I?.Menus.Refresh();
+            }
+            if (SkirmishPlanningSeconds > 0 && SoloOpeningOrdersSeconds > 0) PauseSkirmishPlanning(paused);
             if (SkirmishPlanningSeconds > 0 && SkirmishPlanningLeft <= 0)
             {
                 SkirmishPlanningSeconds = 0;

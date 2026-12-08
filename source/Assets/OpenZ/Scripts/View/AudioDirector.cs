@@ -494,6 +494,10 @@ namespace OpenZ
         // ============================================================================================================================
         /// <summary>World one-shot (3D) at a position. emitter = object id for the per-emitter cooldown. CombatAudio-owned ids are forwarded.</summary>
         public static void Fire(string id, Vector3 pos, int emitter = -1, float volMul = 1f, float pitchMul = 1f) { if (I) I.Play(id, pos, emitter, volMul, pitchMul); }
+        internal static void HoverUI(string id = "ui_hover", float volMul = 1f, float pitchMul = 1f)
+        {
+            if (OzHoverSounds.Enabled) UI(id, volMul, pitchMul);
+        }
         /// <summary>2D UI / interface sound (OzSfx.Ui, the main menu, the HUD click via CombatAudio.Play2DRoute).</summary>
         public static void UI(string id, float volMul = 1f, float pitchMul = 1f)
         {
@@ -2663,7 +2667,7 @@ namespace OpenZ
             if (hud)
             {
                 var hot = hud.HotButton;
-                if (hot != null && !ReferenceEquals(hot, lastHot) && !(ReferenceEquals(hot, hotTicked) && Time.unscaledTime - hotTickedAt < 1f)) UI("ui_hover");   // OpenZHud.HotButton = button under the pointer
+                if (hot != null && !ReferenceEquals(hot, lastHot) && !(ReferenceEquals(hot, hotTicked) && Time.unscaledTime - hotTickedAt < 1f)) HoverUI();
                 if (hot != null) { hotTicked = hot; hotTickedAt = Time.unscaledTime; }
                 lastHot = hot;
             }

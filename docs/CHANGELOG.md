@@ -4,7 +4,14 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open **Multiplayer → Online Games** to find compatible players and public matches, invite a private group, or share an invitation link. Use TCP/IP for direct play with up to eight players or choose local Skirmish to play with bots. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use a free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings and review key moments. A local review inbox can also group pending Debug reports separately for follow-up.
 
-Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Set an opening-orders timer in Solo Gaming Options, try the optional 1996 movement boost, or mute in-match hover sounds. Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.305 (8 Dec 2026)
+
+- Solo + Multiplayer — The optional 1996 movement rule lets a unit move faster after being targeted by enemy fire. Give it a new move order to use the boost. The unit pauses automatic fire while the boost is active. The setting is available in Solo Gaming Options and in the host's battle rules.
+- Solo — Set an opening-orders timer in Gaming Options to queue commands before the battle starts. The countdown begins after the briefing and opening sequence.
+- Solo + Multiplayer — Turn off Hover Sounds in Options → Main to mute battlefield and interface rollover sounds during a match.
+- Multiplayer — Use matching builds to play online with the updated battle rules.
 
 ## OpenZ-VK 1.5.303 (7 Dec 2026)
 

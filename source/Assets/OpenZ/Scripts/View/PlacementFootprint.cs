@@ -40,8 +40,11 @@ namespace OpenZ
             if (valid != lastValid)
             {
                 lastValid = valid; Flips++;
-                if (Time.unscaledTime - lastTick > 0.15f) { lastTick = Time.unscaledTime; AudioDirector.UI("ui_hover", 0.7f, valid ? 1.15f : 0.85f); }
-                OzSoundLog.Add("ui", "place_footprint", "ui_hover", valid ? "GREEN (allowed)" : "RED (blocked)");
+                if (OzHoverSounds.Enabled)
+                {
+                    if (Time.unscaledTime - lastTick > 0.15f) { lastTick = Time.unscaledTime; AudioDirector.UI("ui_hover", 0.7f, valid ? 1.15f : 0.85f); }
+                    OzSoundLog.Add("ui", "place_footprint", "ui_hover", valid ? "GREEN (allowed)" : "RED (blocked)");
+                }
             }
             go.SetActive(true);
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 6f);

@@ -17,6 +17,7 @@ namespace OpenZ.Multiplayer
             };
             add("Map", current.Map, next.Map);
             add("Opening orders (seconds)", current.PlanningSeconds, next.PlanningSeconds);
+            add(DuelRules.MoveSpeed1996Label, !current.DisableMoveSpeed1996, !next.DisableMoveSpeed1996);
             add("Territory bonus", current.TerritoryBonus, next.TerritoryBonus);
             add("Minimum build seconds", current.MinimumBuildSeconds, next.MinimumBuildSeconds);
             add("Territory cap", current.TerritoryReductionCap, next.TerritoryReductionCap);

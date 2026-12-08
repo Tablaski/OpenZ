@@ -243,7 +243,7 @@ namespace OpenZ
         void V3Hover(Vector2 mp)
         {   // sound_v3: the tiles tick like HUD buttons
             int hi = -1; for (int k = 0; k < entries.Count; k++) if (OpenZHud.Contains(entries[k].rt, mp)) { hi = k; break; }
-            if (hi != v3Hover) { v3Hover = hi; if (hi >= 0) AudioDirector.UI("ui_hover"); }
+            if (hi != v3Hover) { v3Hover = hi; if (hi >= 0) AudioDirector.HoverUI(); }
         }
 
         void EndDrag() { drag = null; if (ghostRt) ghostRt.gameObject.SetActive(false); }

@@ -869,6 +869,7 @@ namespace OpenZ.Sim
             if (!double.IsFinite(travel) || !CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, travel) ||
                 !world.AreAllied(team, flag.Owner) && threatenedTerritory.Contains(flag) &&
                     !CanHoldTerritory(unit, flag, flag.CenterX, flag.CenterY, travel)) return false;
+            if (ObservedCaptureContested(unit, flag, travel, out _)) return false;
             if (!routeChecked)
             {
                 double damage = RouteDamage(unit, flag.CenterX, flag.CenterY, travel + .5);
@@ -890,6 +891,7 @@ namespace OpenZ.Sim
             foreach (var guard in enemies)
             {
                 if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
+                if (DepartureOpening(guard, unit, flag, travel) > 0) continue;
                 int range = guard.RangeTo(unit);
                 double dx = flag.CenterX - guard.CenterX, dy = flag.CenterY - guard.CenterY;
                 double distance = Math.Sqrt(dx * dx + dy * dy);

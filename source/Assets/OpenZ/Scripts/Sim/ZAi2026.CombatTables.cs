@@ -101,6 +101,20 @@ namespace OpenZ.Sim
             return exchange * (own >= CombatReferenceBand ? 1 + adjustment : 1 - adjustment);
         }
 
+        double CalibrateForecast(ZObject unit, ZObject target, double balance, ZObject expectedPartner = null,
+            bool isolated = false)
+        {
+            if (!CanUseCombatTables || !MatchesFreshReference(unit) || !MatchesFreshReference(target) ||
+                DuelAlreadyInProgress(unit, target)) return balance;
+            var (x, y) = FiringApproach(unit, target);
+            int terrain = ReferenceTerrain(unit, target, x, y);
+            if (terrain < 0 || !ReferenceSides(unit, target, x, y, 0, !isolated, out var ally, out var enemy) ||
+                expectedPartner != null && ally != expectedPartner) return balance;
+            if (ally != null || enemy != null) return JudgeReferenceGroup(unit, target, ally, enemy, x, y, balance);
+            return CalibrateEngagement(balance, ZAi2026CombatTables.Solo(terrain,
+                DuelUnitIndex(unit), DuelUnitIndex(target), false), inverted: false, group: false);
+        }
+
         double JudgeReferenceGroup(ZObject own, ZObject enemy, ZObject ally, ZObject hostile, int firingX, int firingY, double exchange)
         {
             if (world.SkirmishFriendlyFire || !MatchesFreshReference(own) || !MatchesFreshReference(enemy) ||

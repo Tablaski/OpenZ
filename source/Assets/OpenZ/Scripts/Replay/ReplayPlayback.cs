@@ -66,7 +66,7 @@ namespace OpenZ.Replay
         {
             game = owner;
             Entry = entry;
-            Timeline = new ReplayTimeline(entry.Path, !entry.Complete);
+            Timeline = new ReplayTimeline(entry.Path, !entry.Complete, entry.BrotliDirectory);
             position = Timeline.FirstTick;
             if (!Timeline.Archive.Locate(Tick, out int checkpoint, out int target))
                 throw new InvalidDataException("This replay has no recorded state.");

@@ -456,13 +456,14 @@ namespace OpenZ.Multiplayer
         void BeginReplayImport(params string[] paths)
         {
             replayStatus = $"Validating {paths.Length} file(s)...";
+            string brotliDirectory = ReplayRecorder.BrotliDirectory;
             replayImport = Task.Run(() =>
             {
                 var imported = new List<Guid>();
                 var errors = new List<string>();
                 foreach (string path in paths)
                 {
-                    try { imported.Add(ReplayLibrary.Import(path)); }
+                    try { imported.Add(ReplayLibrary.Import(path, brotliDirectory)); }
                     catch (Exception ex) when (ReplayLibrary.IsFileError(ex))
                     { errors.Add(Path.GetFileName(path) + ": " + ex.Message); }
                 }

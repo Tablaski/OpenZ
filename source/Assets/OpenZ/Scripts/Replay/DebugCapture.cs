@@ -201,6 +201,7 @@ namespace OpenZ.Replay
         public bool classicMissileLauncher, heavy1996, nerfedHowitzers, friendlyFire, allForOne, tankDamageEffects;
         public bool playerBalancingAvailable, playerBalancingEnabled;
         public bool smootherPathing, friendlyUnitsOverlap, fastUnitsOvertake, enemyStrikeGroups, highGroundRange;
+        public bool ai2026TacticalGroups, ai2026GrenadeTactics, ai2026ObservedApproaches;
         public bool lavaBurnsRobots, landableShuttleOrders, tacticalPause;
         public float gameSpeed;
         public string[] allowedUnits;

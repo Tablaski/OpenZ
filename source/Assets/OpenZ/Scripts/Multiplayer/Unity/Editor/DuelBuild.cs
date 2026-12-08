@@ -34,10 +34,10 @@ namespace OpenZ.Multiplayer.Editor
             string outputFolder = outputOption >= 0 && outputOption + 1 < args.Length ? Path.GetFullPath(args[outputOption + 1]) : Path.Combine(root, "builds", "OpenZ-Release");
             string output = Path.Combine(outputFolder, "openz-vk.exe");
             string brotli = Environment.GetEnvironmentVariable("OPENZ_DEBUG_BROTLI_DIR");
-            string[] brotliFiles = { DebugBrotli.EncoderName, "brotlicommon.dll", "LICENSE.brotli" };
+            string[] brotliFiles = { DebugBrotli.EncoderName, DebugBrotli.DecoderName, "brotlicommon.dll", "LICENSE.brotli" };
             if (!string.IsNullOrEmpty(brotli))
                 foreach (string file in brotliFiles)
-                    if (!File.Exists(Path.Combine(brotli, file))) throw new FileNotFoundException("Missing debug Brotli file.", file);
+                    if (!File.Exists(Path.Combine(brotli, file))) throw new FileNotFoundException("Missing Brotli file.", file);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             OpenZ.EditorTools.OpenZBuild.IncludeRuntimeShaders();
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

@@ -46,14 +46,18 @@ namespace OpenZ.Replay
         public readonly ReplayBlockKind Kind;
         internal readonly long Offset;
         internal readonly int Length, RawLength;
+        internal readonly int Chunk, ChunkFrame;
 
-        internal ReplayBlock(long tick, ReplayBlockKind kind, long offset, int length, int rawLength)
+        internal ReplayBlock(long tick, ReplayBlockKind kind, long offset, int length, int rawLength,
+            int chunk = -1, int chunkFrame = 0)
         {
             Tick = tick;
             Kind = kind;
             Offset = offset;
             Length = length;
             RawLength = rawLength;
+            Chunk = chunk;
+            ChunkFrame = chunkFrame;
         }
     }
 
@@ -64,12 +68,17 @@ namespace OpenZ.Replay
         internal const long MaxArchiveSize = 1024L * 1024 * 1024;
         internal const int MaxBlocks = 500000;
         const int Magic = 0x50525A4F; // OZRP
-        const ushort Version = 1;
+        const ushort LegacyVersion = 1;
+        internal const ushort CompactVersion = 2;
         const int MaxHeader = 4096;
         const int BlockHeaderSize = 1 + sizeof(long) + 2 * sizeof(int);
 
         readonly BinaryReader reader;
         readonly List<ReplayBlock> blocks = new List<ReplayBlock>();
+        readonly List<ReplayCompactChunk> chunks;
+        readonly string brotliDirectory;
+        ReplayCompactFrames cachedFrames;
+        int cachedChunk = -1;
         public ReplayHeader Header { get; }
         public IReadOnlyList<ReplayBlock> Blocks => blocks;
         public ReplayOutcome Outcome { get; }
@@ -77,12 +86,23 @@ namespace OpenZ.Replay
         public long LastTick { get; }
 
         public ReplayArchive(string path, bool allowPartial = false)
+            : this(path, allowPartial, null) { }
+
+        internal ReplayArchive(string path, bool allowPartial, string brotliDirectory)
         {
-            reader = new BinaryReader(File.OpenRead(path));
+            this.brotliDirectory = brotliDirectory;
+            reader = new BinaryReader(OpenRead(path, allowPartial));
             try
             {
                 if (reader.BaseStream.Length > MaxArchiveSize) throw new InvalidDataException("Replay is too large.");
-                Header = ReadHeader(reader);
+                Header = ReadHeader(reader, out ushort version);
+                if (version == CompactVersion)
+                {
+                    chunks = new List<ReplayCompactChunk>();
+                    (LastTick, Outcome) = ReplayCompaction.ReadIndex(reader, blocks, chunks);
+                    Complete = true;
+                    return;
+                }
                 bool segment = false;
                 long last = -1;
                 while (reader.BaseStream.Position < reader.BaseStream.Length)
@@ -100,7 +120,7 @@ namespace OpenZ.Replay
                         if (!segment || length != 1 || rawLength != 1 || remaining != BlockHeaderSize + HashLength + 1)
                             throw new InvalidDataException("Invalid replay ending.");
                         var ending = new ReplayBlock(tick, kind, reader.BaseStream.Position, length, rawLength);
-                        byte[] value = ReadStored(ending);
+                        byte[] value = ReadStored(ending.Offset, ending.Length);
                         if (value[0] > (byte)ReplayOutcome.Draw) throw new InvalidDataException("Invalid match result.");
                         Outcome = (ReplayOutcome)value[0];
                         Complete = true;
@@ -134,10 +154,27 @@ namespace OpenZ.Replay
         public byte[] ReadPayload(int index)
         {
             ReplayBlock block = blocks[index];
-            byte[] packed = ReadStored(block);
+            if (block.Chunk >= 0)
+            {
+                if (cachedChunk != block.Chunk)
+                {
+                    var chunk = chunks[block.Chunk];
+                    byte[] data = ReadStored(chunk.Offset, chunk.Length);
+                    cachedFrames = new ReplayCompactFrames(chunk, data, brotliDirectory);
+                    cachedChunk = block.Chunk;
+                }
+                return cachedFrames.Read(block.ChunkFrame);
+            }
+            byte[] packed = ReadStored(block.Offset, block.Length);
+            var decoded = new byte[block.RawLength];
+            Inflate(packed, decoded);
+            return decoded;
+        }
+
+        internal static void Inflate(byte[] packed, byte[] decoded)
+        {
             using var data = new MemoryStream(packed, false);
             using var decompressor = new DeflateStream(data, CompressionMode.Decompress);
-            var decoded = new byte[block.RawLength];
             int offset = 0;
             while (offset < decoded.Length)
             {
@@ -146,16 +183,15 @@ namespace OpenZ.Replay
                 offset += count;
             }
             if (decompressor.ReadByte() != -1) throw new InvalidDataException("Replay payload exceeds its declared length.");
-            return decoded;
         }
 
-        byte[] ReadStored(ReplayBlock block)
+        byte[] ReadStored(long offset, int length)
         {
-            reader.BaseStream.Position = block.Offset;
+            reader.BaseStream.Position = offset;
             byte[] hash = reader.ReadBytes(HashLength);
-            byte[] packed = reader.ReadBytes(block.Length);
+            byte[] packed = reader.ReadBytes(length);
             using var sha = SHA256.Create();
-            if (packed.Length != block.Length || !sha.ComputeHash(packed).AsSpan().SequenceEqual(hash))
+            if (packed.Length != length || !sha.ComputeHash(packed).AsSpan().SequenceEqual(hash))
                 throw new InvalidDataException("Replay block checksum mismatch.");
             return packed;
         }
@@ -181,7 +217,7 @@ namespace OpenZ.Replay
             return true;
         }
 
-        internal static void WriteHeader(BinaryWriter writer, ReplayHeader header)
+        internal static void WriteHeader(BinaryWriter writer, ReplayHeader header, ushort version = LegacyVersion)
         {
             using var bytes = new MemoryStream();
             using (var fields = new BinaryWriter(bytes, Encoding.UTF8, true))
@@ -198,14 +234,17 @@ namespace OpenZ.Replay
             }
             if (bytes.Length > MaxHeader) throw new InvalidDataException("Replay metadata is too large.");
             writer.Write(Magic);
-            writer.Write(Version);
+            writer.Write(version);
             writer.Write((int)bytes.Length);
             writer.Write(bytes.GetBuffer(), 0, (int)bytes.Length);
         }
 
-        static ReplayHeader ReadHeader(BinaryReader reader)
+        static ReplayHeader ReadHeader(BinaryReader reader, out ushort version)
         {
-            if (reader.ReadInt32() != Magic || reader.ReadUInt16() != Version)
+            if (reader.ReadInt32() != Magic)
+                throw new InvalidDataException("Unsupported replay format.");
+            version = reader.ReadUInt16();
+            if (version != LegacyVersion && version != CompactVersion)
                 throw new InvalidDataException("Unsupported replay format.");
             int size = reader.ReadInt32();
             if (size <= 0 || size > MaxHeader) throw new InvalidDataException("Invalid replay header size.");
@@ -221,6 +260,10 @@ namespace OpenZ.Replay
             return header;
         }
 
+        internal static FileStream OpenRead(string path, bool allowPartial = false) =>
+            new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete | (allowPartial ? FileShare.Write : 0));
+
         public void Dispose() => reader.Dispose();
     }
 
@@ -233,17 +276,22 @@ namespace OpenZ.Replay
         readonly string path;
         readonly ReplayHeader header;
         readonly CompressionLevel compression;
+        readonly bool compact;
+        readonly string brotliDirectory;
         ReplayOutcome result;
         long resultTick;
 
         public Task Completion { get; }
         public bool CanAccept => !Completion.IsCompleted && pending.Count < QueueCapacity;
 
-        public ReplayWriter(string path, ReplayHeader header, CompressionLevel compression = CompressionLevel.Fastest)
+        public ReplayWriter(string path, ReplayHeader header, CompressionLevel compression = CompressionLevel.Fastest,
+            bool compact = false, string brotliDirectory = null)
         {
             this.path = path;
             this.header = header;
             this.compression = compression;
+            this.compact = compact;
+            this.brotliDirectory = brotliDirectory;
             Completion = Task.Run(WriteArchive);
         }
 
@@ -291,7 +339,11 @@ namespace OpenZ.Replay
                     WriteBlock(writer, sha, ReplayBlockKind.End, Math.Max(last, resultTick), 1, new[] { (byte)result });
             }
             if (count == 0) File.Delete(partial);
-            else File.Move(partial, path);
+            else
+            {
+                File.Move(partial, path);
+                if (compact) ReplayCompaction.TryCompact(path, brotliDirectory);
+            }
         }
 
         static void WriteBlock(BinaryWriter writer, SHA256 sha, ReplayBlockKind kind, long tick, int rawLength, byte[] packed)

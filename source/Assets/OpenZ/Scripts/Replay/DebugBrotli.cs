@@ -8,6 +8,7 @@ namespace OpenZ.Replay
     {
         public const string FolderName = "DebugBrotli";
         public const string EncoderName = "brotlienc.dll";
+        public const string DecoderName = "brotlidec.dll";
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate UIntPtr MaxCompressedSize(UIntPtr length);
@@ -15,6 +16,9 @@ namespace OpenZ.Replay
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate int Compress(int quality, int window, int mode, UIntPtr inputLength, byte[] input,
             ref UIntPtr outputLength, [Out] byte[] output);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int Decompress(UIntPtr inputLength, byte[] input, ref UIntPtr outputLength, [Out] byte[] output);
 
         [DllImport("kernel32", CharSet = CharSet.Unicode, ExactSpelling = true)]
         static extern IntPtr LoadLibraryExW(string file, IntPtr reserved, uint flags);
@@ -28,11 +32,7 @@ namespace OpenZ.Replay
         internal static bool TryCompress(string directory, byte[] input, int length, out ArraySegment<byte> packed)
         {
             packed = default;
-            if (string.IsNullOrEmpty(directory) || !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return false;
-            string path = Path.Combine(directory, EncoderName);
-            if (!File.Exists(path)) return false;
-            // Resolve the encoder's dependencies from its own directory and Windows' standard library paths.
-            IntPtr library = LoadLibraryExW(path, IntPtr.Zero, 0x100 | 0x1000);
+            IntPtr library = Load(directory, EncoderName);
             if (library == IntPtr.Zero) return false;
             try
             {
@@ -50,6 +50,32 @@ namespace OpenZ.Replay
                 return true;
             }
             finally { FreeLibrary(library); }
+        }
+
+        internal static bool TryDecompress(string directory, byte[] packed, byte[] raw)
+        {
+            IntPtr library = Load(directory, DecoderName);
+            if (library == IntPtr.Zero) return false;
+            try
+            {
+                IntPtr address = GetProcAddress(library, "BrotliDecoderDecompress");
+                if (address == IntPtr.Zero) return false;
+                var decode = Marshal.GetDelegateForFunctionPointer<Decompress>(address);
+                var length = (UIntPtr)(uint)raw.Length;
+                if (decode((UIntPtr)(uint)packed.Length, packed, ref length, raw) != 1 ||
+                    length.ToUInt64() != (ulong)raw.Length)
+                    throw new InvalidDataException("Invalid replay Brotli payload.");
+                return true;
+            }
+            finally { FreeLibrary(library); }
+        }
+
+        static IntPtr Load(string directory, string name)
+        {
+            if (string.IsNullOrEmpty(directory) || !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return IntPtr.Zero;
+            string path = Path.GetFullPath(Path.Combine(directory, name));
+            // Resolve dependencies from the library's own directory and Windows' standard library paths.
+            return File.Exists(path) ? LoadLibraryExW(path, IntPtr.Zero, 0x100 | 0x1000) : IntPtr.Zero;
         }
     }
 }

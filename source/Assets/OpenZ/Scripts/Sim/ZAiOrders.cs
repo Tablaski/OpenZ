@@ -14,6 +14,8 @@ namespace OpenZ.Sim
         readonly Dictionary<int, double> lastWaypoint = new Dictionary<int, double>();
         readonly List<int> expired = new List<int>();
         readonly ZWaypoint[] command = new ZWaypoint[1];
+        readonly List<ZWaypoint> detourOrders = new();
+        readonly Dictionary<int, ZWaypoint> detours = new();
         double nextCleanup;
 
         internal int Actions { get; private set; }
@@ -26,8 +28,16 @@ namespace OpenZ.Sim
 
         int ObjectiveClaim(ZObject unit)
         {
-            if (unit.Waypoints.Count == 0) return -1;
+            if (unit.Waypoints.Count == 0)
+            {
+                detours.Remove(unit.Id);
+                return -1;
+            }
             var order = unit.Waypoints[0];
+            if (unit.Waypoints.Count > 1 && detours.TryGetValue(unit.Id, out var detour) &&
+                order.mode == WpMode.Move && order.refId < 0 && order.x == detour.x && order.y == detour.y)
+                order = unit.Waypoints[1];
+            else detours.Remove(unit.Id);
             return order.mode switch
             {
                 WpMode.Move when world.Get(order.refId)?.Type == "flag" => order.refId,
@@ -108,6 +118,24 @@ namespace OpenZ.Sim
             if (!Apply(unit, wp, planned, urgent, reason)) return false;
             Record();
             return true;
+        }
+
+        internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, HashSet<int> planned, string reason)
+        {
+            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id) ||
+                !world.ValidateAiWaypoint(unit, ref post)) return false;
+            int before = ObjectiveClaim(unit);
+            detourOrders.Clear();
+            detourOrders.Add(post);
+            if (resume) detourOrders.AddRange(unit.Waypoints);
+            if (!world.SendWaypoints(team, unit, detourOrders) || unit.Waypoints.Count == 0) return false;
+            if (resume && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
+            UpdateClaim(before, ObjectiveClaim(unit));
+            lastWaypoint[unit.Id] = world.Time;
+            planned.Add(unit.Id);
+            Record();
+            world.DebugAiOrder?.Invoke(unit, reason);
+            return TraceOrder(unit, post, reason, "Order applied", true);
         }
 
         internal int Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned, [CallerMemberName] string reason = "")

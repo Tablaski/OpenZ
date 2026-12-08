@@ -65,7 +65,7 @@ namespace OpenZ
             return panel;
         }
 
-        enum GamingTab { Combat, Radar, MatchStart }
+        enum GamingTab { Combat, Radar, MatchStart, Ai }
 
         GamingTab tab;
         RectTransform panel, content;
@@ -87,8 +87,9 @@ namespace OpenZ
             content = Hud.Node("Gaming options", panel);
             content.Fill();
             Tab(GamingTab.Combat, "COMBAT", 28);
-            Tab(GamingTab.Radar, "RADAR", 377);
-            Tab(GamingTab.MatchStart, "MATCH START", 726);
+            Tab(GamingTab.Radar, "RADAR", 290);
+            Tab(GamingTab.MatchStart, "MATCH START", 552);
+            Tab(GamingTab.Ai, "AI 2026", 814);
             MakeButton(content, "CLOSE", "CLOSE", 28, 542, 1044, 46, Dismiss);
 
             switch (tab)
@@ -96,11 +97,12 @@ namespace OpenZ
                 case GamingTab.Combat: BuildCombat(); break;
                 case GamingTab.Radar: BuildRadar(); break;
                 case GamingTab.MatchStart: BuildMatchStart(); break;
+                case GamingTab.Ai: BuildAi(); break;
             }
 
             void Tab(GamingTab value, string label, int x)
             {
-                MakeButton(content, label, label, x, 105, 346, 42, () =>
+                MakeButton(content, label, label, x, 105, 258, 42, () =>
                 {
                     if (tab == value && !choosingCustom) return;
                     tab = value;
@@ -178,6 +180,27 @@ namespace OpenZ
                 }
                 else Hud.Label(content, label + " help", description, 18, OzUi.Ink).At(helpX, y + 16, OzH.L, false, 717);
             }
+        }
+
+        void BuildAi()
+        {
+            Hud.Label(content, "AI tactical groups setting", OzBattleOptions.AiGroupsLabel, 17, OzForkOptions.Accent)
+                .At(28, 225, OzH.L, false, 304);
+            Toggle("AI tactical groups", "ON", "OFF", 213, OzBattleOptions.AiTacticalGroups, value => OzBattleOptions.AiTacticalGroups = value);
+            Hud.Label(content, "AI tactical groups help", "Enable preview coordination, rallies, and relief for AI 2026 units.", 17, OzUi.Ink)
+                .Body(533, 213, 539);
+            Divider(274);
+            Hud.Label(content, "AI grenade crates setting", OzBattleOptions.AiGrenadeTacticsLabel, 17, OzForkOptions.Accent)
+                .At(28, 315, OzH.L, false, 304);
+            Toggle("AI grenade crates", "ON", "OFF", 303, OzBattleOptions.AiGrenadeTactics, value => OzBattleOptions.AiGrenadeTactics = value);
+            Hud.Label(content, "AI grenade crates help", "Enable preview tactics for avoiding or shooting exposed grenade crates.", 17, OzUi.Ink)
+                .Body(533, 303, 539);
+            Divider(364);
+            Hud.Label(content, "AI threat anticipation setting", OzBattleOptions.AiObservedApproachesLabel, 17, OzForkOptions.Accent)
+                .At(28, 405, OzH.L, false, 304);
+            Toggle("AI threat anticipation", "ON", "OFF", 393, OzBattleOptions.AiObservedApproaches, value => OzBattleOptions.AiObservedApproaches = value);
+            Hud.Label(content, "AI threat anticipation help", "AI 2026 anticipates visible approaches after a reaction delay.", 17, OzUi.Ink)
+                .Body(533, 393, 539);
         }
 
         void BuildRadar()

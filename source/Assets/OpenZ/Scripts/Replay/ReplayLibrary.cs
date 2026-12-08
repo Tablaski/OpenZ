@@ -35,6 +35,7 @@ namespace OpenZ.Replay
     internal sealed class ReplayEntry
     {
         internal string Path;
+        internal string BrotliDirectory;
         internal ReplayHeader Header;
         internal ReplayDetails Details;
         internal ReplayOutcome Outcome;
@@ -203,12 +204,15 @@ namespace OpenZ.Replay
 
         static ReplayEntry ReadEntry(string path)
         {
-            using var timeline = new ReplayTimeline(path, path.EndsWith(".partial", StringComparison.OrdinalIgnoreCase));
+            string brotliDirectory = ReplayRecorder.BrotliDirectory;
+            using var timeline = new ReplayTimeline(path, path.EndsWith(".partial", StringComparison.OrdinalIgnoreCase),
+                brotliDirectory);
             string details = path + ".json";
             using var metadata = File.Exists(details) ? File.OpenRead(details) : null;
             return new ReplayEntry
             {
-                Path = path, Header = timeline.Archive.Header, Outcome = timeline.Archive.Outcome,
+                Path = path, BrotliDirectory = brotliDirectory,
+                Header = timeline.Archive.Header, Outcome = timeline.Archive.Outcome,
                 Complete = timeline.Archive.Complete, End = timeline.EndTick, First = timeline.FirstTick,
                 HasPerspective = timeline.Read(0).Perspective != null,
                 Segments = timeline.Segments.Count, Details = metadata == null ? new ReplayDetails() : ReadDetails(metadata)
@@ -250,7 +254,7 @@ namespace OpenZ.Replay
                 using (var file = new FileStream(temporary, FileMode.CreateNew))
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
                 {
-                    using var archive = File.OpenRead(entry.Path);
+                    using var archive = ReplayArchive.OpenRead(entry.Path);
                     using (var output = zip.CreateEntry("recording.ozreplay", System.IO.Compression.CompressionLevel.NoCompression).Open())
                         archive.CopyTo(output);
                     using var writer = new StreamWriter(zip.CreateEntry("details.json").Open(), new UTF8Encoding(false));
@@ -262,13 +266,13 @@ namespace OpenZ.Replay
             finally { File.Delete(temporary); }
         }
 
-        internal static Guid Import(string source)
+        internal static Guid Import(string source, string brotliDirectory)
         {
             Directory.CreateDirectory(ReplayRecorder.DirectoryPath);
             string staging = Path.Combine(ReplayRecorder.DirectoryPath, Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                using var input = File.OpenRead(source);
+                using var input = ReplayArchive.OpenRead(source);
                 using var signature = new BinaryReader(input, Encoding.UTF8, true);
                 bool package = signature.ReadInt32() == 0x04034b50;
                 input.Position = 0;
@@ -303,7 +307,7 @@ namespace OpenZ.Replay
                 details.importFile = Path.GetFileName(source);
                 details.viewed = false;
                 Guid id;
-                using (var timeline = new ReplayTimeline(staging))
+                using (var timeline = new ReplayTimeline(staging, false, brotliDirectory))
                 {
                     timeline.Validate();
                     id = timeline.Archive.Header.MatchId;

@@ -719,8 +719,11 @@ namespace OpenZ.Sim
 
         bool TryRegroupUnderThreat(ZObject unit, ZObject threat)
         {
+            if (world.UseAi2026TacticalGroups && coveredRegroups.TryGetValue(unit, out var rally) &&
+                rally.Threat == threat && world.Time < rally.Until && MaintainsDefense(unit, rally.Post)) return false;
             double best = 8;
             int bestX = 0, bestY = 0;
+            ZObject bestAnchor = null;
             double opposition = ZAiCombat.Power(threat);
             foreach (var anchor in allies)
             {
@@ -740,6 +743,7 @@ namespace OpenZ.Sim
                 double side = unit.Id % 2 == 0 ? 28 : -28;
                 int x = anchor.CenterX + (int)((dx * 40 - dy * side) / length);
                 int y = anchor.CenterY + (int)((dy * 40 + dx * side) / length);
+                if (world.UseAi2026TacticalGroups && ExposedCrateOnLeg(unit, x, y, 4) != null) continue;
                 if (ZAiGeometry.DistanceSquared(threat, x, y) <=
                     ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY)) continue;
                 double turn = RetreatTurnTime(unit, x, y);
@@ -748,11 +752,14 @@ namespace OpenZ.Sim
                 best = eta;
                 bestX = x;
                 bestY = y;
+                bestAnchor = anchor;
             }
             if (best >= 8 || !orders.Send(unit, ZWaypoint.Move(bestX, bestY), planned, reason: "Regroup under covering fire"))
                 return false;
             unit.Disengage();
             foreach (var member in unit.Minions) member.Disengage();
+            if (world.UseAi2026TacticalGroups)
+                coveredRegroups[unit] = (bestAnchor, threat, unit.Waypoints[0], world.Time + best + 2.5);
             return true;
         }
 
@@ -1026,6 +1033,8 @@ namespace OpenZ.Sim
                 else if (target.Type == "grenades" && unit.CanPickupGrenades() && distance <= 340)
                 {
                     if (unit.PathUnreachable(target) || Occasion(target.Id, 0, 5) < tuning.MissGrenades) continue;
+                    if (ExposedCrateOnLeg(unit, target.CenterX, target.CenterY,
+                        distance / Math.Max(1, unit.AiTravelSpeed) + 3) != null && !ValuableGrenadeRush(unit, target)) continue;
                     option = WpMode.PickupGrenades;
                     value = 67;
                 }

@@ -81,6 +81,7 @@ namespace OpenZ.Sim
             if (world.Time + 1e-6 < nextTactics) return;
             nextTactics = world.Time + tuning.Tactics;
             Observe();
+            ObserveHostileApproaches();
             if (home == null) return;
             orders.BeginCycle();
             BeginIsolationCycle();
@@ -88,6 +89,15 @@ namespace OpenZ.Sim
             ChooseDefense();
             CoverRetreatingVehicle();
             if (EmergencyAtHome || defenseFort != home) RespondToDefense();
+            if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) PrepareForHostileApproaches();
+            if (world.UseAi2026GrenadeTactics) ReviewGrenadeCrates();
+            if (world.UseAi2026TacticalGroups)
+            {
+                MaintainCoveredRegroups();
+                MaintainAdvanceRallies();
+                MaintainFortRedeployments();
+                ReviewTacticalGroups();
+            }
             ContinueCoordinatedFire();
             PlanTankRally();
             SupportEngagedTank();
@@ -110,6 +120,7 @@ namespace OpenZ.Sim
                 }
                 if (unit.PathMode is WpMode.Move or WpMode.Attack) CheckAdvance(unit);
             }
+            if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) ReviewObservedFlagRuns();
             PlanLocalFlagClaims();
             if (world.Time >= nextStrategy)
             {
@@ -118,7 +129,11 @@ namespace OpenZ.Sim
             }
             PlanFortMissions();
             PlanMapObjectives();
-            if (level == ZBotDifficulty.Zod && !EmergencyAtHome) PlanFortSecurity();
+            if (level == ZBotDifficulty.Zod && !EmergencyAtHome)
+            {
+                PlanFortSecurity();
+            }
+            if (world.UseAi2026TacticalGroups && level >= ZBotDifficulty.Alright && !EmergencyAtHome) RedeploySurplusFortDefense();
             PlanHitAndRun();
             Act();
             ReviewProduction();
@@ -173,6 +188,7 @@ namespace OpenZ.Sim
             sight.Observe();
             units.Clear(); producers.Clear(); forts.Clear(); objectives.Clear(); allies.Clear(); enemies.Clear(); infrastructure.Clear();
             observedFrontPressure.Clear();
+            observedCrates.Clear();
             orders.ResetClaims(); planned.Clear();
             home = null;
             observedOpposition = 0;
@@ -203,6 +219,7 @@ namespace OpenZ.Sim
                     continue;
                 }
                 if (!sight.CanSee(o.CenterX, o.CenterY, o.IsMobile)) continue;
+                if (world.UseAi2026GrenadeTactics && o.Type == "grenades" && o.Grenades > 0) observedCrates.Add(o);
                 if (o.Type == "flag" || o.Type == "grenades" || o.Type == "repair" || o.IsBridge || o.CanBeEntered() || o.IsProducer)
                     objectives.Add(o);
                 if (o.Owner == Team.Neutral || (!o.IsUnit && o.Kind != ZKind.Building)) continue;
@@ -292,6 +309,7 @@ namespace OpenZ.Sim
             if (unit == fortReserve || unit.AttackObject != null || !unit.CanAttack()) return false;
             double best = double.PositiveInfinity;
             int bestX = 0, bestY = 0;
+            ZObject bestAnchor = null, bestObjective = null;
             foreach (var ally in allies)
             {
                 if (ally == unit || ally.Stunned || !ally.CanAttack() ||
@@ -301,6 +319,14 @@ namespace OpenZ.Sim
                 if (distance < 110L * 110 || distance > 600L * 600) continue;
                 var target = ally.Waypoints.Count != 0 ? world.Get(ally.Waypoints[0].refId) : ally.AttackObject;
                 int goalX = target?.CenterX ?? ally.PathTargetX, goalY = target?.CenterY ?? ally.PathTargetY;
+                if (world.UseAi2026TacticalGroups && !EmergencyAtHome)
+                {
+                    // A support order, retreat or defensive post must not become the leader of another advance.
+                    if (ally.AttackObject == null && (target == null || world.AreAllied(team, target.Owner) ||
+                        target.Type != "flag" && ally.PathMode != WpMode.Attack) ||
+                        ally == fortReserve || WithdrawalInProgress(ally) || fortRedeployments.ContainsKey(ally) ||
+                        advanceRallies.ContainsKey(ally) || AwaitingAdvanceSupport(ally)) continue;
+                }
                 double dx = goalX - ally.CenterX, dy = goalY - ally.CenterY;
                 double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
                 double side = unit.Id % 2 == 0 ? 28 : -28;
@@ -310,12 +336,18 @@ namespace OpenZ.Sim
                     stoppedApproaches.ContainsKey(unit.Id) && !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
                     ThreatAlongMove(unit, x, y) != null) continue;
                 double eta = SalvageTravel(unit, x, y, before: best);
-                if (eta >= best || RouteDamage(unit, x, y, eta + 1) >= unit.Health * .40) continue;
+                if (eta >= best || RouteDamage(unit, x, y, eta + 1) >= unit.Health * .40 ||
+                    world.UseAi2026TacticalGroups && !CanStageWithCover(unit, x, y, eta)) continue;
                 best = eta;
                 bestX = x;
                 bestY = y;
+                bestAnchor = ally;
+                bestObjective = ally.AttackObject ?? target;
             }
-            return double.IsFinite(best) && IssueMove(unit, bestX, bestY, "Reinforce an allied advance");
+            if (!double.IsFinite(best) || !IssueMove(unit, bestX, bestY, "Reinforce an allied advance")) return false;
+            if (world.UseAi2026TacticalGroups && bestObjective != null)
+                advanceRallies[unit] = (bestAnchor, bestObjective, unit.Waypoints[0], world.Time + best + 3);
+            return true;
         }
 
         bool IsHeadingToCapturedFlag(ZObject unit)

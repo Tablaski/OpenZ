@@ -21,7 +21,7 @@ namespace OpenZ.Replay
 
         internal static ReplayStatistics Read(ReplayEntry entry, CancellationToken cancellation)
         {
-            using var timeline = new ReplayTimeline(entry.Path, !entry.Complete);
+            using var timeline = new ReplayTimeline(entry.Path, !entry.Complete, entry.BrotliDirectory);
             var result = new ReplayStatistics();
             var records = new Dictionary<int, byte[]>();
             long interval = Math.Max(100, (timeline.EndTick - timeline.FirstTick) / 1400);

@@ -472,6 +472,8 @@ namespace OpenZ.Replay
                 smootherPathing = ZWorld.PathV3Deviation, friendlyUnitsOverlap = ZWorld.FriendsOverlap,
                 fastUnitsOvertake = ZWorld.OvertakeDeviation, enemyStrikeGroups = ZWorld.StrikeGroupDeviation,
                 highGroundRange = ZWorld.HighGroundDeviation, lavaBurnsRobots = ZWorld.LavaDeviation,
+                ai2026TacticalGroups = world.UseAi2026TacticalGroups, ai2026GrenadeTactics = world.UseAi2026GrenadeTactics,
+                ai2026ObservedApproaches = world.UseAi2026ObservedApproaches,
                 landableShuttleOrders = OzShuttleOrdersOption.LandableOnly, tacticalPause = !DuelRuntime.Active && OzTacticalPause.On,
                 seats = teams.Select(team => CaptureBattleSeat(world, team, teams, duel, skirmish)).ToArray()
             };

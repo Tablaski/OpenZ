@@ -18,7 +18,7 @@ namespace OpenZ
     ///  - Display like Zod (zplayer.cpp:2143-2145, zobject.cpp:1135-1206: drawn while the window is open, from the unit
     ///    creation point inside the building to the exit, then through every rally point): marching dots, a team flag on
     ///    each point, a pulsing ring on the last one, a ghost flag under the pointer while the tool is armed. UI kit rule
-    ///    (UI_STYLE_GUIDE.md 1.1 / 9.9): world marks are INK white with a dark keyline, never amber (the L02 sand is amber);
+    ///    The route uses green dots with a dark keyline, and the rings use INK white.
     ///    the RALLY chip on the last point is drawn by OpenZUnitOverlay.
     /// <c></c>
     ///    ("OpenZ.OpenZRallyPoints") and stands by while it exists, so rally input and drawing happen once. Keep the name.
@@ -41,7 +41,7 @@ namespace OpenZ
 
         OpenZHud hud; ZGame game; ZWorld W => game ? game.World : null;
         readonly List<ZWaypoint> pending = new List<ZWaypoint>(); ZObject pendingFor;
-        Material dotMat, ringMat, poleMat, flagMat, ghostMat, keyMat;
+        Material dotMat, previewDotMat, ringMat, poleMat, flagMat, ghostMat, keyMat;
         Mesh dot, ring, pole, pennant;
         float pulseAt = -10f; Vector3 pulsePos;
 
@@ -54,10 +54,11 @@ namespace OpenZ
             var shader = so && so.overlayMaterial ? so.overlayMaterial.shader : Shader.Find("OpenZ/Overlay");   // the scene's overlay material keeps the shader in builds
             if (!shader) shader = Shader.Find("Sprites/Default");
             Material M(Color c, float zTest) { var m = new Material(shader) { name = "RallyOverlay" }; if (m.HasProperty("_Color")) m.SetColor("_Color", c); else m.color = c; if (m.HasProperty("_ZTest")) m.SetFloat("_ZTest", zTest); return m; }
-            dotMat = M(HudStyle.WithA(OzUi.Ink, 0.9f), 8);                                               // INK in world space (guide 1.1 rule 2)
+            dotMat = M(HudStyle.WithA(OzUi.Go, 0.9f), 8);
+            previewDotMat = M(HudStyle.WithA(OzUi.Go, 0.45f), 8);
             ringMat = M(OzUi.Ink, 8);
             ghostMat = M(HudStyle.WithA(OzUi.Ink, 0.45f), 8);
-            keyMat = M(new Color(0.03f, 0.035f, 0.04f, 0.7f), 8);                                        // the dark keyline under every INK mark
+            keyMat = M(new Color(0.03f, 0.035f, 0.04f, 0.7f), 8);
             poleMat = M(HudStyle.Ink, 4);
             flagMat = M(HudStyle.TeamUi(h.Player), 4);
             dot = Disc(0f, 1f, 14); ring = Disc(0.8f, 1f, 40);
@@ -179,7 +180,7 @@ namespace OpenZ
                 route.Add(exit);
                 int first = route.Count;
                 for (int wi = 0; wi < list.Count; wi++) { var w = list[wi]; route.Add(Ground(w.x, w.y)); }  // index loop: no boxed enumerator per frame
-                var dm = pend != null ? ghostMat : dotMat; var fm = pend != null ? ghostMat : flagMat;      // unsent Shift chain = ghost style
+                var dm = pend != null ? previewDotMat : dotMat; var fm = pend != null ? ghostMat : flagMat; // unsent Shift chain = ghost style
                 for (int i = 1; i < route.Count; i++) Dots(route[i - 1], route[i], march, dm);
                 for (int i = first; i < route.Count; i++) Flag(route[i], i == route.Count - 1 ? 1f : 0.75f, poleMat, fm);
                 tail = route[route.Count - 1];
@@ -192,7 +193,7 @@ namespace OpenZ
             if (ghost.HasValue && PointerGround(ghost.Value, out var gp))
             {
                 var g = Ground(gp.x, gp.y);
-                Dots(tail, g, march, ghostMat);
+                Dots(tail, g, march, previewDotMat);
                 Flag(g, 0.9f, ghostMat, ghostMat);
             }
         }
@@ -261,7 +262,7 @@ namespace OpenZ
 
         void OnDestroy()
         {
-            foreach (var m in new[] { dotMat, ringMat, poleMat, flagMat, ghostMat, keyMat }) if (m) Destroy(m);
+            foreach (var m in new[] { dotMat, previewDotMat, ringMat, poleMat, flagMat, ghostMat, keyMat }) if (m) Destroy(m);
             foreach (var m in new[] { dot, ring, pole, pennant }) if (m) Destroy(m);
         }
     }

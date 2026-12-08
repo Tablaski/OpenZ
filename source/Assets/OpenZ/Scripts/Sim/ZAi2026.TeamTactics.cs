@@ -141,7 +141,7 @@ namespace OpenZ.Sim
                 if (firstX == 0 && firstY == 0) (firstX, firstY) = (dx, dy);
                 else if (Math.Abs(dx * firstY - dy * firstX) > dx * firstX + dy * firstY) return 2;
             }
-            return 1;
+            return world.UseAi2026TacticalGroups && firstX == 0 && firstY == 0 && CannonCovers(gateX, gateY) ? 0 : 1;
         }
 
         bool OverlapsDefensePost(ZWaypoint order)

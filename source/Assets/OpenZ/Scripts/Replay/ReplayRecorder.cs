@@ -33,6 +33,7 @@ namespace OpenZ.Replay
         ReplayEntry notes;
 
         internal static string DirectoryPath => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Replays");
+        internal static string BrotliDirectory => Path.Combine(Application.streamingAssetsPath, DebugBrotli.FolderName);
         internal static bool Recording(ZGame game) => active && active.game == game && active.wantsRecording && active.writer != null;
         internal static bool CanRecord(ZGame game) => game && game.World != null && !game.World.GameOver &&
             !game.World.DuelIsReplica && !OzUnitEditor.Active &&
@@ -79,7 +80,7 @@ namespace OpenZ.Replay
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
                 DuelReplica.SchemaHash, OzForkVersion.Number, mode, (byte)game.player);
             notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), Details = new ReplayDetails() };
-            writer = new ReplayWriter(notes.Path, header);
+            writer = new ReplayWriter(notes.Path, header, compact: true, brotliDirectory: BrotliDirectory);
             soloCapture = null;
             lastTick = lastCheckpoint = -1;
             recordedSequence = 0;

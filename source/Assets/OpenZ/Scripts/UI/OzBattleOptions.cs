@@ -10,6 +10,9 @@ namespace OpenZ
         internal const string ClassicMissileLabel = "MISSILE LAUNCHER", ClassicMissileKey = "oz_vk_solo_classic_missile_launcher";
         internal const string AiCombatTablesLabel = "AI 2026 COMBAT REFERENCES", AiCombatTablesKey = "oz_vk_ai2026_combat_tables";
         internal const string AiIsolationLabel = "AI 2026 ISOLATION MANEUVERS", AiIsolationKey = "oz_vk_ai2026_isolation_maneuvers";
+        internal const string AiGroupsLabel = "AI 2026 TACTICAL GROUPS", AiGroupsKey = "oz_vk_ai2026_tactical_groups";
+        internal const string AiGrenadeTacticsLabel = "AI 2026 GRENADE CRATES", AiGrenadeTacticsKey = "oz_vk_ai2026_grenade_crates";
+        internal const string AiObservedApproachesLabel = "AI 2026 THREAT ANTICIPATION", AiObservedApproachesKey = "oz_vk_ai2026_observed_approaches";
         internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
         internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;
         internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
@@ -45,6 +48,21 @@ namespace OpenZ
         {
             get => PlayerPrefs.GetInt(AiCombatTablesKey, 1) != 0;
             set { PlayerPrefs.SetInt(AiCombatTablesKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        internal static bool AiTacticalGroups
+        {
+            get => PlayerPrefs.GetInt(AiGroupsKey, 0) != 0;
+            set { PlayerPrefs.SetInt(AiGroupsKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        internal static bool AiGrenadeTactics
+        {
+            get => PlayerPrefs.GetInt(AiGrenadeTacticsKey, 0) != 0;
+            set { PlayerPrefs.SetInt(AiGrenadeTacticsKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        internal static bool AiObservedApproaches
+        {
+            get => PlayerPrefs.GetInt(AiObservedApproachesKey, 0) != 0;
+            set { PlayerPrefs.SetInt(AiObservedApproachesKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
         internal static bool ClassicMissileLauncher
         {

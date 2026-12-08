@@ -50,8 +50,12 @@ namespace OpenZ.Sim
                     double output = atCapacity ? 0 : ImminentFlagOutput(flag);
                     foreach (var unit in units)
                     {
-                        if (!CanRespondToContact(unit, enemy) ||
+                        bool emergencyRedirect = arrival <= 3 && reservedAdvanceRallies.Contains(unit.Id) &&
+                            unit.WithinAttackRadius(enemy) && CanCommitAttack(unit, enemy);
+                        if (!CanRespondToContact(unit, enemy, emergencyRedirect) ||
                             !TryFlagDefenseOrder(unit, enemy, flag, arrival, out var order, out double eta)) continue;
+                        if (emergencyRedirect && (order.mode != WpMode.Attack || eta > arrival ||
+                            ExpectedCombatFirepower(unit, enemy) * (arrival - eta + unit.AttackSpeed) < enemy.Health * .85)) continue;
                         var (x, y) = order.mode == WpMode.Move ? (order.x, order.y) : FiringApproach(unit, enemy);
                         if (!CanShiftTerritorialCover(unit, flag, x, y, eta)) continue;
                         double late = Math.Max(0, eta - arrival);
@@ -88,8 +92,15 @@ namespace OpenZ.Sim
             }
             string reason = intruder != null ? "Intercept a threat to an owned flag" : threatenedTerritory.Contains(threatened)
                 ? "Recover threatened territory" : "Capture a flag before valuable production completes";
+            bool redirecting = reservedAdvanceRallies.Contains(defender.Id);
+            if (redirecting) planned.Remove(defender.Id);
             if (!MaintainsDefense(defender, defense) &&
-                !orders.Send(defender, defense, planned, urgent: true, reason: reason)) return;
+                !orders.Send(defender, defense, planned, urgent: true, reason: reason))
+            {
+                if (redirecting) planned.Add(defender.Id);
+                return;
+            }
+            if (redirecting) advanceRallies.Remove(defender);
             if (defender != flagDefense.Unit) ReleaseFlagDefense();
             flagDefense = (defender, threatened, intruder, defense);
             planned.Add(defender.Id);
@@ -155,11 +166,11 @@ namespace OpenZ.Sim
             return Math.Min(1.75, value);
         }
 
-        bool CanRespondToContact(ZObject unit, ZObject enemy) => AvailableTerritorialDefender(unit) &&
+        bool CanRespondToContact(ZObject unit, ZObject enemy, bool emergencyRedirect = false) => AvailableTerritorialDefender(unit, emergencyRedirect) &&
             (unit.AttackObject == null || unit.AttackObject == enemy) && unit.CanAttackObject(enemy) && SafeShot(unit, enemy);
 
-        bool AvailableTerritorialDefender(ZObject unit) =>
-            !planned.Contains(unit.Id) && unit != sortieCrew && unit != diversionUnit &&
+        bool AvailableTerritorialDefender(ZObject unit, bool emergencyRedirect = false) =>
+            (emergencyRedirect || !planned.Contains(unit.Id)) && unit != sortieCrew && unit != diversionUnit &&
             (unit != fortReserve || !gateReservePriority && !homeThreatened) && !siegeCrew.Contains(unit) &&
             !unit.Stunned && !unit.BehaviorDodging && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
             !HoldingSalvageOrder(unit) && !WithdrawalInProgress(unit) && !ClosingOnProductionFlag(unit) &&
@@ -171,7 +182,9 @@ namespace OpenZ.Sim
                 enemy.IsFortDefender || enemy.IsMinion || enemy.Stunned || !world.CanCaptureFlag(enemy.Owner, flag))
                 return double.PositiveInfinity;
             double dx = flag.CenterX - enemy.CenterX, dy = flag.CenterY - enemy.CenterY;
-            if (!sight.HasLimitedInformation && (ApproachingCapture(enemy, flag) ||
+            double observed = ObservedApproachArrival(enemy, flag, out double confidence, capture: true);
+            if (double.IsFinite(observed) && confidence >= .72) return observed;
+            if (!world.UseAi2026ObservedApproaches && !sight.HasLimitedInformation && (ApproachingCapture(enemy, flag) ||
                 enemy.Waypoints.Count != 0 && enemy.Waypoints[0] is { mode: WpMode.Move or WpMode.ForceMove } move &&
                 Math.Abs(move.x - flag.CenterX) * 2 < enemy.WidthPix + flag.WidthPix &&
                 Math.Abs(move.y - flag.CenterY) * 2 < enemy.HeightPix + flag.HeightPix))
@@ -184,7 +197,8 @@ namespace OpenZ.Sim
             if (forward <= 0 || lateral > Math.Min(80, 28 + .22 * forward) ||
                 world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, flag.CenterX, flag.CenterY))
                 return double.PositiveInfinity;
-            return Math.Max(0, forward - 20) / speed;
+            double visualArrival = Math.Max(0, forward - 20) / speed;
+            return !world.UseAi2026ObservedApproaches || visualArrival <= 10 ? visualArrival : double.PositiveInfinity;
         }
 
         bool TryFlagDefenseOrder(ZObject unit, ZObject enemy, ZObject flag, double arrival, out ZWaypoint order, out double eta)
@@ -247,20 +261,70 @@ namespace OpenZ.Sim
                 travel = double.PositiveInfinity;
                 if (ZAiGeometry.DistanceSquared(flag, x, y) > (long)range * range) return false;
                 travel = SalvageTravel(unit, x, y);
-                return double.IsFinite(travel) &&
+                return double.IsFinite(travel) && (!world.UseAi2026TacticalGroups || travel <= arrival + 2.5) &&
                     !world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) &&
                     (!unit.LosActive || world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), flag.CenterX, flag.CenterY, 0)) &&
+                    CanMeetFlagAttacker(unit, enemy, flag, x, y, travel, arrival) &&
                     CanHoldTerritory(unit, flag, x, y, travel);
             }
         }
 
+        bool CanMeetFlagAttacker(ZObject unit, ZObject enemy, ZObject flag, int x, int y, double travel, double arrival)
+        {
+            if (!world.UseAi2026TacticalGroups || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) return true;
+            int reach = enemy.RangeTo(unit) + Math.Min(18, enemy.DamageRadius / 3);
+            if (ZAiGeometry.DistanceSquared(flag, x, y) > (long)reach * reach ||
+                CalibrateForecast(unit, enemy, Engagement(unit, enemy, assessDuel: false)) >= tuning.HoldRatio) return true;
+            return HasTimelyFireCover(unit, enemy, Math.Min(8, Math.Max(travel, arrival) + TimeBeforeNeutralized(unit, enemy)));
+        }
+
         bool CanHoldTerritory(ZObject unit, ZObject flag, int x, int y, double travel)
         {
+            if ((world.UseAi2026TacticalGroups || world.UseAi2026ObservedApproaches) && !CanStageWithCover(unit, x, y, travel))
+                return false;
             double until = travel + TerritorialSupportWindow(unit);
             if (EvaluateRouteDamage(unit, x, y, until, false, out _, out _, arrival: travel) >= unit.Health * .35)
                 return false;
             double opposition = TerritorialOpposition(flag, until, travel);
             return opposition <= (ZAiCombat.Power(unit) + RemainingFlagCover(flag, unit)) * 1.15;
+        }
+
+        bool CanStageWithCover(ZObject unit, int x, int y, double travel)
+        {
+            foreach (var enemy in enemies)
+            {
+                if (!IsTankThreat(enemy) || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
+                double gap = Math.Sqrt(ZAiGeometry.DistanceSquared(enemy, x, y));
+                double initialGap = ZAiGeometry.Distance(unit, enemy);
+                int range = enemy.RangeTo(unit);
+                double approaches = enemy.CanMove ? Math.Min(88, enemy.AiTravelSpeed * (1.25 + Math.Min(travel, 3))) : 0;
+                if (gap > range + 18 + approaches || gap >= initialGap + 32 && gap > range ||
+                    world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, x, y) ||
+                    enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy), x, y, 0)) continue;
+                double contact = Math.Max(0, gap - range) / Math.Max(1, enemy.AiTravelSpeed);
+                if (gap > range + 18 && contacts.TryGetValue(enemy.Id, out var motion) &&
+                    (x - enemy.CenterX) * motion.Vx + (y - enemy.CenterY) * motion.Vy < -gap * 4) continue;
+                if (CalibrateForecast(unit, enemy, Engagement(unit, enemy, assessDuel: false)) >= tuning.HoldRatio) continue;
+
+                if (!HasTimelyFireCover(unit, enemy, Math.Min(8, Math.Max(travel, contact) + TimeBeforeNeutralized(unit, enemy))))
+                    return false;
+            }
+            return true;
+        }
+
+        bool HasTimelyFireCover(ZObject unit, ZObject enemy, double usefulBy)
+        {
+            double damagePerSecond = ExpectedCombatFirepower(unit, enemy);
+            double required = ExpectedCombatFirepower(enemy, unit) * 1.25;
+            foreach (var ally in allies)
+            {
+                if (ally.IsMinion || !ProvidesFireSupport(ally, unit, enemy) ||
+                    !ally.WithinAttackRadius(enemy) && !SalvageOrder(ally, enemy, WpMode.Attack) ||
+                    TimeToFire(ally, enemy, usefulBy) >= usefulBy) continue;
+                damagePerSecond += ExpectedCombatFirepower(ally, enemy);
+                if (damagePerSecond >= required) return true;
+            }
+            return false;
         }
 
         bool CanShiftTerritorialCover(ZObject unit, ZObject destination, int x, int y, double travel)

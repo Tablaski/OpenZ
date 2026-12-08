@@ -15,8 +15,11 @@ namespace OpenZ.Replay
         internal long EndTick => Archive.LastTick;
 
         internal ReplayTimeline(string path, bool partial = false)
+            : this(path, partial, null) { }
+
+        internal ReplayTimeline(string path, bool partial, string brotliDirectory)
         {
-            Archive = new ReplayArchive(path, partial);
+            Archive = new ReplayArchive(path, partial, brotliDirectory);
             int start = 0;
             for (int i = 1; i < Archive.Blocks.Count; i++)
             {

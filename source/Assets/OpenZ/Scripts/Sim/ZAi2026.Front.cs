@@ -346,7 +346,10 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 68L * 68) continue;
                     double eta = SalvageTravel(unit, box.CenterX, box.CenterY, boarding: true,
                         before: Math.Min(15, opposition + .25));
-                    if (double.IsInfinity(eta) || RouteDamage(unit, box.CenterX, box.CenterY, eta + .5) >= unit.Health * .3)
+                    bool exposed = ExposedCrateOnLeg(unit, box.CenterX, box.CenterY, eta + 3) != null;
+                    bool rush = exposed && ValuableGrenadeRush(unit, box);
+                    if (double.IsInfinity(eta) || exposed && !rush ||
+                        RouteDamage(unit, box.CenterX, box.CenterY, eta + .5) >= unit.Health * (rush ? .45 : .3))
                         continue;
                     double score = (unit.Type == "grunt" ? 1.25 : 1) *
                         Math.Min(20, box.Grenades) / (1 + eta * .22);
@@ -604,7 +607,9 @@ namespace OpenZ.Sim
             {
                 if (!enemy.IsUnit || !enemy.CanAttack()) continue;
                 double distance = ZAiGeometry.Distance(enemy, flag);
-                if (distance > Math.Max(350, enemy.AttackRadius + 40)) continue;
+                double observedArrival = ObservedApproachArrival(enemy, flag, out double confidence);
+                bool observedApproach = double.IsFinite(observedArrival);
+                if (!observedApproach && distance > Math.Max(350, enemy.AttackRadius + 40)) continue;
                 double speed = Math.Max(1, enemy.AiTravelSpeed);
                 double arrival = Math.Max(0, distance - Math.Max(30, enemy.AttackRadius * .7)) / speed;
                 if (distance > enemy.AttackRadius && !enemy.IsMobile) continue;
@@ -616,9 +621,10 @@ namespace OpenZ.Sim
                     if (closing < -speed * .30) continue;
                     if (closing > speed * .30) arrival *= .75;
                 }
-                if (arrival > 10) continue;
+                if (observedApproach) arrival = observedArrival;
+                else if (arrival > 10) continue;
                 earliest = Math.Min(earliest, arrival);
-                double threat = ZAiCombat.Power(enemy) / (1 + arrival * .11);
+                double threat = ZAiCombat.Power(enemy) / (1 + arrival * .11) * (observedApproach ? confidence : 1);
                 if (!enemy.IsMinion && threat > strongest)
                 {
                     strongest = threat;

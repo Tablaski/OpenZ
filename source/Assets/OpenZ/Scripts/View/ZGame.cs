@@ -295,6 +295,10 @@ namespace OpenZ
             World.UseAi2026CombatTables = !OpenZ.Multiplayer.DuelRuntime.Active && OzBattleOptions.AiCombatTables;
             World.UseAi2026IsolationManeuvers = OzBattleOptions.AiIsolationManeuvers &&
                 (!OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost);
+            bool authoritativeAi = !OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost;
+            World.UseAi2026TacticalGroups = authoritativeAi && OzBattleOptions.AiTacticalGroups;
+            World.UseAi2026GrenadeTactics = authoritativeAi && OzBattleOptions.AiGrenadeTactics;
+            World.UseAi2026ObservedApproaches = authoritativeAi && OzBattleOptions.AiObservedApproaches;
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {

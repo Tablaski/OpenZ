@@ -645,10 +645,10 @@ namespace OpenZ
             rt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
         }
 
-        // ------------------------------------------------------------------ rally routes on the map (AMBER diamonds, dotted INK line)
+        // ------------------------------------------------------------------ rally routes on the map (amber diamonds, dotted green line)
         Image NextLine()
         {
-            if (lineUsed >= linePool.Count) { var im = Hud.Img(MapRect, "RallyDot", OzUi.Ink); im.rectTransform.anchorMin = im.rectTransform.anchorMax = Vector2.zero; im.rectTransform.pivot = new Vector2(0.5f, 0.5f); linePool.Add(im); }
+            if (lineUsed >= linePool.Count) { var im = Hud.Img(MapRect, "RallyDot", OzUi.Go); im.rectTransform.anchorMin = im.rectTransform.anchorMax = Vector2.zero; im.rectTransform.pivot = new Vector2(0.5f, 0.5f); linePool.Add(im); }
             var r = linePool[lineUsed++]; r.gameObject.SetActiveFast(true); return r;
         }
         Image NextMark()
@@ -672,12 +672,12 @@ namespace OpenZ
                 pts.Clear();
                 if (b.GetCreationMovePoint(out int ex, out int ey)) pts.Add(PxToLocal(ex, ey));
                 for (int wi = 0; wi < list.Count; wi++) { var w = list[wi]; pts.Add(PxToLocal(w.x, w.y)); }     // index loop: no boxed enumerator per frame
-                for (int i = 1; i < pts.Count; i++)                                                        // 1 u dotted INK 50 % line
+                for (int i = 1; i < pts.Count; i++)
                 {
                     var a = pts[i - 1]; var c = pts[i]; float len = Vector2.Distance(a, c);
                     for (float s = 2f; s < len - 2f; s += 4f)
                     {
-                        var d = NextLine(); d.color = OzUi.A(OzUi.Ink, 0.5f * alpha);
+                        var d = NextLine(); d.color = OzUi.A(OzUi.Go, 0.5f * alpha);
                         d.rectTransform.anchoredPosition = Vector2.Lerp(a, c, s / len); d.rectTransform.sizeDelta = new Vector2(1.2f, 1.2f);
                     }
                 }
@@ -688,7 +688,7 @@ namespace OpenZ
                 }
             }
             // 1.4 rally_minimap: the rally tool armed and the pointer over the map picture: a ghost mark there and the dotted line to it from the
-            // route's end (or the door), as the map's ghost flag; amber 50 %, the line INK 30 %
+            // route's end (or the door), as the map's ghost flag.
             Vector2Int gp = default;
             bool ghost = OzRallyMinimap.Ghost(hud.Rally && hud.Rally.Armed, PointerOverMap) && open != null && ScreenToPx(hud.Pointer, out gp);
             RallyGhostShown = ghost;
@@ -700,7 +700,7 @@ namespace OpenZ
                 float glen = Vector2.Distance(gtail, gat);
                 for (float s = 2f; s < glen - 2f; s += 4f)
                 {
-                    var d = NextLine(); d.color = OzUi.A(OzUi.Ink, 0.3f);
+                    var d = NextLine(); d.color = OzUi.A(OzUi.Go, 0.3f);
                     d.rectTransform.anchoredPosition = Vector2.Lerp(gtail, gat, s / glen); d.rectTransform.sizeDelta = new Vector2(1.2f, 1.2f);
                 }
                 var gm = NextMark(); gm.color = OzUi.A(OzUi.Amber, 0.5f);

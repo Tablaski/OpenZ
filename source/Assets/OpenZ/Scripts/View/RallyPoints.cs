@@ -31,7 +31,7 @@ namespace OpenZ
         public PlayerInput input;
         public ZGame game;
         [Tooltip("flags of every own factory stay visible (Zod shows the rally line only for the open building)")] public bool showAllOwnFlags = true;
-        public Color dotColor = new Color(0.94f, 0.93f, 0.86f, 0.9f);
+        public Color dotColor = new Color32(126, 217, 87, 230);
         public float dotSpacing = 1.1f;
 
         public ZObject Selected { get; private set; }

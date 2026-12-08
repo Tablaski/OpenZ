@@ -37,10 +37,13 @@ namespace OpenZ.Sim
                     ZAiGeometry.Distance(attacker, home) > attacker.AttackRadius + horizon * attacker.AiTravelSpeed + 100)
                     continue;
                 int intent = attacker.PathMode == WpMode.Dodge ? 1 : 0;
-                bool explicitEntry = !sight.HasLimitedInformation && attacker.Waypoints.Count > intent &&
-                    attacker.Waypoints[intent].mode == WpMode.EnterFort && attacker.Waypoints[intent].refId == home.Id;
-                bool aiming = attacker.AttackObject == home ||
-                    !sight.HasLimitedInformation && SalvageOrder(attacker, home, WpMode.Attack);
+                bool observe = world.UseAi2026ObservedApproaches;
+                bool explicitEntry = observe ? ObservedOrderTarget(attacker, WpMode.EnterFort) == home :
+                    !sight.HasLimitedInformation && attacker.Waypoints.Count > intent &&
+                        attacker.Waypoints[intent].mode == WpMode.EnterFort && attacker.Waypoints[intent].refId == home.Id;
+                bool aiming = observe ? ObservedOrderTarget(attacker, WpMode.Attack) == home ||
+                    attacker.AttackObject == home && attacker.WithinAttackRadius(home) :
+                    attacker.AttackObject == home || !sight.HasLimitedInformation && SalvageOrder(attacker, home, WpMode.Attack);
                 bool canEnter = hasGate && attacker.CanMove && home.CanEnterFort(attacker.Owner);
                 bool canBombard = attacker.CanAttackObject(home);
                 if (!canEnter && !canBombard) continue;
@@ -183,17 +186,19 @@ namespace OpenZ.Sim
 
         ZAiTeamPlay.Threat WarnOfFortApproach(ZAiTeamPlay.Threat current)
         {
-            if (current.Enemy == null || sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y))
+            bool observe = world.UseAi2026ObservedApproaches;
+            if (current.Enemy == null || !observe && sight.HasLimitedInformation || !home.GetCreationMovePoint(out int x, out int y))
                 return current;
             double deadline = Math.Min(30, current.BombardmentDeadline);
             ZObject runner = null;
             // Armor can open an entry route by destroying the guns before anyone moves to enter.
             foreach (var attacker in enemies)
             {
-                if (attacker.Kind != ZKind.Vehicle || attacker.Stunned ||
-                    attacker.Waypoints.Count == 0 || attacker.Waypoints[0].mode != WpMode.Attack ||
-                    world.Get(attacker.Waypoints[0].refId) is not ZObject cannon ||
-                    cannon.Owner != team || !CannonProvidesCoverage(cannon, x, y)) continue;
+                if (attacker.Kind != ZKind.Vehicle || attacker.Stunned) continue;
+                var cannon = observe ? ObservedOrderTarget(attacker, WpMode.Attack) :
+                    attacker.Waypoints.Count != 0 && attacker.Waypoints[0].mode == WpMode.Attack
+                        ? world.Get(attacker.Waypoints[0].refId) : null;
+                if (cannon == null || cannon.Owner != team || !CannonProvidesCoverage(cannon, x, y)) continue;
                 double arrival = TimeToFire(attacker, cannon, 28);
                 if (arrival >= deadline) continue;
                 deadline = arrival;
@@ -204,10 +209,17 @@ namespace OpenZ.Sim
             {
                 if (!enemy.IsUnit || enemy.IsMinion || enemy.Stunned || !enemy.CanMove ||
                     enemy.Waypoints.Count == 0 || !home.CanEnterFort(enemy.Owner) || coveredGate) continue;
-                int index = enemy.Waypoints[0].mode == WpMode.Dodge ? 1 : 0;
-                if (index >= enemy.Waypoints.Count) continue;
-                var order = enemy.Waypoints[index];
-                if (order.mode != WpMode.EnterFort || order.refId != home.Id) continue;
+                if (observe)
+                {
+                    if (ObservedOrderTarget(enemy, WpMode.EnterFort) != home) continue;
+                }
+                else
+                {
+                    int index = enemy.Waypoints[0].mode == WpMode.Dodge ? 1 : 0;
+                    if (index >= enemy.Waypoints.Count) continue;
+                    var order = enemy.Waypoints[index];
+                    if (order.mode != WpMode.EnterFort || order.refId != home.Id) continue;
+                }
                 double arrival = SalvageTravel(enemy, x, y, boarding: true, before: deadline);
                 if (arrival >= deadline) continue;
                 deadline = arrival;
@@ -225,7 +237,13 @@ namespace OpenZ.Sim
             if (review)
             {
                 nextFortReview = world.Time + tuning.Strategy;
+                var previous = fortReserve;
+                var previousPost = ZWaypoint.Move(reserveX, reserveY);
                 ReviewFortExposure(gateX, gateY);
+                if (world.UseAi2026TacticalGroups && !EmergencyAtHome && previous != null &&
+                    previous != fortReserve && Alive(previous) && previous.AttackObject == null &&
+                    !planned.Contains(previous.Id) && previous.CanOverwriteWP() && MaintainsDefense(previous, previousPost))
+                    orders.Stop(previous, null);
                 PlanFortCannon(gateX, gateY);
             }
             if (level == ZBotDifficulty.Zod) PlanFortCounterattack(gateX, gateY);
@@ -241,6 +259,182 @@ namespace OpenZ.Sim
             if (MaintainsDefense(fortReserve, ZWaypoint.Move(reserveX, reserveY)) ||
                 IssueMove(fortReserve, reserveX, reserveY))
                 planned.Add(fortReserve.Id);
+        }
+
+        double nextCoveredFortRedeployment;
+        readonly Dictionary<ZObject, (ZObject Flag, Team Owner, ZWaypoint Order, double Until)> fortRedeployments = new();
+        readonly List<ZObject> completedFortRedeployments = new();
+
+        void MaintainFortRedeployments()
+        {
+            if (EmergencyAtHome) { fortRedeployments.Clear(); return; }
+            completedFortRedeployments.Clear();
+            foreach (var (unit, mission) in fortRedeployments)
+            {
+                if (!Alive(unit) || unit.Owner != team || world.Time >= mission.Until || unit.AttackObject != null ||
+                    mission.Flag.Owner != mission.Owner)
+                {
+                    completedFortRedeployments.Add(unit);
+                    continue;
+                }
+                if (unit.BehaviorDodging || planned.Contains(unit.Id)) continue;
+                if (!MaintainsDefense(unit, mission.Order) || WithdrawalInProgress(unit)) completedFortRedeployments.Add(unit);
+                else if (mission.Order.refId < 0 && level >= ZBotDifficulty.Skilled &&
+                    ZAiGeometry.DistanceSquared(unit, mission.Order.x, mission.Order.y) <= 20L * 20 &&
+                    TryClaimFromFieldPost(unit)) completedFortRedeployments.Add(unit);
+                else if (ThreatAlongMove(unit, mission.Order.x, mission.Order.y, considerLethalRisk: true) == null)
+                    planned.Add(unit.Id);
+            }
+            foreach (var unit in completedFortRedeployments) fortRedeployments.Remove(unit);
+        }
+
+        bool TryClaimFromFieldPost(ZObject unit)
+        {
+            ZObject objective = null;
+            double best = 0;
+            foreach (var flag in objectives)
+            {
+                if (flag.Type != "flag" || world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) ||
+                    assigned.ContainsKey(flag.Id) || ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 280L * 280) continue;
+                double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: 12);
+                double value = FlagImportance(flag) / (1 + travel * .17);
+                if (value <= best || !CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, travel) ||
+                    !CanStageWithCover(unit, flag.CenterX, flag.CenterY, travel) ||
+                    ExposedCrateOnLeg(unit, flag.CenterX, flag.CenterY, travel + 3) != null ||
+                    !CanCompleteFlagRun(unit, flag, travel)) continue;
+                (objective, best) = (flag, value);
+            }
+            return objective != null && Issue(unit, objective, WpMode.Move, urgent: true,
+                reason: "Advance from an outer post to a reachable flag");
+        }
+
+        void RedeploySurplusFortDefense()
+        {
+            if (world.Time < nextCoveredFortRedeployment || world.Time < OpeningClaimEnd ||
+                !home.GetCreationMovePoint(out int gateX, out int gateY) ||
+                homeThreatened && (homeThreat.Deadline <= 16 || homeThreat.Enemy.AttackObject == home)) return;
+            nextCoveredFortRedeployment = world.Time + 1;
+            bool covered = CannonCovers(gateX, gateY);
+            int nearby = 0;
+            foreach (var unit in units)
+                if (ZAiGeometry.DistanceSquared(unit, gateX, gateY) <= 235L * 235 && !LeavingFort(unit)) nearby++;
+            int surplus = nearby - (covered ? 2 : 3);
+            if (surplus <= 0) return;
+            ZObject runner = null, objective = null, screen = null, outpost = null;
+            double best = double.PositiveInfinity;
+            double bestScreen = double.PositiveInfinity;
+            foreach (var unit in units)
+            {
+                if (!AvailableSurplus(unit)) continue;
+                foreach (var flag in world.Flags)
+                {
+                    if (ZAiGeometry.DistanceSquared(flag, gateX, gateY) < 260L * 260 || assigned.ContainsKey(flag.Id)) continue;
+                    if (!world.AreAllied(team, flag.Owner))
+                    {
+                        if (!world.CanCaptureFlag(team, flag)) continue;
+                        double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: Math.Min(best, 38));
+                        if (!double.IsFinite(eta) || !CanCompleteFlagRun(unit, flag, eta) ||
+                            ExposedCrateOnLeg(unit, flag.CenterX, flag.CenterY, eta + 3) != null) continue;
+                        best = eta;
+                        runner = unit;
+                        objective = flag;
+                    }
+                    else if (FrontPressure(flag, out _) > 0 && !OutpostAlreadyHasMobileCover(flag))
+                    {
+                        double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, before: Math.Min(bestScreen, 34));
+                        if (!double.IsFinite(eta) || !CanHoldTerritory(unit, flag, flag.CenterX, flag.CenterY, eta) ||
+                            ExposedCrateOnLeg(unit, flag.CenterX, flag.CenterY, eta + 3) != null) continue;
+                        bestScreen = eta;
+                        screen = unit;
+                        outpost = flag;
+                    }
+                }
+            }
+            bool dispatched = runner != null && Issue(runner, objective, WpMode.Move, reason: "Redeploy surplus mobile defense from the fort");
+            if (dispatched)
+                RememberRedeployment(runner, objective, best);
+            else if (screen != null && IssueMove(screen, outpost.CenterX, outpost.CenterY, "Screen a pressured outpost with surplus fort defense"))
+            {
+                RememberRedeployment(screen, outpost, bestScreen);
+                dispatched = true;
+            }
+            if (level >= ZBotDifficulty.Skilled && (!dispatched || surplus >= 2)) StageSurplusOnAnOuterApproach();
+
+            void StageSurplusOnAnOuterApproach()
+            {
+                ZObject staged = null, sector = null;
+                int postX = 0, postY = 0;
+                double travel = 0, lowestCost = double.PositiveInfinity;
+                foreach (var flag in world.Flags)
+                {
+                    double dx = flag.CenterX - gateX, dy = flag.CenterY - gateY;
+                    double distance = Math.Sqrt(dx * dx + dy * dy);
+                    if (distance < 360 || !sight.CanSee(flag.CenterX, flag.CenterY, false) ||
+                        (world.AreAllied(team, flag.Owner) ? FrontPressure(flag, out _) <= 0 : !world.CanCaptureFlag(team, flag))) continue;
+                    foreach (var unit in units)
+                    {
+                        if (!AvailableSurplus(unit)) continue;
+                        for (int side = -2; side <= 2; side++)
+                        {
+                            int x = gateX + (int)((dx * 292 - side * dy * 72) / distance);
+                            int y = gateY + (int)((dy * 292 + side * dx * 72) / distance);
+                            double eta = SalvageTravel(unit, x, y, before: Math.Min(18, lowestCost));
+                            double cost = eta + distance / 180 + Math.Abs(side) * .75;
+                            if (cost >= lowestCost || StageOccupied(x, y) ||
+                                !CanShiftTerritorialCover(unit, flag, x, y, eta) || !CanStageWithCover(unit, x, y, eta) ||
+                                ThreatAlongMove(unit, x, y, considerLethalRisk: true) != null ||
+                                RouteDamage(unit, x, y, eta + 1) >= unit.Health * .25 ||
+                                ExposedCrateOnLeg(unit, x, y, eta + 3) != null || !DirectEgress(unit, x, y)) continue;
+                            (staged, sector, postX, postY, travel, lowestCost) = (unit, flag, x, y, eta, cost);
+                        }
+                    }
+                }
+                if (staged != null && IssueMove(staged, postX, postY, "Stage surplus fort defense on a field approach"))
+                    RememberRedeployment(staged, sector, travel, watch: true);
+            }
+
+            bool DirectEgress(ZObject unit, int x, int y)
+            {
+                using var grid = world.Path.Kind(world.GridKindOf(unit));
+                return world.Path.DirectPathPossible(unit.LocX + 8, unit.LocY + 8, x, y, unit.IsRobot, false);
+            }
+
+            bool StageOccupied(int x, int y)
+            {
+                foreach (var ally in units)
+                    if (ZAiGeometry.DistanceSquared(ally, x, y) <= 56L * 56 || MaintainsDefense(ally, ZWaypoint.Move(x, y))) return true;
+                foreach (var mission in fortRedeployments.Values)
+                    if (Math.Abs(mission.Order.x - x) <= 56 && Math.Abs(mission.Order.y - y) <= 56) return true;
+                return false;
+            }
+
+            bool AvailableSurplus(ZObject unit) => unit != fortReserve && unit.CanAttack() && !planned.Contains(unit.Id) &&
+                unit.CanOverwriteWP() && !unit.Stunned && !unit.BehaviorDodging && unit.AttackObject == null && !LeavingFort(unit) &&
+                !IsFrontCover(unit) && !HoldingFront(unit) && !HoldingExit(unit) && !WithdrawalInProgress(unit) &&
+                !HasMissionOtherThanCombat(unit) && !HoldingSalvageOrder(unit) &&
+                ZAiGeometry.DistanceSquared(unit, gateX, gateY) <= 235L * 235;
+
+            void RememberRedeployment(ZObject unit, ZObject flag, double travel, bool watch = false) =>
+                fortRedeployments[unit] = (flag, flag.Owner, unit.Waypoints[0], world.Time + travel + (watch ? 18 : 4));
+
+            bool OutpostAlreadyHasMobileCover(ZObject flag)
+            {
+                foreach (var ally in units)
+                {
+                    if (ZAiGeometry.DistanceSquared(ally, flag.CenterX, flag.CenterY) <= 90L * 90 ||
+                        ally.Waypoints.Count != 0 && MaintainsDefense(ally, ZWaypoint.Move(flag.CenterX, flag.CenterY))) return true;
+                }
+                return false;
+            }
+
+            bool LeavingFort(ZObject unit)
+            {
+                if (unit.Waypoints.Count == 0) return false;
+                var order = unit.Waypoints[0];
+                if (order.mode is not (WpMode.Move or WpMode.Attack or WpMode.ForceMove)) return false;
+                long x = order.x - gateX, y = order.y - gateY;
+                return x * x + y * y > 235L * 235;
+            }
         }
 
         void ReviewFortExposure(int gateX, int gateY)
@@ -360,7 +554,8 @@ namespace OpenZ.Sim
                 double distance = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
                 bool inside = zone.Contains(enemy.CenterX, enemy.CenterY);
                 if (!inside && dx * enemy.Dx + dy * enemy.Dy < distance * 2 &&
-                    (sight.HasLimitedInformation || !SalvageOrder(enemy, home, WpMode.EnterFort)))
+                    (world.UseAi2026ObservedApproaches ? ObservedOrderTarget(enemy, WpMode.EnterFort) != home :
+                        sight.HasLimitedInformation || !SalvageOrder(enemy, home, WpMode.EnterFort)))
                     continue;
                 int edgeX = Math.Clamp(enemy.CenterX, zone.X, zone.X + zone.W);
                 int edgeY = Math.Clamp(enemy.CenterY, zone.Y, zone.Y + zone.H);

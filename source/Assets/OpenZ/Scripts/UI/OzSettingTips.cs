@@ -73,6 +73,7 @@ namespace OpenZ
             [OzVehicleSizeOption.Label] = OzVehicleSizeOption.Tip,                         // VEHICLE SIZE (OzVehicleSizeOption.cs)
             [OzRobotSizeOption.Label] = OzRobotSizeOption.Tip,                             // 1.5 R3.25 ROBOT SIZE (UI/OzRobotSizeOption.cs)
             [OzRangeRingsOption.Label] = OzRangeRingsOption.Tip,                           // 1.4 RANGE RINGS ON SELECTED UNITS: FADE (default) / ALWAYS (UI/OzRangeRingsOption.cs)
+            [OzGroupedRangeOption.Label] = OzGroupedRangeOption.Tip,
             [OzForkOptions.ChatLabel] = "CHAT SHORTCUT|Click and press the key that opens duel chat. ESC cancels. Chat is also available beside the command bar.|",
             [OzForceBarOption.Label] = OzForceBarOption.Tip,
             [OzBattleOptions.DamageLabel] = OzBattleOptions.DamageLabel + "|" + OzBattleOptions.DamageTip + "|",
@@ -112,7 +113,7 @@ namespace OpenZ
         static readonly (string label, int tab)[] TabRows =
         {
             ("MUSIC · SOUNDTRACK", TabMain), ("ANNOUNCER CHATTER", TabMain), (RobotChatterLabel, TabMain), (OzSettings.FullLabel, TabMain), (OzSettings.ResLabel, TabMain), ("HUD SCALE", TabMain), ("UI SCALE", TabMain), (OzHoverSounds.Label, TabMain),
-            ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
+            ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (OzGroupedRangeOption.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
             ("CAMERA SHAKE ON EXPLOSIONS", TabGame), (CalmLabel, TabGame), ("HIT FLASH ON DAMAGED UNITS", TabGame), (OzOverlapOption.Label, TabGame), (OzVehicleSizeOption.Label, TabGame), (OzRobotSizeOption.Label, TabGame),   // 1.5 R3.25: ROBOT SIZE right under VEHICLE SIZE
             (OzTacticalPause.Label, TabGame),                                                // 1.5 TACTICAL PAUSE: the GAME tab's last row
             (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzMapReadabilityOptions.FlagLabel, TabGame), (OzMapReadabilityOptions.BorderLabel, TabGame), (OzMapReadabilityOptions.TeamRingsLabel, TabGame),

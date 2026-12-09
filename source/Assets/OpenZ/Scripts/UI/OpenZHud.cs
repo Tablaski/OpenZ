@@ -442,7 +442,13 @@ namespace OpenZ
         /// <summary>UI click (sound coverage list: "UI click"). The audio track's AudioDirector re-points this key at its
         /// ui_click event; set ClickSound to a clip name (or null for silence).</summary>
         public static string ClickSound = "ui_click";
-        public static void UiClickSound() { var au = CombatAudio.I; if (au && !string.IsNullOrEmpty(ClickSound)) au.Play2D(ClickSound, 0.22f); }
+        public static void UiClickSound()
+        {
+            var au = CombatAudio.I;
+            float gain = OzAudio.InterfaceGain;
+            if (au && gain > 0.001f && !string.IsNullOrEmpty(ClickSound))
+                au.Play2D(ClickSound, 0.22f * gain);
+        }
 
         public void SetVisible(bool v)
         {

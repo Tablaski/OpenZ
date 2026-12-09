@@ -91,10 +91,14 @@ namespace OpenZ
         static bool shown; static float shownY, share, stepAt = -1f; static Camera lastCam;
         /// <summary>Two water surfaces closer in height than this are one (the water shader's own test, OzWaterObjReflect.hlsl).</summary>
         const float SameY = 0.06f;
+        const float VisibilityPadding = 2f;
 
         struct Pool { public Renderer r; public float y; }
         static readonly List<Pool> pools = new List<Pool>();
+        static readonly List<Renderer> mirrorSurfaces = new List<Renderer>();
         static readonly Plane[] planes = new Plane[6];
+        static readonly Plane[] visibilityPlanes = new Plane[6];
+        static bool probeVisibility;
         static bool dirty = true; static int tries; static float nextScan;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -103,6 +107,7 @@ namespace OpenZ
             Shader.SetGlobalVector(IdMirror, Vector4.zero);
             var args = System.Environment.GetCommandLineArgs();                                          // the fps bench's before run: OpenZ.exe ... -oz-water-mirror-off
             for (int i = 0; i < args.Length; i++) if (args[i] == "-oz-water-mirror-off") On = false;
+            probeVisibility = GameBoot.DevArg("-oz-mirror-frustum");
             if (run) return;
             var go = new GameObject("OZ_WaterMirror"); DontDestroyOnLoad(go);
             run = go.AddComponent<OzWaterMirror>();
@@ -124,7 +129,13 @@ namespace OpenZ
 
         void OnDestroy() { if (run == this) run = null; }
 
-        static void SceneLoaded(Scene s, LoadSceneMode m) { pools.Clear(); dirty = true; tries = 0; nextScan = 0f; pictureOk = false; shown = false; stepAt = -1f; lastCam = null; }   // 1.5 kit reflections_ease_r7: + the height in use
+        static void SceneLoaded(Scene s, LoadSceneMode m)
+        {
+            pools.Clear();
+            mirrorSurfaces.Clear();
+            dirty = true; tries = 0; nextScan = 0f;
+            pictureOk = false; shown = false; stepAt = -1f; lastCam = null;
+        }
 
         /// <summary>Is the reflection of objects asked for now (the player plays, not GRAPHICS QUALITY LOW)?</summary>
         static bool Wanted => On && Shader.GetGlobalVector(IdRefl).x > 0f && Shader.GetGlobalVector(IdLite).w < 0.5f;
@@ -168,6 +179,7 @@ namespace OpenZ
         static void Scan()
         {
             pools.Clear();
+            mirrorSurfaces.Clear();
             Shader a = Shader.Find("OpenZ/WaterStylized"), b = Shader.Find("OpenZ/WaterV4");
             if (a || b)
             {
@@ -176,6 +188,7 @@ namespace OpenZ
                 {
                     var r = all[i]; var m = r ? r.sharedMaterial : null; if (!m) continue;
                     var sh = m.shader; if (!sh || (sh != a && sh != b)) continue;
+                    if (probeVisibility) mirrorSurfaces.Add(r);
                     var bd = r.bounds; if (bd.size.y > 0.1f) continue;                                   // not a flat surface: it keeps the reflection it had
                     pools.Add(new Pool { r = r, y = bd.center.y });
                 }
@@ -221,12 +234,30 @@ namespace OpenZ
         static bool PlayerView(Camera c) =>
             c && c.cameraType == CameraType.Game && !c.orthographic && (c.targetTexture == null || c.CompareTag("MainCamera")) && c.TryGetComponent<RtsCamera>(out var r) && r.enabled;
 
+        // Include sloped surfaces that can sample the mirror near this height.
+        // Pad the bounds for shader displacement.
+        static bool WaterSeen(Camera cam, float y)
+        {
+            if (dirty || mirrorSurfaces.Count == 0) return true;
+            GeometryUtility.CalculateFrustumPlanes(cam, visibilityPlanes);
+            foreach (var renderer in mirrorSurfaces)
+            {
+                if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                var bounds = renderer.bounds;
+                bounds.Expand(2f * VisibilityPadding);
+                if (bounds.min.y <= y + SameY && bounds.max.y >= y - SameY
+                    && GeometryUtility.TestPlanesAABB(visibilityPlanes, bounds)) return true;
+            }
+            return false;
+        }
+
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             bool mine = false; float y = shownY;                                                         // 1.5 kit reflections_ease_r7: the height LateUpdate chose this frame
             bool player = Wanted && PlayerView(cam); if (player) lastCam = cam;                            // 1.5 kit reflections_ease_r7: the camera LateUpdate looks from
             // The shader samples no mirror at zero blend. Defer the draw until it becomes visible again.
-            if (player && shown && share > 0f && cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            if (player && shown && share > 0f && (!probeVisibility || WaterSeen(cam, y))
+                && cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
             {
                 var tt = cam.targetTexture; int div = Mathf.Clamp(Scale, 1, 4);
                 int w = Mathf.Max(64, (tt ? tt.width : cam.pixelWidth) / div), h = Mathf.Max(64, (tt ? tt.height : cam.pixelHeight) / div);

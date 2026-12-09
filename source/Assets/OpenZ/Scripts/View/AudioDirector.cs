@@ -485,6 +485,7 @@ namespace OpenZ
                 OzAudio.Set("SFX", PlayerPrefs.GetFloat("oz_vol_effects", 1f));
                 OzAudio.Set("Announcer", PlayerPrefs.GetFloat("oz_vol_voice", 1f));
                 OzAudio.Set("Robots", PlayerPrefs.GetFloat("oz_vol_robots", 1f));                      // ... and ROBOT VOICES (defaults 100 % = the mix as before)
+                OzAudio.Set(OzUiVolume.Bus, OzUiVolume.Saved);
             }
             catch (Exception ex) { Debug.LogWarning("[AudioDirector] user volumes: " + ex.Message); }
         }

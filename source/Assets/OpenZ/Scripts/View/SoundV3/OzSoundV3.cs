@@ -683,6 +683,7 @@ namespace OpenZ
             if (bus == "SFX") AudioDirector.PreviewBus("ui_preview_sfx");
             else if (bus == "Voice" || bus == "Announcer") AudioDirector.PreviewBus("ui_preview_voice");
             else if (bus == "Robots") AudioDirector.PreviewBus("vo_select_generic");
+            else if (bus == OzUiVolume.Bus) AudioDirector.UI("ui_click");
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -134,6 +135,18 @@ namespace OpenZ
 
         /// <summary>19901 -> "19 901".</summary>
         public static string Group(int n) => n.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ');
+
+        static readonly Regex ScoreBreaks = new Regex(@"(?<=\d) (?=\d{3}(?!\d))|(?<=[A-Za-z]) (?=\d)", RegexOptions.CultureInvariant);
+
+        // Keep the rank and its score together when a tooltip wraps.
+        internal static string KeepScoreLabelsTogether(string text)
+        {
+            text = ScoreBreaks.Replace(text, "\u00A0");
+            foreach (var rank in Ladder)
+                if (rank.name.IndexOf(' ') >= 0)
+                    text = text.Replace(rank.name, rank.name.Replace(' ', '\u00A0'));
+            return text;
+        }
 
         // ------------------------------------------------------------------ a match that does not count
         /// <summary>Set while something in this match keeps it out of the table (the testing overlay put units on the map); the

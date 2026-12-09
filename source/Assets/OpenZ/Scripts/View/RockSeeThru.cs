@@ -167,6 +167,18 @@ namespace OpenZ
 
         void UpdateOcclusion()
         {
+            // First-person cameras need intact scenery, including during the glide back to the RTS view.
+            if (OzFpsView.On)
+            {
+                if (ActiveCount != 0 || weight.Count != 0)
+                {
+                    weight.Clear();
+                    lastPos.Clear();
+                    Clear();
+                }
+                return;
+            }
+
             var g = ZGame.I;
             if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
             if (!cam) { var rc = FindFirstObjectByType<RtsCamera>(); if (rc) cam = rc.GetComponent<Camera>(); }

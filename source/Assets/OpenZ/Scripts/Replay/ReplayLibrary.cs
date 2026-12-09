@@ -131,13 +131,16 @@ namespace OpenZ.Replay
                 return (path, portfolio, null);
             }
 
-            var definition = OzAiMapGallery.Definition(id);
-            if (definition == null || !Application.CanStreamedLevelBeLoaded(definition.Scene))
+            // Keep the converted map addressable by old recordings when the official level replaces it in the gallery.
+            string scene = id == "SM10"
+                ? "Packages/org.openz.aimaps/Scenes/SM10_Converted.unity"
+                : OzAiMapGallery.Definition(id)?.Scene;
+            if (scene == null || !Application.CanStreamedLevelBeLoaded(scene))
                 return (null, null, "The recorded map is unavailable.");
             var grid = Resources.Load<TextAsset>($"OpenZ/Maps/{id}_grid");
             if (!grid || !MatchesMap(header.MapHash, grid.bytes))
                 return (null, null, "The installed map differs from the recorded map.");
-            return (definition.Scene, null, null);
+            return (scene, null, null);
         }
 
         static bool MatchesMap(string expected, byte[] grid)

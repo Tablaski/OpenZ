@@ -27,7 +27,9 @@ namespace OpenZ
 
         MeshFilter mf; MeshRenderer mr; Mesh mesh;
         Vector3[] verts, norms; Vector2[] uvs; Color32[] cols; int[] tris;
+        Vector3[] ctrl = System.Array.Empty<Vector3>();
         Vector3[] path = new Vector3[0];
+        Vector3[] frameN, frameB;
 
         void OnEnable()
         {
@@ -61,7 +63,7 @@ namespace OpenZ
 
             // control points: every span gets a sagging midpoint (gravity in world space)
             int nCtrl = points.Length * 2 - 1;
-            var ctrl = new Vector3[nCtrl];
+            if (ctrl.Length != nCtrl) ctrl = new Vector3[nCtrl];
             for (int i = 0; i < points.Length; i++)
             {
                 ctrl[i * 2] = points[i].position;
@@ -73,7 +75,12 @@ namespace OpenZ
             }
             int nSeg = (nCtrl - 1) * segmentsPerSpan / 2;
             nSeg = Mathf.Max(nSeg, 4);
-            if (path.Length != nSeg + 1) path = new Vector3[nSeg + 1];
+            if (path.Length != nSeg + 1)
+            {
+                path = new Vector3[nSeg + 1];
+                frameN = new Vector3[nSeg + 1];
+                frameB = new Vector3[nSeg + 1];
+            }
             for (int k = 0; k <= nSeg; k++)
             {
                 float u = (float)k / nSeg * (nCtrl - 1);
@@ -93,7 +100,6 @@ namespace OpenZ
             var inv = transform.worldToLocalMatrix;
             Vector3 tPrev = (path[1] - path[0]).normalized;
             Vector3 n0 = Vector3.Cross(tPrev, Vector3.up); if (n0.sqrMagnitude < 1e-6f) n0 = Vector3.Cross(tPrev, Vector3.right); n0.Normalize();
-            var frameN = new Vector3[nSeg + 1]; var frameB = new Vector3[nSeg + 1];
             for (int k = 0; k <= nSeg; k++)
             {   // parallel transport: no twisting when the belt swings
                 var tk = (path[Mathf.Min(k + 1, nSeg)] - path[Mathf.Max(k - 1, 0)]).normalized;

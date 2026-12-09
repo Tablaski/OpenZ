@@ -94,7 +94,7 @@ namespace OpenZ
             bOptions = Big("OPTIONS", HudButtonStyle.Normal, () => { if (showControls) OzSfx.Ui("ui_tab_switch"); showControls = false; });
             bControls = Big("CONTROLS", HudButtonStyle.Normal, () => { if (!showControls) OzSfx.Ui("ui_tab_switch"); showControls = true; buildKeyOptions?.Cancel(); });
             if (!onlineSkirmish)
-                bRestart = Big("RESTART LEVEL", HudButtonStyle.Normal, () => OzConfirm.Ask("RESTART THE LEVEL?", "THE MATCH STARTS OVER FROM THE BEGINNING.", () => OzScenes.Restart(), id => OzSfx.Ui(id), canvas.sortingOrder + 10));
+                bRestart = Big("RESTART LEVEL", HudButtonStyle.Normal, () => OzConfirm.Ask("RESTART THE LEVEL?", "THE MATCH STARTS OVER FROM THE BEGINNING.", RestartFromPause, id => OzSfx.Ui(id), canvas.sortingOrder + 10));
             if (duel && !onlineSkirmish)
             {
                 bRestart.OnClick = c => { Close(); OpenZ.Multiplayer.DuelRuntime.I.RequestRestart(); };
@@ -544,6 +544,13 @@ namespace OpenZ
             PlayerPrefs.Save();                                                                              // menu_exe_v1: sliders / speed saved when the menu closes
             game.paused = wasPaused;
             Time.timeScale = Multiplayer.DuelRuntime.MatchPlayPaused ? 0f : prevScale > 0f ? prevScale : 1f;
+        }
+
+        void RestartFromPause()
+        {
+            // Close before loading so OnDestroy cannot restore the old scene's slowed clock.
+            Close();
+            OzScenes.Restart();
         }
 
         // duel menu keyboard ownership

@@ -98,7 +98,9 @@ namespace OpenZ
             }
             if (pressedAt < 0f) return;
             if (bindingVersion == OzBindings.Version && OzBindings.Released(action))
-                ShowBorders = Time.unscaledTime - pressedAt < HoldSeconds && !ShowBorders;
+            {
+                if (Time.unscaledTime - pressedAt < HoldSeconds) ShowBorders = !ShowBorders;
+            }
             else if (bindingVersion == OzBindings.Version && OzBindings.Held(action)) return;
             pressedAt = -1f;
         }

@@ -136,7 +136,7 @@ namespace OpenZ
         string NoteText()
         {
             var best = OzHighScores.Best(game.level, game.ShownDifficulty, game.SoloAi2026);
-            string bestText = best != null ? " · BEST " + OzHighScores.Group(best.score) : "";
+            string bestText = best != null ? OzHighScores.KeepScoreLabelsTogether(" · BEST " + OzHighScores.Group(best.score)) : "";
             if (scoreWhy != null) return scoreWhy + (kind == "victory" ? "" : bestText);
             if (scorePlace == 1) return "NEW RECORD · " + game.level + " · " + OzHighScores.DifficultyLabel(game.ShownDifficulty, game.SoloAi2026);   // 1.4 MAYHEM: "NEW RECORD · L02 · MAYHEM"
             if (scorePlace > 1) return "PLACE " + scorePlace + " OF THE TOP " + OzHighScores.TableSize + bestText;
@@ -146,12 +146,12 @@ namespace OpenZ
         string BreakdownTip()
         {
             var p = scoreParts;
-            return "SCORE " + OzHighScores.Group(p.total) + "|"
+            return OzHighScores.KeepScoreLabelsTogether("SCORE " + OzHighScores.Group(p.total) + "|"
                  + "Victory " + OzHighScores.Group(p.victory) + "\n"
                  + "Speed " + OzHighScores.Group(p.speed) + " (9 000 minus 5 per second, for a victory)\n"
                  + "Combat " + OzHighScores.Group(p.combat) + " (3 000 x kills / kills + losses)\n"
                  + "Territory " + OzHighScores.Group(p.territory) + " (3 000 x zones held / zones)\n"
-                 + OzHighScores.LadderTip() + "|";
+                 + OzHighScores.LadderTip() + "|");
         }
 
         /// <summary>The level's table for the hover of the right half (OzHighScores.TableLines: place, rank, score, mission time).</summary>
@@ -164,7 +164,7 @@ namespace OpenZ
             var progress = OzHighScores.Progress(game.level, difficulty, ai);
             if (progress != null)
                 lines += $"\n{progress.Results}\n{progress.kills} killed / {progress.losses} lost / {progress.built} built";
-            return OzHighScores.TableTitle(game.level, difficulty, ai) + "|" + lines + "|";
+            return OzHighScores.TableTitle(game.level, difficulty, ai) + "|" + OzHighScores.KeepScoreLabelsTogether(lines) + "|";
         }
 
         // ------------------------------------------------------------------ reveal (Animate)

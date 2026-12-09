@@ -75,6 +75,13 @@ Shader "OpenZ/WaterV4"
         _Absorption ("Absorption per m (R, G, B): red dies first", Vector) = (2.276, 0.517, 0.362, 0)
         _LightNeutral ("Water light hue removed (0 = the sun's own colour)", Range(0, 1)) = 0.85
         _Refraction ("Refraction (m of bed shift at full ripple slope)", Range(0, 0.5)) = 0.12
+        [Header(Level 10 ice kit l10_u3)] [Toggle(_WATER_L10_ICE)] _L10Ice ("Level 10 ice (mask R over 0.15 = ice)", Float) = 0
+        [NoScaleOffset] _L10IceMask ("Ice mask (L10_ice_mask: R thickness, G crack density, B dust), environment frame", 2D) = "black" {}
+        [NoScaleOffset] _L10IceNormal ("Ice normal (T_Ice_Normal, 2 m tile)", 2D) = "bump" {}
+        [NoScaleOffset] _L10IceWide ("Wide cracks (T_IceCracks_Wide, 24 m tile)", 2D) = "black" {}
+        [NoScaleOffset] _L10IceFine ("Fine cracks (T_IceCracks_Fine, 16 m tile)", 2D) = "black" {}
+        [NoScaleOffset] _L10IceClarity ("Clarity (T_Ice_Clarity: R milky, G bubbles, A depth)", 2D) = "black" {}
+        [NoScaleOffset] _L10IceFrost ("Frost noise (T_Ice_FrostNoise)", 2D) = "gray" {}
         _EdgeFade ("Waterline softening (m of depth)", Range(0.001, 0.2)) = 0.012
         [Header(Wrecks and swimmers in the water  kit water_depth_soft 1.5)]
         _ObjectClarity ("Object under the surface: m to 63 % of its opacity", Range(0.05, 3)) = 0.55
@@ -297,6 +304,7 @@ Shader "OpenZ/WaterV4"
             #pragma shader_feature_local_fragment _WATER_NO_OPAQUE
             #pragma shader_feature_local_fragment _WATER_NO_DEPTH
             #pragma shader_feature_local_fragment _WATER_NO_ADDITIONAL_LIGHTS
+            #pragma shader_feature_local_fragment _ _WATER_L10_ICE   // 1.6 kit l10_u3: level 10's ice (OzL10Ice.hlsl)
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
@@ -313,6 +321,12 @@ Shader "OpenZ/WaterV4"
             #include "OpenZWaterContact.hlsl"                                       // water_depth_soft (1.5): wrecks, pieces and swimmers in the water
             #include "OpenZWaterBlast.hlsl"   // 1.5 kit water_blast_r6 (A16): the stamps a blast leaves in the water (View/OzWaterBlast.cs)
             #include "OzWaterObjReflect.hlsl"
+            #if defined(_WATER_L10_ICE)
+            #include "OzL10Ice.hlsl"
+            #include "OzL10Shore.hlsl"
+            #include "OzL10SinkClear.hlsl"
+            float4 _OzL10RippleShade;  // Wake shading on The Wall. x gain, y limit, z lift.
+            #endif
 
             TEXTURE2D(_RippleNormal); SAMPLER(sampler_RippleNormal);
             TEXTURE2D(_FlowMap);      SAMPLER(sampler_FlowMap);
@@ -600,18 +614,31 @@ Shader "OpenZ/WaterV4"
                 half across = (half)saturate(d / 0.75);
                 half isTerrain = 1.0;
             #endif
+            #if defined(_WATER_L10_ICE)
+                // 1.6 kit l10_shores16 (shore cure 29 Nov): the map's open water reads the picture that cuts the snow ground (l10: x weight, y metres into the
+                // water, z colour depth, w rim); no channel depth from level 2's bed map. l10.x = 0 under intact ice, on the land side and outside the map: as before
+                half4 iceM = OzL10IceMask(xz); half iceK = OzL10IceCover(iceM);
+                half4 l10 = OzL10ShoreRead(xz, iceK);
+                extra *= (float)(1.0 - l10.x);
+            #endif
                 // water_depth_soft (1.5): over a wreck, a piece or a swimmer (not the terrain bed, inside its waterline outline) the water takes its
                 // REAL depth (the bed map's virtual channel depth is for the bed only: added over a hull 0.1 m under it made the water 64-95 % opaque
                 // there, so the hull looked cut off on a solid surface) with a softer waterline
                 half2 wc = OzWaterContacts(positionWS, d, t, mPerPx, _ContactRingWidth, _ContactRippleReach, _ContactRippleSpeed);
                 half3 wkH = OzWaterWakeHull(positionWS, d);   // 1.5 kit bizon_ripple_r6 (A2): the wading hull: x over its submerged part, z its flanks; no Bizon in water = 0
                 half objK = max(wc.y, wkH.x) * (1.0 - isTerrain);   // 1.5 kit bizon_ripple_r6 (A2): the water over the submerged hull is as clear as over a wreck (no ring comes with it)
+            #if defined(_WATER_L10_ICE)
+                objK = lerp(objK, max(wc.y, wkH.x), l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): wrecks, swimmers and wading hulls keep their clear water (the contact lists know them)
+            #endif
                 edge = (half)saturate(d / max(lerp(_EdgeFade, _ObjectEdgeFade, (float)objK), 1e-4));
                 float dv = d + extra * smoothstep(0.02, 0.3, d) * (1.0 - objK);     // virtual depth (water_depth_soft: not over a contact)
                 // lagoon shelf: the first _ShelfWidth m from the waterline read as a shallow sand shelf, so the bright aqua
                 // rim is wide enough to see from 70 m (the real bank drops to 0.56 m within 0.5 m)
                 half shelf = (half)smoothstep(0.0, max(_ShelfWidth, 1e-3), max(sd, 0.0));
                 float dvC = dv * lerp(_ShelfScale, 1.0, shelf);                       // colour, opacity and bed tint depth
+            #if defined(_WATER_L10_ICE)
+                dvC = lerp(dvC, (float)l10.z * max(_DeepDepth, 0.1) * 1.25, (float)l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): the colour depth from the picture (shallow at the line, deep _OzL10ShoreWater.z m out)
+            #endif
 
                 // ---- ripples -> normal (calmer at the overview so nothing shimmers); two-phase flow along every branch
                 float2 vel = WaterFlowVelocity(xz);
@@ -629,6 +656,11 @@ Shader "OpenZ/WaterV4"
                 slope += OzWaterContactSlope();   // 1.5 kit water_rings_rest_r6: the ripples round wrecks, pieces, swimmers and dipping hulls as the water's own slope (open arcs; no pale ring line); none near = + 0
                 half3 wk = OzWaterWake(positionWS, t, mPerPx);   // 1.5 kit bizon_ripple_r6 (A2): the ripples a wading hull leaves in the water (slope) and its churn (z)
                 slope = slope * (half)(1.0 - 0.6 * wk.z) + wk.xy;   // 1.5 kit bizon_ripple_r6 (A2): churned water has calmer small waves; no stamp = exactly as before
+            #if defined(_WATER_L10_ICE)
+                // 1.6 kit l10_u3: the ice has its own still surface (kit l10_shores16 (shore cure 29 Nov): iceM / iceK are read above, with the shore picture)
+                float2 iceUV = positionWS.xz * 0.5, iceDuvX = ddx(iceUV), iceDuvY = ddy(iceUV);   // 1.6 kit l10_ice_gloss_back_fix1: the ice read's derivatives, taken outside the branch
+                [branch] if (iceK > 0.001) slope = lerp(slope, OzL10IceSlopeFar(positionWS, iceDuvX, iceDuvY), iceK);   // 1.6 kit l10_ice_gloss_back_fix1: the ice's surface (the old 2 m read, hex-tiled: no repetition; OzL10Ice.hlsl) only where there is ice, as the ice branches below (open water no longer pays for it)
+            #endif
                 half3 n = normalize(half3(slope.x, 1.0, slope.y));
                 half3 V = GetWorldSpaceNormalizeViewDir(positionWS);
 
@@ -700,11 +732,34 @@ Shader "OpenZ/WaterV4"
                 bodyAlb = lerp(bodyAlb, _DeepPatchColor.rgb, patchK);
                 half tone = (half)(WaterValueNoise(xz / _SurfaceNoiseScale + float2(0.05, 0.03) * t) * 2.0 - 1.0);
                 bodyAlb *= 1.0 + _SurfaceNoise * tone;
+            #if defined(_WATER_L10_ICE)
+                bodyAlb = lerp(bodyAlb, (half3)_OzL10ShoreRimCol.rgb, l10.w * l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): the narrow pale rim at the line
+            #endif
                 half bodyLum = dot(bodyAlb, kLuma);
                 bodyAlb = lerp(bodyAlb, bodyLum.xxx, _NightDesaturate * night) * (1.0 - _NightDarken * night);
                 half A = _OpacityMax * (half)(1.0 - exp(-dvC / max(_Clarity, 1e-3)));
                 A = lerp(A, min(A, _ObjectOpacityMax * (half)(1.0 - exp(-d / max(_ObjectClarity, 1e-3)))), objK);   // water_depth_soft: the part under the surface shows faintly
+            #if defined(_WATER_L10_ICE)
+                // 1.6 kit l10_shores16 (shore cure 29 Nov): opaque from the line outward (no mesh border, bank or bed can show through); over a contact the part under the surface still shows faintly
+                A = lerp(A, lerp((half)1.0, min((half)1.0, _ObjectOpacityMax * (half)(1.0 - exp(-d / max(_ObjectClarity, 1e-3)))), objK), l10.x);
+                half sinkK = 0.0;   // 1.6 kit l10_sink_clear (N37): the sinking place's weight here (0 = none; read again at the bed tint below)
+                [branch] if (_OzL10SinkN > 0.5) A = OzL10SinkClearA(A, positionWS, sceneWS, d, iceK, sinkK);   // 1.6 kit l10_sink_clear (N37): see-through over a hull just under the surface; no hull sinking = A untouched, sinkK 0
+            #endif
                 half3 body = bodyAlb * lightN;
+            #if defined(_WATER_L10_ICE)
+                // water is opaque from the line outward (A above), so the slope of the things in the water (a wading hull's wake, laps, blast stamps, the
+                // ripples round wading robots and dipping hulls) has no bed to bend as on the level 2 river: here it also shades the water's own colour,
+                // a crest turned away from the eye a little lighter, one turned toward it a little darker; no line, no ring. The lake's own small waves
+                // are not in it. Not on the ice (iceK), not on the land side (l10.x). Unset global = 0 = as before.
+                [branch] if (_OzL10RippleShade.x > 0.0)
+                {
+                    half2 evS = wb.xy + wk.xy + OzWaterContactSlope();
+                    half2 vxz = (half2)SafeNormalize(float3(V.x, 0.0, V.z)).xz;
+                    half rs = -dot(evS, vxz) * (half)_OzL10RippleShade.x + length(evS) * (half)_OzL10RippleShade.z;
+                    rs = clamp(rs, -(half)_OzL10RippleShade.y, (half)_OzL10RippleShade.y);
+                    body *= (half)1.0 + rs * (half)(1.0 - iceK) * (half)saturate(l10.x);
+                }
+            #endif
 
                 // ---- sky reflection x Fresnel
                 half NdotV = saturate(dot(n, V));
@@ -810,6 +865,10 @@ Shader "OpenZ/WaterV4"
                     foam = max(foam, smoothstep((half)0.04, (half)0.5, ringHit) * (half)(0.5 + 0.5 * nz.r) * isTerrain);
                 }
             #endif
+            #if defined(_WATER_L10_ICE)
+                // 1.6 kit l10_shores16 (shore cure 29 Nov): no lapping foam lines, bands or bed foam on level 10's open water (they followed level 2's bed map and every shallow mesh); the contact ring stays
+                foam = lerp(foam, wc.x * _ContactRing * (half)(0.55 + 0.45 * nz.r) * (1.0 - objK), l10.x);
+            #endif
                 foam *= (half)(1.0 - wkH.z);   // 1.5 kit bizon_ripple_r6 (A2): no pale foam line / soft ring along the wading hull's flanks (OzWaterWakeHull z)
                 [branch] if (wk.z > 0.002)   // 1.5 kit bizon_ripple_r6 (A2): a few foam flecks on churned water (through moving noise; they erode as the patch dies)
                 {
@@ -842,6 +901,14 @@ Shader "OpenZ/WaterV4"
             #if defined(_WATER_NO_OPAQUE)
                 surf = surf * fogVis + unity_FogColor.rgb * ((1.0 - fogVis) * cover);
                 S *= fogVis;
+            #if defined(_WATER_L10_ICE)
+                [branch] if (iceK > 0.001)   // 1.6 kit l10_u3: LOW (no opaque texture): the ice over the water colour
+                {
+                    half3 iceC = OzL10IceShade(positionWS, V, n, iceM, body, sunColor, L, mainLight.shadowAttenuation, ambient, sky, night, 0);
+                    iceC = iceC * fogVis + unity_FogColor.rgb * (1.0 - fogVis);
+                    surf = lerp(surf + S, iceC, iceK); S *= 0.0; cover = lerp(cover, (half)1.0, iceK);
+                }
+            #endif
                 return half4((surf + S) * edge, cover * edge);
             #else
                 // ---- the bed: refracted (metres of shift -> screen UV at this depth), never anything above the water
@@ -895,6 +962,9 @@ Shader "OpenZ/WaterV4"
                 half caLight = 0.0;
                 if (_CausticsStrength > 0.0)
                     caLight = WaterCaustics(bedWS.xz, t, slope, mPerPx) * caFade;
+            #if defined(_WATER_L10_ICE)
+                caLight *= (half)(1.0 - iceK);   // 1.6 kit l10_u3: no moving caustics under ice
+            #endif
                 half3 sunN = WaterNeutral(sunColor) * saturate(L.y);
                 bed += bedAlbRef * sunN * (caLight * _CausticsStrength);
                 // a small untinted share of the web on the surface (light dancing on the water), under the foam
@@ -903,6 +973,9 @@ Shader "OpenZ/WaterV4"
                 // the bed seen through the water: a pale-aqua -> aqua tint (ramps in over _BedTintDepth, luminance capped:
                 // the bed never glows) x per-channel absorption along the virtual depth (red dies first); at night the
                 // tint desaturates and the bed darkens with the body
+            #if defined(_WATER_L10_ICE)
+                [branch] if (sinkK > 0.0) dvC = lerp(dvC, dBed, (float)sinkK);   // 1.6 kit l10_sink_clear (N37): over a sinking hull the tint and absorption below follow its real depth (clear just under the surface, the deep colour further down); no hull sinking = sinkK 0, dvC untouched
+            #endif
                 half kt = (half)smoothstep(0.0, max(_BedTintDepth, 1e-3), dvC);
                 half3 tint = lerp(WaterTint(_BedTintShallow.rgb), WaterTint(_BedTint.rgb), kt);
                 tint = lerp(tint, dot(tint, kLuma).xxx, _NightDesaturate * night);
@@ -913,11 +986,23 @@ Shader "OpenZ/WaterV4"
                 surf = surf * fogVis + unity_FogColor.rgb * ((1.0 - fogVis) * cover);
                 S *= fogVis;
                 half3 outC = surf + S + bedSeen * trans;
+            #if defined(_WATER_L10_ICE)
+                [branch] if (iceK > 0.001)   // 1.6 kit l10_u3: the ice over the water seen through it (body over the refracted bed)
+                {
+                    half3 iceC = OzL10IceShade(positionWS, V, n, iceM, OzL10BedClamp(body * A + bedSeen * (1.0 - A), lightN), sunColor, L, mainLight.shadowAttenuation, ambient, sky, night, 1);
+                    iceC = iceC * fogVis + unity_FogColor.rgb * (1.0 - fogVis);
+                    outC = lerp(outC, iceC, iceK);
+                }
+            #endif
                 // (_OZWaterObjRefl, View/OzWaterPlayCalm.cs), off on GRAPHICS QUALITY LOW (_OZWaterLite.w); unset = 0 = as before
                 if (_OZWaterObjRefl.x > 0.0 && _OZWaterLite.w < 0.5)
                 {
                     half4 ro = OzWaterObjReflect(positionWS, n, V, screenUV);
+                #if defined(_WATER_L10_ICE)
+                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis * OZL10_ICE_REFLK(iceK));
+                #else
                     outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis);
+                #endif
                 }
                 return half4(outC * edge, edge);
             #endif

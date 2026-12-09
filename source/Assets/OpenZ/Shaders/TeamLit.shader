@@ -98,6 +98,7 @@ Shader "OpenZ/TeamLit"
         [Header(Misc)]
         [Toggle] _FlatShade ("Flat low-poly facets (face normals)", Float) = 0
         _NightClass ("Night class (night_v2): -1 auto, 0 environment, 1 unit, 2 building, 3 map item", Float) = -1
+        _SnowOff ("Exclude this material from The Wall's snow cover", Float) = 0
         [Header(unitlook_v2 clean unit shading set by OpenZ Look Unit look v2)]
         [Toggle] _UnitLook ("Unit look: clean unit shading (OpenZUnitLook.hlsl)", Float) = 0
         [Toggle] _PaintFromAlpha ("Unit look: paint mask = texture alpha (the *_clean.png albedos)", Float) = 0
@@ -187,6 +188,7 @@ Shader "OpenZ/TeamLit"
             float4 _OzWindPalm; float4 _OzWindPalm2;   // palm_wind (PalmWind.cs run-time palm copies only; w 0 = still)
             float4 _OZEmptyV1;   // k98b, items 170 / 170b / 170c: the empty v2 look (per renderer, View/OzV2EmptyLook.cs)
             float4 _OZEmptyDisc;   // item 198: a hatch drawn in the turret mesh: mesh x, z, radius (m), its step over the body grey
+            half _SnowOff;
         CBUFFER_END
         float _OZLavaY;   // DV152 level 7: the lava surface height (global, View/OzLava.cs); the heat glow is strongest there
         // night package (NightGrade): 0 by day .. 1 at night, and the cool moonlit rim colour (linear), globals
@@ -326,6 +328,7 @@ Shader "OpenZ/TeamLit"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fragment _ OZ_L10_WINTER
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -342,6 +345,9 @@ Shader "OpenZ/TeamLit"
             TEXTURE2D(_OzAiV5GroundPaint);
             #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
             #include "OpenZRust.hlsl"
+            #if defined(OZ_L10_WINTER)
+            #include "OzSnowCover.hlsl"
+            #endif
 
             // the sun's normal-offset shadow bias moves from the CASTER to the RECEIVER. URP's ApplyShadowBias pushed every caster
             // vertex inward along its OWN normal; the cliffs, rocks, radar and every flat-shaded low-poly model carry split normals
@@ -762,6 +768,11 @@ Shader "OpenZ/TeamLit"
                     s.metallic = mm.r * (1 - teamMask); s.smoothness = mm.a;
                 }
                 s.smoothness = lerp(s.smoothness, 0.06h, ozRust); s.metallic *= 1 - ozRust;
+            #if defined(OZ_L10_WINTER)
+                half snowClass = OZNightClass();
+                [branch] if (_OzSnowAmount > 0.001 && _SnowOff < 0.5 && (snowClass < 0.5 || abs(snowClass - 2.0) < 0.5))
+                    OzSnowCoverApply(s, i.positionWS, normalize(i.normalWS), teamMask, snowClass > 1.5 ? (half)0.25 : (half)0.0);
+            #endif
 
                 // fort_v2: emission map (windows, roof lamps), faded in with the night; black tint = off (default)
                 s.emission += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionMapColor.rgb

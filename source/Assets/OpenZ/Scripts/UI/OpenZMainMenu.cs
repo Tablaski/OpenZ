@@ -342,6 +342,7 @@ namespace OpenZ
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX");
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer");
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots");
+            AddSlider(mp, 2, 0, OzUiVolume.Label, OzUiVolume.Pref, OzUiVolume.Bus);
             int hoverLabelIndex = hots.Count;
             hoverSounds = new OzHoverSounds(p, w, (button, select) =>
             {
@@ -430,7 +431,7 @@ namespace OpenZ
         void AddSlider(RectTransform p, int row, int col, string label, string key, string bus)
         {
             float full = OptW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
-            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzLayout.OptSliderY0 + OzLayout.OptSliderStep * row;
+            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);
             int j = row * 2 + col;
             var s = new Slider { key = key, bus = bus, v = PlayerPrefs.GetFloat(key, 1f), w = w };                // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
@@ -443,7 +444,8 @@ namespace OpenZ
             s.thumb = Hud.Kit(s.track, "Thumb", "Buttons/slider_thumb", new OzRect(0, -6, 14, 20), OzKit.Available ? (Color?)null : OzUi.Ink, Image.Type.Simple);
             var hot = Hud.Node("SliderHot" + j, p).Place(new OzRect(x - 4, y + 10, w + 8, 30));
             AddHot(hot, View.Main, null, null, null, null, Side.Options);
-            optTips[hot] = bus == "Music" ? OzSettingTips.Music : bus == "SFX" ? OzSettingTips.Effects : bus == "Robots" ? OzSettingTips.Robots : OzSettingTips.Announcer;
+            optTips[hot] = bus == "Music" ? OzSettingTips.Music : bus == "SFX" ? OzSettingTips.Effects
+                : bus == "Robots" ? OzSettingTips.Robots : bus == OzUiVolume.Bus ? OzUiVolume.Tip : OzSettingTips.Announcer;
             sliders.Add(s);
             ShowSlider(s);
         }
@@ -1716,7 +1718,9 @@ namespace OpenZ
             }
             if (clip == null) return;
             if (!sfxSrc) { sfxSrc = gameObject.AddComponent<AudioSource>(); sfxSrc.playOnAwake = false; sfxSrc.spatialBlend = 0f; sfxSrc.ignoreListenerPause = true; }
-            sfxSrc.PlayOneShot(clip, vol * OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f)));
+            float interfaceGain = OzAudio.InterfaceGain;
+            if (interfaceGain > 0.001f)
+                sfxSrc.PlayOneShot(clip, vol * interfaceGain * OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f)));
         }
 
         float MusicFallbackVolume => 0.35f * PlayerPrefs.GetFloat("oz_vol_music", 1f);

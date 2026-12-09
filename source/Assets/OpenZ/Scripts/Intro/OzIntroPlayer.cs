@@ -1976,7 +1976,9 @@ namespace OpenZ.Intro
             if (!hit) return;
             skipped = true; leaving = true; leaveAt = Time.unscaledTime;
             if (!click) click = Resources.Load<AudioClip>("OpenZ/Audio/Sfx/sd_ui_click_a");
-            if (click) AudioSource.PlayClipAtPoint(click, uiCam.transform.position, 0.6f);
+            float interfaceGain = OzUiVolume.Saved;
+            if (click && interfaceGain > 0.001f)
+                AudioSource.PlayClipAtPoint(click, uiCam.transform.position, 0.6f * interfaceGain);
             Debug.Log($"[OpenZ Intro] skipped at {t:0.00} s ({(kb != null && kb.spaceKey.wasPressedThisFrame ? "SPACE" : kb != null && kb.escapeKey.wasPressedThisFrame ? "ESC" : "click")})");
         }
 

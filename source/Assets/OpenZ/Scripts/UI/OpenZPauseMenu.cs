@@ -190,6 +190,7 @@ namespace OpenZ
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX", v => OzAudio.Set("SFX", v), OzSettingTips.Effects);
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer", v => OzAudio.Set("Announcer", v), OzSettingTips.Announcer);
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots", v => OzAudio.Set("Robots", v), OzSettingTips.Robots);
+            AddSlider(mp, 2, 0, OzUiVolume.Label, OzUiVolume.Pref, OzUiVolume.Bus, v => OzAudio.Set(OzUiVolume.Bus, v), OzUiVolume.Tip);
             hoverSounds = new OzHoverSounds(p, w, (button, select) => button.OnClick = _ => select(), id => OzSfx.Ui(id));
             toggles.Add(new Toggle { row = hoverSounds.Row, label = OzHoverSounds.Label, tab = OzSettingTips.TabMain });
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => { PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0); ApplyEdgeScroll(); });
@@ -246,6 +247,7 @@ namespace OpenZ
             { var rz = toggles[toggles.Count - 1]; rz.row.OnClick = c => { OzRobotSizeOption.Step(c.right || c.shift ? -1 : Arrow(rz)); OzSfx.Ui("ui_tab_switch"); }; rz.row.OnRightClick = c => OzRobotSizeOption.Step(-1); }
             AddToggle(p, toggles.Count, OzRangeRingsOption.Label, null, null, true);                       // 1.4 RANGE RINGS ON SELECTED UNITS: FADE (default) / ALWAYS, oz_range_rings, live (UI/OzRangeRingsOption.cs); GAME, under HEALTH BARS (OzSettingTips)
             { var rg = toggles[toggles.Count - 1]; rg.row.OnClick = c => { OzRangeRingsOption.Step(c.right || c.shift ? -1 : Arrow(rg)); OzSfx.Ui("ui_tab_switch"); }; rg.row.OnRightClick = c => OzRangeRingsOption.Step(-1); }
+            AddToggle(p, toggles.Count, OzGroupedRangeOption.Label, () => OzGroupedRangeOption.On, v => OzGroupedRangeOption.On = v);
             if (!OpenZ.Multiplayer.DuelRuntime.Active)
                 AddToggle(p, toggles.Count, OzTacticalPause.Label, () => OzTacticalPause.On, v => OzTacticalPause.On = v);
             AddToggle(p, toggles.Count, OzForceBarOption.Label, null, null, true);
@@ -312,7 +314,7 @@ namespace OpenZ
         void AddSlider(RectTransform p, int row, int col, string label, string key, string bus, Action<float> apply, string tip = null)
         {
             float full = OzLayout.PauseW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
-            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzLayout.OptSliderY0 + OzLayout.OptSliderStep * row;
+            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);
             int j = row * 2 + col;
             var s = new Slider { key = key, bus = bus, apply = apply, v = PlayerPrefs.GetFloat(key, 1f), w = w };      // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
@@ -772,6 +774,9 @@ namespace OpenZ
         static FieldInfo busField; static bool looked; static UnityEngine.Object director; static Type dirType;
         static readonly Dictionary<string, float> baseDb = new Dictionary<string, float>();
         static readonly Dictionary<string, float> wanted = new Dictionary<string, float>();
+
+        internal static float InterfaceGain =>
+            wanted.TryGetValue(OzUiVolume.Bus, out float value) ? value : OzUiVolume.Saved;
 
         /// <summary>EFFECTS slider scale: its middle (50 %) plays the designed mix, its top is EffectsTopDb over it.</summary>
         public const float EffectsTopDb = 6.02f;

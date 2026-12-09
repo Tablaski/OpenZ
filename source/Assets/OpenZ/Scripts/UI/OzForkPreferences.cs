@@ -220,6 +220,8 @@ namespace OpenZ
                 Add("oz_vol_effects_scale", "Int");
                 Add("oz_vol_music", "Float");
                 Add("oz_vol_robots", "Float");
+                Add(OzUiVolume.Pref, "Float");
+                Add(OzGroupedRangeOption.Pref, "Int");
                 Add("oz_vol_voice", "Float");
                 Add("oz_zod_briefing", "Int");
                 Add("oz_zod_exact", "Int");

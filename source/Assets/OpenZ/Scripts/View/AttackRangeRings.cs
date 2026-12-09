@@ -53,6 +53,8 @@ namespace OpenZ
 
         class Ring
         {
+            public bool gun;
+            public int unionIndex = -1;
             public string type; public Team team; public int radiusPx; public float radius;
             public readonly List<ZObject> units = new List<ZObject>();
             public Vector3 center; public float t0, dropAt = -1f, curR, a; public int n;
@@ -172,6 +174,7 @@ namespace OpenZ
                 if (r.units.Count > 0) r.center = Middle(r.units);
                 Timing(r, age, now);                                                                          // the one burst / hold / fade of every ring (Timing)
             }
+            UpdateGroupedRange();
             for (int i = 0; i < rings.Count; i++) Draw(rings[i], now, now - rings[i].t0, cam);                 // the one drawing of every ring (Draw)
         }
 
@@ -245,6 +248,7 @@ namespace OpenZ
                 if (best != null) { best.units.Add(o); continue; }
                 var n = pool.Count > 0 ? pool.Pop() : new Ring();
                 Begin(n, o.Type, o.Owner, o.RingRadius, now);                                                // the one set-up of every ring (Begin)
+                n.gun = o.Kind == ZKind.Cannon;
                 n.units.Add(o);
                 rings.Add(n);
             }
@@ -258,6 +262,8 @@ namespace OpenZ
             n.type = type; n.team = team; n.radiusPx = radiusPx;
             n.radius = (radiusPx + 3) / 8f;                                                                    // zobject.cpp:739-740 (attack_radius + 3) px, 8 px = 1 m
             n.units.Clear();
+            n.gun = false;
+            n.unionIndex = -1;
             n.t0 = now; n.dropAt = -1f; n.hR = -1f; n.live = false;
             n.held = false;                                                                                    // 1.4 range_rings_option: a pooled ring starts unheld
             int want = Mathf.Clamp(Mathf.RoundToInt(2f * Mathf.PI * n.radius / Mathf.Max(0.2f, dotSpacing) / 4f) * 4, minDots, maxDots);
@@ -281,6 +287,7 @@ namespace OpenZ
         /// <summary>A ring's dots this frame: sized by the zoom, swelling as the ring lands, in the team's material.</summary>
         void Draw(Ring r, float now, float age, Camera cam)
         {
+            if (r.unionIndex >= 0 && groupedRange.State(r.unionIndex) == OzRingUnion.Hidden) return;
             float camDist = cam ? Vector3.Distance(cam.transform.position, r.center) : 40f;
             float zs = Mathf.Clamp(camDist / 40f, zoomScale.x, zoomScale.y);
             float ping = 1f + 0.45f * (1f - Mathf.Clamp01((age - expandTime * 0.6f) / 0.3f)) * Mathf.Clamp01(age / Mathf.Max(0.01f, expandTime * 0.6f));   // dots swell as the ring lands
@@ -360,7 +367,8 @@ namespace OpenZ
                 GridH(r.h, ang, out _, out float hc);
                 p.y = hc + up;
                 byte a = core;
-                if (!recorded && unionSameType && Covered(r, p)) a = 0;
+                if (!recorded && unionSameType &&
+                    (r.unionIndex >= 0 ? !groupedRange.Visible(r.unionIndex, ang) : Covered(r, p))) a = 0;
                 if (edgeClip && a != 0) a = EdgeAlpha(a, p.x, p.z);                                           // 1.3: outside the play area the dot is not drawn, eased over the last half metre (AttackRangeRings.PlayEdge.cs)
                 var ca = recorded ? new Color32(255, 255, 255, a) : BlindRingDotGrey(r, d, ang, a);
                 int b = d * V;

@@ -34,8 +34,8 @@ namespace OpenZ
         public const string Level17 = "L17";
         /// <summary>1.5 DV200 (kit level18_rules): the third level with the box, level 18 "Bridge Game" (its ship parks by the player's fort: Sim/ZWorld.L18Rules.cs).</summary>
         public const string Level18 = "L18";
-        /// <summary>The levels with the box: 16 and 17.</summary>
-        public static bool BoxLevel(string level) => level == Level || level == Level17 || level == Level18;   // 1.5 DV200 (kit level18_rules): level 18 too
+        public const string Level10 = "L10";
+        public static bool BoxLevel(string level) => level == Level || level == Level17 || level == Level18 || level == Level10;
         public const string Label = "SHUTTLE";
         /// <summary>The switch row's words, the hint under it (on / off; the switch itself says ON / OFF), the locked slot on HARD, the tooltip.</summary>
         public const string RowText = "+1 SHUTTLE", HintOn = "PARKED BY YOUR FORT", HintOff = "NO SHUTTLE";
@@ -47,7 +47,7 @@ namespace OpenZ
         public const string LockedRowMayhem = "NOT ON MAYHEM";
         public static string LockedRowFor(GameDifficulty choice) => choice == GameDifficulty.Mayhem ? LockedRowMayhem : LockedRow;
         public const string TipTitle = "SHUTTLE · KEY ";
-        public const string TipBody = "Your shuttle waits by your fort.\nOrder one squad into it, then right-click a place:\nit flies there and lands.\nLEVELS 16, 17 AND 18 on EASY and MEDIUM.\nHARD, MAYHEM or OFF: none by your fort.";
+        public const string TipBody = "Your shuttle waits by your fort.\nOrder one squad into it, then right-click a place:\nit flies there and lands.\nLEVELS 10, 16, 17 AND 18 on EASY and MEDIUM.\nHARD, MAYHEM or OFF: none by your fort.";
 
         /// <summary>The box (saved at once; ON when nothing is saved yet).</summary>
         public static bool On
@@ -105,6 +105,9 @@ namespace OpenZ
                           + $" ({Pref} {(box ? 1 : 0)})");
             return on;
         }
+
+        public static bool L10StartAtStart(string level, GameDifficulty difficulty) => level == Level10
+            && Offered(level, difficulty) && OzPlayBlue.FortShuttleRule(On);
 
         /// <summary>K347: the OPTIONS row SHUTTLE is not built any more (main menu and pause menu); the switch is this box.</summary>
         public static bool InOptions => false;

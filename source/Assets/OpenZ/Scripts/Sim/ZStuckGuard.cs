@@ -226,7 +226,7 @@ namespace OpenZ.Sim
             {
                 s.level = 2;
                 bool nr = NoRocks(o); int c = Reach.UnitComp(o, nr);
-                if (c >= 0 && NearestReachableFor(o, wp.x, wp.y, o.IsRobot, nr, c, out int rx, out int ry) &&   // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
+                if (c >= 0 && (IceObeyGoal(o, wp.x, wp.y, o.IsRobot, nr, c, out int rx, out int ry) || NearestReachableFor(o, wp.x, wp.y, o.IsRobot, nr, c, out rx, out ry)) &&   /* 1.6 kit l10_ice_orders_fix1 round 3 (N36): a stall on a player's move onto a broken ford never retargets to the far bank */   // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
                     Math.Abs(rx - o.PathTargetX) + Math.Abs(ry - o.PathTargetY) > 8 &&
                     Math.Abs(rx - o.CenterX) + Math.Abs(ry - o.CenterY) > 8)
                 {

@@ -7,6 +7,8 @@ namespace OpenZ.Sim
     {
         // The private A/B probes can still select the reference planner.
         internal bool TravelTimeRouting { get; set; } = true;
+        // The campaign's ice and cold-water costs are carried by the official path grids.
+        bool UseTravelTimeRouting => TravelTimeRouting && !W.IceLive && !W.ColdSwimLive;
         const int RoadTime = 59, GroundTime = 100, WaterTime = 143;
         const int ClearSearchLimit = 4096, BlockedSearchLimit = 8000;
         int[,] roadCounts;
@@ -15,7 +17,7 @@ namespace OpenZ.Sim
         internal bool TryTravelTimePath(ZObject unit, bool throughRocks, out List<(int x, int y)> points)
         {
             points = null;
-            if (!TravelTimeRouting || !Enabled || unit.IsMinion || unit.Waypoints.Count == 0) return false;
+            if (!UseTravelTimeRouting || !Enabled || unit.IsMinion || unit.Waypoints.Count == 0) return false;
             var order = unit.Waypoints[0];
             if (order.mode != WpMode.Move || !order.IsPlayerMoveOrder || order.directMove) return false;
 
@@ -127,7 +129,7 @@ namespace OpenZ.Sim
 
         void AssignGroupTravel(List<ZObject> units, int x, int y)
         {
-            if (!TravelTimeRouting || units[0].Waypoints.Count != 1 || !units[0].Waypoints[0].groupMove) return;
+            if (!UseTravelTimeRouting || units[0].Waypoints.Count != 1 || !units[0].Waypoints[0].groupMove) return;
             Team owner = units[0].Owner;
             if (units.Exists(unit => unit.Owner != owner || unit.Waypoints.Count != 1 ||
                 !unit.Waypoints[0].groupMove || !unit.Waypoints[0].IsPlayerMoveOrder ||
@@ -208,7 +210,7 @@ namespace OpenZ.Sim
 
         internal MovePreview BeginMovePreview(ZObject unit, int gx, int gy)
         {
-            if (!Enabled || !TravelTimeRouting || !GroundRouteUnit(unit)) return null;
+            if (!Enabled || !UseTravelTimeRouting || !GroundRouteUnit(unit)) return null;
             EnsureTravelTerrain();
             return new MovePreview(this, unit, gx, gy);
         }

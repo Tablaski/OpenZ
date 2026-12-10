@@ -41,11 +41,36 @@ namespace OpenZ.Sim
         /// <summary>DV152: lava under tile (tx, ty): 0 none (also off the map and on maps without lava), 1 crust, 2 hot pool.</summary>
         public int LavaKind(int tx, int ty) => !HasLava || tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : lava[ty * width + tx];
         public bool LavaAt(int tx, int ty) => LavaKind(tx, ty) > 0;
+        /// <summary>DV213 (Sim/ZWorld.Ice.cs), level 10 only: per tile, row by row, 0 = none, 1 = open water, 2 = ice sheet, 3 = crossing; and the
+        /// slab number (1..N) of a crossing tile. Every such tile keeps class Water as in Zod. Null or empty on every other map.</summary>
+        internal int[] ice, iceSlab;
+        public bool HasIce => ice != null && iceSlab != null && width > 0 && height > 0 && ice.Length == (long)width * height && iceSlab.Length == ice.Length;
+        public int IceKind(int tx, int ty) => !HasIce || tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : ice[ty * width + tx];
+        public int IceSlabAt(int tx, int ty) => !HasIce || tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : iceSlab[ty * width + tx];
 
         public int WidthPix => width * ZConst.TILE;
         public int HeightPix => height * ZConst.TILE;
 
-        public static ZMapData FromJson(string json) => UnityEngine.JsonUtility.FromJson<ZMapData>(json);
+        const string WallMapFile = "p02_bb_orig10.map";
+
+        // Keep custom-map serialization compatible with recordings made before ice was added.
+        [Serializable]
+        sealed class IceLayout
+        {
+            public int[] ice = null, iceSlab = null;
+        }
+
+        public static ZMapData FromJson(string json)
+        {
+            var map = UnityEngine.JsonUtility.FromJson<ZMapData>(json);
+            if (map != null && map.file == WallMapFile && !map.aiMap)
+            {
+                var layout = UnityEngine.JsonUtility.FromJson<IceLayout>(json);
+                map.ice = layout?.ice;
+                map.iceSlab = layout?.iceSlab;
+            }
+            return map;
+        }
 
         public (int Vehicles, int Robots, int Fort) FactoryTech()
         {

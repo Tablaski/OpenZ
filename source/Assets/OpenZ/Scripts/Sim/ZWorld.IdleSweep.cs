@@ -68,7 +68,10 @@ namespace OpenZ.Sim
             int ordered = 0;
             if (target != null && forgotten.Count >= IdleSweepMinCount)
                 foreach (var o in forgotten)
+                {
+                    if (!IceFordOrderOk(o, target.CenterX, target.CenterY, Math.Max(target.WidthPix, target.HeightPix) / 32 + 2)) continue;   // 1.6 kit l10_polish_ice: level 10, a computer vehicle that reaches the fort only over an ice ford goes only as the team's ONE ford vehicle (Sim/ZWorld.Ice.cs); every other unit / level: true
                     if (SendWaypoints(team, o, new List<ZWaypoint> { ZWaypoint.Move(target.CenterX, target.CenterY, true) })) { ordered++; stillSince.Remove(o.Id); }
+                }
             IdleSweepOrdered += ordered;
             string line = $"{Time:F0} s {team}: CPU idle sweep: {forgotten.Count} forgotten, {ordered} ordered";
             if (IdleSweepLog.Count >= 50) IdleSweepLog.RemoveAt(0);

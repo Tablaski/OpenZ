@@ -375,6 +375,7 @@ namespace OpenZ.Sim
                     int sc = p.score + (int)(ZWorld.CpuDefendMix(u.Id, p.x, p.y) % 24u);
                     if (sc >= bs || !DefendSpotFree(p.x, p.y, u)) continue;
                     if (comp >= 0 ? !reach.PointOk(p.x, p.y, robot, false, comp) : !InSameRegion(u.LocX + 8, u.LocY + 8, p.x, p.y, robot)) continue;
+                    if (!W.IceGuardSpotOk(u, p.x, p.y)) continue;                                // 1.6 kit l10_polish_ice: level 10, a computer vehicle never guards a spot only an ice ford reaches (Sim/ZWorld.Ice.cs); else true
                     bs = sc; best = k;
                 }
                 if (best < 0) continue;
@@ -557,6 +558,7 @@ namespace OpenZ.Sim
                 long d = DfD2(o, p.x, p.y);
                 if ((p.x == g.sx && p.y == g.sy) || d >= bd || !DefendSpotFree(p.x, p.y, o)) continue;
                 if (comp >= 0 ? !reach.PointOk(p.x, p.y, robot, false, comp) : !InSameRegion(o.LocX + 8, o.LocY + 8, p.x, p.y, robot)) continue;
+                if (!W.IceGuardSpotOk(o, p.x, p.y)) continue;                                    // 1.6 kit l10_polish_ice (as in DefendSend)
                 bd = d; best = k;
             }
             if (best < 0) return false;

@@ -62,7 +62,7 @@ namespace OpenZ.Sim
             w.ClearExitLanes();
             w.AddL17Shuttles();                                                     // K444 DV134: level 17's own shuttles: the EMPTY car-park one (every difficulty), the SHUTTLE box's one by the red fort (ZWorld.L17Shuttles.cs)
             w.AddSideShuttles();                                                    // 1.2 item 111 DV144: level 17's second EMPTY car-park shuttle (the blue side's), a blue player's SHUTTLE box ship by the blue fort (ZWorld.SideShuttles.cs)
-            w.AddL18Shuttle();                                                      // 1.5 DV200 (kit level18_rules): level 18's SHUTTLE box ship by the player's fort (ZWorld.L18Rules.cs)
+            w.AddL18Shuttle(); w.AddL10Shuttle();   /* 1.6 kit l10_start_shuttle: level 10's SHUTTLE box ship (ZWorld.L10StartShuttle.cs) */                                                      // 1.5 DV200 (kit level18_rules): level 18's SHUTTLE box ship by the player's fort (ZWorld.L18Rules.cs)
             w.AddL18BigTankDrivers();                                               // 1.5 DV198 (kit level18_rules): level 18's EMPTY start: each replaced start tank's driver beside its empty big tank (ZWorld.L18Rules.cs), after every other start object
             w.AddL18Containers();                                                   // 1.5 DV201 (kit level18_containers): level 18's shipping containers in the water as destructible map items (ZWorld.L18Containers.cs), the last object step: every older object keeps its id
             w.MarkFortTurretCannons();
@@ -113,6 +113,7 @@ namespace OpenZ.Sim
                 }
             Path.SetTileWideWeights();
             BigTankGridsInit();   // 1.5 DV192 / DV193 (kit sim_notes11): lava open in the Bizon's grid, its 2x2 weights (Sim/ZBigTanks.Ground.cs)
+            IceInit(); ColdSwimGrids();   /* 1.6 kit l10_robot_freeze (N41): a snow map's open water weighs x5 for robot routes (Sim/ZWorld.ColdSwim.cs); off / other maps: nothing */   // 1.6 DV213 (kit l10_ice): level 10's crossings open for vehicles, the slabs (Sim/ZWorld.Ice.cs); switch off / no layer: nothing
         }
 
         bool[] JungleRavineFloor()
@@ -538,6 +539,7 @@ namespace OpenZ.Sim
             GroundFireTick();                                                       // DV117: burning ground bites an enemy who stays in it (ZWorld.GroundFire.cs)
             LavaTick();                                                             // DV152: lava burns a robot standing in it, it melts if it stays (ZWorld.Lava.cs)
             BizonHeatTick();   // 1.5 DV192 amended N12b (kit sim_notes11): lava slowly burns a Bizon standing in it (Sim/ZBigTanks.Ground.cs)
+            IceTick(); ColdSwimTick();   /* 1.6 kit l10_robot_freeze (N41): a robot swimming in a snow map's open water gets cold and freezes at 14 s (Sim/ZWorld.ColdSwim.cs); off: returns at once */   // 1.6 DV213 (kit l10_ice): ice crossings wear, break, sink, refreeze (Sim/ZWorld.Ice.cs); no slab: returns at once
             DragonTick();                                                           // DV163: a dragon pass in progress, the first line returns when there is none (ZWorld.Dragons.cs)
             CrocodileTick(dt);                                                      // level 16: the crocodiles' own clock (ZWorld.Crocodiles.cs)
             HeroRegenTick(dt);                                                      // DV112: the heroes' self-repair (Sim/ZHeroSquad.Kh4.cs)
@@ -620,7 +622,8 @@ namespace OpenZ.Sim
 
         void ProcessMissileDamage(ZMissile m)
         {
-            CrocBlast(m.x, m.y);                                                    // level 16: a blast within 4 m sends a stalking crocodile under (ZWorld.Crocodiles.cs)
+            CrocBlast(m.x, m.y);
+            IceBlast(m);   // 1.6 kit l10_owner28 (DV213): a blast wears the crossing slab it reaches (Sim/ZWorld.IceBlast.cs); no slab = nothing                                                    // level 16: a blast within 4 m sends a stalking crocodile under (ZWorld.Crocodiles.cs)
             HeavyFallTurret(m);                                                     // DV124: a blown-off turret lands here now and fells the trees it lies on (Sim/ZWorld.HeavyFall.cs)
             if (!m.nuke)                                                            // 1.3 item 2: the Unit editor's NUKE is drawn by its own strike (View/OzUeNuke.cs), not as a shell's blast
                 Events.Add(new ZEvent { type = ZEventType.MissileExploded, objId = m.attackerId, otherId = m.targetId, x = m.x, y = m.y, radius = m.radius, flag = m.grenade, flag2 = m.debris, value = m.damage, driver = m.driver });   // driver: DV87, a hatch driver's rocket
@@ -833,6 +836,7 @@ namespace OpenZ.Sim
         /// <summary>ServerFireTurrentMissile per class (vlight.cpp:261-278, cgatling.cpp:279-296, omapobject.cpp:107-125, ogrenades.cpp:56-77).</summary>
         IEnumerable<ZMissile> DeathDebris(ZObject o)
         {
+            if (o.IceSunk) yield break;   // 1.6 DV213 (kit l10_ice): a vehicle that went down through the ice throws no turret
             int mh = S.max_turrent_horizontal_distance, mv = S.max_turrent_vertical_distance;
             ZMissile One(int hx, int vy, double delay, int dmg) => new ZMissile
             {
@@ -971,6 +975,7 @@ namespace OpenZ.Sim
                 case WpMode.Agro: wp.mode = WpMode.Attack; return o.CanAttackObject(Get(wp.refId));
                 case WpMode.Attack:
                 {
+                    if (IceLive) IceFordAttackOrder(o, ref wp);
                     var target = Get(wp.refId);
                     if (TryFogAttack(o.Owner, wp, target, out _, knownOnly: true)) return o.CanAttack();
                     if (target != null && target.Owner != o.Owner && AreAllied(o.Owner, target.Owner)) return false;
@@ -1040,7 +1045,7 @@ namespace OpenZ.Sim
             if (o.IsShuttle) return ShuttleOrder(team, o, list);                                   // DV118: a move order is the shuttle's flight target; a CPU team's order is refused (Sim/ZWorld.Shuttle.cs)
             if (DuelAiIdleHelp) { o.AiHelpStatus = DuelAiStatus.None; o.AiHelpNextOrder = 0; }
             if (RepairInPlaceDeviation) o.RepairBayOnOrder(IsHumanTeam(team));                    // DV62: a player's order calls a vehicle off the repair pad
-            L17CrewForget(o);                                                       // 1.4 DV171 final fix: a new order: no start crew's ENTER left to turn into a walk at an EXIT (Sim/ZObject.VehicleExit.cs)
+            L17CrewForget(o); list = ColdBotGoals(team, o, list);   /* 1.6 kit l10_robot_freeze (N41): a computer robot's move into a snow map's open water goes to the nearest dry land (Sim/ZWorld.ColdSwim.cs); off / human: unchanged */                                                       // 1.4 DV171 final fix: a new order: no start crew's ENTER left to turn into a walk at an EXIT (Sim/ZObject.VehicleExit.cs)
             o.ClearOrderModes(); foreach (var m in o.Minions) m?.ClearOrderModes();                // DV68: any new order ends a patrol / hold
             o.ChargeOrdered();                                                                     // DV121: a new order ends a jeep's charge or its drive back at once (Sim/ZObject.JeepCharge.cs)
             o.RamOrdered();                                                                        // 1.5 DV182: a new order ends a Mammoth's ram at once (Sim/ZObject.MammothRam.cs)
@@ -1052,6 +1057,7 @@ namespace OpenZ.Sim
             {
                 var w = w0;
                 w.playerGiven = true;
+                if (IceLive) w.humanOrder = IceObeyMark(team, w);
                 if (!CheckWaypoint(o, ref w)) continue;
                 w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder && VehicleInCombatRange(o);
                 if (MoveSpeed1996 && o.Waypoints.Count == 0)

@@ -114,6 +114,7 @@ namespace OpenZ.Sim
                 h = PerfMix(h, o.Health); h = PerfMix(h, o.Waypoints.Count);
                 foreach (var p in o.Waypoints) { h = PerfMix(h, (long)p.mode); h = PerfMix(h, p.refId); h = PerfMix(h, p.x); h = PerfMix(h, p.y); }
             }
+            h = IceFingerprint(h); h = ColdSwimFingerprint(h);   /* 1.6 kit l10_robot_freeze: the robots' cold, only while the rule runs */   // 1.6 DV213 (kit l10_ice): the slabs, only on a map with them (Sim/ZWorld.Ice.cs)
             return h;
         }
     }

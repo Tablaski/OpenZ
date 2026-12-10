@@ -14,8 +14,8 @@ namespace OpenZ.Sim
     public sealed class ZReach
     {
         readonly ZWorld W;
-        readonly int[][] comp = new int[8][];   // 1.5 DV192 / DV193 (kit sim_notes11): + the heavy tanks' and the Bizon's grids
-        readonly int[] builtVersion = { int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue };   // 1.5 DV192 / DV193 (kit sim_notes11)
+        readonly int[][] comp = new int[12][];   // 1.6 kit l10_polish_ice: + GridZodIce   // 1.6 DV213 (kit l10_ice): + GridHeavyIce   // 1.5 DV192 / DV193 (kit sim_notes11): + the heavy tanks' and the Bizon's grids
+        readonly int[] builtVersion = { int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue };   // 1.6 kit l10_polish_ice: + GridZodIce   // 1.6 DV213 (kit l10_ice): + GridHeavyIce   // 1.5 DV192 / DV193 (kit sim_notes11)
         int[] queue;
         public int Rebuilds { get; private set; }
 

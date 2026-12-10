@@ -35,7 +35,7 @@ namespace OpenZ.Sim
     public sealed partial class ZPathFinder
     {
         /// <summary>The grid kinds: Zod's vehicle grid, the heavy tanks' (wrecks open), the Bizon's (water, lava and wrecks open).</summary>
-        public const int GridZod = 0, GridHeavy = 1, GridAmphib = 2;
+        public const int GridZod = 0, GridHeavy = 1, GridAmphib = 2, GridHeavyIce = 3, GridZodIce = 4;   // 1.6 kit l10_polish_ice: GridZodIce = Zod's vehicle grid with every crossing closed (the computer's vehicles without a ford permit, Sim/ZWorld.Ice.cs)   // 1.6 DV213 (kit l10_ice): GridHeavyIce = the heavy grid with every ice crossing closed (the computer's heavy tanks, Sim/ZWorld.Ice.cs)
         /// <summary>A water tile's weight in the Bizon's grid (one tile, before the 2x2 sum): 100 / 0.6 like Zod's 100 / 0.7 for water.</summary>
         public const int AmphibSide = 166, AmphibDiag = 235;
         /// <summary>DV192 amended (N12b): a LAVA tile's weight in the Bizon's grid (one tile, before the 2x2 sum): 8 x a dry tile's 100, so lava
@@ -49,19 +49,19 @@ namespace OpenZ.Sim
         bool anyLava;
 
         /// <summary>The grid kind the vehicle reads go to now (GridZod outside every scope).</summary>
-        public int GridKind => gridKind;
+        public int GridKind => IceObeyBase(gridKind);   // 1.6 kit l10_ice_orders: a player-order grid reads as its base kind (Sim/ZWorld.IceObey.cs)
         /// <summary>A crushable wreck stands on land (the heavy tanks' grid differs from Zod's only then).</summary>
         public bool HeavyGridDiffers => landWreckTiles > 0;
 
-        Info[,] VG => gridKind == GridAmphib ? amphG : gridKind == GridHeavy ? heavyG : vehicle;
-        Info[,] VGN => gridKind == GridAmphib ? amphNR : gridKind == GridHeavy ? heavyNR : vehicleNoRocks;
-        int[,] VR => gridKind == GridAmphib ? amphRegion : gridKind == GridHeavy ? heavyRegion : vehicleRegion;
+        Info[,] VG => gridKind >= GridZodOrder ? IceObeyGrid(false) : gridKind == GridAmphib ? amphG : gridKind == GridHeavy ? heavyG : gridKind == GridHeavyIce && hiceG != null ? hiceG : gridKind == GridZodIce && ziceG != null ? ziceG : vehicle;   // 1.6 DV213 (kit l10_ice): + GridHeavyIce; kit l10_polish_ice: + GridZodIce
+        Info[,] VGN => gridKind >= GridZodOrder ? IceObeyGrid(true) : gridKind == GridAmphib ? amphNR : gridKind == GridHeavy ? heavyNR : gridKind == GridHeavyIce && hiceNR != null ? hiceNR : gridKind == GridZodIce && ziceNR != null ? ziceNR : vehicleNoRocks;
+        int[,] VR => gridKind >= GridZodOrder ? IceObeyRegion() : gridKind == GridAmphib ? amphRegion : gridKind == GridHeavy ? heavyRegion : gridKind == GridHeavyIce && hiceRegion != null ? hiceRegion : gridKind == GridZodIce && ziceRegion != null ? ziceRegion : vehicleRegion;
 
         /// <summary>The vehicle reads go to grid <paramref name="kind"/> until Dispose (scopes nest; the old kind comes back).</summary>
         public KindScope Kind(int kind)
         {
             var s = new KindScope(this, gridKind);
-            gridKind = heavyG == null || kind < GridZod || kind > GridAmphib ? GridZod : kind;
+            gridKind = heavyG == null || kind < GridZod || (kind > GridZodIce && !IceObeyKindOk(kind)) || (kind == GridHeavyIce && hiceG == null) || (kind == GridZodIce && ziceG == null) ? GridZod : kind;   // 1.6 DV213 (kit l10_ice): GridHeavyIce only on a map with crossings; kit l10_polish_ice: + GridZodIce
             return s;
         }
 
@@ -148,6 +148,7 @@ namespace OpenZ.Sim
                 amphG[x, y].passable = heavyG[x, y].passable;
                 amphNR[x, y].passable = heavyNR[x, y].passable;
             }
+            IceMirror(x, y);   // 1.6 DV213 (kit l10_ice): GridHeavyIce follows the heavy grid (Sim/ZWorld.Ice.cs)
         }
 
         /// <summary>The world's map-load hook: tile (x, y) is lava (open in the Bizon's grid).</summary>
@@ -196,14 +197,14 @@ namespace OpenZ.Sim
         void KindRegions()
         {
             if (heavyG == null) return;
-            BuildRegions(heavyG, heavyRegion); BuildRegions(amphG, amphRegion);
+            BuildRegions(heavyG, heavyRegion); BuildRegions(amphG, amphRegion); IceRegions();   // 1.6 DV213 (kit l10_ice)
         }
 
         /// <summary>Checks: tile passable for a vehicle on grid kind k (no scope needed).</summary>
         public bool TilePassableKind(int tx, int ty, int k)
         {
             if (!TileOnMap(tx, ty)) return false;
-            var g = k == GridAmphib && amphG != null ? amphG : k == GridHeavy && heavyG != null ? heavyG : vehicle;
+            var g = k == GridAmphib && amphG != null ? amphG : k == GridHeavy && heavyG != null ? heavyG : k == GridHeavyIce && hiceG != null ? hiceG : k == GridZodIce && ziceG != null ? ziceG : vehicle;   // 1.6 DV213 (kit l10_ice); kit l10_polish_ice: + GridZodIce
             return g[tx, ty].passable;
         }
     }
@@ -290,8 +291,10 @@ namespace OpenZ.Sim
         {
             if (o == null || o.Kind != ZKind.Vehicle) return ZPathFinder.GridZod;
             if (BizonAmphibDeviation && o.Type == ZBigTanks.Bizon && BizonDeviation) return ZPathFinder.GridAmphib;
-            if (BigTankWreckDeviation && Path.HeavyGridDiffers && WreckCrusherType(o.Type)) return ZPathFinder.GridHeavy;
-            return ZPathFinder.GridZod;
+            { int ik = IceCpuKind(o); if (ik >= 0) return ik; }   // 1.6 kit l10_polish_ice (IceCpuFordGate): the computer's vehicles see the crossings closed without a ford permit (Sim/ZWorld.Ice.cs)
+            if (IceDeviation && iceSlabs.Count > 0 && (o.Type == ZBigTanks.Heavy || o.Type == ZBigTanks.Mammoth)) return IsHumanTeam(o.Owner) ? IceObeyKind(o, ZPathFinder.GridHeavy) : ZPathFinder.GridHeavyIce;   // 1.6 DV213 (kit l10_ice): a player's: crossings x8; the computer's: closed (Sim/ZWorld.Ice.cs)
+            if (BigTankWreckDeviation && Path.HeavyGridDiffers && WreckCrusherType(o.Type)) return IceObeyKind(o, ZPathFinder.GridHeavy);
+            return IceObeyKind(o, ZPathFinder.GridZod);   /* 1.6 kit l10_ice_orders (N36): Sim/ZWorld.IceObey.cs */
         }
 
         /// <summary>DV193: the heavy tank (v1 / v2) and the two big tanks with their own switch on.</summary>

@@ -39,7 +39,10 @@ namespace OpenZ.Sim
             t != null && CanAttack() && !t.Destroyed && PyroBurnUnit(t) && !World.AreAllied(Owner, t.Owner) && IsPyroBurnOrder(wp, t);
 
         bool PyroBurnUnit(ZObject o) =>
-            ZWorld.PyroForceBurnDeviation && IsRobot && Type == "pyro" && o != null && o.Kind == ZKind.Building && World != null && World.IsHumanTeam(Owner);
+            ZWorld.PyroForceBurnDeviation && o != null && World != null && World.IsHumanTeam(Owner) &&
+            (o.Kind == ZKind.Building ? IsRobot && Type == "pyro" : IceFordPyroShooter && World.IceFordBurnTarget(o));
+
+        internal bool IceFordPyroShooter => (IsRobot && Type == "pyro") || (IsApc && CrewWeaponType == "pyro");
 
         static bool IsPyroBurnOrder(ZWaypoint w, ZObject o) => w.mode == WpMode.Attack && w.refId == o.Id && w.forceFire && w.playerGiven;
     }

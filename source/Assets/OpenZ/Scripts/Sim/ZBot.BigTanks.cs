@@ -47,7 +47,7 @@ namespace OpenZ.Sim
         internal bool BotPairRegion(ZObject u, ZObject t, int ux, int uy, int tx, int ty)
         {
             bool zod = InSameRegion(ux, uy, tx, ty, u.Kind == ZKind.Robot);
-            if (!BotBigTank(u)) return zod;
+            if (!BotBigTank(u)) return zod || !W.IceCpuGated(u) ? zod : IceFordPair(u, t, tx, ty);   // 1.6 kit l10_polish_ice (skeptic): the classic computer's other vehicles may take ONE target over a ford (Sim/ZWorld.Ice.cs); no ice / switch off: Zod's answer as before
             int tiles = BigTankReachTiles;
             if (t != null)
             {
@@ -57,6 +57,31 @@ namespace OpenZ.Sim
             bool live = BigTankReaches(u, tx, ty, tiles, zod);
             if (live != zod) { if (live) BigTankPairsAdded++; else BigTankPairsDropped++; }
             return live;
+        }
+
+        /// <summary>1.6 kit l10_polish_ice (skeptic 28 Nov, IceCpuFordGate): the classic computer (EASY / MEDIUM / HARD / MAYHEM) decides a
+        /// vehicle's targets on Zod's regions of its map, where a ford is water, so without this it never sent a light / medium / heavy tank, APC
+        /// or crane over a ford (only a Mammoth, through DV199). Now, for a gated vehicle and a target Zod's regions refuse: while its team may get a
+        /// ford permit (after minute 4, a minute after the last one), the pair is taken when the vehicle reaches the target on its OPEN grid
+        /// (BigTankReaches on W.IceReachKind), and only for ONE vehicle at a time: 28 Nov, the skeptic's latch (one vehicle per tick of the bot)
+        /// became the team's ford claim inside BigTankReaches (ZWorld.IceFordClaim, held 200 ticks = two permit scans), shared with the
+        /// strike group singles, the end-game round, the repair pick and the 2026 bot, so two order paths in two ticks of one second can no
+        /// longer send two vehicles at fords; a target the vehicle reaches on land takes no claim. The permit itself is given by
+        /// ZWorld.IceCpuPermitTick. Deterministic: list order, tick count. IceFordPairs: statistics (checks), pairs over a ford it took.</summary>
+        public int IceFordPairs { get; private set; }
+
+        bool IceFordPair(ZObject u, ZObject t, int tx, int ty)
+        {
+            if (!W.IceCpuPermitFree(u.Owner)) return false;
+            int tiles = BigTankReachTiles;
+            if (t != null)
+            {
+                if (t.Kind == ZKind.Building) tiles = t.IsFort ? Math.Max(t.WidthPix, t.HeightPix) / 32 + 2 : Math.Max(t.WidthPix, t.HeightPix) / 32 + 1;
+                else if (t.Kind != ZKind.MapItem) tiles = Math.Max(BigTankReachTiles, u.AttackRadius / 16);
+            }
+            if (!BigTankReaches(u, tx, ty, tiles, false)) return false;   // (the ford claim is asked inside)
+            IceFordPairs++;
+            return true;
         }
 
         /// <summary>DV199, ZBot.CrStation: the repair entrance (ex, ey) for unit u.</summary>
@@ -106,13 +131,14 @@ namespace OpenZ.Sim
         /// `tiles` of (x, y). No pathing layer, or the tank stands off the graph: Zod's answer.</summary>
         bool BigTankReaches(ZObject u, int x, int y, int tiles, bool zod)
         {
+            if (!IceLandReach(u, x, y, tiles)) return false;   // 1.6 DV213 (kit l10_ice): never where only an ice crossing reaches (Sim/ZWorld.Ice.cs)
             var reach = W.Pathing?.Reach;
             if (reach == null) return zod;
-            using (W.Path.Kind(W.GridKindOf(u)))
+            using (W.Path.Kind(W.IceReachKind(u)))   // 1.6 kit l10_polish_ice: the open grid when the team may get a ford permit now (Sim/ZWorld.Ice.cs)
             {
                 int c = reach.UnitComp(u, false);
                 if (c < 0) return zod;
-                return reach.Nearest(x, y, false, false, c, out _, out _, tiles);
+                return reach.Nearest(x, y, false, false, c, out _, out _, tiles) && W.IceFordAfterReach(u, x, y, tiles);   // 28 Nov kit l10_polish_ice: a target only a ford reaches = the team's ONE-vehicle ford claim (Sim/ZWorld.Ice.cs); every other unit / level: true (the answer as before)
             }
         }
     }

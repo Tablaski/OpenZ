@@ -1028,6 +1028,7 @@ namespace OpenZ.Sim
             else
             {
                 bool miss = CoverMiss(t, World.Rng.Roll(), HitChance() * BehaviorAccuracy * (walking ? ZWorld.WalkHitFactor : 1.0));
+                if (t.Kind == ZKind.MapItem && World.IceLive) World.IceFordBurnShot(this, t);
                 if (IsRobot && Type == "pyro") GroundFireShot(t);                          // DV117: the shot lights the ground at its target, hit or miss (Sim/ZWorld.GroundFire.cs)
                 if (walking) NoteWalkShot(!miss);
                 if (miss) { World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (veterancy_v1 DV12: HitChance = Zod's damage_chance, veterans x1.10)
@@ -1221,7 +1222,8 @@ namespace OpenZ.Sim
         EvilGuardOut,                                                           // DV165 (Sim/ZEvilZod.Appear.cs): objId EvilZod, otherId his fort; x, y his guard spot: he comes out as its last defense (his line)
         EvilConeHit,                                                            // DV167 (Sim/ZEvilZod.Cone.cs): objId EvilZod, otherId a robot his shot hit in its cone (not its target); x, y its centre; value HP removed; radius d px; flag dash shot; flag2 killed
         MammothRam,                                                             // 1.5 DV182 (Sim/ZObject.MammothRam.cs): objId the Mammoth, otherId its target; x, y the target's centre (start) / the contact point (impact); radius the hold ticks; flag = the impact (off = the start: the boost)
-        BizonCrush                                                              // 1.5 DV183 (kit bizon_crush) (Sim/ZObject.BizonCrush.cs): objId the Bizon, otherId its target; x, y the target's centre (start) / the contact point (contact); radius the longest hold ticks; flag = the contact (off = the start: the boost)
+        BizonCrush,                                                              // 1.5 DV183 (kit bizon_crush) (Sim/ZObject.BizonCrush.cs): objId the Bizon, otherId its target; x, y the target's centre (start) / the contact point (contact); radius the longest hold ticks; flag = the contact (off = the start: the boost)
+        IceStage, IceBreak, IceSink, IceRefreeze // Campaign-only simulation events.
     }
 
     /// <summary>Sim -> view events (sounds, FX, animation), consumed by the view once per frame.</summary>

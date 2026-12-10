@@ -132,6 +132,7 @@ namespace OpenZ.Sim
         public bool StartShuttleSpotFree(int cx, int cy, double hd, out string why)
         {
             if (!ShuttlePadFreeAt(cx, cy, null, hd, out why)) return false;
+            if (L10FordGuard && L10NearFord(cx, cy)) { why = "ford"; return false; }   // kit l10_start_shuttle_spot: level 10's box ship keeps clear of the fords
             if (ParkingKeepOut.Count == 0 || ParkingKeepOutMap != Map.file) return true;
             foreach (var k in ParkingKeepOut)
             {

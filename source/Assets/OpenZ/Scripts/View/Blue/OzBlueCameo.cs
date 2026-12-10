@@ -261,7 +261,7 @@ namespace OpenZ
                 var def = Array.Find(OzLevelDef.All, d => d.Id == game.level);
                 comms.Letterbox(true, "MISSION BRIEFING", "OPERATION " + game.level + " · " + (def != null ? def.Name : game.level));
                 var lay = ZodLayout.Briefing(); lay.eyebrow = "INCOMING TRANSMISSION"; lay.channel = "EVIL HQ · CH 02"; lay.scale = WindowScale;
-                bool ok = StartShow("briefing", OzCity.BlueBriefingScene(game ? game.level : null), lay, false, briefingPreroll);
+                bool ok = StartShow("briefing", OzCity.BlueBriefingScene(game ? game.level : null), lay, OzL10Briefing.BlueScreen(game ? game.level : null), briefingPreroll);   // 1.6 kit l10_briefings round 4: level 10's HQ full screen (switch oz_l10_blue_screen)
                 if (ok && flying && show != null)
                 {
                     var line = FlyLine(show.scene);
@@ -516,7 +516,7 @@ namespace OpenZ
 
         /// <summary>A window scene closed: the stage goes dark when the window has folded (after the briefing it is unloaded: UnloadStage);
         /// a screen scene stays on its last picture.</summary>
-        void OnShowDone(Show p) { if (p.onScreen) { show = null; RestoreHost(); } }
+        void OnShowDone(Show p) { if (p.onScreen) { show = null; RestoreHost(); L10ScreenDone(p); } }   // 1.6 kit l10_briefings round 4: level 10's full-screen briefing gives the game's camera back
 
         void Update()
         {

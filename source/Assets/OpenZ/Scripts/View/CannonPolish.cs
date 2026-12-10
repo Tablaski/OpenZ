@@ -14,7 +14,7 @@ namespace OpenZ
     ///  * a tower gun's raised perch (GunnerPerch) and an old outrigger saddle (GunnerSaddle) are their own nodes: they go as they are.
     /// The split meshes are cached per source mesh (built once, shared by every dead gun of that type).
     /// </summary>
-    public static class GunChairDebris
+    public static partial class GunChairDebris                                                       // 1.6 kit fx16_gun_head_solid_fix1 (N93 round 2): partial: + WarmRest (View/OzGunHeadSolid.Prewarm.cs)
     {
         /// <summary>Proof counters: guns whose chair broke off, chair triangles thrown.</summary>
         public static int Broken, Tris;

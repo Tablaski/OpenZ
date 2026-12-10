@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace OpenZ
 {
@@ -28,6 +30,52 @@ namespace OpenZ
     /// </summary>
     public partial class PlayerInput
     {
+        const float PassiveHoverInterval = 0.05f;
+        Camera passiveHoverCamera;
+        Matrix4x4 passiveHoverView, passiveHoverProjection;
+        Rect passiveHoverViewport;
+        Vector2 passiveHoverPointer;
+        int passiveHoverFrame = -2, passiveHoverSelectionCount = -1;
+        float passiveHoverPickedAt;
+        ZObject passiveHoverFirstSelected;
+
+        bool ReusePassiveHover(Mouse mouse, Keyboard keyboard, Vector2 pointer)
+        {
+            if (OzBattleViewCulling.Baseline) return false;
+            var camera = Cam;
+            if (!camera) return false;
+            int frame = Time.frameCount;
+            float now = Time.unscaledTime;
+            var view = camera.worldToCameraMatrix;
+            var projection = camera.projectionMatrix;
+            var viewport = camera.pixelRect;
+            var first = Selection.Count == 0 ? null : Selection[0];
+            // Only reuse a recent result while the camera scrolls under a stationary mouse.
+            bool reuse = frame == passiveHoverFrame + 1 && camera == passiveHoverCamera &&
+                viewport.Equals(passiveHoverViewport) && projection.Equals(passiveHoverProjection) &&
+                !view.Equals(passiveHoverView) && pointer.Equals(passiveHoverPointer) &&
+                Selection.Count == passiveHoverSelectionCount && first == passiveHoverFirstSelected &&
+                now - passiveHoverPickedAt < PassiveHoverInterval &&
+                Placing == null && !dragging && !PatrolArmed && pending.Count == 0 &&
+                !ButtonActive(mouse.leftButton) && !ButtonActive(mouse.rightButton) && !ButtonActive(mouse.middleButton) &&
+                mouse.scroll.ReadValue().sqrMagnitude == 0f &&
+                !ButtonActive(keyboard.ctrlKey) && !ButtonActive(keyboard.shiftKey) && !ButtonActive(keyboard.altKey) &&
+                (Hover == null || !Hover.Destroyed && Hover.KillAt < 0 && !Hover.IsFort && W.Get(Hover.Id) == Hover);
+            passiveHoverCamera = camera;
+            passiveHoverView = view;
+            passiveHoverProjection = projection;
+            passiveHoverViewport = viewport;
+            passiveHoverPointer = pointer;
+            passiveHoverFrame = frame;
+            passiveHoverSelectionCount = Selection.Count;
+            passiveHoverFirstSelected = first;
+            if (!reuse) passiveHoverPickedAt = now;
+            else if (OzPerfNumbers.DetailedCapture) OzBattleViewCulling.ReusedHoverPicks++;
+            return reuse;
+        }
+
+        static bool ButtonActive(ButtonControl button) => button.isPressed || button.wasPressedThisFrame || button.wasReleasedThisFrame;
+
         /// <summary>On (default): objects whose pick box cannot reach the pointer are not asked for it. Off: the full pass as in 1.2.</summary>
         public static bool HoverPreCull = true;
         /// <summary>Checks: the objects of the last pass skipped by the pre-cull and asked for their pick box (both 0 with the switch off).</summary>

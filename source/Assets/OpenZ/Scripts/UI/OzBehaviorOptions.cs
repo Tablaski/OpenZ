@@ -86,11 +86,13 @@ namespace OpenZ
             }
             content = Hud.Node("Gaming options", panel);
             content.Fill();
+            bool combat = tab == GamingTab.Combat;
+            panel.TL(410, combat ? 197 : 218, 1100, combat ? 653 : 611);
             Tab(GamingTab.Combat, "COMBAT", 28);
             Tab(GamingTab.Radar, "RADAR", 290);
             Tab(GamingTab.MatchStart, "MATCH START", 552);
             Tab(GamingTab.Ai, "AI 2026", 814);
-            MakeButton(content, "CLOSE", "CLOSE", 28, 542, 1044, 46, Dismiss);
+            MakeButton(content, "CLOSE", "CLOSE", 28, combat ? 584 : 542, 1044, 46, Dismiss);
 
             switch (tab)
             {
@@ -144,6 +146,12 @@ namespace OpenZ
                 .At(28, 484, OzH.L, false, 304);
             Toggle("Mega howitzer", "OFF", "ON", 472, !OzBattleOptions.SoloFortMegaMortar, off => OzBattleOptions.SoloFortMegaMortar = !off);
             Hud.Label(content, "Mega howitzer help", OzBattleOptions.FortMegaMortarHelp, 17, OzUi.Ink).Body(533, 473, 539);
+
+            Hud.Label(content, "Fort turret replacement setting", OzBattleOptions.ReplaceFortTurretsLabel, 18, OzForkOptions.Accent)
+                .At(28, 538, OzH.L, false, 304);
+            Toggle("Fort turret replacement", "OFF", "ON", 526, !OzBattleOptions.SoloReplaceFortTurrets,
+                off => OzBattleOptions.SoloReplaceFortTurrets = !off);
+            Hud.Label(content, "Fort turret replacement help", OzBattleOptions.ReplaceFortTurretsHelp, 17, OzUi.Ink).Body(533, 527, 539);
 
             if (choosingCustom && customs.Count > 0)
             {

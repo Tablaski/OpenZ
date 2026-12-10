@@ -437,7 +437,7 @@ namespace OpenZ.Sim
                 bool coversApproach = CannonCanFire(stats, position, aimX, aimY);
                 long score = distance;
                 if (!coversApproach) score += (long)stats.attack_radius * stats.attack_radius;
-                if (!rankCoverage && score >= best || !world.CannonPlacable(factory, x, y)) continue;
+                if (!rankCoverage && score >= best || !world.CannonPlacable(factory, x, y, allowReplacement: false)) continue;
                 long coverage = rankCoverage ? CannonCoverage(stats, position) : 0;
                 if (rankCoverage && coversApproach) coverage += (long)stats.attack_radius * stats.attack_radius;
                 if (coverage < bestCoverage || coverage == bestCoverage && score >= best) continue;

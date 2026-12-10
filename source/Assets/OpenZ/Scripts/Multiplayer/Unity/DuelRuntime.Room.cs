@@ -71,10 +71,12 @@ namespace OpenZ.Multiplayer
             var previous = room.Rules;
             bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
             bool mortarRuleChanged = previous.DisableFortMegaMortar != rules.DisableFortMegaMortar;
+            bool turretRuleChanged = previous.ReplaceFortTurrets != rules.ReplaceFortTurrets;
             room.SetRules(RoomHostId, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
             if (mortarRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedFortMegaMortarKey, rules.DisableFortMegaMortar ? 0 : 1);
-            if (moveRuleChanged || mortarRuleChanged) PlayerPrefs.Save();
+            if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
+            if (moveRuleChanged || mortarRuleChanged || turretRuleChanged) PlayerPrefs.Save();
             PublishRoom();
         }
 
@@ -174,7 +176,9 @@ namespace OpenZ.Multiplayer
             var rules = room.Rules;
             rules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.HostedMoveSpeed1996Key, 1) == 0;
             rules.DisableFortMegaMortar = PlayerPrefs.GetInt(OzBattleOptions.HostedFortMegaMortarKey, 1) == 0;
-            if (rules.DisableMoveSpeed1996 || rules.DisableFortMegaMortar) room.SetRules(RoomHostId, rules);
+            rules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.HostedReplaceFortTurretsKey, 0) != 0;
+            if (rules.DisableMoveSpeed1996 || rules.DisableFortMegaMortar || rules.ReplaceFortTurrets)
+                room.SetRules(RoomHostId, rules);
             FillRoomBots();
             RefreshRoomCompatibility();
         }

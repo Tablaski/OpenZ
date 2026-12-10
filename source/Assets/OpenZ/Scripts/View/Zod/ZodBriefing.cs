@@ -389,7 +389,7 @@ namespace OpenZ
             stage.EnsureFeed(px.x, px.y);
             stage.SetLive(true);
             stage.SetFraming(beats.framing); stage.SnapFraming();
-            bool boysHost = (BoysHost(kind, line) && BoysHostBegin(p)) || TrioHostBegin(kind, p);                                   // level 16: the two robots hold the briefing on their loungers
+            bool boysHost = (BoysHost(kind, line) && BoysHostBegin(p)) || TrioHostBegin(kind, p) || ShuttleHostBegin(kind, p);
             if (!boysHost)
             {
                 StartBoys(kind, line, preroll);                                                         // zod_briefings_v3: the two soldiers' backs, then the push-in
@@ -400,7 +400,7 @@ namespace OpenZ
             stage.HqFire(kind == Kind.Defeat);
             stage.Alarm(kind == Kind.Nuke);
             stage.SetBed(string.IsNullOrEmpty(beats.preroll) ? "idle" : beats.preroll, 0.15f);
-            comms.Open(layout, stage.HasModel ? stage.Feed : null);
+            comms.Open(ShuttleLayout(p, layout), ShuttleFeed(p, stage.HasModel ? stage.Feed : null));
             JokeBegin(p, jokeLead);
             PlayStatic(staticEdge, "open", staticEdgeDb);                                               // v2: the channel opens in static
             voice.Stop(); voice.clip = clip; voice.volume = VoiceGain();
@@ -523,7 +523,7 @@ namespace OpenZ
                 EndSlam();                                                                                      // voice_lines_v3
                 if (stage) { stage.GazeBoys = false; stage.HqFire(false); stage.Alarm(false); }
                 comms.Close();                                                                          // v2: burst, then the CRT-off fold
-                PlayStatic(staticEdge, "close", staticEdgeDb);
+                if (!ShuttleWindowGone(p)) PlayStatic(staticEdge, "close", staticEdgeDb);
                 stage.SetBed("idle", 0.4f);
             }
         }

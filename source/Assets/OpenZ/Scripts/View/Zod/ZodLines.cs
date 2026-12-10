@@ -74,7 +74,7 @@ namespace OpenZ
             Groups ??= new ZodLineGroups();
         }
 
-        public ZodLine Line(string id) => id != null && lines.TryGetValue(id, out var l) ? l : null;
+        public ZodLine Line(string id) => id != null && lines.TryGetValue(id, out var l) ? l : OzL10Briefing.RedLineFor(id);   // 1.6 kit l10_briefings: level 10's red line (its cue sheet)
         public ZodBeatLine Beats(string id) => id != null && beats.TryGetValue(id, out var b) ? b : new ZodBeatLine { id = id };
 
         public AudioClip Clip(string id)
@@ -82,6 +82,7 @@ namespace OpenZ
             if (string.IsNullOrEmpty(id)) return null;
             if (clips.TryGetValue(id, out var c) && c) return c;
             c = Resources.Load<AudioClip>(VoicePath + id);
+            if (!c) c = OzL10Briefing.RedClipFor(id);   // 1.6 kit l10_briefings: level 10's red clip (L10Cut/Voice/scene_L10_red)
             if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
             clips[id] = c;
             return c;

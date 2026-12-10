@@ -31,6 +31,7 @@ namespace OpenZ
         void TossAimRest()
         {
             tossRestPicked = false; tossAimMove = 0f;
+            if (HeadAimRest()) return;                                                                                // 1.6 kit fx16_gun_head_solid (N93): a gun head made solid and laid on its own stable face (View/OzGunHeadRest.cs)
             if (!TossAimGround || !tossed || !OzHeavyLanding.Enabled || !OzHeavyLanding.Turrets) return;
             if (OzWaterLanding.OpenWaterAt(tossTo, out _)) return;
             var rest = Quaternion.Euler(Random.Range(-35f, 35f), Random.Range(0f, 360f), Random.Range(100f, 160f));   // lands on its side (UpdateToss's own draw)

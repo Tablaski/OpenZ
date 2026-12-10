@@ -199,6 +199,7 @@ namespace OpenZ.Replay
         public bool nativeMapTech, mayhem, startingShuttle, headStartSelected, headStartRefusedMayhem, retryEvilZod;
         public bool radarFogActive, radarZoomLocked, radarJammed, campaignFog;
         public bool classicMissileLauncher, heavy1996, nerfedHowitzers, friendlyFire, allForOne, tankDamageEffects, disableFortMegaMortar;
+        public bool replaceFortTurrets;
         public bool playerBalancingAvailable, playerBalancingEnabled;
         public bool smootherPathing, friendlyUnitsOverlap, fastUnitsOvertake, enemyStrikeGroups, highGroundRange;
         public bool ai2026TacticalGroups, ai2026GrenadeTactics, ai2026ObservedApproaches;

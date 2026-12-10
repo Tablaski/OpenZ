@@ -568,17 +568,35 @@ namespace OpenZ.Sim
 
         /// <summary>zcore.cpp:637-676: 2x2 tiles inside the zone shrunk by 16 px, overlapping nothing but robots/vehicles
         /// (fort turret spots may overlap their fort); no terrain check, no distance limit.</summary>
-        public bool CannonPlacable(ZObject b, int tx, int ty)
+        public bool CannonPlacable(ZObject b, int tx, int ty, bool allowReplacement = true) =>
+            CannonPlacable(b, tx, ty, allowReplacement, out _, out _);
+
+        static readonly (int x, int y)[] FortTurretSpots = { (16, 0), (16, 48), (112, 0), (112, 48) };
+
+        static bool IsFortTurretOffset(int x, int y) => (x == 16 || x == 112) && (y == 0 || y == 48);
+
+        bool CannonPlacable(ZObject b, int tx, int ty, bool allowReplacement, out ZObject fort, out ZObject outgoing)
         {
+            fort = outgoing = null;
             int x = tx * 16, y = ty * 16, right = x + 32, bottom = y + 32;
             if (tx < 0 || ty < 0 || tx > Map.width || ty > Map.height) return false;
             var z = ZoneOf(b); if (z == null) return false;
             if (x < z.X + 16 || y < z.Y + 16 || x + 32 > z.X + z.W - 16 || y + 32 > z.Y + z.H - 16) return false;
+            bool replace = allowReplacement && ReplaceFortTurrets;
             foreach (var o in Objects)
             {
                 if (o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) continue;
-                if (CannonNotPlacable(o, x, right, y, bottom)) return false;
+                if (!CannonNotPlacable(o, x, right, y, bottom))
+                {
+                    if (replace && o.IsFort && o.Owner == b.Owner && !o.Destroyed &&
+                        IsFortTurretOffset(x - o.LocX, y - o.LocY)) fort = o;
+                    continue;
+                }
+                if (!replace || outgoing != null || o.Kind != ZKind.Cannon || o.Owner != b.Owner ||
+                    o.Destroyed || o.KillAt >= 0 || o.LocX != x || o.LocY != y) return false;
+                outgoing = o;
             }
+            if (outgoing != null && fort == null) return false;
             if (!GunGroundOk(tx, ty)) return false;                                                    // DV80 gun ground: not on water, not on impassable ground (ZWorld.GunGround.cs)
             return true;
         }
@@ -589,7 +607,7 @@ namespace OpenZ.Sim
             if (o.IsFort)                                                                                   // bfort.cpp:534-548
             {
                 int lx = l - o.LocX, ly = t - o.LocY;
-                if ((lx == 16 || lx == 112) && (ly == 0 || ly == 48)) return false;
+                if (IsFortTurretOffset(lx, ly)) return false;
             }
             return WithinSelection(o, l, r, t, btm);
         }
@@ -608,13 +626,40 @@ namespace OpenZ.Sim
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.PlaceCannon, X = tx, Y = ty, Index = index }) ? b : null;
             if (!Owns(team, b) || index < 0 || index >= b.StoredCannons.Count) return null;
             if (!DuelAllowsUnit(b.StoredCannons[index])) return null;
-            if (!CannonPlacable(b, tx, ty)) return null;
+            if (!CannonPlacable(b, tx, ty, true, out var fort, out var outgoing)) return null;
+            if (outgoing != null) ReplaceFortTurret(fort, outgoing);
             var type = b.StoredCannons[index]; b.StoredCannons.RemoveAt(index);
             var c = CreateObject("cannon", type, tx * 16, ty * 16, b.Owner);
             if (AreaIsFortTurret(tx, ty)) c.Ejectable = false;
             Emit(ZEventType.Created, c, b);
             Emit(ZEventType.CannonPlaced, c, b);
             return c;
+        }
+
+        void ReplaceFortTurret(ZObject fort, ZObject outgoing)
+        {
+            int bestDistance = int.MaxValue;
+            int bestX = 0, bestY = 0;
+            foreach (var (offsetX, offsetY) in FortTurretSpots)
+            {
+                int x = fort.LocX + offsetX, y = fort.LocY + offsetY;
+                int dx = x - outgoing.LocX, dy = y - outgoing.LocY;
+                int distance = dx * dx + dy * dy;
+                if (distance == 0 || distance >= bestDistance || !CannonPlacable(fort, x / 16, y / 16, allowReplacement: false))
+                    continue;
+                bestDistance = distance;
+                bestX = x;
+                bestY = y;
+            }
+            if (bestDistance == int.MaxValue)
+            {
+                FortDoorGuns.Remove(outgoing);
+                DeleteObject(outgoing);
+                return;
+            }
+            outgoing.SetCords(bestX, bestY);
+            outgoing.ZoneIndex = GetZoneIndex(bestX, bestY);
+            outgoing.Ejectable = false;
         }
     }
 }

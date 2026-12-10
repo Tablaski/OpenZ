@@ -11,6 +11,7 @@ namespace OpenZ.Multiplayer
         public int TerritoryCap = 50, FortSpeedup, VehicleTech, RobotTech, PlanningSeconds;
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne, DisableMoveSpeed1996, DisableFortMegaMortar;
+        public bool ReplaceFortTurrets;
         public RadarLossRule RadarLoss;
         public bool CustomRoster, CustomClassicMissileLauncher, SwapPresetMissileLauncher, UseHeavy1996;
         public string[] CustomUnits = Array.Empty<string>();

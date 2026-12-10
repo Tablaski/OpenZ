@@ -57,7 +57,8 @@ namespace OpenZ
             label == OzBattleOptions.AiGrenadeTacticsLabel || label == OzBattleOptions.AiObservedApproachesLabel ||
             label == OzBattleOptions.AiInitialRushLabel ||
             label == OzBattleOptions.AutoDebugLabel ||
-            label == OzBattleOptions.FortMegaMortarLabel || label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
+            label == OzBattleOptions.FortMegaMortarLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
+            label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
             label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||

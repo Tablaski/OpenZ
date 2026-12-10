@@ -29,7 +29,7 @@ namespace OpenZ
             Identity expected = null, package = null, embedded = null;
             try
             {
-                expected = JsonUtility.FromJson<Identity>(File.ReadAllText(Path.Combine(Application.dataPath, "../FORK_BUILD.json")));
+                expected = JsonUtility.FromJson<Identity>(File.ReadAllText(Path.Combine(OzForkVersion.BuildOutputDirectory, "FORK_BUILD.json")));
                 var asset = Resources.Load<TextAsset>("OpenZ/resource_package");
                 if (asset) package = JsonUtility.FromJson<Identity>(asset.text);
                 asset = Resources.Load<TextAsset>("OpenZ/fork_build_resources");

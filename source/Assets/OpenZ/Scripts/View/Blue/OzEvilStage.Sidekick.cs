@@ -221,7 +221,7 @@ namespace OpenZ
                         break;
                     }
                 case "set_button": skSetWanted = true; break;                                              // runs when he stands turned on his mark: the box goes down onto the stand
-                default: if (!L18SidekickBeat(b)) Debug.LogWarning("[EvilZod] unknown sidekick beat " + b.beat); break;   // level 18: lunge, lunge_back, head_no (OzEvilStage.L18Window.cs)
+                default: if (!L18SidekickBeat(b) && !L10SidekickBeat(b)) Debug.LogWarning("[EvilZod] unknown sidekick beat " + b.beat); break;   // level 18: lunge, lunge_back, head_no (OzEvilStage.L18Window.cs)
             }
         }
         float skBlinkHold;

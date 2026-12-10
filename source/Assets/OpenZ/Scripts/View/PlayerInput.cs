@@ -130,7 +130,12 @@ namespace OpenZ
             if (FpsViewStep(kb)) return;                                                              // 1.4 fps_view: Alt+F, and nothing else here while the first-person view is on (View/PlayerInput.FpsView.cs)
             Vector2 mp = mouse.position.ReadValue();
             if (EndLockStep(mouse, mp)) return;                                                   // 1.2 item 68: the match is decided: no selection, order or hover (View/PlayerInput.MatchEnd.cs)
-            long ozHv = OzPerfNumbers.Now(); Hover = FortGateHover(HoverAt(mp), mp); OzPerfNumbers.HoverDone(ozHv);   // 1.3 item 38 (log only): the hover pick's time for the per-minute perf line; 1.4: an enemy fort's gate zone and its parts (View/PlayerInput.FortGate.cs)
+            if (!ReusePassiveHover(mouse, kb, mp))
+            {
+                long started = OzPerfNumbers.Now();
+                Hover = FortGateHover(HoverAt(mp), mp);
+                OzPerfNumbers.HoverDone(started);
+            }
 
             bool over = (W.GameOver && ZWorld.EndFreezeDeviation) || OzUeHooks.OrdersHeld;      // endgame_ui_v1: after the win no orders (selection + camera stay); 1.2 item 6: none after the playground's right-drag pan or right-click pick (View/OzUeHooks.cs)
             if (over) { if (Placing != null) CancelPlace(); pending.Clear(); }

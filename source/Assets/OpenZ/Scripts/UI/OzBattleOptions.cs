@@ -27,6 +27,17 @@ namespace OpenZ
         internal const string SoloFortMegaMortarKey = "oz_vk_solo_fort_mega_mortar";
         internal const string SkirmishFortMegaMortarKey = "oz_vk_skirmish_fort_mega_mortar";
         internal const string HostedFortMegaMortarKey = "oz_vk_hosted_fort_mega_mortar";
+        internal const string ReplaceFortTurretsLabel = "FORT TURRET REPLACEMENT";
+        internal const string ReplaceFortTurretsHelp = "The old turret moves to the nearest free mount or is lost if the fort is full.";
+        internal const string SoloReplaceFortTurretsKey = "oz_vk_solo_replace_fort_turrets";
+        internal const string SkirmishReplaceFortTurretsKey = "oz_vk_skirmish_replace_fort_turrets";
+        internal const string HostedReplaceFortTurretsKey = "oz_vk_hosted_replace_fort_turrets";
+
+        internal static bool SoloReplaceFortTurrets
+        {
+            get => PlayerPrefs.GetInt(SoloReplaceFortTurretsKey, 0) != 0;
+            set { PlayerPrefs.SetInt(SoloReplaceFortTurretsKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
 
         internal static bool SoloFortMegaMortar
         {

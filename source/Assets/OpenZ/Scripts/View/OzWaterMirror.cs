@@ -107,7 +107,7 @@ namespace OpenZ
             Shader.SetGlobalVector(IdMirror, Vector4.zero);
             var args = System.Environment.GetCommandLineArgs();                                          // the fps bench's before run: OpenZ.exe ... -oz-water-mirror-off
             for (int i = 0; i < args.Length; i++) if (args[i] == "-oz-water-mirror-off") On = false;
-            probeVisibility = GameBoot.DevArg("-oz-mirror-frustum");
+            probeVisibility = !OzBattleViewCulling.Baseline;
             if (run) return;
             var go = new GameObject("OZ_WaterMirror"); DontDestroyOnLoad(go);
             run = go.AddComponent<OzWaterMirror>();
@@ -188,7 +188,7 @@ namespace OpenZ
                 {
                     var r = all[i]; var m = r ? r.sharedMaterial : null; if (!m) continue;
                     var sh = m.shader; if (!sh || (sh != a && sh != b)) continue;
-                    if (probeVisibility) mirrorSurfaces.Add(r);
+                    mirrorSurfaces.Add(r);
                     var bd = r.bounds; if (bd.size.y > 0.1f) continue;                                   // not a flat surface: it keeps the reflection it had
                     pools.Add(new Pool { r = r, y = bd.center.y });
                 }
@@ -250,6 +250,8 @@ namespace OpenZ
             }
             return false;
         }
+
+        internal static bool MayRenderObjectReflections => Wanted && (dirty || mirrorSurfaces.Count != 0);
 
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {

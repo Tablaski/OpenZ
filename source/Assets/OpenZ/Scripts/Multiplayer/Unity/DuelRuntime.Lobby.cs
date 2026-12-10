@@ -253,6 +253,8 @@ namespace OpenZ.Multiplayer
                     Add("1996 move speed", OzBattleOptions.MoveSpeed1996Label + (rules.DisableMoveSpeed1996 ? " → Off" : " → On"));
                 if (rules.DisableFortMegaMortar != old.DisableFortMegaMortar)
                     Add("Mega Howitzer", OzBattleOptions.FortMegaMortarLabel + (rules.DisableFortMegaMortar ? " → Off" : " → On"));
+                if (rules.ReplaceFortTurrets != old.ReplaceFortTurrets)
+                    Add("Fort turret replacement", OzBattleOptions.ReplaceFortTurretsLabel + (rules.ReplaceFortTurrets ? " → On" : " → Off"));
                 if (rules.PlanningSeconds != old.PlanningSeconds) Add("Planning", $"Opening orders → {rules.PlanningSeconds} s");
                 if (rules.VehicleTech != old.VehicleTech || rules.RobotTech != old.RobotTech) Add("Tech", "Factory tech updated");
                 if (rules.TerritoryCap != old.TerritoryCap || rules.ProgressiveTerritory != old.ProgressiveTerritory ||

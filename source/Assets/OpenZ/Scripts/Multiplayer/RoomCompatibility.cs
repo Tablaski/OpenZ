@@ -77,7 +77,7 @@ namespace OpenZ.Multiplayer
         internal const string UpdateNotice = "This lobby requires a compatible build. Download the latest OpenZ-VK release on GitHub, then rejoin.";
         internal const int ManifestLimit = 96 * 1024, GridLimit = 512 * 1024;
         // Change the rules revision when shared behavior changes without a verified common representation.
-        const int RulesRevision = 8;
+        const int RulesRevision = 9;
         const string ManifestFile = "MULTIPLAYER_COMPATIBILITY.json";
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         internal static readonly string FamilyFingerprint = Hash(Family);
@@ -100,7 +100,7 @@ namespace OpenZ.Multiplayer
 #if !UNITY_EDITOR
             try
             {
-                var path = Path.Combine(Application.dataPath, "..", ManifestFile);
+                var path = Path.Combine(OzForkVersion.BuildOutputDirectory, ManifestFile);
                 if (File.Exists(path) && new FileInfo(path).Length <= ManifestLimit)
                 {
                     var manifest = JsonUtility.FromJson<RoomCapabilities>(File.ReadAllText(path, Utf8));

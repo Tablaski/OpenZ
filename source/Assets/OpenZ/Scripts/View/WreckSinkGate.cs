@@ -36,6 +36,7 @@ namespace OpenZ
         static readonly List<Ticket> held = new List<Ticket>();
         static readonly List<int> order = new List<int>();
         static readonly Dictionary<int, int> groupParts = new Dictionary<int, int>();
+        static readonly HashSet<int> releasedGroups = new HashSet<int>();
         static int evalFrame = -1;
 
         /// <summary>Statistics (the Play check): parts waiting now, waiting on camera now (wrecks / parts), the most seen, released off camera / by
@@ -80,6 +81,7 @@ namespace OpenZ
             if (evalFrame == f) return;
             evalFrame = f;
             for (int i = held.Count - 1; i >= 0; i--) { var h = held[i]; if (h.release || !h.owner || f - h.frame > 2) { h.listed = false; held.RemoveAt(i); } }
+            if (!OzBattleViewCulling.Baseline) { EvaluateVisibleWrecks(); return; }
             var cam = Camera.main;
             if (!cam)
             {
@@ -103,6 +105,71 @@ namespace OpenZ
             OnCameraWrecks = wrecks; OnCameraParts = parts;
             MostWrecks = Mathf.Max(MostWrecks, wrecks); MostParts = Mathf.Max(MostParts, parts);
         }
+
+        static void EvaluateVisibleWrecks()
+        {
+            int count = OzBattleViewCulling.GetCameras(out var cameras);
+            bool hasScreenCamera = false;
+            for (int i = 0; i < count; i++) hasScreenCamera |= DrawsGameScreen(cameras[i]);
+            order.Clear();
+            groupParts.Clear();
+            releasedGroups.Clear();
+            int parts = 0;
+            foreach (var ticket in held)
+            {
+                if (!hasScreenCamera)
+                {
+                    ticket.release = true;
+                    ReleasedNoCamera++;
+                    continue;
+                }
+                bool visible = false;
+                for (int i = 0; i < count && !visible; i++)
+                {
+                    var camera = cameras[i];
+                    visible = DrawsGameScreen(camera) && Seen(camera, ticket.at, ticket.radius);
+                }
+                if (!visible)
+                {
+                    ticket.release = true;
+                    ReleasedOff++;
+                    Waited(ticket);
+                    continue;
+                }
+
+                if (!groupParts.TryGetValue(ticket.group, out int groupCount)) order.Add(ticket.group);
+                groupParts[ticket.group] = groupCount + ticket.renderers;
+                parts += ticket.renderers;
+            }
+
+            int groups = order.Count;
+            for (int i = 0; i < order.Count && (groups > CapWrecks || parts > CapRenderers); i++)
+            {
+                releasedGroups.Add(order[i]);
+                parts -= groupParts[order[i]];
+                groups--;
+            }
+            int keep = 0;
+            foreach (var ticket in held)
+            {
+                if (!ticket.release && releasedGroups.Contains(ticket.group))
+                {
+                    ticket.release = true;
+                    ReleasedCap++;
+                    Waited(ticket);
+                }
+                if (ticket.release) ticket.listed = false;
+                else keep++;
+            }
+            if (keep != held.Count) held.RemoveAll(ticket => ticket.release);
+            OnCameraWrecks = groups;
+            OnCameraParts = parts;
+            MostWrecks = Mathf.Max(MostWrecks, groups);
+            MostParts = Mathf.Max(MostParts, parts);
+        }
+
+        static bool DrawsGameScreen(Camera camera) => camera && camera.isActiveAndEnabled &&
+            !camera.targetTexture && camera.cameraType == CameraType.Game;
 
         static void Waited(Ticket h) => LongestWaitS = Mathf.Max(LongestWaitS, Time.time - h.due);
 

@@ -7,6 +7,6 @@ namespace OpenZ
         WreckSinkGate.Ticket wreckSinkTicket;
 
         /// <summary>UpdateWreck, at its sink time: true = wait this frame.</summary>
-        bool WreckSinkWaits() => WreckSinkGate.Hold(ref wreckSinkTicket, Obj != null ? Obj.Id : GetInstanceID(), gameObject, transform.position);
+        bool WreckSinkWaits() => WreckSinkGate.Hold(ref wreckSinkTicket, Obj != null ? Obj.Id : GetInstanceID(), gameObject, transform.position) | HeadSinkWaits();   // 1.6 kit fx16_gun_head_solid_fix2 (N93 round 3): its landed head on camera keeps it too (View/OzGunHeadSolid.Lifetime.cs; both asked every frame)
     }
 }

@@ -381,7 +381,7 @@ namespace OpenZ.Sim
         {
             foreach (var f in Objects.Where(o => o.Type == "fort_front" || o.Type == "fort_back").ToList())
                 foreach (var c in Objects.Where(o => o.Kind == ZKind.Cannon))
-                    foreach (var (ox, oy) in new[] { (16, 0), (16, 48), (112, 0), (112, 48) })
+                    foreach (var (ox, oy) in FortTurretSpots)
                         if (c.LocX == f.LocX + ox && c.LocY == f.LocY + oy) c.Ejectable = false;
         }
 
@@ -744,6 +744,7 @@ namespace OpenZ.Sim
         public static bool FortGunDeviation = true;
 
         internal bool DisableFortMegaMortar { get; set; }
+        internal bool ReplaceFortTurrets { get; set; }
         internal bool FortGunEnabled => !DisableFortMegaMortar && (skirmishRules != null || HasDuelRules || FortGunDeviation);
         internal bool FortMortarEnabled => FortGunEnabled && (skirmishRules != null || HasDuelRules || FortMortarDeviation);
         public static readonly Dictionary<string, int> DriverHitFloor = new Dictionary<string, int> { ["jeep"] = 57, ["light"] = 29, ["medium"] = 19, [ZMTank.Type] = 29, ["heavy"] = 15, [ZBigTanks.Mammoth] = 15, [ZBigTanks.Bizon] = 15 };   // 1.5 DV180 / DV181: their drivers as the heavy's   // DV145: the medium tank's driver like the light tank's

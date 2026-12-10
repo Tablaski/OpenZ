@@ -930,7 +930,8 @@ namespace OpenZ
             view = View.Main; viewAt = OzMotion.Now; selectFrom = selectK; selectTo = 0f;
             mainRoot.gameObject.SetActive(true);
             Sfx("ui_menu_back");
-            if (bgLevel >= 0 && !InMenuFlybys(bgLevel)) SwitchBg(MenuFlybyOr(NextFlyby(bgLevel)), 0, !CanAlternate, HardCut);   // a card preview that is not on the main menu's flyby list (OpenZMainMenu.FlybyList.cs)
+            if (bgLevel >= 0 && (!InMenuFlybys(bgLevel) || previews[bgLevel].OnCardClip))
+                SwitchBg(MenuFlybyOr(NextFlyby(bgLevel)), 0, !CanAlternate, HardCut);
             if (bgLevel >= 0 && previews[bgLevel].VideoOk) previews[bgLevel].Player.isLooping = !CanAlternate;
             bgShownAt = OzMotion.Now;
         }
@@ -994,7 +995,7 @@ namespace OpenZ
         // ================================================================== background flybys
         bool CanAlternate { get { if (!alternateFlybys) return false; int have = 0; for (int i = 0; i < previews.Length; i++) if (previewAny(i) && InMenuFlybys(i)) have++; return have > 1; } }
         /// <summary>The level whose flyby opens the main menu: the desert (L02) while both levels alternate, else the last played level.</summary>
-        int FirstFlyby { get { int d = Array.FindIndex(levels, l => l.Id == "L02"); return d >= 0 && CanAlternate ? d : MenuFlybyOr(focusCard); } }
+        int FirstFlyby { get { int d = Array.FindIndex(levels, l => l.Id == "L02"); return WinterFirst(d >= 0 && CanAlternate ? d : MenuFlybyOr(focusCard)); } }
         bool bgRotateFrom;                                                                                 // the running cross-fade is a loop-end alternation
 
         /// <summary>Show level `to` in the background: start its clip at `t` and cross-fade from the current one.</summary>
@@ -1016,11 +1017,12 @@ namespace OpenZ
                 aiPreviewVisible[to] = true;
                 return;
             }
-            if (to == bgLevel && keepPlaying) { if (previews[to].VideoOk) previews[to].Player.isLooping = loop; return; }
+            if (to == bgLevel && keepPlaying && previews[to].Holds(view == View.Select)) { if (previews[to].VideoOk) previews[to].Player.isLooping = loop; return; }
             if (to != bgLevel) { if (bgFrom >= 0 && bgFrom != to) { if (bgRotateFrom) previews[bgFrom].NextClip(); else previews[bgFrom].Pause(); } bgFrom = bgLevel; bgLevel = to; }   // 1.4: a cut still pending (a second switch within its wait for the first frame): the level it was leaving stops now, as that cut would have (TickBackground), never left decoding unseen
             bgRotateFrom = false;
             bgFadeDur = Mathf.Max(0.01f, OzMotion.Dur(fade, true));
             var p = previews[to];
+            p.ForCard(view == View.Select, t);
             if (p.VideoOk) { p.PlayFrom(t, loop); bgWaitFrame = true; }
             else bgWaitFrame = false;
             bgFadeAt = OzMotion.Now; bgShownAt = OzMotion.Now;
@@ -1028,7 +1030,7 @@ namespace OpenZ
 
         void TickBackground(float dt)
         {
-            if (bgLevel < 0) { SwitchBg(view == View.Select ? focusCard : FirstFlyby, view == View.Select ? OzLevelPreview.PosterTime : 0, view == View.Select || !CanAlternate, 0.01f); bgFrom = -1; }
+            if (bgLevel < 0) { SwitchBg(view == View.Select ? focusCard : TakeFirstFlyby(), view == View.Select ? OzLevelPreview.PosterTime : 0, view == View.Select || !CanAlternate, 0.01f); bgFrom = -1; }
             var cur = previews[bgLevel];
             if (view != View.Loading) cur.StallGuard();                                                       // 1.4: the flyby on screen (menu background, selected card, its blurred backdrop): a decoder stuck on one frame starts again (UI/OzLevelPreview.cs)
             if (bgWaitFrame)                                                                                  // hold the cross-fade until the new clip shows a frame (or 0.8 s)
@@ -1045,6 +1047,7 @@ namespace OpenZ
             }
 
             // main menu: at the loop end, cross-fade to the other level (the new clip starts at 0: seamless, no jump)
+            if (view == View.Main) MenuClipsBack();
             if (view == View.Main && CanAlternate && bgFrom < 0 && !bgWaitFrame)
             {
                 double left = cur.ShowingVideo ? cur.TimeLeft : stillHold - (OzMotion.Now - bgShownAt);

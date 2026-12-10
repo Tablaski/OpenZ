@@ -184,7 +184,7 @@ namespace OpenZ
     /// 1.3 item 23, the very first start: the flybys are prepared ONE AT A TIME (<see cref="PumpPrepares"/>), the level the menu shows first
     /// going first; every level shows its still until its video is ready.
     /// </summary>
-    public sealed class OzLevelPreview
+    public sealed partial class OzLevelPreview
     {
         /// <summary>Where the poster sits in the clip; hovering a card starts the video from here.</summary>
         public const double PosterTime = 5.0;
@@ -221,11 +221,7 @@ namespace OpenZ
         /// <summary>The flybys in their play order (names), for the log.</summary>
         public string ClipOrder { get { var sb = new System.Text.StringBuilder(); foreach (var c in clips) { if (sb.Length > 0) sb.Append(" > "); sb.Append(c.name); } return sb.ToString(); } }
         /// <summary>A new random play order; notFirst (the flyby that just played) never opens it.</summary>
-        void Shuffle(VideoClip notFirst)
-        {
-            for (int i = clips.Count - 1; i > 0; i--) { int j = Rng.Next(i + 1); var c = clips[i]; clips[i] = clips[j]; clips[j] = c; }
-            if (clips.Count > 1 && clips[0] == notFirst) { clips[0] = clips[clips.Count - 1]; clips[clips.Count - 1] = notFirst; }
-        }
+        void Shuffle(VideoClip notFirst) => OzWinterFlybys.Shuffle(clips, Rng, notFirst);
         public int ClipCount => clips.Count;
         public int ClipIndex => clipIx;
 
@@ -370,6 +366,7 @@ namespace OpenZ
         {
             if (IsLight || lightLoading || !VideoOk || clips.Count == 0) return;
             lightLoading = true;
+            ToLightCard();
             var names = new string[clips.Count]; var got = new VideoClip[clips.Count]; int left = clips.Count;
             for (int i = 0; i < names.Length; i++) names[i] = clips[i].name;
             for (int i = 0; i < names.Length; i++)
@@ -453,7 +450,19 @@ namespace OpenZ
             if (aiMap) p.Poster = Resources.Load<Texture2D>($"OpenZ/AiMaps/Posters/{level}_poster");
             bool light = OzMenuVideo.UseLight;                                                                // item 23: the light twins on a PC that needs them (a missing twin = its full clip)
             var clip = aiMap ? Resources.Load<VideoClip>($"OpenZ/AiMaps/Videos/{level}_preview") : LoadClip($"{level}_preview", light);
-            if (clip != null) { p.clips.Add(clip); for (int k = 2; k <= 9; k++) { var more = LoadClip($"{level}_preview_{k}", light); if (more == null) break; p.clips.Add(more); } p.Shuffle(null); clip = p.clips[0]; }
+            if (clip != null)
+            {
+                p.clips.Add(clip);
+                for (int k = 2; k <= 9; k++)
+                {
+                    var more = LoadClip($"{level}_preview_{k}", light);
+                    if (more == null) break;
+                    p.clips.Add(more);
+                }
+                p.SplitCardClip();
+                p.Shuffle(null);
+                clip = p.clips[0];
+            }
             p.IsLight = clip != null && (clip.name.EndsWith(OzMenuVideo.Suffix) || clip.name.EndsWith(OzMenuVideo.LinuxSuffix));   // item 31: the Linux copies are light too (ToLight then does nothing)
             string url = null;
             if (clip == null && !OzMenuVideo.NoH264)                                                          // item 31: no .mp4 on a player that cannot decode it

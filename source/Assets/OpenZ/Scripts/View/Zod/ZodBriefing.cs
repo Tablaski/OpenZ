@@ -653,6 +653,12 @@ namespace OpenZ
                 string lvl = OzLevelDef.All[f].Id;
                 if (quipped.Contains(lvl) || !ClickedSinceOpen(f) || now - focusSince < quipFocus || !Quiet(0.3f)) return;
                 string id = "zod_select_" + lvl;
+                if (OzWinter.Is(lvl))
+                {
+                    string alternate = id + "_2";
+                    if (lib.Line(alternate) != null && lib.Clip(id) && lib.Clip(alternate) && UnityEngine.Random.value < 0.5f)
+                        id = alternate;
+                }
                 if (lib.Line(id) == null) { quipped.Add(lvl); return; }
                 quipped.Add(lvl);
                 EnsureStage(lvl);

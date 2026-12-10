@@ -51,6 +51,7 @@ namespace OpenZ
             IdExp = Shader.PropertyToID("_Exponent"), IdGainH = Shader.PropertyToID("_PanoGainH"), IdGainZ = Shader.PropertyToID("_PanoGainZ"),
             IdAway = Shader.PropertyToID("_Away"), IdClear = Shader.PropertyToID("_FlybySkyClear"),
             IdBandK = Shader.PropertyToID("_FlybyHazeBandK"), IdThrough = Shader.PropertyToID("_FlybySunThrough");
+        static readonly int WinterAuroraId = Shader.PropertyToID("_OzL10Aurora");
 
         [System.Serializable] public class SkyLevel { public string texture, textureHi; public float[] horizonSRGB, zenithSRGB, sky15SRGB; public float corridorWidthDeg, corridorClearFromDeg, horizonBlendDeg = 3f, hazeToPanoramaHorizon = 1f; }
         [System.Serializable] public class SkyLevels { public SkyLevel L02, L07, L16, L17; }
@@ -117,6 +118,12 @@ namespace OpenZ
             FlightFirstFrame(fly, flying, want);                                                            // a new start flyover's first frame: the sky full at once (FlybySky.Preload.cs)
             bool ready = tex && Mat() && (!plainTex || FpsMode);                                             // fps_view_sky: a flyby never draws the view's plain map
             float target = want && ready ? 1f : 0f;
+            if (target > 0f && FpsMode && OzWinter.Here && OzL10Weather.On && OzL10Weather.I)
+            {
+                // Fade the first-person dome before it can cover the winter skybox's aurora.
+                float night = Shader.GetGlobalVector(WinterAuroraId).y;
+                target = 1f - Mathf.InverseLerp(0.005f, 0.03f, night);
+            }
             if (!ready) Weight = 0f;
             float secs = FpsMode ? (target > Weight ? FpsFadeSeconds : LateFadeSeconds) : target > Weight || flying || cine || ForceOn ? FadeSeconds : LateFadeSeconds;   // fps_view_sky: the view's short fade in
             Weight = Mathf.MoveTowards(Weight, target, dt / Mathf.Max(0.01f, secs));

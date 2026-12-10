@@ -29,7 +29,7 @@ namespace OpenZ
         public int Dropped { get; private set; }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct Vert { public Vector3 pos; public Vector4 d0, d1, d2; }   // d0 corner.xy scale rot, d1 frame alpha floorY lifeT, d2 seed boost soft over
+        struct Vert { public Vector3 pos; public Vector4 d0, d1, d2, d3; }   /* fx16_pyro_flame_smooth: d3 = velocity xyz + streak length (0 = drawn as before) */   // d0 corner.xy scale rot, d1 frame alpha floorY lifeT, d2 seed boost soft over
 
         readonly Vector3[] pos, vel, anchorLocal, anchorAt, origin;
         readonly float[] age, life, rot, rotV, baseScale, floor0, floor1, seed, boost, soft, splash, over;   // over: shots_over_walls, 1 = this sprite draws over a wall
@@ -61,7 +61,8 @@ namespace OpenZ
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 4));
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 4));   // fx16_pyro_flame_smooth
             var idx = new ushort[capacity * 6];
             for (int i = 0; i < capacity; i++)
             {
@@ -77,6 +78,9 @@ namespace OpenZ
         }
 
         public float Fill => Capacity > 0 ? Count / (float)Capacity : 1f;
+
+        /// <summary>fx16_pyro_flame_smooth: the age of the sprite Spawn just made (a jet sprite born inside the last frame: OpenZPyroFire.EmitSmooth).</summary>
+        public void AgeLast(float a) { if (Count > 0) age[Count - 1] = a; }
 
         /// <summary>spawnFlameJetSprite(px, py, pz, vx, vy, vz, life, baseScale, floorY, boost, spin, soft, anchor).
         /// `floorEnd` = the floor this sprite slides to by the end of its life (jet: ground under the jet end); `spin` &lt; 0 = the
@@ -106,7 +110,7 @@ namespace OpenZ
         public void Step(float dt)
         {
             float drag = Mathf.Exp(-dt * 2.6f);
-            bool blend = OzFxSmooth.On;                                             // MOTION BLUR option: the flipbook blends to the next frame instead of stepping
+            bool blend = OzFxSmooth.On; bool jetOn = OzPyroJetSmooth.StreakNow; float jetShutter = OzPyroJetSmooth.Shutter; OzPyroJetSmooth.BeginFrame(Count);   /* fx16_pyro_flame_smooth */                                             // MOTION BLUR option: the flipbook blends to the next frame instead of stepping
             int write = 0;
             Vector3 lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), hi = -lo;
             for (int i = 0; i < Count; i++)
@@ -158,18 +162,21 @@ namespace OpenZ
                 arcH[write] = ah; arcHf[write] = arcHf[i]; arcNow[write] = arcN;
                 // vertex data
                 float scale = baseScale[write] * (0.55f + t * 2.9f);                  // GROWS like the demo
-                float frame = blend ? Mathf.Min(Frames - 0.001f, t * Frames) : Mathf.Min(Frames - 1, Mathf.Floor(t * Frames));   // whole part = the frame, fraction = blend to the next (OpenZ/PyroFlame)
+                bool jetS = jetOn && !sticky && ReferenceEquals(an, null) && sp != 0f;              // fx16_pyro_flame_smooth: a jet sprite: a motion-blurred streak along its travel, its flipbook always blended
+                float streak = jetS ? OzPyroJetSmooth.Streak(v, scale, jetShutter, a) : 0f;
+                float frame = blend || jetS ? Mathf.Min(Frames - 0.001f, t * Frames) : Mathf.Min(Frames - 1, Mathf.Floor(t * Frames));   // whole part = the frame, fraction = blend to the next (OpenZ/PyroFlame)
                 float alpha = (t < 0.07f ? t / 0.07f : 1f) * (sticky ? 1f - t * t : 1f - SmoothStep(0.82f, 1f, t)) * 0.95f;
                 var d0z = new Vector4(0f, 0f, scale, rot[write]);
                 var d1 = new Vector4(frame, alpha, fl, t);
                 var d2 = new Vector4(seed[write], boost[write], soft[write], over[write]);
+                var d3v = new Vector4(v.x, v.y, v.z, streak);                              // fx16_pyro_flame_smooth
                 int vb = write * 4;
                 for (int c = 0; c < 4; c++)
                 {
                     d0z.x = Corners[c].x; d0z.y = Corners[c].y;
-                    verts[vb + c] = new Vert { pos = p, d0 = d0z, d1 = d1, d2 = d2 };
+                    verts[vb + c] = new Vert { pos = p, d0 = d0z, d1 = d1, d2 = d2, d3 = d3v };
                 }
-                float r = scale * 0.75f;
+                float r = scale * 0.75f + streak;   /* fx16_pyro_flame_smooth: the streak trails the sprite */
                 lo = Vector3.Min(lo, p - new Vector3(r, r, r)); hi = Vector3.Max(hi, p + new Vector3(r, r, r));
                 write++;
             }

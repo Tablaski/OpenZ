@@ -65,14 +65,15 @@ namespace OpenZ.Sim
 
         double FortWeaponExposure(ZObject unit, ZObject fort, int x, int y, double duration)
         {
-            if (!ZWorld.FortGunDeviation) return 0;
+            if (!world.FortGunEnabled) return 0;
             bool observed = sight.CanSee(fort.CenterX, fort.CenterY);
             if (observed && fort.FortGunDestroyed) return 0;
             var shell = world.S.Unit("howitzer");
             if (shell == null || shell.Damage <= 0) return 0;
-            bool mortar = ZWorld.FortMortarDeviation;
+            bool mortar = world.FortMortarEnabled;
             double reload = mortar ? ZObject.FortMortarReload : Math.Max(.1, shell.attack_speed);
-            double sinceShot = observed ? world.Time - fort.FortGunLastShot : double.PositiveInfinity;
+            double sinceShot = observed && fort.FortGunLastShot >= 0
+                ? world.Time - fort.FortGunLastShot : double.PositiveInfinity;
             double ready = Math.Max(0, reload - sinceShot);
             int range = ZObject.FortGunRange(shell);
             double damage = 0;

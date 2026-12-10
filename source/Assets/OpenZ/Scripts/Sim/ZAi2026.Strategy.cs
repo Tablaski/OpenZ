@@ -181,8 +181,11 @@ namespace OpenZ.Sim
                     double distance = Math.Sqrt(distanceSquared);
                     double arrival = level == ZBotDifficulty.Zod ? SalvageTravel(unit, x, y) :
                         distance / AssaultSpeed(unit, distance);
-                    if (arrival >= quickest || !Reachable(unit, x, y, 2) ||
-                        level >= ZBotDifficulty.Alright && !CanSurviveFortApproach(unit, fort, x, y, arrival)) continue;
+                    if (arrival >= quickest || !Reachable(unit, x, y, 2)) continue;
+                    bool survivable = level == ZBotDifficulty.Noob
+                        ? FortWeaponExposure(unit, fort, x, y, arrival) <= unit.Health * .7
+                        : CanSurviveFortApproach(unit, fort, x, y, arrival);
+                    if (!survivable) continue;
                     quickest = arrival;
                     entrant = unit;
                 }

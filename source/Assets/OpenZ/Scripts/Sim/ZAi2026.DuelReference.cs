@@ -199,7 +199,7 @@ namespace OpenZ.Sim
                     if (!allowPair || hostile != null && hostile != group) return false;
                     hostile = group;
                 }
-            if (ZWorld.FortGunDeviation)
+            if (world.FortGunEnabled)
                 foreach (var fort in forts)
                     if (FortIntervenesInDuel(fort, target.CenterX, target.CenterY)) return false;
             return true;
@@ -218,11 +218,11 @@ namespace OpenZ.Sim
 
         bool FortIntervenesInDuel(ZObject fort, int x, int y)
         {
-            if (!ZWorld.FortGunDeviation || fort.FortGunDestroyed || !Alive(fort)) return false;
+            if (!world.FortGunEnabled || fort.FortGunDestroyed || !Alive(fort)) return false;
             var gun = world.S.Unit("howitzer");
-            return gun != null && gun.Damage > 0 &&
-                ZAiGeometry.DistanceSquared(fort, x, y) <= (long)gun.attack_radius * gun.attack_radius &&
-                fort.FortGunCanReach(x, y);
+            if (gun == null || gun.Damage <= 0) return false;
+            long range = ZObject.FortGunRange(gun);
+            return ZAiGeometry.DistanceSquared(fort, x, y) <= range * range && fort.FortGunCanReach(x, y);
         }
 
         static double AdjustForDuelReference(ZObject unit, ZObject target, double exchange)

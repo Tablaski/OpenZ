@@ -18,7 +18,8 @@ namespace OpenZ.Sim
             !target.IsTowerGun && target.Type != "crane" && target.U != null && target.U.Damage > 0;
 
         bool PlansSalvage(ZObject target) =>
-            SalvageTarget(target) && Occasion(target.Id, 0, 19) < tuning.SalvageChance;
+            InitialRush ? RushObjective(target) && target.Type != "flag" :
+                SalvageTarget(target) && Occasion(target.Id, 0, 19) < tuning.SalvageChance;
 
         internal bool AllowsPassiveBoarding(ZObject target) => target.Type != "crane" && !PlansSalvage(target);
 
@@ -34,6 +35,7 @@ namespace OpenZ.Sim
         {
             contestedSalvage.Clear();
             ReleaseSalvageGuards();
+            if (InitialRush) return;
             ZObject bestUnit = null, bestTarget = null;
             WpMode bestMode = WpMode.None;
             double bestScore = 0, guardArrival = 0;

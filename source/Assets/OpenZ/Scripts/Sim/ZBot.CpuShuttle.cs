@@ -134,7 +134,7 @@ namespace OpenZ.Sim
         }
 
         /// <summary>DV138, the defence measure of the point (px) against team me: the other side's robots (1 each) and vehicles (3 each, not
-        /// shuttles) within CpuShuttleSafeUnitPx, its manned guns whose reach + CpuShuttleGunMarginPx covers it (3 each), its forts whose
+        /// shuttles) within CpuShuttleSafeUnitPx, its manned guns whose reach + CpuShuttleGunMarginPx covers it (3 each), its armed forts whose
         /// reach (CpuShuttleFortReachPx) gets there from the walls (100 each). 0 = undefended.</summary>
         public int CpuShuttleThreat(Team me, int px, int py) => CpuShuttleThreat(CpuShuttleFoes(me, cpuFoes), px, py);
 
@@ -162,6 +162,7 @@ namespace OpenZ.Sim
             {
                 if (o.IsFort)
                 {
+                    if (!FortGunEnabled || o.FortGunDestroyed) continue;
                     if (fort < 0) fort = CpuShuttleFortReachPx();
                     if (BoxGap2(o, px, py) <= (long)fort * fort) n += 100;
                     continue;
@@ -174,7 +175,7 @@ namespace OpenZ.Sim
             return n;
         }
 
-        /// <summary>DV138: the straight way (px) keeps out of every enemy fort's reach (CpuShuttleFortReachPx from the walls, sampled every 16 px)
+        /// <summary>DV138: the straight way (px) keeps out of each armed enemy fort's reach (CpuShuttleFortReachPx from the walls, sampled every 16 px)
         /// and every enemy manned gun's (its reach + CpuShuttleGunMarginPx), and passes the other side's robots (1 each) and vehicles (3 each, not
         /// shuttles) within CpuShuttlePathUnitPx to a count of at most CpuShuttlePathUnitsMax (two robots; no vehicle).</summary>
         public bool CpuShuttleLineSafe(Team me, int x0, int y0, int x1, int y1)
@@ -193,6 +194,7 @@ namespace OpenZ.Sim
                 if (o.Destroyed || o.KillAt >= 0 || AreAllied(me, o.Owner) || o.Owner == Team.Neutral) continue;
                 if (o.IsFort)
                 {
+                    if (!FortGunEnabled || o.FortGunDestroyed) continue;
                     if (fort < 0) fort = CpuShuttleFortReachPx();
                     for (int i = 0; i <= steps; i++)
                         if (BoxGap2(o, x0 + (long)(x1 - x0) * i / steps, y0 + (long)(y1 - y0) * i / steps) <= (long)fort * fort) return false;

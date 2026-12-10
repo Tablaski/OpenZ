@@ -204,7 +204,7 @@ namespace OpenZ.Sim
                 if (o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || World.AreAllied(Owner, o.Owner)) continue;
                 int reach;
                 if (o.Kind == ZKind.Cannon) { if (o.Drivers.Count == 0 || !o.CanAttack()) continue; reach = o.RangeTo(t); }
-                else if (o.Kind == ZKind.Building && (o.Type == "fort_front" || o.Type == "fort_back") && ZWorld.FortGunDeviation)
+                else if (o.IsFort && World.FortGunEnabled && !o.FortGunDestroyed)
                 { var hw = World.S.Unit("howitzer"); if (hw == null) continue; reach = FortGunRange(hw); }
                 else continue;
                 if (Within(o.CenterX, o.CenterY, t.CenterX, t.CenterY, reach + ZWorld.ChargeDangerMarginPx)) return true;

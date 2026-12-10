@@ -15,11 +15,16 @@ namespace OpenZ.Sim
     /// ZGame turns it on and writes one line a minute of play; the ending profile adds the same split once a second.</summary>
     public static class ZRuleProf
     {
-        public const int Orders = 0, Path = 1, Targets = 2, Bot = 3, Move = 4, Combat = 5, Other = 6, Parts = 7;
-        static readonly string[] Names = { "orders", "path", "targets", "bot", "move", "combat", "other" };
+        public const int Orders = 0, Path = 1, Targets = 2, Bot = 3, Move = 4, Combat = 5, Other = 6, Parts = 9;
+        internal const int Rocks = 7, Ice = 8;
+        static readonly string[] Names = { "orders", "path", "targets", "bot", "move", "combat", "other", "rocks", "ice" };
+        internal static string PartName(int part) => Names[part];
 
         /// <summary>On in the game only (ZGame.Awake).</summary>
         public static bool On;
+        internal static bool DetailedPathQueries;
+        internal static bool DetailedTerrain;
+        internal static bool ProfilePathQuery => DetailedPathQueries && inTick && cur != Path && cur != Rocks;
         static bool inTick;
         static int cur = Other;
         static long stamp, ticks;
@@ -60,12 +65,28 @@ namespace OpenZ.Sim
             cur = prev;
         }
 
+        internal static TerrainTiming ProfileTerrain(int part) =>
+            DetailedTerrain && inTick && cur != part ? new TerrainTiming(Enter(part)) : default;
+
+        internal readonly struct TerrainTiming : IDisposable
+        {
+            readonly int previousPlusOne;
+
+            internal TerrainTiming(int previous) => previousPlusOne = previous + 1;
+
+            public void Dispose()
+            {
+                if (previousPlusOne != 0) Exit(previousPlusOne - 1);
+            }
+        }
+
         /// <summary>A stretch of ticks: Mark at its start, Take at its end ("ms per tick X (orders a, ..., other g)").</summary>
         public sealed class Window
         {
             readonly long[] at = new long[Parts];
             long ticksAt;
             public long Ticks => ticks - ticksAt;
+            internal long ElapsedTimestampTicks(int part) => total[part] - at[part];
 
             public void Mark()
             {
@@ -80,7 +101,7 @@ namespace OpenZ.Sim
                 for (int i = 0; i < Parts; i++) sum += total[i] - at[i];
                 var sb = new StringBuilder(160);
                 sb.Append("ms per tick ").Append((sum * f).ToString("F2", CultureInfo.InvariantCulture)).Append(" (");
-                for (int i = 0; i < Parts; i++)
+                for (int i = 0; i < (DetailedTerrain ? Parts : Rocks); i++)
                     sb.Append(i == 0 ? "" : ", ").Append(Names[i]).Append(' ').Append(((total[i] - at[i]) * f).ToString("F2", CultureInfo.InvariantCulture));
                 sb.Append(')');
                 Mark();

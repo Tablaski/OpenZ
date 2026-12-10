@@ -13,6 +13,7 @@ namespace OpenZ
         internal const string AiGroupsLabel = "AI 2026 TACTICAL GROUPS", AiGroupsKey = "oz_vk_ai2026_tactical_groups";
         internal const string AiGrenadeTacticsLabel = "AI 2026 GRENADE CRATES", AiGrenadeTacticsKey = "oz_vk_ai2026_grenade_crates";
         internal const string AiObservedApproachesLabel = "AI 2026 THREAT ANTICIPATION", AiObservedApproachesKey = "oz_vk_ai2026_observed_approaches";
+        internal const string AiInitialRushLabel = "ZOD INITIAL RUSH", AiInitialRushKey = "oz_vk_ai2026_initial_rush";
         internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
         internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;
         internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
@@ -20,6 +21,18 @@ namespace OpenZ
         internal const string HostedMoveSpeed1996Key = "oz_vk_hosted_move_speed_1996";
         internal const string MoveSpeed1996Help = "After an enemy shot targets a unit, even if it misses, a new move order boosts speed and pauses automatic fire. Both effects end when the boost expires or enough time passes without another enemy shot.";
         internal const string AutoDebugHelp = "Begin recording gameplay as soon as the match starts and capture the opening for Debug reports.";
+
+        internal const string FortMegaMortarLabel = "MEGA HOWITZER";
+        internal const string FortMegaMortarHelp = "Give each fort a central mega howitzer. Side turrets use their own rules.";
+        internal const string SoloFortMegaMortarKey = "oz_vk_solo_fort_mega_mortar";
+        internal const string SkirmishFortMegaMortarKey = "oz_vk_skirmish_fort_mega_mortar";
+        internal const string HostedFortMegaMortarKey = "oz_vk_hosted_fort_mega_mortar";
+
+        internal static bool SoloFortMegaMortar
+        {
+            get => PlayerPrefs.GetInt(SoloFortMegaMortarKey, 1) != 0;
+            set { PlayerPrefs.SetInt(SoloFortMegaMortarKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
 
         internal static bool MoveSpeed1996
         {
@@ -63,6 +76,11 @@ namespace OpenZ
         {
             get => PlayerPrefs.GetInt(AiObservedApproachesKey, 0) != 0;
             set { PlayerPrefs.SetInt(AiObservedApproachesKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        internal static bool AiInitialRush
+        {
+            get => PlayerPrefs.GetInt(AiInitialRushKey, 1) != 0;
+            set { PlayerPrefs.SetInt(AiInitialRushKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
         internal static bool ClassicMissileLauncher
         {

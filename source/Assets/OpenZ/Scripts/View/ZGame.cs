@@ -98,6 +98,7 @@ namespace OpenZ
                 {
                     OzLevelStatics.NewWorld();
                     World = ZWorld.Create(st.text, mapJson, seed, false);
+                    World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
                     World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
                     Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
                     Replay.Initialize(this, playback);
@@ -312,10 +313,12 @@ namespace OpenZ
             World.UseAi2026TacticalGroups = authoritativeAi && OzBattleOptions.AiTacticalGroups;
             World.UseAi2026GrenadeTactics = authoritativeAi && OzBattleOptions.AiGrenadeTactics;
             World.UseAi2026ObservedApproaches = authoritativeAi && OzBattleOptions.AiObservedApproaches;
+            World.UseAi2026InitialRush = authoritativeAi && OzBattleOptions.AiInitialRush;
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
                 World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
+                World.DisableFortMegaMortar = !OzBattleOptions.SoloFortMegaMortar;
                 SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
                 soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
                 SoloAi2026 = OzAiSoloChoice.Level;

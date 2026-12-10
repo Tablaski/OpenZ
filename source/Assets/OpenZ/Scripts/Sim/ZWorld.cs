@@ -457,7 +457,9 @@ namespace OpenZ.Sim
                 case "bridge_horz": for (int i = tx; i < tx + w; i++) { Path.SetImpassable(i, ty); Path.SetImpassable(i, ty + 3); } break;
                 case WreckType: WreckImpassables(o, set); break;                   // l17_details_v1 DV39: the whole footprint, destroyable like a rock
                 case DetailPropType: DetailPropImpassables(o, set); break;
-                case "rock": SetObstacleTile(o, tx, ty + 2, set); break;
+                case "rock":
+                    using (ZRuleProf.ProfileTerrain(ZRuleProf.Rocks)) SetObstacleTile(o, tx, ty + 2, set);
+                    break;
                 case "hut": SetObstacleTile(o, tx, ty, set); break;
                 default:
                     if (o.Type.StartsWith("map_object")) SetObstacleTile(o, tx, ty, set);
@@ -740,6 +742,10 @@ namespace OpenZ.Sim
         /// <summary>OpenZ deviation DV7: the fort's big gun is a real howitzer of the fort (ZObject.FortGun.cs). OFF = Zod exact
         /// (forts have no weapon). Static like SnipeDeviation; ZGame sets it at every start (PlayerPrefs oz_fortgun_sim).</summary>
         public static bool FortGunDeviation = true;
+
+        internal bool DisableFortMegaMortar { get; set; }
+        internal bool FortGunEnabled => !DisableFortMegaMortar && (skirmishRules != null || HasDuelRules || FortGunDeviation);
+        internal bool FortMortarEnabled => FortGunEnabled && (skirmishRules != null || HasDuelRules || FortMortarDeviation);
         public static readonly Dictionary<string, int> DriverHitFloor = new Dictionary<string, int> { ["jeep"] = 57, ["light"] = 29, ["medium"] = 19, [ZMTank.Type] = 29, ["heavy"] = 15, [ZBigTanks.Mammoth] = 15, [ZBigTanks.Bizon] = 15 };   // 1.5 DV180 / DV181: their drivers as the heavy's   // DV145: the medium tank's driver like the light tank's
         public const int SniperDriverFactor = 3;
 

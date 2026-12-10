@@ -15,6 +15,9 @@ EditorBuildSettings:
     path: Assets/OpenZ/Scenes/L07_Volcanic.unity
     guid: 1b1ab9461d8937e4f998804d1fdddf43
   - enabled: 1
+    path: Assets/OpenZ/Scenes/L10_TheWall.unity
+    guid: f2a6913a9b1b0d646b47738fd1884f38
+  - enabled: 1
     path: Assets/OpenZ/Scenes/L16_Jungle.unity
     guid: fae7b179a4fd9c3449631870c35ef356
   - enabled: 1

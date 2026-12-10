@@ -51,9 +51,9 @@ namespace OpenZ.Sim
         /// <summary>Sim time of the fort gun's last shot (-100 = none): the view's reload ring.</summary>
         public double FortGunLastShot = -100;
         /// <summary>DV25: the gun is destroyed (silent for the rest of the game).</summary>
-        public bool FortGunDestroyed => IsFort && ZWorld.FortGunDeviation && ZWorld.FortMortarDeviation && FortGunHealth <= 0;
+        public bool FortGunDestroyed => IsFort && World?.FortMortarEnabled == true && FortGunHealth <= 0;
         /// <summary>DV25: reload progress 0..1 (1 = ready), for the view's ring.</summary>
-        public double FortGunReload01 => !ZWorld.FortMortarDeviation || FortGunLastShot < 0 || World == null ? 1.0
+        public double FortGunReload01 => World?.FortMortarEnabled != true || FortGunLastShot < 0 ? 1.0
             : Math.Max(0.0, Math.Min(1.0, (World.Time - FortGunLastShot) / FortMortarReload));
 
         /// <summary>DV25: flight time (s) of the lob to a point distPx away (m = px / 8): T = sqrt(2 (h tan 60 + H) / g).</summary>
@@ -62,7 +62,7 @@ namespace OpenZ.Sim
         /// <summary>DV25: an enemy shell damaged the fort by `damage`: its gun takes the same.</summary>
         internal void FortGunTakeHit(int damage)
         {
-            if (!IsFort || !ZWorld.FortGunDeviation || !ZWorld.FortMortarDeviation || damage <= 0 || FortGunHealth <= 0) return;
+            if (!IsFort || World?.FortMortarEnabled != true || damage <= 0 || FortGunHealth <= 0) return;
             FortGunHealth -= damage;
             if (FortGunHealth <= 0) { FortGunHealth = 0; FortGunTarget = null; FortGunKilledAt = World.Time; }
         }

@@ -68,13 +68,13 @@ namespace OpenZ.Multiplayer
         internal void SetRoomRules(SkirmishRules rules)
         {
             if (room == null || room.Launched) return;
-            bool moveRuleChanged = room.Rules.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
+            var previous = room.Rules;
+            bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
+            bool mortarRuleChanged = previous.DisableFortMegaMortar != rules.DisableFortMegaMortar;
             room.SetRules(RoomHostId, rules);
-            if (moveRuleChanged)
-            {
-                PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
-                PlayerPrefs.Save();
-            }
+            if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
+            if (mortarRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedFortMegaMortarKey, rules.DisableFortMegaMortar ? 0 : 1);
+            if (moveRuleChanged || mortarRuleChanged) PlayerPrefs.Save();
             PublishRoom();
         }
 
@@ -173,7 +173,8 @@ namespace OpenZ.Multiplayer
             room = new MultiplayerRoom(RoomHostId, name, OzAiMapCatalog.ThreePlayerSkirmish.Id);
             var rules = room.Rules;
             rules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.HostedMoveSpeed1996Key, 1) == 0;
-            if (rules.DisableMoveSpeed1996) room.SetRules(RoomHostId, rules);
+            rules.DisableFortMegaMortar = PlayerPrefs.GetInt(OzBattleOptions.HostedFortMegaMortarKey, 1) == 0;
+            if (rules.DisableMoveSpeed1996 || rules.DisableFortMegaMortar) room.SetRules(RoomHostId, rules);
             FillRoomBots();
             RefreshRoomCompatibility();
         }

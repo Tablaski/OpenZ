@@ -89,6 +89,8 @@ namespace OpenZ.Sim
             ChooseDefense();
             CoverRetreatingVehicle();
             if (EmergencyAtHome || defenseFort != home) RespondToDefense();
+            if (InitialRush) PlanInitialRush();
+            ReviewLocalCounterattacks();
             if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) PrepareForHostileApproaches();
             if (world.UseAi2026GrenadeTactics) ReviewGrenadeCrates();
             if (world.UseAi2026TacticalGroups)
@@ -101,7 +103,7 @@ namespace OpenZ.Sim
             ContinueCoordinatedFire();
             PlanTankRally();
             SupportEngagedTank();
-            if (level == ZBotDifficulty.Zod && world.Time < 120) RedirectOpening();
+            if (!InitialRush && level == ZBotDifficulty.Zod && world.Time < InitialRushEnd) RedirectOpening();
             if (world.UseAi2026IsolationManeuvers && level >= ZBotDifficulty.Alright)
                 foreach (var unit in units)
                     if (!planned.Contains(unit.Id) && !unit.Stunned && !unit.BehaviorDodging &&

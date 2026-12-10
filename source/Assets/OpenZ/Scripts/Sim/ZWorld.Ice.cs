@@ -185,6 +185,7 @@ namespace OpenZ.Sim
         void IceTick()
         {
             if (iceSlabs.Count == 0) return;
+            using var profile = ZRuleProf.ProfileTerrain(ZRuleProf.Ice);
             IceClock++;   // kit l10_polish_ice: the rules' own clock on an ice map (read only by the new switches)
             if (IceRiskyV2) IceTickV2(); else IceTickG();
             if (IceCpuFordGate) IceCpuPermitTick();

@@ -130,14 +130,13 @@ namespace OpenZ.EditorTools
             }
             Directory.CreateDirectory(dir);
 
-            // ---- the player settings the Windows release build sets (the same values; they stay as that build leaves them)
-            PlayerPrefs.SetInt("oz_testmode", 0); PlayerPrefs.SetInt("oz_gate", 0); PlayerPrefs.Save();
             Debug.Log("[OpenZ Linux] " + OpenZBuild.IncludeRuntimeShaders());
-            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; PlayerSettings.defaultIsNativeResolution = true; PlayerSettings.allowFullscreenSwitch = true;
-            PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
-            PlayerSettings.resizableWindow = true; PlayerSettings.runInBackground = true;
 
-            // ---- release settings, for this build only (restored in finally)
+            var oldFullScreenMode = PlayerSettings.fullScreenMode;
+            bool oldDefaultResolution = PlayerSettings.defaultIsNativeResolution;
+            bool oldFullscreenSwitch = PlayerSettings.allowFullscreenSwitch;
+            int oldWidth = PlayerSettings.defaultScreenWidth, oldHeight = PlayerSettings.defaultScreenHeight;
+            bool oldResizable = PlayerSettings.resizableWindow, oldBackground = PlayerSettings.runInBackground;
             string oldCompany = PlayerSettings.companyName, oldVersion = PlayerSettings.bundleVersion;
             bool oldAutoApi = PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64);          // item 31
             var oldApis = PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneLinux64);
@@ -155,6 +154,13 @@ namespace OpenZ.EditorTools
             BuildReport rep;
             try
             {
+                PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+                PlayerSettings.defaultIsNativeResolution = true;
+                PlayerSettings.allowFullscreenSwitch = true;
+                PlayerSettings.defaultScreenWidth = 1920;
+                PlayerSettings.defaultScreenHeight = 1080;
+                PlayerSettings.resizableWindow = true;
+                PlayerSettings.runInBackground = true;
                 PlayerSettings.companyName = OpenZReleaseBuild.ReleaseCompany;
                 PlayerSettings.bundleVersion = OzForkVersion.Number;
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);                // item 31: Vulkan first, OpenGL Core as the fallback
@@ -166,6 +172,13 @@ namespace OpenZ.EditorTools
             finally
             {
                 OpenZReleaseBuild.Building = false;
+                PlayerSettings.fullScreenMode = oldFullScreenMode;
+                PlayerSettings.defaultIsNativeResolution = oldDefaultResolution;
+                PlayerSettings.allowFullscreenSwitch = oldFullscreenSwitch;
+                PlayerSettings.defaultScreenWidth = oldWidth;
+                PlayerSettings.defaultScreenHeight = oldHeight;
+                PlayerSettings.resizableWindow = oldResizable;
+                PlayerSettings.runInBackground = oldBackground;
                 PlayerSettings.companyName = oldCompany;
                 PlayerSettings.bundleVersion = oldVersion;
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, oldApis);                        // item 31: as it was

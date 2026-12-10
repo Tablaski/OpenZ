@@ -549,6 +549,7 @@ namespace OpenZ
             if (Obj.Kind != ZKind.Robot && Obj.Kind != ZKind.Vehicle || Obj.IsShuttle || Obj.Type == "crane" ||
                 Obj.Destroyed || Obj.KillAt >= 0 || Obj.AttackObject != null || Obj.DragonAiming ||
                 Time.time - LastFireAt < 2f || ReactingAny || Antic != null || exitGrowing || deathHoldUntil > Time.time ||
+                bayStation >= 0 || (Obj.Waypoints.Count > 0 && Obj.Waypoints[0].mode == WpMode.UnitRepair) ||
                 game.World.UnitTesting != null || Multiplayer.DuelRuntime.Active ||
                 !OzBattleViewCulling.CanCullPose(game, gameObject.layer)) return false;
             var drawn = transform.position;
@@ -571,6 +572,7 @@ namespace OpenZ
             float motionDx = physicalMotion ? Obj.BehaviorStepDx : Obj.Dx, motionDy = physicalMotion ? Obj.BehaviorStepDy : Obj.Dy;
             bool moving = (physicalMotion ? motionDx * motionDx + motionDy * motionDy > .0001f : Obj.IsMoving) && !Obj.PathHeld;
             if (OzCraneDeck.Hold(this, Obj, ref p)) moving = false;   // 1.5 kit factory_restore_crane_r3 R3.6: a crane repairing a destroyed bridge stands on its deck, at the broken edge (View/OzCraneDeck.cs)
+            BayHold(ref p, dt);
             bool simSpacing = game.World.Pathing != null && game.World.Pathing.Enabled;
             // view-only squad formation: in Zod every member walks the leader's exact path on top of the others (no
             // formation offsets, spread only by ScuffleUnits when idle), so a moving squad would read as one robot.
@@ -637,7 +639,14 @@ namespace OpenZ
             prevYaw = yaw;
             bool anticFaces = antic != null && antic.OwnsFacing;                                     // fishing / the lounger: the antic alone turns the robot (AnticFace)
             if (anticFaces) { }
-            else if (vehicle) { yaw = ExitHull(SteerHull(moving, engaged, dt), dt); p = NoCrab(p, moving, speed01, moveDir, dt); ExitHoldSlip(); p = ExitLaneHold(p); }   // vehicles_nb_v1 NB21/22: steers into sideways moves, never glides;                                     // motion_v1: path-following hull (dead zone, hold, commit); the turret tracks   // k102: held in a gate, kept between its walls (View/UnitView.ExitFit.K102.cs)
+            else if (vehicle)
+            {
+                yaw = ExitHull(SteerHull(moving, engaged, dt), dt);
+                p = NoCrab(p, moving, speed01, moveDir, dt);
+                ExitHoldSlip();
+                BayHull(dt);
+                p = ExitLaneHold(p);
+            }
             else if (bodyGoes)
             {   // motion_v1: a walking robot faces where its drawn body goes (low-passed), not the sim's one-tick sidestep / re-aim headings
                 float to = Mathf.Atan2(legDir.x, legDir.z) * Mathf.Rad2Deg;
@@ -673,6 +682,7 @@ namespace OpenZ
                 if (Mathf.Abs(hb - hc) > 0.7f && !(tracked && GearBridgeApproach(p, p - fwd * 1.5f))) hb = hc;
                 if (Mathf.Abs(hr - hc) > 0.7f) hr = hc;
                 if (Mathf.Abs(hl - hc) > 0.7f) hl = hc;
+                BaySamples(p, fwd, right, ref hc, ref hf, ref hb, ref hr, ref hl);
                 var n = Vector3.Cross(fwd * 3f + Vector3.up * (hf - hb), -(right * 2.2f + Vector3.up * (hr - hl))).normalized;
                 if (n.y < 0) n = -n;
                 tilt = Quaternion.Slerp(tilt, Quaternion.FromToRotation(Vector3.up, n), 1f - Mathf.Exp(-8f * dt));

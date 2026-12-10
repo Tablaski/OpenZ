@@ -45,7 +45,7 @@ namespace OpenZ
             foreach (var def in Sim.ZBehaviorSchema.All) if (def.Label == label) return true;
             return false;
         }
-        public static bool IsFork(string label) => IsDynamics(label) || label == OzMapReadabilityOptions.FlagLabel || label == OzMapReadabilityOptions.BorderLabel ||
+        public static bool IsFork(string label) => IsDynamics(label) || label == OzMapReadabilityOptions.FlagLabel ||
             label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel ||
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||

@@ -200,12 +200,10 @@ namespace OpenZ
                 Add("oz_sv3_auto", "String");
                 Add("oz_tank_duel_jeep", "Int");
                 Add("oz_team_blue", "Int");
-                Add("oz_territory_borders", "Int");
-                Add(OzMapReadabilityOptions.LastBorderSizePref, "Int");
+                Add(OzTerritoryBorders.LegacyPref, "Int");
+                Add(OzTerritoryBorders.Pref, "Int");
                 Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverFlagPref, "Float");
-                Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverBorderPref, "Int");
                 Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverCameraPref, "String");
-                Add(OzBindings.DefOf(OzAction.TerritoryBorders).pref, "Int");
                 Add("oz_testmode", "Int");
                 Add("oz_tough_prepare", "Int");
                 Add("oz_tower_diag", "Int");

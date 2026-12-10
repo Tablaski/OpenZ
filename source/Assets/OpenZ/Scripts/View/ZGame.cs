@@ -428,6 +428,8 @@ namespace OpenZ
             if (!FindFirstObjectByType<CombatAudio>()) new GameObject("CombatAudio").AddComponent<CombatAudio>();
             if (!GetComponent<RulesView>()) gameObject.AddComponent<RulesView>();
             if (!FindFirstObjectByType<ZoneMarkers>()) new GameObject("ZoneMarkers").AddComponent<ZoneMarkers>();
+            if (OzTerritoryBorders.Row && !FindFirstObjectByType<OzTerritoryBorders>())
+                new GameObject("OzTerritoryBorders").AddComponent<OzTerritoryBorders>();
             if (!FindFirstObjectByType<PropBreakables>()) new GameObject("PropBreakables").AddComponent<PropBreakables>();
             if (!FindFirstObjectByType<BridgeRepairBadges>()) new GameObject("BridgeRepairBadgesHost").AddComponent<BridgeRepairBadges>();
             if (!FindFirstObjectByType<VeteranMarks>()) new GameObject("VeteranMarks").AddComponent<VeteranMarks>();   // veterancy_v1 DV12

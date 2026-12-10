@@ -39,9 +39,7 @@ namespace OpenZ.Multiplayer
         int portfolioIndex, portfolioInspection, portfolioQueuePage;
         int portfolioDefaultSlot = -1;
         internal const string PortfolioObserverFlagPref = "oz_vk_observe_flag_size";
-        internal const string PortfolioObserverBorderPref = "oz_vk_observe_border_size";
         internal const string PortfolioObserverCameraPref = "oz_vk_observe_camera";
-        int portfolioObserverBorderSize;
         float portfolioObserverFlagSize;
         bool portfolioSelectMode, portfolioShowPreview, portfolioRename, portfolioImport, portfolioExport, portfolioMinimapMaximized, portfolioObserverReady;
         bool portfolioDelete;
@@ -774,11 +772,8 @@ namespace OpenZ.Multiplayer
                 {
                     PortfolioAction(() =>
                     {
-                        int borders = PlayerPrefs.GetInt(PortfolioObserverBorderPref, OzMapReadabilityOptions.BorderSize);
-                        portfolioObserverBorderSize = borders is 0 or 1 or 2 or 4 ? borders : OzMapReadabilityOptions.BorderSize;
                         float flags = PlayerPrefs.GetFloat(PortfolioObserverFlagPref, 1);
                         portfolioObserverFlagSize = Array.IndexOf(OzMapReadabilityOptions.FlagSizes, flags) >= 0 ? flags : 1;
-                        portfolioObserver.SetTerritoryBorders(portfolioObserverBorderSize);
                         portfolioObserver.SetFlagSize(portfolioObserverFlagSize);
                         portfolioObserver.RestoreCamera(PlayerPrefs.GetString(PortfolioObserverCameraPref));
                         portfolioObserver.Render();
@@ -841,21 +836,6 @@ namespace OpenZ.Multiplayer
                     PlayerPrefs.Save();
                     dirty = true;
                 }, enabled: portfolioObserverReady, height: 34, selectedChoice: portfolioObserverFlagSize == size);
-            }
-            Label(sidebar, OzMapReadabilityOptions.BorderLabel, 20, 521, 314, 16, OzUi.Ink2);
-            int[] sizes = { 0, 1, 2, 4 };
-            for (int i = 0; i < sizes.Length; i++)
-            {
-                int size = sizes[i];
-                PortfolioButton(sidebar, size == 0 ? "OFF" : "x" + size, 20 + i * 80, 544, 73, () =>
-                {
-                    portfolioObserverBorderSize = size;
-                    portfolioObserver.SetTerritoryBorders(size);
-                    portfolioObserver.Render();
-                    PlayerPrefs.SetInt(PortfolioObserverBorderPref, size);
-                    PlayerPrefs.Save();
-                    dirty = true;
-                }, enabled: portfolioObserverReady, height: 34, selectedChoice: portfolioObserverBorderSize == size);
             }
             PortfolioButton(sidebar, "Zoom Out", 20, 605, 100, () => portfolioObserver.Move(0, 0, .14f, Vector2.zero), enabled: portfolioObserverReady, height: 38);
             PortfolioButton(sidebar, "Zoom In", 127, 605, 100, () => portfolioObserver.Move(0, 0, -.14f, Vector2.zero), enabled: portfolioObserverReady, height: 38);

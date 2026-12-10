@@ -184,8 +184,6 @@ namespace OpenZ.Experimental
             readonly List<Transform> flags = new();
             MeshCollider terrainFloor;
             float waterHeight = float.NegativeInfinity;
-            MeshFilter borders;
-            Material borderMaterial;
             internal RenderTexture Texture => texture;
             internal const int PreviewWidth = 1920;
             internal float ConversionProgress { get; private set; }
@@ -346,81 +344,6 @@ namespace OpenZ.Experimental
                 return new Vector2(point.x / (2 * grid.width), 1 + point.z / (2 * grid.height));
             }
 
-            internal void SetTerritoryBorders(int size)
-            {
-                if (borders && borders.sharedMesh)
-                {
-                    Destroy(borders.sharedMesh);
-                    borders.sharedMesh = null;
-                }
-                if (size == 0 || !terrainFloor) return;
-                if (!borders)
-                {
-                    var overlay = new GameObject("Preview territory borders") { layer = Layer };
-                    overlay.transform.SetParent(root.transform, false);
-                    borders = overlay.AddComponent<MeshFilter>();
-                    borderMaterial = new Material(Shader.Find("OpenZ/Overlay"));
-                    var renderer = overlay.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterial = borderMaterial;
-                    renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    renderer.receiveShadows = false;
-                }
-
-                var tiles = OzPortfolioMinimap.TerritoryIndices(grid);
-                var vertices = new List<Vector3>();
-                var colors = new List<Color>();
-                var triangles = new List<int>();
-                var neutral = grid.planet == "arctic" ? new Color(.32f, .32f, .32f) : Color.white;
-                float radius = .28f * size;
-                terrainFloor.enabled = true;
-                Physics.SyncTransforms();
-                try
-                {
-                    for (int y = 0; y < grid.height; y++)
-                    for (int x = 0; x < grid.width; x++)
-                    {
-                        int tile = x + y * grid.width;
-                        if (x > 0 && y % 2 == 0 && tiles[tile] != tiles[tile - 1]) Dot(x, y, x * 2, -(2 * y + 1));
-                        if (y > 0 && x % 2 == 0 && tiles[tile] != tiles[tile - grid.width]) Dot(x, y, 2 * x + 1, -2 * y);
-                    }
-                }
-                finally { terrainFloor.enabled = false; }
-
-                var mesh = new Mesh { name = "Preview territory dots", indexFormat = IndexFormat.UInt32 };
-                mesh.SetVertices(vertices);
-                mesh.SetColors(colors);
-                mesh.SetTriangles(triangles, 0);
-                borders.sharedMesh = mesh;
-
-                void Dot(int x, int y, float worldX, float worldZ)
-                {
-                    var terrain = grid.ClassAt(x, y);
-                    if (terrain == ZClass.Impassable || terrain == ZClass.DeepWater) return;
-                    var center = root.transform.TransformPoint(new Vector3(worldX, 0, worldZ));
-                    if (!terrainFloor.Raycast(new Ray(center + Vector3.up * 100, Vector3.down), out var hit, 200)) return;
-                    center = root.transform.InverseTransformPoint(hit.point);
-                    if (terrain == ZClass.Water) center.y = Mathf.Max(center.y, waterHeight - root.transform.position.y);
-                    center.y += .10f;
-                    int start = vertices.Count;
-                    vertices.Add(center);
-                    colors.Add(neutral);
-                    const int sides = 12;
-                    for (int i = 0; i < sides; i++)
-                    {
-                        float a = i * (2 * Mathf.PI / sides);
-                        var direction = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                        vertices.Add(center + direction * radius * .62f);
-                        colors.Add(neutral);
-                        vertices.Add(center + direction * radius);
-                        colors.Add(new Color(.10f, .10f, .10f));
-                        int near = start + 1 + 2 * i, next = start + 1 + 2 * ((i + 1) % sides);
-                        triangles.Add(start); triangles.Add(near); triangles.Add(next);
-                        triangles.Add(near); triangles.Add(near + 1); triangles.Add(next);
-                        triangles.Add(next); triangles.Add(near + 1); triangles.Add(next + 1);
-                    }
-                }
-            }
-
             internal void Render()
             {
                 var rotation = Quaternion.Euler(pitch, angle, 0);
@@ -448,8 +371,6 @@ namespace OpenZ.Experimental
             public void Dispose()
             {
                 root.SetActive(false);
-                if (borders && borders.sharedMesh) Destroy(borders.sharedMesh);
-                if (borderMaterial) Destroy(borderMaterial);
                 Destroy(root);
                 texture.Release();
                 Destroy(texture);

@@ -5,7 +5,6 @@ Shader "OpenZ/Overlay"
     Properties
     {
         _Color ("Color", Color) = (1,1,1,1)
-        _OutlinedDots ("Outlined territory dots", Float) = 0
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 4
         _Scan ("Scanline strength on fill areas (0 = none)", Range(0, 1)) = 0
         _ScanPeriod ("Scanline period (screen pixels)", Float) = 4
@@ -27,7 +26,6 @@ Shader "OpenZ/Overlay"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
             half4 _Color;
-            half _OutlinedDots;
             half _Scan, _ScanPeriod, _ScanDrift;
             CBUFFER_END
             struct A { float4 pos : POSITION; half4 col : COLOR; };
@@ -38,8 +36,6 @@ Shader "OpenZ/Overlay"
                 V o;
                 o.pos = TransformObjectToHClip(i.pos.xyz);
                 o.col = i.col * _Color;
-                // Territory dots store outline brightness in red and team-colour weight in green.
-                if (_OutlinedDots > 0.5) o.col.rgb = lerp(i.col.rrr, _Color.rgb, i.col.g);
                 o.fill = step(0.5, i.col.r) * step(i.col.r, 0.9);
                 return o;
             }

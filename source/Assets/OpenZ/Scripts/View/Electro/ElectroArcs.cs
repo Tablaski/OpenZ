@@ -150,6 +150,11 @@ namespace OpenZ
 
         /// <summary>shots_over_walls: the next ribbons draw over everything (their vertices get the near plane's depth, OpenZ/ElectroArc).</summary>
         public bool Over;
+        /// <summary>fx16_stun_lightning (fix round exe 20): the next ribbons pull what lies under them toward a deep shade of their glow
+        /// colour by this share x their own profile (0 = purely additive, every caller's default): a blue-white stun arc then reads on
+        /// white snow (white + white light = white). Soft = the next ribbons' / glows' soft-depth fade in m (0 = the material's 0.12).
+        /// The caller sets both back to 0 after its ribbons.</summary>
+        public float Tint, Soft;
 
         void Grow(Vector3 p) { if (!any) { bounds = new Bounds(p, Vector3.one); any = true; } else bounds.Encapsulate(p); }
 
@@ -173,7 +178,7 @@ namespace OpenZ
                 float taper = t < 0.15f ? Mathf.Lerp(startW, 1f, t / 0.15f) : t > 0.85f ? Mathf.Lerp(1f, endW, (t - 0.85f) / 0.15f) : 1f;
                 float w = Mathf.Max(width * taper, Floor(p, minPx)) * 0.5f;
                 var c = new Color(glow.r, glow.g, glow.b, strength);
-                var d1 = new Vector4(coreFrac, coreGain, glowGain, seed); var d2 = new Vector4(mode, Over ? 1f : 0f, 0f, 0f);
+                var d1 = new Vector4(coreFrac, coreGain, glowGain, seed); var d2 = new Vector4(mode, Over ? 1f : 0f, Over ? 0f : Tint, Soft);   // fx16: tint, soft depth
                 pos.Add(p - side * w); col.Add(c); uv0.Add(new Vector2(t, -1f)); uv1.Add(d1); uv2.Add(d2);
                 pos.Add(p + side * w); col.Add(c); uv0.Add(new Vector2(t, 1f)); uv1.Add(d1); uv2.Add(d2);
                 Grow(p);
@@ -198,7 +203,7 @@ namespace OpenZ
             if (dc > 1e-3f) at += toCam / dc * Mathf.Min(h * 0.8f, dc * 0.5f);
             var r = ct.right * h; var u = ct.up * h;
             int b0 = pos.Count;
-            var c = new Color(glow.r, glow.g, glow.b, strength); var d1 = new Vector4(coreFrac, coreGain, glowGain, 0f); var d2 = new Vector4(1f, 0f, 0f, 0f);
+            var c = new Color(glow.r, glow.g, glow.b, strength); var d1 = new Vector4(coreFrac, coreGain, glowGain, 0f); var d2 = new Vector4(1f, 0f, 0f, Soft);   // fx16: soft depth (no tint on round glows)
             pos.Add(at - r - u); uv0.Add(new Vector2(-1f, -1f));
             pos.Add(at + r - u); uv0.Add(new Vector2(1f, -1f));
             pos.Add(at + r + u); uv0.Add(new Vector2(1f, 1f));

@@ -350,6 +350,7 @@ namespace OpenZ
             public Transform targetRoot, aimRootT; public Vector3 aimOff, aimRootPos; public bool aimSet, aimRootOk;
             public float arcH, arcAt = -1f, stopM = -1f;
             public bool over;                                                                                  // shots_over_walls: new sprites draw over the wall (refreshed with arcH)
+            public Vector3 sAt, sDir; public float sLast = -1f, sAcc;                                          // fx16_pyro_flame_smooth: muzzle and aim at the last emission, the emission carry (OpenZPyroFire.JetSmooth.cs)
         }
         readonly Dictionary<int, Jet> jets = new Dictionary<int, Jet>();
         readonly List<int> jetKeys = new List<int>();
@@ -388,6 +389,7 @@ namespace OpenZ
                 else if (ShotLine.OverWalls) g = t.IsFortDefender ? FortDefenderView.RoofPoint(g) : OzUePlatformViews.Aim(t, g);   // shots_over_walls: a miss at a man on a roof or a deck lands up there
                 j.toWorld = g;
             }
+            OzL10FordBurn.AimOnIce(t, ref j.toWorld);   /* 1.6 kit l10_ford_burn: a flame at a ford lands on the ice top, not on the sunk ground under it (View/OzL10FordBurn.cs) */
             if (fresh) { j.acc = 0f; j.at = from; j.aimSet = false; StartJetSound(j, from); }
             if (!(av && av.isActiveAndEnabled)) j.at = from;
             // the flame arrives after its Zod flight (distance / 37.5 m/s): then the target catches fire (EFlame -> EPyroFire)
@@ -444,7 +446,8 @@ namespace OpenZ
                     float fa = G(j.at.x, j.at.z), fe = G(j.end.x, j.end.z);
                     var perp = new Vector3(j.dir.z, 0f, -j.dir.x); if (perp.sqrMagnitude < 1e-4f) perp = Vector3.right; else perp.Normalize();
                     float sideMax = (EndRadius - 0.7f) / life;
-                    for (int i = 0; i < emit; i++)
+                    if (OzPyroJetSmooth.On) EmitSmooth(j, emit, dt, now, speed, life, sideMax, perp, fa, fe, splashAt);   // fx16_pyro_flame_smooth: sub-frame placement, streaked sprites (View/Pyro/OpenZPyroFire.JetSmooth.cs); off = the loop below, today's jet
+                    else for (int i = 0; i < emit; i++)
                     {
                         var p = j.at + j.dir * (0.05f + (i / (float)Mathf.Max(1, emit)) * speed * Mathf.Min(dt, 1f / 30f));
                         float side = (Rand() - 0.5f) * 2f * sideMax;

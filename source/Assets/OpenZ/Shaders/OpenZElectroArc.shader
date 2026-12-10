@@ -28,7 +28,8 @@ Shader "OpenZ/ElectroArc"
         {
             Name "ElectroArc"
             Tags { "LightMode"="UniversalForward" }
-            Blend One One
+            Blend One OneMinusSrcAlpha      // fx16_stun_lightning: premultiplied; every element writes alpha 0 = additive exactly as before,
+                                            // only stun-arc halos (TEXCOORD2.z tint > 0) also darken what lies under them toward deep blue
             ZWrite Off
             ZTest LEqual
             Cull Off
@@ -64,6 +65,7 @@ Shader "OpenZ/ElectroArc"
                 float4 d1 : TEXCOORD1;
                 float4 b : TEXCOORD2;          // mode, fog factor, view depth, unused
                 float4 screenPos : TEXCOORD3;
+                float tint : TEXCOORD4;        // fx16_stun_lightning: tint share (0 = additive)
             };
 
             Varyings vert(Attributes i)
@@ -73,7 +75,8 @@ Shader "OpenZ/ElectroArc"
                 o.color = i.color; o.uv = i.uv; o.d1 = i.d1;
                 float3 vp = TransformWorldToView(i.positionWS);
                 bool over = i.d2.y > 0.5;                                     // a bolt over a wall: near-plane depth, no soft fade; the fog keeps its true depth
-                o.b = float4(i.d2.x, ComputeFogFactor(o.positionCS.z), over ? 0 : -vp.z, 0);
+                o.b = float4(i.d2.x, ComputeFogFactor(o.positionCS.z), over ? 0 : -vp.z, i.d2.w);   // fx16: w = per-element soft depth (0 = _SoftDepth)
+                o.tint = i.d2.z;
                 o.screenPos = ComputeScreenPos(o.positionCS);
                 if (over) o.positionCS.z = o.positionCS.w * UNITY_NEAR_CLIP_VALUE * 0.999;
                 return o;
@@ -133,16 +136,21 @@ Shader "OpenZ/ElectroArc"
                     glow = pow(1.0 - rr, 1.6);
                 }
                 float3 col = (_CoreColor.rgb * core * coreGain + glowCol * glow * glowGain) * strength * _Gain;
-                if (_SoftDepth > 0.0 && (mode < 1.5 || (mode > 3.5 && mode < 4.5)))
+                // fx16_stun_lightning: premultiplied tint (alpha) = share of the background replaced by a deep shade of the glow colour
+                float a = saturate(i.tint * max(glow, core)) * saturate(strength);
+                col += glowCol * glowCol * 0.6 * a;
+                float soft = i.b.w > 0.0 ? i.b.w : _SoftDepth;
+                if (soft > 0.0 && (mode < 1.5 || (mode > 3.5 && mode < 4.5)))
                 {
                     float2 suv = i.screenPos.xy / max(i.screenPos.w, 1e-5);
                     float sceneEye = LinearEyeDepth(SampleSceneDepth(suv), _ZBufferParams);
-                    col *= saturate((sceneEye - i.b.z) / _SoftDepth);
+                    float sk = saturate((sceneEye - i.b.z) / soft);
+                    col *= sk; a *= sk;
                 }
                 float fogVis = MixFog(float3(1.0, 1.0, 1.0), i.b.y).r - MixFog(float3(0.0, 0.0, 0.0), i.b.y).r;
-                col *= fogVis;
-                if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
-                return half4(col, 1.0);
+                col *= fogVis; a *= fogVis;
+                if (max(col.r, max(col.g, col.b)) < 0.0005 && a < 0.002) discard;
+                return half4(col, a);
             }
             ENDHLSL
         }

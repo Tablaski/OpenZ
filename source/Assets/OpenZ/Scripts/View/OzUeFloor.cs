@@ -62,6 +62,7 @@ namespace OpenZ
             mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             mr.allowOcclusionWhenDynamic = false;
             Made = true;
+            OzUeArcticFloor.Attach(ed, mr);                                                           // 1.6 kit ue16_arctic_backdrop: on 13 Arctic level 10's snow ground stands in this quad's place (View/OzUeArcticFloor.cs)
             ApplyStyle();
             OzUeBackdrop.Changed += OnBackdrop;
             Debug.Log($"[OpenZ UnitEditor] floor: {QuadSize:0} m quad, style {OzUeBackdrop.Style + 1}. {OzUeBackdrop.Names[OzUeBackdrop.Style]}, lines {(OzUeBackdrop.FloorLines ? "on" : "off")}, motion {(OzUeBackdrop.Motion ? "on" : "off")}");

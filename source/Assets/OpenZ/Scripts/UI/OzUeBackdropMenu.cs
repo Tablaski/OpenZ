@@ -17,6 +17,14 @@ namespace OpenZ
         /// makes the last button's edge 10 u in, as the DAY / NIGHT switch).</summary>
         public const string ViewWord = "VIEW";
         public const float ViewRowRight = 6f;
+        /// <summary>
+        /// background's three settings, rows under SHOW (View/OzUeArctic.cs): SNOW COVER deep / packed / off, SNOW ON VEHICLES grows / full /
+        /// off, SNOWFALL. They act on the Arctic floor (dimmed while another background is chosen). With 13 pictures the popover is laid in
+        /// 2 columns where they fit, else 3, else 4 (440 u wide, as 3).</summary>
+        public const string ArcticCoverWord = "Arctic snow cover", ArcticCapsWord = "Arctic vehicle snow", ArcticFallWord = "Arctic snowfall";
+        public const float ArcticSegW = 134f;
+        public static readonly float[] ArcticCoverCells = { 40f, 56f, 36f }, ArcticCapsCells = { 52f, 44f, 36f };
+        public static int ArcticRows => OzUeArctic.On ? 3 : 0;
         /// <summary>Checks: opened, style clicks.</summary>
         public static int Opens, Picks;
 
@@ -30,6 +38,7 @@ namespace OpenZ
         readonly Image[][] edges = new Image[OzUeBackdrop.StyleCount][];
         readonly Image[][] rings = new Image[OzUeBackdrop.StyleCount][];
         OzUeCheck lines, labels, motion;
+        OzUeSeg arcticCover, arcticCaps; OzUeCheck arcticFall; OzText arcticCoverLabel, arcticCapsLabel;      // 1.6 kit ue16_arctic_backdrop
         OzUeSeg dayNight;                                                                                   // 1.5 ue_dust_night: DAY / NIGHT (View/OzUeNight.cs)
         bool open, built; int cols = 2; float panelW = Width2, panelH;
         RectTransform anchor;
@@ -72,6 +81,23 @@ namespace OpenZ
             labels.B.OnClick = c => OzUeBackdrop.SetNameLabels(!OzUeBackdrop.NameLabels);
             motion = new OzUeCheck(Panel, "Motion", "Floor light motion", Width2 - 26f);
             motion.B.OnClick = c => OzUeBackdrop.SetMotion(!OzUeBackdrop.Motion);
+            if (OzUeArctic.On)
+            {   // 1.6 kit ue16_arctic_backdrop: the Arctic background's settings
+                arcticCoverLabel = Hud.Label(Panel, "ArcticCoverLabel", ArcticCoverWord, 13f, OzUi.Ink2, 0f, OzStyle.Plain);
+                arcticCover = new OzUeSeg(Panel, "ArcticCover", OzUeArctic.CoverWords, 11f, 0.12f);
+                arcticCover.OnPick = k => OzUeArctic.SetCover(k);
+                arcticCapsLabel = Hud.Label(Panel, "ArcticCapsLabel", ArcticCapsWord, 13f, OzUi.Ink2, 0f, OzStyle.Plain);
+                arcticCaps = new OzUeSeg(Panel, "ArcticCaps", OzUeArctic.CapsWords, 11f, 0.12f);
+                arcticCaps.OnPick = k => OzUeArctic.SetCaps(k);
+                for (int k = 0; k < 3; k++)
+                {
+                    arcticCover.SetTip(k, OzUeW.Tip("SNOW COVER " + OzUeArctic.CoverWords[k], null, OzUeArctic.CoverNotes[k]));
+                    arcticCaps.SetTip(k, OzUeW.Tip("SNOW ON VEHICLES " + OzUeArctic.CapsWords[k], null, OzUeArctic.CapsNotes[k]));
+                }
+                arcticFall = new OzUeCheck(Panel, "ArcticSnowfall", ArcticFallWord, Width2 - 26f);
+                arcticFall.B.Tooltip = OzUeW.Tip("SNOWFALL", null, OzUeArctic.FallNote);
+                arcticFall.B.OnClick = c => OzUeArctic.SetSnowfall(!OzUeArctic.Snowfall);
+            }
             Panel.gameObject.SetActive(false);
             OzUeKeys.OnEsc(OzUeKeys.EscPopover, TryClose);
         }
@@ -87,14 +113,48 @@ namespace OpenZ
             return h;
         }
 
-        /// <summary>Lay the popover out for this canvas (columns, size, place 8 u under the gear, 12 u inside the canvas).</summary>
+        /// <summary>1.6 kit ue16_arctic_backdrop_fix1 (lane 7 Dec, seen at UI SCALE 145 % and 160 %
+        /// one way to lay the popover out: picture columns, option columns, width. The layouts are tried in this order and the first
+        /// that ends above the bottom bar (and under the top bar) is used; the last one where none does. 2, 3 and 4 picture columns are
+        /// the layouts of before (300 / 440 / 440 u wide, one column of options); 5 and 7 are the short ones for the big UI scales
+        /// (562 / 782 u wide: the pictures stay 104 u wide, so the names under them read; the option rows stand in 2 / 3 columns).
+        /// Heights with 13 pictures and 6 option rows: 1061.7, 826.8, 640.8, 476.1, 360.8 u. With the Arctic kit's switch off: the old
+        /// two layouts and the old rule (Pick, TopFor).</summary>
+        public struct Lay { public int cols, opt; public float w; public Lay(int cols, int opt, float w) { this.cols = cols; this.opt = opt; this.w = w; } }
+        public const float Width5 = 562f, Width7 = 782f;
+        /// <summary>The play bar's top over the canvas's bottom (UI/OzUeBottomLayout.cs: the bar at 950 of 1080, the dock under it); the
+        /// popover's bottom stays 8 u over it; its top never goes over the 40 u top bar.</summary>
+        public const float BarTop = 130f, BottomKeep = BarTop + 8f, TopMin = 44f;
+        public static readonly Lay[] Lays = { new Lay(2, 1, Width2), new Lay(3, 1, Width3), new Lay(4, 1, Width3), new Lay(5, 2, Width5), new Lay(7, 3, Width7) };
+        /// <summary>The option rows: floor lines, name labels, light motion (+ the three Arctic rows).</summary>
+        public static int Options => 3 + ArcticRows;
+        static Lay LayOf(int cols) { foreach (var l in Lays) if (l.cols == cols) return l; return new Lay(cols, 1, cols >= 3 ? Width3 : Width2); }
+
+        /// <summary>The layout (index in Lays) for a canvas cw x ch u with the popover's wanted top at topY.</summary>
+        public static int Pick(float topY, float cw, float ch)
+        {
+            if (!OzUeArctic.On) return topY + Height(2) + 12f > ch ? 1 : 0;                           // the rule of before: 2 columns, 3 where 2 would not fit the canvas
+            float room = ch - BottomKeep - TopMin; int last = 0;
+            for (int i = 0; i < Lays.Length; i++)
+            {
+                if (Lays[i].w > cw - 2f * OzUeBottomLayout.Gap) continue;
+                last = i;
+                if (Height(Lays[i]) <= room + 0.01f) return i;
+            }
+            return last;
+        }
+
+        /// <summary>The popover's top for its height h: 8 u under the gear, moved up where it would reach the bottom bar.</summary>
+        public static float TopFor(float topY, float ch, float h)
+            => OzUeArctic.On ? Mathf.Min(topY, Mathf.Max(TopMin, ch - BottomKeep - h)) : Mathf.Min(topY, Mathf.Max(OzUeBottomLayout.Gap, ch - h - OzUeBottomLayout.Gap));
+
+        /// <summary>Lay the popover out for this canvas (layout, size, place 8 u under the gear, above the bottom bar).</summary>
         public void Layout(float cw, float ch)
         {
-            float H2 = Height(2);
             float topY = GearBottom() + 8f;
-            cols = topY + H2 + 12f > ch ? 3 : 2;                                                     // compact: 3 columns, 440 wide (spec 2.3)
-            panelW = cols == 3 ? Width3 : Width2;
-            float pad = cols == 3 ? 8f : 10f, gap = cols == 3 ? 6f : 8f;
+            var lay = Lays[Pick(topY, cw, ch)];
+            cols = lay.cols; panelW = lay.w;
+            float pad = cols >= 3 ? 8f : 10f, gap = cols >= 3 ? 6f : 8f;
             float tw = (panelW - 2f * OzUeBottomLayout.Border - 2f * pad - (cols - 1) * gap) / cols, picH = (tw - 2f) * 9f / 16f, th = picH + 2f + ThumbLabelH;
             float x0 = OzUeBottomLayout.Border, y = OzUeBottomLayout.Border;
             headV.TL(x0, y, panelW - 2f, HeadH);                                                      // 1.5 kit ue_bottom_left_r10 (A36): VIEW, the zoom row at its right end
@@ -121,28 +181,49 @@ namespace OpenZ
             y += rows * th + (rows - 1) * gap + pad;
             head2.TL(x0, y, panelW - 2f, HeadH);
             show.At(12f, HeadH * 0.5f, OzH.L, true, 0f);
-            y += HeadH + (cols == 3 ? 6f : 8f);
-            float og = cols == 3 ? 6f : 8f;
-            lines.B.Rt.TL(x0 + 12f, y, panelW - 26f, OptH); y += OptH + og;
-            labels.B.Rt.TL(x0 + 12f, y, panelW - 26f, OptH); y += OptH + og;
-            motion.B.Rt.TL(x0 + 12f, y, panelW - 26f, OptH); y += OptH + (cols == 3 ? 10f : 12f) + OzUeBottomLayout.Border;
+            float og = cols >= 3 ? 6f : 8f;
+            y += HeadH + og;
+            // the option rows, column by column (one column in the layouts of before: floor lines, name labels, light motion, then the
+            // Arctic rows; two columns: those three beside the three Arctic rows; three columns: two rows of three)
+            int n = arcticCover != null ? 6 : 3, oc = Mathf.Max(1, lay.opt), R = (n + oc - 1) / oc;
+            float cellW = (panelW - 26f - (oc - 1) * 12f) / oc;
+            for (int k = 0; k < n; k++)
+            {
+                float cx = x0 + 12f + (k / R) * (cellW + 12f), cy = y + (k % R) * (OptH + og);
+                if (k == 0) lines.B.Rt.TL(cx, cy, cellW, OptH);
+                else if (k == 1) labels.B.Rt.TL(cx, cy, cellW, OptH);
+                else if (k == 2) motion.B.Rt.TL(cx, cy, cellW, OptH);
+                else if (k == 5) arcticFall.B.Rt.TL(cx, cy, cellW, OptH);
+                else
+                {   // a label with its switch at the cell's right end
+                    float sx = cx + cellW - ArcticSegW, lw = cellW - ArcticSegW - 6f;
+                    (k == 3 ? arcticCoverLabel : arcticCapsLabel).At(cx, cy + OptH * 0.5f, OzH.L, true, lw);
+                    (k == 3 ? arcticCover : arcticCaps).Layout(new UeBox(sx, cy, ArcticSegW, OptH), k == 3 ? ArcticCoverCells : ArcticCapsCells);
+                }
+            }
+            y += R * OptH + (R - 1) * og + (cols >= 3 ? 10f : 12f) + OzUeBottomLayout.Border;
             panelH = y;
             float gx = GearRight();
             float px = Mathf.Max(OzUeBottomLayout.Gap, Mathf.Min(cw - panelW - OzUeBottomLayout.Gap, gx - panelW));
-            float py = Mathf.Min(topY, Mathf.Max(OzUeBottomLayout.Gap, ch - panelH - OzUeBottomLayout.Gap));
+            float py = TopFor(topY, ch, panelH);
             Box = new UeBox(px, py, panelW, panelH);
             Panel.TL(px, py, panelW, panelH);
         }
 
         /// <summary>The 2-column popover's height (spec E013: 722 u with 10 styles; 1.3 item 26: 828.9 u with 12. 3 columns: 601 u, 4 rows, as with 10).</summary>
         /// 1.5 kit ue_bottom_left_r10 (A36): + the 36 u VIEW header on top: 864.9 u with 2 columns, 637 u with 3.
-        public static float Height(int cols)
+        /// 1.6 kit ue16_arctic_backdrop: 13 styles and the three Arctic rows: 1061.7 u with 2 columns, 826.8 with 3, 640.8 with 4.
+        public static float Height(int cols) => Height(LayOf(cols));
+
+        /// <summary>1.6 kit ue16_arctic_backdrop_fix1: a layout's height (the same sum as before, with the option rows in the layout's columns).</summary>
+        public static float Height(Lay lay)
         {
-            float pad = cols == 3 ? 8f : 10f, gap = cols == 3 ? 6f : 8f, w = cols == 3 ? Width3 : Width2;
+            int cols = lay.cols;
+            float pad = cols >= 3 ? 8f : 10f, gap = cols >= 3 ? 6f : 8f, w = lay.w;
             float tw = (w - 2f - 2f * pad - (cols - 1) * gap) / cols, th = (tw - 2f) * 9f / 16f + 2f + ThumbLabelH;
-            int rows = (OzUeBackdrop.StyleCount + cols - 1) / cols;
-            float og = cols == 3 ? 6f : 8f;
-            return 2f + HeadH + HeadH + pad + rows * th + (rows - 1) * gap + pad + HeadH + og + 3f * OptH + 2f * og + (cols == 3 ? 10f : 12f);   // 1.5 kit ue_bottom_left_r10: + VIEW
+            int rows = (OzUeBackdrop.StyleCount + cols - 1) / cols, oc = Mathf.Max(1, lay.opt), R = (Options + oc - 1) / oc;
+            float og = cols >= 3 ? 6f : 8f;
+            return 2f + HeadH + HeadH + pad + rows * th + (rows - 1) * gap + pad + HeadH + og + R * OptH + (R - 1) * og + (cols >= 3 ? 10f : 12f);   // 1.5 kit ue_bottom_left_r10: + VIEW
         }
 
         float GearBottom() { var r = CanvasRect(anchor); return r.y + r.height; }
@@ -214,6 +295,13 @@ namespace OpenZ
             }
             Paint();
             lines.Set(OzUeBackdrop.FloorLines); labels.Set(OzUeBackdrop.NameLabels); motion.Set(OzUeBackdrop.Motion);
+            if (arcticCover != null)
+            {   // 1.6 kit ue16_arctic_backdrop: the Arctic rows (dimmed while another background is chosen: they act on the Arctic floor)
+                bool arc = OzUeArctic.Chosen;
+                for (int k = 0; k < 3; k++) { arcticCover.SetDim(k, !arc); arcticCaps.SetDim(k, !arc); }
+                arcticCover.Select(OzUeArctic.Cover); arcticCover.Tick(); arcticCaps.Select(OzUeArctic.Caps); arcticCaps.Tick();
+                arcticFall.Set(OzUeArctic.Snowfall);
+            }
             if (dayNight != null) { dayNight.Select(OzUeNight.Night ? 1 : 0); dayNight.Tick(); }               // 1.5 ue_dust_night
         }
     }

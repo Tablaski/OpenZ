@@ -28,7 +28,12 @@ namespace OpenZ
         void AddL(Vector3 at, Color color, float power, float range, float life, float decayPow = 2.2f, float flicker = 0f, bool whiteHot = false)
             => z.AddLight(Mp(at), color, power * flashK, range * k, life * sk, decayPow, flicker, whiteHot);
         void GroundL(Vector3 flat, float s, bool electro = false, bool blast = false) => z.GroundLight(Mp(flat), s, electro, blast, k);
-        void ScorchL(Vector3 at, float s, int priority = 1) => z.Scorch(Mp(at), s * k, priority);
+        void ScorchL(Vector3 at, float s, int priority = 1)
+        {
+            OzUeArctic.ScorchIsBlast = priority >= 1;
+            try { z.Scorch(Mp(at), s * k, priority); }
+            finally { OzUeArctic.ScorchIsBlast = false; }
+        }
         void UeRingL(Vector3 flat, float radiusM, float life, float delay, Color color) => z.UeRing(Mp(flat), radiusM * k, life * sk, delay * sk, color);
     }
 }

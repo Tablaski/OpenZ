@@ -175,7 +175,7 @@ namespace OpenZ
                     }
                 }
                 f += line(log, Mathf.Min(OzUeBottomLayout.TileLabelText, Mathf.Min(OzUeBottomLayout.ZoomText, OzUeBottomLayout.KeyText)) >= OzText.MinSize, $"no text under {OzText.MinSize:0} u (the smallest: 11 u tile labels, zoom read-out, key caps, captions)");
-                f += line(log, Mathf.Abs(OzUeBackdropMenu.Height(2) - 864.9f) < 1f, $"E013 background popover 300 x {OzUeBackdropMenu.Height(2):0.#} u with 2 columns (spec 722 with 10 styles; 1.3 item 26: 12 styles = one more row of 98.8 + 8 u = 828.9; 1.5 A36: + the 36 u VIEW header = 864.9)");
+                f += line(log, Mathf.Abs(OzUeBackdropMenu.Height(2) - (OzUeArctic.On ? 1061.7f : 864.9f)) < 1f && OzUeBackdropMenu.Height(4) <= 641f, $"E013 background popover 300 x {OzUeBackdropMenu.Height(2):0.#} u with 2 columns (spec 722 with 10 styles; 1.3 item 26: 12 styles = one more row of 98.8 + 8 u = 828.9; 1.5 A36: + the 36 u VIEW header = 864.9; 1.6 kit ue16_arctic_backdrop: 13 styles = a 7th row + the three Arctic rows of 22 + 8 u = 1061.7, so 3 columns {OzUeBackdropMenu.Height(3):0.#} u on most screens and 4 columns {OzUeBackdropMenu.Height(4):0.#} u where 3 do not fit: no taller than the old 3-column popover + 4 u)");
                 {   // 1.5 kit ue_bottom_left_r10 (FAILS A36): the VIEW header holds its title and the zoom row side by side in the 300 u popover
                     float rowW = OzUeBottomLayout.ZoomWidth(new OzUeBottomLayout.In { measure = m.Width });
                     float titleEnd = 12f + m.Width(OzUeBackdropMenu.ViewWord, 13f, 0.16f), rowX = OzUeBackdropMenu.Width2 - 2f - OzUeBackdropMenu.ViewRowRight - rowW;

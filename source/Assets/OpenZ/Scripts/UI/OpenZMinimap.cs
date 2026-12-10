@@ -15,7 +15,7 @@ namespace OpenZ
     /// now a 1.5 u amber polyline), rally routes of your factories and pings (under attack, new unit, orders).
     /// Left click / drag = fly the camera there; right click = order the selected units to that point with no target
     /// (zplayer.cpp:2752-2780: attack-move unless near hostiles, Ctrl / Alt / Shift / Z like the map), or set rally points
-    /// when a production window is open and nothing is selected. With the rally tool armed, a left click sets the rally point.
+    /// when a production window is open. With the rally tool armed, a left click also sets a rally point.
     /// 1.4 rally_minimap (UI/OzRallyMinimap.cs): with the rally tool armed (SET RALLY: the menu closes) a left click, or a right click with nothing
     /// selected, sets the rally point as on the map (Shift = a route); the armed factory's route is drawn in full, with a ghost mark under the pointer.
     /// </summary>
@@ -535,8 +535,7 @@ namespace OpenZ
             // right release: orders with no target, or rally points
             if (OzRightDrag.Click(m, OzRightDrag.SiteMinimap) && hud.hudVisible && !modal && ScreenToPx(mp, out var px))   // 1.4 RIGHT-DRAG SCROLL: a drag that ends here gives no order
             {
-                // 1.4 rally_minimap: selected units take their order first (as on the map); else the rally tool's factory (OpenZRallyPoints.Building:
-                // armed, the one it was armed for, the menu closed; else the open menu's) gets the point, Shift = one more point of a route
+                // The production menu or armed rally tool takes precedence over unit orders.
                 var act = OzSelect16.MenuOwnsRight(hud) ? OzRallyMinimap.RightAct.Rally :
                     OzRallyMinimap.RightClick(hud.input.Selection.Count, false);
                 if (act == OzRallyMinimap.RightAct.Order) { Order(px, kb, mp); PingOrder(px); }

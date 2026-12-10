@@ -181,7 +181,8 @@ namespace OpenZ
             Close();
             deploy(map);
         }
-        static string World(string id) => OzAiMapCatalog.FindSkirmishMap(id)?.World ?? (id == "L19" ? "city" : "desert");
+        static string World(string id) => OzWinter.Is(id) ? OzWinter.Planet :
+            OzAiMapCatalog.FindSkirmishMap(id)?.World ?? (id == "L19" ? "city" : "desert");
         static void InlineTitle(Transform parent,string name,string text,float x,float y,float width,float height,float fontSize)
         {
             var row=Hud.Node(name,parent);row.TL(x,y,width,height);

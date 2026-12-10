@@ -43,14 +43,15 @@ namespace OpenZ.Multiplayer
             logo.raycastTarget = false;
             if (!logo.sprite) Label(panel, "OpenZ-VK", 630, 22, 210, 26, OzForkOptions.Brand);
             Button(panel, "CLOSE", 1325, 12, 210, () => { lobbyDialog = LobbyDialog.None; dirty = true; });
-            for (int i = 0; i < OzLevelDef.All.Length; i++)
+            var maps = Array.FindAll(OzLevelDef.All, level => DuelRules.IsMapAllowed(level.Id));
+            for (int i = 0; i < maps.Length; i++)
             {
-                var level = OzLevelDef.All[i];
+                var level = maps[i];
                 var card = Button(panel, level.Number + " · " + level.Name, 26, 102 + i * 134, 410,
                     () => { openZMapId = level.Id; dirty = true; }, openZMapId == level.Id, true, 115, true);
                 card.name = "MAP " + level.Id;
             }
-            var selected = OzLevelDef.All.First(d => d.Id == openZMapId);
+            var selected = maps.FirstOrDefault(d => d.Id == openZMapId) ?? maps[0];
             BuildLobbyFlyby(panel, selected.Id, new OzRect(466, 102, 1068, 600), mute: false);
             Label(panel, selected.Name + " · " + selected.Mood, 466, 724, 735, 21, OzUi.Ink);
             Button(panel, "APPLY MAP", 1224, 715, 310, () =>

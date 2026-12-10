@@ -286,6 +286,9 @@ namespace OpenZ
             ZWorld.AheadWalkDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                      // 1.3 item 29 DV166: a squad member ahead of its leader, out of his reach, walks its own path to the goal instead of standing (Sim/ZCommit.AheadWalk.cs)
             ZWorld.ProneTargetDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                  // DV122: a kneeling / lying sniper is a smaller target, the stance a rule (Sim/ZObject.ProneTarget.cs)
             bool useOpenZRules = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
+            bool winterRules = useOpenZRules && OzWinter.Is(level) && !OpenZ.Multiplayer.DuelRuntime.Active;
+            ZWorld.IceDeviation = winterRules && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
+            OzColdSwim.On = winterRules && OzColdSwim.Game;
             ZWorld.UnderFireSprint = useOpenZRules;
             ZWorld.DamagedAt40Deviation = useOpenZRules;
             ZWorld.RepairApronDeviation = useOpenZRules && PlayerPrefs.GetInt("oz_repair_apron", 1) == 1;
@@ -433,6 +436,10 @@ namespace OpenZ
             if (OzCity.Is(level) && !FindFirstObjectByType<OzWeather>()) new GameObject("OzWeather").AddComponent<OzWeather>();   // weather_l17_v1: night rain showers + thunder (view only, no sim change)
             if ((level == "L16" || World.Map.aiMap && World.Map.planet == "jungle") && !FindFirstObjectByType<OzJungleWeather>())
                 new GameObject("OzJungleWeather").AddComponent<OzJungleWeather>();
+            if (OzWinter.Is(level) && OzL10Weather.On && !FindFirstObjectByType<OzL10Weather>())
+                new GameObject("OzL10Weather").AddComponent<OzL10Weather>();
+            if (World.IceLive && OzL10IceView.On && !FindFirstObjectByType<OzL10IceView>())
+                new GameObject("OzL10IceView").AddComponent<OzL10IceView>();
             if (World.Map.HasLava && !OzLava.I) new GameObject("OzLava").AddComponent<OzLava>();   // level 7: the lava surface, pops, glow light, robots' heat (View/OzLava.cs; view only)
         }
 

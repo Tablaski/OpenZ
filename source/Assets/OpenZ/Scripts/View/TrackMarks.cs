@@ -887,7 +887,11 @@ namespace OpenZ
                 switch (map.ClassAt(tx + dx, ty + dy))                                                      // outside the map = Impassable (ZMapData.cs:33)
                 {
                     case ZClass.Road: roadW += w; break;
-                    case ZClass.Water: case ZClass.DeepWater: waterW += w; break;
+                    case ZClass.Water:
+                    case ZClass.DeepWater:
+                        if (OzL10IceWalk.SolidTile(tx + dx, ty + dy)) roadW += w;
+                        else waterW += w;
+                        break;
                     case ZClass.Impassable: rockW += w; break;
                 }
             }

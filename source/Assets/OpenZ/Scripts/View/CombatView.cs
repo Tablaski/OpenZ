@@ -569,6 +569,7 @@ namespace OpenZ
                 case ZKind.Robot:
                     if (o.Squashed && v) { v.Squash(game.World.GetAny(e.otherId)); break; }
                     if (o.Eaten && v) { v.EatenByCrocodile(); break; }                                        // level 16: taken by a crocodile (UnitView.Eaten.cs, CrocodileView.cs)
+                    if (o.ColdFrozen && v && OzColdSwimView.TakesDeath(v)) break;
                     if (OzEvilZodThrow.TakesDeath(game, e, o, v)) break;                                       // 1.3 row 71: EvilZod's close shot throws the body back from him, when his pellet arrives (View/OzEvilZodThrow.cs)
                     var kv = ViewOf(e.otherId); var from = kv ? kv.transform.position : p + Random.insideUnitSphere;   // thrown away from the killer
                     float prox = 1f;
@@ -589,6 +590,7 @@ namespace OpenZ
                     if (!(v && v.Popped)) LegacyMatch.RobotDeath(p, from, e.flag2, au);                             // a pop plays its own crunch + smoke
                     break;
                 case ZKind.Vehicle: case ZKind.Cannon:
+                    if (OzL10IceView.TakesDeath(o, v, p)) break;
                     if (VehicleDeathSync.Hold(this, game, e, o, v, au)) break;                               // version 1.1 item 202: it explodes when its killing round / MLRS rocket is drawn hitting it
                     if (OzShuttleBreakup.TakesDeath(o, v, p, fx, au)) break;                                 // DV118: the shuttle falls apart into its pieces (View/OzShuttleBreakup.cs)
                     if (v) v.Die(false, true, p);

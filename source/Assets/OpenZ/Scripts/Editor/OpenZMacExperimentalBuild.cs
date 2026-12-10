@@ -150,14 +150,13 @@ namespace OpenZ.EditorTools
             }
             Directory.CreateDirectory(dir);
 
-            // ---- the player settings the Windows release build sets (the same values; they stay as that build leaves them)
-            PlayerPrefs.SetInt("oz_testmode", 0); PlayerPrefs.SetInt("oz_gate", 0); PlayerPrefs.Save();
             Debug.Log("[OpenZ Mac] " + OpenZBuild.IncludeRuntimeShaders());
-            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; PlayerSettings.defaultIsNativeResolution = true; PlayerSettings.allowFullscreenSwitch = true;
-            PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
-            PlayerSettings.resizableWindow = true; PlayerSettings.runInBackground = true;
 
-            // ---- release settings, for this build only (restored in finally)
+            var oldFullScreenMode = PlayerSettings.fullScreenMode;
+            bool oldDefaultResolution = PlayerSettings.defaultIsNativeResolution;
+            bool oldFullscreenSwitch = PlayerSettings.allowFullscreenSwitch;
+            int oldWidth = PlayerSettings.defaultScreenWidth, oldHeight = PlayerSettings.defaultScreenHeight;
+            bool oldResizable = PlayerSettings.resizableWindow, oldBackground = PlayerSettings.runInBackground;
             string oldCompany = PlayerSettings.companyName, oldVersion = PlayerSettings.bundleVersion;
             string oldId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Standalone);
             string archNote = AskForArch(ArchName(want));
@@ -175,6 +174,13 @@ namespace OpenZ.EditorTools
             BuildReport rep;
             try
             {
+                PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+                PlayerSettings.defaultIsNativeResolution = true;
+                PlayerSettings.allowFullscreenSwitch = true;
+                PlayerSettings.defaultScreenWidth = 1920;
+                PlayerSettings.defaultScreenHeight = 1080;
+                PlayerSettings.resizableWindow = true;
+                PlayerSettings.runInBackground = true;
                 PlayerSettings.companyName = OpenZReleaseBuild.ReleaseCompany;
                 PlayerSettings.bundleVersion = OzForkVersion.Number;
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, MacBundleId);
@@ -185,6 +191,13 @@ namespace OpenZ.EditorTools
             finally
             {
                 OpenZReleaseBuild.Building = false;
+                PlayerSettings.fullScreenMode = oldFullScreenMode;
+                PlayerSettings.defaultIsNativeResolution = oldDefaultResolution;
+                PlayerSettings.allowFullscreenSwitch = oldFullscreenSwitch;
+                PlayerSettings.defaultScreenWidth = oldWidth;
+                PlayerSettings.defaultScreenHeight = oldHeight;
+                PlayerSettings.resizableWindow = oldResizable;
+                PlayerSettings.runInBackground = oldBackground;
                 PlayerSettings.companyName = oldCompany;
                 PlayerSettings.bundleVersion = oldVersion;
                 if (!string.IsNullOrEmpty(oldId)) PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, oldId);

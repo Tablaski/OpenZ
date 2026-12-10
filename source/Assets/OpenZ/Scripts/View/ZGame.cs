@@ -791,7 +791,11 @@ namespace OpenZ
             Debug.Log($"[OpenZ] walk deck {art.name}: deck {deckY:F2} m, {(x1 - x0):F1} x {(z1 - z0):F1} m, ends {v.Count} pts");
         }
 
-        public float GroundY(float x, float z)
+        public float GroundY(float x, float z) => OzRepairBayFit.Decks > 0
+            ? OzRepairBayFit.OverDeck(this, x, z)
+            : GroundYBase(x, z);
+
+        internal float GroundYBase(float x, float z)
         {
             if (GroundGridTry(x, z, out float gridY)) return gridY;   // 1.4 perf_ground_grid: the baked grid, the ray's answer within 0.5 mm; elsewhere the ray below answers as before (View/ZGame.GroundGrid.cs)
             if (walkMask != 0 && Physics.Raycast(new Ray(new Vector3(x, 200, z), Vector3.down), out var hit, 400, walkMask, QueryTriggerInteraction.Ignore)) return hit.point.y + CraterField.GroundAdd(hit.collider, x, z) - OzBridgeWobble.DipAt(hit.collider, x, z);

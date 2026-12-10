@@ -89,6 +89,8 @@ namespace OpenZ
             if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
             if (OpenZ.Replay.ReplayPlayback.TakePending(level) is OpenZ.Replay.ReplayEntry playback)
             {
+                ZWorld.IceDeviation = false;
+                OzColdSwim.On = false;
                 blueBot = redBot = false;
                 paused = true;
                 player = (Team)playback.Header.Seat;

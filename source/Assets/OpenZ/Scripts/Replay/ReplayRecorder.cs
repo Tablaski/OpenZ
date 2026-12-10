@@ -78,7 +78,7 @@ namespace OpenZ.Replay
             var mapName = custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
             var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
-                DuelReplica.SchemaHash, OzForkVersion.Number, mode, (byte)game.player);
+                DuelReplica.ReplaySchema(game.level), OzForkVersion.Number, mode, (byte)game.player);
             notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), Details = new ReplayDetails() };
             writer = new ReplayWriter(notes.Path, header, compact: true, brotliDirectory: BrotliDirectory);
             soloCapture = null;
@@ -162,6 +162,7 @@ namespace OpenZ.Replay
             if (!active.PrepareFrame()) return;
             bool checkpoint = active.IsCheckpoint(tick) || delta.Full;
             var changed = checkpoint && !delta.Full ? new Dictionary<int, byte[]>(fullState) : delta.Changed;
+            if (checkpoint && !delta.Full) DuelReplica.CompactRockCheckpoint(game.World, changed);
             active.Queue(tick, changed, checkpoint ? null : delta.Removed, checkpoint);
         }
 

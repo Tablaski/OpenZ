@@ -93,7 +93,7 @@ namespace OpenZ.Sim
                 .Where(p => p.GetSetMethod(true) != null && Supported(p.PropertyType))
                 .Select(p => new Slot { Name = "P:" + p.Name, Type = p.PropertyType, Property = p });
             var result = fields.Concat(properties).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray();
-            if (result.Length >= Stride - 1) throw new InvalidOperationException("Entity schema outgrew record stride.");
+            if (result.Length >= RockRemovedField) throw new InvalidOperationException("Entity schema outgrew record stride.");
             foreach (var slot in result)
             {
                 // Mono releases can compile direct typed accessors once at load time. AOT retains the wire-identical fallback.
@@ -116,7 +116,7 @@ namespace OpenZ.Sim
             t == typeof(float) || t == typeof(double) || t == typeof(string) || t == typeof(ZObject) ||
             t == typeof(ZWaypoint) || t == typeof(ZMapData.Obj) || t == typeof(int[]) || (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>) && Supported(t.GetGenericArguments()[0]));
 
-        public sealed class CaptureBuffer
+        public sealed partial class CaptureBuffer
         {
             Dictionary<int, byte[]> previous = new Dictionary<int, byte[]>(), next = new Dictionary<int, byte[]>();
             Dictionary<int, ObjectState> objects = new Dictionary<int, ObjectState>(), nextObjects = new Dictionary<int, ObjectState>();
@@ -158,6 +158,7 @@ namespace OpenZ.Sim
                 try
                 {
                     Capture(world);
+                    CompactRockDelta(world, delta);
                     deltaSequence = delta.Sequence;
                     return delta;
                 }
@@ -187,6 +188,8 @@ namespace OpenZ.Sim
                 writer.Write(world.Time); writer.Write(world.GameOver); writer.Write((int)world.Winner); writer.Write(world.TickIndex);
                 writer.Write(world.Zones.Count); foreach (var zone in world.Zones) writer.Write((int)zone.Owner);
                 End(0); Begin(); world.DuelWriteAuxiliary(writer); End(1);
+                bool winter = world.ColdWaterMap;
+                if (winter) CaptureWinter(world);
                 foreach (var o in world.DuelPresentationObjects())
                 {
                     int key = checked(o.Id * Stride);
@@ -228,6 +231,11 @@ namespace OpenZ.Sim
                         SerializedFieldsLastCapture++;
                     }
                     if (o.IsUnit) { Begin(); o.DuelWriteMotion(writer); End(key + Stride - 1); }
+                    if (winter && (o.ColdTicks != 0 || o.ColdFrozen || o.IceSunk))
+                    {
+                        Begin(); writer.Write(o.ColdTicks); writer.Write(o.ColdFrozen); writer.Write(o.IceSunk);
+                        End(key + WinterUnitField);
+                    }
                 }
                 if (pendingDelta != null && !pendingDelta.Full)
                     foreach (var key in previous.Keys)
@@ -264,13 +272,23 @@ namespace OpenZ.Sim
         public static void ApplyDelta(ZWorld world, OpenZ.Multiplayer.DuelDelta delta)
         {
             Apply(world, delta.Changed, !delta.Full);
-            foreach (int key in delta.Removed) if (key > 0 && key % Stride == 0) world.DuelForgetGhost(key / Stride);
+            foreach (int key in delta.Removed)
+            {
+                if (key > 0 && key % Stride == 0) world.DuelForgetGhost(key / Stride);
+                else if (IsWinterSlabRecord(key)) world.DuelResetIceSlab(key - WinterSlabStart);
+                else if (key >= Stride && key % Stride == WinterUnitField && world.GetAny(key / Stride) is ZObject unit)
+                    ReadWinterUnit(unit, null);
+            }
         }
         public static void Apply(ZWorld world, IDictionary<int, byte[]> records, bool partial = false)
         {
             if (!world.DuelIsReplica) throw new InvalidOperationException("Cannot overwrite the authority.");
             if (!partial && !records.ContainsKey(0)) throw new InvalidDataException("Missing world record.");
-            var ids = new HashSet<int>(records.Keys.Where(k => k >= Stride && (partial || k % Stride == 0)).Select(k => k / Stride));
+            if (!partial && records.TryGetValue(RockBaselineRecord, out var baseline))
+                records = ExpandRockCheckpoint(world, records, baseline);
+            ApplyWinter(world, records, partial);
+            var ids = new HashSet<int>(records.Keys.Where(k => k >= Stride && k % Stride != RockRemovedField &&
+                (partial || k % Stride == 0)).Select(k => k / Stride));
             var live = new HashSet<int>();
             var described = new HashSet<int>();
             // Allocate all objects first, so cross-object references resolve regardless of record order.
@@ -300,7 +318,7 @@ namespace OpenZ.Sim
                     {
                         if (record.Key < Stride) continue;
                         int field = record.Key % Stride;
-                        if (field == 0 || field == Stride - 1) continue;
+                        if (field == 0 || field == Stride - 1 || field == WinterUnitField || field == RockRemovedField) continue;
                         if (field > Slots.Length) throw new InvalidDataException("Unknown entity field.");
                         var obj = world.GetAny(record.Key / Stride);
                         input.Bind(record.Value); Slots[field - 1].ReadInto(r, obj, world);
@@ -320,6 +338,8 @@ namespace OpenZ.Sim
                     }
                     if (o.IsUnit && records.TryGetValue(id * Stride + Stride - 1, out var motionData))
                         using (var motion = Reader(motionData)) o.DuelReadMotion(motion);
+                    if (records.TryGetValue(id * Stride + WinterUnitField, out var winterUnit)) ReadWinterUnit(o, winterUnit);
+                    else if (!partial && world.ColdWaterMap) ReadWinterUnit(o, null);
                 }
             }
             if (partial) foreach (int id in described) world.DuelSetReplicaLive(id, live.Contains(id));
@@ -341,6 +361,7 @@ namespace OpenZ.Sim
                 if (count != world.Zones.Count) throw new InvalidDataException("Different maps.");
                 foreach (var z in world.Zones) z.Owner = (Team)r.ReadInt32();
                 world.DuelReplicaClock(time, ended, winner, tick);
+                if (world.IceLive) world.DuelAdvanceIceClock(tick);
             }
         }
 

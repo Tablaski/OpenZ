@@ -121,11 +121,11 @@ namespace OpenZ.Sim
         public int IceSlabIndex(int tx, int ty) => iceSlabOf == null || tx < 0 || ty < 0 || tx >= Map.width || ty >= Map.height ? -1 : iceSlabOf[ty * Map.width + tx];
 
         /// <summary>InitPathfinding hook (after the big tanks' grids): the slabs from the map's layer, the crossings open for vehicles.</summary>
-        void IceInit()
+        void IceInit(bool enabled)
         {
             iceSlabs.Clear(); iceSlabOf = null;
             IceClock = 0; icePermitId.Clear(); icePermitUntil.Clear(); Array.Clear(iceCpuNext, 0, iceCpuNext.Length);   // kit l10_polish_ice
-            if (!IceDeviation || !Map.HasIce) return;
+            if (!enabled || !Map.HasIce) return;
             int w = Map.width, h = Map.height;
             var byId = new SortedDictionary<int, IceSlab>();
             for (int j = 0; j < h; j++)

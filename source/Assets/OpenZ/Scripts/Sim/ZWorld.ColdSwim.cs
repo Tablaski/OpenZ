@@ -85,7 +85,7 @@ namespace OpenZ.Sim
         /// <summary>This map is of the snow biome (its planet), whatever the switch says.</summary>
         public bool ColdWaterMap { get { if (!coldKnown) { coldKnown = true; coldMap = Map != null && Map.HasIce && OzColdSwim.BiomeIsCold(Map.planet); } return coldMap; } }
         /// <summary>The rule runs on this map now.</summary>
-        public bool ColdSwimLive => OzColdSwim.On && ColdWaterMap;
+        public bool ColdSwimLive => ColdWaterMap && (DuelIsReplica ? replicaColdWater : OzColdSwim.On);
 
         /// <summary>Tile (tx, ty) is open water: Water / DeepWater and not ice (layer 2 sheet, 3 crossing). A crossing's state is not read here.</summary>
         public bool ColdOpenWaterTile(int tx, int ty)

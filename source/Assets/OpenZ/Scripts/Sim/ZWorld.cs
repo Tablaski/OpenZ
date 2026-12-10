@@ -70,6 +70,7 @@ namespace OpenZ.Sim
             w.InitL17Crews();
             w.InitCrocodiles();                                                     // level 16: the crocodiles' water and places (ZWorld.Crocodiles.cs)
             w.Events.Clear();
+            w.DuelRockBaseline = DuelReplica.MapRockBaseline(w);
             return w;
         }
 
@@ -113,7 +114,7 @@ namespace OpenZ.Sim
                 }
             Path.SetTileWideWeights();
             BigTankGridsInit();   // 1.5 DV192 / DV193 (kit sim_notes11): lava open in the Bizon's grid, its 2x2 weights (Sim/ZBigTanks.Ground.cs)
-            IceInit(); ColdSwimGrids();   /* 1.6 kit l10_robot_freeze (N41): a snow map's open water weighs x5 for robot routes (Sim/ZWorld.ColdSwim.cs); off / other maps: nothing */   // 1.6 DV213 (kit l10_ice): level 10's crossings open for vehicles, the slabs (Sim/ZWorld.Ice.cs); switch off / no layer: nothing
+            IceInit(IceDeviation); ColdSwimGrids();   /* 1.6 kit l10_robot_freeze (N41): a snow map's open water weighs x5 for robot routes (Sim/ZWorld.ColdSwim.cs); off / other maps: nothing */   // 1.6 DV213 (kit l10_ice): level 10's crossings open for vehicles, the slabs (Sim/ZWorld.Ice.cs); switch off / no layer: nothing
         }
 
         bool[] JungleRavineFloor()

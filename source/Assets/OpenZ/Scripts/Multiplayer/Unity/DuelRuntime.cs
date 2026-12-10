@@ -806,6 +806,7 @@ namespace OpenZ.Multiplayer
             var snapshot = capture.Capture(Game.World);
             long captured = Stopwatch.GetTimestamp();
             var delta = sender.CaptureImmutable(snapshot, full);
+            DuelReplica.CompactRockDelta(Game.World, delta);
             Replay.ReplayRecorder.ObserveHostState(Game, delta, snapshot);
             int deltaLength = DuelDeltaCodec.Measure(delta);
             int payloadBytes;

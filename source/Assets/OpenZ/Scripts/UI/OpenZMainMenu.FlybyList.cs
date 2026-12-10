@@ -14,10 +14,12 @@ namespace OpenZ
     public partial class OpenZMainMenu
     {
         /// <summary>The main menu's flyby rotation, by level id, in menu order.</summary>
-        public static readonly string[] MenuFlybyLevels = { "L02", "L17", "L16" };
+        public static readonly string[] MenuFlybyLevels = { "L02", "L17", "L16", "L10" };
 
         /// <summary>Level index i plays in the main menu's flyby rotation.</summary>
-        bool InMenuFlybys(int i) => levels != null && i >= 0 && i < levels.Length && Array.IndexOf(MenuFlybyLevels, levels[i].Id) >= 0;
+        bool InMenuFlybys(int i) => levels != null && i >= 0 && i < levels.Length
+            && Array.IndexOf(MenuFlybyLevels, levels[i].Id) >= 0
+            && (levels[i].Id != OzWinterFlybys.Level || previews != null && i < previews.Length && previews[i]?.HasMenuFlybys == true);
 
         /// <summary>i itself when it is on the list, else the first listed level that has something to show (i when none has).</summary>
         int MenuFlybyOr(int i)

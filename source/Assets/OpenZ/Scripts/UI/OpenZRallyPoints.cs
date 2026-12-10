@@ -138,9 +138,8 @@ namespace OpenZ
             var m = Mouse.current; var kb = Keyboard.current; if (m == null) return;
             Vector2 mp = hud.Pointer; bool shift = kb != null && kb.shiftKey.isPressed;
             bool overUi = hud.PointerOverUi;
-            // Zod: right release on the map, production window open, nothing selected (tested before PlayerInput sent its orders)
-            if (OzRightDrag.Click(m, OzRightDrag.SiteBuildRally) && !overUi && hud.SelectionCountBeforeInput == 0 && hud.input.Selection.Count == 0   // 1.4: a drag sets no rally point
-                && hud.input.Placing == null && PointerGround(mp, out var rp))
+            if (OzSelect16.MenuOwnsRight(hud) && OzRightDrag.Click(m, OzRightDrag.SiteBuildRally) &&
+                !overUi && PointerGround(mp, out var rp))
                 AddPoint(rp.x, rp.y, shift);
             // rally tool: this left press was captured by the HUD, PlayerInput never saw it
             if (Armed && m.leftButton.wasReleasedThisFrame && hud.PressCapture == OpenZHud.Capture.Rally && PointerGround(mp, out var lp))

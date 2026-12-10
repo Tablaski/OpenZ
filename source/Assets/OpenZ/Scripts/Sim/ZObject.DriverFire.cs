@@ -57,7 +57,7 @@ namespace OpenZ.Sim
         /// <summary>DV87 part A: the driver of this light / medium / heavy tank is up in the open hatch and fires (the lid is Zod's
         /// own; a resting crew, a veteran crew and an empty vehicle never fire).</summary>
         public bool DriverFireUp => ZWorld.DriverFireDeviation && Kind == ZKind.Vehicle && HasLid && LidOpen && !Resting && !Destroyed &&
-                                    Owner != Team.Neutral && Drivers.Count > 0 && !VeteranActive;
+                                    Owner != Team.Neutral && Drivers.Count > 0 && (!VeteranActive || VeteranLidRuled);
 
         /// <summary>DV87 part C: the lone driver of this APC is up in the roof hatch (a target now, or one within the last
         /// CraneGunLinger s). View only reads it.</summary>

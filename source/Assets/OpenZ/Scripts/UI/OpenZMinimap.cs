@@ -533,7 +533,8 @@ namespace OpenZ
             {
                 // 1.4 rally_minimap: selected units take their order first (as on the map); else the rally tool's factory (OpenZRallyPoints.Building:
                 // armed, the one it was armed for, the menu closed; else the open menu's) gets the point, Shift = one more point of a route
-                var act = OzRallyMinimap.RightClick(hud.input.Selection.Count, hud.Rally && hud.Rally.Building != null);
+                var act = OzSelect16.MenuOwnsRight(hud) ? OzRallyMinimap.RightAct.Rally :
+                    OzRallyMinimap.RightClick(hud.input.Selection.Count, false);
                 if (act == OzRallyMinimap.RightAct.Order) { Order(px, kb, mp); PingOrder(px); }
                 else if (act == OzRallyMinimap.RightAct.Rally) { hud.Rally.AddPoint(px.x, px.y, shift); PingOrder(px); }
             }

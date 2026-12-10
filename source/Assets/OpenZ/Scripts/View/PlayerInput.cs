@@ -160,16 +160,17 @@ namespace OpenZ
 
             // ---- right button release: order
             bool shift = kb.shiftKey.isPressed, ctrl = kb.ctrlKey.isPressed, alt = kb.altKey.isPressed;
-            movePreviewFrame = !over && !dragging && !shift && !ctrl && !alt && !PatrolArmed && pending.Count == 0
+            bool rallyOwnsRight = OzSelect16.MenuOwnsRight(OpenZHud.I);
+            movePreviewFrame = !rallyOwnsRight && !over && !dragging && !shift && !ctrl && !alt && !PatrolArmed && pending.Count == 0
                 ? Time.frameCount : -1;
             if (mouse.rightButton.wasPressedThisFrame) rightDownShift = shift;
             if (!over && !ctrl && !alt && Selection.Count > 0)
             {
-                if (OzBindings.Pressed(OzAction.Patrol)) { PatrolArmed = true; AudioDirector.UI("ui_click"); Debug.Log("[OpenZ Orders] patrol armed: right-click the far end"); }
+                if (!rallyOwnsRight && OzBindings.Pressed(OzAction.Patrol)) { PatrolArmed = true; AudioDirector.UI("ui_click"); Debug.Log("[OpenZ Orders] patrol armed: right-click the far end"); }
                 if (OzBindings.Pressed(OzAction.StopUnits)) OrderEach((w, u) => w.SendStop(SideOf(u), u), "stop");   // 1.2 item 6: each unit's own team in the playground
                 if (OzBindings.Pressed(OzAction.HoldPosition)) OrderEach((w, u) => w.SendHold(game.player, u), "hold position");
             }
-            if (PatrolArmed && (over || Selection.Count == 0 || mouse.leftButton.wasPressedThisFrame)) { PatrolArmed = false; AudioDirector.UI("ui_cancel"); }
+            if (PatrolArmed && (rallyOwnsRight || over || Selection.Count == 0 || mouse.leftButton.wasPressedThisFrame)) { PatrolArmed = false; AudioDirector.UI("ui_cancel"); }
             if (PatrolArmed && !over && OzRightDrag.Click(mouse, OzRightDrag.SitePatrol) && InView(mp))       // 1.4 RIGHT-DRAG SCROLL: the release of a drag is no click (View/OzRightDrag.cs)
             {
                 PatrolArmed = false;
@@ -181,7 +182,7 @@ namespace OpenZ
                 }
                 else AudioDirector.UI("ui_order_invalid");
             }
-            else if (!over && OzRightDrag.Click(mouse, OzRightDrag.SiteOrders) && InView(mp) && Selection.Count > 0)   // 1.4 RIGHT-DRAG SCROLL: a drag gives no order
+            else if (!rallyOwnsRight && !over && OzRightDrag.Click(mouse, OzRightDrag.SiteOrders) && InView(mp) && Selection.Count > 0)   // 1.4 RIGHT-DRAG SCROLL: a drag gives no order
             {
                 // the last click of a queue: Shift let go just before the right button used to make it a plain order that replaced
                 // the whole queue (the units went straight to the last point). It is the queue's last point: the queue is sent with it.

@@ -285,6 +285,10 @@ namespace OpenZ
             ZWorld.OrderMoveFallbackDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                              // 1.3 item 29 DV158: a player's unit that cannot attack the clicked target walks to the clicked point (Sim/ZWorld.OrderFallback.cs)
             ZWorld.AheadWalkDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                      // 1.3 item 29 DV166: a squad member ahead of its leader, out of his reach, walks its own path to the goal instead of standing (Sim/ZCommit.AheadWalk.cs)
             ZWorld.ProneTargetDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                  // DV122: a kneeling / lying sniper is a smaller target, the stance a rule (Sim/ZObject.ProneTarget.cs)
+            bool useOpenZRules = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
+            ZWorld.UnderFireSprint = useOpenZRules;
+            ZWorld.DamagedAt40Deviation = useOpenZRules;
+            ZWorld.RepairApronDeviation = useOpenZRules && PlayerPrefs.GetInt("oz_repair_apron", 1) == 1;
             if (level == "L17") Debug.Log($"[OpenZ] L17 start crews (DV63): {(ZWorld.L17CrewsDeviation && ParkedStartOn(level) ? "ON for " + player + " (Easy)" : "off (" + OpenZDifficulty.Label(gameDifficulty) + ")")}");
             Debug.Log($"[OpenZ] driver sniping: {(ZWorld.SnipeDeviation ? "OpenZ deviation DC2 (driver-hit floor, snipers x3, open-seat snipe chance, resting crews)" : "Zod exact")}");
             SetParkingKeepOut(mapJson, level);                                                          // DV66: no vehicle parked on a lamp / sign / hydrant (ZWorld.ExitLanes.cs)

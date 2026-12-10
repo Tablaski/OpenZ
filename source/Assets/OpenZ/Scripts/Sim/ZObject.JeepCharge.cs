@@ -445,7 +445,7 @@ namespace OpenZ.Sim
         /// snipes its driver (else it hits the hull). A veteran crew stays buttoned up here too (DV12, ZVeterancy.cs: x VeteranSnipeFactor,
         /// as in SnipeChanceAgainst), so the charge does not take that perk away.</summary>
         internal double ChargeSnipeChance(ZObject t, double sc) =>
-            ChargeDriverShot(t) ? ChargeSnipeOdds * (t.VeteranActive ? ZWorld.VeteranSnipeFactor : 1.0) : sc;
+            ChargeDriverShot(t) ? ChargeSnipeOdds * (t.VeteranActive && !t.VeteranLidRuled ? ZWorld.VeteranSnipeFactor : 1.0) : sc;
 
         /// <summary>ZWorld.cs DriverHitDamage: such a driver hit takes the driver's whole pool: the driver is sniped (the vehicle stops,
         /// empty, as after any driver snipe, DamageDriverHealth).</summary>

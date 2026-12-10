@@ -405,6 +405,7 @@ namespace OpenZ.Sim
                     break;
                 case Stage.Wait:
                     if (!t.GetRepairCenter(out int cx, out int cy)) { KillWP(); return; }
+                    RepairApronPoint(t, ref cx, ref cy);
                     if (ZWorld.RepairInPlaceDeviation) { if (t.RepairingUnit || t.BayTakenFor(this)) break; t.RepairOccupantId = Id; }   // DV62: claim the bay before driving in (no two in the bay)
                     cur.stage = Stage.EnterBuilding; SetTarget(cx, cy); SetVelocity();
                     break;

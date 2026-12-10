@@ -55,7 +55,7 @@ namespace OpenZ
     /// made from the numbers the end screen already shows:
     ///
     ///     SCORE = VICTORY 10 000                                   (a won level only)
-    ///           + SPEED   9 000 - 5 for every second of mission time, never below 0   (a won level only; 0 from 30:00 on)
+    ///           + SPEED   9 000 - 5 for every second after the difficulty's head start, never below 0 (a won level only)
     ///           + COMBAT  3 000 x kills / (kills + losses)         (0 when nothing was killed or lost)
     ///           + TERRITORY 3 000 x zones held at the end / zones of the map
     ///
@@ -81,19 +81,60 @@ namespace OpenZ
         public const string FileName = "highscores.json";
 
         // ------------------------------------------------------------------ the count
-        public static OzScoreParts Score(bool victory, double missionSeconds, int kills, int losses, int zonesHeld, int zonesTotal)
+        public static OzScoreParts Score(bool victory, double missionSeconds, int kills, int losses, int zonesHeld, int zonesTotal,
+            GameDifficulty difficulty = GameDifficulty.Easy)
         {
             OzScoreParts p = default;
             int s = (int)Math.Max(0.0, Math.Min(1000000.0, Math.Floor(missionSeconds)));
             kills = Math.Max(0, kills); losses = Math.Max(0, losses);
             p.victory = victory ? VictoryPoints : 0;
-            p.speed = victory ? Math.Max(0, SpeedMax - SpeedPerSecond * s) : 0;
+            p.speed = victory ? SpeedPart(s, HeadStart(difficulty)) : 0;
             int fights = kills + losses;
             p.combat = fights > 0 ? (int)(((long)CombatMax * kills + fights / 2) / fights) : 0;
             zonesHeld = Math.Max(0, Math.Min(zonesHeld, zonesTotal));
             p.territory = zonesTotal > 0 ? (TerritoryMax * zonesHeld + zonesTotal / 2) / zonesTotal : 0;
             p.total = p.victory + p.speed + p.combat + p.territory;
             return p;
+        }
+
+        static int HeadStart(GameDifficulty difficulty) => difficulty switch
+        {
+            GameDifficulty.Medium => 60,
+            GameDifficulty.Hard => 120,
+            GameDifficulty.Mayhem => 180,
+            _ => 0
+        };
+
+        static int SpeedPart(int seconds, int headStart) =>
+            SpeedMax - SpeedPerSecond * (int)Math.Clamp((long)seconds - headStart, 0, SpeedMax / SpeedPerSecond);
+
+        internal static string SpeedRule(GameDifficulty difficulty)
+        {
+            int headStart = HeadStart(difficulty);
+            return Group(SpeedMax) + " minus " + SpeedPerSecond + " per second" +
+                (headStart > 0 ? $" after the first {headStart / 60}:00 on {OpenZDifficulty.Label(difficulty)}" : "") +
+                ", for a victory";
+        }
+
+        static void RecountScores(OzScoreTable table)
+        {
+            // Both the classic label and the fork's profile/rules key carry the campaign difficulty.
+            int separator = table.difficulty.LastIndexOf('/');
+            string rules = table.difficulty.Substring(separator + 1);
+            int headStart = rules.ToUpperInvariant() switch
+            {
+                "MEDIUM" => HeadStart(GameDifficulty.Medium),
+                "HARD" => HeadStart(GameDifficulty.Hard),
+                "MAYHEM" => HeadStart(GameDifficulty.Mayhem),
+                _ => 0
+            };
+            if (headStart == 0) return;
+            foreach (var entry in table.entries)
+            {
+                if (entry.score < VictoryPoints) continue;
+                int gain = SpeedPart(entry.seconds, headStart) - SpeedPart(entry.seconds, 0);
+                entry.score += Math.Clamp(gain, 0, Math.Max(0, VictoryPoints + SpeedMax + CombatMax + TerritoryMax - entry.score));
+            }
         }
 
         static readonly (int min, string name)[] Ladder =
@@ -275,11 +316,13 @@ namespace OpenZ
                     {
                         if (t.entries == null) t.entries = new List<OzScoreEntry>();
                         t.entries.RemoveAll(x => x == null);
+                        if (d.version < 2) RecountScores(t);
                         var sorted = new List<OzScoreEntry>(t.entries.Count);                                   // best first; equal entries keep the file's order (a stable pass)
                         foreach (var x in t.entries) { int at = sorted.Count; while (at > 0 && Better(x, sorted[at - 1])) at--; sorted.Insert(at, x); }
                         t.entries = sorted;
                         if (t.entries.Count > TableSize) t.entries.RemoveRange(TableSize, t.entries.Count - TableSize);
                     }
+                    if (d.version < 2) d.version = 2;
                     data = d;
                     return data;
                 }

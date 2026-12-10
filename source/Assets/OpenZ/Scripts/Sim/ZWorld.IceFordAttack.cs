@@ -26,7 +26,7 @@ namespace OpenZ.Sim
     /// <para>
     /// Switch
     /// <see cref="IceFordBurn"/> (default on; off = kit l10_ford_attack exactly: a Pyro is refused at a ford).</para>
-    /// <para>WHO: a unit that flames with a Pyro's weapon (<see cref="ZObject.PyroBurnShooter"/>: a Pyro squad; an APC with Pyros aboard) of a
+    /// <para>WHO: a unit that flames with a Pyro's weapon (<see cref="ZObject.IceFordPyroShooter"/>: a Pyro squad; an APC with Pyros aboard) of a
     /// human team takes the Ctrl attack on a ford whose slab is whole and can still burn (strength above <see cref="IceFordBurnFloor"/>): it
     /// walks into flame range and flames the slab's item, through DV113's Ctrl burn rule (ZObject.PyroForceBurn.cs, a ford item counts as a
     /// burnable target there). A Pyro squad that carries grenades has explosives and throws them, as at a bridge. Mixed selections: each
@@ -169,7 +169,7 @@ namespace OpenZ.Sim
 
         /// <summary>The rules and the cursor: slab k can be burnt now (switch on, whole, strength above the floor) by unit o (a Pyro's weapon).</summary>
         internal bool IceFordBurnOk(ZObject o, int k) =>
-            IceFordBurn && PyroForceBurnDeviation && o != null && o.PyroBurnShooter && k >= 0 && k < iceSlabs.Count && !iceSlabs[k].Broken && iceSlabs[k].Strength > IceFordBurnFloor;
+            IceFordBurn && PyroForceBurnDeviation && o != null && o.IceFordPyroShooter && k >= 0 && k < iceSlabs.Count && !iceSlabs[k].Broken && iceSlabs[k].Strength > IceFordBurnFloor;
 
         /// <summary>The cursor (View/PlayerInput.IceFordAttack.cs): slab k can still burn (switch on, whole, above the floor).</summary>
         public bool IceFordBurnable(int k) => IceFordBurn && PyroForceBurnDeviation && k >= 0 && k < iceSlabs.Count && !iceSlabs[k].Broken && iceSlabs[k].Strength > IceFordBurnFloor;
@@ -192,7 +192,7 @@ namespace OpenZ.Sim
         /// <summary>ZObject.ProcessAttackDamage, the hitscan branch (every shot, hit or miss): a flame shot at a ford item wears its slab.</summary>
         internal void IceFordBurnShot(ZObject shooter, ZObject t)
         {
-            if (!IceFordBurn || t == null || iceFordAttackItems == null || t.Type != IceFordAttackType || shooter == null || !shooter.PyroBurnShooter) return;
+            if (!IceFordBurn || t == null || iceFordAttackItems == null || t.Type != IceFordAttackType || shooter == null || !shooter.IceFordPyroShooter) return;
             int k = IceFordItemSlab(t);
             if (k < 0 || iceSlabs[k].Broken) return;
             int ns = iceSlabs.Count;
@@ -238,7 +238,7 @@ namespace OpenZ.Sim
                 iceBurnStopAt[k] = IceClock + 50;
                 var it = iceFordAttackItems[k];
                 int n = Objects.Count;
-                for (int i = 0; i < n && i < Objects.Count; i++) { var u = Objects[i]; if (u.PyroBurnShooter && !u.HasExplosives() && u.IceFordAttackStop(it)) IceFordBurnStops++; }
+                for (int i = 0; i < n && i < Objects.Count; i++) { var u = Objects[i]; if (u.IceFordPyroShooter && !u.HasExplosives() && u.IceFordAttackStop(it)) IceFordBurnStops++; }
             }
             IceFordBurnSlabsBurning = burning; IceFordBurnScorched = iceBurnScarCount;
         }

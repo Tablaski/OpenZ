@@ -171,7 +171,7 @@ namespace OpenZ.Sim
 
         bool Dir(int sx, int sy, int ex, int ey, int exA, int exB)
         {
-            foreach (var (x, y) in ZPathFinder.Bresenham(sx, sy, ex, ey, w, h))
+            foreach (var (x, y) in ZPathFinder.WalkTiles(sx, sy, ex, ey, w, h))
             {
                 if (x == ex && y == ey) break;                                                  // the end tiles never block
                 int id = tileObj[y * w + x];
@@ -219,13 +219,11 @@ namespace OpenZ.Sim
                         seen[y * w + x] = seenStamp; queue[tail++] = y * w + x;
                     }
             int exT = ExemptOf(t);
-            long r2 = (long)range * range;
             while (head < tail)
             {
                 int cur = queue[head++], cx = cur % w, cy = cur / w;
                 var (px, py) = ZReach.FootCentre(cx, cy, robot);
-                long dx = px - t.CenterX, dy = py - t.CenterY;
-                if (dx * dx + dy * dy <= r2 && (t.IsDestroyableImpass || t.ShuttleAirborne || !W.EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
+                if (u.InPlannedReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !W.EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
                     Clear(px, py, 0, t.CenterX, t.CenterY, exT))
                 { sx = px; sy = py; return true; }
                 for (int k = 0; k < 8; k++)
@@ -264,8 +262,9 @@ namespace OpenZ.Sim
         /// <summary>DV23: this unit's current attack flies over obstacles: howitzer, Mobile Missile (MLRS), the fort gun, and a
         /// robot whose squad carries grenades (it throws them, ProcessAttackDamage).</summary>
         public bool ArcingFire =>
-            (Kind == ZKind.Cannon && Type == "howitzer") || (Kind == ZKind.Vehicle && Type == "missile_launcher") || IsFort ||
+            (Kind == ZKind.Cannon && CannonUsesArcingFire(Type)) || (Kind == ZKind.Vehicle && Type == "missile_launcher" && !UsesClassicMissileLauncher) || IsFort ||
             (Kind == ZKind.Robot && (Grenades > 0 || (Leader != null && Leader.Grenades > 0)));
+        internal static bool CannonUsesArcingFire(string type) => type == "howitzer";
         /// <summary>DV23 applies to this unit's fire right now (deviation on, direct fire).</summary>
         public bool LosActive => ZWorld.LosDeviation && World != null && !ArcingFire;
         /// <summary>DV23: a clear line to t for this unit's weapon (always true for arcing fire or with the deviation off).</summary>

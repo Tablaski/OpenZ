@@ -48,7 +48,8 @@ namespace OpenZ
         public const float HideAt = 0.5f;
         /// <summary>Sight: a unit's attack radius + Zod's agro distance + this pad, at least <see cref="UnitSightMinPx"/> (a grunt 184 px = 23 m);
         /// a building half its longest side + <see cref="BuildingSightPadPx"/>; a flag of ours <see cref="FlagSightPx"/>.</summary>
-        public const int UnitSightPadPx = 24, UnitSightMinPx = 184, BuildingSightPadPx = 128, FlagSightPx = 128;
+        public const int UnitSightPadPx = ZBattleSight.UnitSightPadPx, UnitSightMinPx = ZBattleSight.UnitSightMinPx,
+            BuildingSightPadPx = ZBattleSight.BuildingSightPadPx, FlagSightPx = ZBattleSight.FlagSightPx;
 
         /// <summary>This match has the fog (decided at its start; the testing panel can switch it).</summary>
         public static bool Wanted => I && I.wanted;
@@ -65,6 +66,9 @@ namespace OpenZ
         bool wanted, decided; string why = "not decided yet";
         int forceSession;                                                        // the testing panel: +1 on, -1 off, 0 the OPTIONS row (this match only)
         OzFowMask mask; Texture2D tex;
+        OzFowMask campaignMask;
+        bool radarFog;
+        int radarSightRevision = -1;
         float strength, floorY, blanketY, nextPrune, nextAmbient, nextLog;
         int frame, uploads;
         readonly Dictionary<int, int> lastStamp = new Dictionary<int, int>(256);
@@ -96,7 +100,9 @@ namespace OpenZ
         {
             if (!Application.isPlaying) return;
             var g = FindFirstObjectByType<ZGame>();
-            if (g && !g.GetComponent<OzFogOfWar>()) g.gameObject.AddComponent<OzFogOfWar>();
+            if (!g || g.Replay) return;
+            if (!g.GetComponent<OzFogOfWar>()) g.gameObject.AddComponent<OzFogOfWar>();
+            OzRadarLoss.Install(g);
         }
 
         void Awake() { I = this; game = GetComponent<ZGame>(); }
@@ -122,6 +128,7 @@ namespace OpenZ
             RestoreDither();
             if (I == this) { I = null; hidingNow = false; maskNow = null; }
             if (tex) Destroy(tex);
+            if (radarGroundMaterial) Destroy(radarGroundMaterial);
             FieldRelease();
             MinimapDestroy();
             LosRelease();                                                           // 1.5 los_fog
@@ -158,7 +165,7 @@ namespace OpenZ
                 StampRound(true);
                 RadarStart();                                                       // 1.4 radar circle: radars held at the start open at once (View/OzFogOfWar.Radar.cs)
                 mask.ShowAll();                                                     // the start area is open on the first frame
-                tex = new Texture2D(mask.W, mask.H, TextureFormat.R8, false, true) { name = "OZ_FogOfWarMask", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave };
+                if (!tex) tex = new Texture2D(mask.W, mask.H, TextureFormat.R8, false, true) { name = "OZ_FogOfWarMask", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave };
                 Upload();
                 LosStart();                                                         // 1.5 los_fog (View/OzFogOfWar.Los.cs): the seen-now map from where the player's side stands, shown at once
                 floorY = FloorAtCentre();
@@ -222,13 +229,7 @@ namespace OpenZ
 
         // ---------------------------------------------------------------- sight
         /// <summary>The sight radius (Zod px) of an object of the player's side, 0 = it opens nothing.</summary>
-        public static int SightPx(ZObject o, int agro)
-        {
-            if (o.IsUnit) return Mathf.Max(UnitSightMinPx, (o.U != null ? o.U.attack_radius : 0) + agro + UnitSightPadPx);
-            if (o.Kind == ZKind.Building) return Mathf.Max(o.WidthPix, o.HeightPix) / 2 + BuildingSightPadPx;
-            if (o.Kind == ZKind.MapItem && o.Type == "flag") return FlagSightPx;
-            return 0;
-        }
+        public static int SightPx(ZObject o, int agro) => ZBattleSight.Radius(o, agro);
 
         /// <summary>Stamps every object of the player's side (all = also those that did not move since their last stamp).</summary>
         void StampRound(bool all)
@@ -238,7 +239,7 @@ namespace OpenZ
             for (int i = 0; i < list.Count; i++)
             {
                 var o = list[i];
-                if (o == null || o.Owner != player || o.Destroyed || o.KillAt >= 0) continue;
+                if (o == null || !W.AreAllied(o.Owner, player) || o.Destroyed || o.KillAt >= 0) continue;
                 int r = SightPx(o, agro); if (r <= 0) continue;
                 int key = (((mask.CellY(o.CenterY) << 10) | mask.CellX(o.CenterX)) << 6) | Mathf.Min(63, r / OzFowMask.CellPx);
                 if (!all && lastStamp.TryGetValue(o.Id, out var k0) && k0 == key) continue;
@@ -277,26 +278,50 @@ namespace OpenZ
         {
             if (hiddenNow.Count > 0 || losLights.Count > 0) RestoreHidden();            // a camera that never reached its end (1.5 los_fog: its held lamps too)
             if (!decided) { if (game && game.World != null) Decide(); else return; }
-            if (!wanted || mask == null)
+            var loss = OzRadarLoss.I;
+            bool radarNow = loss && loss.Fog;
+            if (radarNow != radarFog)
+            {
+                if (radarNow)
+                {
+                    campaignMask = mask;
+                    mask = loss.Sight;
+                    if (!tex) tex = new Texture2D(mask.W, mask.H, TextureFormat.R8, false, true)
+                        { name = "OZ_RadarSight", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+                    EnsureRadarGroundPass();
+                }
+                else { mask = campaignMask; campaignMask = null; lastStamp.Clear(); }
+                radarFog = radarNow;
+                radarSightRevision = -1;
+                if (mask != null) Upload();
+            }
+            if ((!wanted && !radarFog) || mask == null)
             {
                 strength = 0f; hidingNow = false; RestoreDither();
                 MinimapStep(); PanelStep();
                 return;
             }
             long t0 = Stopwatch.GetTimestamp();
-            if (++frame % StampEvery == 0) StampRound(false);
-            RadarStep();                                                                // 1.4 radar circle: every frame (View/OzFogOfWar.Radar.cs)
+            if (!radarFog)
+            {
+                if (++frame % StampEvery == 0) StampRound(false);
+                RadarStep();
+            }
             long t1 = Stopwatch.GetTimestamp();
             int step = Mathf.Clamp(Mathf.CeilToInt(255f * FowDt / RevealSeconds), 1, 255);          // round 4: the fog's step (the capture step while a clip records)
-            bool changed = mask.Ease(step);
+            bool changed = radarFog ? radarSightRevision != loss.SightRevision : mask.Ease(step);
+            if (radarFog) radarSightRevision = loss.SightRevision;
             long t2 = Stopwatch.GetTimestamp();
             if (changed) Upload();
             LosStep();                                                                  // 1.5 los_fog (View/OzFogOfWar.Los.cs): the seen-now map (20 a second), its easing, its upload and the enemy units it hides
             GateStep();                                                                                 // 1.4 fog_gameplay_only (View/OzFogOfWar.Gate.cs): the one gate sets strength (a 0.4 s smootherstep fade, 0 at once on a cut), Covers and the units held off
             maskNow = mask; playerNow = player;                 // nothing is hidden when the fog cannot be drawn
             if (strength <= 0.001f) RestoreDither();
-            SetMaterial();
-            if (fieldDirty) RunField();                                                                 // 1.4 premium clouds: the soft edge field, only when the reveal map changed
+            if (!radarFog)
+            {
+                SetMaterial();
+                if (fieldDirty) RunField();
+            }
             GpuStep();
             long t3 = Stopwatch.GetTimestamp();                                                         // (the upload bucket: upload + the material + the field dispatch)
             long t4 = t3;
@@ -315,9 +340,27 @@ namespace OpenZ
         /// <summary>The fog covers this object now: it is not of the player's side and the ground under its centre is not explored yet (a
         /// building: none of its corners either). The hover, the health bars, the production badges and the crate markers skip it.
         /// Always false when the fog is not on screen (off, the briefing, a flyover, the ending).</summary>
+        internal static bool ContactVisible(int x, int y)
+        {
+            var fog = I;
+            if (!fog || !fog.wanted || fog.mask == null) return true;
+            return fog.W.CampaignFogTeam == fog.player && fog.W.TickIndex > 0
+                ? fog.W.PlayerCanSeeOrderPoint(fog.player, x, y)
+                : fog.mask.ShownAtPx(x, y) >= OzFowMask.Revealed &&
+                    (!LosOn || fog.seen == null || fog.LosLifted(fog.seen.ShownAtPx(x, y)) >= LosHideBelow);
+        }
+
         public static bool Covers(ZObject o)
         {
+            if (I && I.radarFog) return OzRadarLoss.Covers(o);
             if (!hidingNow || o == null || o.Owner == playerNow) return false;
+            if (o.Type == "flag" || o.World?.AreAllied(o.Owner, playerNow) == true) return false;
+            if (o.IsUnit || o.Kind == ZKind.Building || o.IsDestroyableImpass)
+            {
+                if (ContactVisible(o.CenterX, o.CenterY)) return false;
+                CoversTrue++;
+                return true;
+            }
             var m = maskNow; if (m == null) return false;
             if (LosCovers(o)) return LosCountCovered();                                 // 1.5 los_fog (View/OzFogOfWar.Los.cs): an enemy robot or vehicle on explored ground nothing of ours sees now
             if (m.ShownAtPx(o.CenterX, o.CenterY) >= OzFowMask.Revealed) return false;

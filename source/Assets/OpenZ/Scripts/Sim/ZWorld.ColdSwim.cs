@@ -83,9 +83,9 @@ namespace OpenZ.Sim
         double coldBridgesAt = -1;
 
         /// <summary>This map is of the snow biome (its planet), whatever the switch says.</summary>
-        public bool ColdWaterMap { get { if (!coldKnown) { coldKnown = true; coldMap = Map != null && OzColdSwim.BiomeIsCold(Map.planet); } return coldMap; } }
+        public bool ColdWaterMap { get { if (!coldKnown) { coldKnown = true; coldMap = Map != null && Map.HasIce && OzColdSwim.BiomeIsCold(Map.planet); } return coldMap; } }
         /// <summary>The rule runs on this map now.</summary>
-        public bool ColdSwimLive => OzColdSwim.On && ColdWaterMap;
+        public bool ColdSwimLive => ColdWaterMap && (DuelIsReplica ? replicaColdWater : OzColdSwim.On);
 
         /// <summary>Tile (tx, ty) is open water: Water / DeepWater and not ice (layer 2 sheet, 3 crossing). A crossing's state is not read here.</summary>
         public bool ColdOpenWaterTile(int tx, int ty)
@@ -331,15 +331,15 @@ namespace OpenZ.Sim
     {
         /// <summary>Kit l10_robot_freeze (ZWorld.ColdSwim.cs): cold of this robot in ticks (0 warm .. OzColdSwim.FullTicks frozen); the view's
         /// thermometer reads it. ColdFrozen: it froze solid (its death is the ice block).</summary>
-        public int ColdTicks;
-        public bool ColdFrozen;
+        internal int ColdTicks;
+        internal bool ColdFrozen;
         /// <summary>A computer squad leader: the tick of the rule's last move to dry land (none: a large negative number).</summary>
-        public long ColdRetreatTick = long.MinValue / 2;
+        internal long ColdRetreatTick = long.MinValue / 2;
         /// <summary>A computer squad leader: retreats in a row (each within 2 s of the last), for the counters only.</summary>
-        public int ColdRetreatRun;
+        internal int ColdRetreatRun;
         /// <summary>The robot's last order (SendWaypoints, rule live) ended in the water: a move / forced move to a wet tile, or a stop given in
         /// the water. Such a robot idle in the water is the player's choice and is never walked out (ZWorld.ColdStraggler).</summary>
-        public bool ColdOrderWet;
+        internal bool ColdOrderWet;
         /// <summary>0 warm .. 1 frozen (view only).</summary>
         public double ColdShare => ColdTicks <= 0 ? 0 : ColdTicks >= OzColdSwim.FullTicks ? 1 : ColdTicks / (double)OzColdSwim.FullTicks;
     }

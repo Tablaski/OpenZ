@@ -486,12 +486,14 @@ namespace OpenZ
                 pf = id == "laser" && !g.Prefab("Z_bs01_laser") ? g.Prefab("Z_robot") : g.Prefab("Z_bs01_" + id);
                 if (!pf) pf = g.Prefab(id == "tough" ? "Z_tough" : "Z_robot");
             }
-            else if (kind == UeKind.Vehicle || kind == UeKind.Gun) pf = g.Prefab("Z_" + id);
+            else if (kind == UeKind.Vehicle || kind == UeKind.Gun) pf = g.Prefab("Z_" + OzUePlayground.GameUnitType(id));
             if (!pf) return null;
             if (!modelHold) { modelHold = new GameObject("OzUe_DropModelsHold"); modelHold.SetActive(false); }   // made here inactive: nothing of it runs before it is a ghost
             if (!modelRoot) modelRoot = new GameObject("OzUe_DropModels");
             var go = Instantiate(pf, modelHold.transform);
             go.name = "OzUe_DropModel_" + id;
+            if (id == OzUePlayground.Heavy1996) OzHeavy1996Model.FitPlacementGhost(go, team);
+            if (id == OzUePlayground.ClassicLauncher) OzClassicMlrsModel.FitPlacementGhost(go, team);
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);                    // never in the way of a click or a ground ray
             foreach (var l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             foreach (var a in go.GetComponentsInChildren<AudioSource>(true)) a.enabled = false;

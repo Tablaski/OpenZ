@@ -51,9 +51,9 @@ namespace OpenZ.Sim
         /// <summary>Sim time of the fort gun's last shot (-100 = none): the view's reload ring.</summary>
         public double FortGunLastShot = -100;
         /// <summary>DV25: the gun is destroyed (silent for the rest of the game).</summary>
-        public bool FortGunDestroyed => IsFort && ZWorld.FortGunDeviation && ZWorld.FortMortarDeviation && FortGunHealth <= 0;
+        public bool FortGunDestroyed => IsFort && World?.FortMortarEnabled == true && FortGunHealth <= 0;
         /// <summary>DV25: reload progress 0..1 (1 = ready), for the view's ring.</summary>
-        public double FortGunReload01 => !ZWorld.FortMortarDeviation || FortGunLastShot < 0 || World == null ? 1.0
+        public double FortGunReload01 => World?.FortMortarEnabled != true || FortGunLastShot < 0 ? 1.0
             : Math.Max(0.0, Math.Min(1.0, (World.Time - FortGunLastShot) / FortMortarReload));
 
         /// <summary>DV25: flight time (s) of the lob to a point distPx away (m = px / 8): T = sqrt(2 (h tan 60 + H) / g).</summary>
@@ -62,7 +62,7 @@ namespace OpenZ.Sim
         /// <summary>DV25: an enemy shell damaged the fort by `damage`: its gun takes the same.</summary>
         internal void FortGunTakeHit(int damage)
         {
-            if (!IsFort || !ZWorld.FortGunDeviation || !ZWorld.FortMortarDeviation || damage <= 0 || FortGunHealth <= 0) return;
+            if (!IsFort || World?.FortMortarEnabled != true || damage <= 0 || FortGunHealth <= 0) return;
             FortGunHealth -= damage;
             if (FortGunHealth <= 0) { FortGunHealth = 0; FortGunTarget = null; FortGunKilledAt = World.Time; }
         }
@@ -121,6 +121,9 @@ namespace OpenZ.Sim
             return o.WallPoint(x, y, out _, out _) <= (long)(range * range);
         }
 
+        internal bool InPlannedReach(ZObject target, int x, int y, int range) =>
+            target.TryFortTargetDistance(x, y, out double distance) ? distance <= range : InReach(target, x, y, range);
+
         /// <summary>DV26: where a shell at building t is aimed from here: the nearest wall point, 4 px into the wall.</summary>
         void WallAim(ZObject t, out int tx, out int ty)
         {
@@ -151,13 +154,22 @@ namespace OpenZ.Sim
             return (fx * ax + fy * ay) / (fl * al) <= -Math.Cos(ZWorld.RearDeg * Math.PI / 180.0 * 0.5) + 1e-9;   // inside the rear cone
         }
 
+        // Estimate driver exposure without firing or updating the rear-hit diagnostics.
+        internal double AiDriverDamagePerSecond(ZObject target, bool forecastingOpenLid = false)
+        {
+            if (Stunned || !CanSnipe || DamageIsMissile || Grenades > 0 || (Leader?.Grenades ?? 0) > 0 ||
+                !forecastingOpenLid && !target.CanBeSniped()) return 0;
+            return Math.Clamp(HitChance() * BehaviorAccuracy, 0, 1) * SnipeChanceAt(target, countRear: false) *
+                World.DriverHitDamage(this, target) / Math.Max(ZConst.TICK, AttackSpeed);
+        }
+
         /// <summary>DV27: Zod's snipe chance, x RearSnipeFactor (capped) for a hit from behind.</summary>
-        double SnipeChanceAt(ZObject t)
+        double SnipeChanceAt(ZObject t, bool countRear = true)
         {
             double sc = RestSnipeChance(t, SnipeChanceAgainst(t));                                                   // veterancy_v1 DV12: veteran crews stay buttoned up (x0.25)
             sc = ChargeSnipeChance(t, sc);                                                                           // DV121: a Laser / hero aims at the driver of a vehicle that drives at him from close (Sim/ZObject.JeepCharge.cs)
             if (!ZWorld.ExposedDriverDeviation || !t.HitFromBehind(this)) return sc;
-            if (ZWorld.RearHitsCounted < int.MaxValue) ZWorld.RearHitsCounted++;
+            if (countRear && ZWorld.RearHitsCounted < int.MaxValue) ZWorld.RearHitsCounted++;
             return Math.Min(ZWorld.RearSnipeCap, sc * ZWorld.RearSnipeFactor);
         }
 
@@ -190,7 +202,7 @@ namespace OpenZ.Sim
         bool ApproachPlan(ZObject t, ref int ex, ref int ey)
         {
             if (!ZWorld.ApproachDeviation || World.Pathing == null || !World.Pathing.Enabled || !CanMove) return false;
-            if (InReach(t, CenterX, CenterY, RangeTo(t)) && HasLineOfSight(t)) return false;
+            if (WithinAttackRadius(t)) return false;
             if (PS.level > 0) return false;                                                 // stuck on the way there once: Zod's goal and the layer's detours take over
             // (d > R - EntryBand) for good, so a vehicle that had to approach never manoeuvred; duel pairs stop inside the band
             int reach = DuelPair(t) ? AttackRadius - ZDuel.EntryBand - 4 : HeroPlanRadius() - LosSpotSlack;   // KH2: a hero member plans no farther out than his leader (Sim/ZHeroSquad.Kh2.cs)
@@ -209,6 +221,8 @@ namespace OpenZ.Sim
         bool ApproachWalk()
         {
             var pts = approachPts; approachPts = null;
+            if (pts == null || pts.Count == 0) return false;
+            pts = World.Pathing.CheckPath(this, pts);
             if (pts == null || pts.Count == 0) return false;
             StopMove();
             cur.pathFindingId = 0; cur.gotPfResponse = true; cur.pfPoints = pts;
@@ -280,7 +294,7 @@ namespace OpenZ.Sim
             // a unit sent onto one waits behind it forever (NB13 harness, L17: 72 s held behind a parked neutral light tank)
             apParked.Clear();
             foreach (var o in PerfFastRules ? UnitObjects : Objects)                        // 1.3 item 25: the units of Objects, same order (Sim/ZWorld.PerfRules.cs)
-                if (o != u && o != t && o.IsUnit && !o.Destroyed && o.KillAt < 0 && !o.IsMinion && o.Leader != u && (o.Kind == ZKind.Cannon || o.Owner == Team.Neutral || (o.Waypoints.Count == 0 && !o.IsMoving)))
+                if (o != u && o != t && o.IsUnit && !HiddenFromOrders(u.Owner, o) && !o.Destroyed && o.KillAt < 0 && !o.IsMinion && o.Leader != u && (o.Kind == ZKind.Cannon || o.Owner == Team.Neutral || (o.Waypoints.Count == 0 && !o.IsMoving)))
                     apParked.Add(o);
             apDecks.Clear();
             foreach (var o in Objects) if (o.IsBridge && !o.Destroyed) apDecks.Add(o);           // never a goal on a bridge deck (the unit would queue for it)
@@ -291,7 +305,7 @@ namespace OpenZ.Sim
             {
                 int cur = apQueue[head++], cx = cur % w, cy = cur / w;
                 var (px, py) = ZReach.FootCentre(cx, cy, robot);
-                if (u.InReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
+                if (u.InPlannedReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
                     (!line || Sight.Clear(px, py, 0, t.CenterX, t.CenterY, exT)) && !(fast ? apBlock[cur] == apStamp : ParkedAt(px, py, half, pad)) && !OnDeck(px, py, half))
                 { sx = px; sy = py; path = ApproachPath(cur, w, robot); NoteApproachWalk(tail); return true; }
                 for (int k = 0; k < 8; k++)

@@ -23,6 +23,9 @@ namespace OpenZ
         [Tooltip("Zod CPU players (zbot.cpp). Z: the player is red, the CPU is blue; both on = bot vs bot")] public bool blueBot = true, redBot = false;
         [Tooltip("CPU strength vs the human: Normal = the Zod bot 1:1, Easy = OpenZ handicap. PlayerPrefs oz_difficulty (0/1) overrides; bot vs bot is always Normal")]
         public ZBotDifficulty difficulty = ZBotDifficulty.Normal;
+        internal ZBotDifficulty SoloAi2026 { get; private set; }
+        internal Multiplayer.DuelUnitPreset SoloUnitPreset { get; set; }
+        internal bool SoloHeadStartSelected { get; private set; }
         [Tooltip("Easy / Medium / Hard: CPU handicap, the player's unit unlocks and the L02 head start. Hard = the Zod CPU and build lists, plus a missile cannon on each fort")]
         public GameDifficulty gameDifficulty = GameDifficulty.Hard;
         /// <summary>
@@ -32,17 +35,12 @@ namespace OpenZ
         /// <summary>1.4 MAYHEM: a MAYHEM match that still plays HARD (a live change of the difficulty takes it out).</summary>
         public bool IsMayhem => mayhem && gameDifficulty == GameDifficulty.Hard;
         /// <summary>1.4 MAYHEM: the difficulty the player is shown (the end screen, the score table): MAYHEM in a MAYHEM match.</summary>
-        /// <summary>1.6 kit ai16_2026 (DV214): this match was started on 2026 AI (Awake: OpenZDifficulty.Ai2026Chosen, or Ai2026 in the inspector).
-        /// gameDifficulty stays Medium, so every rule is MEDIUM's; the computer is the new player (difficulty = ZBotDifficulty.Bot2026, Sim/ZBot26.cs);
-        /// the end screen and its table say 2026 AI. Only a human against the CPU (a computer-only match keeps the classic computer).</summary>
-        [System.NonSerialized] public bool ai2026;
-        /// <summary>1.6 kit ai16_2026: a 2026 AI match that still plays MEDIUM (a live change of the difficulty takes it out).</summary>
-        public bool IsAi2026 => ai2026 && gameDifficulty == GameDifficulty.Medium;
-        public GameDifficulty ShownDifficulty => IsMayhem ? GameDifficulty.Mayhem : IsAi2026 ? GameDifficulty.Ai2026 : gameDifficulty;   // 1.6 kit ai16_2026: 2026 AI too
+        public GameDifficulty ShownDifficulty => IsMayhem ? GameDifficulty.Mayhem : gameDifficulty;
 
         [Tooltip("Z_* unit prefabs for units created at run time (ejected crews, staged fights, factory output)")] public GameObject[] unitPrefabs;
 
         public ZWorld World { get; private set; }
+        internal Replay.ReplayPlayback Replay { get; private set; }
         public readonly Dictionary<int, UnitView> Views = new Dictionary<int, UnitView>();
         public readonly Dictionary<int, GameObject> StaticViews = new Dictionary<int, GameObject>();   // rocks, huts, crates, buildings
         /// <summary>v1.3: the entries of Views whose UnitView is active and enabled, in the order Views walks them. A dead, boarded
@@ -73,6 +71,7 @@ namespace OpenZ
 
         void Awake()
         {
+            if (!OzResourcePackage.Compatible) { enabled = false; return; }
             I = this; ZRuleProf.On = true; ZRuleProf.Reset();   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
             Time.maximumDeltaTime = OzSmoothFrames.FrameStep;                                   // v1.3 SMOOTH FRAMES ON SLOW PCS (Options, default OFF = MaxFrameStep as before; View/OzWeakPcOptions.cs)
             // Every level starts at the warm sunrise, whatever time a proof left saved in the scene
@@ -80,20 +79,70 @@ namespace OpenZ
             var dn = FindFirstObjectByType<DayNight>();
             if (dn) { dn.timeOfDay = DayNight.SunriseStart; DayNight.LevelStartTod = dn.timeOfDay; Debug.Log($"[OpenZ] day / night: level starts at sunrise (t {DayNight.SunriseStart:F3})"); }
             var st = Resources.Load<TextAsset>("OpenZ/default_settings");
-            var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
+            var portfolio = Experimental.OzPortfolioKit.PendingFor(gameObject.scene);
+            if (portfolio != null) level = portfolio.id;
+            var map = portfolio == null ? Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid") : null;
+            var localSkirmish = OpenZ.Multiplayer.DuelRuntime.I?.Menus.LocalSkirmishMatch(level);
+            var portfolioRules = portfolio == null ? null : localSkirmish?.Rules;
+            var runtimeGrid = portfolio?.MatchGrid(portfolioRules?.VehicleTech ?? 0, portfolioRules?.RobotTech ?? 0);
+            string mapJson = runtimeGrid == null ? OpenZ.Multiplayer.DuelRuntime.I?.SharedRoomGrid(level) ?? map.text : JsonUtility.ToJson(runtimeGrid);
+            if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
+            if (OpenZ.Replay.ReplayPlayback.TakePending(level) is OpenZ.Replay.ReplayEntry playback)
+            {
+                ZWorld.IceDeviation = false;
+                OzColdSwim.On = false;
+                blueBot = redBot = false;
+                paused = true;
+                player = (Team)playback.Header.Seat;
+                try
+                {
+                    OzLevelStatics.NewWorld();
+                    World = ZWorld.Create(st.text, mapJson, seed, false);
+                    World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
+                    World.ReplaceFortTurrets = playback.Header.ReplaceFortTurrets;
+                    World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
+                    Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
+                    Replay.Initialize(this, playback);
+                    var terrain = GameObject.Find("COL_Terrain");
+                    ground = terrain ? terrain.GetComponent<Collider>() : null;
+                    BindViews();
+                    var placed = GameObject.Find("ZodObjects");
+                    if (placed)
+                    {
+                        var bound = new HashSet<GameObject>(Views.Values.Where(view => view).Select(view => view.gameObject));
+                        foreach (Transform child in placed.transform)
+                            if (child.GetComponent<UnitView>() && !bound.Contains(child.gameObject)) child.gameObject.SetActive(false);
+                    }
+                    Replay.SyncViews();
+                    StartBattlefieldViews();
+                }
+                catch (System.Exception error)
+                {
+                    Debug.LogWarning("Replay could not be opened: " + error.Message);
+                    OpenZ.Multiplayer.DuelRuntime.I?.Menus.ReplayFailed(error.Message);
+                }
+                return;
+            }
             // The demo used to force 4x here, and PlayerPrefs survive editor restarts, so one leftover demo flag made the whole game
             // run 4x. A faster demo only through the explicit pref oz_demo_speed.
             bool demo = PlayerPrefs.GetInt("oz_botmatch", 0) == 1 || CaptureKit.DemoRun;
-            if (demo) blueBot = redBot = true;
-            OzPlayBlue.Sides(this, demo);                                                         // 1.2 item 11 PLAY AS BLUE (experimental, off by default): a level DEPLOY armed with the box on: the human blue, the CPU red (View/OzPlayBlue.cs)
+            var skirmishMap = OzAiMapCatalog.Find(level);
+            bool onlineSkirmish = OpenZ.Multiplayer.DuelRuntime.Active && OpenZ.Multiplayer.DuelRuntime.I.SkirmishRoom;
+            bool skirmish = skirmishMap?.Starts >= 3 || localSkirmish != null || onlineSkirmish;
+            if (skirmish)
+            {
+                demo = blueBot = redBot = false;
+                player = localSkirmish == null ? Team.Red : (Team)(localSkirmish.HostPosition + 1);
+            }
+            else
+            {
+                if (demo) blueBot = redBot = true;
+                OzPlayBlue.Sides(this, demo);
+            }
             gameSpeed = StartSpeed(gameSpeed, demo, PlayerPrefs.GetFloat("oz_demo_speed", 1f));
             Debug.Log($"[OpenZ] time base: gameSpeed {gameSpeed} timeScale {Time.timeScale} tick {ZConst.TICK} s, bots red {redBot} blue {blueBot}, demo {demo}");
             if (PlayerPrefs.HasKey(OpenZDifficulty.Key)) { gameDifficulty = OpenZDifficulty.Level; difficulty = OpenZDifficulty.Bot(gameDifficulty); }   // menu choice (0 = Hard, 1 = Easy, 2 = Medium)
-#if !OZ_RELEASE
-            OzBench16.StartDifficulty(ref gameDifficulty, ref difficulty);   // 1.6 kit perf16_bench: -ozbench16diff (test player only, nothing saved)
-#endif
             mayhem = blueBot != redBot && (gameDifficulty == GameDifficulty.Mayhem || (PlayerPrefs.HasKey(OpenZDifficulty.Key) && OpenZDifficulty.MayhemChosen)); if (gameDifficulty == GameDifficulty.Mayhem) { gameDifficulty = GameDifficulty.Hard; difficulty = OpenZDifficulty.Bot(gameDifficulty); }   // 1.4 MAYHEM: HARD for every rule and the computer, the fog of war on (View/OzFogOfWar.cs WhyOff); only a human against the CPU (the fog's own test, WhyOff): a computer-only match or a scene with no CPU (the Unit editor) is never MAYHEM
-            ai2026 = blueBot != redBot && (gameDifficulty == GameDifficulty.Ai2026 || (PlayerPrefs.HasKey(OpenZDifficulty.Key) && OpenZDifficulty.Ai2026Chosen)); if (gameDifficulty == GameDifficulty.Ai2026) gameDifficulty = GameDifficulty.Medium; if (IsAi2026) difficulty = ZBotDifficulty.Bot2026;   // 1.6 kit ai16_2026 (DV214): 2026 AI = MEDIUM for every rule, the new computer player (Sim/ZBot26.cs) for the CPU side; only a human against the CPU
             // OpenZ deviation DC2: drivers get sniped in real fights; 'Zod exact' mode (PlayerPrefs oz_zod_exact = 1) turns it off
             ZWorld.SnipeDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
             ZWorld.FortGunDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_fortgun_sim", 1) == 1;   // DV7 fort gun
@@ -125,7 +174,7 @@ namespace OpenZ
             ZWorld.L16ShuttleDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                        // level 16 DV95: the shuttle stands in the place of one hut
             ZWorld.ShuttlePlayableDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; ZWorld.ShuttleOn = OzShuttleStart.RuleAtStart(level, gameDifficulty); ZWorld.ShuttleTeam = player;   // DV118: the level 16 shuttle is the player's transport; K347: the battlefield screen's SHUTTLE box (oz_start_shuttle, default on; level 16 on EASY / MEDIUM, none on HARD; UI/OzShuttleStart.cs), read at the level start (Sim/ZWorld.Shuttle.cs)
             ZWorld.ShuttleBigCrashDeviation = ZWorld.ShuttlePlayableDeviation; ZWorld.ShuttleBigCrashProofNext = false;   // 1.3 item 7 DV154: one crash landing in 3 is the BIG crash (a quarter of the full health, never under a tenth, never destroyed), with DV118 (off in 'Zod exact') (Sim/ZWorld.ShuttleBigCrash.cs)
-            ZWorld.L18ShuttleDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; ZWorld.L18StartShuttle = OzShuttleStart.L18StartAtStart(level, gameDifficulty); ZWorld.L10StartShuttle = OzShuttleStart.L10StartAtStart(level, gameDifficulty);   /* 1.6 kit l10_start_shuttle */   // 1.5 DV200 (kit level18_rules): level 18's SHUTTLE box ship by the player's fort (EASY / MEDIUM, the box on) (Sim/ZWorld.L18Rules.cs, UI/OzShuttleStart.cs)
+            ZWorld.L18ShuttleDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; ZWorld.L18StartShuttle = OzShuttleStart.L18StartAtStart(level, gameDifficulty);   // 1.5 DV200 (kit level18_rules): level 18's SHUTTLE box ship by the player's fort (EASY / MEDIUM, the box on) (Sim/ZWorld.L18Rules.cs, UI/OzShuttleStart.cs)
             ZWorld.L17ShuttlesDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; ZWorld.L17StartShuttle = OzShuttleStart.L17StartAtStart(level, gameDifficulty);   // K444 DV134: level 17's EMPTY car-park shuttle (every difficulty) and the SHUTTLE box's one by the red fort (EASY / MEDIUM, the box on) (Sim/ZWorld.L17Shuttles.cs, UI/OzShuttleStart.cs)
             ZWorld.CpuShuttleDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                   // 1.2 item 12 DV138: the computer flies its shuttles: takes empty ones, lands squads on undefended flags, runs 2 min apart (Sim/ZBot.CpuShuttle.cs)
             ZWorld.SideShuttlesDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                 // 1.2 item 111 DV144: the SHUTTLE box for both sides, level 17's two empty car-park ships, the head start off every shuttle (Sim/ZWorld.SideShuttles.cs)
@@ -171,7 +220,6 @@ namespace OpenZ
             ZWorld.CpuDefendDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                     // 1.2 items 14 + 14a DV136: from 8:00 one in four CPU orders defends a frontier flag for 2 minutes (Sim/ZBot.CpuDefend.cs)
             ZWorld.BotFinishDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_bot_finish", 1) == 1;
             ZWorld.RepairInPlaceDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_repair_pad", 1) == 1;
-            ZWorld.RepairApronDeviation = ZWorld.RepairInPlaceDeviation && PlayerPrefs.GetInt("oz_repair_apron", 1) == 1 && OzRepairBayFit.ApronArg;
             ZWorld.CraneFixDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_crane_fix", 1) == 1;
             ZPathing.VehicleFirst = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                       // vehicles first: own robots never hold a vehicle (ZYield.cs)
             ZWorld.CraneAnyRuinDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                  // DV74: a crane rebuilds a destroyed building / bridge in any zone
@@ -199,12 +247,11 @@ namespace OpenZ
             ZWorld.RiflePairDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                     // DV78: a grunt's rifle on a grunt (ZObject.RiflePair.cs)
             ZWorld.FireOnMoveDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_fire_on_move", 1) == 1;
             ZWorld.EjectLockDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_eject_lock", 1) == 1;
-            ZWorld.VehicleExitDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; Debug.Log($"[OpenZ] EXIT DRIVER for tanks and the mech (DV171): {(ZWorld.VehicleExitDeviation ? "ON" : "off")}");   // 1.4 DV171: the driver of a tank / the mech climbs out, 30 s without auto entry (Sim/ZObject.VehicleExit.cs); the computer never uses it
+            ZWorld.VehicleExitDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; Debug.Log($"[OpenZ] EXIT DRIVER for tanks, the mech and cranes (DV171): {(ZWorld.VehicleExitDeviation ? "ON" : "off")}");   // 1.4 DV171: the driver of a tank / the mech climbs out, 30 s without auto entry (Sim/ZObject.VehicleExit.cs); the computer never uses it
             ZWorld.DriverThrownDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; Debug.Log($"[OpenZ] a driver getting out is thrown by his vehicle's blast (DV179): {(ZWorld.DriverThrownDeviation ? "ON" : "off")}");   // 1.5 DV179 (kit exit_leap_death): a tank / the mech destroyed before its driver's take-off throws him (Sim/ZObject.DriverThrown.cs, View/BoardingView.HatchThrow.cs); off in 'Zod exact'
             ZWorld.PremiumDodgeDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; Debug.Log($"[OpenZ] PREMIUM DRIVER DODGE for tanks and the mech (DV173): {(ZWorld.PremiumDodgeDeviation ? "ON" : "off")}");   // 1.4 DV173: a tank / the mech with a non-grunt driver steps aside x 1.08 faster, its hull turns quicker (Sim/ZObject.PremiumDodge.cs)
             ZWorld.EmptiedTargetsDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; Debug.Log($"[OpenZ] nobody keeps shooting an emptied vehicle (DV176): {(ZWorld.EmptiedTargetsDeviation ? "ON" : "off")}");   // 1.4 DV176: EXIT DRIVER, a crew shot out, a hero pilot's shuttle EXIT, a gun's EJECT: every team drops the emptied vehicle (Sim/ZWorld.DropEmptied.cs); off in 'Zod exact'
             ZWorld.SprintOrderDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                               // 1.5 DV178: an order with the sprint mark moves x 1.5 (Sim/ZObject.SprintOrder.cs); off in 'Zod exact'
-            ZWorld.UnderFireSprint = OzUnderFireArgs.Wanted && PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; Debug.Log($"[OpenZ] under-fire hurry of grunts, lasers and snipers (N97): {(ZWorld.UnderFireSprint ? "ON" : "off")}");   // 1.6 kit rules16_underfire_sprint: x 1.25 for at most 2 s under fire (Sim/ZObject.UnderFireSprint.cs); off in 'Zod exact'; test player -ozunderfire 0|1 (View/OzUnderFireArgs.cs)
             ZWorld.EnterFallbackDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_enter_fallback", 1) == 1;
             ZWorld.L17CrewsDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_l17_crews", 1) == 1 && gameDifficulty == GameDifficulty.Easy && !(blueBot && redBot);
             ZWorld.L17CrewsTeam = player;
@@ -224,7 +271,6 @@ namespace OpenZ
             ZWorld.HeavyFallDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; ZWorld.HeavyTurretRockClearM = OzTreeCrush.TurretRockClear(); OzTreeCrush.Ensure();   // DV124: a big faller fells the tree it comes down on (Sim/ZWorld.HeavyFall.cs, View/OzTreeCrush.cs)
             ZWorld.GroundFireDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                   // DV117: burning ground bites an enemy who stays in it (Sim/ZWorld.GroundFire.cs)
             ZWorld.HighGroundDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && OzHighGroundOption.On;                       // DV162: high ground shoots 10 % farther at a target below (Sim/ZObject.HighGround.cs, OPTIONS "HIGH GROUND SHOOTS FARTHER", oz_high_ground, default on)
-            ZWorld.IceDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1; OzColdSwim.On = OzColdSwim.Game && PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;   /* 1.6 kit l10_robot_freeze (N41): cold water on snow maps (Sim/ZWorld.ColdSwim.cs) */   // 1.6 DV213 (kit l10_ice): level 10 ice crossings (Sim/ZWorld.Ice.cs); no layer on the other maps: nothing there
             ZWorld.LavaDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && OzLavaOption.On;                                    // DV152: level 7 lava: robots go in only on the player's order and melt if they stay (Sim/ZWorld.Lava.cs, OPTIONS "LAVA BURNS ROBOTS", oz_lava_burns, default on)
             ZWorld.HeavyRockDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                     // DV164: a heavy tank standing idle clears the rock it clips (Sim/ZObject.HeavyRock.cs)
             ZWorld.DragonDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                         // DV163: level 7, a dragon that happens to pass close may burn a robot, and robots shoot back (Sim/ZWorld.Dragons.cs)
@@ -243,19 +289,88 @@ namespace OpenZ
             ZWorld.OrderMoveFallbackDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                              // 1.3 item 29 DV158: a player's unit that cannot attack the clicked target walks to the clicked point (Sim/ZWorld.OrderFallback.cs)
             ZWorld.AheadWalkDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                      // 1.3 item 29 DV166: a squad member ahead of its leader, out of his reach, walks its own path to the goal instead of standing (Sim/ZCommit.AheadWalk.cs)
             ZWorld.ProneTargetDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                  // DV122: a kneeling / lying sniper is a smaller target, the stance a rule (Sim/ZObject.ProneTarget.cs)
+            bool useOpenZRules = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
+            bool onlineWinter = OzWinter.Is(level) && OpenZ.Multiplayer.DuelRuntime.Active;
+            bool soloWinter = OzWinter.Is(level) && useOpenZRules;
+            ZWorld.IceDeviation = onlineWinter || soloWinter && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
+            OzColdSwim.On = onlineWinter || soloWinter && OzColdSwim.Game;
+            ZWorld.UnderFireSprint = useOpenZRules;
+            ZWorld.DamagedAt40Deviation = useOpenZRules;
+            ZWorld.RepairApronDeviation = useOpenZRules && PlayerPrefs.GetInt("oz_repair_apron", 1) == 1;
             if (level == "L17") Debug.Log($"[OpenZ] L17 start crews (DV63): {(ZWorld.L17CrewsDeviation && ParkedStartOn(level) ? "ON for " + player + " (Easy)" : "off (" + OpenZDifficulty.Label(gameDifficulty) + ")")}");
             Debug.Log($"[OpenZ] driver sniping: {(ZWorld.SnipeDeviation ? "OpenZ deviation DC2 (driver-hit floor, snipers x3, open-seat snipe chance, resting crews)" : "Zod exact")}");
-            SetParkingKeepOut(map.text, level);                                                          // DV66: no vehicle parked on a lamp / sign / hydrant (ZWorld.ExitLanes.cs)
+            SetParkingKeepOut(mapJson, level);                                                          // DV66: no vehicle parked on a lamp / sign / hydrant (ZWorld.ExitLanes.cs)
             OzLevelStatics.NewWorld();
             ZWorld.CustomStatsDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && OzLevelStats.Wanted(level, demo); OzLevelStats.AtLevelStart(this, st.text);   // 1.2 item 60 DV142: UNIT STATS CUSTOM (the battlefield screen's choice, armed by the player's own DEPLOY; off in 'Zod exact', a bot match, the Unit editor): every unit of both teams is made from the Unit editor's Custom stats; OPENZ: nothing changes (View/OzLevelStats.cs, Sim/ZWorld.CustomStats.cs)
-            World = ZWorld.Create(st.text, map.text, seed, ParkedStartOn(level));                 // DV32 L17 start vehicles parked empty
+            // duel game creation
+            OpenZ.Multiplayer.DuelRuntime.PrepareGame(this);
+            ZWorld.L10StartShuttle = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot
+                && OzShuttleStart.L10StartAtStart(level, gameDifficulty);
+            World = ZWorld.Create(st.text, mapJson, seed, !skirmish && ParkedStartOn(level)); if (onlineSkirmish) World.Map.skirmish = true; OzBehaviorLibrary.AtWorldStart(this); OpenZ.Multiplayer.DuelRuntime.WorldCreated(this);
+            World.UseAi2026CombatTables = !OpenZ.Multiplayer.DuelRuntime.Active && OzBattleOptions.AiCombatTables;
+            World.UseAi2026IsolationManeuvers = OzBattleOptions.AiIsolationManeuvers &&
+                (!OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost);
+            bool authoritativeAi = !OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost;
+            World.UseAi2026TacticalGroups = authoritativeAi && OzBattleOptions.AiTacticalGroups;
+            World.UseAi2026GrenadeTactics = authoritativeAi && OzBattleOptions.AiGrenadeTactics;
+            World.UseAi2026ObservedApproaches = authoritativeAi && OzBattleOptions.AiObservedApproaches;
+            World.UseAi2026InitialRush = authoritativeAi && OzBattleOptions.AiInitialRush;
+            if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
+                (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
+            {
+                World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
+                World.DisableFortMegaMortar = !OzBattleOptions.SoloFortMegaMortar;
+                World.ReplaceFortTurrets = OzBattleOptions.SoloReplaceFortTurrets;
+                SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
+                soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
+                SoloAi2026 = OzAiSoloChoice.Level;
+                World.ModernBotFog = IsMayhem;
+                World.CampaignFogTeam = IsMayhem ? player : Team.Neutral;
+                World.ModernBotLineOfSight = OzFogOfWar.LosOn;
+                World.ModernBotSoloRadar = OzBattleOptions.SoloRadar;
+            }
+            if (!skirmish) OzSoloAllowedUnits.Apply(this);
+            if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active &&
+                (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
+            {
+                var tech = OzSoloMapTech.Read(level);
+                World.ApplySoloMapTech(tech.Vehicle, tech.Robot, tech.Native);
+            }
             Debug.Log($"[OpenZ] hero squads at the start (DV108): {World.HeroSquadsMade}{(ZWorld.HeroSquadsOffAsBlue ? " (PLAY AS BLUE: ALAN & BRAD are red's heroes, none placed; row 80)" : ZWorld.HeroSquadDeviation ? "" : " ('Zod exact')")}");
-            if (blueBot) World.Bots.Add(new ZBot(World, Team.Blue, seed + 101) { Difficulty = BotDifficulty(Team.Blue) });   // same seeding as the headless bot match
-            if (redBot) World.Bots.Add(new ZBot(World, Team.Red, seed) { Difficulty = BotDifficulty(Team.Red) });
-            foreach (var b in World.Bots) Debug.Log($"[OpenZ] CPU {b.Team}: {b.Difficulty}{(b.Difficulty == ZBotDifficulty.Easy ? $" (waits {ZBot.EASY_START_DELAY:0} s, max wave {ZBot.EASY_MAX_WAVE}, max attackers {ZBot.EASY_MAX_ATTACKERS})" : b.Difficulty == ZBotDifficulty.Bot2026 ? " (2026 AI: the new computer player, MEDIUM's rules, DV214)" : " (Zod bot)")}");
+            if (localSkirmish != null)
+            {
+                World.Map.skirmish = true;
+                World.ClassicMissileLauncher = localSkirmish.Rules.ClassicMissileLauncher;
+                World.UseHeavy1996 = localSkirmish.Rules.UseHeavy1996 && localSkirmish.Rules.Allows(Multiplayer.DuelUnitRoster.Heavy);
+            }
+            else if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active)
+            {
+                World.ConfigureSkirmishBots(Enumerable.Range(1, skirmishMap.Starts - 1)
+                    .Select(position => ((Team)(position + 1), ZBotDifficulty.Normal)), seed);
+            }
+            else
+            {
+                if (blueBot) World.Bots.Add(new ZBot(World, Team.Blue, seed + 101, BotDifficulty(Team.Blue)));
+                if (redBot) World.Bots.Add(new ZBot(World, Team.Red, seed, BotDifficulty(Team.Red)));
+            }
+            if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active) World.LocalSkirmishPlayer = player;
+            foreach (var b in World.Bots) Debug.Log($"[OpenZ] CPU {b.Team}: {b.Difficulty}{(ZAiDifficulty.IsModern(b.Difficulty) ? " (2026)" : b.Difficulty == ZBotDifficulty.Easy ? " (1996 Easy)" : " (1996)")}");
             var col = GameObject.Find("COL_Terrain");
             ground = col ? col.GetComponent<Collider>() : null;
             BindViews();
+            if (localSkirmish != null)
+            {
+                localSkirmish.ConfigureWorld(World, seed, portfolio?.startingVehicleSlots);
+                DuelBindStartingViews();
+                if (player != Team.Red)
+                {
+                    var camera = FindFirstObjectByType<RtsCamera>();
+                    var fort = World.Objects.FirstOrDefault(obj => obj.IsFort && obj.Owner == player);
+                    if (camera && fort != null) { camera.focus = PxToWorld(fort.CenterX, fort.CenterY); camera.Place(); }
+                }
+                StartSkirmishPlanning(localSkirmish.Rules.PlanningSeconds);
+            }
+            else if (!World.HasDuelRules) HideReplacedStartingUnitViews(false);
             OzHeroSquadView.Spawn(this);                                                          // DV108: the hero squads' own models; the scene's robots of the entry they replace are hidden
             OzPlayableShuttle.Spawn(this);                                                        // DV118: the scene's ship becomes the playable shuttle's view (View/OzPlayableShuttle.cs)
             OzShuttleEmptyLook.SpawnMapShuttles(this);                                            // K256f: every other shuttle of the rules (a map's entry) its full view; the empty look on each
@@ -273,45 +388,32 @@ namespace OpenZ
             ApplyTechBonus();
             // choice is kept and counts again on EASY, MEDIUM and HARD. Every start path comes here (the level-start screen, quick restart, next level,
             // the scores popup's replay, a test start): ShownDifficulty is MAYHEM for a MAYHEM match. The rules only get the vehicles or not (Sim untouched).
-            bool headStartNow = OpenZDifficulty.HeadStartFor(ShownDifficulty); HeadStartMade = 0;
+            // duel no solo starting army
+            SoloHeadStartSelected = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && OpenZDifficulty.HeadStartToggle;
+            bool headStartNow = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && OpenZDifficulty.HeadStartFor(ShownDifficulty); HeadStartMade = 0;
             HeadStartRefusedMayhem = IsMayhem && OpenZDifficulty.HeadStartToggle && !(blueBot && redBot);
             if (HeadStartRefusedMayhem) Debug.Log($"[ZGame] head start: none on MAYHEM ({level}; the saved HEAD START ON is kept for the other difficulties)");
-            if (!(blueBot && redBot) && level == "L02" && headStartNow /* menu_exe_v1: the menu switch, every difficulty; 1.4 mayhem_headstart: none on MAYHEM */)   // L02 only: its map gives neither side a vehicle; L17 red already starts with 5
+            if (!(blueBot && redBot) && headStartNow)
             {
-                var extra = World.AddHeadStart(player, HeadStartTypes); HeadStartMade += extra.Count;
-                foreach (var v in extra) SpawnUnitView(v);
-                Debug.Log($"[ZGame] head start for {player}: {extra.Count} crewed vehicles at the fort");
-            }
-            // (Easy is an OpenZ deviation anyway; Medium / Hard keep Z's L17 start units)
-            if (!(blueBot && redBot) && level == "L17" && headStartNow /* menu_exe_v1: the L17 head start (was Easy only); 1.4 mayhem_headstart: none on MAYHEM */)
-            {
-                var extra = World.AddHeadStart(player, ParkedStartOn(level), EasyL17Types); HeadStartMade += extra.Count;
-                foreach (var v in extra) { var hv = SpawnUnitView(v); if (hv && v.Owner == Team.Neutral) hv.FaceSide(); }   // 1.2 item 169: the parked empty ones face the screen's right, their barrels across the picture (View/UnitView.SideFacing.cs)
-                Debug.Log($"[ZGame] L17 head start for {player}: {extra.Count} {(ParkedStartOn(level) ? "parked empty (DV32)" : "crewed")} vehicles at the fort");
-            }
-            if (!(blueBot && redBot) && level == "L16" && headStartNow)
-            {
-                var extra = World.AddHeadStart(player, HeadStartL16Types); HeadStartMade += extra.Count;
-                foreach (var v in extra) SpawnUnitView(v);
-                Debug.Log($"[ZGame] L16 head start for {player}: {extra.Count} crewed vehicles at the fort");
-            }
-            if (!(blueBot && redBot) && OzVolcanic.Is(level) && headStartNow)
-            {
-                var extra = World.AddHeadStart(player, HeadStartL07Types); HeadStartMade += extra.Count;
-                foreach (var v in extra) SpawnUnitView(v);
-                Debug.Log($"[ZGame] L07 head start for {player}: {extra.Count} crewed vehicles at the fort");
-            }
-            if (!(blueBot && redBot) && OzCity.IsBridgeGame(level) && headStartNow)   // 1.5 level 18 (kit level18_map; kit level18_rules/blue_start_v3, owner addition 49: no crane at the start): two jeeps and a light tank; the optional shuttle is the SHUTTLE box's (kit level18_rules DV200), placed before this and kept clear by DV144
-            {
-                var extra = World.AddHeadStart(player, HeadStartL18Types); HeadStartMade += extra.Count;
-                foreach (var v in extra) SpawnUnitView(v);
-                Debug.Log($"[ZGame] L18 head start for {player}: {extra.Count} crewed vehicles at the fort");
+                var types = ZWorld.SelectHeadStart(OpenZDifficulty.HeadStartDefaults(level), World.DuelAllowsUnit);
+                if (types.Length > 0)
+                {
+                    bool parked = ParkedStartOn(level);
+                    var extra = World.AddHeadStart(player, parked, types);
+                    HeadStartMade = extra.Count;
+                    foreach (var unit in extra)
+                    {
+                        var view = SpawnUnitView(unit);
+                        if (view && unit.Owner == Team.Neutral) view.FaceSide();
+                    }
+                    Debug.Log($"[ZGame] {level} head start for {player}: {string.Join(", ", extra.Select(unit => unit.Type))}");
+                }
             }
             // 1.3 rows 58-59 DV165 (Sim/ZEvilZod.Appear.cs): EvilZod in the four campaign levels, a human against the computer, with DV161 (off in 'Zod exact').
             // Row 58: a blue player's start right after a DEFEAT (the lose screen's REPLAY / RETRY, UI/OzUi.cs OzScenes) has him at the blue fort, the player's own unit.
             bool ezRetry = OzScenes.TakeRetryAfterLoss();
-            bool ezLevel = level == "L02" || level == "L16" || OzCity.Is(level) || OzVolcanic.Is(level) || OzWinter.Is(level) /* 1.6 kit l10_route */, ezHuman = blueBot != redBot;
-            if (ZWorld.EvilZodDeviation && ezLevel && ezHuman && ezRetry && player == Team.Blue)
+            bool ezLevel = level == "L02" || level == "L16" || OzCity.Is(level) || OzVolcanic.Is(level), ezHuman = blueBot != redBot;
+            if (ZWorld.EvilZodDeviation && ezLevel && ezHuman && ezRetry && player == Team.Blue && World.DuelAllowsUnit("evilzod"))
             {
                 var ez = World.AddEvilRetryHelp(Team.Blue);
                 if (ez != null) SpawnUnitView(ez);
@@ -319,23 +421,39 @@ namespace OpenZ
             }
             World.EvilLastDefenseTeam = ZWorld.EvilZodDeviation && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
             Debug.Log($"[OpenZ] EvilZod (DV165): retry after a defeat {(ezRetry ? "yes" : "no")}, blue's last defense {(World.EvilLastDefenseTeam == Team.Blue ? "watched from 10:00" : "off")}");
+            if (!OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
+                (skirmish || skirmishMap?.Solo == true || ZAiDifficulty.IsModern(SoloAi2026)))
+            {
+                World.LimitModernBotStartingUnits();
+                World.BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: skirmish);
+                BindStartingArmyViews(false);
+            }
+            StartBattlefieldViews();
+        }
+
+        void StartBattlefieldViews()
+        {
             SetupWalkable();
             if (!GetComponent<CombatView>()) gameObject.AddComponent<CombatView>();
             if (!FindFirstObjectByType<FxManager>()) new GameObject("FxManager").AddComponent<FxManager>();
             if (!FindFirstObjectByType<CombatAudio>()) new GameObject("CombatAudio").AddComponent<CombatAudio>();
             if (!GetComponent<RulesView>()) gameObject.AddComponent<RulesView>();
             if (!FindFirstObjectByType<ZoneMarkers>()) new GameObject("ZoneMarkers").AddComponent<ZoneMarkers>();
-            if (OzTerritoryBorders.Row && !FindFirstObjectByType<OzTerritoryBorders>()) new GameObject("OzTerritoryBorders").AddComponent<OzTerritoryBorders>();   // 1.6 kit borders16_territory: OPTIONS > GAME > TERRITORY BORDERS (view only; nothing built while NONE, the default; View/OzTerritoryBorders.cs)
+            if (OzTerritoryBorders.Row && !FindFirstObjectByType<OzTerritoryBorders>())
+                new GameObject("OzTerritoryBorders").AddComponent<OzTerritoryBorders>();
             if (!FindFirstObjectByType<PropBreakables>()) new GameObject("PropBreakables").AddComponent<PropBreakables>();
             if (!FindFirstObjectByType<BridgeRepairBadges>()) new GameObject("BridgeRepairBadgesHost").AddComponent<BridgeRepairBadges>();
             if (!FindFirstObjectByType<VeteranMarks>()) new GameObject("VeteranMarks").AddComponent<VeteranMarks>();   // veterancy_v1 DV12
             if (level == "L16" && !FindFirstObjectByType<OzBridgeWobble>()) new GameObject("OzBridgeWobble").AddComponent<OzBridgeWobble>();   // level 16: the plank bridge gives a little under a vehicle (view only)
             if (level == "L16" && !FindFirstObjectByType<OzTreeFall>()) new GameObject("OzTreeFall").AddComponent<OzTreeFall>();   // DV88: the trees that close a tile get their props here (before the first DetailPropHub.Update binds them) and fall when the rules destroy them (view only)
             if (OzCity.Is(level) && !FindFirstObjectByType<OzWeather>()) new GameObject("OzWeather").AddComponent<OzWeather>();   // weather_l17_v1: night rain showers + thunder (view only, no sim change)
-            if (level == "L16" && !FindFirstObjectByType<OzJungleWeather>()) new GameObject("OzJungleWeather").AddComponent<OzJungleWeather>();   // level 16: tropical rain by day with wind (view only, no rule is touched)
-            if (OzWinter.Is(level) && OzL10IceView.On && ZWorld.IceDeviation && !FindFirstObjectByType<OzL10IceView>()) new GameObject("OzL10IceView").AddComponent<OzL10IceView>();   // 1.6 kit l10_ice: the ice crossings' view (DV213)
-            if (OzWinter.Is(level) && OzL10Weather.On && !FindFirstObjectByType<OzL10Weather>()) new GameObject("OzL10Weather").AddComponent<OzL10Weather>();   // 1.6 kit l10_u4: level 10 snowfall, storm, sky, northern lights, wind (view only)
-            if (World.Map.HasLava && !FindFirstObjectByType<OzLava>()) new GameObject("OzLava").AddComponent<OzLava>();   // level 7: the lava surface, pops, glow light, robots' heat (View/OzLava.cs; view only)
+            if ((level == "L16" || World.Map.aiMap && World.Map.planet == "jungle") && !FindFirstObjectByType<OzJungleWeather>())
+                new GameObject("OzJungleWeather").AddComponent<OzJungleWeather>();
+            if (OzWinter.Is(level) && OzL10Weather.On && !FindFirstObjectByType<OzL10Weather>())
+                new GameObject("OzL10Weather").AddComponent<OzL10Weather>();
+            if (World.IceLive && OzL10IceView.On && !FindFirstObjectByType<OzL10IceView>())
+                new GameObject("OzL10IceView").AddComponent<OzL10IceView>();
+            if (World.Map.HasLava && !OzLava.I) new GameObject("OzLava").AddComponent<OzLava>();   // level 7: the lava surface, pops, glow light, robots' heat (View/OzLava.cs; view only)
         }
 
         /// <summary>1.4 mayhem_headstart, checks: the head start vehicles made at the last level start, and whether a saved HEAD START ON was refused
@@ -361,18 +479,21 @@ namespace OpenZ
         public static bool ParkedStartOn(string level) => level == "L17" && PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt(ParkedStartPref, 1) == 1;
 
         /// <summary>Easy only applies to a CPU playing against the human; bot vs bot (both CPUs) always runs the Zod bot.</summary>
-        public ZBotDifficulty BotDifficulty(Team t) => blueBot && redBot ? ZBotDifficulty.Normal : t != player ? difficulty : ZBotDifficulty.Normal;
+        public ZBotDifficulty BotDifficulty(Team t) => blueBot && redBot || t == player ? ZBotDifficulty.Normal :
+            ZAiDifficulty.IsModern(SoloAi2026) ? SoloAi2026 : difficulty;
 
         /// <summary>Difficulty unlocks (deviation, Hard = none): the human's factories and fort read their build list higher up.
         /// Bots never get a bonus; bot vs bot runs Zod lists on both sides.</summary>
-        public void ApplyTechBonus()
+        // duel no solo technology bonus
+            public void ApplyTechBonus()
         {
-            if (World == null) return;
+            if (OpenZ.Multiplayer.DuelRuntime.Active) return;
+            if (World == null || World.Map.skirmish) return;
             for (int i = 0; i < World.TechBonus.Length; i++) World.TechBonus[i] = 0;
-            if (!(blueBot && redBot)) World.TechBonus[(int)player] = OpenZDifficulty.TechBonus(gameDifficulty);
+            if (!(blueBot && redBot) && !World.UseNativeMapTech) World.TechBonus[(int)player] = OpenZDifficulty.TechBonus(gameDifficulty);
             World.SetCpuBuildFaster(IsMayhem, player, blueBot, redBot);
             if (IsMayhem) Debug.Log($"[OpenZ] MAYHEM: the CPU builds in {ZWorld.CpuBuildFasterScale * 100:0} % of the player's time (DV175): red {World.CpuBuildFaster(Team.Red)}, blue {World.CpuBuildFaster(Team.Blue)}");
-            Debug.Log($"[OpenZ] difficulty {OpenZDifficulty.Label(ShownDifficulty)}{(IsMayhem ? " (HARD rules + the fog of war, 1.4 MAYHEM)" : IsAi2026 ? " (MEDIUM rules + the new computer player, 1.6 DV214)" : "")}: CPU {difficulty}, {player} tech bonus +{World.TechBonus[(int)player]}");
+            Debug.Log($"[OpenZ] difficulty {OpenZDifficulty.Label(ShownDifficulty)}{(IsMayhem ? " (HARD rules + the fog of war, 1.4 MAYHEM)" : "")}: CPU {difficulty}, {player} tech bonus +{World.TechBonus[(int)player]}");
         }
 
         void BindViews()
@@ -385,7 +506,7 @@ namespace OpenZ
             foreach (var o in World.Objects)
             {
                 if (o.Source != null && (o.Kind == ZKind.MapItem || o.Kind == ZKind.Building) && byName.TryGetValue($"{o.Type}_{o.Source.x}_{o.Source.y}", out var st))
-                { StaticViews[o.Id] = st.gameObject; var rp = st.GetComponent<RockPillar>(); if (rp) rp.simId = o.Id; }
+                { StaticViews[o.Id] = st.gameObject; var rp = st.GetComponent<RockPillar>(); if (rp) rp.BindSimulation(o); }
                 else if (o.Source != null && o.Kind == ZKind.MapItem && o.Type != "rock")
                 {   // critic L02 #9 (crate stays after pickup): rebuilt props may carry another name; bind the nearest same-type object
                     var c = CenterWorld(o, false); Transform best = null; float bd = 9f;
@@ -400,7 +521,7 @@ namespace OpenZ
                 string n = $"{o.Type}_{o.Source.x}_{o.Source.y}";
                 int group = o.Kind == ZKind.Robot ? (o.Leader ?? o).Minions.Count + 1 : 1;
                 if (group > 1) n += $"_{o.MemberIndex}";
-                if (!byName.TryGetValue(n, out var t) && !byName.TryGetValue(OzL18Rules.SceneAlias(o), out t)) { missing++; if (o.Kind == ZKind.Vehicle && !o.IsShuttle) (noPlaced ?? (noPlaced = new List<ZObject>())).Add(o); continue; }   // a map vehicle the scene has no object for gets its own view below, so it is never invisible
+                if (!byName.TryGetValue(n, out var t) && !byName.TryGetValue(OzL18Rules.SceneAlias(o), out t)) { missing++; if (World.Map.file.StartsWith("PM", System.StringComparison.Ordinal) || o.Kind == ZKind.Vehicle && !o.IsShuttle) (noPlaced ?? (noPlaced = new List<ZObject>())).Add(o); continue; }   // runtime maps spawn their own unit views
                 t = OzHeavyTank.SceneView(t, o);                                                             // 1.2 item 110: a heavy tank placed in the level scene (v1's Z_heavy) drawn as the switch says
                 t = OzV2Units.SceneView(t, o);                                                               // 1.2 v2 units: a light tank placed in the level scene (v1's Z_light) drawn as its switch says
                 var v = t.GetComponent<UnitView>(); if (!v) v = t.gameObject.AddComponent<UnitView>();
@@ -410,6 +531,31 @@ namespace OpenZ
             int madeViews = 0;
             if (noPlaced != null) foreach (var o in noPlaced) if (SpawnUnitView(o)) madeViews++;
             Debug.Log($"ZGame {level}: {World.Objects.Count} sim objects, {bound} unit views bound, {madeViews} made for map vehicles the scene does not hold, {missing - madeViews} missing, {StaticViews.Count} static views");
+        }
+
+        void HideReplacedStartingUnitViews(bool replaceCrewed)
+        {
+            var hidden = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var source in World.Map.objects)
+            {
+                if (source.Category != "robot" && source.Category != "vehicle" && source.Category != "cannon") continue;
+                if (!World.DuelAllowsUnit(source.Type) || World.RemovedStartingSources.Contains(source) ||
+                    replaceCrewed && (source.owner == "red" || source.owner == "blue"))
+                    hidden.Add($"{source.Type}_{source.x}_{source.y}");
+            }
+            if (hidden.Count == 0) return;
+            var root = GameObject.Find("ZodObjects");
+            if (!root) return;
+            var liveViews = new HashSet<GameObject>(Views.Where(pair => pair.Value && World.Get(pair.Key) != null)
+                .Select(pair => pair.Value.gameObject));
+            foreach (Transform child in root.transform)
+            {
+                if (liveViews.Contains(child.gameObject)) continue;
+                string name = child.name;
+                int suffix = name.LastIndexOf('_');
+                if (hidden.Contains(name) || suffix > 0 && hidden.Contains(name.Substring(0, suffix)))
+                    child.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>View for a unit created at run time (ejected crew, staged fight, later factory output).</summary>
@@ -449,7 +595,6 @@ namespace OpenZ
             prefab = OzHeavyTank.ForUnit(o, prefab);                                                      // 1.2 item 110: heavy tank v1 / v2 (the switch, or the testing overlay's pick; View/OzHeavyTank.cs)
             prefab = OzEvilZodView.ForUnit(o, prefab);                                                    // DV161: EvilZod's prefab, from Resources (View/OzEvilZodView.cs)
             prefab = OzV2Units.ForUnit(o, prefab);                                                        // 1.2 v2 units: the light tank v1 / v2 (its switch, or the testing overlay's pick; View/OzV2Units.cs)
-            NoteRobotStandIn(o, key, prefab);                                                             // units16_electrobot_model: a robot drawn as the legacy stand-in is logged and counted (View/ZGame.RobotStandIn.cs)
             if (!prefab) { Debug.LogWarning("no view prefab for " + o.Type); return null; }
             var root = OzViewScans.ZodRoot();                                                 // 1.4 speed-up 4: the kept root (View/OzViewScans.cs)
             var go = Instantiate(prefab, root ? root.transform : null);
@@ -480,10 +625,48 @@ namespace OpenZ
         /// <summary>Ending profile (log only): rule ticks run in the last frame and the time they took (ms).</summary>
         public static int RuleTicksLastFrame; public static float RuleMsLastFrame;
 
-        void Update()
+        internal int SoloOpeningOrdersSeconds { get; private set; }
+        bool soloOpeningOrdersPending;
+        internal int SkirmishPlanningSeconds { get; private set; }
+        double skirmishPlanningUntil, skirmishPlanningPausedAt = -1;
+        internal double SkirmishPlanningLeft => System.Math.Max(0, skirmishPlanningUntil -
+            (skirmishPlanningPausedAt >= 0 ? skirmishPlanningPausedAt : Time.realtimeSinceStartupAsDouble));
+        internal void StartSkirmishPlanning(int seconds)
         {
+            skirmishPlanningPausedAt = -1;
+            SkirmishPlanningSeconds = seconds;
+            if (seconds > 0) skirmishPlanningUntil = Time.realtimeSinceStartupAsDouble + seconds;
+        }
+
+        internal void PauseSkirmishPlanning(bool pause)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (pause && SkirmishPlanningLeft > 0 && skirmishPlanningPausedAt < 0) skirmishPlanningPausedAt = now;
+            if (pause || skirmishPlanningPausedAt < 0) return;
+            skirmishPlanningUntil += now - skirmishPlanningPausedAt;
+            skirmishPlanningPausedAt = -1;
+        }
+
+        // duel game clock
+            void Update()
+        {
+            if (Replay) { Replay.Step(Time.unscaledDeltaTime); return; }
+            if (soloOpeningOrdersPending)
+            {
+                if (paused || ZodBriefing.OpeningOrdersWait || OzBlueCameo.OpeningOrdersWait) return;
+                soloOpeningOrdersPending = false;
+                StartSkirmishPlanning(SoloOpeningOrdersSeconds);
+                OpenZ.Multiplayer.DuelRuntime.I?.Menus.Refresh();
+            }
+            if (SkirmishPlanningSeconds > 0 && SoloOpeningOrdersSeconds > 0) PauseSkirmishPlanning(paused);
+            if (SkirmishPlanningSeconds > 0 && SkirmishPlanningLeft <= 0)
+            {
+                SkirmishPlanningSeconds = 0;
+                OpenZ.Multiplayer.DuelRuntime.I?.Menus.Refresh();
+            }
+            if (OpenZ.Multiplayer.DuelRuntime.Drive(this)) return;
             RuleTicksLastFrame = 0; RuleMsLastFrame = 0f;
-            if (paused) return;
+            if (paused || SkirmishPlanningLeft > 0) return;
             if (World == null) { if (!worldLost) { worldLost = true; Debug.LogError("[ZGame] World is null (domain reload during Play?): sim stopped; restart Play"); } return; }
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             RuleTicksLastFrame = Advance(World, ref acc, Time.deltaTime, gameSpeed);
@@ -521,8 +704,30 @@ namespace OpenZ
             foreach (var kv in StaticViews)
             {
                 var o = World.Get(kv.Key);
-                if (o != null && o.IsBridge && !o.Destroyed) MakeWalkable(kv.Value);
+                if (o == null || !o.IsBridge) continue;
+                if (World.Map.aiMap) SeatAiBridge(o, kv.Value);
+                if (!o.Destroyed) MakeWalkable(kv.Value);
             }
+        }
+
+        void SeatAiBridge(ZObject bridge, GameObject art)
+        {
+            if (!ground || !art) return;
+            bool vertical = bridge.Type == "bridge_vert";
+            var center = PxToWorld(bridge.CenterX, bridge.CenterY);
+            var axis = vertical ? Vector3.forward : Vector3.right;
+            float halfSpan = (vertical ? bridge.HeightPix : bridge.WidthPix) / 16f;
+            float Bank(Vector3 position)
+            {
+                return ground.Raycast(new Ray(position + Vector3.up * 200, Vector3.down), out var hit, 400)
+                    ? hit.point.y : 0;
+            }
+            float near = Bank(center + axis * (halfSpan + .5f));
+            float far = Bank(center - axis * (halfSpan + .5f));
+            var p = art.transform.position;
+            p.y = Mathf.Max(-.08f, (near + far) * .5f);
+            art.transform.position = p;
+            Physics.SyncTransforms();
         }
         const int BuildingBreakerDebrisLayerHint = 31;                                       // BuildingBreaker takes the highest free layer
 
@@ -586,10 +791,7 @@ namespace OpenZ
             Debug.Log($"[OpenZ] walk deck {art.name}: deck {deckY:F2} m, {(x1 - x0):F1} x {(z1 - z0):F1} m, ends {v.Count} pts");
         }
 
-        public float GroundY(float x, float z) => OzRepairBayFit.Decks > 0 ? OzRepairBayFit.OverDeck(this, x, z) : GroundYBase(x, z);   // 1.6 kit repair16_station: while a vehicle is in or near a repair bay, that station's deck is ground (View/OzRepairBayFit.cs)
-
-        /// <summary>The ground as before 1.6 (terrain, bridge decks, craters).</summary>
-        public float GroundYBase(float x, float z)
+        public float GroundY(float x, float z)
         {
             if (GroundGridTry(x, z, out float gridY)) return gridY;   // 1.4 perf_ground_grid: the baked grid, the ray's answer within 0.5 mm; elsewhere the ray below answers as before (View/ZGame.GroundGrid.cs)
             if (walkMask != 0 && Physics.Raycast(new Ray(new Vector3(x, 200, z), Vector3.down), out var hit, 400, walkMask, QueryTriggerInteraction.Ignore)) return hit.point.y + CraterField.GroundAdd(hit.collider, x, z) - OzBridgeWobble.DipAt(hit.collider, x, z);
@@ -630,6 +832,8 @@ namespace OpenZ
             var p = CenterWorld(o, false);
             if (!o.IsMoving) return p;
             float t = TickAlpha * (float)ZConst.TICK;
+            if (o.BehaviorUsesActualMotion)
+                return p + new Vector3(o.BehaviorStepDx * t / 8f, 0f, -o.BehaviorStepDy * t / 8f);
             return p + new Vector3(o.Dx * t / 8f, 0f, -o.Dy * t / 8f);
         }
     }

@@ -23,14 +23,21 @@ namespace OpenZ
         /// HD/cur_pickup_256_*; order mark Kit/Cursors/mark_pickedup), no longer the flag-capture cursor "grab" (the flag between brackets,
         /// kept for flags).</summary>
         public const string GrenadeCursor = "pickup";
-        OpenZHud hud; float lastMarker = -10f; string previous = "arrow"; bool set;
+        internal const string BlockedOrderCursor = "blocked_order";
+        OpenZHud hud; float lastMarker = -10f; string previous = "arrow"; bool set, hidLocalGhostPointer;
 
         public void Build(OpenZHud h) { hud = h; lastMarker = h.input ? h.input.MarkerTime : -10f; }
 
         void LateUpdate()
         {
             if (hud == null || hud.input == null || hud.W == null) return;
-            string c = OzShuttleOrderAim.Cursor(Decide(), hud);                                   // K256g SHUTTLE ORDERS: NO where only shuttles would take the move and none can ever land there (View/OzShuttleOrderAim.cs)
+            var mouse = Mouse.current;
+            var menus = Multiplayer.DuelRuntime.I?.Menus;
+            bool hide = hud.IsGhostViewer && mouse != null && menus && menus.HideGhostLocalPointer(mouse.position.ReadValue());
+            if (hide && Cursor.visible) { Cursor.visible = false; hidLocalGhostPointer = true; }
+            else if (!hide && hidLocalGhostPointer) { Cursor.visible = true; hidLocalGhostPointer = false; }
+            string c = hud.IsReplayViewer || Replay.DebugSession.ControlsInput(hud.game)
+                ? "arrow" : OzShuttleOrderAim.Cursor(Decide(), hud);
             if (!Mathf.Approximately(hud.input.MarkerTime, lastMarker)) { lastMarker = hud.input.MarkerTime; OrderMark = Ed(previous); }   // the cursor at order time
             OzSoundV3.CursorChanged(SoundName(previous), SoundName(c), hud.input.Hover);              // sound_v3: lock / nono / world hover (1.2 item 17: the grenade hand sounds as "grab" did)
             previous = c; Current = c;
@@ -38,10 +45,14 @@ namespace OpenZ
             OzKit.TickCursor(c); set = true;
         }
 
-        void OnDisable() { if (set) { OzKit.ResetCursor(); set = false; } }                     // ui_quality_v1: the software cursor too
+        void OnDisable()
+        {
+            if (hidLocalGhostPointer) { Cursor.visible = true; hidLocalGhostPointer = false; }
+            if (set) { OzKit.ResetCursor(); set = false; }
+        }
 
         /// <summary>1.2 item 17: OzSoundV3.CursorChanged takes the grenade hand as "grab", so its lock blip is the one it always had.</summary>
-        static string SoundName(string c) => c == GrenadeCursor ? "grab" : c;
+        static string SoundName(string c) => c == GrenadeCursor ? "grab" : c == BlockedOrderCursor ? "nono" : c;
 
         static string Ed(string c)
         {
@@ -67,13 +78,13 @@ namespace OpenZ
             if (hud.PointerOverUi) return OzRallyMinimap.MoveCursor(hud.Minimap && hud.Minimap.PointerOverMap, sel.Count, hud.Rally && hud.Rally.Armed) ? "move" : "arrow";   // 1.4 rally_minimap: the armed rally tool over the minimap: the map's armed cursor
             if (input.Placing != null) return input.PlaceValid ? "place" : "nono";
             if (hud.Rally && hud.Rally.Armed) return "move";
-            if (m.leftButton.isPressed || sel.Count == 0 || OzSelect16.MenuOwnsRight()) return "arrow";   // 1.6 kit select16_building: the right-click is the building's rally (View/OzSelect16.cs)
+            if (m.leftButton.isPressed || sel.Count == 0 || OzSelect16.MenuOwnsRight(hud)) return "arrow";
 
-            bool canMove = false, robots = false, takers = false, crane = false, repairable = false, canAttack = false, explosives = false, pickup = false;
+            bool canMove = false, canCapture = false, robots = false, takers = false, crane = false, repairable = false, canAttack = false, explosives = false, pickup = false;
             foreach (var u in sel)
             {
                 if (u.Destroyed || u.Owner != me) continue;
-                if (u.CanMove) canMove = true;
+                if (u.CanMove) { canMove = true; if (!u.IsShuttle) canCapture = true; }
                 if (u.Kind == ZKind.Robot) { robots = true; if (!u.IsEvilZod) takers = true; if (u.CanPickupGrenades()) pickup = true; }   // DV161: he alone takes no empty vehicle or gun, no own APC (Sim/ZEvilZod.cs)
                 if (u.Type == "crane") crane = true;
                 if (u.CanBeRepaired()) repairable = true;
@@ -89,12 +100,22 @@ namespace OpenZ
                 if (crane && h.CanBeRepairedByCrane(me)) return "repair";
                 if (repairable && h.CanRepairUnit(me)) return "repair";
                 if (h.Destroyed) return canMove ? "move" : "cannon";                           // endgame_ui_v1: rubble is a plain move (PlayerInput.BuildWaypoint), never the red attack
-                if (h.Owner != me)
+                if (h.Type == "flag" && h.Owner != me && W.AreAllied(me, h.Owner))
+                    return canCapture && W.CanCaptureFlag(me, h) ? "grab" : BlockedOrderCursor;
+                bool ctrlHeld = Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
+                if (ctrlHeld && h.Owner != me && W.AreAllied(me, h.Owner) && (h.IsUnit || h.Kind == ZKind.Building))
+                    return BlockedOrderCursor;
+                if (h.Owner != me && !W.AreAllied(me, h.Owner))
                 {
                     bool door = h.CanEnterFort(me) && (OnDoor(h, mp) || (canMove && input.FortEnterAt(h)));   // 1.4: the gate zone and the fort's body too (View/PlayerInput.FortGate.cs)
-                    bool ctrlHeld = Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
                     if (h.Kind == ZKind.Building && h.Owner == Team.Neutral && !ctrlHeld && !door) return canMove ? "move" : "cannon";
-                    { string emptyCursor = ZWorld.EmptyClickCursor(h, ctrlHeld, takers, canMove, canAttack, explosives); if (emptyCursor != null) return emptyCursor; }   // DV81: over an empty vehicle or gun never ATTACK without Ctrl (ENTER with a robot selected, else MOVE); Ctrl = ATTACK, as for neutral buildings
+                    string emptyCursor = ZWorld.EmptyClickCursor(h, ctrlHeld, takers, canMove, canAttack, explosives);
+                    if (emptyCursor != null)
+                    {
+                        foreach (var unit in sel)
+                            if (ZWorld.ApcAttacksEmptyUnit(unit, h)) return "attack";
+                        return emptyCursor;
+                    }
                     if (!door && ZWorld.PyroBurnCursor(h, sel, me, ctrlHeld)) return "attack";   // DV113: Ctrl over a building or bridge with a Pyro selected = ATTACK (it burns it), where explosives-only showed NO (Sim/ZObject.PyroForceBurn.cs)
                     if (canMove)
                     {
@@ -113,8 +134,7 @@ namespace OpenZ
                 if (robots && (takers || h.IsShuttle) && h.CanTakePassengers(me)) return "enter";                                 // apc_v1 DV15: board an own APC as passengers
                 return "move";
             }
-            { string ford = input.IceFordCursor(mp, canAttack, explosives); if (ford != null) return ford; }   /* 1.6 kit l10_ford_attack (N39): Sim/ZWorld.IceFordAttack.cs */
-            return canMove ? "move" : "cannon";
+            return input.IceFordCursor(mp, canAttack, explosives) ?? (canMove ? "move" : "cannon");
         }
 
         bool OnDoor(ZObject fort, Vector2 mp)

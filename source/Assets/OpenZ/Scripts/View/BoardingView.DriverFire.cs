@@ -68,7 +68,8 @@ namespace OpenZ
             p = default;
             if (!r.lid || !r.crew || !r.crew.activeInHierarchy || r.crewPop <= 0.3f) return false;
             float s = r.crewBase * r.crewScale * CrewFit(r, r.crew);
-            bool gun = r.crewWeapon && r.crewWeapon.gameObject.activeSelf && !LightV2GunHidden(r);           // 1.2 light tank v2: not drawn = in front of his chest
+            bool gun = r.crewWeapon && r.crewWeapon.gameObject.activeSelf && !LightV2GunHidden(r) &&
+                       (!r.hatchWeapon || !r.hatchWeapon.Hidden);
             if (!r.crewMuzzle) r.crewMuzzle = FindMuzzle(r.crew);
             p = gun && r.crewMuzzle ? r.crewMuzzle.position
                                     : r.crew.transform.position + r.root.up * (r.cmdShoulder * s) + (r.crewAim * Vector3.back) * ((gun ? 0.6f : 0.35f) * s);

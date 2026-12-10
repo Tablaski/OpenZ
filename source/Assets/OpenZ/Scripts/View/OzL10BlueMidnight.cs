@@ -55,7 +55,7 @@ namespace OpenZ
         static void Loaded(Scene scene, LoadSceneMode mode)
         {
             var g = ZGame.I;
-            if (!g || g.gameObject.scene != scene) return;                                 // a scene without a level (the menu, an additive part)
+            if (!g || g.gameObject.scene != scene || g.World == null || g.Replay != null) return;
             AppliedTod = -1f; SunriseTodBefore = -1f; HoldState = 0; ReleasedAt = -1f;
             if (!OzWinter.Is(g.level) || !OzPlayBlue.Active || g.player != Team.Blue) return;   // red on level 10, every other level: as before, no line
             var dn = Object.FindFirstObjectByType<DayNight>();

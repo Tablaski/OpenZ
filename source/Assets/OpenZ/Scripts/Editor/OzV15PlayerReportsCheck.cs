@@ -102,12 +102,10 @@ namespace OpenZ.EditorTools
             try { readme = (string)typeof(OpenZReleaseBuild).GetMethod("PlayerReadme", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { DateTime.Now }); } catch (Exception e) { readme = "(" + e.GetType().Name + ")"; }
             string changes = File.Exists(Path.Combine(Application.dataPath, "OpenZ/Resources/OpenZ/Text/changes_updates.json")) ? File.ReadAllText(Path.Combine(Application.dataPath, "OpenZ/Resources/OpenZ/Text/changes_updates.json")) : "";
             const string offWords = "Switched off, Space goes to the last message as before.";
-            // 1.6 kit text16_release: README.txt carries only the newest version's block (NEW IN 1.6, as 1.5 replaced 1.4's), so the SPACE lines
-            // live on in CHANGES & UPDATES (its "New in 1.5" section, kept below "New in 1.6"); the README must not carry the old block any more.
-            Row("C6", Count(readme, "NEW IN 1.6") == 1 && Count(readme, "NEW IN 1.5") == 0 && Count(changes, "press Space to freeze time") == 1 && Count(changes, offWords) == 1,
-                "README (NEW IN 1.6, no NEW IN 1.5 left) and CHANGES & UPDATES (its New in 1.5 section): SPACE = tactical pause, and with the switch off SPACE = the last message");
+            Row("C6", Count(readme, "press Space to freeze time") == 1 && Count(readme, offWords) == 1 && Count(changes, "press Space to freeze time") == 1 && Count(changes, offWords) == 1,
+                "README (NEW IN 1.5) and CHANGES & UPDATES: SPACE = tactical pause, and with the switch off SPACE = the last message");
             Row("S2", Count(readme, "right-click OpenZ.exe > Send to > Desktop (create shortcut)") == 1 && Count(changes, "\"title\": \"Starting from a shortcut\"") == 1,
-                "P2b: README START says how to make a desktop shortcut and never to copy OpenZ.exe alone; CHANGES & UPDATES (its New in 1.5 section, kept in 1.6) has \"Starting from a shortcut\"");
+                "P2b: README START says how to make a desktop shortcut and never to copy OpenZ.exe alone; CHANGES & UPDATES (New in 1.5) has \"Starting from a shortcut\"");
 
             report = (ok ? "PASS" : "FAIL") + " player_reports_1111 check (P1 quit, P2 start-up timing + P2b shortcut start, P3 controls lists, P8 LOW menu camera)\n" + sb;
             return ok;

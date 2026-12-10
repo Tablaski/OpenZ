@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenZ.Multiplayer;
 using OpenZ.Sim;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace OpenZ
@@ -20,6 +23,14 @@ namespace OpenZ
         public ZGame game;
         public RtsCamera cam;
         public readonly List<ZObject> Selection = new List<ZObject>();
+        readonly List<ZObject> ghostSelected = new List<ZObject>();
+        readonly Dictionary<int, List<ZObject>> ghostGroups = new Dictionary<int, List<ZObject>>();
+        internal bool IsSpectator => game && game.Replay || DuelRuntime.I && DuelRuntime.I.MatchGhost;
+        internal DuelRuntime.GhostFrame SpectatorView => game && game.Replay ? game.Replay.Perspective : DuelRuntime.I?.CurrentGhostView;
+        internal float SpectatorFrameAge => game && game.Replay ? 0f : DuelRuntime.I?.GhostFrameAge ?? 0f;
+        internal bool InspectingReplayUnits { get; private set; }
+        internal List<ZObject> DisplaySelection => IsSpectator && !InspectingReplayUnits ? ghostSelected : Selection;
+        internal Dictionary<int, List<ZObject>> GhostGroups => ghostGroups;
         System.Predicate<ZObject> selPrune;
         readonly Dictionary<ZObject, List<ZWaypoint>> pending = new Dictionary<ZObject, List<ZWaypoint>>();
         /// <summary>Shift was held when the right button went down: that click belongs to the waypoint queue even when Shift is let
@@ -32,6 +43,7 @@ namespace OpenZ
         public ZObject Hover { get; private set; }
 
         Vector2 boxStart; bool lDown, dragging;
+        internal bool TryGetSelectionBox(out Vector2 start) { start = boxStart; return lDown && dragging; }
         float lastCycleTime = -100f; char lastCycleKind; int lastCycleId = -1;
 
         // order marker ("-ED" cursor echo, 3 s) and path display
@@ -39,8 +51,45 @@ namespace OpenZ
         public float MarkerTime { get; private set; } = -10f;
         public float SelectTime { get; private set; } = -10f;
 
-        Camera Cam => cam ? (OzViewLoops.CamCache ? OzCachedCam() : cam.GetComponent<Camera>()) : Camera.main;   // 1.6 kit perf16_viewloops: the Camera component kept per RtsCamera (View/PlayerInput.OzCamCache.cs); off = GetComponent every read
+        Camera inputCamera;
+        RtsCamera inputCameraRig;
+        Camera Cam
+        {
+            get
+            {
+                if (!cam) return Camera.main;
+                if (inputCameraRig != cam || !inputCamera)
+                {
+                    inputCameraRig = cam;
+                    inputCamera = cam.GetComponent<Camera>();
+                }
+                return inputCamera;
+            }
+        }
         ZWorld W => game.World;
+
+        internal void ApplyGhostSelection(DuelRuntime.GhostFrame frame)
+        {
+            ghostSelected.Clear();
+            foreach (var group in ghostGroups.Values) group.Clear();
+            if (frame == null) return;
+            Team team = (Team)(frame.Seat + 1);
+            void Resolve(int[] ids, List<ZObject> into)
+            {
+                foreach (int id in ids ?? Array.Empty<int>())
+                {
+                    var unit = W.Get(id);
+                    if (unit != null && !unit.Destroyed && unit.IsUnit && unit.Owner == team && !into.Contains(unit)) into.Add(unit);
+                }
+            }
+            Resolve(frame.Selected, ghostSelected);
+            foreach (var group in frame.Groups ?? Array.Empty<DuelRuntime.GhostGroup>())
+            {
+                if (group == null) continue;
+                if (!ghostGroups.TryGetValue(group.Key, out var members)) ghostGroups.Add(group.Key, members = new List<ZObject>());
+                Resolve(group.Units, members);
+            }
+        }
 
         void Awake()
         {
@@ -51,10 +100,23 @@ namespace OpenZ
 
         void OnDestroy() { realBounds.Clear(); OzSilhouetteHull.Clear(); }
 
-        void Update()
+        // duel input capture
+            void Update()
         {
+            if (game && game.Replay) { UpdateReplayInspection(); return; }
+            if (OpenZ.Replay.DebugSession.ControlsInput(game)) return;
+            if (OpenZ.Multiplayer.DuelRuntime.CapturesInput || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return;
             var mouse = Mouse.current; var kb = Keyboard.current;
             if (mouse == null || kb == null || game == null || game.World == null) return;
+            if (DuelRuntime.I && DuelRuntime.I.MatchGhost || game.World.SkirmishEliminated(game.player))
+            {
+                Selection.Clear();
+                pending.Clear();
+                Hover = null;
+                lDown = dragging = false;
+                if (Placing != null) CancelPlace();
+                return;
+            }
             OzOrderWatch.Tick(game.World);                                                              // 1.3 item 29: one log line for an order that leaves units standing (View/OzOrderWatch.cs)
             for (int i = 0; i < Selection.Count; i++)                                                   // a selected squad leader died: keep the squad selected (its new leader)
             {
@@ -68,7 +130,12 @@ namespace OpenZ
             if (FpsViewStep(kb)) return;                                                              // 1.4 fps_view: Alt+F, and nothing else here while the first-person view is on (View/PlayerInput.FpsView.cs)
             Vector2 mp = mouse.position.ReadValue();
             if (EndLockStep(mouse, mp)) return;                                                   // 1.2 item 68: the match is decided: no selection, order or hover (View/PlayerInput.MatchEnd.cs)
-            long ozHv = OzPerfNumbers.Now(); if (!OzHoverSkip(mouse, kb)) Hover = FortGateHover(HoverAt(mp), mp); OzPerfNumbers.HoverDone(ozHv); OzHoverTicks += OzPerfNumbers.Now() - ozHv; OzHoverFrames++;   /* 1.6 kit perf16_hover: while the camera moves the pick runs every 3rd frame; fresh on any click / modifier / selection change (View/PlayerInput.OzHoverThrottle.cs) */   // 1.3 item 38 (log only): the hover pick's time for the per-minute perf line; 1.4: an enemy fort's gate zone and its parts (View/PlayerInput.FortGate.cs)
+            if (!ReusePassiveHover(mouse, kb, mp))
+            {
+                long started = OzPerfNumbers.Now();
+                Hover = FortGateHover(HoverAt(mp), mp);
+                OzPerfNumbers.HoverDone(started);
+            }
 
             bool over = (W.GameOver && ZWorld.EndFreezeDeviation) || OzUeHooks.OrdersHeld;      // endgame_ui_v1: after the win no orders (selection + camera stay); 1.2 item 6: none after the playground's right-drag pan or right-click pick (View/OzUeHooks.cs)
             if (over) { if (Placing != null) CancelPlace(); pending.Clear(); }
@@ -78,8 +145,9 @@ namespace OpenZ
             // ---- left button: deselect on press, live box, final selection on release
             if (mouse.leftButton.wasPressedThisFrame && InView(mp))
             {
+                routeClickUnits.Clear();
                 lDown = true; dragging = false; boxStart = mp;
-                additive = kb.shiftKey.isPressed;                                          // Shift: add to / remove from the selection
+                additive = OzBindings.AdditiveSelectionHeld(kb);
                 if (!additive) Selection.Clear();
             }
             if (lDown && mouse.leftButton.isPressed)
@@ -97,16 +165,17 @@ namespace OpenZ
 
             // ---- right button release: order
             bool shift = kb.shiftKey.isPressed, ctrl = kb.ctrlKey.isPressed, alt = kb.altKey.isPressed;
+            bool rallyOwnsRight = OzSelect16.MenuOwnsRight(OpenZHud.I);
+            movePreviewFrame = !rallyOwnsRight && !over && !dragging && !shift && !ctrl && !alt && !PatrolArmed && pending.Count == 0
+                ? Time.frameCount : -1;
             if (mouse.rightButton.wasPressedThisFrame) rightDownShift = shift;
-            bool menuRight = OzSelect16.MenuOwnsRight();                                              // 1.6 kit select16_building: the open build menu (or its armed SET RALLY) owns the right-click (View/OzSelect16.cs)
-            if (menuRight && PatrolArmed) { PatrolArmed = false; AudioDirector.UI("ui_cancel"); }
             if (!over && !ctrl && !alt && Selection.Count > 0)
             {
-                if (OzBindings.Pressed(OzAction.Patrol) && !menuRight) { PatrolArmed = true; AudioDirector.UI("ui_click"); Debug.Log("[OpenZ Orders] patrol armed: right-click the far end"); }
+                if (!rallyOwnsRight && OzBindings.Pressed(OzAction.Patrol)) { PatrolArmed = true; AudioDirector.UI("ui_click"); Debug.Log("[OpenZ Orders] patrol armed: right-click the far end"); }
                 if (OzBindings.Pressed(OzAction.StopUnits)) OrderEach((w, u) => w.SendStop(SideOf(u), u), "stop");   // 1.2 item 6: each unit's own team in the playground
                 if (OzBindings.Pressed(OzAction.HoldPosition)) OrderEach((w, u) => w.SendHold(game.player, u), "hold position");
             }
-            if (PatrolArmed && (over || Selection.Count == 0 || mouse.leftButton.wasPressedThisFrame)) { PatrolArmed = false; AudioDirector.UI("ui_cancel"); }
+            if (PatrolArmed && (rallyOwnsRight || over || Selection.Count == 0 || mouse.leftButton.wasPressedThisFrame)) { PatrolArmed = false; AudioDirector.UI("ui_cancel"); }
             if (PatrolArmed && !over && OzRightDrag.Click(mouse, OzRightDrag.SitePatrol) && InView(mp))       // 1.4 RIGHT-DRAG SCROLL: the release of a drag is no click (View/OzRightDrag.cs)
             {
                 PatrolArmed = false;
@@ -118,26 +187,46 @@ namespace OpenZ
                 }
                 else AudioDirector.UI("ui_order_invalid");
             }
-            else if (!over && OzRightDrag.Click(mouse, OzRightDrag.SiteOrders) && InView(mp) && Selection.Count > 0 && !menuRight)   // 1.4 RIGHT-DRAG SCROLL: a drag gives no order; 1.6 kit select16_building: none while the build menu owns the right-click
+            else if (!rallyOwnsRight && !over && OzRightDrag.Click(mouse, OzRightDrag.SiteOrders) && InView(mp) && Selection.Count > 0)   // 1.4 RIGHT-DRAG SCROLL: a drag gives no order
             {
                 // the last click of a queue: Shift let go just before the right button used to make it a plain order that replaced
                 // the whole queue (the units went straight to the last point). It is the queue's last point: the queue is sent with it.
                 bool queueClick = shift || (rightDownShift && pending.Count > 0);
-                if (!queueClick && TryEject(mp)) { }                                                    // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
+                bool directMove = false;
+                if (!queueClick && TryEject(mp)) { routeClickUnits.Clear(); }                            // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
                 else if (game.GroundPoint(Cam.ScreenPointToRay(mp), out var gp))
                 {
                     var pt = ZGame.WorldToPx(gp);
+                    bool ordinaryMove = !queueClick && !ctrl && !alt && Hover == null && !OzBindings.Held(OzAction.NearestOnly);
+                    directMove = MatchGroundMoveClick(pt.x, pt.y, !ordinaryMove);
+                    bool groupMove = ordinaryMove && !directMove && Selection.Count > 1 && OzMapReadabilityOptions.GroupRoutes;
                     OzShuttleQueueInput.Click(pending.Count == 0, queueClick);                                // K410 (DV125): a Shift click for a flying shuttle goes after its route (View/OzShuttleQueueInput.cs)
+                    bool added = false;
                     foreach (var u in Selection)
                     {
+                        var wp = BuildWaypoint(u, Hover, pt.x, pt.y, ctrl, alt);
+                        if (wp.mode == WpMode.None) continue;
+                        if (directMove && wp.mode == WpMode.Move && !u.IsShuttle) wp.directMove = true;
+                        if (groupMove && wp.mode == WpMode.Move && !u.IsShuttle) wp.groupMove = true;
                         if (!pending.TryGetValue(u, out var l)) pending[u] = l = new List<ZWaypoint>();
-                        l.Add(BuildWaypoint(u, Hover, pt.x, pt.y, ctrl, alt));
+                        l.Add(wp); added = true;
                     }
-                    MarkerPos = gp;
-                    OzShuttleKickflip.OrderClick(Selection, mp, gp, queueClick, OzBindings.Held(OzAction.NearestOnly));   // K344: a double right-click of a far move = the shuttle's kickflip (view only; the orders as before; View/OzShuttleKickflip.cs)
-                    if (!shift) Flush(OzBindings.Held(OzAction.NearestOnly), mp);   // menu_exe_v1: bound key (Z)
+                    if (added)
+                    {
+                        MarkerPos = gp;
+                        if (!queueClick && !ctrl && !alt && Hover == null)
+                        {
+                            moveRouteAnchor = ZPathing.RepresentativeMoveUnit(Selection, game.player);
+                            moveRouteGoalX = pt.x >> 4;
+                            moveRouteGoalY = pt.y >> 4;
+                            ClearMovePreview();
+                        }
+                        OzShuttleKickflip.OrderClick(Selection, mp, gp, queueClick, OzBindings.Held(OzAction.NearestOnly));
+                        if (!shift) Flush(OzBindings.Held(OzAction.NearestOnly), mp);
+                    }
+                    else AudioDirector.UI("ui_order_invalid");
                 }
-                else AudioDirector.UI("ui_order_invalid");
+                else { routeClickUnits.Clear(); AudioDirector.UI("ui_order_invalid"); }
             }
             // the queue is sent when Shift is up; a right button that went down with Shift held is still part of it: wait for that click
             if (pending.Count > 0 && !kb.shiftKey.isPressed && !(rightDownShift && mouse.rightButton.isPressed)) Flush(OzBindings.Held(OzAction.NearestOnly), mp);
@@ -170,6 +259,113 @@ namespace OpenZ
                 if (OzBindings.Pressed(OzAction.NextVehicle)) Cycle('v', ZKind.Vehicle, mp);
                 if (OzBindings.Pressed(OzAction.NextGun)) Cycle('g', ZKind.Cannon, mp);
             }
+        }
+
+        const int DirectMoveClickRadius = 24;
+        const float MovePreviewInterval = .15f;
+        int movePreviewFrame = -1;
+        float nextMovePreview;
+        ZPathing.MovePreview movePreview, displayedMovePreview;
+        ZObject movePreviewUnit, moveRouteAnchor;
+        int movePreviewX, movePreviewY, movePreviewStartX, movePreviewStartY;
+        int moveRouteGoalX, moveRouteGoalY;
+
+        internal ZObject MoveRouteAnchor => moveRouteAnchor != null && Selection.Contains(moveRouteAnchor) ? moveRouteAnchor : null;
+
+        void ClearMovePreview()
+        {
+            movePreview = displayedMovePreview = null;
+            movePreviewUnit = null;
+        }
+
+        internal ZPathing.MovePreview UpdateMovePreview()
+        {
+            var mouse = Mouse.current;
+            if (!OzMapReadabilityOptions.RoutePreview || movePreviewFrame != Time.frameCount ||
+                Selection.Count == 0 || mouse == null || Hover != null ||
+                !InView(mouse.position.ReadValue()) || OzRightDrag.Scrolling(mouse) ||
+                (OpenZHud.I && OpenZHud.I.PointerOverUi) ||
+                OzBindings.Held(OzAction.NearestOnly) || game.World.Pathing?.TravelTimeRouting != true)
+            {
+                ClearMovePreview();
+                return null;
+            }
+
+            var now = Time.unscaledTime;
+            if (displayedMovePreview != null && displayedMovePreview.Version != W.Path.Version) ClearMovePreview();
+            if (movePreview != null)
+            {
+                if (!Selection.Contains(movePreviewUnit) || movePreview.Version != W.Path.Version) ClearMovePreview();
+                else
+                {
+                    movePreview.Advance();
+                    if (movePreview.Finished)
+                    {
+                        displayedMovePreview = movePreview;
+                        movePreview = null;
+                    }
+                }
+            }
+            if (movePreview == null && now >= nextMovePreview)
+            {
+                nextMovePreview = now + MovePreviewInterval;
+                var unit = ZPathing.RepresentativeMoveUnit(Selection, game.player);
+                if (unit == null || !game.GroundPoint(Cam.ScreenPointToRay(mouse.position.ReadValue()), out var ground))
+                {
+                    ClearMovePreview();
+                    return null;
+                }
+                var point = ZGame.WorldToPx(ground);
+                int x = point.x, y = point.y;
+                if (MoveRouteAnchor != null && (x >> 4) == moveRouteGoalX && (y >> 4) == moveRouteGoalY)
+                {
+                    ClearMovePreview();
+                    return null;
+                }
+                if (unit != movePreviewUnit || (x >> 4) != movePreviewX || (y >> 4) != movePreviewY ||
+                    (unit.CenterX >> 4) != movePreviewStartX || (unit.CenterY >> 4) != movePreviewStartY)
+                {
+                    if (unit != movePreviewUnit) displayedMovePreview = null;
+                    movePreviewUnit = unit;
+                    movePreviewX = x >> 4;
+                    movePreviewY = y >> 4;
+                    movePreviewStartX = unit.CenterX >> 4;
+                    movePreviewStartY = unit.CenterY >> 4;
+                    movePreview = W.Pathing.BeginMovePreview(unit, x, y);
+                }
+            }
+            return displayedMovePreview;
+        }
+
+        readonly List<int> routeClickUnits = new List<int>();
+        ZWorld routeClickWorld;
+        int routeClickX, routeClickY;
+        float routeClickTime;
+
+        bool MatchGroundMoveClick(int x, int y, bool specialOrder)
+        {
+            if (specialOrder || !Selection.Any(u => u.CanMove && !u.IsShuttle))
+            {
+                routeClickUnits.Clear();
+                return false;
+            }
+
+            var now = Time.unscaledTime;
+            int dx = x - routeClickX, dy = y - routeClickY;
+            bool repeat = routeClickWorld == W && now - routeClickTime <= 1f &&
+                (long)dx * dx + (long)dy * dy <= DirectMoveClickRadius * DirectMoveClickRadius &&
+                routeClickUnits.Count == Selection.Count;
+            for (int i = 0; repeat && i < Selection.Count; i++)
+                repeat = routeClickUnits[i] == Selection[i].Id;
+
+            routeClickUnits.Clear();
+            if (repeat) return true;
+            foreach (var unit in Selection) routeClickUnits.Add(unit.Id);
+            routeClickWorld = W;
+            routeClickX = x;
+            routeClickY = y;
+            routeClickTime = now;
+            return false;
         }
 
         /// <summary></summary>
@@ -223,19 +419,20 @@ namespace OpenZ
             // but the model is drawn up to ~2 m off it (UnitView spacing offset + eased display, bridge decks, knock pushes), so a click on
             // the drawn robot / vehicle missed (squad members spread out, a lone robot and some vehicles unselectable, an enemy tank with the
             // GO cursor): units are picked where they are DRAWN; (3 + 22) vehicles / guns / buildings get a tight box from their real mesh
-            if (o.IsUnit && game.Views.TryGetValue(o.Id, out var uv) && uv && uv.gameObject.activeInHierarchy)
+            bool remembered = W.Get(o.Id) != o;
+            if (!remembered && o.IsUnit && game.Views.TryGetValue(o.Id, out var uv) && uv && uv.gameObject.activeInHierarchy)
             {
                 if (o.Kind != ZKind.Robot && MeshRect(o, out var mr)) return MinSize(Grow(mr, 3f * UiK), 22f * UiK);
                 float rad = o.Kind == ZKind.Robot ? 0.6f * OzHeroSquadView.Tall(o) : o.Kind == ZKind.Cannon ? 1.3f : 1.6f, hh = o.Kind == ZKind.Robot ? 1.85f * OzHeroSquadView.Tall(o) : 2.2f;   // KC4b: a hero's size
                 return MinSize(BoxRect(c, uv.transform.position, rad, hh), (o.Kind == ZKind.Robot ? 16f : 22f) * UiK);
             }
-            if (o.Kind == ZKind.Building && MeshRect(o, out var br)) return br;
+            if (!remembered && o.Kind == ZKind.Building && MeshRect(o, out var br)) return br;
             if (o.Type == ZWorld.DetailPropType && DetailPropHub.OfSim(o.Id) is DetailProp dp && dp && !dp.Broken)   // DV67: picked where the prop is drawn, its own height
                 return MinSize(BoxRect(c, dp.Foot, Mathf.Max(0.5f, dp.hitRadius), Mathf.Max(1f, dp.hitHeight)), 18f * UiK);
             float h = o.Kind == ZKind.Robot ? 1.8f : o.Kind == ZKind.Building ? 6f : o.Kind == ZKind.MapItem ? (o.Type == "hut" || o.Type.StartsWith("map_object", System.StringComparison.Ordinal) ? 2.2f : 1.2f) : 2.2f;   // ZF4: base-prop huts / cacti / blocks stand ~2 m; 1.5 issue 8: ordinal prefix
             var a = ZGame.PxToWorld(o.PosX, o.PosY); var b = ZGame.PxToWorld(o.PosX + o.WidthPix, o.PosY + o.HeightPix);
             float gy = game.GroundY((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f);
-            if (o.Kind == ZKind.Cannon && game.Views.TryGetValue(o.Id, out var tv) && tv && tv.OnTower)
+            if (!remembered && o.Kind == ZKind.Cannon && game.Views.TryGetValue(o.Id, out var tv) && tv && tv.OnTower)
             {   // crews_v2: a fort tower gun is drawn on its tower top (TowerMounts), ~9 m up and up to 3.7 m from its sim footprint:
                 // select / target / EXIT-test it where it is drawn
                 var d = tv.transform.position - (a + b) * 0.5f; d.y = 0f; a += d; b += d; gy = tv.transform.position.y;
@@ -313,6 +510,29 @@ namespace OpenZ
         /// and the lowest vertex (towers, gun, walls kept; ~1000 points at most), measured once, projected per frame (cached per frame).</summary>
         readonly Dictionary<int, Vector3[]> meshPts = new Dictionary<int, Vector3[]>();
         readonly Dictionary<int, (int frame, Rect r, bool ok)> ptsRect = new Dictionary<int, (int, Rect, bool)>();
+        readonly Dictionary<int, (int projection, Matrix4x4 model, Rect rect, bool valid)> buildingRects = new();
+        Camera projectedCamera;
+        Matrix4x4 projectedView, projectedLens;
+        Rect projectedViewport;
+        int projectionFrame = -1, projectionVersion;
+
+        int BuildingProjectionVersion(Camera camera, int frame)
+        {
+            if (projectionFrame == frame && projectedCamera == camera) return projectionVersion;
+            var view = camera.worldToCameraMatrix;
+            var lens = camera.projectionMatrix;
+            var viewport = camera.pixelRect;
+            if (projectedCamera != camera || !projectedView.Equals(view) || !projectedLens.Equals(lens) || !projectedViewport.Equals(viewport))
+            {
+                projectedCamera = camera;
+                projectedView = view;
+                projectedLens = lens;
+                projectedViewport = viewport;
+                projectionVersion++;
+            }
+            projectionFrame = frame;
+            return projectionVersion;
+        }
         static readonly List<Vector3> ptsTmp = new List<Vector3>();
         static Vector3[] Silhouette(List<Vector3> pts, Bounds lb)
         {
@@ -395,6 +615,7 @@ namespace OpenZ
                 }
                 if (!any) return false;
                 meshBox[o.Id] = mb = (t, lb); MeshBoxMeasures++;
+                buildingRects.Remove(o.Id);
                 meshPts[o.Id] = (!unit || o.IsShuttle) && ptsTmp.Count > 8 ? Silhouette(ptsTmp, lb) : null;   // DV118: the shuttle's frame is its silhouette too
                 ptsTmp.Clear();
             }
@@ -405,9 +626,16 @@ namespace OpenZ
                 var cm = Cam; bool ok = false;
                 if (cm)
                 {
-                    var l2w = OzPlayableShuttle.FrameL2W(o, mb.t); Vector2 smn = new Vector2(float.MaxValue, float.MaxValue), smx = new Vector2(float.MinValue, float.MinValue);
-                    bool oc = OutlineCacheOn && o.Kind == ZKind.Building && !o.IsShuttle;                    // 1.6 kit perf16_hover: the outline rectangle kept while camera and building stand still (View/PlayerInput.HoverSpeed.cs)
-                    if (oc && OutlineCached(o.Id, sil, cm, l2w, out var ocr, out var ocok)) { r = ocr; ptsRect[o.Id] = (f, r, ocok); return ocok; }
+                    var l2w = OzPlayableShuttle.FrameL2W(o, mb.t);
+                    bool building = o.Kind == ZKind.Building;
+                    int projection = building ? BuildingProjectionVersion(cm, f) : 0;
+                    if (building && buildingRects.TryGetValue(o.Id, out var cached) && cached.projection == projection && cached.model.Equals(l2w))
+                    {
+                        r = cached.rect;
+                        ptsRect[o.Id] = (f, r, cached.valid);
+                        return cached.valid;
+                    }
+                    Vector2 smn = new Vector2(float.MaxValue, float.MaxValue), smx = new Vector2(float.MinValue, float.MinValue);
                     if (!OzSilhouetteHull.Rect(o.Id, sil, cm, l2w, ref smn, ref smx, ref ok))                    // 1.5 kit issue8_slow_chip_picture: only the points that can be the outline's edge, the same box to the last bit (View/OzSilhouetteHull.cs); false = every point, as before
                     for (int i = 0; i < sil.Length; i++)
                     {
@@ -419,7 +647,7 @@ namespace OpenZ
                         r = Rect.MinMaxRect(smn.x, smn.y, smx.x, smx.y);
                         float ix = r.width * 0.02f, iy = r.height * 0.02f; r = Rect.MinMaxRect(r.xMin + ix, r.yMin + iy, r.xMax - ix, r.yMax - iy);   // the old 6 % inset was for the box overshoot
                     }
-                    if (oc) OutlineStore(o.Id, sil, l2w, r, ok);                                               // 1.6 kit perf16_hover
+                    if (building) buildingRects[o.Id] = (projection, l2w, r, ok);
                 }
                 ptsRect[o.Id] = (f, r, ok);
                 return ok;
@@ -450,6 +678,72 @@ namespace OpenZ
         }
 
         static bool OwnPickable(ZObject o, Team me) => o.Owner == me && !o.Destroyed && o.KillAt < 0 && (o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon);
+
+        internal void ResetReplayInspection()
+        {
+            InspectingReplayUnits = false;
+            Selection.Clear();
+            lDown = dragging = false;
+        }
+
+        void UpdateReplayInspection()
+        {
+            ApplyGhostSelection(SpectatorView);
+            if (game.Replay.InGap)
+            {
+                ResetReplayInspection();
+                return;
+            }
+            Selection.RemoveAll(selPrune ??= unit => !ReplayPickable(unit) || W.Get(unit.Id) != unit);
+            var mouse = Mouse.current;
+            if (mouse == null || !Cam || DuelRuntime.I?.Menus.ReplayAllowsUnitInspection != true)
+            {
+                lDown = dragging = false;
+                return;
+            }
+            Vector2 point = mouse.position.ReadValue();
+            bool overUi = EventSystem.current?.IsPointerOverGameObject() == true || OpenZHud.I && OpenZHud.I.IsOverUi(point);
+            if (mouse.leftButton.wasPressedThisFrame && !overUi && InView(point))
+            {
+                InspectingReplayUnits = true;
+                lDown = true;
+                dragging = false;
+                boxStart = point;
+                additive = OzBindings.AdditiveSelectionHeld(Keyboard.current);
+                if (!additive) Selection.Clear();
+            }
+            if (!lDown) return;
+            dragging |= (point - boxStart).sqrMagnitude > BoxSqr;
+            if (mouse.leftButton.isPressed) return;
+            if (mouse.leftButton.wasReleasedThisFrame && !overUi) CollectReplayUnits(point);
+            lDown = dragging = false;
+        }
+
+        static bool ReplayPickable(ZObject unit) => unit != null && unit.IsUnit && !unit.Destroyed && unit.KillAt < 0;
+
+        void CollectReplayUnits(Vector2 point)
+        {
+            var box = Rect.MinMaxRect(Mathf.Min(boxStart.x, point.x), Mathf.Min(boxStart.y, point.y),
+                Mathf.Max(boxStart.x, point.x), Mathf.Max(boxStart.y, point.y));
+            ZObject closest = null;
+            float distance = float.PositiveInfinity;
+            foreach (var unit in W.Objects)
+            {
+                if (!ReplayPickable(unit)) continue;
+                var bounds = ScreenRect(unit);
+                var head = PickHead(unit) ?? unit;
+                if (dragging)
+                {
+                    if (box.Overlaps(bounds) && !Selection.Contains(head)) Selection.Add(head);
+                }
+                else if (bounds.Contains(point) && (bounds.center - point).sqrMagnitude < distance)
+                {
+                    closest = head;
+                    distance = (bounds.center - point).sqrMagnitude;
+                }
+            }
+            if (closest != null && (!additive || !Selection.Remove(closest))) Selection.Add(closest);
+        }
 
         void CollectBox(Vector2 mp)
         {
@@ -554,7 +848,7 @@ namespace OpenZ
         ZObject HoverAt(Vector2 mp)
         {
             ZObject h = null, hu = null;
-            bool far = HoverPreCull && FarBegin();                                                         // 1.3 item 39: the pre-cull of objects far from the pointer (View/PlayerInput.HoverCull.cs)
+            bool far = HoverPreCull && FarBegin(mp);
             int treeX = -100000, treeY = -100000;                                                          // DV88: the tile under the pointer (levels with trees that can be felled only)
             if (W.TreeTiles.Count > 0 && game.GroundPoint(Cam.ScreenPointToRay(mp), out var treeAt)) { var tp = ZGame.WorldToPx(treeAt); treeX = tp.x >> 4; treeY = tp.y >> 4; }
             var kbd = Keyboard.current; bool forceBridge = kbd != null && kbd.ctrlKey.isPressed;
@@ -563,10 +857,30 @@ namespace OpenZ
             bool craneSel = false; foreach (var s in Selection) if (s != null && s.Type == "crane" && s.Owner == game.player && !s.Destroyed) { craneSel = true; break; }
             // vehicles were never hover targets, so an own APC with room gave neither the ENTER cursor nor the Enter order (DV15)
             bool robotSel = false; foreach (var s in Selection) if (s != null && s.Kind == ZKind.Robot && s.Owner == game.player && !s.Destroyed) { robotSel = true; break; }
-            foreach (var o in W.Objects)
+            var world = W;
+            var objects = world.Objects;
+            bool groupRocks = far && groundOk && !BothSides && !world.DuelIsReplica;
+            if (groupRocks) EnsureRockRuns(world);
+            int runIndex = 0;
+            float groundExtent = (groundHi + ItemTopM - groundLo) * 0.5f;
+            for (int i = 0; i < objects.Count; i++)
             {
+                if (groupRocks && runIndex < rockRuns.Count && rockRuns[runIndex].Start == i)
+                {
+                    var run = rockRuns[runIndex++];
+                    var middle = (run.Min + run.Max) * 0.5f;
+                    var extent = (run.Max - run.Min) * 0.5f;
+                    if (FootprintOutside(new Vector3(middle.x, groundLo + groundExtent, middle.y), extent.x, groundExtent, extent.y))
+                    {
+                        i = run.End - 1;
+                        continue;
+                    }
+                }
+                var live = objects[i];
+                var o = OzRadarLoss.Presented(live);
+                bool remembered = o != live;
                 if ((o.Destroyed && o.Kind != ZKind.Building) || (o.IsMinion && o.Owner == game.player && !BothSides)) continue;   // DV16: an ENEMY squad member is a target (Zod hovers minions too); only our own minions are skipped; 1.2 item 6: in the playground every member (both teams pick)
-                if (OzFogOfWar.Covers(o)) continue;                                                        // 1.4 FOG OF WAR: nothing of another side in ground not explored yet is hovered or clicked (View/OzFogOfWar.cs); always false with the fog off
+                if (!remembered && OzFogOfWar.Covers(o)) continue;
                 if (o.BlockTiles != null && W.IsTreeTile(o) && (Mathf.Abs((o.LocX >> 4) - treeX) > 8 || Mathf.Abs((o.LocY >> 4) - treeY) > 8)) continue;   // DV88: a tree more than 8 tiles from the pointer cannot be under it (its pick box is at most 4.5 m high): no pick box is worked out for it
                 // target only when explicitly ordered (Ctrl held = attack)
                 if (o.IsBridge && !forceBridge && !(craneSel && o.Destroyed)) continue;
@@ -575,8 +889,17 @@ namespace OpenZ
                                    o.Type == "hut" || o.Type.StartsWith("map_object", System.StringComparison.Ordinal) /* 1.5 issue 8: ordinal, the same answer for the ASCII type names without the culture lookup a frame per object */ || /* ZF4 / BP3: huts (base props), cacti, boulders, blocks: Zod hovers every object (zplayer_events.cpp:129-141) */
                                    ((o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon) && (BothSides || o.Owner != game.player)) ||   /* 1.2 item 6: every unit in the playground */
                                    (robotSel && o.Owner == game.player && o.CanTakePassengers(game.player));   // (11): an own APC with room
-                if (interesting && !(far && HoverFar(o, mp)) && ScreenRect(o).Contains(mp)) { if (o.IsUnit && !o.Destroyed) hu = o; else h = o; }   // 1.3 item 39: an object whose pick box cannot reach the pointer is not asked for it
+                if (interesting && !(far && !remembered && HoverFar(o, mp)) && ScreenRect(o).Contains(mp)) { if (o.IsUnit && !o.Destroyed) hu = o; else h = o; }   // 1.3 item 39: an object whose pick box cannot reach the pointer is not asked for it
             }
+            var memory = OzRadarLoss.I;
+            if (memory && memory.ShowsMemory)
+                foreach (var entry in memory.Contacts)
+                {
+                    if (world.Get(entry.Key) != null || !memory.TryKnownObject(entry.Key, out var item) ||
+                        item.Destroyed || !ScreenRect(item).Contains(mp)) continue;
+                    if (item.IsUnit) hu = item;
+                    else h = item;
+                }
             h = OzUeBoxes.Pick(Cam, mp, h);                                                              // 1.5 ue_boxes: the Unit editor's box on its level (View/OzUeObstacleView.Box.cs); h unchanged in every level
             return hu ?? h ?? OzUeHooks.PlatformUnder(mp);                                               // 1.3 the Unit editor: with Ctrl held the ramp platform under the pointer is the target (View/OzUeHooks.cs); null in every level
         }
@@ -587,7 +910,7 @@ namespace OpenZ
             if (u.U == null) return false;
             double r = u.U.attack_radius + W.S.agro_distance;
             foreach (var o in W.Objects)
-                if ((o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon) && o.Owner != Team.Neutral && o.Owner != u.Owner && !o.Destroyed
+                if ((o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon) && o.Owner != Team.Neutral && !W.AreAllied(u.Owner, o.Owner) && !o.Destroyed && !OzFogOfWar.Covers(o)
                     && (o.CenterX - u.CenterX) * (double)(o.CenterX - u.CenterX) + (o.CenterY - u.CenterY) * (double)(o.CenterY - u.CenterY) <= r * r)
                     return true;
             return false;
@@ -599,19 +922,47 @@ namespace OpenZ
 
         ZWaypoint BuildWaypoint(ZObject u, ZObject h, int x, int y, bool ctrl, bool alt)
         {
-            var wp = ZWaypoint.Move(x, y, !NearHostiles(u)); OzIceObeyNote.Mark(W, ref wp); /* 1.6 kit l10_ice_orders (N36): Sim/ZWorld.IceObey.cs */
+            var wp = ZWaypoint.Move(x, y, !NearHostiles(u));
+            if (W.IceLive || W.ColdSwimLive) OzIceObeyNote.Mark(W, ref wp);
             if (ctrl) { wp.attackTo = true; wp.fightOnWay = true; }                     // b49: Ctrl = the unit may leave its way to fight what it meets (Sim/ZObject.Calm.cs)
             if (ctrl) wp.forceFire = true;                                              // DV113: Ctrl = force fire: a Pyro flames the building or bridge it is sent at (Sim/ZObject.PyroForceBurn.cs)
             if (alt) wp.attackTo = false;
-            if (h == null) { IceFordClick(u, x, y, ctrl, ref wp); return wp; }   /* 1.6 kit l10_ford_attack (N39): Sim/ZWorld.IceFordAttack.cs */
+            if (h == null)
+            {
+                IceFordClick(u, x, y, ctrl, ref wp);
+                return wp;
+            }
             wp.refId = h.Id;
-            if (h.Type == "flag") return wp;                                                // move onto the flag = capture
-            bool notOurs = BothSides ? h.Owner != u.Owner : h.Owner != game.player;   // 1.2 item 6: per unit in the playground (red units attack a blue one, blue units move to it)
+            bool notOurs = !W.AreAllied(BothSides ? u.Owner : game.player, h.Owner);
+            if (h.Type == "flag")
+            {
+                if (!notOurs && h.Owner != u.Owner)
+                {
+                    if (u.IsShuttle || !u.CanMove || !W.CanCaptureFlag(u.Owner, h)) return new ZWaypoint { mode = WpMode.None };
+                    wp.x = h.CenterX; wp.y = h.CenterY;
+                }
+                return wp;
+            }
             // zplayer.cpp:2746-2881 special rows
             // orders never divert to fight on the way (Zod's attackTo diversion hijacked them, zobject.cpp:2561/2645)
             if (u.CanBeRepaired() && h.CanRepairUnit(u.Owner)) { wp.mode = WpMode.UnitRepair; wp.attackTo = false; wp.x = h.CenterX - 8; wp.y = h.CenterY; return wp; }
-            if (u.Type == "crane" && h.CanBeRepairedByCrane(u.Owner) && h.GetCraneCenter(out int kx, out int ky)) { wp.mode = WpMode.CraneRepair; wp.attackTo = false; wp.x = kx; wp.y = ky; return wp; }
-            if ((u.Kind == ZKind.Robot || u.Kind == ZKind.Vehicle) && h.CanEnterFort(u.Owner) && FortEnterClick(h, x, y, ctrl)) { wp.mode = WpMode.EnterFort; wp.attackTo = false; return wp; }   // 1.4: Zod's door, the gate zone, the fort's body without Ctrl (View/PlayerInput.FortGate.cs)
+            if (u.Type == "crane" && h.CanBeRepairedByCrane(u.Owner) && h.GetCraneCenter(out int kx, out int ky)) {
+                wp.mode = WpMode.CraneRepair; wp.attackTo = false; wp.x = kx; wp.y = ky;
+                if (W.Get(h.Id) != h && h.GetCraneEntrance(out int ax, out int ay, out int bx, out int by))
+                {
+                    bool first = (new Vector2(ax - u.CenterX, ay - u.CenterY)).sqrMagnitude <=
+                        (new Vector2(bx - u.CenterX, by - u.CenterY)).sqrMagnitude;
+                    wp.x = first ? ax : bx; wp.y = first ? ay : by;
+                }
+                return wp;
+            }
+            if (ctrl && !notOurs && h.Owner != u.Owner && !h.Destroyed && (h.IsUnit || h.Kind == ZKind.Building))
+                return new ZWaypoint { mode = WpMode.None };
+            if ((u.Kind == ZKind.Robot || u.Kind == ZKind.Vehicle) && h.CanEnterFort(u.Owner) && FortEnterClick(h, x, y, ctrl)) {
+                wp.mode = WpMode.EnterFort; wp.attackTo = false;
+                if (W.Get(h.Id) != h && h.GetCreationMovePoint(out int ex, out int ey)) { wp.x = ex; wp.y = ey; }
+                return wp;
+            }   // 1.4: Zod's door, the gate zone, the fort's body without Ctrl (View/PlayerInput.FortGate.cs)
             if (h.Destroyed) { wp.refId = -1; return wp; }                                     // rubble: just move there
             // captures it, as in Zod); only Ctrl (force attack) attacks it
             if ((h.Kind == ZKind.Building && h.Owner == Team.Neutral && !ctrl) || OzUeHooks.PlainObstacleClick(h, ctrl)) { wp.refId = -1; W.BoxClickPoint(h, ref wp.x, ref wp.y); return wp; }   // 1.2 item 6: the playground's holo obstacle too (Ctrl attacks it)
@@ -759,7 +1110,7 @@ namespace OpenZ
                 if (only == null || kv.Key == only)
                 {
                     int kept = kv.Key.CanOverwriteWP() || ZWorld.IsLavaWalk(kv.Key.Waypoints[0]) ? 0 : 1;
-                    if (W.SendWaypoints(SideOf(kv.Key), kv.Key, kv.Value)) { bool tookIt = kv.Key.Waypoints.Count > kept; if (tookIt && kv.Key.Kind == ZKind.Robot) robots = true; if (tookIt) took++; watched.Add(kv.Key); }   // 1.2 item 6: each unit's own team in the playground; 1.3 item 29: only a robot that took the order answers it
+                    if (W.SendWaypoints(SideOf(kv.Key), kv.Key, kv.Value)) { bool tookIt = W.DuelDefersOrders || kv.Key.Waypoints.Count > kept; if (tookIt && kv.Key.Kind == ZKind.Robot) robots = true; if (tookIt) took++; watched.Add(kv.Key); }   // 1.2 item 6: each unit's own team in the playground; 1.3 item 29: only a robot that took the order answers it
                 }
             OzOrderWatch.Watch(W, watched);                                                                // 1.3 item 29: looked at again 1 s of battle time later (View/OzOrderWatch.cs)
             if (took == 0 && pending.Count > 0) AudioDirector.UI("ui_order_invalid");                   // every waypoint refused (cannot attack / enter that)
@@ -773,9 +1124,21 @@ namespace OpenZ
         static Texture2D white;
         void OnGUI()
         {
-            if (!lDown || !dragging || Mouse.current == null) return;
+            Vector2 a, b;
+            if (IsSpectator && !InspectingReplayUnits)
+            {
+                var view = SpectatorView;
+                if (view == null || !view.Box || !view.HasMouse) return;
+                a = new Vector2(view.BoxX * Screen.width, view.BoxY * Screen.height);
+                b = new Vector2(view.MouseX * Screen.width, view.MouseY * Screen.height);
+            }
+            else
+            {
+                if (!lDown || !dragging || Mouse.current == null) return;
+                a = boxStart;
+                b = Mouse.current.position.ReadValue();
+            }
             if (!white) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
-            Vector2 a = boxStart, b = Mouse.current.position.ReadValue();
             var r = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Screen.height - Mathf.Max(a.y, b.y), Mathf.Max(a.x, b.x), Screen.height - Mathf.Min(a.y, b.y));
             GUI.color = new Color(1, 1, 1, 0.08f); GUI.DrawTexture(r, white);
             GUI.color = new Color(1, 1, 1, 0.9f);

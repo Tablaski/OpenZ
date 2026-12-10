@@ -40,8 +40,11 @@ namespace OpenZ.Sim
 
         /// <summary>DV65: v may drive into r (and r walk into v) without the spacing gate: a moving crewed vehicle and an enemy robot.</summary>
         public static bool RunOverPair(ZObject v, ZObject r) =>
+            CanRunOver(v, r) && ZPathing.Moving(v);
+
+        internal static bool CanRunOver(ZObject v, ZObject r) =>
             RunOverDeviation && v != null && r != null && v.Kind == ZKind.Vehicle && r.Kind == ZKind.Robot && v.Owner != Team.Neutral && r.Owner != Team.Neutral
-            && v.Owner != r.Owner && v.Drivers.Count > 0 && ZPathing.Moving(v) && !r.IsFortDefender && !r.IsEvilZod;
+            && v.Owner != r.Owner && v.World?.AreAllied(v.Owner, r.Owner) != true && v.Drivers.Count > 0 && !r.IsFortDefender && !r.IsEvilZod;
 
         /// <summary>ZWorld.Tick after the pathing layer's end of tick: hull contacts of moving crewed vehicles with enemy robots.</summary>
         void RunOverTick()
@@ -49,15 +52,17 @@ namespace OpenZ.Sim
             if (!RunOverDeviation) return;
             int n = Objects.Count;
             bool fast = PerfFastRules;                                                   // 1.3 item 25: the robots of Objects[0..n) listed once, same order (Sim/ZWorld.PerfRules.cs)
-            if (fast) ListRunOverRobots(n);
+            if (fast) ListRunOverRobots();
             for (int i = 0; i < n && i < Objects.Count; i++)
             {
                 var v = Objects[i];
                 if (v.Kind != ZKind.Vehicle || v.Destroyed || v.KillAt >= 0 || v.Owner == Team.Neutral || v.Drivers.Count == 0) continue;
                 if (!ZPathing.Moving(v) || v.PathHeld || v.RealMoveSpeed <= 0) continue;
-                double dl = Math.Sqrt((double)v.Dx * v.Dx + (double)v.Dy * v.Dy);
+                double vx = v.UsesDodgeRadar ? v.BehaviorStepDx : v.Dx;
+                double vy = v.UsesDodgeRadar ? v.BehaviorStepDy : v.Dy;
+                double dl = Math.Sqrt(vx * vx + vy * vy);
                 if (dl < 1e-6) continue;
-                double hx = v.Dx / dl, hy = v.Dy / dl, px = -hy, py = hx;
+                double hx = vx / dl, hy = vy / dl, px = -hy, py = hx;
                 double halfLen = ZPathing.VehicleRadiusOf(v.Type), halfW = halfLen * RunOverHalfWidth;
                 bool listed = fast && roRemoves == objRemoves;                           // (nothing leaves Objects during the pass; if it ever did, Objects itself as before)
                 var nbl = NbRunOverNear(v, n);                                           // 1.4 speed-up 5 (Sim/ZWorld.NeighbourGrid.cs): only the units in the 40 px box of the hull, same order
@@ -65,7 +70,8 @@ namespace OpenZ.Sim
                 for (int j = 0; j < m && (nbl != null || listed || j < Objects.Count); j++)
                 {
                     var r = nbl != null ? nbl[j] : listed ? roRobots[j] : Objects[j];
-                    if (r.Kind != ZKind.Robot || r.Destroyed || r.KillAt >= 0 || r.Health <= 0 || r.Owner == Team.Neutral || r.Owner == v.Owner) continue;   // never the own team
+                    if (r.Kind != ZKind.Robot || r.Destroyed || r.KillAt >= 0 || r.Health <= 0 || r.Owner == Team.Neutral ||
+                        v.Owner == r.Owner || AreAllied(v.Owner, r.Owner)) continue;
                     if (r.IsFortDefender || r.PathInBuildingStage || r.FortRushOn || r.IsEvilZod) continue;
                     if (r.DriverOutOnHull) continue;                                                       // 1.4 DV171 final fix: a driver held while he climbs out of a tank is on its hull, not on the ground: not run over until his hold ends (Sim/ZObject.VehicleExit.cs)
                     double rx = r.CenterX - v.CenterX, ry = r.CenterY - v.CenterY;
@@ -86,7 +92,7 @@ namespace OpenZ.Sim
                             r.KnockAt = Time; r.KnockUntil = Time + KnockBaseSec + KnockSpreadSec * (h % 1000u) / 1000.0;
                         }
                         int hurt = Math.Max(1, (int)(r.MaxHealth * (glancing ? RunOverGlanceFrac : RunOverHurtFrac)));   // head-on 25 %, glancing 10 % (never below 1 HP)
-                        r.SetHealth(Math.Max(1, r.Health - hurt));
+                        r.SetHealth(Math.Max(1, r.Health - hurt), v.Id);
                         r.LastEnemyHit = Time;
                         RunOverHits++; if (glancing) RunOverGlances++;
                         Events.Add(new ZEvent { type = ZEventType.RunOverHit, objId = r.Id, otherId = v.Id, x = r.CenterX, y = r.CenterY, value = hurt, flag = glancing });
@@ -95,7 +101,7 @@ namespace OpenZ.Sim
                     if (Time - r.RunOverAt < RunOverSquashDelay) continue;                                // he falls first
                     if (Math.Abs(lat) > halfW * RunOverSquashLat || along > halfLen * RunOverSquashAlong || along < -halfLen * 0.6) continue;
                     r.Squashed = true;                                                                     // driven over: flattened
-                    r.SetHealth(0);
+                    r.SetHealth(0, v.Id);
                     UpdateObjectHealth(r, v.Id);                                                           // Death event, veterancy credit to the crew
                     RunOverSquashes++;
                 }

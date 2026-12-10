@@ -25,7 +25,7 @@ namespace OpenZ
             int k = W.IceFordAttackSlabAt(x, y);
             if (k < 0) return;
             wp.mode = WpMode.Attack; wp.refId = ZWorld.IceFordAttackRef(k);
-            if (ZWorld.IceFordBurn && u.PyroBurnShooter && !(iceFordBurnNoted.TryGetTarget(out var wasB) && ReferenceEquals(wasB, W)))
+            if (ZWorld.IceFordBurn && u.IceFordPyroShooter && !(iceFordBurnNoted.TryGetTarget(out var wasB) && ReferenceEquals(wasB, W)))
             {   // kit l10_ford_burn: once per match, at the first Pyro on a ford
                 iceFordBurnNoted.SetTarget(W);
                 var sl = W.IceSlabs[k];
@@ -58,7 +58,7 @@ namespace OpenZ
             for (int i = 0; i < Selection.Count; i++)
             {
                 var u = Selection[i];
-                if (u != null && !u.Destroyed && Mine(u.Owner) && u.PyroBurnShooter && u.CanAttack()) return true;
+                if (u != null && !u.Destroyed && Mine(u.Owner) && u.IceFordPyroShooter && u.CanAttack()) return true;
             }
             return false;
         }

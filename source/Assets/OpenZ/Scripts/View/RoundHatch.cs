@@ -44,6 +44,8 @@ namespace OpenZ
                                    plate = true, plateHx = 0.64f, plateHz = 0.66f, plateRc = 0.18f, plateTop = 0.035f, plateBottom = -0.26f, lidR = 0.485f },
             ["heavy"] = new Spec { parent = "HeavyTankTurretYaw", prefix = "heavy_", center = new Vector3(0f, 0.758f, 0.92f), tilt = 0f,
                                    rOut = 0.44f, rIn = 0.35f, bottom = -0.04f, top = 0.36f, floor = 0.29f, plate = false, lidR = 0.425f },
+            [OpenZ.Sim.ZFlameTank.Type] = new Spec { parent = OzFlameTankView.TurretNode, prefix = OzFlameTankView.HatchPrefix,
+                                   center = new Vector3(-.10f, .97f, -.04f), rOut = .39f, rIn = .32f, bottom = -.14f, floor = -.085f, lidR = .36f, yaw = 180f },
             [OzBigTanks.Mammoth] = new Spec { parent = "MammothTurretYaw", prefix = "mammoth_", center = new Vector3(0f, 1.0f, 0.4f), tilt = 0f,   // 1.5 DV180 / DV181: the modelled hatch (x_v2_HatchFrame) is used; the collar numbers are the fallback only
                                    rOut = 0.50f, rIn = 0.40f, bottom = 0.005f, top = 0.11f, floor = -0.26f, plate = false, lidR = 0.485f },
             [OzBigTanks.Bizon] = new Spec { parent = "BizonTurretYaw", prefix = "bizon_", center = new Vector3(0f, 1.0f, 0.4f), tilt = 0f,

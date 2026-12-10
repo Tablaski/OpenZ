@@ -62,6 +62,10 @@ Shader "OpenZ/TeamLit"
         _TopMin ("Plateau blend start (normal.y)", Range(0,1)) = 0.62
         _TopMax ("Plateau blend end (normal.y)", Range(0,1)) = 0.8
         _TriScale ("Triplanar horizontal scale (1/m)", Float) = 0.045
+        [HideInInspector] _OzAiRockV5 ("AI map V5 rock profile", Float) = 0
+        [HideInInspector] _OzAiRockV5Detail ("Generated rock surface detail", Float) = 0
+        [HideInInspector] _OzAiV5GroundPaint ("Adjacent AI map ground", 2D) = "white" {}
+        [HideInInspector] _OzAiV5GroundRect ("AI map ground UV bounds", Vector) = (0,0,0,0)
         _TriHeight ("Triplanar strata height (m per texture)", Float) = 18
         _SatScale ("Non-team Saturation Scale", Range(0,2)) = 1
         _ValScale ("Non-team Value Scale", Range(0,2)) = 1
@@ -87,13 +91,14 @@ Shader "OpenZ/TeamLit"
         [HideInInspector] _OZHeatInBand ("Robot in lava: 1 = its own heat (_OZHeat) glows only inside the lava band (per renderer from OzLavaWade)", Range(0, 1)) = 0
         _OZPanel ("Team panel rect, mesh space (cx, cz, half x, half z)", Vector) = (0, 0, 0, 0)
         _OZPanelY ("Team panel: from mesh y, edge soft, corner, strength", Vector) = (0, 0, 0, 0)
+        _OZTeamArmor ("Full armor team paint", Float) = 0
         _OZFortPaint ("TG2 fort palette on tower guns: cream (linear) + w: reference luminance, 0 = off", Vector) = (0, 0, 0, 0)
         [HideInInspector] _OZEmptyV1 ("k98b empty v2 like v1: x 0 off / 1 vehicle / 2 gun (per renderer, TeamPaint)", Vector) = (0, 0, 0, 0)
         [HideInInspector] _OZEmptyDisc ("item 198: a round lighter part of the empty v2 look: mesh x, z, radius, step (per renderer)", Vector) = (0, 0, 0, 0)
         [Header(Misc)]
         [Toggle] _FlatShade ("Flat low-poly facets (face normals)", Float) = 0
         _NightClass ("Night class (night_v2): -1 auto, 0 environment, 1 unit, 2 building, 3 map item", Float) = -1
-        _SnowOff ("No snow layer on level 10 (1.6 kit l10_u3; 1 = none, the penguins)", Float) = 0
+        _SnowOff ("Exclude this material from The Wall's snow cover", Float) = 0
         [Header(unitlook_v2 clean unit shading set by OpenZ Look Unit look v2)]
         [Toggle] _UnitLook ("Unit look: clean unit shading (OpenZUnitLook.hlsl)", Float) = 0
         [Toggle] _PaintFromAlpha ("Unit look: paint mask = texture alpha (the *_clean.png albedos)", Float) = 0
@@ -146,6 +151,9 @@ Shader "OpenZ/TeamLit"
             half _TeamLift;
             half _Triplanar; half _TriVertical; half _TopBlend; half4 _TopColor; half _TopMin; half _TopMax;
             float _TriScale;
+            float _OzAiRockV5;
+            float _OzAiRockV5Detail;
+            float4 _OzAiV5GroundRect;
             float _TriHeight;
             half _SatScale;
             half _ValScale;
@@ -167,10 +175,10 @@ Shader "OpenZ/TeamLit"
             half _OZHeatInBand;   // 1.3 row 17 tail: 1 on a robot OzLavaWade writes: its own heat glows only inside the lava band
             float4 _OZPanel;
             float4 _OZPanelY;
+            float _OZTeamArmor;
             float4 _OZFortPaint;   // TG2 (TeamPaint.FortPalette)
             half _FlatShade;
             half _NightClass;   // night_v2
-            half _SnowOff;   // 1.6 kit l10_u3: 1 = no snow on objects here
             half _UnitLook; half _PaintFromAlpha; half4 _UnitRamp; half4 _UnitShade; half4 _UnitKick;   // unitlook_v2
             half _SeeThru;
             half _OZCamFade;   // K440: the cut near the game camera (OzShuttleCamFade, per renderer; 0 = drawn as always)
@@ -180,6 +188,7 @@ Shader "OpenZ/TeamLit"
             float4 _OzWindPalm; float4 _OzWindPalm2;   // palm_wind (PalmWind.cs run-time palm copies only; w 0 = still)
             float4 _OZEmptyV1;   // k98b, items 170 / 170b / 170c: the empty v2 look (per renderer, View/OzV2EmptyLook.cs)
             float4 _OZEmptyDisc;   // item 198: a hatch drawn in the turret mesh: mesh x, z, radius (m), its step over the body grey
+            half _SnowOff;
         CBUFFER_END
         float _OZLavaY;   // DV152 level 7: the lava surface height (global, View/OzLava.cs); the heat glow is strongest there
         // night package (NightGrade): 0 by day .. 1 at night, and the cool moonlit rim colour (linear), globals
@@ -319,6 +328,7 @@ Shader "OpenZ/TeamLit"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fragment _ OZ_L10_WINTER
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -331,9 +341,13 @@ Shader "OpenZ/TeamLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "OpenZNightV2.hlsl"                                            // night_v2: night classes, day-sky reflection fix
             #include "OpenZWet.hlsl"                                                // weather_l17_v1: rain wetness (globals; 0 = dry = unchanged)
+            #include "OzAiTerrainV5.hlsl"
+            TEXTURE2D(_OzAiV5GroundPaint);
             #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
             #include "OpenZRust.hlsl"
-            #include "OzSnowCover.hlsl"   // 1.6 kit l10_u3: snow on objects (_OzSnowAmount 0 = unchanged)
+            #if defined(OZ_L10_WINTER)
+            #include "OzSnowCover.hlsl"
+            #endif
 
             // the sun's normal-offset shadow bias moves from the CASTER to the RECEIVER. URP's ApplyShadowBias pushed every caster
             // vertex inward along its OWN normal; the cliffs, rocks, radar and every flat-shaded low-poly model carry split normals
@@ -713,6 +727,14 @@ Shader "OpenZ/TeamLit"
                     teamMask = max(hTeam, hTop) * hOwned;
                     panel = teamMask;
                 }
+                if (_OZTeamArmor > 0.5)
+                {
+                    half armorShare = saturate(_OZTeamVivid.w - 1.0);
+                    half armorShade = lerp(0.78, 1.12, saturate(RgbToHsv(preTeam).z * 2.0));
+                    albedo = lerp(albedo, (half3)_OZTeamVivid.rgb * armorShade, armorShare);
+                    panel = max(panel, armorShare);
+                    teamMask = max(teamMask, armorShare);
+                }
                 half ozRust = 0;
                 if (_Rust > 0.001)
                     albedo = OZRustOverlay(albedo, float3(i.objXZ.x, i.objY, i.objXZ.y), normalize(i.normalWS), i.positionWS, _Rust, _RustWaterY, _RustScale, ozRust);
@@ -722,6 +744,21 @@ Shader "OpenZ/TeamLit"
                     albedo += _DarkColor.rgb * (1 - smoothstep(0.0, _DarkThreshold, lum)) * (1 - teamMask);
                 }
 
+                float materialHeight = 0;
+                if (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5))
+                {
+                    float pixel = max(length(ddx(i.positionWS)), length(ddy(i.positionWS)));
+                    materialHeight = V5Rock(albedo, i.positionWS, normalize(i.normalWS), _OzAiRockV5, pixel, _OzAiRockV5Detail);
+                    if (_OzAiV5GroundRect.z > 0)
+                    {
+                        float2 uv = (i.positionWS.xz - _OzAiV5GroundRect.xy) * _OzAiV5GroundRect.zw;
+                        float edge = V5Noise(i.positionWS.xz * 1.8 + i.positionWS.y * .5);
+                        float talus = (1 - smoothstep(.20,1.22,i.positionWS.y - edge * .33)) *
+                            smoothstep(-.30,-.01,i.positionWS.y) * (.32 + .50 * edge);
+                        half3 sediment = SAMPLE_TEXTURE2D(_OzAiV5GroundPaint,sampler_BaseMap,saturate(uv)).rgb;
+                        albedo = lerp(albedo,sediment * (.82 + .17 * edge),talus);
+                    }
+                }
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo; s.alpha = 1; s.metallic = _Metallic * (1 - teamMask); s.smoothness = _Smoothness;
                 s.occlusion = 1; s.emission = _EmissionColor.rgb; s.normalTS = half3(0, 0, 1);
@@ -731,7 +768,11 @@ Shader "OpenZ/TeamLit"
                     s.metallic = mm.r * (1 - teamMask); s.smoothness = mm.a;
                 }
                 s.smoothness = lerp(s.smoothness, 0.06h, ozRust); s.metallic *= 1 - ozRust;
-                [branch] if (_OzSnowAmount > 0.001 && _SnowOff < 0.5 && (OZNightClass() < 0.5 || abs(OZNightClass() - 2.0) < 0.5)) OzSnowCoverApply(s, i.positionWS, normalize(i.normalWS), teamMask, OZNightClass() > 1.5 ? (half)0.25 : (half)0.0);   // 1.6 kit l10_u3: snow on objects (level 10): environment and buildings only, never units or map items (crates and pick-ups stay readable)
+            #if defined(OZ_L10_WINTER)
+                half snowClass = OZNightClass();
+                [branch] if (_OzSnowAmount > 0.001 && _SnowOff < 0.5 && (snowClass < 0.5 || abs(snowClass - 2.0) < 0.5))
+                    OzSnowCoverApply(s, i.positionWS, normalize(i.normalWS), teamMask, snowClass > 1.5 ? (half)0.25 : (half)0.0);
+            #endif
 
                 // fort_v2: emission map (windows, roof lamps), faded in with the night; black tint = off (default)
                 s.emission += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionMapColor.rgb
@@ -753,6 +794,8 @@ Shader "OpenZ/TeamLit"
                     float3 fn = normalize(cross(ddy(i.positionWS), ddx(i.positionWS)));
                     d.normalWS = dot(fn, d.normalWS) < 0 ? -fn : fn;
                 }
+                if (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5))
+                    d.normalWS = V5Normal(d.normalWS, i.positionWS, materialHeight);
                 d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 // shadow_fix 01: receiver-side normal offset along the geometric normal (the facet normal when _FlatShade, never the normal map)
                 float3 ozShadowN = _FlatShade > 0.5 ? (float3)d.normalWS : (float3)NormalizeNormalPerPixel(i.normalWS);

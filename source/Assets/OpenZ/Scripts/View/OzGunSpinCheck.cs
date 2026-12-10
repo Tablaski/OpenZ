@@ -18,8 +18,6 @@ namespace OpenZ
     ///  S1 the spinning flight with the rule on is 0.65-0.75 of the one with it off (mean per type), the spin speed range the same (300-620 deg/s);
     ///  S2 (default way) every landing within 0.05 s of its rules' blast, with the rule on and off;
     ///  S3 only guns and howitzers changed: a gatling and a missile cannon toss at their own old moment (rule on: their flight = blast - toss).
-    ///  1.6 kit fx16_gatling_head_spin: with GunSpin.ShortOn S3 is the missile cannon only, and S4: the gatling's head flies at most GunSpin.ShortFlight
-    ///  and (default way) lands within 0.1 s of its rules' blast.
     /// The units it made are removed at the end. Output: <see cref="Folder"/>. Test only.
     /// </summary>
     public sealed class OzGunSpinCheck : MonoBehaviour
@@ -87,10 +85,7 @@ namespace OpenZ
             var gh = recs.Where(x => x.type == "gun" || x.type == "howitzer").Where(x => x.start >= 0 && x.flight >= 0 && x.blast >= 0).ToList();
             v.Add(Verdict(GunSpin.EndsSooner || (gh.Count > 0 && gh.All(x => Mathf.Abs(x.start + x.flight - x.blast) <= 0.05f)),
                 $"S2 landing on the rules' blast: worst {F(gh.Count == 0 ? -1 : gh.Max(x => Mathf.Abs(x.start + x.flight - x.blast)))} s over {gh.Count} tosses{(GunSpin.EndsSooner ? " (the other way is set: lands sooner by design)" : "")}"));
-            var others = recs.Where(x => (x.type == "gatling" && !GunSpin.ShortOn) || x.type == "missile_cannon").ToList();   // 1.6 kit fx16_gatling_head_spin: the gatling has its own row (S4)
-            var gat = recs.Where(x => x.type == "gatling" && x.rule && x.flight >= 0).ToList();
-            if (GunSpin.ShortOn) v.Add(Verdict(gat.Count > 0 && gat.All(x => x.flight <= GunSpin.ShortFlight + 0.1f && (GunSpin.EndsSooner || (x.blast >= 0 && Mathf.Abs(x.start + x.flight - x.blast) <= 0.1f))),
-                $"S4 gatling head (kit fx16_gatling_head_spin): flight at most {F(GunSpin.ShortFlight)} s, landing on the rules' blast: {string.Join(", ", gat.Select(x => "toss " + F(x.start) + " s, flight " + F(x.flight) + " s (was " + F(x.oldFlight) + " s), blast " + F(x.blast) + " s"))}"));
+            var others = recs.Where(x => x.type == "gatling" || x.type == "missile_cannon").ToList();
             v.Add(Verdict(others.Count > 0 && others.All(x => x.start >= 1.95f && x.start <= 4.1f && x.oldFlight < 0),
                 $"S3 other cannons untouched (toss at Zod's 2-4 s, no flight changed): {string.Join(", ", others.Select(x => x.type + " toss " + F(x.start) + " s, flight " + F(x.flight) + " s"))}"));
             foreach (var l in v) Line(l);

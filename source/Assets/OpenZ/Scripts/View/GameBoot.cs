@@ -18,7 +18,7 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Init()
         {
-            OzCapsHonest.ClearStaleTestMode();                                           // 1.6 kit perf16_options: a leftover oz_testmode 1 never makes a normal player start a 30 fps test start (View/OzCapsHonest.cs)
+            ClearStalePlayerTestMode();
             if (TestMode) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = 30; }
             else
             {
@@ -26,6 +26,20 @@ namespace OpenZ
                 if (!Application.isEditor && DevArg("-ozdev") && DevArg("-cap72")) { CapFps = 72; Debug.Log("[OpenZ] -ozdev -cap72: capture session, 72 fps cap (OBS take recipe)"); }
                 OzFpsCap.ApplyLimit(0);
             }
+        }
+
+        static void ClearStalePlayerTestMode()
+        {
+            if (Application.isEditor || !TestMode) return;
+            if (!OzRelease.IsRelease)
+            {
+                foreach (string arg in System.Environment.GetCommandLineArgs())
+                    if (arg.StartsWith("-oz", System.StringComparison.OrdinalIgnoreCase) &&
+                        !arg.Equals("-oz-api-restart", System.StringComparison.OrdinalIgnoreCase))
+                        return;
+            }
+            PlayerPrefs.DeleteKey("oz_testmode");
+            PlayerPrefs.Save();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

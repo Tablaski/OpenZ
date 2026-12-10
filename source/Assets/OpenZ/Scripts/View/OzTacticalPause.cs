@@ -21,7 +21,7 @@ namespace OpenZ
     /// minimap keep working (they run on unscaled time, as in the Unit editor's PAUSE, which uses the same flag and time scale 0). Orders
     /// and production changes go into the world at once and play out when time runs again, exactly as the Unit editor's pause takes them.</item>
     /// <item>Unfreeze: the pause flag off, the time scale eases back to where it was over the same 0.3 s.</item>
-    /// <item><see cref="SndFreeze"/><see cref="SndUnfreeze"/>
+    /// <item>Sounds: <see cref="SndFreeze"/> / <see cref="SndUnfreeze"/> (4 takes each from the owner's own slow-mo sounds, the
     /// sound table picks at random, never the same take twice in a row); no ui_pause / ui_resume and no announcer line for these two
     /// flips (AudioDirector asks <see cref="QuietFlip"/>). Opening or closing the pause menu over frozen time plays ui_pause / ui_resume.</item>
     /// <item>Look: a soft dark vignette with a little less colour (a URP post volume like the pause menu's, under it) eases in with the
@@ -76,13 +76,14 @@ namespace OpenZ
         /// <summary>View/AudioDirector.cs: the pause flag flipped because of this switch (no ui_pause / ui_resume, no announcer line).</summary>
         public static bool QuietFlip => Time.frameCount <= quietUntil;
         /// <summary>UI/OpenZHud.cs: the switch is on and its key is the LAST MESSAGE key: that key freezes, the last message is a click.</summary>
-        public static bool TakesLastMessageKey => On && !OzUeHooks.Active && OzBindings.KeyOf(OzAction.TacticalPause) == OzBindings.KeyOf(OzAction.LastMessage);
+        public static bool TakesLastMessageKey => On && !OzUeHooks.Active && !Multiplayer.DuelRuntime.Active &&
+            OzBindings.KeyOf(OzAction.TacticalPause) == OzBindings.KeyOf(OzAction.LastMessage);
         /// <summary>View/OzBindings.cs SharedKey: never a conflict while the switch is off; with LAST MESSAGE it shares the key on purpose.</summary>
         public static bool NoClash(OzAction a, OzAction b)
         {
             bool ta = a == OzAction.TacticalPause, tb = b == OzAction.TacticalPause;
             if (!ta && !tb) return false;
-            if (!On) return true;
+            if (!On || Multiplayer.DuelRuntime.Active) return true;
             return (ta && b == OzAction.LastMessage) || (tb && a == OzAction.LastMessage);
         }
         /// <summary>UI/OpenZHud.cs: the toast tooltip's body and key ("|Click or press SPACE to go there.|SPACE", or "|Click to go there.|"
@@ -94,7 +95,17 @@ namespace OpenZ
             return "|Click or press " + cap + " " + what + "|" + cap;
         }
 
-        static bool Held(ZGame g, OpenZHud hud) => (hud && hud.Modal) || OzConfirm.Blocks;
+        static bool Held(ZGame g, OpenZHud hud) => (hud && hud.Modal) || OzConfirm.Blocks || Replay.DebugSession.ControlsInput(g);
+
+        internal static void YieldToDebugReport(ZGame game)
+        {
+            if (!I || I.phase == Phase.Running) return;
+            if (I.phase == Phase.Frozen && game.paused) SetPaused(game, false);
+            I.phase = Phase.Running;
+            I.k = 0f;
+            Time.timeScale = I.baseScale;
+            I.Look();
+        }
 
         // ------------------------------------------------------------------ install (every scene with a game; the Unit editor's too, idle there)
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -121,7 +132,7 @@ namespace OpenZ
         void Update()
         {
             var g = ZGame.I; var hud = OpenZHud.I;
-            if (!g || g.World == null) return;
+            if (!g || g.World == null || Multiplayer.DuelRuntime.Active) return;
             bool held = Held(g, hud), menu = hud && hud.Pause && hud.Pause.IsOpen;
             if (menu != menuBefore)
             {   // the pause menu over frozen time: the game's flag does not flip, so the menu's open / close sound is played here

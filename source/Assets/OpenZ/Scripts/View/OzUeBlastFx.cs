@@ -68,7 +68,6 @@ namespace OpenZ
         {
             if (root) Destroy(root);
             root = null; Live = 0;
-            OzSnowsetBody.FreeAll();                                                                     // 1.6 kit ue16_snowset_explosions: the winter flipbooks leave memory with the editor
             billowA = billowB = sprayA = sprayB = null;                                                  // the flipbooks may be unloaded with the scene (the next drop loads them again)
         }
 
@@ -88,7 +87,6 @@ namespace OpenZ
                 case OzUeBlasts.Flak: FlakBeat(stage, at); break;
                 case OzUeBlasts.Shock: ShockBeat(stage, at); break;
                 case OzUeBlasts.Airburst: AirBeat(stage, at); break;
-                default: if (OzUeSnowset.IsType(type)) SnowBeat(stage, at); break;   // 1.6 kit ue16_snowset_explosions (View/OzUeBlastFx.Snowset.cs)
             }
         }
 
@@ -111,7 +109,6 @@ namespace OpenZ
                 case OzUeBlasts.Flak: FlakTick(dt); break;
                 case OzUeBlasts.Shock: ShockTick(dt); break;
                 case OzUeBlasts.Airburst: AirTick(dt); break;
-                default: if (OzUeSnowset.IsType(type)) SnowTick(dt); break;          // 1.6 kit ue16_snowset_explosions
             }
             StepTracers(dt);
             if (t >= end && tracers.Count == 0) Destroy(this);
@@ -150,7 +147,6 @@ namespace OpenZ
         static Color Dust(float k)
         {
             int kind = OzUeDust.KindNow;
-            if (kind == OzUeDust.ArcticKind) return OzUeArctic.Powder(k);                              // 1.6 kit ue16_arctic_backdrop: on the Arctic floor level 10's snow powder
             if (kind == 2) return Color.Lerp(new Color(0.86f, 0.88f, 0.90f), new Color(0.60f, 0.63f, 0.68f), k);
             if (kind == 1) return Color.Lerp(new Color(0.80f, 0.68f, 0.50f), new Color(0.50f, 0.40f, 0.28f), k);
             return Color.Lerp(new Color(0.62f, 0.57f, 0.50f), new Color(0.35f, 0.32f, 0.29f), k);
@@ -159,7 +155,6 @@ namespace OpenZ
         static Color Earth(float k)
         {
             int kind = OzUeDust.KindNow;
-            if (kind == OzUeDust.ArcticKind) return OzUeArctic.Clod(k);                                // 1.6 kit ue16_arctic_backdrop: on the Arctic floor the thrown ground is packed snow
             if (kind == 2) return Color.Lerp(new Color(0.46f, 0.43f, 0.40f), new Color(0.24f, 0.21f, 0.19f), k);
             if (kind == 1) return Color.Lerp(new Color(0.40f, 0.30f, 0.19f), new Color(0.21f, 0.15f, 0.10f), k);
             return Color.Lerp(new Color(0.24f, 0.21f, 0.18f), new Color(0.11f, 0.10f, 0.09f), k);

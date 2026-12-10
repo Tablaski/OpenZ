@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+namespace OpenZ.Sim
+{
+    /// <summary>Submits legal orders and counts accepted actions. Routine waypoint changes are paced per unit.</summary>
+    internal sealed class ZAiOrders
+    {
+        readonly ZWorld world;
+        readonly Team team;
+        readonly ZAiTuning tuning;
+        readonly Dictionary<int, int> assigned = new();
+        readonly Dictionary<int, double> lastWaypoint = new Dictionary<int, double>();
+        readonly List<int> expired = new List<int>();
+        readonly ZWaypoint[] command = new ZWaypoint[1];
+        readonly List<ZWaypoint> detourOrders = new();
+        readonly Dictionary<int, ZWaypoint> detours = new();
+        double nextCleanup;
+
+        internal int Actions { get; private set; }
+        internal double FirstActionAt { get; private set; } = -1;
+        internal IReadOnlyDictionary<int, int> Assigned => assigned;
+        internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning)
+        {
+            this.world = world; this.team = team; this.tuning = tuning;
+        }
+
+        int ObjectiveClaim(ZObject unit)
+        {
+            if (unit.Waypoints.Count == 0)
+            {
+                detours.Remove(unit.Id);
+                return -1;
+            }
+            var order = unit.Waypoints[0];
+            if (unit.Waypoints.Count > 1 && detours.TryGetValue(unit.Id, out var detour) &&
+                order.mode == WpMode.Move && order.refId < 0 && order.x == detour.x && order.y == detour.y)
+                order = unit.Waypoints[1];
+            else detours.Remove(unit.Id);
+            return order.mode switch
+            {
+                WpMode.Move when world.Get(order.refId)?.Type == "flag" => order.refId,
+                WpMode.Enter or WpMode.PickupGrenades or WpMode.UnitRepair or WpMode.CraneRepair => order.refId,
+                _ => -1
+            };
+        }
+
+        internal void ResetClaims() => assigned.Clear();
+        internal void ObserveClaim(ZObject unit) => UpdateClaim(-1, ObjectiveClaim(unit));
+
+        void UpdateClaim(int before, int after)
+        {
+            if (before == after) return;
+            if (before >= 0 && assigned.TryGetValue(before, out int previous))
+            {
+                if (previous == 1) assigned.Remove(before);
+                else assigned[before] = previous - 1;
+            }
+            if (after >= 0)
+            {
+                assigned.TryGetValue(after, out int current);
+                assigned[after] = current + 1;
+            }
+        }
+
+        internal void BeginCycle()
+        {
+            if (world.Time < nextCleanup) return;
+            nextCleanup = world.Time + 10;
+            expired.Clear();
+            foreach (var entry in lastWaypoint)
+                if (world.Time - entry.Value >= tuning.OrderCooldown) expired.Add(entry.Key);
+            foreach (int id in expired) lastWaypoint.Remove(id);
+        }
+
+        void Record()
+        {
+            if (Actions == 0) FirstActionAt = world.Time;
+            Actions++;
+        }
+
+        internal bool Stop(ZObject unit, ZObject previousTarget)
+        {
+            int before = ObjectiveClaim(unit);
+            if (!world.SendStop(team, unit)) return false;
+            UpdateClaim(before, ObjectiveClaim(unit));
+            if (unit.AttackObject == previousTarget) unit.Disengage();
+            Record();
+            return true;
+        }
+
+        internal bool FireAtExit(ZObject unit, int x, int y, HashSet<int> planned)
+        {
+            if (unit.Owner != team || planned.Contains(unit.Id) || !unit.TryFireAtExit(x, y)) return false;
+            planned.Add(unit.Id);
+            Record();
+            world.DebugDecision?.Invoke(unit, "AI 2026", $"Timed exit shot: ({x},{y})");
+            return true;
+        }
+
+        internal ZObject Eject(ZObject cannon)
+        {
+            int firstEvent = world.Events.Count;
+            if (!world.Eject(team, cannon)) return null;
+            Record();
+            for (int i = firstEvent; i < world.Events.Count; i++)
+            {
+                var item = world.Events[i];
+                if (item.type == ZEventType.Ejected && item.objId == cannon.Id)
+                    return world.Get(item.otherId);
+            }
+            return null;
+        }
+
+        internal bool Send(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent = false, [CallerMemberName] string reason = "")
+        {
+            if (!Apply(unit, wp, planned, urgent, reason)) return false;
+            Record();
+            return true;
+        }
+
+        internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, HashSet<int> planned, string reason)
+        {
+            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id) ||
+                !world.ValidateAiWaypoint(unit, ref post)) return false;
+            int before = ObjectiveClaim(unit);
+            detourOrders.Clear();
+            detourOrders.Add(post);
+            if (resume) detourOrders.AddRange(unit.Waypoints);
+            if (!world.SendWaypoints(team, unit, detourOrders) || unit.Waypoints.Count == 0) return false;
+            if (resume && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
+            UpdateClaim(before, ObjectiveClaim(unit));
+            lastWaypoint[unit.Id] = world.Time;
+            planned.Add(unit.Id);
+            Record();
+            world.DebugAiOrder?.Invoke(unit, reason);
+            return TraceOrder(unit, post, reason, "Order applied", true);
+        }
+
+        internal int Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned, [CallerMemberName] string reason = "")
+        {
+            int accepted = 0;
+            foreach (var unit in units)
+                if (Apply(unit, wp, planned, false, reason)) accepted++;
+            if (accepted > 0) Record();
+            return accepted;
+        }
+
+        bool Apply(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent, string reason)
+        {
+            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id))
+                return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
+            if (unit.Waypoints.Count > 0)
+            {
+                if (!urgent && lastWaypoint.TryGetValue(unit.Id, out double last) &&
+                    world.Time - last < tuning.OrderCooldown) return TraceOrder(unit, wp, reason, "Order cooldown");
+                var next = unit.Waypoints[0];
+                if (next.mode == wp.mode && next.refId == wp.refId &&
+                    (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16))
+                    return TraceOrder(unit, wp, reason, "Existing order equivalent");
+            }
+            var validated = wp;
+            if (!world.ValidateAiWaypoint(unit, ref validated)) return TraceOrder(unit, wp, reason, "Waypoint rejected");
+            int before = ObjectiveClaim(unit);
+            command[0] = wp;
+            if (!world.SendWaypoints(team, unit, command))
+                return TraceOrder(unit, wp, reason, "Order not applied");
+            UpdateClaim(before, ObjectiveClaim(unit));
+            if (unit.Waypoints.Count == 0)
+                return TraceOrder(unit, wp, reason, "Order not applied");
+            lastWaypoint[unit.Id] = world.Time;
+            planned.Add(unit.Id);
+            world.DebugAiOrder?.Invoke(unit, reason);
+            return TraceOrder(unit, wp, reason, "Order applied", true);
+        }
+
+        bool TraceOrder(ZObject unit, ZWaypoint wp, string reason, string result, bool accepted = false)
+        {
+            world.DebugDecision?.Invoke(unit, "AI 2026", $"{reason}: {wp.mode} ({wp.x},{wp.y}) target {wp.refId}: {result}");
+            return accepted;
+        }
+
+        internal bool Production(ZObject factory, string type)
+        {
+            if (factory.CurUnit == type) return false;
+            bool ok = type == null ? world.StopBuilding(team, factory)
+                : factory.CurUnit == null ? world.StartBuilding(team, factory, type)
+                : world.RestartBuilding(team, factory, type);
+            if (ok) Record();
+            world.DebugDecision?.Invoke(factory, "AI 2026", $"Production: {type ?? "stop"}: {(ok ? "applied" : "rejected")}");
+            return ok;
+        }
+
+        internal bool QueueProduction(ZObject factory, string type)
+        {
+            if (!world.AddBuildingQueue(team, factory, type)) return false;
+            Record();
+            return true;
+        }
+
+        internal bool PlaceCannon(ZObject factory, int x, int y, int index)
+        {
+            if (world.PlaceCannon(team, factory, x, y, index) == null) return false;
+            Record();
+            return true;
+        }
+
+        internal void StopProductionKeepQueue(ZObject factory)
+        {
+            if (world.StopBuilding(team, factory, clearQueue: false)) Record();
+        }
+
+        internal bool Cancel(ZObject factory, int index)
+        {
+            if (index < 0 || index >= factory.Queue.Count ||
+                !world.CancelBuildingQueue(team, factory, index, factory.Queue[index])) return false;
+            Record();
+            return true;
+        }
+
+        internal bool CancelLast(ZObject factory) => Cancel(factory, factory.Queue.Count - 1);
+    }
+
+    public sealed partial class ZWorld
+    {
+        internal bool ValidateAiWaypoint(ZObject unit, ref ZWaypoint waypoint) => CheckWaypointCore(unit, ref waypoint);
+    }
+}

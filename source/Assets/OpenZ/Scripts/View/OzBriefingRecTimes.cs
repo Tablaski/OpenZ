@@ -31,7 +31,7 @@ namespace OpenZ
         /// <summary>The blue row of a level (null: level 2's own values in the 75b recorder).</summary>
         public static OzBriefingRecTimes Blue(string level)
         {
-            if (level != "L18") return OzL10BriefingRec.Blue(level);   // 1.6 kit l10_briefings
+            if (level != "L18") return null;
             return new OzBriefingRecTimes
             {
                 Level = level, Side = "blue", ClipName = "L18_briefing_blue_take",
@@ -52,7 +52,7 @@ namespace OpenZ
         /// <summary>The red row of a level (null: the red recorder does not know the level).</summary>
         public static OzBriefingRecTimes Red(string level)
         {
-            if (level != "L18") return OzL10BriefingRec.Red(level);   // 1.6 kit l10_briefings
+            if (level != "L18") return null;
             return new OzBriefingRecTimes
             {
                 Level = level, Side = "red", ClipName = "L18_briefing_red_take",

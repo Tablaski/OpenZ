@@ -104,25 +104,26 @@ namespace OpenZ
         /// <summary>RtsCamera.Update, where it reads the wheel. Returns the wheel the camera's own code zooms by: ZOOM (default) =
         /// the wheel, untouched; MOVE MAP = 0 (the scroll pans here, Ctrl / Cmd + scroll zooms here). The zoom keys work on every
         /// setting. flying: the camera is on a fly-to (a minimap click, a message, Space).</summary>
-        public static float Wheel(RtsCamera cam, Mouse mouse, Keyboard kb, bool flying)
+        public static float Wheel(RtsCamera cam, Mouse mouse, Keyboard kb, bool flying, bool reviewScroll = false)
         {
-            Vector2 s = mouse != null && !OzUeHooks.WheelBlocked() ? mouse.scroll.ReadValue() : Vector2.zero;   // 1.2 item 6: the wheel belongs to an editor panel under the pointer, or to the number being typed (View/OzUeHooks.cs)
+            Vector2 s = mouse != null && !OzUeHooks.WheelBlocked() ? mouse.scroll.ReadValue() : Vector2.zero;   // The Unit Editor owns the wheel while editing.
             bool ctrl = kb != null && kb.ctrlKey.isPressed, cmd = CmdHeld(kb);
             float dt = Time.unscaledDeltaTime;
             int dir = 0; bool pressed = false;
             ZoomKeys(kb, ctrl, cmd, ref dir, ref pressed);
             KeyFrame(cam, dir, pressed, dt);
-            return Frame(cam, s, ctrl, cmd, flying, dt);
+            var modifiers = reviewScroll ? Keyboard.current : kb;
+            return Frame(cam, s, modifiers?.ctrlKey.isPressed == true, CmdHeld(modifiers), flying, dt, reviewScroll);
         }
 
         /// <summary>One frame of scroll (the checks call it too). Returns the wheel for the camera's own zoom code.</summary>
-        public static float Frame(RtsCamera cam, Vector2 s, bool ctrl, bool cmd, bool flying, float dt)
+        public static float Frame(RtsCamera cam, Vector2 s, bool ctrl, bool cmd, bool flying, float dt, bool reviewScroll = false)
         {
             if (!cam) return s.y;
             if (cam != lastCam) { lastCam = cam; pendX = pendY = 0f; gFrames = 0; }
             int set = Setting;
             if (set != OzTrackpadMath.MoveMap) { pendX = pendY = 0f; return s.y; }                    // ZOOM (default): the wheel as before
-            var r = OzTrackpadMath.Decide(set, s.x, s.y, ctrl, cmd, IsMac, MenuInFront(), PerNotch(), OzTrackpadMath.MaxNotchesFor(dt));   // v1.3 item 35: the Ctrl / Cmd + scroll limit per second, not per frame
+            var r = OzTrackpadMath.Decide(set, s.x, s.y, ctrl, cmd, IsMac, !reviewScroll && MenuInFront(), PerNotch(), OzTrackpadMath.MaxNotchesFor(dt));
             float H = Mathf.Max(1, Screen.height);
             switch (r.act)
             {
@@ -133,7 +134,7 @@ namespace OpenZ
                     break;
                 case OzTrackpadMath.Act.ZoomBy:
                     pendX = pendY = 0f;
-                    cam.ZoomBy(OzTrackpadMath.ZoomFactor(r.notches, cam.wheelStep));
+                    cam.ZoomBy(OzTrackpadMath.ZoomFactor(r.notches, cam.wheelStep), reviewScroll);
                     ZoomFrames++; ZoomedNotches += r.notches;
                     break;
                 case OzTrackpadMath.Act.MenuHasIt:
@@ -146,7 +147,7 @@ namespace OpenZ
                 OzTrackpadMath.Glide(ref pendX, ref pendY, dt, GlideSeconds, MaxScreensPerSecond * H, out float tx, out float ty);
                 if (tx != 0f || ty != 0f)
                 {
-                    cam.DragPixels(new Vector2(tx, ty));                                                     // metres per pixel from the zoom height, the map limits as always
+                    cam.DragPixels(new Vector2(tx, ty), reviewScroll);
                     float d = Mathf.Sqrt(tx * tx + ty * ty); PannedPx += d; if (gFrames > 0) gPx += d;
                 }
             }

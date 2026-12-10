@@ -40,23 +40,26 @@ namespace OpenZ
             current.Show(what, line, onYes, onNo, sfx, sortingOrder);
         }
 
-        /// <summary>Proof hook: answer the open modal as a click would.</summary>
+        /// <summary>Cancel a confirmation whose owning request expired or ended.</summary>
+        public static void Dismiss() { if (IsOpen) current.Answer(false); }
+
         public static void ProofAnswer(bool y) { if (IsOpen) current.Answer(y); }
 
         void Build(int order)
         {
             canvas = gameObject.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = order;
+            gameObject.AddComponent<GraphicRaycaster>();
             var cs = gameObject.AddComponent<CanvasScaler>(); cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             cs.referenceResolution = new Vector2(1920, 1080); cs.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight; cs.matchWidthOrHeight = 1f;
             var root = Hud.Node("Root", transform); root.Fill();
             cg = root.gameObject.AddComponent<CanvasGroup>(); cg.blocksRaycasts = false;
-            scrim = Hud.Img(root, "Scrim", OzUi.A(OzUi.GM950, 0.7f)); scrim.rectTransform.Fill();
+            scrim = Hud.Img(root, "Scrim", OzUi.A(OzUi.GM950, 0.7f)); scrim.rectTransform.Fill(); scrim.raycastTarget = true;
             panel = Hud.Node("Panel", root).Place(new OzRect(OzAnchor.C, OzLayout.RefW * 0.5f - W * 0.5f, OzLayout.RefH * 0.5f - H * 0.5f, W, H));
             var back = Hud.Img(panel, "Back", OzUi.A(OzUi.GM950, 0.97f)); back.rectTransform.Fill(4, 4, 4, 4);
             Hud.Plate(panel, "md", 0f, OzUi.Alert);
             Hud.Label(panel, "Stencil", "CONFIRM", 9, OzUi.Muted, 0.3f, OzStyle.Plain).At(28, 22);
             title = Hud.Label(panel, "Title", "ARE YOU SURE?", 26, OzUi.Ink, 0.06f).At(28, 40, OzH.L, false, W - 56);
-            body = Hud.Label(panel, "Body", "", 13, OzUi.Ink2, 0.04f, OzStyle.Plain).At(28, 84, OzH.L, false, W - 56);
+            body = Hud.Label(panel, "Body", "", 13, OzUi.Ink2, 0.04f, OzStyle.Plain).Body(28, 80, W - 56);
             float by = H - BtnH - 26;
             no = HudButton.Make(panel, "No", "NO", new Vector2(BtnW, BtnH), HudButtonKind.Large, 16, 0.16f, HudButtonStyle.Normal, true);
             no.Rt.Place(new OzRect(28, by, BtnW, BtnH)); no.Priority = int.MaxValue - 1;
@@ -72,6 +75,7 @@ namespace OpenZ
             onYes = y; onNo = n; sfx = s; canvas.sortingOrder = order;
             title.Set(what); body.Set(line);
             open = true; openAt = Time.unscaledTime; openFrame = Time.frameCount; hover = pressed = null;
+            cg.blocksRaycasts = true;
             gameObject.SetActive(true);
             Opened++;
             Play("ui_panel_open");
@@ -120,7 +124,13 @@ namespace OpenZ
             if (h != hover)
             {
                 if (hover != null) { hover.Hovered = false; hover.Refresh(); }
-                hover = h; if (h != null) { h.Hovered = true; h.Refresh(); Play("ui_hover"); }
+                hover = h;
+                if (h != null)
+                {
+                    h.Hovered = true;
+                    h.Refresh();
+                    if (!OpenZHud.I || OzHoverSounds.Enabled) Play("ui_hover");
+                }
             }
             if (m.leftButton.wasPressedThisFrame)
             {

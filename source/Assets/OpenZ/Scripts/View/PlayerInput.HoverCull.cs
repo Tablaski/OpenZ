@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace OpenZ
 {
@@ -27,6 +30,52 @@ namespace OpenZ
     /// </summary>
     public partial class PlayerInput
     {
+        const float PassiveHoverInterval = 0.05f;
+        Camera passiveHoverCamera;
+        Matrix4x4 passiveHoverView, passiveHoverProjection;
+        Rect passiveHoverViewport;
+        Vector2 passiveHoverPointer;
+        int passiveHoverFrame = -2, passiveHoverSelectionCount = -1;
+        float passiveHoverPickedAt;
+        ZObject passiveHoverFirstSelected;
+
+        bool ReusePassiveHover(Mouse mouse, Keyboard keyboard, Vector2 pointer)
+        {
+            if (OzBattleViewCulling.Baseline) return false;
+            var camera = Cam;
+            if (!camera) return false;
+            int frame = Time.frameCount;
+            float now = Time.unscaledTime;
+            var view = camera.worldToCameraMatrix;
+            var projection = camera.projectionMatrix;
+            var viewport = camera.pixelRect;
+            var first = Selection.Count == 0 ? null : Selection[0];
+            // Only reuse a recent result while the camera scrolls under a stationary mouse.
+            bool reuse = frame == passiveHoverFrame + 1 && camera == passiveHoverCamera &&
+                viewport.Equals(passiveHoverViewport) && projection.Equals(passiveHoverProjection) &&
+                !view.Equals(passiveHoverView) && pointer.Equals(passiveHoverPointer) &&
+                Selection.Count == passiveHoverSelectionCount && first == passiveHoverFirstSelected &&
+                now - passiveHoverPickedAt < PassiveHoverInterval &&
+                Placing == null && !dragging && !PatrolArmed && pending.Count == 0 &&
+                !ButtonActive(mouse.leftButton) && !ButtonActive(mouse.rightButton) && !ButtonActive(mouse.middleButton) &&
+                mouse.scroll.ReadValue().sqrMagnitude == 0f &&
+                !ButtonActive(keyboard.ctrlKey) && !ButtonActive(keyboard.shiftKey) && !ButtonActive(keyboard.altKey) &&
+                (Hover == null || !Hover.Destroyed && Hover.KillAt < 0 && !Hover.IsFort && W.Get(Hover.Id) == Hover);
+            passiveHoverCamera = camera;
+            passiveHoverView = view;
+            passiveHoverProjection = projection;
+            passiveHoverViewport = viewport;
+            passiveHoverPointer = pointer;
+            passiveHoverFrame = frame;
+            passiveHoverSelectionCount = Selection.Count;
+            passiveHoverFirstSelected = first;
+            if (!reuse) passiveHoverPickedAt = now;
+            else if (OzPerfNumbers.DetailedCapture) OzBattleViewCulling.ReusedHoverPicks++;
+            return reuse;
+        }
+
+        static bool ButtonActive(ButtonControl button) => button.isPressed || button.wasPressedThisFrame || button.wasReleasedThisFrame;
+
         /// <summary>On (default): objects whose pick box cannot reach the pointer are not asked for it. Off: the full pass as in 1.2.</summary>
         public static bool HoverPreCull = true;
         /// <summary>Checks: the objects of the last pass skipped by the pre-cull and asked for their pick box (both 0 with the switch off).</summary>
@@ -41,13 +90,46 @@ namespace OpenZ
         public const float ItemTopM = 2.5f;
 
         // the frame's camera, read once a pass: rows of worldToClip (x, y, w) and of the camera depth, the pixel rect, the margin
-        Vector4 farX, farY, farW, farD; float farPx, farPy, farPw, farPh, farMargin;
+        Vector4 farX, farY, farW, farD, pointerLeft, pointerRight, pointerBottom, pointerTop;
+        float farPx, farPy, farPw, farPh, farMargin;
         // the walk ground's height range (GroundY can answer nothing outside it)
         bool groundOk; float groundLo, groundHi, groundNext = -1f; ZWorld groundWorld; Collider terrainCol;
         static readonly Collider[] walkCols = new Collider[4096];
+        readonly List<(int Start, int End, Vector2 Min, Vector2 Max)> rockRuns = new();
+        ZWorld rockWorld;
+        int rockCount, rockListRevision, rockPositionRevision;
+
+        void EnsureRockRuns(ZWorld world)
+        {
+            var objects = world.Objects;
+            if (rockWorld == world && rockCount == objects.Count && rockListRevision == world.ObjectListRevision &&
+                rockPositionRevision == world.RockPositionRevision) return;
+            rockWorld = world;
+            rockCount = objects.Count;
+            rockListRevision = world.ObjectListRevision;
+            rockPositionRevision = world.RockPositionRevision;
+            rockRuns.Clear();
+            for (int start = 0; start < objects.Count;)
+            {
+                int end = start;
+                Vector2 min = new(float.PositiveInfinity, float.PositiveInfinity), max = new(float.NegativeInfinity, float.NegativeInfinity);
+                for (; end < objects.Count && end < start + 16; end++)
+                {
+                    var rock = objects[end];
+                    if (rock.Kind != ZKind.MapItem || rock.Type != "rock" || rock.BlockTiles != null ||
+                        rock.IsMoving || rock.XOver != 0 || rock.YOver != 0) break;
+                    var a = ZGame.PxToWorld(rock.LocX, rock.LocY);
+                    var b = ZGame.PxToWorld(rock.LocX + rock.WidthPix, rock.LocY + rock.HeightPix);
+                    min = Vector2.Min(min, new Vector2(a.x, b.z));
+                    max = Vector2.Max(max, new Vector2(b.x, a.z));
+                }
+                if (end - start >= 4) rockRuns.Add((start, end, min, max));
+                start = Mathf.Max(start + 1, end);
+            }
+        }
 
         /// <summary>Once a pass: the camera rows and the margin. False (no camera): nothing is skipped.</summary>
-        bool FarBegin()
+        bool FarBegin(Vector2 pointer)
         {
             HoverSkipped = 0; HoverAsked = 0;
             var c = Cam; if (!c) return false;
@@ -55,6 +137,14 @@ namespace OpenZ
             farX = m.GetRow(0); farY = m.GetRow(1); farW = m.GetRow(3); farD = -v.GetRow(2);                 // depth = -z in camera space = WorldToScreenPoint's z
             var pr = c.pixelRect; farPx = pr.x; farPy = pr.y; farPw = pr.width; farPh = pr.height;
             farMargin = GrowPx * UiK + RoundPx;
+            // Planes through the edges of a conservative pixel window around the pointer.
+            // A box separated by any plane need not be projected corner by corner.
+            float mx = farMargin + RoundRel * (Mathf.Abs(pointer.x) + farMargin + 1f) * 2f;
+            float my = farMargin + RoundRel * (Mathf.Abs(pointer.y) + farMargin + 1f) * 2f;
+            pointerLeft = farW * (2f * (pointer.x - mx - farPx) / farPw - 1f) - farX;
+            pointerRight = farX - farW * (2f * (pointer.x + mx - farPx) / farPw - 1f);
+            pointerBottom = farW * (2f * (pointer.y - my - farPy) / farPh - 1f) - farY;
+            pointerTop = farY - farW * (2f * (pointer.y + my - farPy) / farPh - 1f);
             if (groundWorld != W || Time.unscaledTime >= groundNext) GroundRange();
             return true;
         }
@@ -94,8 +184,17 @@ namespace OpenZ
 
         bool FarFromPointer(ZObject o, Vector2 mp)
         {
-            if (o.Kind == ZKind.Building && !o.IsShuttle && HoverBuildingBoxOn) return BuildingFar(o, mp);   // 1.6 kit perf16_hover: a building far from the pointer is skipped by its silhouette box (View/PlayerInput.HoverSpeed.cs)
-            if (o.Kind == ZKind.Building || o.IsShuttle) return false;                                   // the per-frame silhouette that later readers share: asked as before
+            if (o.Kind == ZKind.Building)
+            {
+                // Once measured, an entirely front-facing model has a valid MeshRect contained in these bounds.
+                // HUD readers can still request the exact silhouette on demand.
+                if (!meshBox.TryGetValue(o.Id, out var building) || !building.t) return false;
+                var matrix = building.t.localToWorldMatrix;
+                var e = building.local.extents;
+                return OffScreenBox(matrix.MultiplyPoint3x4(building.local.center), (Vector3)matrix.GetColumn(0) * e.x,
+                    (Vector3)matrix.GetColumn(1) * e.y, (Vector3)matrix.GetColumn(2) * e.z, mp);
+            }
+            if (o.IsShuttle) return false;
             if (o.Kind == ZKind.Robot && ExitPickOn && BoardingView.ExitFigureState(o, out _) != 0) return false;   // getting out of a carrier (ExitPick): asked as before
             if (o.IsUnit && game.Views.TryGetValue(o.Id, out var uv) && uv && uv.gameObject.activeInHierarchy)
             {
@@ -119,8 +218,24 @@ namespace OpenZ
             // the footprint path: the footprint from the lowest ground GroundY can give to the highest plus the tallest item box
             var a = ZGame.PxToWorld(o.PosX, o.PosY); var b = ZGame.PxToWorld(o.PosX + o.WidthPix, o.PosY + o.HeightPix);
             float top = groundHi + ItemTopM, ey = (top - groundLo) * 0.5f;
-            return OffScreenBox(new Vector3((a.x + b.x) * 0.5f, groundLo + ey, (a.z + b.z) * 0.5f), new Vector3(Mathf.Abs(b.x - a.x) * 0.5f, 0f, 0f), new Vector3(0f, ey, 0f), new Vector3(0f, 0f, Mathf.Abs(b.z - a.z) * 0.5f), mp);
+            var center = new Vector3((a.x + b.x) * 0.5f, groundLo + ey, (a.z + b.z) * 0.5f);
+            float ex = Mathf.Abs(b.x - a.x) * 0.5f, ez = Mathf.Abs(b.z - a.z) * 0.5f;
+            return FootprintOutside(center, ex, ey, ez);
         }
+
+        bool FootprintOutside(Vector3 center, float ex, float ey, float ez)
+        {
+            // ScreenRect ignores negative-depth corners on the footprint path. A wholly hidden box is empty.
+            float depth = Lin(farD, center), extent = AxisSpan(farD, ex, ey, ez);
+            if (depth + extent < -NearM) return true;
+            if (!(depth - extent > NearM) || !(Lin(farW, center) - AxisSpan(farW, ex, ey, ez) > NearM)) return false;
+            return Outside(pointerLeft) || Outside(pointerRight) || Outside(pointerBottom) || Outside(pointerTop);
+
+            bool Outside(Vector4 plane) => Lin(plane, center) - AxisSpan(plane, ex, ey, ez) > 0.001f;
+        }
+
+        static float AxisSpan(Vector4 row, float ex, float ey, float ez) =>
+            Mathf.Abs(row.x) * ex + Mathf.Abs(row.y) * ey + Mathf.Abs(row.z) * ez;
 
         /// <summary>The box c + s0 u0 + s1 u1 + s2 u2 (|s| at most 1): true when it lies wholly in front of the camera and the pointer is outside
         /// its screen reach (interval arithmetic on the projection, so every point of the box projects inside the reach) widened by the
@@ -149,6 +264,8 @@ namespace OpenZ
         internal ZObject HoverProbe(Vector2 mp, bool preCull)
         {
             ptsRect.Clear();
+            if (!preCull) buildingRects.Clear();
+            projectionFrame = -1;
             bool was = HoverPreCull; HoverPreCull = preCull;
             try { return HoverAt(mp); } finally { HoverPreCull = was; }
         }

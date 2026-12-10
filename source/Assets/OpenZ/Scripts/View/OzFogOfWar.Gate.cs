@@ -110,7 +110,11 @@ namespace OpenZ
         static bool GateBlueWindow() { var b = OzBlueCameo.I; return b && b.Comms != null && b.Comms.Visible; }
 
         /// <summary>The gate now: why the fog is not on screen (null = it is), and whether that moment came in with a hard cut.</summary>
-        public string GateNow(out bool cut) => OzFowGate.Decide(GateInputsNow(), out cut);
+        public string GateNow(out bool cut)
+        {
+            if (game && game.Replay) { cut = false; return null; }
+            return OzFowGate.Decide(GateInputsNow(), out cut);
+        }
 
         /// <summary>The player's RTS camera, found once (Camera.main's first, else any) and again a second later when it went.</summary>
         void GateFindCamera()
@@ -137,7 +141,7 @@ namespace OpenZ
         bool GateStep()
         {
             string w = GateNow(out bool cut);
-            gateClock.Update(w, cut, GateDt, Time.frameCount, mat, strength);
+            gateClock.Update(w, cut, GateDt, Time.frameCount, radarFog ? radarGroundMaterial : mat, strength);
             if (gateClock.FirstOpen) GateFirstFrameCovers++;
             GateAfter(cut, false);
             return w == null;
@@ -150,7 +154,7 @@ namespace OpenZ
         {
             float was = strength;
             string w = GateNow(out bool cut);
-            gateClock.Recheck(w, cut, mat);
+            gateClock.Recheck(w, cut, radarFog ? radarGroundMaterial : mat);
             if (atCamera && gateClock.Change < 0 && cut) GateCameraCuts++;               // a cut found only here (a scene begun after LateUpdate)
             GateAfter(cut, true);
             if (strength <= 0.001f) RestoreDither();
@@ -170,7 +174,7 @@ namespace OpenZ
 
         void LateUpdate()
         {
-            if (!decided || !wanted || mask == null || !gateClock.Seen) return;
+            if (!decided || (!wanted && !radarFog) || mask == null || !gateClock.Seen) return;
             GateRecheck(false);                                                           // a scene a coroutine or an earlier LateUpdate began (the flyover ticks there)
         }
 

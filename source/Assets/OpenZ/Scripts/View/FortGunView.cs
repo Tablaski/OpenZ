@@ -35,7 +35,7 @@ namespace OpenZ
     /// walls, no fire into the rear +-34 deg arc behind the flag and its cloth) every arc clears with the barrel's own elevation
     /// Recoil: 0.95 m barrel run-back, 0.14 m cradle shove, muzzle climb, a turret rock on the rear foot of its ring, a smoke
     ///
-    /// With ZWorld.FortMortarDeviation the barrel lays at mortarElevation (60 deg,
+    /// With MortarEnabled the barrel lays at mortarElevation (60 deg,
     /// the sim's lob) and the shell flies the sim's lob time (ZObject.FortMortarFlight, 2.9-4.2 s) at where the target stood (the sim
     /// does not lead: it can be dodged); a flat amber ring round the turret fills over the 30 s reload (ReloadRing); every shot adds a
     /// deep second boom, the cannon crack and the shell whoosh (MortarSounds); a landing on screen shakes the camera with a heavy boom
@@ -287,7 +287,9 @@ namespace OpenZ
         public float BarrelInHeadNow { get; private set; }
         /// <summary>Harness A/B: false = the head on its own timing, the barrel on its own (the look before the nose fix).</summary>
         public static bool NoseWithBody = true;
-        bool MortarCycle => ZWorld.FortGunDeviation && ZWorld.FortMortarDeviation && reloadDrop;
+        bool GunEnabled => Fort?.World?.FortGunEnabled == true;
+        bool MortarEnabled => Fort?.World?.FortMortarEnabled == true;
+        bool MortarCycle => MortarEnabled && reloadDrop;
         Quaternion yawRest, pitchRest; Vector3 yawRestPos, pitchRestPos, recoilRestPos;
         Vector3 yawAxisP, pitchAxisP, boreP; float yawSign = 1, pitchSign = 1, restHeading, restElev;
         float heading, headingVel, elev, elevVel, wantHeading, wantElev, aimHeading;
@@ -341,13 +343,18 @@ namespace OpenZ
         /// <summary>Adds a bound FortGunView to every fort view that carries the split gun nodes. Returns how many were added.</summary>
         public static int Install()
         {
-            if (PlayerPrefs.GetInt("oz_fortgun", 1) == 0) return 0;
+            bool animate = PlayerPrefs.GetInt("oz_fortgun", 1) != 0;
             var g = ZGame.I; if (!g || g.World == null) return 0;
             int n = 0;
             foreach (var o in g.World.Objects)
             {
                 if (!o.IsFort || !g.StaticViews.TryGetValue(o.Id, out var go) || !go) continue;
-                if (go.GetComponent<FortGunView>() || !FindDeep(go.transform, "FortGunYaw")) continue;
+                if (g.World.DisableFortMegaMortar)
+                {
+                    HideMegaMortar(go.transform, "FortGunYaw", "FortGunPitch", "FortGunRecoil", "FortGunMuzzle");
+                    continue;
+                }
+                if (!animate || go.GetComponent<FortGunView>() || !FindDeep(go.transform, "FortGunYaw")) continue;
                 if (go.AddComponent<FortGunView>().Bind(g, o)) n++;
             }
             if (n > 0) Debug.Log($"[OpenZ] FortGunView: {n} fort gun(s) installed");
@@ -362,6 +369,22 @@ namespace OpenZ
                 if (o.IsFort && g.StaticViews.TryGetValue(o.Id, out var go) && go == gameObject) { Bind(g, o); break; }
         }
 
+        static void HideMegaMortar(Transform fort, string yaw, string pitch, string recoil, string muzzle)
+        {
+            // Some scene prefabs import the animated pieces as siblings.
+            Hide(yaw);
+            Hide(pitch);
+            Hide(recoil);
+            Hide(muzzle);
+            FortGunMount.Seal(fort);
+
+            void Hide(string part)
+            {
+                var node = FindDeep(fort, part);
+                if (node) node.gameObject.SetActive(false);
+            }
+        }
+
         static Transform FindDeep(Transform t, string name)
         {
             if (t.name == name) return t;
@@ -372,6 +395,12 @@ namespace OpenZ
         // ================================================================== bind: measure the rest pose
         public bool Bind(ZGame g, ZObject fortObj)
         {
+            if (g.World.DisableFortMegaMortar)
+            {
+                HideMegaMortar(transform, yawNode, pitchNode, recoilNode, muzzleNode);
+                enabled = false;
+                return false;
+            }
             game = g; Fort = fortObj; bound.Add(fortObj.Id);
             FortGunWarPaint.Attach(gameObject, fortObj);
             yaw = FindDeep(transform, yawNode); pitch = FindDeep(transform, pitchNode);
@@ -412,7 +441,7 @@ namespace OpenZ
             UpdateKeepOut();
             BindAudio(); BindFx();
             var hu = g.World.S.Unit("howitzer"); if (hu != null && hu.attack_missile_speed > 0) simShellSpeed = hu.attack_missile_speed;   // fortgun_v2: DV7 shell speed (px/s)
-            if (ZWorld.FortMortarDeviation)
+            if (MortarEnabled)
             {   // combat_nb_v1 NB27: the barrel points up and lobs (the sim's flight is a 60 deg lob under 6 m/s^2 from the roof)
                 maxElevation = Mathf.Max(maxElevation, mortarElevation + 2f); lobNear = lobFar = mortarElevation;
                 maxLaunch = Mathf.Max(maxLaunch, mortarElevation + 20f); arcGravityMin = Mathf.Min(arcGravityMin, 1f);
@@ -570,7 +599,7 @@ namespace OpenZ
                     FireReal(airTo, Mathf.Max(0.3f, e.value));
                     continue;
                 }
-                if (ZWorld.FortGunDeviation) continue;                                          // DV7: the big gun fires its own real shots only
+                if (GunEnabled) continue;                                          // DV7: the big gun fires its own real shots only
                 if (tossed || (e.type != ZEventType.MissileFired && e.type != ZEventType.Hitscan) || !cannonIds.Contains(e.objId)) continue;
                 if (e.type == ZEventType.MissileFired && e.flag) continue;                      // grenades (cannons have none)
                 var t = game.World.GetAny(e.otherId);
@@ -698,7 +727,7 @@ namespace OpenZ
                     wantElev = le;
                     // lob for the whole 30 s reload, so a shot read as nothing moving; now the barrel drops to the reload angle after
                     // each shot and climbs back onto the lob reloadRaiseLead s before the next one (every shot = a visible tilt cycle)
-                    if (ZWorld.FortMortarDeviation && reloadDrop)
+                    if (MortarEnabled && reloadDrop)
                     {
                         float left = (float)(Fort.FortGunReadyAt - game.World.Time) / Gs;
                         bool settled = shotAge > recoilKick + recoilHold + tiltHold + 0.8f;
@@ -706,7 +735,7 @@ namespace OpenZ
                         else if (reloadDown && left <= reloadRaiseLead && committed) { reloadDown = false; ReloadRaises++; }   // the move itself plays veh_fort_elevate (OzSoundV3 elevation watcher)
                     }
                 }
-                else if (ZWorld.FortGunDeviation) wantElev = restElev + (ZWorld.FortMortarDeviation && reloadDrop ? reloadElev : 3f);
+                else if (GunEnabled) wantElev = restElev + (MortarEnabled && reloadDrop ? reloadElev : 3f);
                 else if (Solve(muzzle.position, aim, out _, out _, out float e)) wantElev = e;
             }
             else if (Time.time - lostTargetAt > 2f)
@@ -832,7 +861,7 @@ namespace OpenZ
             if (shotAge < recoilKick + recoilHold + tiltHold) return 1f;
             if (pending) return 1f;
             var ft = Fort.FortGunTarget;
-            if (ZWorld.FortGunDeviation && Committed)
+            if (GunEnabled && Committed)
             {
                 float left = (float)(Fort.FortGunReadyAt - game.World.Time) / Gs;
                 if (left <= tiltWindUp) return 1f;
@@ -996,7 +1025,7 @@ namespace OpenZ
             lastShot = Time.time - minShotInterval;                                                  // never throttled: the sim paces it
             realNext = true;
             FireAlong(m, v0, T, impact, g);
-            if (ZWorld.FortMortarDeviation) { MortarShots++; MortarSounds(m); }                       // combat_nb_v1 NB27: a heavier boom + the whoosh
+            if (MortarEnabled) { MortarShots++; MortarSounds(m); }                       // combat_nb_v1 NB27: a heavier boom + the whoosh
             CombatAudio.I?.PlayPitched("fortgun_boom", m, LegacyMatch.GainHeavyTankShot, 0f, Emitter, 0.94f, BankFortBoom);
         }
         bool realNext;
@@ -1035,7 +1064,7 @@ namespace OpenZ
         void ReloadRing()
         {
             bool show = Bound && !tossed && Fort != null && !Fort.Destroyed && !Fort.FortGunDestroyed && Fort.Owner != Team.Neutral &&
-                        ZWorld.FortGunDeviation && ZWorld.FortMortarDeviation && yaw && yaw.parent;
+                        GunEnabled && MortarEnabled && yaw && yaw.parent;
             if (!show) { if (ringBack) { ringBack.enabled = false; ringFill.enabled = false; } ringVis = 0f; return; }
             if (!ringBack && !BuildRing()) return;
             var up = transform.up; var c = yaw.parent.TransformPoint(yawRestPos) + up * 0.3f;
@@ -1086,7 +1115,7 @@ namespace OpenZ
         /// and a heavy impact sit under the blast.</summary>
         void ShellLanded(Vector3 at)
         {
-            if (!ZWorld.FortMortarDeviation) return;
+            if (!MortarEnabled) return;
             MortarLandings++;
             // in view the landing's kick is made once, by the heavy shell's impact (OpenZHeavyShells.Impact, drawn later in this frame):
             // asked here first, this smaller one took the pause and held the impact's own kick back
@@ -1204,9 +1233,9 @@ namespace OpenZ
             }
         }
 
-        bool Dv7(ZObject t) => ZWorld.FortGunDeviation && t != null && t == Fort.FortGunTarget;
+        bool Dv7(ZObject t) => GunEnabled && t != null && t == Fort.FortGunTarget;
         /// <summary></summary>
-        bool Committed => ZWorld.FortGunDeviation && Fort != null && Fort.FortGunCommitted;
+        bool Committed => GunEnabled && Fort != null && Fort.FortGunCommitted;
 
         /// <summary>DV7: the ground point the sim's shell will hit (target led by its velocity over the flight, like the sim's
         /// EstimateMissileTarget) and the flight time in real seconds (distance from the fort centre / shell speed).</summary>
@@ -1215,11 +1244,11 @@ namespace OpenZ
             if (Committed)
             {
                 double cx = Fort.FortGunAimX - Fort.CenterX, cy = Fort.FortGunAimY - Fort.CenterY, cd = Math.Sqrt(cx * cx + cy * cy);
-                T = (float)(ZWorld.FortMortarDeviation ? ZObject.FortMortarFlight(cd) : cd / simShellSpeed) / Gs;
+                T = (float)(MortarEnabled ? ZObject.FortMortarFlight(cd) : cd / simShellSpeed) / Gs;
                 return OzShuttleAim.AirAim(Fort.FortGunTarget, PxGround(Fort.FortGunAimX, Fort.FortGunAimY), T * Gs);   // DV118: the flying shuttle's height
             }
             double dx = t.CenterX - Fort.CenterX, dy = t.CenterY - Fort.CenterY;
-            if (ZWorld.FortMortarDeviation)
+            if (MortarEnabled)
             {   // combat_nb_v1 NB27: the sim lobs at where the target stands (no lead) on the lob's own flight time
                 T = (float)ZObject.FortMortarFlight(Math.Sqrt(dx * dx + dy * dy)) / Gs;
                 var q = AimPoint(t); q.y = game.GroundY(q.x, q.z); q = OzShuttleAim.AirAim(t, q, T * Gs);   // DV118: the flying shuttle's height

@@ -14,7 +14,7 @@
 //
 // WHO: rules kind Vehicle only (ZKind.Vehicle), never the shuttle; robots and guns never (the kind test), a crew figure riding a
 // vehicle never (Spots.cs: TeamPaint.IsRobotBody / a human Animator), no wreck (a dying vehicle drops its cap).
-// WHERE: every level of the snow biome, by the biome (OzFogBiomeLooks.BiomeOf(level, the map's planet) == Arctic), not by the level id.
+// Matches use the snow biome. The fork's legacy SM10 keeps its established presentation.
 // HIDDEN WITH THE VEHICLE: not drawn while the fog of war covers the vehicle (OzFogOfWar.Covers, the hooks' own question), while
 // the view is off or its main renderer is drawn by no camera, or the far-unit speed-up calls it unseen.
 // Switch: OzSnowCaps.On (false at start = no object is made, 1.6's path before this kit exactly). Test builds only: -ozsnowcaps 0|1,
@@ -133,7 +133,7 @@ namespace OpenZ
         }
 
         /// <summary>The level running now is a snow-biome level: its row in the biome table, else the biome its map names (planet arctic / ice / snow / winter).</summary>
-        public static bool SnowLevel(ZGame g) => g && g.World != null
+        public static bool SnowLevel(ZGame g) => g && g.World != null && g.level != "SM10"
             && OzFogBiomeLooks.BiomeOf(g.level, g.World.Map != null ? g.World.Map.planet : null) == OzFogBiomeLooks.Arctic;
 
         // ------------------------------------------------------------------ the frame
@@ -245,7 +245,7 @@ namespace OpenZ
                 var s = c.set; if (s == null || (s.count == 0 && s.drift == null)) continue;
                 var v = c.view;
                 if (v.Dying) { Drop(c, c.amount, 0f); c.amount = 0f; continue; }                       // it dies this frame: the whole cap comes off now (no snow on a wreck)
-                if (!v.isActiveAndEnabled || v.ozUnseen) continue;                                     // off, or outside the grown view box (perf16_far_units)
+                if (!v.isActiveAndEnabled) continue;
                 if (c.main && (!c.main.enabled || !c.main.isVisible)) continue;                        // its body is drawn by no camera now
                 if (OzFogOfWar.Covers(c.obj)) continue;                                                // the fog of war hides this vehicle: its cap too
                 if (Drifts && s.drift != null)

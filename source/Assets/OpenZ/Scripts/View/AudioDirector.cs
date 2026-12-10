@@ -485,7 +485,7 @@ namespace OpenZ
                 OzAudio.Set("SFX", PlayerPrefs.GetFloat("oz_vol_effects", 1f));
                 OzAudio.Set("Announcer", PlayerPrefs.GetFloat("oz_vol_voice", 1f));
                 OzAudio.Set("Robots", PlayerPrefs.GetFloat("oz_vol_robots", 1f));                      // ... and ROBOT VOICES (defaults 100 % = the mix as before)
-                OzUiVolume.ApplySaved();                                                                 // 1.6 kit audio16_ui_volume: INTERFACE onto the "UI" bus (oz_vol_ui, default 100 % = as before; switch OzUiVolume.On)
+                OzAudio.Set(OzUiVolume.Bus, OzUiVolume.Saved);
             }
             catch (Exception ex) { Debug.LogWarning("[AudioDirector] user volumes: " + ex.Message); }
         }
@@ -495,6 +495,10 @@ namespace OpenZ
         // ============================================================================================================================
         /// <summary>World one-shot (3D) at a position. emitter = object id for the per-emitter cooldown. CombatAudio-owned ids are forwarded.</summary>
         public static void Fire(string id, Vector3 pos, int emitter = -1, float volMul = 1f, float pitchMul = 1f) { if (I) I.Play(id, pos, emitter, volMul, pitchMul); }
+        internal static void HoverUI(string id = "ui_hover", float volMul = 1f, float pitchMul = 1f)
+        {
+            if (OzHoverSounds.Enabled) UI(id, volMul, pitchMul);
+        }
         /// <summary>2D UI / interface sound (OzSfx.Ui, the main menu, the HUD click via CombatAudio.Play2DRoute).</summary>
         public static void UI(string id, float volMul = 1f, float pitchMul = 1f)
         {
@@ -860,7 +864,7 @@ namespace OpenZ
             {   // shuffled bag = round robin without the same clip twice in a row
                 d.bag = Enumerable.Range(0, n).OrderBy(_ => UnityEngine.Random.value).ToList();
                 if (d.noRepeat && d.bag[0] == d.lastIdx && n > 1) { d.bag.RemoveAt(0); d.bag.Add(d.lastIdx); }
-                PickSpread16Bag(d, n);                                                             // 1.6 voice16_losses check round: no clip within the last three picks (View/Voice/AudioDirector.LossVoices16.cs)
+                PickSpread16Bag(d, n);
             }
             int k = d.bag[0]; d.bag.RemoveAt(0);
             // While the team colours are swapped, a take that names a colour ("GG, blue!", "Blue's not your colour!") is skipped for
@@ -871,7 +875,7 @@ namespace OpenZ
                     if (d.bag.Count == 0) d.bag = Enumerable.Range(0, n).OrderBy(_ => UnityEngine.Random.value).ToList();
                     k = d.bag[0]; d.bag.RemoveAt(0);
                 }
-            return d.lastIdx = PickNote16(d, k);                                                   // 1.6 voice16_losses check round: the row's last three picks (View/Voice/AudioDirector.LossVoices16.cs)
+            return d.lastIdx = PickNote16(d, k);
         }
 
         Voice Grab(SoundEventDef d)
@@ -1053,8 +1057,8 @@ namespace OpenZ
         bool Wet(Vector3 p) { var c = ClassAt(p); return c == ZClass.Water || c == ZClass.DeepWater; }
         bool City => game && OzCity.Is(game.level);
         bool Jungle => game && game.level == "L16";
+        bool Winter => game && (OzWinter.Is(game.level) || OzUeArctic.Snow) && OzL10Life.SnowSteps;
         bool Volcanic => game && OzVolcanic.Is(game.level);
-        bool Winter => game && (OzWinter.Is(game.level) || OzUeArctic.Snow /* 1.6 kit ue16_arctic_backdrop: the Unit editor's Arctic floor */) && OzL10Life.SnowSteps;   // 1.6 kit l10_u7u8: robots crunch through the snow on level 10
         /// <summary>Level 7: lava under this point, once the lava sounds are in (the sim's own tile data, read only).</summary>
         bool LavaUnder(Vector3 p) { if (!Volcanic || !HasClips("rob_step_lava")) return false; var px = ZGame.WorldToPx(p); return W != null && W.LavaAtPx(px.x, px.y); }
         /// <summary>The level's music pool: level 7 its own once the tracks are in, else the shared desert pool (as level 16).</summary>
@@ -1186,7 +1190,7 @@ namespace OpenZ
                 case ZEventType.FortEntered: Play("brd_fort_breach", b != null ? game.CenterWorld(b) : PosOf(a), e.otherId); break;
                 case ZEventType.TeamEliminated:
                     // fx_v2 CHECK: with the strike the fort still stands at +1.5 s (the bomb lands at +3.4 s); OpenZVictory says "Enemy eliminated." after the blast
-                    if ((Team)(int)e.value != Player && !OpenZVictory.OwnsEndSequence) Schedule(1.5f, () => Announce("ann_enemy_fort_destroyed"));
+                    if (!game.World.HasIndividualDefeatSequence && (Team)(int)e.value != Player && !OpenZVictory.OwnsEndSequence) Schedule(1.5f, () => Announce("ann_enemy_fort_destroyed"));
                     break;
                 case ZEventType.GameOver: OnGameOver(e.value < 0 ? Team.Neutral : (Team)(int)e.value); break;
                 case ZEventType.ProductionChanged:
@@ -1311,7 +1315,7 @@ namespace OpenZ
             if (o == null) return;
             NoteLoss(o);                                                                        // help_cries: a lost member = heavy fire
             var p = PosOf(o);
-            if (o.Kind == ZKind.Robot && o.ColdFrozen) LossRobot16(o, p);                         // 1.6 voice16_losses: the announcer's frozen-robots line (View/Voice/AudioDirector.LossVoices16.cs)
+            if (o.Kind == ZKind.Robot && o.ColdFrozen) LossRobot16(o, p);
             switch (o.Kind)
             {
                 case ZKind.Robot:
@@ -1326,7 +1330,12 @@ namespace OpenZ
                     }
                     break;
                 case ZKind.Vehicle:
-                    if (o.IceSunk && OzL10IceView.I) { SinkVoice16(o, p); LossVehicle16(o); break; }   // 1.6 voice16_lines: the driver's sinking line (View/Voice/AudioDirector.SinkVoices16.cs),                                             // 1.6 DV213 (kit l10_ice): the ice view plays its sinking (View/OzL10IceView.cs)
+                    if (o.IceSunk && OzL10IceView.I)
+                    {
+                        SinkVoice16(o, p);
+                        LossVehicle16(o);
+                        break;
+                    }
                     if (VehicleDeathLater(e, o, p)) break;                                              // version 1.1 item 202: with its held explosion (AudioDirector.Kc5b.cs)
                     Owned("exp_vehicle_death");
                     if (o.Type == "light" || o.Type == "medium" || o.Type == ZMTank.Type || o.Type == "heavy" || OzBigTanks.Is(o.Type)) Play("dst_turret_toss", p + Vector3.up * 2f, o.Id);   // DV145 the medium tank (Sim/ZMTank.cs)
@@ -1497,8 +1506,13 @@ namespace OpenZ
 
         void BuildingDeath(ZObject o, ZObject killer)
         {
+            if (OzFogOfWar.Covers(o) && (!o.IsFort || !game.World.GameOver && game.World.HasIndividualDefeatSequence)) return;
             var c = game.CenterWorld(o) + Vector3.up;
-            if (o.IsFort) { Nuke(c, o.Owner == Player); return; }
+            if (o.IsFort)
+            {
+                if (!game.World.HasIndividualDefeatSequence || o.Owner == Player || game.World.IsFinalSkirmishFort(o.Owner)) Nuke(c, o.Owner == Player);
+                return;
+            }
             if (o.IsBridge)
             {
                 Play(Jungle && HasClips("dst_bridge_collapse_wood") ? "dst_bridge_collapse_wood" : "dst_bridge_collapse", c, o.Id);
@@ -1702,8 +1716,9 @@ namespace OpenZ
             {
                 burning.Remove(a.Id); StopLoop("fire:" + a.Id, 0.8f);                                       // the fire loop ran on for 30 s after a rebuild
                 var fc = game.CenterWorld(a);
-                OpenZVoiceV3.FireOut(fc, a.Owner == Player || OnScreen(fc, 0.3f));
+                if (!OzFogOfWar.Covers(a)) OpenZVoiceV3.FireOut(fc, a.Owner == Player || OnScreen(fc, 0.3f));
             }
+            if (OzFogOfWar.Covers(a)) return;
             if (!a.IsBridge) Play("bld_building_revived", game.CenterWorld(a), a.Id);
             var c = game.CenterWorld(a);
             if (a.IsBridge)
@@ -1726,13 +1741,11 @@ namespace OpenZ
             if (team == Player && !flagView)
             {
                 if (Time.time - lastTerritoryAnn >= 6f) { lastTerritoryAnn = Time.time; Announce("ann_territory_captured"); }   // a repeat stays silent
-                if (e.flag) Schedule(1.2f, () => { var line = OzRadarLine.EventFor(W, team, e.objId); if (line != null) Announce(line); });   // FlagCaptured.flag = the zone has a radar; 1.2 item 16: first radar / back online / another radar, a ruin: none (View/OzRadarLine.cs)
             }
-            if (old == Player && team != Player)
-            {
-                if (!flagView) { UI("ter_zone_lost"); Announce("ann_territory_lost"); }
-                if (e.flag) RadarLostAsk(e);                                                   // 1.4 radar_voice_fix: only when our LAST standing radar was taken (not a ruin, not while another stands), right behind "Territory lost." (View/AudioDirector.VoiceFloor.cs)
-            }
+            if (e.flag && Player != Team.Neutral && W.AreAllied(team, Player) && !W.AreAllied(old, Player) && (!flagView || team != Player))
+                Schedule(1.2f, () => { var line = OzRadarLine.EventFor(W, Player, e.objId); if (line != null) Announce(line); });
+            if (old == Player && team != Player && !flagView) { UI("ter_zone_lost"); Announce("ann_territory_lost"); }
+            if (e.flag && Player != Team.Neutral && W.AreAllied(old, Player) && !W.AreAllied(team, Player)) RadarLostAsk(e);
         }
 
         // ---- production heuristics (preferred: the production window calls Announce itself and sets manualProductionAnnounce)
@@ -2664,7 +2677,7 @@ namespace OpenZ
             if (hud)
             {
                 var hot = hud.HotButton;
-                if (hot != null && !ReferenceEquals(hot, lastHot) && !(ReferenceEquals(hot, hotTicked) && Time.unscaledTime - hotTickedAt < 1f)) UI("ui_hover");   // OpenZHud.HotButton = button under the pointer
+                if (hot != null && !ReferenceEquals(hot, lastHot) && !(ReferenceEquals(hot, hotTicked) && Time.unscaledTime - hotTickedAt < 1f)) HoverUI();
                 if (hot != null) { hotTicked = hot; hotTickedAt = Time.unscaledTime; }
                 lastHot = hot;
             }
@@ -2742,7 +2755,8 @@ namespace OpenZ
                 if (!rob.TryGetValue(o.Id, out var s)) rob[o.Id] = s = new RobState { last = v.transform.position };
                 var pos = v.transform.position; float step = (pos - s.last).magnitude; s.last = pos;
                 if (step > 3f) { s.dist = 0; continue; }                                       // teleport (exit, spawn)
-                var cls = ClassAt(pos); bool water = (cls == ZClass.Water || cls == ZClass.DeepWater) && !OzL10IceWalk.Solid(pos) || LavaUnder(pos);   /* 1.6 kit l10_ice round 3: ice that holds is no water */   // level 7: lava wades like water, its own sounds below
+                var cls = ClassAt(pos);
+                bool water = (cls == ZClass.Water || cls == ZClass.DeepWater) && !OzL10IceWalk.Solid(pos) || LavaUnder(pos);
                 bool moving = step / dt > 0.25f;
                 var lead = o.Leader ?? o; bool running = lead.IsRunning || o.FortRushOn || o.YieldRunOn;                      // boarding_nb_v1 DV34
                 float g = EzIs(o) ? 1f : WalkGain(o, lead);                                            // DV161: his slow walk outlasts an order's window: every step of his counts
@@ -2772,8 +2786,8 @@ namespace OpenZ
                 if (s.dist < stride) continue;
                 s.dist = 0;
                 string ev = w.water ? (LavaUnder(w.pos) ? "rob_step_lava" : "rob_step_water") : o.Type == "tough" ? "mech_tough_step" : o.IsFortDefender ? "rob_step_metal" : OnBridge(o) ? (City ? "rob_step_metal" : "rob_step_wood")
-                          : OzL10IceWalk.Solid(w.pos) ? (HasClips("rob_step_ice") ? "rob_step_ice" : "rob_step_concrete")   /* 1.6 kit l10_ice round 3: hard steps on the ice */
-                          : City || w.cls == ZClass.Road && !Winter ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : Winter && HasClips("rob_step_snow") ? "rob_step_snow" : "rob_step_sand";
+                          : OzL10IceWalk.Solid(w.pos) ? (HasClips("rob_step_ice") ? "rob_step_ice" : "rob_step_concrete")
+                          : City || w.cls == ZClass.Road && !Winter ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : Winter && HasClips(OzL10Life.StepSnow) ? OzL10Life.StepSnow : "rob_step_sand";
                 if (stepTokens < 1f || !OnScreen(w.pos, 0.02f)) continue;                                   // audio_v2: on screen, 12 steps / s at most
                 if (stepAllowed.Contains(o.Id))
                 {

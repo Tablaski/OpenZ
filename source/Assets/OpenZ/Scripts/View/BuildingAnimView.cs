@@ -556,7 +556,6 @@ namespace OpenZ
                     else Sound(reel ? "repair_hoist_up" : "repair_hoist_down", o, hook.position);
                 }
                 float want = reel ? -Mathf.Max(0f, cableLen * unitM - 0.15f) : working ? m.hookDrop + 0.05f * Mathf.Sin(now * 2f * Mathf.PI * 1.3f + seed * 6f) : 0f;
-                want = OzRepairBayFit.HookWant(o, hook, want, drop, Mathf.Max(0f, cableLen * unitM - 0.15f));   // 1.6 kit repair16_station: the hook stays over the hull under it, reels up for a tall one (View/OzRepairBayFit.cs)
                 if (dt > 0) drop = Mathf.SmoothDamp(drop, want, ref dropVel, (working ? m.hookDownTime : m.hookUpTime) * 0.45f, Mathf.Infinity, dt);
                 if (working && now > kickAt) { swingV += Random.insideUnitCircle * 5f; kickAt = now + Random.Range(0.5f, 0.9f); }   // work jolts
                 // damped pendulum (degrees), natural period of the real length (cable + half the hook, + the drop)

@@ -18,7 +18,7 @@ namespace OpenZ
         public string id, kind, node, colour, surface;
         public float[] pos, nrm, root, rootNrm, rgb;
         public float nodeScale = 1f, size, halo;
-        public bool directional;
+        public bool directional, lensOnly;
     }
 
     [Serializable] public class VLPool { public float z, width, length, height; }
@@ -241,6 +241,8 @@ namespace OpenZ
                     if (unknownTypes.Add(v.Obj.Type)) Debug.LogWarning($"[OpenZ] VehicleLights: no sockets for vehicle type '{v.Obj.Type}' (vehicle_lights.json)");
                     rigOf[v] = null; continue;
                 }
+                if (v.TryGetComponent<OzHeavy1996Model>(out var heavy1996) && heavy1996.enabled) spec = heavy1996.Lighting(spec);
+                if (v.TryGetComponent<OzClassicMlrsModel>(out var classic)) spec = classic.Lighting(spec);
                 var r = Build(v, spec);
                 rigOf[v] = r; if (r != null) rigs.Add(r);
             }
@@ -632,7 +634,7 @@ namespace OpenZ
             return new VLSocket
             {
                 id = s.id, kind = s.kind, node = s.node, colour = s.colour, surface = s.surface, pos = s.pos, nrm = s.nrm, root = s.root, rootNrm = s.rootNrm,
-                rgb = rgb, nodeScale = s.nodeScale, size = s.size * v.size, halo = s.halo * v.size, directional = s.directional,
+                rgb = rgb, nodeScale = s.nodeScale, size = s.size * v.size, halo = s.halo * v.size, directional = s.directional, lensOnly = s.lensOnly,
             };
         }
 

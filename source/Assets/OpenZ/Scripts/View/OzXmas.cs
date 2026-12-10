@@ -2,8 +2,8 @@
 // pines of every snow-biome level carry a few ornament balls and small warm lights.
 //
 // WHEN: the player's local date, read once when a level starts (IsXmasDate, a pure function of a date). WHERE: every level of the snow
-// biome, by the biome (OzFogBiomeLooks.BiomeOf(level, the map's planet) == Arctic: today level 10), never by a level id; a later snow
-// level gets it with no new code as long as its pines are the models of the spot table. The launch argument -ozxmas 1 / -ozxmas 0
+// biome when its pines use the models of the spot table. The fork's legacy SM10 keeps its established presentation.
+// The launch argument -ozxmas 1 / -ozxmas 0
 // forces it on or off in any build (the editor: the static field Force). No menu row, no text for players.
 //
 // THE LOOK: per pine a handful of glass balls in four classic colours (red, gold, silver, blue) with a small brass cap, and about twice
@@ -198,7 +198,8 @@ namespace OpenZ
             foreach (var b in ballBatches) b.n = 0;
             foreach (var b in bulbBatches) b.n = 0;
             active = false; Trees = TreesShown = Balls = Lights = DrawCalls = Rebuilds = PinesWithoutTable = 0;
-            bool snow = OzFogBiomeLooks.BiomeOf(g.level, g.World.Map != null ? g.World.Map.planet : null) == OzFogBiomeLooks.Arctic;
+            bool snow = g.level != "SM10"
+                && OzFogBiomeLooks.BiomeOf(g.level, g.World.Map != null ? g.World.Map.planet : null) == OzFogBiomeLooks.Arctic;
             var now = DateTime.Now; bool day = IsXmasDate(now), want = Force >= 0 ? Force > 0 : day;
             ActiveNow = snow && want;
             LastWhy = (snow ? "snow biome, level " + g.level : "not a snow level (" + g.level + ")") + ", " + now.ToString("yyyy-MM-dd") + (day ? " a Christmas day" : " no Christmas day")

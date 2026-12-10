@@ -37,7 +37,7 @@ namespace OpenZ.Sim
         /// heavy tank = the first barrel's half, and the second barrel is loaded for HeavyPairGap s later.</summary>
         int HeavyPairFirst(double time, ZObject t, bool playerGiven, int tx, int ty)
         {
-            if (!ZWorld.HeavyPairDeviation || Kind != ZKind.Vehicle || (Type != "heavy" && !MammothPair) /* 1.5 DV180 / DV181: the Mammoth's two barrels one-two (Sim/ZBigTanks.cs) */ || t == null) return Damage;
+            if (!ZWorld.HeavyPairDeviation || UsesHeavy1996 || Kind != ZKind.Vehicle || (Type != "heavy" && !MammothPair) /* 1.5 DV180 / DV181: the Mammoth's two barrels one-two (Sim/ZBigTanks.cs) */ || t == null) return Damage;
             int first = Damage / 2;
             hpDamage = Damage - first; hpSecondAt = time + ZWorld.HeavyPairGap; hpTargetId = t.Id; hpPlayerGiven = playerGiven;
             hpTx = tx; hpTy = ty;
@@ -67,7 +67,7 @@ namespace OpenZ.Sim
             m.CalcExplodeTime(CenterX, CenterY, MissileSpeed, time);
             World.AddMissile(m);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, false, true);   // flag2: second barrel
-            t?.DodgeMissile(tx, ty, m.explodeTime - time);
+            World.AlertBehaviorThreat(t, m, ZThreatKind.Shell, cadenceShot: false);
         }
 
         // ------------------------------------------------------------------ DV31 crane driver shoots back
@@ -88,7 +88,7 @@ namespace OpenZ.Sim
         /// <summary>End of ProcessServer, every tick (after Zod's own attack code, which never fires for a crane).</summary>
         void CraneGunStep(double time)
         {
-            if (Type != "crane" || Kind != ZKind.Vehicle) return;
+            if (Type != "crane" || Kind != ZKind.Vehicle || MoveBoost1996) return;
             if (!ZWorld.CraneGunDeviation || Owner == Team.Neutral || Drivers.Count == 0) { cgTarget = null; cgUpSince = -1; return; }
             var u = CraneRifle; if (u == null) return;
             if (CraneHatchHeld(time)) return;                                                   // DV141: while the crane works, on a bridge / in a door lane (DV82) or in a ruin the driver stays inside (Sim/ZObject.CraneSnipe.cs)
@@ -109,7 +109,7 @@ namespace OpenZ.Sim
             var t = cgTarget;
             cgNextShot = time + u.attack_speed; cgLastShot = time;
             if (CoverMiss(t, World.Rng.Roll(), u.attack_damage_chance)) { World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (DV122: a kneeling / lying sniper is a smaller target, Sim/ZObject.ProneTarget.cs)
-            t.DamageHealth(u.Damage * ZWorld.CrewRifleMul);
+            t.DamageHealth(u.Damage * ZWorld.CrewRifleMul, Id);
             World.UpdateObjectHealth(t, Id);
             World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, true, false);
             if (t.Destroyed) cgTarget = null;

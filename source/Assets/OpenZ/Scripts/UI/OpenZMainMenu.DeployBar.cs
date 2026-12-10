@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     /// <summary>
-    ///   [ OBJECTIVE card ]  ....  [ DIFFICULTY | HEAD START | SHUTTLE ]  [ DEPLOY ]
+    ///   [ OBJECTIVE card ]  ....  [ GAMING OPTIONS | ALLOWED UNITS | FACTORY TECH ]  [ DIFFICULTY | HEAD START | SHUTTLE ]  [ DEPLOY ]
     ///  * Three shared lines: every block and the card put their small label (caps top <see cref="LabelY"/>), their control row
     ///    (<see cref="RowY"/>, <see cref="RowH"/> tall) and their hint (caps top <see cref="HintY"/>) on the same y; the stack is
     ///    centred on the bar (1020), as DEPLOY is.
@@ -29,6 +29,9 @@ namespace OpenZ
         // ---- the shared lines (canvas units, 1080 u tall, top-left origin)
         public const float LabelY = 987f, RowY = 1001f, RowH = 34f, HintY = 1045f, LineTop = 985f, LineBottom = 1055f;
         public const float CardY = 975f, CardH = 90f, DeployY = 990f, DeployH = 60f, ErrorY = 944f;
+        public const float SoloButtonWidth = 128f, SoloButtonGap = 8f, SoloButtonHeight = 34f;
+        const float SoloButtonsRowWidth = 3f * SoloButtonWidth + 2f * SoloButtonGap;
+        const float ObjectiveRoom = 228f;
         // ---- wide (16:10 and wider) / narrow (4:3) / compact (5:4) canvases
         public const float WideFrom = 1600f, CompactBelow = 1400f;
         public const float MarginWide = 120f, MarginNarrow = 96f, MarginCompact = 96f, DeployWide = 300f, DeployNarrow = 264f, DeployCompact = 240f;
@@ -50,34 +53,27 @@ namespace OpenZ
         /// <summary>Every level's objective today is "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN."
         /// (OzLevelDef.Objective): the headline keeps the goal, the small line the flags-for-territory rule with the level's own count.</summary>
         public const string CardHeadline = "BREAK INTO THE BLUE FORT", CardRule = "CAPTURE FOR TERRITORY", CardRulePlain = "CAPTURE FLAGS FOR TERRITORY";
-        public const string CpuEasy = "ALL UNITS · GENTLE CPU", CpuMedium = "+2 TECH LEVELS · ZOD CPU", CpuHard = "Z BUILD LISTS · MISSILES", CpuMayhem = "HARD + FOG OF WAR", CpuAi2026 = "+2 TECH LEVELS · SMART CPU"; /* 1.6 kit ai16_2026 */
+        public const string CpuEasy = "ALL UNITS · GENTLE CPU", CpuMedium = "+2 TECH LEVELS · ZOD CPU", CpuHard = "Z BUILD LISTS · MISSILES", CpuMayhem = "HARD + FOG OF WAR";
         /// <summary>1.4 MAYHEM: the DIFFICULTY row EASY | MEDIUM | HARD | MAYHEM in the same block width (the bar keeps its layout). At the
         /// HUD's smallest text (11, OzText.MinSize) MEDIUM and MAYHEM do not fit four equal cells (46 u on the compact bar, MAYHEM is 51.3 u
         /// even at tracking 0.02), so each cell is its word (Inter Tight ExtraBold at CpuText, tracking CpuTrack: CpuWordW, measured, rounded
         /// up) plus an equal share of the rest, CpuGap apart: 3.9 u or more of room each side of a word on every bar (the count checks it
         /// with the game's own text, Editor/OzV14MayhemCheck.cs).</summary>
         public const float CpuGap = 2f, CpuTrack = 0.02f, CpuText = 11f;
-        public static readonly string[] CpuWords = OzAi2026.Offered ? new[] { "EASY", "MEDIUM", "2026 AI", "HARD", "MAYHEM" } : new[] { "EASY", "MEDIUM", "HARD", "MAYHEM" };   // 1.6 kit l10_owner28b 5c: hidden = the four words of 1.5   // 1.6 kit ai16_2026 (DV214): 2026 AI before HARD
-        public static readonly float[] CpuWordW = OzAi2026.Offered ? new[] { 30.2f, 45.5f, 43f, 31.5f, 51.3f } : new[] { 30.2f, 45.5f, 31.5f, 51.3f };                // "2026 AI" 43 u (check A5 measured 42.5 u, 27 Nov, rounded up); Editor/OzAi16Check.cs A5 measures it with the game's own text
-        /// <summary>1.6 kit ai16_2026: the room the DIFFICULTY row keeps beside each word at least (u). Five words at text 11 need more than the
-        /// blocks' 196..210 u, so the DIFFICULTY block alone grows by what they miss (CpuExtra), to the LEFT: the card gives the room up, HEAD
-        /// START, SHUTTLE and DEPLOY keep their places, and no text is ever smaller than 11.</summary>
-        public const float CpuRoomMin = 2f;
-        public static float CpuNeedW { get { float sum = 0f; foreach (var w in CpuWordW) sum += w + 2f * CpuRoomMin; return sum + (CpuWordW.Length - 1) * CpuGap; } }
-        public static float CpuExtra(float bw) => Mathf.Max(0f, CpuNeedW - bw);
-        public static float CpuBlockW(float bw) => bw + CpuExtra(bw);
+        public static readonly string[] CpuWords = { "EASY", "MEDIUM", "HARD", "MAYHEM" };
+        public static readonly float[] CpuWordW = { 30.2f, 45.5f, 31.5f, 51.3f };
         /// <summary>Difficulty button i (0 EASY .. 3 MAYHEM) in a DIFFICULTY block bw wide: its left edge from the block's, and its width.</summary>
         public static float CpuCellX(float bw, int i) { float x = 0f; for (int k = 0; k < i; k++) x += CpuCellW(bw, k) + CpuGap; return x; }
-        public static float CpuCellW(float bw, int i) { float sum = 0f; foreach (var w in CpuWordW) sum += w; return CpuWordW[i] + (bw - (CpuWordW.Length - 1) * CpuGap - sum) / CpuWordW.Length; }   // 1.6 kit ai16_2026: any number of words
-        public const string HeadL02 = "2 TANKS · 2 JEEPS · 1 MECH", HeadL07 = "2 JEEPS · 1 LIGHT TANK", HeadL16 = "2 JEEPS · 1 LIGHT TANK", HeadL17 = "1 MLRS · 1 HEAVY TANK", HeadL18 = "2 JEEPS · 1 LIGHT TANK", HeadOff = "STANDARD MAP START";
+        public static float CpuCellW(float bw, int i) { float sum = 0f; foreach (var w in CpuWordW) sum += w; return CpuWordW[i] + (bw - 3f * CpuGap - sum) / CpuWordW.Length; }
+        public const string HeadOff = "STANDARD MAP START";
 
         public static string Headline(string level) => CardHeadline;
         /// <summary>The card's small line: "13 FLAGS · CAPTURE FOR TERRITORY" (no count known, or no room: "CAPTURE FLAGS FOR TERRITORY").</summary>
         public static string Sub(int flags, bool withCount) => withCount && flags > 0 ? flags + " FLAGS · " + CardRule : CardRulePlain;
         /// <summary>The DIFFICULTY block's hint (the bar's own short words; OpenZDifficulty.Hint stays the OPTIONS row's).</summary>
-        public static string CpuHint(GameDifficulty d) => d == GameDifficulty.Easy ? CpuEasy : d == GameDifficulty.Medium ? CpuMedium : d == GameDifficulty.Ai2026 ? CpuAi2026 : d == GameDifficulty.Mayhem ? CpuMayhem : CpuHard;
+        public static string CpuHint(GameDifficulty d) => d == GameDifficulty.Easy ? CpuEasy : d == GameDifficulty.Medium ? CpuMedium : d == GameDifficulty.Mayhem ? CpuMayhem : CpuHard;
         /// <summary>The HEAD START block's hint while it is on (OpenZDifficulty.HeadStartHint stays the long one, for the log).</summary>
-        public static string HeadHint(string level) => level == "L02" ? HeadL02 : OzVolcanic.Is(level) ? HeadL07 : level == "L16" ? HeadL16 : level == "L17" ? HeadL17 : OzCity.IsBridgeGame(level) ? HeadL18 : "";
+        public static string HeadHint(string level) => OpenZDifficulty.HeadStartHint(level);
 
         static readonly Regex TeamWord = new Regex(@"\b(BLUE|RED)\b");
         /// <summary>The team words of a headline in their team text colour (guide 2.1: team text from 14 u up). Give it the line as
@@ -94,7 +90,10 @@ namespace OpenZ
             /// <summary>How far DIFFICULTY and HEAD START move when the SHUTTLE slot comes or goes: one block and one gap.</summary>
             public float Slide => blockW + gap;
             /// <summary>The room the card has: from the margin to the gap before DIFFICULTY in the three-block row.</summary>
-            public float CardRoom => X(0, 3) - CpuExtra(blockW) - cardGap - m;   // 1.6 kit ai16_2026: the DIFFICULTY block's extra room comes off the card
+            float SpaceBeforeDifficulty => X(0, 3) - cardGap - m;
+            public bool StackSoloButtons => SpaceBeforeDifficulty < ObjectiveRoom + SoloButtonsRowWidth + SoloButtonGap;
+            public float SoloButtonsWidth => StackSoloButtons ? SoloButtonWidth : SoloButtonsRowWidth;
+            public float CardRoom => SpaceBeforeDifficulty - SoloButtonsWidth - SoloButtonGap;
         }
 
         public static Layout Lay(float cw)
@@ -107,6 +106,9 @@ namespace OpenZ
                 toDeploy = w ? ToDeployWide : c ? ToDeployCompact : ToDeployNarrow, cardGap = w ? CardGapWide : c ? CardGapCompact : CardGapNarrow
             };
             l.deployX = cw - l.m - l.deployW;
+            float marginReduction = Mathf.Clamp((ObjectiveRoom - l.CardRoom) * 0.5f, 0f, l.m - 16f);
+            l.m -= marginReduction;
+            l.deployX += marginReduction;
             return l;
         }
 
@@ -118,7 +120,7 @@ namespace OpenZ
     // ============================================================================================================================
     // K347: the battlefield screen's deploy bar, built and refreshed (OzDeployBar has the numbers and the words). The project's
     // BuildDeployBar calls BuildDeployConsole; RefreshDeployBar calls RefreshDeployConsole after RefreshHeadStart. The parts keep the
-    // names (and fields) they had (DeployBar, CpuLabel, CpuKey, CpuEasy, CpuMedium, CpuHard, CpuMayhem (1.4), CpuHint, HeadLabel, HeadKey, HeadRow,
+    // names (and fields) they had (DeployBar, CpuLabel, CpuEasy, CpuMedium, CpuHard, CpuMayhem (1.4), CpuHint, HeadLabel, HeadKey, HeadRow,
     // HeadHint, Deploy, DeployFocus, Error), so the rest of the menu and its proofs find them as before; new: ObjectiveCard, Line0,
     // ShuttleBlock (UI/OpenZMainMenu.ShuttleStart.cs), ShuttleStartTip.
     // ============================================================================================================================
@@ -149,21 +151,23 @@ namespace OpenZ
             slotsWant = OzShuttleStart.HasSlot(levels[focusCard].Id) ? 3 : 2;
             slideNow = slideFrom = slideTo = slotsWant == 3 ? 0f : L.Slide; slideAt = -10f;
             BuildShuttleStart(p, L);                                                                       // first: the blocks that slide into its slot draw (and take clicks) over it while it fades
+            BuildSoloSettings(p);
 
             float bw = L.blockW, ry = OzDeployBar.RowY, rh = OzDeployBar.RowH, mid = rh * 0.5f;
             SlidePart(Hairline(p, "Line0", L.X(0, 3) + bw + L.gap * 0.5f, OzDeployBar.LineTop));                                 // between DIFFICULTY and HEAD START (the one left of SHUTTLE comes and goes with it)
 
             // DIFFICULTY [EASY | MEDIUM | HARD | MAYHEM] (1.4 MAYHEM: four cells fitted to their words, OzDeployBar.CpuCellX / CpuCellW)
-            float cpuW = OzDeployBar.CpuBlockW(bw), cx = L.X(0, 3) - (cpuW - bw);   // 1.6 kit ai16_2026: five words; the block grows to the left only (OzDeployBar.CpuExtra)
-            SlidePart(Hud.Label(p, "CpuLabel", "DIFFICULTY", 10, OzUi.Ink2, 0.24f, OzStyle.Plain).At(cx, OzDeployBar.LabelY, OzH.L, false, cpuW - 22f).rectTransform);
-            SlidePart(Hud.Keycap(p, "CpuKey", "C", cx + cpuW, OzDeployBar.LabelY - 2f));
-            cpuEasy = SmallButton(p, "CpuEasy", "EASY", new OzRect(cx + OzDeployBar.CpuCellX(cpuW, 0), ry, OzDeployBar.CpuCellW(cpuW, 0), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Easy), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuEasy.Rt);
-            cpuMedium = SmallButton(p, "CpuMedium", "MEDIUM", new OzRect(cx + OzDeployBar.CpuCellX(cpuW, 1), ry, OzDeployBar.CpuCellW(cpuW, 1), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Medium), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuMedium.Rt);
-            int kAi26 = OzAi2026.Offered ? 1 : 0;   // 1.6 kit l10_owner28b 5c: hidden = no 2026 AI cell, HARD and MAYHEM one cell left
-            if (kAi26 == 1) { cpuAi2026 = SmallButton(p, "CpuAi2026", "2026 AI", new OzRect(cx + OzDeployBar.CpuCellX(cpuW, 2), ry, OzDeployBar.CpuCellW(cpuW, 2), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Ai2026), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuAi2026.Rt); }   // 1.6 kit ai16_2026 (DV214): before HARD
-            cpuNormal = SmallButton(p, "CpuHard", "HARD", new OzRect(cx + OzDeployBar.CpuCellX(cpuW, 2 + kAi26), ry, OzDeployBar.CpuCellW(cpuW, 2 + kAi26), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Hard), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuNormal.Rt);
-            cpuMayhem = SmallButton(p, "CpuMayhem", "MAYHEM", new OzRect(cx + OzDeployBar.CpuCellX(cpuW, 3 + kAi26), ry, OzDeployBar.CpuCellW(cpuW, 3 + kAi26), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Mayhem), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuMayhem.Rt);
-            cpuHint = Hud.Label(p, "CpuHint", "", 9, OzUi.Muted, 0.16f, OzStyle.Plain).At(cx, OzDeployBar.HintY, OzH.L, false, cpuW); SlidePart(cpuHint.rectTransform);
+            float cx = L.X(0, 3);
+            const float generationWidth = 112f, generationHeight = 21f;
+            SlidePart(Hud.Label(p, "CpuLabel", "DIFFICULTY", 10, OzUi.Ink2, 0.24f, OzStyle.Plain).At(cx, OzDeployBar.LabelY, OzH.L, false, bw - generationWidth - 6f).rectTransform);
+            cpuGeneration = BuildSoloAiGeneration(p, new OzRect(cx + bw - generationWidth, ry - generationHeight, generationWidth, generationHeight), View.Select, Side.Any, 11);
+            SlidePart(cpuGeneration.Root);
+            cpuEasy = SmallButton(p, "CpuEasy", "EASY", new OzRect(cx + OzDeployBar.CpuCellX(bw, 0), ry, OzDeployBar.CpuCellW(bw, 0), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Easy), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuEasy.Rt);
+            cpuMedium = SmallButton(p, "CpuMedium", "MEDIUM", new OzRect(cx + OzDeployBar.CpuCellX(bw, 1), ry, OzDeployBar.CpuCellW(bw, 1), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Medium), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuMedium.Rt);
+            cpuNormal = SmallButton(p, "CpuHard", "HARD", new OzRect(cx + OzDeployBar.CpuCellX(bw, 2), ry, OzDeployBar.CpuCellW(bw, 2), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Hard), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuNormal.Rt);
+            cpuMayhem = SmallButton(p, "CpuMayhem", "MAYHEM", new OzRect(cx + OzDeployBar.CpuCellX(bw, 3), ry, OzDeployBar.CpuCellW(bw, 3), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Mayhem), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuMayhem.Rt);
+            cpuHint = Hud.Label(p, "CpuHint", "", 9, OzUi.Muted, 0, OzStyle.Plain).At(cx, OzDeployBar.HintY, OzH.L, false, bw); SlidePart(cpuHint.rectTransform);
+            BuildModernCpuRow(p, new OzRect(cx, ry, bw, rh));
 
             // HEAD START: the switch row (menu_exe_v1's, in the shared row)
             float hx = L.X(1, 3);

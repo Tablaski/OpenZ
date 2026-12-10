@@ -25,8 +25,7 @@ namespace OpenZ.EditorTools
         static bool Mine(string path)
         {
             path = path.Replace('\\', '/');
-            return path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                && !path.EndsWith("/oz_moon16.png", StringComparison.OrdinalIgnoreCase);   // 1.6 kit sky16_moon: the moon map keeps its own import (mips, trilinear, 512); this importer is for the flyby sky panoramas
+            return path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
         }
 
         void OnPreprocessTexture()

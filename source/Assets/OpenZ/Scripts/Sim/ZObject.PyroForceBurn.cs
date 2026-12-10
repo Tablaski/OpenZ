@@ -36,15 +36,13 @@ namespace OpenZ.Sim
         /// is valid for this unit although CanAttackObject says no (the waypoint is not in the unit's list yet). The other checks of
         /// CanAttackObject stay: a weapon, a standing target, not of the unit's own team.</summary>
         internal bool PyroBurnOrderOk(ZObject t, ZWaypoint wp) =>
-            t != null && CanAttack() && !t.Destroyed && Owner != t.Owner && PyroBurnUnit(t) && IsPyroBurnOrder(wp, t);
+            t != null && CanAttack() && !t.Destroyed && PyroBurnUnit(t) && !World.AreAllied(Owner, t.Owner) && IsPyroBurnOrder(wp, t);
 
         bool PyroBurnUnit(ZObject o) =>
-            ZWorld.PyroForceBurnDeviation && PyroBurnShooter && o != null && World != null && (o.Kind == ZKind.Building || World.IceFordBurnTarget(o)) && World.IsHumanTeam(Owner);   /* 1.6 kit l10_ford_burn: a ford item that can still burn (Sim/ZWorld.IceFordAttack.cs) */
+            ZWorld.PyroForceBurnDeviation && o != null && World != null && World.IsHumanTeam(Owner) &&
+            IceFordPyroShooter && (o.Kind == ZKind.Building || World.IceFordBurnTarget(o));
 
-        /// <summary>DV113: this unit flames with a Pyro's weapon: a Pyro robot; with ZWorld.ApcPyroBurnDeviation (1.6 kit player16_reports,
-        /// a player's report "APC pyros cannot burn buildings") also an APC whose crew weapon is the Pyro's (pyro passengers aboard, or a
-        /// pyro driver alone), so the player's Ctrl order burns a building or bridge from the APC as it does on foot. Off = Pyro robots only.</summary>
-        public bool PyroBurnShooter => (IsRobot && Type == "pyro") || (ZWorld.ApcPyroBurnDeviation && IsApc && CrewWeaponType == "pyro");
+        internal bool IceFordPyroShooter => (IsRobot && Type == "pyro") || (IsApc && CrewWeaponType == "pyro");
 
         static bool IsPyroBurnOrder(ZWaypoint w, ZObject o) => w.mode == WpMode.Attack && w.refId == o.Id && w.forceFire && w.playerGiven;
     }
@@ -60,9 +58,9 @@ namespace OpenZ.Sim
         /// rule showed NO.</summary>
         public static bool PyroBurnCursor(ZObject h, IEnumerable<ZObject> selection, Team player, bool ctrl)
         {
-            if (!PyroForceBurnDeviation || !ctrl || h == null || h.Destroyed || h.Kind != ZKind.Building || h.Owner == player || selection == null) return false;
+            if (!PyroForceBurnDeviation || !ctrl || h == null || h.Destroyed || h.Kind != ZKind.Building || (h.Owner == player || h.World?.AreAllied(player, h.Owner) == true) || selection == null) return false;
             foreach (var u in selection)
-                if (u != null && !u.Destroyed && u.Owner == player && u.PyroBurnShooter && u.CanAttack()) return true;   // 1.6 kit player16_reports: an APC with Pyros aboard too (switch off = Pyro robots only, as before)
+                if (u != null && !u.Destroyed && u.Owner == player && u.IceFordPyroShooter && u.CanAttack()) return true;
             return false;
         }
     }

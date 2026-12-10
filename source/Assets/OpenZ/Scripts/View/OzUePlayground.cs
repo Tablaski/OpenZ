@@ -18,6 +18,8 @@ namespace OpenZ
     /// </summary>
     public static partial class OzUePlayground
     {
+        public const string Heavy1996 = Multiplayer.DuelUnitRoster.Heavy1996;
+        public const string ClassicLauncher = Multiplayer.DuelUnitRoster.MissileLauncher1996;
         public const string Heroes = "heroes", Flag = "flag", Obstacle = "obstacle";
         /// <summary>The GRENADES extra: the game's own grenade crate map item (its Sim type and its view Z_grenades).</summary>
         public const string Grenades = "grenades";
@@ -26,13 +28,13 @@ namespace OpenZ
         public static string Shuttle => ZWorld.ShuttleType;
         /// <summary>The game's own build-menu order (ZSettings lists), DECISION D8 of the architecture.</summary>
         public static readonly string[] Robots = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" };
-        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181: Unit editor only */ "missile_launcher", "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
+        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", Heavy1996, OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181: Unit editor only */ "missile_launcher", ClassicLauncher, "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
         public static readonly string[] Guns = { "gatling", "gun", "howitzer", "missile_cannon" };
         public static readonly string[] Special = { Heroes, ZEvilZod.Type, ZWorld.ShuttleType };   // DV161: EvilZod between the heroes and the shuttle (Sim/ZEvilZod.cs)
         public static readonly string[] Extras = { Flag, Obstacle, Grenades, Nuke, PlatformMid, PlatformHigh, Box };
         /// <summary>The 22 units in game order (robots, vehicles, guns, heroes, EvilZod, shuttle).</summary>
-        public static readonly string[] Units = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181 */   // DV145 the medium tank (Sim/ZMTank.cs)
-                                                  "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZEvilZod.Type, ZWorld.ShuttleType };
+        public static readonly string[] Units = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", Heavy1996, OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181 */   // DV145 the medium tank (Sim/ZMTank.cs)
+                                                  "missile_launcher", ClassicLauncher, "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZEvilZod.Type, ZWorld.ShuttleType };
         public const int ObstacleTiles = 3, ObstacleHp = 10000;
         public const float ObstacleHeightM = 3f;
 
@@ -53,6 +55,8 @@ namespace OpenZ
         static PlayerInput In => OzUnitEditor.I ? OzUnitEditor.I.Input : null;
 
         // ------------------------------------------------------------------------------------------------ palette
+        internal static string GameUnitType(string id) => id == ClassicLauncher ? OzMlrs.Type : id == Heavy1996 ? "heavy" : id;
+
         public static UeKind KindOf(string id)
         {
             if (string.IsNullOrEmpty(id)) return UeKind.None;
@@ -73,7 +77,7 @@ namespace OpenZ
         /// <summary>The flag and the obstacle are always neutral.</summary>
         public static bool AlwaysNeutral(string id) { var k = KindOf(id); return k == UeKind.Flag || k == UeKind.Obstacle || k == UeKind.Grenades || k == UeKind.Nuke || k == UeKind.Platform; }
         /// <summary>Not in the 1996 Z: the Electrobot, the heroes, the shuttle.</summary>
-        public static bool OpenZOnly(string id) => id == ZElectro.Type || id == ZEvilZod.Type || id == Heroes || id == ZWorld.ShuttleType || id == ZMTank.Type || OzBigTanks.Is(id);   // 1.5 DV180 / DV181   // DV145: the medium tank is OpenZ only too
+        public static bool OpenZOnly(string id) => id == ZElectro.Type || id == ZEvilZod.Type || id == Heroes || id == ZWorld.ShuttleType || id == ZMTank.Type || id == ZFlameTank.Type || OzBigTanks.Is(id);   // 1.5 DV180 / DV181   // DV145: the medium tank is OpenZ only too
         /// <summary>
         /// Neutral = a unit of every side.</summary>
         public static Team TeamOnly(string id) => id == ZEvilZod.Type ? Team.Blue : id == Heroes ? Team.Red : Team.Neutral;
@@ -92,6 +96,7 @@ namespace OpenZ
         /// <summary>GRUNT .. HOWITZ., MISSILE, HEROES, SHUTTLE, FLAG, OBSTACLE (UnitInfo.Short).</summary>
         public static string ShortName(string id)
         {
+            if (id == ZFlameTank.Type) return "PYRO TANK";
             switch (KindOf(id))
             {
                 case UeKind.Hero: return "HEROES";
@@ -108,6 +113,7 @@ namespace OpenZ
         /// <summary>UnitInfo.Name (GRUNT, LIGHT TANK, MECH, HEAVY TANK, MLRS, MISSILE CANNON ...), ALAN & BRAD, SHUTTLE, FLAG, OBSTACLE.</summary>
         public static string FullName(string id)
         {
+            if (id == ZFlameTank.Type) return "PYRO TANK";
             switch (KindOf(id))
             {
                 case UeKind.Hero: { var k = ZHeroSquads.Get(ZHeroSquads.AlanBrad); return k != null ? k.Name : "ALAN & BRAD"; }
@@ -145,7 +151,7 @@ namespace OpenZ
             var k = KindOf(id);
             if (k == UeKind.Hero) { var h = ZHeroSquads.Get(ZHeroSquads.AlanBrad); return h != null ? h.Members.Length : 2; }
             if (k != UeKind.Robot) return 1;
-            var u = W != null ? W.S.Unit(id) : null;
+            var u = W != null ? W.S.Unit(GameUnitType(id)) : null;
             return u != null ? Mathf.Max(1, u.group_amount) : 1;
         }
         /// <summary>The sim footprint side in metres: robot 2, vehicle / gun 4, shuttle 6, flag 2, obstacle 6.</summary>
@@ -437,7 +443,12 @@ namespace OpenZ
                     var t = FootTile(w, p, 2);
                     if (team == Team.Neutral && OnAnObstacle(w, t.x, t.y, 2)) { why = Spot.OnObstacle; return null; }
                     if (!FreeSpot(w, id, p, t.x, t.y, 2, false, false, out int tx, out int ty)) { why = Spot.NoRoom; return null; }
-                    var o = w.CreateObject(KindOf(id) == UeKind.Gun ? "cannon" : "vehicle", id, tx * 16, ty * 16, team);   // owned: its grunt driver inside; NEUTRAL: empty
+                    var o = w.CreateObject(KindOf(id) == UeKind.Gun ? "cannon" : "vehicle", GameUnitType(id), tx * 16, ty * 16, team);   // owned: its grunt driver inside; NEUTRAL: empty
+                    if (o != null)
+                    {
+                        o.EditorClassicMissileLauncher = id == ClassicLauncher;
+                        o.EditorHeavy1996 = id == Heavy1996;
+                    }
                     g.SpawnUnitView(o);
                     return o;
                 }
@@ -730,7 +741,7 @@ namespace OpenZ
                 {
                     case UeKind.Robot: if (o.Kind == ZKind.Robot && o.Type == id && !o.IsHero) n++; break;
                     case UeKind.Hero: if (o.IsHero) n++; break;
-                    case UeKind.Vehicle: case UeKind.Gun: if (o.IsUnit && o.Type == id) n++; break;
+                    case UeKind.Vehicle: case UeKind.Gun: if (o.IsUnit && IdOf(o) == id) n++; break;
                     case UeKind.Shuttle: if (o.IsShuttle) n++; break;
                     case UeKind.Flag: if (IsFlag(o)) n++; break;
                     case UeKind.Obstacle: if (IsObstacle(o) && IsBox(o) == (id == Box)) n++; break;   // 1.5 ue_boxes: boxes and obstacles counted apart
@@ -751,6 +762,8 @@ namespace OpenZ
             if (IsObstacle(o)) return IsBox(o) ? Box : Obstacle;                                          // 1.5 ue_boxes
             if (IsCrate(o)) return Grenades;
             if (IsPlatform(o)) return PlatformIdOf(o);
+            if (o.UsesHeavy1996) return Heavy1996;
+            if (o.UsesClassicMissileLauncher) return ClassicLauncher;
             return Array.IndexOf(Units, o.Type) >= 0 ? o.Type : null;
         }
 
@@ -933,13 +946,13 @@ namespace OpenZ
         internal static int SelfCheck(StringBuilder log)
         {
             int f = 0;
-            f += OzUnitEditor.Line(log, Same(Robots, ZSettings.Robots) && Same(Array.FindAll(Vehicles, v => !OzBigTanks.Is(v)) /* 1.5 DV180 / DV181: not in the build lists */, ZSettings.Vehicles) && Same(Guns, ZBuildLists.Cannons),
+            f += OzUnitEditor.Line(log, Same(Robots, ZSettings.Robots) && Same(Array.FindAll(Vehicles, v => v != ClassicLauncher && v != Heavy1996 && !OzBigTanks.Is(v)) /* 1.5 DV180 / DV181: not in the build lists */, ZSettings.Vehicles) && Same(Guns, ZBuildLists.Cannons),
                                    "palette order = the game's build lists (ZSettings.Robots, ZSettings.Vehicles, ZBuildLists.Cannons)");
             f += OzUnitEditor.Line(log, Units.Length == 24 && new HashSet<string>(Units).Count == 24, $"24 distinct units in the palette ({Units.Length})");   // DV145: + the medium tank
             var st = Resources.Load<TextAsset>("OpenZ/default_settings");
             var s = st ? ZSettings.Parse(st.text) : null;
             int rows = 0; var missing = new List<string>();
-            if (s != null) foreach (var id in Units) { var k = KindOf(id); if (k == UeKind.Hero || k == UeKind.Shuttle) continue; if (s.Unit(id) != null) rows++; else missing.Add(id); }
+            if (s != null) foreach (var id in Units) { var k = KindOf(id); if (k == UeKind.Hero || k == UeKind.Shuttle) continue; if (s.Unit(GameUnitType(id)) != null) rows++; else missing.Add(id); }
             f += OzUnitEditor.Line(log, s != null && missing.Count == 0, $"every robot / vehicle / gun has a row in a fresh parse of the game's settings ({rows} of 18{(missing.Count > 0 ? ", missing " + string.Join(" ", missing) : "")})");
             bool names = FullName("light") == "LIGHT TANK" && FullName("medium") == "MECH" && FullName("missile_launcher") == "MLRS" && FullName(Heroes) == "ALAN & BRAD"
                          && ShortName("electrobot") == "ELECTRO" && ShortName("howitzer") == "HOWITZ." && ShortName(Flag) == "FLAG" && FullName(Obstacle) == "OBSTACLE";

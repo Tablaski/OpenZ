@@ -37,6 +37,8 @@ switch the whole field between four sets of numbers: **OpenZ** (the game's own),
 In the **main menu**, pick **UNIT EDITOR**, right under PLAY. A loading screen shows one of three battle pictures, then
 the playground opens with an empty field and the hint *DRAG UNITS UP FROM THE DOCK*.
 
+On Windows, the installer also offers a **UNIT EDITOR** button.
+
 To leave, press **Esc** (when nothing else is open) or click **MAIN MENU** at the top right. See
 [Leaving the editor](#leaving-the-editor).
 

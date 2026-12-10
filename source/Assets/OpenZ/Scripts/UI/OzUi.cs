@@ -29,11 +29,21 @@ namespace OpenZ
 
         public static Color A(Color32 c, float a) { Color k = c; k.a = a; return k; }
         /// <summary>UI mark colour of a team (brackets, dots, minimap): RED_HI / BLUE_HI / NEUTRAL.</summary>
-        public static Color Mark(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? RedHi : t == Team.Blue ? BlueHi : Neutral;
+        public static Color Mark(Team t) => OriginalMark(TeamColors.Shown(t));
+        internal static Color OriginalMark(Team t) => t switch
+        {
+            Team.Red => RedHi, Team.Blue => BlueHi,
+            Team.Neutral => Neutral, var owner => Color.Lerp(TeamColors.OriginalPaint(owner), Color.white, .25f),
+        };
         /// <summary>Team paint for chips and strength bars: RED / BLUE / NEUTRAL_DEEP.</summary>
-        public static Color TeamPaint(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? Red : t == Team.Blue ? Blue : NeutralDeep;
+        public static Color TeamPaint(Team t) => t == Team.Neutral ? (Color)NeutralDeep : TeamColors.Of(t);
         /// <summary>Team-coloured text (only for type >= 14 u, guide 2.1).</summary>
-        public static Color TeamText(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? RedText : t == Team.Blue ? BlueText : NeutralText;
+        public static Color TeamText(Team t) => OriginalTeamText(TeamColors.Shown(t));
+        internal static Color OriginalTeamText(Team t) => t switch
+        {
+            Team.Red => RedText, Team.Blue => BlueText,
+            Team.Neutral => NeutralText, var owner => Color.Lerp(TeamColors.OriginalPaint(owner), Color.white, .45f),
+        };
         public static string Hex(Color32 c) => $"#{c.r:X2}{c.g:X2}{c.b:X2}";
     }
 
@@ -405,7 +415,17 @@ namespace OpenZ
             Time.timeScale = 1f;
             int i = SceneManager.GetActiveScene().buildIndex, n = SceneManager.sceneCountInBuildSettings;
             string next = null;
-            for (int k = i + 1; k < n; k++) { var p = SceneUtilityPath(k); if (p.Contains("L17") || p.Contains(OzCity.BridgeGame) || p.Contains("L16") || p.Contains(OzVolcanic.Level) || p.Contains("L02")) { next = p; break; } }
+            for (int k = i + 1; k < n; k++)
+            {
+                var p = SceneUtilityPath(k);
+                if (p.Contains("L17") || p.Contains(OzCity.BridgeGame) || p.Contains("L16") ||
+                    p.EndsWith("/" + OzWinter.Scene + ".unity", StringComparison.Ordinal) ||
+                    p.Contains(OzVolcanic.Level) || p.Contains("L02"))
+                {
+                    next = p;
+                    break;
+                }
+            }
             if (next != null) SceneManager.LoadScene(next);
             else { PlayerPrefs.SetInt("oz_menu_open_select", 1); MainMenu(); }   // after the last level: back to the level select (guide 9.13)
         }

@@ -19,9 +19,7 @@ namespace OpenZ.Sim
     /// <para>
     /// tank often makes the 4 kills of a veteran (counted: without this its driver was up only 63-83 % of the fight). The view shows a veteran
     /// driver of a big tank while this rule holds the lid (View/BoardingView.cs ShowHatchDriver, one guard); DV12's snipe factor on him stays
-    /// (x0.25), and since 1.6 (kit rules16_driver_guns, Sim/ZObject.HatchGunAlways.cs) he fires his own gun from the hatch like any driver
-    /// (Sim/ZObject.VeteranLid.cs, switch ZWorld.VeteranLidRule): a veteran crew is up in ONE fight of four (the first of every four;
-    /// in the other three the lid stays shut and he cannot be sniped) and, when up, is sniped at the normal chance (no x0.25).</para>
+    /// (x0.25), and like every veteran he does not fire his own gun from the hatch (DV87 part A).</para>
     /// <para>Unchanged: how he can be sniped while he is up (CanBeSniped: the same rule as an open lid; who can snipe, the hit and snipe
     /// rolls, the driver's pool, DC2's floors, the sniper factor, DV12's veteran factor), his own weapon while up (DV87 part A: the psycho's gun,
     /// its range, damage and cycle), no driver up on a bridge or in a door lane (DV87 part B, kit b1: he goes down there and comes up again past
@@ -88,13 +86,19 @@ namespace OpenZ.Sim
         {
             if (!ZWorld.BigTankUpDeviation || !ZBigTanks.Is(Type)) return;                       // every other vehicle, and the switch off: nothing here
             long tick = World != null ? World.TickIndex : 0;
-            if ((btHeld || btDown) && tick != btTick + 1) BigTankUpRelease();                                 // this step did not run in the last tick (the tank stood empty: DV79's hold ends its tick before it): a crew in it now starts afresh
+            if ((btHeld || btDown) && tick != btTick + 1) BigTankUpRelease();
             btTick = tick;
-            if (!BigTankUpFor) { if (btHeld || btDown) BigTankUpRelease(); return; }                        // emptied (with DV79 off; with it on the hold ends the tick before this step): Zod's lid
-            if (BigTankFighting()) { if (btFightAt < 0 || time >= btUntil) BigTankFightStart(); btFightAt = time; btUntil = time + ZWorld.BigTankUpLingerSeconds; }
+            if (!BigTankUpFor) { if (btHeld || btDown) BigTankUpRelease(); return; }
+            if (BigTankFighting())
+            {
+                if (btFightAt < 0 || time >= btUntil) BigTankFightStart();
+                btFightAt = time;
+                btUntil = time + ZWorld.BigTankUpLingerSeconds;
+            }
             if (btFightAt < 0 || time >= btUntil)
             {                                                                                     // no fight for 8 s: down (Zod's close step already shut the lid at btUntil)
-                if (btHeld) { BigTankUpRelease(); if (ZWorld.BigTankUpDowns < int.MaxValue) ZWorld.BigTankUpDowns++; } else if (btDown) BigTankUpRelease();
+                if (btHeld) { BigTankUpRelease(); if (ZWorld.BigTankUpDowns < int.MaxValue) ZWorld.BigTankUpDowns++; }
+                else if (btDown) BigTankUpRelease();
                 return;
             }
             if (BigTankVetDownHold()) return;

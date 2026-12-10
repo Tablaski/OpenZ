@@ -43,10 +43,13 @@ namespace OpenZ.Sim
         /// the checks).</summary>
         public string HeavyPick(ZObject b, string zodPick)
         {
-            if (!ZWorld.BotHeavyDeviation || !MixVehicle(zodPick) || W.Time + TIME_EPS < HEAVY_FROM) return zodPick;
+            bool heavy = ZBuildLists.InList(b.Type, b.BuildLevel, "heavy") && W.DuelAllowsUnit("heavy");
+            bool selectedHeavy = W.UseHeavy1996 && heavy;
+            if (selectedHeavy && zodPick == null) return "heavy";
+            if ((!ZWorld.BotHeavyDeviation && !selectedHeavy) || !MixVehicle(zodPick) || W.Time + TIME_EPS < HEAVY_FROM) return zodPick;
             if (b.Building && b.CurUnit == zodPick && b.BInit + TIME_EPS < HEAVY_FROM) return zodPick;       // the one in the making at 8:00 is finished first
             if (b.BotLateVehicles % HEAVY_EVERY != 0) return zodPick;
-            bool heavy = ZBuildLists.InList(b.Type, b.BuildLevel, "heavy"), mlrs = ZBuildLists.InList(b.Type, b.BuildLevel, "missile_launcher");
+            bool mlrs = ZWorld.BotHeavyDeviation && ZBuildLists.InList(b.Type, b.BuildLevel, "missile_launcher") && W.DuelAllowsUnit("missile_launcher");
             if (heavy && mlrs) return (b.BotLateVehicles / HEAVY_EVERY) % 2 == 0 ? "heavy" : "missile_launcher";
             return heavy ? "heavy" : mlrs ? "missile_launcher" : zodPick;
         }

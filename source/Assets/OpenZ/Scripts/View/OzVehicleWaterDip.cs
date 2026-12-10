@@ -61,7 +61,11 @@ namespace OpenZ
 
         static bool One(Vector3 at, float hc, ref float h, ref float wy)
         {
-            if (OzL10IceWalk.Solid(at)) { OzL10IceWalk.VehicleSamples++; return false; }   // 1.6 kit l10_ice round 3: level 10 ice that holds: the track stands on it
+            if (OzL10IceWalk.Solid(at))
+            {
+                OzL10IceWalk.VehicleSamples++;
+                return false;
+            }
             if (!OzWaterLanding.OpenWaterAt(at, h, out float w)) return false;                     // h = the walk surface there: the bed under open water
             if (OzLava.SurfaceAt(at, out _)) return false;                                          // lava has its own hull rule (UnitView.LavaHull)
             float want = Mathf.Max(Mathf.Max(w - DipM, hc - MaxDropM), h);                         // under the line, a little; never under the bed

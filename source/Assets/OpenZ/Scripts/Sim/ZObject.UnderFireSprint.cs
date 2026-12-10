@@ -31,7 +31,7 @@ namespace OpenZ.Sim
     {
         /// <summary>N97: the squad's pool (sixths of a tick; only the leader's is used), the boost on this tick, the plain speed while the
         /// factor is in RealMoveSpeed, the last tick a hit of an enemy was seen on the squad, the last LastEnemyHit this robot saw.</summary>
-        int ufPool = ZWorld.UnderFirePoolMax; bool ufOn, ufInSpeed; double ufPlain; long ufHitTick = -1000000; double ufSeenHit = -100;
+        int ufPool = ZWorld.UnderFirePoolMax; bool ufOn, ufInSpeed; double ufPlain; long ufHitTick = -1000000;
 
         /// <summary>N97, for the checks (no rule reads them): the squad's pool now (sixths of a tick), the boost this tick.</summary>
         public int UnderFirePool => (Leader ?? this).ufPool;
@@ -41,7 +41,8 @@ namespace OpenZ.Sim
         public static bool UnderFireType(string type) => type == "grunt" || type == "laser" || type == "sniper";
 
         /// <summary>N97: a robot of the rule's types that can take it at all (switch on, a team's own, not a fort defender, not EvilZod).</summary>
-        bool UnderFireUnit => ZWorld.UnderFireSprint && Kind == ZKind.Robot && UnderFireType(Type) && Owner != Team.Neutral && !IsFortDefender && !IsEvilZod;
+        bool UnderFireUnit => ZWorld.UnderFireSprint && !World.MoveSpeed1996 && Kind == ZKind.Robot &&
+            UnderFireType(Type) && Owner != Team.Neutral && !IsFortDefender && !IsEvilZod;
 
         /// <summary>N97: the boost is on for this robot this tick (the squad leader's state; a lone robot is its own leader).</summary>
         bool UnderFireNow => UnderFireUnit && (Leader != null ? Leader.ufOn : ufOn) && !SprintNow;
@@ -59,17 +60,19 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>ProcessServer, every tick right after Zod's own stamina step: a new enemy hit on this robot is noted on its squad; the
-        /// squad leader then decides the boost of this tick and runs the pool. Switch off: returns at once (only its own off flag is
-        /// written; no field another rule or the fingerprint reads).</summary>
+        void UnderFireDamage(Team attacker)
+        {
+            if (!UnderFireUnit || attacker == Team.Neutral || World.AreAllied(Owner, attacker)) return;
+            (Leader ?? this).ufHitTick = World.TickIndex;
+            World.UnderFireHitsSeen++;
+        }
+
+        /// <summary>Update the squad's boost and stamina after the normal stamina step.</summary>
         void UnderFireStep()
         {
             if (!UnderFireUnit) { ufOn = false; return; }
-            var head = Leader ?? this;
-            long now = World.TickIndex;
-            if (LastEnemyHit != ufSeenHit) { ufSeenHit = LastEnemyHit; head.ufHitTick = now; World.UnderFireHitsSeen++; }
             if (Leader != null) return;                                                         // a member: its leader's pool and state
-            bool want = !Destroyed && now - ufHitTick <= ZWorld.UnderFireWindowTicks && UnderFireMoving();
+            bool want = !Destroyed && World.TickIndex - ufHitTick <= ZWorld.UnderFireWindowTicks && UnderFireMoving();
             bool start = !ufOn && want && ufPool >= ZWorld.UnderFireRestart;
             ufOn = (ufOn && want && ufPool > 0) || start;
             if (start) World.UnderFireStarts++;
@@ -94,6 +97,7 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
+        public static bool DamagedAt40Deviation = true;
         /// <summary>1.6 kit rules16_underfire_sprint (N97) switch: fast robots hurry for a moment under fire. Default on (View/ZGame.cs: off in
         /// 'Zod exact'; test player -ozunderfire 0|1). False = the rules exactly as before the kit.</summary>
         public static bool UnderFireSprint = true;

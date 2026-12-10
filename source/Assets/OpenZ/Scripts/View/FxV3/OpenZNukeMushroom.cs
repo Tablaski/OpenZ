@@ -10,7 +10,7 @@ namespace OpenZ
     /// moved procedurally every frame on the same timeline as NukeFx (rise 27 m, cap radius 10 m, x1.4 fort scale):
     /// <list type="bullet">
     /// <item><b>Crown</b>: two layered shells of puffs on the dome (outer + darker inner layer for depth), each boiling (radial pulse).</item>
-    /// <item><b>Toroidal roll</b>: puffs on a torus around the cap edge travelling around the tube (up the inside, out over the
+    /// <item><b>Toroidal vortex</b>: puffs on a torus around the cap edge travelling around the tube (up the inside, out over the
     /// top, down the outside, back in underneath: the cap rolls inward), hottest underneath.</item>
     /// <item><b>Stem</b>: five rising columns that twist up into the cap, wider at the base, plus small dark debris swirling up.</item>
     /// <item><b>Skirt</b>: a pale condensation ring on the stem (1.5-9 s). <b>Base surge</b>: tan dust rolling out over the ground.</item>
@@ -183,7 +183,7 @@ namespace OpenZ
                         break;
                     }
                     case Kind.Torus:
-                    {   // the roll: tube angle decreases = up the inside, out over the top, down the outside, back in underneath
+                    {   // the vortex: tube angle decreases = up the inside, out over the top, down the outside, back in underneath
                         float ang = q.a + spinBase * 0.7f, psi = q.b - t * 0.55f;
                         Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
                         axisPt = capC - up * (capR * 0.05f) + dir * torR;

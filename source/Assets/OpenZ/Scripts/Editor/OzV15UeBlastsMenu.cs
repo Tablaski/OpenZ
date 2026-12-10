@@ -78,9 +78,9 @@ namespace OpenZ
             Line(json.Length > 0 && missing.Count == 0, "every sound event the explosions play is in the game's table (14)" + (missing.Count > 0 ? ": missing " + string.Join(", ", missing) : ""));
 
             var labels = OzUeDock.TileLabels();
-            Line(labels.Length == 4 && labels[3].Length == OzUePlayground.Special.Length + OzUeBlasts.Count + (OzUeSnowset.On ? 1 : 0), $"the dock's SPECIAL tab: {labels[3].Length} tiles ({string.Join(", ", labels[3])})");
+            Line(labels.Length == 4 && labels[3].Length == OzUePlayground.Special.Length + OzUeBlasts.Count, $"the dock's SPECIAL tab: {labels[3].Length} tiles ({string.Join(", ", labels[3])})");
             int widest = Mathf.Max(labels[0].Length, Mathf.Max(labels[1].Length, labels[2].Length));
-            Line(labels[3].Length - (OzUeSnowset.On ? 1 : 0) <= widest, $"SPECIAL has no more tiles than the widest tab ({widest}); with the winter set on it has one more cell, the SNOW page key (the dock is that cell wider: seen to fit at 1280 / 1600 / 1920 in the editor, 7 Dec); the layout checks of the dock prove the pixels");
+            Line(labels[3].Length <= widest, $"SPECIAL has no more tiles than the widest tab ({widest}): the dock keeps its width (the layout checks of the dock prove the pixels)");
 
             string text = $"{Tag} count: {(fails == 0 ? "ALL PASS" : fails + " FAIL")}\n{log}";
             if (fails == 0) Debug.Log(text); else Debug.LogError(text);

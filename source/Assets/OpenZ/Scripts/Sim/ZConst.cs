@@ -21,7 +21,8 @@ namespace OpenZ.Sim
     public enum WpMode { None = -1, Move = 0, Enter, Attack, ForceMove, CraneRepair, UnitRepair, Agro, EnterFort, Dodge, PickupGrenades }
 
     /// <summary>Zod waypoint record (zobject.h:157-195) with its field-by-field equality.</summary>
-    public struct ZWaypoint : System.IEquatable<ZWaypoint>
+    // duel waypoint wire serialization
+            [System.Serializable] public struct ZWaypoint : System.IEquatable<ZWaypoint>
     {
         public WpMode mode;
         public int refId;
@@ -44,7 +45,14 @@ namespace OpenZ.Sim
         /// <summary>1.6 kit l10_ice_orders (N36, Sim/ZWorld.IceObey.cs): the player's own order from the order input (right-click on the map or
         /// the minimap); SendWaypoints keeps it only for a human team's MOVE / ATTACK; such an order paths over a cracked ford as over whole ice.
         /// A mark on the order, not a part of it: Equals does not compare it.</summary>
-        public bool humanOrder;
+        internal bool humanOrder;
+
+        public bool directMove, groupMove;
+
+        /// <summary>Hull steering may choose the nearer axis for this move because it was ordered during combat.</summary>
+        internal bool combatMove;
+        internal bool IsPlayerMoveOrder => playerGiven && refId > ZPathing.RefStepAside &&
+            (mode == WpMode.Move || mode == WpMode.ForceMove);
 
         public static readonly ZWaypoint Cleared = new ZWaypoint { mode = WpMode.None, refId = -1 };
 
@@ -52,7 +60,8 @@ namespace OpenZ.Sim
             new ZWaypoint { mode = WpMode.Move, refId = refId, x = x, y = y, attackTo = attackTo };
 
         public bool Equals(ZWaypoint o) =>
-            o.mode == mode && o.refId == refId && o.x == x && o.y == y && o.attackTo == attackTo && o.playerGiven == playerGiven && o.leash == leash;
+            o.mode == mode && o.refId == refId && o.x == x && o.y == y && o.attackTo == attackTo && o.playerGiven == playerGiven &&
+            o.leash == leash && o.directMove == directMove && o.groupMove == groupMove;
         public override bool Equals(object obj) => obj is ZWaypoint w && Equals(w);
         public override int GetHashCode() => (int)mode ^ (refId << 4) ^ (x << 8) ^ (y << 20);
     }

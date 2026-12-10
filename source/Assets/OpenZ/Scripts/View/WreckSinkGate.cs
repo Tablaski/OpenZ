@@ -18,7 +18,7 @@ namespace OpenZ
     ///  * A sink that started goes on to its end (on camera or not); with no game camera (a test without one) everything sinks as before.
     /// The global piece cap of the wreck pieces (WreckPieces.MaxLive) stays as it was. Switch: <see cref="Enabled"/> (off = the time alone, as before).
     /// </summary>
-    public static partial class WreckSinkGate                                                       // 1.6 kit fx16_gun_head_solid_fix3 (N93 round 4): partial: + View/WreckSinkGate.Views.cs
+    public static class WreckSinkGate
     {
         /// <summary>The switch (off = every wreck sinks at the end of its time, wherever it is, as before).</summary>
         public static bool Enabled = true;
@@ -30,12 +30,13 @@ namespace OpenZ
         /// <summary>One waiting wreck part (made by its first Hold).</summary>
         public sealed class Ticket
         {
-            public int group, renderers, frame; public float due, radius; public Vector3 at; public bool release, listed; public GameObject owner; public string why;   // 1.6 kit fx16_gun_head_solid_fix3 (N93 round 4): why it was let go
+            public int group, renderers, frame; public float due, radius; public Vector3 at; public bool release, listed; public GameObject owner;
         }
 
         static readonly List<Ticket> held = new List<Ticket>();
         static readonly List<int> order = new List<int>();
         static readonly Dictionary<int, int> groupParts = new Dictionary<int, int>();
+        static readonly HashSet<int> releasedGroups = new HashSet<int>();
         static int evalFrame = -1;
 
         /// <summary>Statistics (the Play check): parts waiting now, waiting on camera now (wrecks / parts), the most seen, released off camera / by
@@ -80,30 +81,95 @@ namespace OpenZ
             if (evalFrame == f) return;
             evalFrame = f;
             for (int i = held.Count - 1; i >= 0; i--) { var h = held[i]; if (h.release || !h.owner || f - h.frame > 2) { h.listed = false; held.RemoveAt(i); } }
-            var cams = ViewCameras();                                                                       // 1.6 kit fx16_gun_head_solid_fix3 (N93 round 4): every camera that draws the game view (View/WreckSinkGate.Views.cs)
-            if (cams.Count == 0)
+            if (!OzBattleViewCulling.Baseline) { EvaluateVisibleWrecks(); return; }
+            var cam = Camera.main;
+            if (!cam)
             {
-                foreach (var h in held) { h.release = true; h.why = "no camera"; ReleasedNoCamera++; }
+                foreach (var h in held) { h.release = true; ReleasedNoCamera++; }
                 held.Clear(); OnCameraWrecks = OnCameraParts = 0; return;
             }
             order.Clear(); groupParts.Clear(); int parts = 0;
             foreach (var h in held)
             {
-                if (!SeenByAny(cams, h)) { h.release = true; h.why = "off camera"; ReleasedOff++; Waited(h); continue; }
+                if (!Seen(cam, h.at, h.radius)) { h.release = true; ReleasedOff++; Waited(h); continue; }
                 if (!groupParts.ContainsKey(h.group)) { groupParts[h.group] = 0; order.Add(h.group); }
                 groupParts[h.group] += h.renderers; parts += h.renderers;
             }
             int wrecks = order.Count, k = 0;
-            if (CapBySize && (wrecks > CapWrecks || parts > CapRenderers)) SortGroupsBySize(cams);           // 1.6 kit fx16_gun_head_solid_fix3 (N93 round 4): over the cap the smallest on screen go first (not the oldest)
             while ((wrecks > CapWrecks || parts > CapRenderers) && k < order.Count)
             {
                 int g = order[k++];
-                foreach (var h in held) if (!h.release && h.group == g) { h.release = true; h.why = "cap"; ReleasedCap++; Waited(h); }
+                foreach (var h in held) if (!h.release && h.group == g) { h.release = true; ReleasedCap++; Waited(h); }
                 wrecks--; parts -= groupParts[g];
             }
             OnCameraWrecks = wrecks; OnCameraParts = parts;
             MostWrecks = Mathf.Max(MostWrecks, wrecks); MostParts = Mathf.Max(MostParts, parts);
         }
+
+        static void EvaluateVisibleWrecks()
+        {
+            int count = OzBattleViewCulling.GetCameras(out var cameras);
+            bool hasScreenCamera = false;
+            for (int i = 0; i < count; i++) hasScreenCamera |= DrawsGameScreen(cameras[i]);
+            order.Clear();
+            groupParts.Clear();
+            releasedGroups.Clear();
+            int parts = 0;
+            foreach (var ticket in held)
+            {
+                if (!hasScreenCamera)
+                {
+                    ticket.release = true;
+                    ReleasedNoCamera++;
+                    continue;
+                }
+                bool visible = false;
+                for (int i = 0; i < count && !visible; i++)
+                {
+                    var camera = cameras[i];
+                    visible = DrawsGameScreen(camera) && Seen(camera, ticket.at, ticket.radius);
+                }
+                if (!visible)
+                {
+                    ticket.release = true;
+                    ReleasedOff++;
+                    Waited(ticket);
+                    continue;
+                }
+
+                if (!groupParts.TryGetValue(ticket.group, out int groupCount)) order.Add(ticket.group);
+                groupParts[ticket.group] = groupCount + ticket.renderers;
+                parts += ticket.renderers;
+            }
+
+            int groups = order.Count;
+            for (int i = 0; i < order.Count && (groups > CapWrecks || parts > CapRenderers); i++)
+            {
+                releasedGroups.Add(order[i]);
+                parts -= groupParts[order[i]];
+                groups--;
+            }
+            int keep = 0;
+            foreach (var ticket in held)
+            {
+                if (!ticket.release && releasedGroups.Contains(ticket.group))
+                {
+                    ticket.release = true;
+                    ReleasedCap++;
+                    Waited(ticket);
+                }
+                if (ticket.release) ticket.listed = false;
+                else keep++;
+            }
+            if (keep != held.Count) held.RemoveAll(ticket => ticket.release);
+            OnCameraWrecks = groups;
+            OnCameraParts = parts;
+            MostWrecks = Mathf.Max(MostWrecks, groups);
+            MostParts = Mathf.Max(MostParts, parts);
+        }
+
+        static bool DrawsGameScreen(Camera camera) => camera && camera.isActiveAndEnabled &&
+            !camera.targetTexture && camera.cameraType == CameraType.Game;
 
         static void Waited(Ticket h) => LongestWaitS = Mathf.Max(LongestWaitS, Time.time - h.due);
 

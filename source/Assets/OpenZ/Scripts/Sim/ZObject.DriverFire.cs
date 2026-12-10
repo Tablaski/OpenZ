@@ -56,8 +56,8 @@ namespace OpenZ.Sim
 
         /// <summary>DV87 part A: the driver of this light / medium / heavy tank is up in the open hatch and fires (the lid is Zod's
         /// own; a resting crew, a veteran crew and an empty vehicle never fire).</summary>
-        public bool DriverFireUp => ZWorld.DriverFireDeviation && Kind == ZKind.Vehicle && HasLid && HatchGunUpNow && !Destroyed &&
-                                    Owner != Team.Neutral && Drivers.Count > 0 && HatchGunRankOk;   // 1.6 kit rules16_driver_guns: a driver shown up fires (a veteran Mammoth / Bizon crew held up by DV211, a woken resting crew; Sim/ZObject.HatchGunAlways.cs)
+        public bool DriverFireUp => ZWorld.DriverFireDeviation && Kind == ZKind.Vehicle && HasLid && LidOpen && !Resting && !Destroyed &&
+                                    Owner != Team.Neutral && Drivers.Count > 0 && (!VeteranActive || VeteranLidRuled);
 
         /// <summary>DV87 part C: the lone driver of this APC is up in the roof hatch (a target now, or one within the last
         /// CraneGunLinger s). View only reads it.</summary>
@@ -97,6 +97,7 @@ namespace OpenZ.Sim
         /// move and the tank's own shot).</summary>
         void DriverFireStep(double time)
         {
+            if (BehaviorHoldFire()) return;
             if (Kind != ZKind.Vehicle) return;
             if (IsApc) { ApcDriverStep(time); return; }
             if (!HasLid) return;
@@ -122,14 +123,14 @@ namespace OpenZ.Sim
             dfTarget = t;
             if (t == null) return;
             dfNextShot = time + cycle; dfLastShot = time;
-            DriverShots++; if (ZWorld.DriverShotsFired < int.MaxValue) ZWorld.DriverShotsFired++; HatchGunAlwaysCount();   // 1.6 counters (Sim/ZObject.HatchGunAlways.cs)
+            DriverShots++; if (ZWorld.DriverShotsFired < int.MaxValue) ZWorld.DriverShotsFired++;
             if (type == "tough") { DriverRocket(time, t, u, damage); return; }
             if (type == ZElectro.Type) { DriverBolt(time, t, damage); return; }
             if (type == "pyro") GroundFireShot(t);                                                    // DV117: a hatch Pyro's shot lights the ground at its target, hit or miss (Sim/ZWorld.GroundFire.cs)
             if (CoverMiss(t, World.Rng.Roll(), ZWorld.HitChanceOf(type, u), type == "pyro")) { World.Emit(ZEventType.DriverShot, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (Zod's hit roll, zobject.cpp:2187; DV122: a kneeling / lying sniper is a smaller target, Sim/ZObject.ProneTarget.cs)
             DriverHits++;
             int hp0 = t.Health;
-            t.DamageHealth(damage); t.LastEnemyHit = time;
+            t.DamageHealth(damage, Id); t.LastEnemyHit = time;
             if (type == "pyro") t.LastFireHit = time;
             World.Emit(ZEventType.DriverShot, this, t, t.CenterX, t.CenterY, 0, 0, true);
             DriverHitBooked(t, hp0);
@@ -178,10 +179,10 @@ namespace OpenZ.Sim
             tx += World.Rng.Next(32) - 16; ty += World.Rng.Next(32) - 16;
             var m = new ZMissile { team = Owner, attackerId = Id, targetId = t.Id, damage = damage, radius = u.attack_damage_radius, x = tx, y = ty, driver = true };
             m.CalcExplodeTime(CenterX, CenterY, speed, time);
-            World.AddMissile(m);
+            World.AddMissile(m, u.attack_radius);
             DriverHits++;
             World.Emit(ZEventType.DriverShot, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, true);
-            t.DodgeMissile(tx, ty, m.explodeTime - time);
+            World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
         }
 
         /// <summary>The Electrobot's bolt from the hatch (DV45, ZObject.Electro.cs Bolt): his damage, no roll, a bolt that does not
@@ -189,7 +190,7 @@ namespace OpenZ.Sim
         void DriverBolt(double time, ZObject t, int damage)
         {
             int hp0 = t.Health;
-            t.DamageHealth(damage); t.LastEnemyHit = time; t.LastZapHit = time;
+            t.DamageHealth(damage, Id); t.LastEnemyHit = time; t.LastZapHit = time;
             bool killed = t.Destroyed, stunned = false;
             if (!killed && t.CanBeStunned()) stunned = t.ApplyStun(this);
             DriverHits++;

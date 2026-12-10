@@ -21,6 +21,9 @@ namespace OpenZ.Sim
         Info[,] robot, vehicle, robotNoRocks, vehicleNoRocks;
         int[,] robotRegion, vehicleRegion;
         int nextThreadId;
+        internal bool[] JungleRavineFloor { get; set; }
+
+        internal bool IsJungleRavineFloor(int x, int y) => JungleRavineFloor != null && TileOnMap(x, y) && JungleRavineFloor[y * W + x];
         /// <summary>OpenZ pathing layer: bumped on every passability change (ZReach components and lanes are cached by it).</summary>
         public int Version { get; private set; }
         /// <summary>OpenZ pathing layer: the next FindPath skips the straight-line shortcut and runs the A* (set when the unit's
@@ -36,6 +39,7 @@ namespace OpenZ.Sim
         {
             Version++;
             W = w; H = h; WidthPix = w * 16; HeightPix = h * 16;
+            JungleRavineFloor = null;
             robot = new Info[w, h]; vehicle = new Info[w, h]; robotNoRocks = new Info[w, h]; vehicleNoRocks = new Info[w, h];
             robotRegion = new int[w, h]; vehicleRegion = new int[w, h];
             KindReset(w, h);   // 1.5 DV192 / DV193 (kit sim_notes11): the Bizon's and the heavy tanks' grids (Sim/ZBigTanks.Ground.cs)
@@ -45,6 +49,7 @@ namespace OpenZ.Sim
         public void SetTileInfo(int x, int y, PfTile t)
         {
             if (x < 0 || y < 0 || x >= W || y >= H) return;
+            if (IsJungleRavineFloor(x, y)) t = PfTile.Impassable;
             Version++;
             float speed = 1.0f; bool r = true, v = true;
             switch (t)
@@ -88,7 +93,7 @@ namespace OpenZ.Sim
         /// <summary>zpath_finding.cpp:608-627</summary>
         public void SetImpassable(int x, int y, bool impassable = true, bool destroyable = false)
         {
-            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            if (!TileOnMap(x, y) || IsJungleRavineFloor(x, y)) return;
             Version++;
             robot[x, y].passable = !impassable;
             vehicle[x, y].passable = !impassable;
@@ -98,12 +103,39 @@ namespace OpenZ.Sim
         }
 
         public bool TileOnMap(int tx, int ty) => tx >= 0 && ty >= 0 && tx < W && ty < H;
+        public void RestoreTerrainPassability(int x, int y, bool robots, bool vehicles)
+        {
+            if (!TileOnMap(x, y) || IsJungleRavineFloor(x, y)) return;
+            Version++;
+            robot[x, y].passable = robotNoRocks[x, y].passable = robots;
+            vehicle[x, y].passable = vehicleNoRocks[x, y].passable = vehicles;
+        }
         public bool TilePassable(int tx, int ty, bool isRobot) =>
-            TileOnMap(tx, ty) && (isRobot ? robot[tx, ty].passable : VG[tx, ty].passable);   // 1.5 DV192 / DV193 (kit sim_notes11): VG = the vehicle grid of the grid kind now
+            TileOnMap(tx, ty) && Passable(isRobot ? robot : VG, tx, ty);   // 1.5 DV192 / DV193 (kit sim_notes11): VG = the vehicle grid of the grid kind now
         /// <summary>OpenZ pathing layer: passability on one of the four grids (with / without destroyable rocks).</summary>
-        public bool TilePassableGrid(int tx, int ty, bool isRobot, bool noRocks) => TileOnMap(tx, ty) && Grid(isRobot, noRocks)[tx, ty].passable;
+        public bool TilePassableGrid(int tx, int ty, bool isRobot, bool noRocks) => TileOnMap(tx, ty) && Passable(Grid(isRobot, noRocks), tx, ty);
         /// <summary>OpenZ pathing layer: the exact A* move rule (TileOk below); ex, ey == sx, sy tests the footprint alone.</summary>
         public bool StepOk(int sx, int sy, int ex, int ey, bool isRobot, bool noRocks) => TileOk(sx, sy, ex, ey, isRobot, Grid(isRobot, noRocks));
+        HashSet<(int X, int Y)> knownRockTiles;
+
+        internal readonly struct KnownRockScope : IDisposable
+        {
+            readonly ZPathFinder path;
+            readonly HashSet<(int X, int Y)> previous;
+            internal KnownRockScope(ZPathFinder path, HashSet<(int X, int Y)> tiles)
+            {
+                this.path = path;
+                previous = path.knownRockTiles;
+                path.knownRockTiles = tiles;
+            }
+            public void Dispose() => path.knownRockTiles = previous;
+        }
+
+        internal KnownRockScope UseKnownRocks(HashSet<(int X, int Y)> tiles) => new KnownRockScope(this, tiles);
+
+        bool Passable(Info[,] grid, int x, int y) => grid[x, y].passable &&
+            (knownRockTiles == null || grid == robotNoRocks || grid == VGN || !knownRockTiles.Contains((x, y)));
+
         Info[,] Grid(bool isRobot, bool noRocks) => isRobot ? (noRocks ? robotNoRocks : robot) : (noRocks ? VGN : VG);   // 1.5 DV192 / DV193 (kit sim_notes11)
 
         // ------------------------------------------------------------------ regions (zpath_finding.cpp:159-285)
@@ -178,26 +210,46 @@ namespace OpenZ.Sim
         /// <summary>ZPath_Finding_Bresenham (zpath_finding.cpp:13-92): tiles after the start up to and including the end.</summary>
         public static IEnumerable<(int x, int y)> Bresenham(int stx, int sty, int etx, int ety, int w, int h)
         {
-            if (stx < 0 || sty < 0 || stx >= w || sty >= h || etx < 0 || ety < 0 || etx >= w || ety >= h) yield break;
-            int nx = stx, ny = sty, dx = etx - stx, dy = ety - sty;
-            int stepX = dx < 0 ? -1 : 1, stepY = dy < 0 ? -1 : 1;
-            dx = Math.Abs(dx * 2); dy = Math.Abs(dy * 2);
-            int fraction = dy > dx ? dx * 2 - dy : dy * 2 - dx;
-            while (true)
+            foreach (var tile in WalkTiles(stx, sty, etx, ety, w, h)) yield return tile;
+        }
+
+        internal static TileLine WalkTiles(int stx, int sty, int etx, int ety, int w, int h) => new(stx, sty, etx, ety, w, h);
+
+        internal struct TileLine
+        {
+            readonly int endX, endY, dx, dy, stepX, stepY;
+            readonly bool valid;
+            int x, y, fraction;
+
+            internal TileLine(int stx, int sty, int etx, int ety, int w, int h)
             {
+                valid = stx >= 0 && sty >= 0 && stx < w && sty < h && etx >= 0 && ety >= 0 && etx < w && ety < h;
+                x = stx; y = sty; endX = etx; endY = ety;
+                int spanX = valid ? etx - stx : 0, spanY = valid ? ety - sty : 0;
+                stepX = spanX < 0 ? -1 : 1; stepY = spanY < 0 ? -1 : 1;
+                dx = Math.Abs(spanX * 2); dy = Math.Abs(spanY * 2);
+                fraction = dy > dx ? dx * 2 - dy : dy * 2 - dx;
+            }
+
+            public TileLine GetEnumerator() => this;
+            public (int x, int y) Current => (x, y);
+
+            public bool MoveNext()
+            {
+                if (!valid) return false;
                 if (dy > dx)
                 {
-                    if (ny == ety) yield break;
-                    if (fraction >= 0) { nx += stepX; fraction -= dy; }
-                    ny += stepY; fraction += dx;
+                    if (y == endY) return false;
+                    if (fraction >= 0) { x += stepX; fraction -= dy; }
+                    y += stepY; fraction += dx;
                 }
                 else
                 {
-                    if (nx == etx) yield break;
-                    if (fraction >= 0) { ny += stepY; fraction -= dx; }
-                    nx += stepX; fraction += dy;
+                    if (x == endX) return false;
+                    if (fraction >= 0) { y += stepY; fraction -= dx; }
+                    x += stepX; fraction += dy;
                 }
-                yield return (nx, ny);
+                return true;
             }
         }
 
@@ -211,15 +263,46 @@ namespace OpenZ.Sim
             bool force = ForceSearch; ForceSearch = false;
             if (!force && DirectPathPossible(sx, sy, ex, ey, isRobot, hasExplosives)) return 0;
             if (!InSameRegion(sx, sy, ex, ey, isRobot)) return 0;
-            if (++nextThreadId == 0) nextThreadId++;
-            var tiles = isRobot ? (hasExplosives ? robotNoRocks : robot) : (hasExplosives ? VGN : VG); /* 1.5 DV192 / DV193 (kit sim_notes11) */
+            int requestId = NextRequestId();
             AStarRuns++;                                                                   // DV44 path budget (ZCommit.cs): searches per tick
-            points = AStar(sx, sy, ex, ey, isRobot, tiles);
+            points = AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives));
+            return requestId;
+        }
+
+        internal List<(int X, int Y)> PreviewDetour(int sx, int sy, int ex, int ey, bool isRobot)
+        {
+            if (!ZRuleProf.ProfilePathQuery) return PreviewDetourCore(sx, sy, ex, ey, isRobot);
+            int profile = ZRuleProf.Enter(ZRuleProf.Path);
+            try { return PreviewDetourCore(sx, sy, ex, ey, isRobot); }
+            finally { ZRuleProf.Exit(profile); }
+        }
+
+        List<(int X, int Y)> PreviewDetourCore(int sx, int sy, int ex, int ey, bool isRobot)
+        {
+            if (!InSameRegion(sx, sy, ex, ey, isRobot)) return null;
+            // A candidate route has no order or deferred path request.
+            return AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives: false));
+        }
+
+        Info[,] TilesFor(bool isRobot, bool hasExplosives) =>
+            isRobot ? (hasExplosives ? robotNoRocks : robot) : (hasExplosives ? VGN : VG);
+
+        internal int NextRequestId()
+        {
+            if (++nextThreadId == 0) nextThreadId++;
             return nextThreadId;
         }
 
         /// <summary>zpath_finding.cpp:903-1019</summary>
         public bool DirectPathPossible(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives)
+        {
+            if (!ZRuleProf.ProfilePathQuery) return DirectPathPossibleCore(sx, sy, ex, ey, isRobot, hasExplosives);
+            int profile = ZRuleProf.Enter(ZRuleProf.Path);
+            try { return DirectPathPossibleCore(sx, sy, ex, ey, isRobot, hasExplosives); }
+            finally { ZRuleProf.Exit(profile); }
+        }
+
+        bool DirectPathPossibleCore(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives)
         {
             const int crawl = 4;
             if (sx == ex && sy == ey) return true; if (isRobot && ColdCrosses(sx, sy, ex, ey)) return false;   /* 1.6 kit l10_robot_freeze (N41): a robot's line over 2+ tiles of a snow map's open water is no straight line (Sim/ZPathFinder.ColdSwim.cs); off: false at once */
@@ -234,17 +317,23 @@ namespace OpenZ.Sim
             double under = Math.Sqrt((double)(A * A + B * B));
             dx /= distLeft; dy /= distLeft; dx *= crawl; dy *= crawl;
             distCheck *= under;
+            int previousX = int.MinValue, previousY = int.MinValue;
             while (distLeft > 0)
             {
                 int ctx = (int)(x / 16), cty = (int)(y / 16);
-                for (int tx = ctx - bc; tx <= ctx + bc; tx++)
-                    for (int ty = cty - bc; ty <= cty + bc; ty++)
-                    {
-                        if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
-                        if (tc[tx, ty].passable && !LavaLine(tx, ty) && (isRobot || !IceLine(tx, ty))) continue;   /* 1.6 DV213 (kit l10_ice): a heavy tank's crossing / a cracked slab is no straight line */   // 1.5 DV192 amended N12b (kit sim_notes11): for the Bizon a lava tile is no straight line: the A* weighs it
-                        int cx = tx * 16 + 8, cy = ty * 16 + 8;
-                        if (distCheck >= Math.Abs(A * cx + B * cy + C)) return false;
-                    }
+                // Consecutive samples in one tile test the same neighbours against the same line.
+                if (ctx != previousX || cty != previousY)
+                {
+                    previousX = ctx; previousY = cty;
+                    for (int tx = ctx - bc; tx <= ctx + bc; tx++)
+                        for (int ty = cty - bc; ty <= cty + bc; ty++)
+                        {
+                            if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+                            if (Passable(tc, tx, ty) && !LavaLine(tx, ty) && (isRobot || !IceLine(tx, ty))) continue;   // 1.5 DV192 amended N12b (kit sim_notes11): for the Bizon a lava tile is no straight line: the A* weighs it
+                            int cx = tx * 16 + 8, cy = ty * 16 + 8;
+                            if (distCheck >= Math.Abs(A * cx + B * cy + C)) return false;
+                        }
+                }
                 x += dx; y += dy; distLeft -= crawl;
             }
             return true;
@@ -266,12 +355,25 @@ namespace OpenZ.Sim
             public void Remove(int x, int y)
             {
                 int i = index[x, y]; if (i == -1) return;
-                if (Heaped) { HeapDelete(hpos[i]); if (i != size - 1) HeapDelete(hpos[size - 1]); }   // (keys read before the list changes)
+                if (Heaped) HeapDelete(hpos[i]);
                 index[x, y] = -1; size--; list[i] = list[size]; index[list[i].x, list[i].y] = i;
-                if (Heaped && i != size) HeapInsert(i);                                         // the last entry, now at place i
+                if (Heaped && i != size)
+                {
+                    // The swapped entry keeps its f score and moves to a lower list index.
+                    // Its heap key can only decrease, so only the upwards repair is needed.
+                    int heapIndex = hpos[size];
+                    heap[heapIndex] = i;
+                    Up(heapIndex);
+                }
             }
             /// <summary>The place of the entry Zod's lowest_f_cost scan returns (Heaped only, size > 0).</summary>
             public int MinPos => heap[0];
+            public void LowerCost(int x, int y, int cost)
+            {
+                int i = index[x, y];
+                list[i].f = cost;
+                Up(hpos[i]);
+            }
             bool Less(int a, int b) => list[a].f < list[b].f || (list[a].f == list[b].f && a < b);
             void HeapInsert(int pos)
             {
@@ -316,6 +418,40 @@ namespace OpenZ.Sim
             }
         }
         PArray aOpen, aClosed;                                                          // the two lists of the search, kept between searches (cleared, not built anew)
+
+        // Minimum robot travel cost to every tile on the current grid, including the map's starting blockers.
+        internal int[,] RobotTravelCosts(int startPx, int startPy)
+        {
+            var costs = new int[W, H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    costs[x, y] = int.MaxValue;
+
+            int sx = startPx >> 4, sy = startPy >> 4;
+            if (!TilePassable(sx, sy, true)) return costs;
+            var open = new PArray(W, H) { Heaped = true };
+            costs[sx, sy] = 0;
+            open.Add(new P { x = sx, y = sy });
+            while (open.size > 0)
+            {
+                var current = open.list[open.MinPos];
+                open.Remove(current.x, current.y);
+                open.index[current.x, current.y] = -1;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0) continue;
+                        int x = current.x + dx, y = current.y + dy;
+                        if (!TileOk(current.x, current.y, x, y, true, robot)) continue;
+                        int cost = current.f + Gf(current, x, y, robot);
+                        if (cost >= costs[x, y]) continue;
+                        costs[x, y] = cost;
+                        if (open.index[x, y] < 0) open.Add(new P { x = x, y = y, f = cost });
+                        else open.LowerCost(x, y, cost);
+                    }
+            }
+            return costs;
+        }
 
         List<(int, int)> AStar(int startPx, int startPy, int endPx, int endPy, bool isRobot, Info[,] t)
         {
@@ -391,21 +527,21 @@ namespace OpenZ.Sim
             open.Add(np);
         }
 
-        bool Pass(Info[,] t, int x, int y) => x >= 0 && y >= 0 && x < W && y < H && t[x, y].passable;
+        bool Pass(Info[,] t, int x, int y) => x >= 0 && y >= 0 && x < W && y < H && Passable(t, x, y);
 
         bool TileOk(int sx, int sy, int ex, int ey, bool isRobot, Info[,] t)
         {
             if (isRobot)
             {
                 if (ex < 0 || ey < 0 || ex >= W || ey >= H) return false;
-                if (!t[ex, ey].passable) return false;
+                if (!Passable(t, ex, ey)) return false;
                 if (ex == sx || ey == sy) return true;
                 if (!Pass(t, sx + (ex - sx), sy)) return false;
                 if (!Pass(t, sx, sy + (ey - sy))) return false;
                 return true;
             }
             if (ex < 0 || ey < 0 || ex + 1 >= W || ey + 1 >= H) return false;
-            if (!t[ex, ey].passable || !t[ex + 1, ey].passable || !t[ex, ey + 1].passable || !t[ex + 1, ey + 1].passable) return false;
+            if (!Passable(t, ex, ey) || !Passable(t, ex + 1, ey) || !Passable(t, ex, ey + 1) || !Passable(t, ex + 1, ey + 1)) return false;
             if (ex == sx || ey == sy) return true;
             if (ex > sx && ey < sy) return Pass(t, sx, sy - 1) && Pass(t, sx + 2, sy + 1);        // upper right
             if (ex < sx && ey < sy) return Pass(t, sx + 1, sy - 1) && Pass(t, sx - 1, sy + 1);    // upper left

@@ -134,7 +134,6 @@ namespace OpenZ.EditorTools
             TrySet(typeof(ZWorld), "BizonAmphibDeviation", false); TrySet(typeof(ZWorld), "BigTankWreckDeviation", false);   // 1.5 DV192 / DV193 (kit sim_notes11): off in every counted check unless the check sets them itself
             TrySet(typeof(ZWorld), "MarchGrabDeviation", false);                      // 1.5 DV203 (kit march_grab_r3): off in every counted check unless the check sets it itself
             TrySet(typeof(ZWorld), "FortGunAnswerDeviation", false);                  // 1.5 DV204 (kit fort_gun_target_r3): off in every counted check unless the check sets it itself
-            TrySet(typeof(ZWorld), "IceDeviation", false);                            // 1.6 DV213 (kit l10_ice): off in every counted check unless the check sets it itself (a Play session leaves it on)
             TrySet(typeof(ZWorld), "TowerDrawnReachDeviation", false);                // 1.5 DV208 (kit tower_reach_dv208): off in every counted check unless the check sets it itself
             TrySet(typeof(ZPathing), "ZoneSideCommit", true);
             return s;

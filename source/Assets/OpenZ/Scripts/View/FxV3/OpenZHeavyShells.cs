@@ -51,7 +51,7 @@ namespace OpenZ
 
         sealed class Shell
         {
-            public bool active, fort, whistled; public Vector3 p0, v0, pos, prev; public float g, T, age, smokeRem, emberT, whistleAt = -1f;
+            public bool active, fort, whistled; public Vector3 p0, v0, pos, prev; public float g, T, age, smokeRem, emberT, length, whistleAt = -1f;
             public Action<Vector3> onLand; public AudioSource src; public Light light;
         }
         sealed class Ring { public bool active, soft; public Vector3 c; public float age, life, r1; public Material mat; public GameObject go; public MeshFilter mf; }
@@ -204,13 +204,14 @@ namespace OpenZ
         }
 
         /// <summary>Flies a heavy shell p0 + v0 t - g t^2 / 2 for T real seconds (game-paused aware); onLand(p) at the end.</summary>
-        public static bool Fly(Vector3 from, Vector3 v0, float g, float T, bool fort, Action<Vector3> onLand)
+        public static bool Fly(Vector3 from, Vector3 v0, float g, float T, bool fort, Action<Vector3> onLand, float length = 0f)
         {
             if (!Enabled || !Ensure() || I.shellMesh == null) return false;
             Shell s = null;
             foreach (var x in I.shells) if (!x.active) { s = x; break; }
             if (s == null) { if (I.shells.Count >= 12) return false; s = new Shell(); I.shells.Add(s); }
             s.active = true; s.fort = fort; s.p0 = s.pos = s.prev = from; s.v0 = v0; s.g = g; s.T = Mathf.Max(0.05f, T); s.age = 0f;
+            s.length = length;
             s.smokeRem = 0f; s.emberT = 0f; s.whistled = false; s.whistleAt = -1f; s.onLand = onLand; s.src = null;
             s.light = I.TakeLight();
             return true;
@@ -378,7 +379,7 @@ namespace OpenZ
 
         void Draw(Shell s, Vector3 dir, Quaternion camRot)
         {
-            float len = s.fort ? FortLength : HowitzerLength, scale = len / shellLen;
+            float len = s.length > 0f ? s.length : s.fort ? FortLength : HowitzerLength, scale = len / shellLen;
             var rot = Quaternion.FromToRotation(nose, dir);
             var model = Modelled ? (s.fort ? fortMesh : howitzerMesh) : null;
             if (model && bodyMat)
@@ -416,7 +417,7 @@ namespace OpenZ
 
         void Trail(Shell s, Vector3 dir, float dt, OpenZFxPlayer z)
         {
-            float len = s.fort ? FortLength : HowitzerLength;
+            float len = s.length > 0f ? s.length : s.fort ? FortLength : HowitzerLength;
             float size = SmokeSize * (s.fort ? 1.1f : 1f);
             float every = Mathf.Max(0.12f, size * SmokeSpacing);
             float seg = Vector3.Distance(s.prev, s.pos);

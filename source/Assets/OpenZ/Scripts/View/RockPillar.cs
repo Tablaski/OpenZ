@@ -17,16 +17,61 @@ namespace OpenZ
         public int simId = -1;
         int stage;                                                             // 0 intact, 1 damaged, 2 rubble
         float nextPoll;
+        LinkedListNode<RockPillar> healthPollNode;
+        bool hasSimHealth = true;
+        bool boundToSimulation;
+        OzDesertRockBatches.Entry drawBatch;
 
         const int MaxLiveChunks = 72;
         static readonly List<GameObject> live = new List<GameObject>();
 
-        void Update()
+        void OnEnable()
         {
-            if (stage >= 1 || Time.time < nextPoll || simId < 0 || ZGame.I == null) return;
-            nextPoll = Time.time + 0.2f;
-            var o = ZGame.I.World.Get(simId);
+            RegisterHealthPoll();
+            RegisterDrawBatch();
+        }
+
+        internal void BindSimulation(ZObject rock)
+        {
+            StopTracking();
+            simId = rock.Id;
+            hasSimHealth = rock.MaxHealth > 0;
+            boundToSimulation = true;
+            nextPoll = 0f;
+            RegisterHealthPoll();
+            RegisterDrawBatch();
+        }
+
+        void RegisterDrawBatch()
+        {
+            if (boundToSimulation && isActiveAndEnabled && stage == 0)
+                drawBatch = OzDesertRockBatches.Register(this);
+        }
+
+        void RegisterHealthPoll()
+        {
+            if (!isActiveAndEnabled || simId < 0 || !hasSimHealth || stage != 0) return;
+            healthPollNode ??= new LinkedListNode<RockPillar>(this);
+            RockPillarHealth.Register(healthPollNode);
+        }
+
+        void OnDisable() => StopTracking();
+
+        void StopTracking()
+        {
+            healthPollNode?.List?.Remove(healthPollNode);
+            OzDesertRockBatches.Unregister(drawBatch);
+            drawBatch = null;
+        }
+
+        internal float CheckHealth(ZWorld world, float now)
+        {
+            if (stage >= 1) return float.PositiveInfinity;
+            if (now < nextPoll) return nextPoll;
+            nextPoll = now + 0.2f;
+            var o = world.Get(simId);
             if (o != null && o.MaxHealth > 0 && o.Health <= o.MaxHealth / 2) Damage();
+            return nextPoll;
         }
 
         /// <summary>
@@ -35,6 +80,7 @@ namespace OpenZ
         {
             if (stage >= 1) return;
             stage = 1;
+            StopTracking();
             StartCoroutine(DamageRoutine(Random.Range(0f, 0.25f)));
         }
 
@@ -60,6 +106,7 @@ namespace OpenZ
             if (stage >= 2) return;
             bool wasIntact = stage == 0;
             stage = 2;
+            StopTracking();
             StartCoroutine(BreakRoutine(blast, wasIntact, Random.Range(0f, 0.4f)));
         }
 

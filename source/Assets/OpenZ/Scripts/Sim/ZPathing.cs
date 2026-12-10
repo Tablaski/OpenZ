@@ -52,6 +52,7 @@ namespace OpenZ.Sim
         public readonly ZReach Reach;
         readonly List<ZObject> units = new List<ZObject>();
         List<ZObject>[] cells; int gw, gh;
+        readonly List<int> occupiedCells = new List<int>();
         readonly List<ZObject> near = new List<ZObject>(), near2 = new List<ZObject>();
         double lastDt = ZConst.TICK;
 
@@ -66,6 +67,7 @@ namespace OpenZ.Sim
         public static bool Trace;
         void Log(ZObject o, string msg)
         {
+            W.DebugDecision?.Invoke(o, "Pathfinding", msg);
             if (!Trace) return;
             var l = o.PS.Log ??= new List<string>();
             l.Add($"{W.Time:F2}s ({o.CenterX},{o.CenterY}) {(o.Waypoints.Count > 0 ? o.Waypoints[0].mode + $"->({o.Waypoints[0].x},{o.Waypoints[0].y})" : "idle")}: {msg}");
@@ -160,17 +162,23 @@ namespace OpenZ.Sim
             if (cells == null || cw != gw || ch != gh)
             {
                 gw = cw; gh = ch; cells = new List<ZObject>[gw * gh];
-                for (int i = 0; i < cells.Length; i++) cells[i] = new List<ZObject>(4);
+                occupiedCells.Clear();
             }
-            else foreach (var c in cells) c.Clear();
+            else
+            {
+                foreach (int cell in occupiedCells) cells[cell].Clear();
+                occupiedCells.Clear();
+            }
             units.Clear();
-            foreach (var o in W.Objects)
+            foreach (var o in W.UnitObjects)
             {
                 if (!Separable(o)) continue;
                 units.Add(o);
-                cells[CellOf(o.CenterX, o.CenterY)].Add(o);
+                int cell = CellOf(o.CenterX, o.CenterY);
+                var occupants = cells[cell] ??= new List<ZObject>(4);
+                if (occupants.Count == 0) occupiedCells.Add(cell);
+                occupants.Add(o);
             }
-            KfBegin();                                                                   // 1.6 kit perf16_simfast: this tick's pair bounds (Sim/ZWorld.OzFastTick.cs); off: one flag
         }
 
         int CellOf(int x, int y)
@@ -188,7 +196,17 @@ namespace OpenZ.Sim
             int y0 = Math.Max(0, (y - r) / Cell), y1 = Math.Min(gh - 1, (y + r) / Cell);
             for (int cy = y0; cy <= y1; cy++)
                 for (int cx = x0; cx <= x1; cx++)
-                    foreach (var o in cells[cy * gw + cx]) into.Add(o);
+                    if (cells[cy * gw + cx] is List<ZObject> occupants) into.AddRange(occupants);
+        }
+
+        void InTrafficCells(int minX, int minY, int maxX, int maxY, List<ZObject> into)
+        {
+            into.Clear();
+            int first = CellOf(minX, minY), last = CellOf(maxX, maxY);
+            int firstX = first % gw, lastX = last % gw;
+            for (int y = first / gw; y <= last / gw; y++)
+                for (int x = firstX; x <= lastX; x++)
+                    if (cells[y * gw + x] is List<ZObject> occupants) into.AddRange(occupants);
         }
 
         // ------------------------------------------------------------------ ZObject hooks

@@ -25,11 +25,11 @@ namespace OpenZ.EditorTools
             {
                 id = HighScoresDvId, change = "Level high scores and ranks (view only)",
                 zod = "no score, rank or table: the end of a game only counts the teams that still own units (zserver.cpp:325-367) and adds a win or a loss to an online account (zserver.cpp:2885-2925)",
-                openz = $"OzHighScores: score = victory {g(OzHighScores.VictoryPoints)} + speed ({g(OzHighScores.SpeedMax)} - {OzHighScores.SpeedPerSecond} per second after a head start by difficulty, {OzHighScores.HeadStartLine()}, a victory only; a table file from before 1.6 is counted again once) " +
+                openz = $"OzHighScores: score = victory {g(OzHighScores.VictoryPoints)} + speed ({g(OzHighScores.SpeedMax)} - {OzHighScores.SpeedPerSecond} per second, a victory only) " +
                         $"+ combat {g(OzHighScores.CombatMax)} x kills / (kills + losses) + territory {g(OzHighScores.TerritoryMax)} x zones held / zones; ranks by score, fourteen army ranks: PRIVATE, then {OzHighScores.LadderLine()}; " +
                         $"the {OzHighScores.TableSize} best victories per level and difficulty in a local file ({OzHighScores.FileName} in the game's own data folder); shown on the end screen (score strip with its TOP {OzHighScores.TableSize} table), on the level cards (BEST chip) and in the HIGH SCORES popup of the battlefield screen (every entry: the side it was won with, ZOD red or EVILZOD blue, both sides in the same tables under the same rules; rank, score, time, units killed, lost and built, zones); no sim rule reads it",
                 measured = $"three staged endings {g(a.total)} / {g(b.total)} / {g(c.total)} ({OzHighScores.Rank(a.total)} / {OzHighScores.Rank(b.total)} / {OzHighScores.Rank(c.total)}); OpenZ/QC/High Scores Proof: {proof}",
-                toggle = "the difficulty head start: OzHighScores.HeadStartOn (default on; a test player takes -ozrankclock 0); the table itself: none (always on; a defeat or a draw, a CPU on the player's side, a test session or the testing overlay keep a result out of the table)",
+                toggle = "none (always on; a defeat or a draw, a CPU on the player's side, a test session or the testing overlay keep a result out of the table)",
                 status = pass ? DevActive : DevCheck,
             });
         }

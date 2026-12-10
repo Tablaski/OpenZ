@@ -24,7 +24,7 @@ namespace OpenZ
         float optionsScale = OptionsMaxScale, controlsScale = 1f, changesScale = 1f; RectTransform exeMusicRow, exeFullRow;
         Image modalScrim; Side scrimFor = Side.None;
         OzControlsTable controlsTable;
-        bool headTipOn; RectTransform headTip; CanvasGroup headTipCg; float headTipK;
+        bool headTipOn; RectTransform headTip; CanvasGroup headTipCg; float headTipK; OzText headTipBody;
 
         float SideScale(Side s) => s == Side.Options ? optionsScale : s == Side.Controls ? controlsScale : s == Side.Changes ? changesScale : 1f;
 
@@ -47,8 +47,7 @@ namespace OpenZ
             CamControlRows(p);                                                                               // 1.4: MIDDLE MOUSE (was FREE CAMERA, its saved switch carries over), SCROLL SPEED, RIGHT-DRAG SCROLL (UI/OpenZMainMenu.CamControls.cs); tab and place from OzSettingTips
             AddCycle(p, toggles.Count, OzOverlapOption.Label, () => OzOverlapOption.Name, OzOverlapOption.Step);   // FRIENDLY UNITS OVERLAP: NO (default) / YES, oz_overlap, live (OzOverlapOption.cs); its tab and place (under HIT FLASH, GAME tab) come from OzSettingTips
             AddCycle(p, toggles.Count, OzRangeRingsOption.Label, () => OzRangeRingsOption.Name, OzRangeRingsOption.Step);   // 1.4 RANGE RINGS ON SELECTED UNITS: FADE (default) / ALWAYS, oz_range_rings, live (UI/OzRangeRingsOption.cs); GAME, under HEALTH BARS (OzSettingTips)
-            AddToggle(p, toggles.Count, OzGroupedRangeOption.Label, () => OzGroupedRangeOption.On, v => OzGroupedRangeOption.On = v);   // 1.6 kit ui16_grouped_range: GROUPED RANGE, oz_grouped_range, default ON, live (UI/OzGroupedRangeOption.cs); GAME, under RANGE RINGS (OzSettingTips)
-            if (OzTerritoryBorders.RowShown) AddCycle(p, toggles.Count, OzTerritoryBorders.Label, () => OzTerritoryBorders.Name, OzTerritoryBorders.Step);   // 1.6 kit borders16_territory: TERRITORY BORDERS NONE (default) / DOTTED LINES / STROKE, oz_territory_borders, live (View/OzTerritoryBorders.cs)
+            AddToggle(p, toggles.Count, OzGroupedRangeOption.Label, () => OzGroupedRangeOption.On, v => OzGroupedRangeOption.On = v);
             AddToggle(p, toggles.Count, OzTacticalPause.Label, () => OzTacticalPause.On, v => OzTacticalPause.On = v);   // 1.5 TACTICAL PAUSE: oz_tactical_pause, default OFF, live (View/OzTacticalPause.cs); GAME, last row (OzSettingTips)
             AddCycle(p, toggles.Count, OzRobotSizeOption.Label, () => OzRobotSizeOption.Name, OzRobotSizeOption.Step);   // 1.5 R3.25 ROBOT SIZE: 60 to 100 %, oz_robot_size, default 100 % (= the robots as before), live (UI/OzRobotSizeOption.cs); GAME, under VEHICLE SIZE (OzSettingTips)
             AddCycle(p, toggles.Count, OzVehicleSizeOption.Label, () => OzVehicleSizeOption.Name, OzVehicleSizeOption.Step);   // VEHICLE SIZE: 60 to 100 %, oz_vehicle_size, default 90 %, live (OzVehicleSizeOption.cs); GAME, under FRIENDLY UNITS OVERLAP (OzSettingTips)
@@ -62,6 +61,12 @@ namespace OpenZ
             AddCycle(p, toggles.Count, OzLightRows.TreesLabel, () => OzLightRows.TreesName, OzLightRows.TreesStep);          // oz_lite_trees FULL (default) / LIGHT / LIGHTEST
             AddCycle(p, toggles.Count, OzLightRows.WrecksLabel, () => OzLightRows.WrecksName, OzLightRows.WrecksStep);       // oz_lite_wrecks FULL (default) / LIGHT
             if (OzLowPicture.InOptions) AddCycle(p, toggles.Count, OzLowPicture.Label, () => OzLowPicture.Name, OzLowPicture.Step);   // 1.5 issue 8: 3D PICTURE SHARP (default) / SOFT / SOFTEST, oz_lite_picture, live, LOW only (View/OzLowPicture.cs); not in the Mac player
+            AddToggle(p, toggles.Count, OzWaterPlayCalm.ReflectionLabel, () => !OzWaterPlayCalm.ObjectReflections, v => OzWaterPlayCalm.ObjectReflections = !v);
+            AddCycle(p, toggles.Count, OzQuality.HardwareAaLabel, () => OzQuality.HardwareAaName, OzQuality.StepHardwareAa);
+            AddCycle(p, toggles.Count, OzQuality.PostAaLabel, () => OzQuality.PostAaName, OzQuality.StepPostAa);
+            AddCycle(p, toggles.Count, OzQuality.FogLabel, () => OzQuality.FogName, OzQuality.StepFog);
+            AddToggle(p, toggles.Count, HeatGuardRuntime.LimitLabel, () => !HeatGuardRuntime.LimitEnabled, v => HeatGuardRuntime.LimitEnabled = !v);
+            AddBehaviorOptions(p);
             float h = BuildOptTabs(p);                                                                        // options tabs: the strip, every tab's rows from the top; the plate is as tall as the tallest tab
             foreach (var t in toggles) OzSettingTips.CentreRow(t.row);                                       // 1.3 item 40 (review): a tab packed below its rows' own layout (GRAPHICS, 17 rows) shows each row's contents in the plate's middle
             optionsScale = Mathf.Min(OptionsMaxScale, ModalMaxH / h, (CW - OzMenuLayout.CreditsX - 60f) / OptW);   // beside the list: 60 u stay free on the right
@@ -74,8 +79,25 @@ namespace OpenZ
             controlsRt = SidePanel("Controls", "Panels/options_panel", out controlsCg);
             Modal(controlsRt, OzControlsTable.FullW, OzControlsTable.FullH, Side.Controls, true);
             var p = controlsRt;
-            controlsTable = OzControlsTable.BuildFull(p, (rt, click, hover) => AddHot(rt, View.Main, click, hover, null, "ui_click", Side.Controls), Sfx);
-            SmallButton(p, "ResetKeys", "RESET TO DEFAULTS", new OzRect(32, OzControlsTable.FullH - 60, 220, 36), View.Main, Side.Controls, () => controlsTable.ResetAll());
+            var openZ = Hud.Node("OpenZ Controls", p);
+            openZ.Fill();
+            controlsTable = OzControlsTable.BuildFull(openZ, (rt, click, hover) => AddHot(rt, View.Main, click, hover, null, "ui_click", Side.Controls), Sfx);
+            SmallButton(openZ, "ResetKeys", "RESET TO DEFAULTS", new OzRect(32, OzControlsTable.FullH - 60, 220, 36), View.Main, Side.Controls, () => controlsTable.ResetAll());
+            buildKeyOptions = new OzBuildKeyOptions(p, OzControlsTable.FullW, (page, name, rect, action) =>
+                SmallButton(page, name, "", rect, View.Main, Side.Controls, action, 13, .02f));
+            HudButton openZTab = null, buildTab = null;
+            void ShowTab(bool build)
+            {
+                controlsTable.Cancel(false);
+                openZ.gameObject.SetActiveFast(!build);
+                buildKeyOptions.Show(build);
+                SetSelected(openZTab, !build);
+                SetSelected(buildTab, build);
+            }
+            openZTab = SmallButton(p, "OpenZTab", "OpenZ", new OzRect(32, 36, 140, 26), View.Main, Side.Controls, () => ShowTab(false));
+            buildTab = SmallButton(p, "BuildKeyTab", "Build keys", new OzRect(180, 36, 140, 26), View.Main, Side.Controls, () => ShowTab(true));
+            OzForkOptions.Highlight(buildTab, OzBuildKeys.Label);
+            ShowTab(false);
         }
 
         /// <summary>Centre a side panel on the canvas at w x h, or (beside) put it next to the menu list like ROADMAP (its plate follows), and put the scrim's hot UNDER the panel's hots
@@ -153,7 +175,7 @@ namespace OpenZ
             Hud.Plate(headTip, "md", 0f, OzUi.Amber);
             headTipCg = headTip.gameObject.AddComponent<CanvasGroup>(); headTipCg.alpha = 0f; headTipCg.blocksRaycasts = false;
             Hud.Label(headTip, "Title", "HEAD START · KEY H", 12, OzUi.Amber, 0.2f).At(16, 14, OzH.L, false, 300);
-            Hud.Label(headTip, "Body", "Extra vehicles wait at your fort when the match starts.\nL02 DESERT: 2 light tanks, 2 jeeps, 1 mech, crewed.\nL07 VOLCANO: 2 jeeps, 1 light tank, crewed.\nL16 JUNGLE: 2 jeeps, 1 light tank, crewed.\nL17 CAR PARK: 1 MLRS, 1 heavy tank, parked empty.\nMAYHEM or OFF: none, the standard map start.",
+            headTipBody = Hud.Label(headTip, "Body", "",
                       11, OzUi.Ink2, 0f, OzStyle.Plain).Body(16, 36, 304);
             headTip.gameObject.SetActive(false);
         }
@@ -162,6 +184,8 @@ namespace OpenZ
         void RefreshHeadStart(GameDifficulty d)
         {
             string id = levels[focusCard].Id; bool on = OpenZDifficulty.HeadStartToggle; int n = OpenZDifficulty.HeadStartCount(id);
+            string roster = OzDeployBar.HeadHint(id);
+            if (headTipOn) headTipBody.Set($"{roster}\n\nReinforcements start near your fort.\n{(ZGame.ParkedStartOn(id) ? "Extra vehicles start parked and empty.\n" : "")}Mayhem uses the standard map start.");
             if (OpenZDifficulty.Choice == GameDifficulty.Mayhem)                                               // 1.4 mayhem_headstart: MAYHEM locks HEAD START OFF as the SHUTTLE slot is locked (its words); the saved choice stays
             {
                 if (headRow.Interactable) { headRow.Interactable = false; headRow.Refresh(); }
@@ -173,11 +197,11 @@ namespace OpenZ
                 return;
             }
             if (!headRow.Interactable) { headRow.Interactable = true; headRow.Refresh(); }
-            headText.Set(n > 0 ? $"+{n} VEHICLES" : "NOT ON THIS MAP"); headText.color = n > 0 ? (Color)OzUi.Ink : (Color)OzUi.Dim;
+            headText.Set(n > 0 ? $"+{n} UNITS" : OpenZDifficulty.HeadStartDefaults(id).Length > 0 ? "NO ELIGIBLE UNITS" : "NOT ON THIS MAP"); headText.color = n > 0 ? (Color)OzUi.Ink : (Color)OzUi.Dim;
             headState.Set(on ? "ON" : "OFF"); headState.color = on ? (Color)OzUi.Amber : (Color)OzUi.Muted;
             headKnob.color = on ? (Color)OzUi.Amber : (Color)OzUi.GM500;
             headKnob.rectTransform.anchoredPosition = new Vector2(DeployBlockW - 12 - 48 + (on ? 24 : 2), headKnob.rectTransform.anchoredPosition.y);   // K347: the deploy bar's block width (UI/OpenZMainMenu.DeployBar.cs)
-            headHint.Set(on ? OzDeployBar.HeadHint(id) : OzDeployBar.HeadOff);                                  // K347: the block's own short hint (the tooltip keeps the full list)
+            headHint.Set(on ? roster : OzDeployBar.HeadOff);
             headHint.color = on ? (Color)OzUi.Ink2 : (Color)OzUi.Muted;
         }
 
@@ -292,6 +316,7 @@ namespace OpenZ
             string tip = null; RectTransform rowRt = null;
             var hr = proofTipRow ? proofTipRow : hotOver != null ? hotOver.rt : null;
             if (view == View.Main && side == Side.Options && hr && optTips.TryGetValue(hr, out var t)) { tip = t; rowRt = hr; }
+            if (view == View.Select && hr && optTips.TryGetValue(hr, out var aiTip)) { tip = aiTip; rowRt = hr; }
             if (rowRt != optTipFor) { optTipFor = rowRt; optTipSince = OzMotion.Now; }
             bool want = tip != null && OzMotion.Now - optTipSince > 0.3f;
             float dur = Mathf.Max(0.01f, OzMotion.Dur(0.12f, true));

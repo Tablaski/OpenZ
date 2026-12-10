@@ -31,7 +31,14 @@ Shader "OpenZ/Overlay"
             struct A { float4 pos : POSITION; half4 col : COLOR; };
             struct V { float4 pos : SV_POSITION; half4 col : COLOR; half fill : TEXCOORD0; };
             // fill = 1 on the vertices of a wash (grey vertex colour), 0 on outlines (white) and their dark edges (black)
-            V vert(A i) { V o; o.pos = TransformObjectToHClip(i.pos.xyz); o.col = i.col * _Color; o.fill = step(0.5, i.col.r) * step(i.col.r, 0.9); return o; }
+            V vert(A i)
+            {
+                V o;
+                o.pos = TransformObjectToHClip(i.pos.xyz);
+                o.col = i.col * _Color;
+                o.fill = step(0.5, i.col.r) * step(i.col.r, 0.9);
+                return o;
+            }
             half4 frag(V i) : SV_Target
             {
                 half4 c = i.col;

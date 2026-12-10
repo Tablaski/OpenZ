@@ -547,7 +547,7 @@ namespace OpenZ
                 ZObject best = null; float bd = float.MaxValue; var c = Camera.main ? Camera.main.transform.position : Vector3.zero;
                 foreach (var o in game.World.Objects)
                 {
-                    if (o.Kind != ZKind.Building || o.Type != "radar" || o.Destroyed || o.Owner == game.player || o.Owner == Team.Neutral) continue;
+                    if (o.Kind != ZKind.Building || o.Type != "radar" || o.Destroyed || game.World.AreAllied(o.Owner, game.player) || o.Owner == Team.Neutral) continue;
                     var p = game.CenterWorld(o); if (!OnScreen(p, 0.05f)) continue;
                     float d = (p - c).sqrMagnitude; if (d < bd) { bd = d; best = o; }
                 }
@@ -626,15 +626,15 @@ namespace OpenZ
             float now = Time.unscaledTime;
             if (cur != prev)
             {
-                if ((cur == "attack" || cur == "enter" || cur == "grab" || cur == "repair") && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.UI("ui_target_lock", cur == "attack" ? 1f : 0.8f, cur == "attack" ? 1f : 1.1f); lastHover = hover; return; }
-                if (cur == "nono" && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.UI("ui_target_nono"); lastHover = hover; return; }
+                if ((cur == "attack" || cur == "enter" || cur == "grab" || cur == "repair") && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.HoverUI("ui_target_lock", cur == "attack" ? 1f : 0.8f, cur == "attack" ? 1f : 1.1f); lastHover = hover; return; }
+                if (cur == "nono" && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.HoverUI("ui_target_nono"); lastHover = hover; return; }
             }
             if (hover != null && !ReferenceEquals(hover, lastHover) && (cur == "arrow" || cur == "move"))
             {
                 // object, 0.4 s apart at most, the same object again only after 2 s away from it
                 if (hoverTickAt > now) hoverTickAt = hoverTickedAt = -10f;                                 // times from an earlier Play session
                 bool again = ReferenceEquals(hover, hoverTicked) && now - hoverTickedAt < 2f;
-                if (!again && now - hoverTickAt > 0.4f) { hoverTickAt = now; AudioDirector.UI("ui_world_hover"); }
+                if (!again && now - hoverTickAt > 0.4f) { hoverTickAt = now; AudioDirector.HoverUI("ui_world_hover"); }
                 hoverTicked = hover;
             }
             if (hover != null && ReferenceEquals(hover, hoverTicked)) hoverTickedAt = now;
@@ -683,6 +683,7 @@ namespace OpenZ
             if (bus == "SFX") AudioDirector.PreviewBus("ui_preview_sfx");
             else if (bus == "Voice" || bus == "Announcer") AudioDirector.PreviewBus("ui_preview_voice");
             else if (bus == "Robots") AudioDirector.PreviewBus("vo_select_generic");
+            else if (bus == OzUiVolume.Bus) AudioDirector.UI("ui_click");
         }
     }
 }

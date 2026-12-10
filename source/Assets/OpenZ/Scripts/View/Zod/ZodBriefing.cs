@@ -127,7 +127,9 @@ namespace OpenZ
         /// <summary>True while Commander Zod has the floor (his window is up and the line is not over).</summary>
         public static bool Speaking => ZodSpeaking();
         /// <summary>True while the level-start briefing owns the game (sim waiting, camera flying).</summary>
+        internal static bool OpeningOrdersWait => HoldingStart();
         public static bool BriefingActive => I && I.mode == Mode.Level && (I.phase == Phase.Briefing || I.phase == Phase.Handing);
+        internal static RectTransform PvPTransmission => I && I.comms?.Visible == true ? I.comms.Window : null;
 
         void Awake()
         {
@@ -205,6 +207,7 @@ namespace OpenZ
         {
             if (mode == Mode.Level)
             {
+                if (game && game.Replay) { enabled = false; return; }
                 hud = OpenZHud.I ? OpenZHud.I : FindFirstObjectByType<OpenZHud>();
                 input = FindFirstObjectByType<PlayerInput>();
                 rts = FindFirstObjectByType<RtsCamera>();
@@ -386,7 +389,7 @@ namespace OpenZ
             stage.EnsureFeed(px.x, px.y);
             stage.SetLive(true);
             stage.SetFraming(beats.framing); stage.SnapFraming();
-            bool boysHost = (BoysHost(kind, line) && BoysHostBegin(p)) || TrioHostBegin(kind, p) || ShuttleHostBegin(kind, p);                                   // level 16: the two robots hold the briefing on their loungers
+            bool boysHost = (BoysHost(kind, line) && BoysHostBegin(p)) || TrioHostBegin(kind, p) || ShuttleHostBegin(kind, p);
             if (!boysHost)
             {
                 StartBoys(kind, line, preroll);                                                         // zod_briefings_v3: the two soldiers' backs, then the push-in
@@ -397,7 +400,7 @@ namespace OpenZ
             stage.HqFire(kind == Kind.Defeat);
             stage.Alarm(kind == Kind.Nuke);
             stage.SetBed(string.IsNullOrEmpty(beats.preroll) ? "idle" : beats.preroll, 0.15f);
-            comms.Open(ShuttleLayout(p, layout), ShuttleFeed(p, stage.HasModel ? stage.Feed : null));   // 1.6 kit l10_briefings: level 10's DEATH CAM window (every other line unchanged)
+            comms.Open(ShuttleLayout(p, layout), ShuttleFeed(p, stage.HasModel ? stage.Feed : null));
             JokeBegin(p, jokeLead);
             PlayStatic(staticEdge, "open", staticEdgeDb);                                               // v2: the channel opens in static
             voice.Stop(); voice.clip = clip; voice.volume = VoiceGain();
@@ -520,7 +523,7 @@ namespace OpenZ
                 EndSlam();                                                                                      // voice_lines_v3
                 if (stage) { stage.GazeBoys = false; stage.HqFire(false); stage.Alarm(false); }
                 comms.Close();                                                                          // v2: burst, then the CRT-off fold
-                if (!ShuttleWindowGone(p)) PlayStatic(staticEdge, "close", staticEdgeDb);   // 1.6 kit l10_briefings: the shuttle's window folded with its own static
+                if (!ShuttleWindowGone(p)) PlayStatic(staticEdge, "close", staticEdgeDb);
                 stage.SetBed("idle", 0.4f);
             }
         }
@@ -628,7 +631,8 @@ namespace OpenZ
             if (BlueCommsRules(view, now)) return;                                                     // 1.2 item 48: PLAY AS BLUE ticked: no Zod on the battlefield screen, the blue channel's card (ZodBriefing.BlueComms.cs)
             if (perf != null)
             {
-                bool leave = perf.kind == Kind.Greeting ? view != "Main" || side != "None" : perf.kind == Kind.Quip && view != "Select";
+                bool leave = perf.kind == Kind.Greeting ? view != "Main" || side != "None"
+                    : perf.kind == Kind.Quip && (view != "Select" || menu.ShowingAiMaps);
                 if (leave && perf.fadeSpeed <= 0f) { perf.Abort(0.3f); Debug.Log("[ZodCameo] menu view changed: " + perf.id + " fades out"); }
                 return;
             }
@@ -641,14 +645,20 @@ namespace OpenZ
                 StartPerf(Kind.Greeting, "zod_menu_greeting", ZodLayout.Menu(), linePreroll);
                 return;
             }
-            if (view == "Select" && fFocus != null)
+            if (view == "Select" && !menu.ShowingAiMaps && fFocus != null)
             {
                 int f = MenuFocus();
                 if (f != lastFocus) { lastFocus = f; focusSince = now; }
                 if (f < 0 || f >= OzLevelDef.All.Length) return;
                 string lvl = OzLevelDef.All[f].Id;
                 if (quipped.Contains(lvl) || !ClickedSinceOpen(f) || now - focusSince < quipFocus || !Quiet(0.3f)) return;
-                string id = SelectLineFor(lvl);                                                      // 1.6 kit l10_select_lines: one of the level's lines at random when it has two (View/Zod/ZodBriefing.SelectPool.cs, switch SelectPoolOn); else "zod_select_" + lvl as before
+                string id = "zod_select_" + lvl;
+                if (OzWinter.Is(lvl))
+                {
+                    string alternate = id + "_2";
+                    if (lib.Line(alternate) != null && lib.Clip(id) && lib.Clip(alternate) && UnityEngine.Random.value < 0.5f)
+                        id = alternate;
+                }
                 if (lib.Line(id) == null) { quipped.Add(lvl); return; }
                 quipped.Add(lvl);
                 EnsureStage(lvl);

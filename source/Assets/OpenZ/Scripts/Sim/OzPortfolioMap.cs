@@ -1,0 +1,406 @@
+// OpenZ-VK (GPL-3.0).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenZ.Multiplayer;
+
+namespace OpenZ.Sim
+{
+    [Serializable]
+    internal sealed class OzPortfolioMap
+    {
+        internal const int CurrentSchema = 1;
+        internal const int TerrainVersion = 5;
+        internal const int GeneratedIceTile = 246;
+        internal const int GeneratedJungleRavineFloor = -2;
+        public int schema = CurrentSchema;
+        public string id, title, seed;
+        public string generationStyle;
+        public string generationPlan;
+        public string generationFeature, generationReference, generationBatchSeed;
+        public CannonGuard[] cannonGuards;
+        public ZMapData grid;
+        public int builtWith, matches;
+        public bool favorite;
+        public bool authoredPickups;
+        public int factoryLevel, vehicleChoice;
+        public int vehicleFactoryLevel, robotFactoryLevel, fortLevel;
+        public int[] startingVehicles;
+        public int[] fortTurrets = new int[4];
+        public string[] fortTurretSlots, startingVehicleSlots;
+        public int[] scores = new int[3];
+
+        internal static readonly string[] CannonTypes = { "gatling", "gun", "howitzer", "missile_cannon" };
+        internal static readonly int[] CannonAttackRadius = { 120, 128, 200, 144 };
+        [Serializable]
+        internal sealed class CannonGuard
+        {
+            public int cannonX, cannonY, engagementX, engagementY, protectedX, protectedY;
+            public bool besideFlag;
+        }
+        internal static readonly string[] VehicleTypes = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" };
+        internal static readonly string[] StartingVehicleTypes = DuelRules.AllowedExtras.Where(type =>
+            !ZBuildLists.IsRobot(type) && !ZBuildLists.IsCannon(type) && type != "heroes").ToArray();
+        internal bool HasFortTurretSlots => fortTurretSlots?.Length == 4;
+        internal bool HasStartingVehicleSlots => startingVehicleSlots?.Length == 4;
+        internal bool Playable => builtWith == TerrainVersion;
+        internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
+            startingVehicles?.Any(choice => choice != 0) == true;
+
+        internal (int Vehicles, int Robots, int Fort) FactoryOverrides =>
+            (vehicleFactoryLevel == 0 ? factoryLevel : vehicleFactoryLevel,
+             robotFactoryLevel == 0 ? factoryLevel : robotFactoryLevel, fortLevel);
+
+        internal OzPortfolioMap CopyForDefaults()
+        {
+            var copy = (OzPortfolioMap)MemberwiseClone();
+            (copy.vehicleFactoryLevel, copy.robotFactoryLevel, copy.fortLevel) = FactoryOverrides;
+            copy.factoryLevel = 0;
+            copy.fortTurrets = (int[])fortTurrets.Clone();
+            copy.startingVehicles = startingVehicles == null ? null : (int[])startingVehicles.Clone();
+            return copy;
+        }
+
+        internal static (int Blue, int Red)[] VehicleSlots(ZMapData map)
+        {
+            var slots = new List<(int Blue, int Red)>();
+            var red = Enumerable.Range(0, map.objects.Count)
+                .Where(i => map.objects[i].ot == 4 && map.objects[i].owner == "red").ToList();
+            for (int i = 0; i < map.objects.Count; i++)
+            {
+                var vehicle = map.objects[i];
+                if (vehicle.ot != 4 || vehicle.owner != "blue") continue;
+                int match = red.FindIndex(j => map.objects[j].x == map.width - vehicle.x - 2 &&
+                    map.objects[j].y == map.height - vehicle.y - 2);
+                slots.Add((i, match < 0 ? -1 : red[match]));
+                if (match >= 0) red.RemoveAt(match);
+            }
+            foreach (int i in red) slots.Add((-1, i));
+            return slots.ToArray();
+        }
+
+        internal int VehicleOverride(int slot) => startingVehicles != null && slot < startingVehicles.Length
+            ? startingVehicles[slot] : vehicleChoice;
+
+        static (int X, int Y) TurretTile(ZMapData.Obj fort, int slot)
+        {
+            // The blue fort faces south and the red fort faces north.
+            int mount = fort.kind == "building:fort_front" ? 3 - slot : slot;
+            return (fort.x + (mount % 2 == 0 ? 1 : 7), fort.y + (mount < 2 ? 0 : 3));
+        }
+
+        internal int OriginalTurret(string owner, int slot)
+        {
+            var fort = grid.objects.First(obj => obj.ot == 2 && obj.kind.StartsWith("building:fort_", StringComparison.Ordinal) && obj.owner == owner);
+            var (x, y) = TurretTile(fort, slot);
+            var cannon = grid.objects.FirstOrDefault(obj => obj.ot == 3 && obj.x == x && obj.y == y);
+            return cannon == null ? 1 : cannon.oid + 2;
+        }
+
+        internal string[] FortTurretChoices() => HasFortTurretSlots ? fortTurretSlots :
+            Enumerable.Range(0, 4).Select(slot =>
+            {
+                int choice = fortTurrets[slot];
+                if (choice == 0) choice = Math.Max(OriginalTurret("red", slot), OriginalTurret("blue", slot));
+                return choice > 1 ? CannonTypes[choice - 2] : "";
+            }).ToArray();
+
+        internal string[] StartingVehicleChoices()
+        {
+            if (HasStartingVehicleSlots) return startingVehicleSlots;
+            var choices = DuelMissionDefaults.OutsideUnits();
+            var slots = VehicleSlots(grid);
+            for (int i = 0; i < Math.Min(choices.Length, slots.Length); i++)
+            {
+                int choice = VehicleOverride(i);
+                int index = slots[i].Red >= 0 ? slots[i].Red : slots[i].Blue;
+                if (choice == 0) choice = grid.objects[index].oid + 2;
+                if (choice > 1) choices[i] = VehicleTypes[choice - 2];
+            }
+            return choices;
+        }
+
+        internal ZMapData MatchGrid(int vehicleTech = 0, int robotTech = 0)
+        {
+            var map = RecordingGrid();
+            if (!authoredPickups || FactoryOverrides != (0, 0, 0) || vehicleTech > 0 || robotTech > 0)
+                AdaptPickups(map, vehicleTech, robotTech);
+            return map;
+        }
+
+        internal string RecordingFingerprintInput()
+        {
+            string json = UnityEngine.JsonUtility.ToJson(RecordingGrid());
+            return HasStartingVehicleSlots && startingVehicleSlots.Any(type => !string.IsNullOrEmpty(type))
+                ? json + "\n" + string.Join(",", startingVehicleSlots)
+                : json;
+        }
+
+        // The replay checkpoint stores the actual units. Keep the map fingerprint
+        // tied to the saved layout and its defaults, including for older recordings.
+        internal ZMapData RecordingGrid()
+        {
+            var map = ZMapData.FromJson(UnityEngine.JsonUtility.ToJson(grid));
+            var tech = FactoryOverrides;
+            foreach (var obj in map.objects)
+            {
+                int level = obj.kind switch
+                {
+                    "building:vehicle_factory" => tech.Vehicles,
+                    "building:robot_factory" => tech.Robots,
+                    "building:fort_front" or "building:fort_back" => tech.Fort,
+                    _ => 0
+                };
+                if (level > 0) obj.blevel = level - 1;
+            }
+            if (HasStartingVehicleSlots)
+                map.objects.RemoveAll(obj => obj.ot == 4 && (obj.owner == "red" || obj.owner == "blue"));
+            else if (vehicleChoice != 0 || startingVehicles?.Length > 0)
+            {
+                var slots = VehicleSlots(map);
+                var originalObjects = map.objects.ToArray();
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    int choice = VehicleOverride(i);
+                    ApplyVehicle(slots[i].Blue, choice);
+                    ApplyVehicle(slots[i].Red, choice);
+                }
+
+                void ApplyVehicle(int index, int choice)
+                {
+                    if (index < 0 || choice == 0) return;
+                    var vehicle = originalObjects[index];
+                    if (choice == 1) map.objects.Remove(vehicle);
+                    else
+                    {
+                        vehicle.kind = "vehicle:" + VehicleTypes[choice - 2];
+                        vehicle.oid = choice - 2;
+                    }
+                }
+            }
+            var forts = map.objects.Where(o => o.kind.StartsWith("building:fort_", StringComparison.Ordinal)).ToArray();
+            if (HasFortTurretSlots)
+            {
+                var turrets = ZWorld.OrderedFortTurrets(fortTurretSlots).ToArray();
+                foreach (var fort in forts)
+                {
+                    for (int slot = 0; slot < 4; slot++)
+                    {
+                        var (x, y) = TurretTile(fort, slot);
+                        map.objects.RemoveAll(obj => obj.ot == 3 && obj.x == x && obj.y == y);
+                    }
+                    if (turrets.Length == 0) continue;
+                    var mounts = ZWorld.FortTurretMounts(map, fort.x * ZConst.TILE, fort.y * ZConst.TILE,
+                        fort.kind == "building:fort_back", map.objects
+                            .Where(obj => obj.health_percent > 0 && (obj.kind == "building:bridge_vert" || obj.kind == "building:bridge_horz"))
+                            .Select(obj =>
+                            {
+                                var (width, height) = ZWorld.BuildingSize(obj.Type, obj.extra_links);
+                                return (obj.x * ZConst.TILE, obj.y * ZConst.TILE, width * ZConst.TILE, height * ZConst.TILE);
+                            }));
+                    for (int i = 0; i < turrets.Length; i++)
+                        map.objects.Add(new ZMapData.Obj { x = mounts[i].x / ZConst.TILE, y = mounts[i].y / ZConst.TILE,
+                            owner = fort.owner, kind = "cannon:" + turrets[i], ot = 3,
+                            oid = Array.IndexOf(CannonTypes, turrets[i]), health_percent = 100 });
+                }
+                return map;
+            }
+            foreach (var fort in forts)
+            for (int i = 0; i < fortTurrets.Length; i++)
+            {
+                int choice = fortTurrets[i];
+                if (choice == 0) continue;
+                var (x, y) = TurretTile(fort, i);
+                map.objects.RemoveAll(o => o.x == x && o.y == y && o.kind.StartsWith("cannon:", StringComparison.Ordinal));
+                if (choice > 1)
+                    map.objects.Add(new ZMapData.Obj { x = x, y = y, owner = fort.owner, kind = "cannon:" + CannonTypes[choice - 2],
+                        ot = 3, oid = choice - 2, health_percent = 100 });
+            }
+            return map;
+        }
+
+        static readonly string[][] PickupVehicles =
+        {
+            new[] { "jeep" },
+            new[] { "jeep", "light", "light" },
+            new[] { "jeep", "light", "light", "medium", "medium" },
+            new[] { "light", "light", "medium", "medium", "medium" },
+            new[] { "light", "medium", "medium", "heavy", "heavy", "heavy" },
+            new[] { "light", "medium", "heavy", "heavy", "heavy", "missile_launcher", "missile_launcher" }
+        };
+
+        void AdaptPickups(ZMapData map, int vehicleOverride, int robotOverride)
+        {
+            var (vehicles, robots, fort) = map.FactoryTech();
+            if (vehicleOverride > 0 && vehicles > 0) vehicles = fort = vehicleOverride;
+            if (robotOverride > 0 && robots > 0) robots = robotOverride;
+            var random = new OzPortfolioGenerator.RandomSeed(seed ?? id ?? "");
+            var tanks = PickupVehicles[Math.Max(1, vehicles > 0 ? vehicles : fort) - 1];
+            var cannons = CannonTypes.Where(type =>
+                ZBuildLists.InList("vehicle_factory", vehicles - 1, type) ||
+                ZBuildLists.InList("robot_factory", robots - 1, type) ||
+                ZBuildLists.InList("fort_front", fort - 1, type)).ToArray();
+            var roadRocks = map.objects.Where(obj => obj.kind == "map_item:rock" &&
+                map.ClassAt(obj.x, obj.y + 2) == ZClass.Road).ToArray();
+            var narrowFlags = map.objects.Where(obj => obj.kind == "map_item:flag" &&
+                HasNarrowFlagApproach(map, obj.x, obj.y)).ToArray();
+            Redistribute(4, VehicleTypes, tanks, obj => obj.Type != "crane" && obj.Type != "apc");
+            Redistribute(3, CannonTypes, cannons, _ => true);
+
+            void Redistribute(int category, string[] types, string[] pool, Func<ZMapData.Obj, bool> eligible)
+            {
+                if (pool.Length == 0) return;
+                int PairKey(ZMapData.Obj obj) => Math.Min(obj.y * map.width + obj.x,
+                    (map.height - 2 - obj.y) * map.width + map.width - 2 - obj.x);
+                var previous = "";
+                bool hasGateGun = false;
+                foreach (var pair in map.objects.Where(obj => obj.ot == category && obj.owner == "neutral" && eligible(obj))
+                    .GroupBy(PairKey).OrderBy(group => group.Key))
+                {
+                    var choices = pool.Where(type => type != previous).ToArray();
+                    if (choices.Length == 0) choices = pool;
+                    if (category == 3 && cannonGuards?.Length > 0)
+                    {
+                        var guard = cannonGuards.FirstOrDefault(site => site != null &&
+                            pair.Any(obj => obj.x == site.cannonX && obj.y == site.cannonY));
+                        if (guard != null)
+                        {
+                            var covering = pool.Where(candidate => WithinCannonReach(Array.IndexOf(CannonTypes, candidate),
+                                guard.cannonX + 1, guard.cannonY + 1, guard.engagementX, guard.engagementY)).ToArray();
+                            if (covering.Length > 0) choices = covering;
+                        }
+                    }
+                    string type = choices[random.Next(choices.Length)];
+                    if (category == 3 && !hasGateGun &&
+                        (cannonGuards?.Length > 0 ? choices : pool).Contains("howitzer") &&
+                        pair.Any(obj => obj.Type == "howitzer" && (roadRocks.Any(rock => CoversRoadGate(obj, rock)) ||
+                            narrowFlags.Any(flag => CoversFlag(obj, flag)))))
+                    {
+                        type = "howitzer";
+                        hasGateGun = true;
+                    }
+                    foreach (var obj in pair)
+                    {
+                        obj.kind = obj.Category + ":" + type;
+                        obj.oid = Array.IndexOf(types, type);
+                    }
+                    previous = type;
+                }
+            }
+
+            static bool CoversRoadGate(ZMapData.Obj cannon, ZMapData.Obj rock)
+            {
+                double dx = cannon.x + .5 - rock.x, dy = cannon.y - 1.5 - rock.y;
+                double distanceSquared = dx * dx + dy * dy;
+                return distanceSquared >= 10 * 10 && distanceSquared <= 12.5 * 12.5;
+            }
+
+            static bool CoversFlag(ZMapData.Obj cannon, ZMapData.Obj flag)
+            {
+                int dx = cannon.x + 1 - flag.x, dy = cannon.y + 1 - flag.y;
+                int distanceSquared = dx * dx + dy * dy;
+                return distanceSquared >= 6 * 6 && distanceSquared <= 8 * 8;
+            }
+        }
+
+        internal static bool WithinCannonReach(int type, int x, int y, int targetX, int targetY, bool effectiveEdge = false)
+        {
+            int dx = 16 * (targetX - x) + 8, dy = 16 * (targetY - y) + 8;
+            int range = CannonAttackRadius[type], distance = dx * dx + dy * dy;
+            return distance <= range * range && (!effectiveEdge || distance * 25 >= range * range * 16);
+        }
+
+        internal bool ValidCannonGuards()
+        {
+            if (cannonGuards == null || cannonGuards.Length == 0) return true;
+            if (cannonGuards.Length > grid.zones.Count / 2) return false;
+            var sites = new HashSet<(int X, int Y)>();
+            foreach (var guard in cannonGuards)
+            {
+                if (guard == null || !InBounds(guard.engagementX, guard.engagementY) ||
+                    !InBounds(guard.protectedX, guard.protectedY) || !sites.Add((guard.cannonX, guard.cannonY))) return false;
+                var cannon = grid.objects.FirstOrDefault(o =>
+                    o.ot == 3 && o.owner == "neutral" && o.x == guard.cannonX && o.y == guard.cannonY);
+                if (cannon == null || !WithinCannonReach(cannon.oid, cannon.x + 1, cannon.y + 1,
+                    guard.engagementX, guard.engagementY, effectiveEdge: true)) return false;
+            }
+            return true;
+
+            bool InBounds(int x, int y) => x >= 0 && x < grid.width && y >= 0 && y < grid.height;
+        }
+
+        internal static bool HasNarrowFlagApproach(ZMapData map, int x, int y)
+        {
+            for (int offset = -5; offset <= 5; offset++)
+            {
+                if (map.ClassAt(x, y + offset) <= ZClass.Road && map.ClassAt(x - 3, y + offset) > ZClass.Road &&
+                    map.ClassAt(x + 3, y + offset) > ZClass.Road) return true;
+                if (map.ClassAt(x + offset, y) <= ZClass.Road && map.ClassAt(x + offset, y - 3) > ZClass.Road &&
+                    map.ClassAt(x + offset, y + 3) > ZClass.Road) return true;
+            }
+            return false;
+        }
+
+        internal static bool ValidGrid(ZMapData map)
+        {
+            if (map == null || !OzPortfolioGenerator.Planets.Contains(map.planet) ||
+                map.width < 64 || map.width > 192 || map.height < 64 || map.height > 192 ||
+                map.classes?.Length != map.width * map.height || map.classes.Any(c => c < 0 || c > 4) ||
+                !ValidTerrainArt(map) ||
+                map.heroes != null && map.heroes.Count != 0 ||
+                map.lava != null && map.lava.Length != 0 && (map.lava.Length != map.classes.Length || map.lava.Any(l => l < 0 || l > 2)) ||
+                map.objects == null || map.objects.Count > 5000 || map.zones == null || map.zones.Count < 2 || map.zones.Count > 64)
+                return false;
+            var covered = new bool[map.classes.Length];
+            foreach (var zone in map.zones)
+            {
+                if (zone == null || zone.x < 0 || zone.y < 0 || zone.w < 1 || zone.h < 1 ||
+                    zone.x >= map.width || zone.y >= map.height || zone.w > map.width - zone.x || zone.h > map.height - zone.y)
+                    return false;
+                for (int y = zone.y; y < zone.y + zone.h; y++)
+                for (int x = zone.x; x < zone.x + zone.w; x++)
+                {
+                    int i = x + y * map.width;
+                    if (covered[i]) return false;
+                    covered[i] = true;
+                }
+            }
+            if (covered.Any(cell => !cell)) return false;
+            var forts = new HashSet<string>();
+            foreach (var obj in map.objects)
+            {
+                if (obj == null || obj.kind == null || !OzPortfolioGenerator.KnownObject(obj) ||
+                    obj.x < 0 || obj.y < 0 || obj.x >= map.width || obj.y >= map.height ||
+                    obj.owner != "blue" && obj.owner != "red" && obj.owner != "neutral" ||
+                    obj.blevel < 0 || obj.blevel > 5 || obj.extra_links < 0 || obj.extra_links > 30 ||
+                    obj.health_percent < 0 || obj.health_percent > 100)
+                    return false;
+                var (width, height) = obj.ot == 2 ? ZWorld.BuildingSize(obj.Type, obj.extra_links) :
+                    obj.ot == 4 || obj.ot == 3 ? (2, 2) : obj.kind == "map_item:rock" ? (1, 3) : (1, 1);
+                if (width > map.width - obj.x || height > map.height - obj.y) return false;
+                if (obj.kind.StartsWith("building:fort_", StringComparison.Ordinal))
+                {
+                    if (obj.owner != (obj.kind == "building:fort_front" ? "blue" : "red") ||
+                        !forts.Add(obj.owner))
+                        return false;
+                }
+            }
+            return forts.Count == 2;
+        }
+
+        static bool ValidTerrainArt(ZMapData map)
+        {
+            if (map.tiles == null || map.tiles.Length == 0) return true;
+            if (map.tiles.Length != map.classes.Length || map.planet is not ("arctic" or "jungle")) return false;
+            for (int tile = 0; tile < map.tiles.Length; tile++)
+            {
+                int art = map.tiles[tile];
+                if (art == 0) continue;
+                bool valid = map.planet == "arctic" ? art == GeneratedIceTile && map.classes[tile] == (int)ZClass.Ground :
+                    art is GeneratedJungleRavineFloor or 75 or 70 or 77 or 74 && map.classes[tile] == (int)ZClass.Impassable;
+                if (!valid) return false;
+            }
+            return true;
+        }
+    }
+}

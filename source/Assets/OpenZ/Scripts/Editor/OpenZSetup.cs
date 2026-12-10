@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using OpenZ.Sim;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
@@ -17,7 +18,7 @@ namespace OpenZ.EditorTools
     /// (MRK_tile check), imported GLBs are normalised to ~1.9 units and centred, imported vehicles face along X, M12 props
     /// use vertex colours, olive paint is not a team (TeamLit), robot skin team mask = vertex alpha.
     /// </summary>
-    public static partial class OpenZSetup   // 1.6 kit l10_route (level 10 The Wall): its menus in OpenZSetup.L10.cs
+    public static class OpenZSetup
     {
         const string Root = "Assets/OpenZ";
         const string Env = Root + "/Models/Environment";
@@ -157,7 +158,6 @@ namespace OpenZ.EditorTools
         {
             Texture T(string f) => AssetDatabase.LoadAssetAtPath<Texture>($"{Tex}/{f}");
             string n = name;
-            var l10m = L10EnvMaterial(n); if (l10m) return l10m;   // 1.6 kit l10_route (level 10 The Wall) (Editor/OpenZSetup.L10.cs)
             if (n == "M_L02_Ground")
             {
                 var sand = new Material(Shader.Find("OpenZ/Sand")); sand.SetTexture("_BaseMap", T("L02_ground_paint.png"));
@@ -656,7 +656,7 @@ namespace OpenZ.EditorTools
 
         public static string BuildLevel(string lv)
         {
-            bool city = OzCity.Is(lv), jungle = lv == "L16", volcanic = OzVolcanic.Is(lv), winter = OzWinter.Is(lv);   // 1.6 kit l10_route (level 10 The Wall)
+            bool city = OzCity.Is(lv), jungle = lv == "L16", volcanic = OzVolcanic.Is(lv);
             SpawnLv = lv;
             var log = new System.Text.StringBuilder();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -703,11 +703,11 @@ namespace OpenZ.EditorTools
             // skirt: sea (city) or sand (desert) far beyond the terrain edge so no void shows through border gaps (critic #2)
             var skirt = GameObject.CreatePrimitive(PrimitiveType.Plane); skirt.name = "SKIRT";
             UnityEngine.Object.DestroyImmediate(skirt.GetComponent<Collider>());
-            skirt.transform.position = new Vector3(0, city ? -1.7f : jungle ? -7f : volcanic ? -4f : winter ? -1.8f : -1.2f, 0);   // below the water surface / harbour + river beds inside the map
+            skirt.transform.position = new Vector3(0, city ? -1.7f : jungle ? -7f : volcanic ? -4f : -1.2f, 0);   // below the water surface / harbour + river beds inside the map
             skirt.transform.localScale = new Vector3(240, 1, 240);                 // (was swallowed by the comment above: SKIRT stayed 10 x 10 m)
             skirt.GetComponent<Renderer>().sharedMaterial = city ? AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_Water_Harbour.mat")
                                                           : jungle ? SaveMat(MatEnv, "M_Skirt_Jungle", TeamMat(new Color(0.16f, 0.22f, 0.10f), null, false, 0, 0.05f))
-                                                          : winter ? SaveMat(MatEnv, "M_Skirt_Snow", TeamMat(new Color(0.80f, 0.83f, 0.87f), null, false, 0, 0.1f)) : volcanic ? SaveMat(MatEnv, "M_Skirt_Ash", TeamMat(new Color(0.11f, 0.095f, 0.09f), null, false, 0, 0.05f))
+                                                          : volcanic ? SaveMat(MatEnv, "M_Skirt_Ash", TeamMat(new Color(0.11f, 0.095f, 0.09f), null, false, 0, 0.05f))
                                                                  : SaveMat(MatEnv, "M_Skirt_Sand", TeamMat(new Color(0.84f, 0.64f, 0.36f), null, false, 0, 0.05f));
             skirt.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             // sun, sky, fog
@@ -718,9 +718,9 @@ namespace OpenZ.EditorTools
             RenderSettings.skybox = SkyMat();                                  // gradient sky (critic #2: flat grey through the L17 notch)
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 220; RenderSettings.fogEndDistance = 760;
             var dn = new GameObject("DayNight").AddComponent<DayNight>(); dn.sun = sun; dn.lampRoot = env.transform; dn.timeOfDay = 0.08f;
-            dn.warmth = city ? 0.35f : jungle ? 0.7f : volcanic ? 0.85f : winter ? 0.3f : 1f;   // the city reads cool grey, the desert warm (critic: city looked sandy)
+            dn.warmth = city ? 0.35f : jungle ? 0.7f : volcanic ? 0.85f : 1f;   // the city reads cool grey, the desert warm (critic: city looked sandy)
             var atmo = new GameObject("Atmosphere").AddComponent<Atmosphere>();
-            atmo.preset = volcanic ? Atmosphere.Preset.Volcanic : winter ? Atmosphere.Preset.City : city || jungle ? Atmosphere.Preset.City : Atmosphere.Preset.Desert; atmo.dayNight = dn; atmo.lampRoot = env.transform; atmo.level = lv;
+            atmo.preset = volcanic ? Atmosphere.Preset.Volcanic : city || jungle ? Atmosphere.Preset.City : Atmosphere.Preset.Desert; atmo.dayNight = dn; atmo.lampRoot = env.transform; atmo.level = lv;
             atmo.groundMaterial = AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_{lv}_Ground.mat");
             var vol = new GameObject("PostFX").AddComponent<Volume>(); vol.isGlobal = true;
             vol.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Root}/Settings/OpenZ_PostFX.asset");
@@ -765,7 +765,7 @@ namespace OpenZ.EditorTools
             log.AppendLine(AntiClip(env.transform, zroot));
             log.AppendLine("markers " + (markersOk ? "OK" : "WRONG"));
             Directory.CreateDirectory($"{Root}/Scenes");
-            string sp = $"{Root}/Scenes/{lv}_{(OzCity.IsBridgeGame(lv) ? "BridgeGame" : city ? "CarPark" : jungle ? "Jungle" : volcanic ? "Volcanic" : winter ? OzWinter.SceneTail : "Desert")}.unity";
+            string sp = $"{Root}/Scenes/{lv}_{(OzCity.IsBridgeGame(lv) ? "BridgeGame" : city ? "CarPark" : jungle ? "Jungle" : volcanic ? "Volcanic" : "Desert")}.unity";
             EditorSceneManager.SaveScene(scene, sp);
             var list = EditorBuildSettings.scenes.ToList();
             if (!list.Any(s => s.path == sp)) { list.Add(new EditorBuildSettingsScene(sp, true)); EditorBuildSettings.scenes = list.ToArray(); }
@@ -796,7 +796,29 @@ namespace OpenZ.EditorTools
 
         static GameObject Pf(string key) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Pref}/Z_{key}.prefab");
 
-        static int Spawn(ZObj o, bool city, Transform parent, System.Random rng)
+        internal static void SpawnConversion(ZMapData map, Transform parent, string referenceLevel, Func<ZMapData.Obj, bool> usePrefab)
+        {
+            var oldLevel = SpawnLv;
+            var oldForts = Forts;
+            var random = new System.Random(19);
+            var objects = map.objects.Select(o => (source: o, view: JsonUtility.FromJson<ZObj>(JsonUtility.ToJson(o)))).ToArray();
+            try
+            {
+                SpawnLv = referenceLevel;
+                Forts = objects.Where(o => o.view.kind.StartsWith("building:fort")).Select(o => o.view).ToList();
+                foreach (var obj in objects.Where(o => usePrefab(o.source))
+                    .OrderBy(o => o.view.kind.StartsWith("building:fort") ? 0 : 1))
+                    if (Spawn(obj.view, map.planet == "city", parent, random, map.planet == "arctic") == 0)
+                        throw new InvalidOperationException($"No OpenZ view for {obj.view.kind} at {obj.view.x},{obj.view.y}");
+            }
+            finally
+            {
+                SpawnLv = oldLevel;
+                Forts = oldForts;
+            }
+        }
+
+        static int Spawn(ZObj o, bool city, Transform parent, System.Random rng, bool arctic = false)
         {
             string[] k = o.kind.Split(':'); string cat = k[0], type = k[1];
             Team team = TeamColors.Parse(o.owner);
@@ -820,8 +842,8 @@ namespace OpenZ.EditorTools
                     // 1.5 level 18 (kit level18_map): a city bridge of 10 tiles or more wears the 24 m family at scale 1; while its prefabs are not in, the 12 m model (stretched), and the log says so
                     bool longKit = OzBridgeKit.Long(SpawnLv, len) && Pf(OzBridgeKit.Key(SpawnLv, len, "intact")) && Pf(OzBridgeKit.Key(SpawnLv, len, "destroyed"));
                     if (OzBridgeKit.Long(SpawnLv, len) && !longKit) Debug.LogError($"[OpenZ] {SpawnLv}: bridge at ({o.x},{o.y}) is {len} tiles long and the long city bridge family (Z_bridge_city_long_*, kit level18_assets) is not in: the 12 m model is stretched. Not a picture for the owner.");
-                    key = longKit ? OzBridgeKit.Key(SpawnLv, len, bst) : $"bridge_{(city ? "city" : plank ? "jungle" : "desert")}_{bst}";
-                    float mw = city || plank ? 8f : 7.8f, ml = longKit ? OzBridgeKit.LongModelLength : city ? 12f : plank ? 22f : 20.6f;
+                    key = longKit ? OzBridgeKit.Key(SpawnLv, len, bst) : $"bridge_{(arctic ? "arctic" : city ? "city" : plank ? "jungle" : "desert")}_{bst}";
+                    float mw = arctic ? 7.6f : city || plank ? 8f : 7.8f, ml = arctic ? 18f : longKit ? OzBridgeKit.LongModelLength : city ? 12f : plank ? 22f : 20.6f;
                     yaw = vert ? 0 : 90; scale = new Vector3((vert ? w : h) * 2 / mw, 1, (vert ? h : w) * 2 / ml);
                     team = Team.Neutral; break;
                 }
@@ -832,7 +854,7 @@ namespace OpenZ.EditorTools
                 else if (cat == "vehicle") { key = type; w = h = 2; yaw = team == Team.Neutral ? rng.Next(2) * 180 : teamYaw; }   // parked along the bays
                 else if (cat == "robot") { key = (SpawnLv == "L16" || SpawnLv == "L18") && Pf("bs01_" + type) != null ? "bs01_" + type : type == "tough" ? "tough" : "robot"; }   // 1.5 kit level18_start_robots: level 18 builds its start robots as the BS-01 prefabs too (was the old Z_robot model)
                 else if (type == "flag") key = "flag";
-                else if (type == "grenades") key = "grenades";
+                else if (type == "grenades" || type == "rockets") key = "grenades";
                 else if (type == "hut") key = "hut";
                 // rocks sit square-on in their tile (+-8 deg jitter): a freely rotated 2.2 m rock overlaps its neighbours in Zod's rock rows
                 else if (type == "rock") { key = city ? "city_block" : "rock_desert_" + rng.Next(4); yaw = rng.Next(4) * 90; }
@@ -840,14 +862,15 @@ namespace OpenZ.EditorTools
                 {
                     int idx = int.Parse(new string(type.Where(char.IsDigit).ToArray()));
                     key = city ? (idx == 11 ? "barrel" : idx == 12 ? "crate" : idx == 13 ? "stop_sign" : "city_block")
-                               : OzWinter.Is(SpawnLv) ? null                         // 1.6 kit l10_route: level 10's pines come with its models kit (step U8); until then the spot stays empty, never a cactus
                                : OzVolcanic.Is(SpawnLv) ? "rock_desert_2"                 // level 7: map objects 15 and 16 stand as plain markers until the DV2 crystal kit takes their place
                                : (idx >= 9 ? "rock_desert_2" : "cactus_" + (idx % 3));
                     yaw = rng.Next(360);
                     if (key == "stop_sign") yaw = 0;                                   // 1.3 item 10: the sign's face (-z) looks at the RTS camera (south); the draw above stays, so every later prop keeps its old random yaw
                 }
             }
-            var prefab = key != null ? Pf(key) : null;
+            var prefab = arctic && key != null && key.StartsWith("bridge_arctic_")
+                ? AssetDatabase.LoadAssetAtPath<GameObject>("Packages/org.openz.aimaps/Art/Arctic/Z_" + key + ".prefab")
+                : key != null ? Pf(key) : null;
             if (!prefab) { if (key != null) Debug.LogWarning("no prefab " + key); return 0; }
             // Zod anchor = top-left tile; rocks block only their bottom tile (1x3 sprite)
             int ty = type == "rock" ? o.y + 2 : o.y;

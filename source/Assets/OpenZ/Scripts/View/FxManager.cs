@@ -39,6 +39,17 @@ namespace OpenZ
         Mesh scorchMesh; Material scorchMat; readonly List<(Vector3 p, float age, float size, float rot)> scorches = new List<(Vector3, float, float, float)>();
         public int Emitted { get; private set; }
 
+        internal void ClearReplayEffects()
+        {
+            foreach (var pool in pools.Values)
+                foreach (var slot in pool.slots) slot.active = false;
+            foreach (var effect in lights) if (effect.l) effect.l.enabled = false;
+            foreach (var beam in beams) if (beam.lr) Destroy(beam.lr.gameObject);
+            beams.Clear();
+            scorches.Clear();
+            if (scorchMesh) scorchMesh.Clear();
+        }
+
         static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
         /// <summary>HDR colour with the gain applied in LINEAR space. SetColor linearises per channel, so Hex * 1.9 became
         /// (4.1, 1.8, 0.08) in the shader and ACES turned every fireball white; (linear * gain).gamma round-trips exactly.</summary>
@@ -236,11 +247,14 @@ namespace OpenZ
 
         /// <summary>Fort death core blast under the mushroom cloud: big fireball, the wide ground shockwave, large scorch,
         /// a long bright light pulse and heavy camera shake (plan/04 4.1b).</summary>
-        public void NukeBlast(Vector3 at)
+        public void NukeBlast(Vector3 at, bool inBackground = false)
         {
             float floor = Ground(at.x, at.z);
-            OpenZFxShake.I?.TimedRumble(new Vector3(at.x, floor + 1.5f, at.z), OpenZFxCatalog.ShakeFortRumble, OpenZFxCatalog.ShakeFortRumbleSeconds, "fort_death");
-            OzEndingVignette.Begin(-1);
+            if (!inBackground)
+            {
+                OpenZFxShake.I?.TimedRumble(new Vector3(at.x, floor + 1.5f, at.z), OpenZFxCatalog.ShakeFortRumble, OpenZFxCatalog.ShakeFortRumbleSeconds, "fort_death");
+                OzEndingVignette.Begin(-1);
+            }
             Explosion(new Vector3(at.x, floor + 1.5f, at.z), 3f);
             Emit("ring", new Vector3(at.x, floor + 0.08f, at.z), Vector3.zero, 1.8f, 6.5f);
             Emit("ring", new Vector3(at.x, floor + 0.09f, at.z), Vector3.zero, 1.1f, 3.5f);
@@ -466,11 +480,11 @@ namespace OpenZ
         }
 
         /// <summary>projectile(): lands on `target` after exactly `duration` s (ballistic arc, gravity g).</summary>
-        public void Projectile(Vector3 from, Vector3 target, string kind, float duration, float g)
+        public void Projectile(Vector3 from, Vector3 target, string kind, float duration, float g, float bodyScaleMultiplier = 1f)
         {
             duration = Mathf.Max(0.05f, duration);
             var v = (target - from) / duration; v.y += g * duration / 2f;
-            var s = Emit(kind, from, v, duration, kind == "bomb" ? 0.8f : 1f);
+            var s = Emit(kind, from, v, duration, (kind == "bomb" ? 0.8f : 1f) * bodyScaleMultiplier);
             if (s != null) { s.gravity = g; s.rocketTrail = kind == "rocket"; }
         }
 

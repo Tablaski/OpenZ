@@ -43,10 +43,13 @@ namespace OpenZ
             { "light", new Words("Light tank with a cannon.", "Fastest tank, quick to reload", "Weakest armour of the tanks") },
             { "medium", new Words("Mech with rockets and a machine gun.", "Much tougher than the Light Tank", "Slower than the Light Tank") },
             { ZMTank.Type, new Words("Medium tank with a cannon.", "Tougher than the Mech, good all around", "Slower than the Mech") },   // DV145
+            { ZFlameTank.Type, new Words("Tank with twin flamethrowers.", "Flames can hit several targets and set the ground alight", "Must cool down between bursts") },
             { OzBigTanks.Mammoth, new Words("Huge tank with two cannons.", "Toughest hull, two shells a shot, reaches far", "Slow, long reload") },   // 1.5 DV180 / DV181
             { OzBigTanks.Bizon, new Words("Huge tractor tank with a cannon.", "Thickest armour. The only vehicle that crosses water", "Short range, very slow. Lava slowly burns it") },
             { "heavy", new Words("Heavy tank with twin cannons.", "Best armour and range of the tanks", "Slowest tank, slow to reload") },
             { "apc", new Words("Armoured carrier for one robot squad.", "The squad rides and fires from inside", "Fires only the weapons of its crew") },
+            { OzUePlayground.Heavy1996, new Words("Shares its stats and Custom edits with the Heavy tank.", "A single shell carries the full listed damage each cycle.", "Uses the Heavy tank production slot and tech requirements.") },
+            { OzUePlayground.ClassicLauncher, new Words("Shares its stats and Custom edits with the OpenZ launcher.", "Three rockets share the listed damage per salvo", "Flat trajectory. Needs a clear shot when line of sight is enabled") },
             { "missile_launcher", new Words("Mobile missile launcher.", "Biggest blast of any unit", "Slowest vehicle, longest to build") },
             { "crane", new Words("Repair vehicle for destroyed structures.", "Rebuilds destroyed bridges and factories", "Weak attack: only the driver's rifle") },
             { "gatling", new Words("Fixed machine-gun post.", "Rapid fire, quickest fixed gun to build", "Its crew can be shot out") },

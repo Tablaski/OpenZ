@@ -27,19 +27,23 @@ namespace OpenZ
         public const string Speed = "GAME SPEED|How fast the battle runs. 100 % is the original Z speed; lower gives you more time to think.|";
         public const string Music = "MUSIC VOLUME|Loudness of the soundtrack. 0 % mutes it.|";
         public const string Effects = "EFFECTS VOLUME|Weapons, explosions, engines, ambience and interface sounds. 50% is the standard mix, higher is louder.|";
-        /// <summary>1.6 kit audio16_ui_volume: the interface sounds have their own INTERFACE row now (they always played on the "UI" bus,
-        /// never on EFFECTS); switch OzUiVolume.On off = the 1.5 text.</summary>
-        public const string EffectsNoUi = "EFFECTS VOLUME|Weapons, explosions, engines and ambience. 50% is the standard mix, higher is louder.|";
-        public static string EffectsTip => OzUiVolume.On ? EffectsNoUi : Effects;
         public const string Voice = "VOICE VOLUME|Rachel the announcer, Commander Zod and the robots' own voices.|";
         public const string Announcer = "ANNOUNCER VOLUME|Rachel the announcer and Commander Zod.|";
         public const string Robots = "ROBOT VOICES VOLUME|The robots' own voices: acknowledgements, orders, barks and jokes.|";
         public const string RobotChatterLabel = "ROBOT CHATTER";
         public const string RobotChatter = "ROBOT CHATTER|Full: every robot line (default). Less: longer gaps, no idle jokes or repeat-click lines. Minimal: only order acknowledgements and key events (under attack, captures, promotions, the ending).|";
-        public static readonly string Difficulty = "DIFFICULTY|How strong the CPU opponent plays. " + (OzAi2026.Offered ? "2026 AI: MEDIUM's rules against a new computer player that weighs every fight, falls back and comes again with friends, and times its attacks. " : "") + "HARD: Z's build lists, and each fort starts with a missile cannon. MAYHEM: the same as HARD, under the fog of war: the map starts covered and enemies stay hidden in ground you have not explored. On MAYHEM the enemy also builds 10 % faster.|";   // 1.6 kit l10_owner28b 5c: the 2026 AI sentence only while it is offered;   // 1.4 MAYHEM (+ DV175's last sentence)
+        public const string Difficulty = "DIFFICULTY|How strong the CPU opponent plays. HARD: Z's build lists, and each fort starts with a missile cannon. MAYHEM: the same as HARD, under the fog of war: the map starts covered and enemies stay hidden in ground you have not explored. On MAYHEM the enemy also builds 10 % faster.|";   // 1.4 MAYHEM (+ DV175's last sentence)
 
         static readonly Dictionary<string, string> Tips = new Dictionary<string, string>
         {
+            [OzBehaviorLibrary.TanksLabel] = "TANK BEHAVIOR|Choose OpenZ Native, OpenZ-VK or a named behavior preset saved in Unit Editor > BEHAVIOR. Applies to the next match, independently of robots. Multiplayer uses the host's profiles for both teams.|",
+            [OzMapReadabilityOptions.FlagLabel] = OzMapReadabilityOptions.FlagTip,
+            [OzTerritoryBorders.Label] = OzTerritoryBorders.Tip,
+            [OzMapReadabilityOptions.TeamRingsLabel] = OzMapReadabilityOptions.TeamRingsTip,
+            [OzMapReadabilityOptions.RoutePreviewLabel] = "MOVE ROUTE PREVIEW|Show a dotted route to the ground under your cursor before you give a move order.|",
+            [OzMapReadabilityOptions.GroupRouteLabel] = "SHARED GROUP ROUTES|Nearby units share the main route to an open ground destination when they can reach it. Default: ON.|",
+            [OzMapReadabilityOptions.RadarSweepLabel] = OzMapReadabilityOptions.RadarSweepTip,
+            [OzBehaviorLibrary.RobotsLabel] = "ROBOT BEHAVIOR|Choose native behavior or a named robot preset. Tune live in Unit Editor > BEHAVIOR. Applies to the next match, independently of tanks. Z Classic still prevents engaged robots from dodging; Custom can override it.|",
             ["EDGE SCROLL"] = "EDGE SCROLL|The map scrolls when the mouse touches the edge of the screen. WASD, the arrow keys and the minimap always scroll.|",
             ["HEALTH BARS ON EVERY DAMAGED UNIT"] = "HEALTH BARS ON EVERY DAMAGED UNIT|On: every damaged unit shows its health bar. Off: only selected and hovered units show it. Enemy units show theirs only while you own a standing radar.|",   // 1.4 DV172
             ["CAMERA SHAKE ON EXPLOSIONS"] = "CAMERA SHAKE ON EXPLOSIONS|The camera shakes on big explosions and heavy hits.|",
@@ -62,9 +66,6 @@ namespace OpenZ
             [OzSmoothFrames.Label] = OzSmoothFrames.Tip,                                   // v1.3 item 25 (View/OzWeakPcOptions.cs)
             [OzSunSteps.Label] = OzSunSteps.Tip,
             [OzEndingDebris.Label] = OzEndingDebris.Tip,
-            [OzCapsHonest.HeatLabel] = OzCapsHonest.HeatTip,                                 // 1.6 kit perf16_options (View/OzCapsHonest.cs)
-            [OzPerfOptions.AaLabel] = OzPerfOptions.AaTip,                                   // 1.6 kit perf16_options (View/OzPerfOptions.cs)
-            [OzPerfOptions.MistLabel] = OzPerfOptions.MistTip,
             [OzGfxApi.Label] = OzGfxApi.Tip,
             [MechWalk.Label] = MechWalk.Tip,
             [OzOvertake.Label] = OzOvertake.Tip,                                           // DV105: fast units pass slow ones (OzOvertake.cs)
@@ -72,8 +73,10 @@ namespace OpenZ
             [OzVehicleSizeOption.Label] = OzVehicleSizeOption.Tip,                         // VEHICLE SIZE (OzVehicleSizeOption.cs)
             [OzRobotSizeOption.Label] = OzRobotSizeOption.Tip,                             // 1.5 R3.25 ROBOT SIZE (UI/OzRobotSizeOption.cs)
             [OzRangeRingsOption.Label] = OzRangeRingsOption.Tip,                           // 1.4 RANGE RINGS ON SELECTED UNITS: FADE (default) / ALWAYS (UI/OzRangeRingsOption.cs)
-            [OzGroupedRangeOption.Label] = OzGroupedRangeOption.Tip,                       // 1.6 kit ui16_grouped_range: GROUPED RANGE ON (default) / OFF (UI/OzGroupedRangeOption.cs)
-            [OzTerritoryBorders.Label] = OzTerritoryBorders.Tip,                           // 1.6 kit borders16_territory (View/OzTerritoryBorders.cs)
+            [OzGroupedRangeOption.Label] = OzGroupedRangeOption.Tip,
+            [OzForkOptions.ChatLabel] = "CHAT SHORTCUT|Click and press the key that opens duel chat. ESC cancels. Chat is also available beside the command bar.|",
+            [OzForceBarOption.Label] = OzForceBarOption.Tip,
+            [OzBattleOptions.DamageLabel] = OzBattleOptions.DamageLabel + "|" + OzBattleOptions.DamageTip + "|",
             [OzTouch.Label] = OzTouch.Tip,                                                  // touch and gamepad (OzTouch.cs)
             [OzTrackpadScroll.Label] = OzTrackpadScroll.Tip,                                // TRACKPAD SCROLL: ZOOM / MOVE MAP (OzTrackpadScroll.cs)
             [MinimalLabel] = "MINIMAL UI|Hide the permanent HUD panels; keep the menu button and the minimap. In a match the MINIMAL UI key (U, see CONTROLS) switches it.|",
@@ -93,6 +96,11 @@ namespace OpenZ
             [OzLightRows.LightestLabel] = OzLightRows.LightestTip,                         // 1.3 item 40: lighter rows for a slower processor (View/OzLightRows.cs)
             [OzLightRows.ShadowsLabel] = OzLightRows.ShadowsTip,
             [OzLightRows.AoLabel] = OzLightRows.AoTip,
+            [OzWaterPlayCalm.ReflectionLabel] = OzWaterPlayCalm.ReflectionTip,
+            [HeatGuardRuntime.LimitLabel] = HeatGuardRuntime.LimitTip,
+            [OzQuality.HardwareAaLabel] = OzQuality.HardwareAaTip,
+            [OzQuality.PostAaLabel] = OzQuality.PostAaTip,
+            [OzQuality.FogLabel] = OzQuality.FogTip,
             [OzLightRows.TreesLabel] = OzLightRows.TreesTip,
             [OzLightRows.WrecksLabel] = OzLightRows.WrecksTip,
             [OzLowPicture.Label] = OzLowPicture.Tip,                                       // 1.5 issue 8: 3D PICTURE SHARP / SOFT / SOFTEST (View/OzLowPicture.cs)
@@ -104,18 +112,33 @@ namespace OpenZ
         /// <summary>Row label -> tab; the order here is the order of the rows on their tab.</summary>
         static readonly (string label, int tab)[] TabRows =
         {
-            ("MUSIC · SOUNDTRACK", TabMain), ("ANNOUNCER CHATTER", TabMain), (RobotChatterLabel, TabMain), (OzSettings.FullLabel, TabMain), (OzSettings.ResLabel, TabMain), ("HUD SCALE", TabMain), ("UI SCALE", TabMain),
-            ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (OzGroupedRangeOption.Label, TabGame), (OzTerritoryBorders.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
+            ("MUSIC · SOUNDTRACK", TabMain), ("ANNOUNCER CHATTER", TabMain), (RobotChatterLabel, TabMain), (OzSettings.FullLabel, TabMain), (OzSettings.ResLabel, TabMain), ("HUD SCALE", TabMain), ("UI SCALE", TabMain), (OzHoverSounds.Label, TabMain),
+            ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (OzGroupedRangeOption.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
             ("CAMERA SHAKE ON EXPLOSIONS", TabGame), (CalmLabel, TabGame), ("HIT FLASH ON DAMAGED UNITS", TabGame), (OzOverlapOption.Label, TabGame), (OzVehicleSizeOption.Label, TabGame), (OzRobotSizeOption.Label, TabGame),   // 1.5 R3.25: ROBOT SIZE right under VEHICLE SIZE
             (OzTacticalPause.Label, TabGame),                                                // 1.5 TACTICAL PAUSE: the GAME tab's last row
+            (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzMapReadabilityOptions.FlagLabel, TabGame), (OzTerritoryBorders.Label, TabGame), (OzMapReadabilityOptions.TeamRingsLabel, TabGame),
+            (OzMapReadabilityOptions.RoutePreviewLabel, TabGame), (OzMapReadabilityOptions.GroupRouteLabel, TabGame),
+            (OzBehaviorLibrary.TanksLabel, TabGame), (OzBehaviorLibrary.RobotsLabel, TabGame), (OzBattleOptions.DamageLabel, TabGame),
+
+            (OzMapReadabilityOptions.RadarSweepLabel, TabGame),
             (OzQuality.Label, TabGraphics), (OzFpsCap.Label, TabGraphics), (NightShadows.Label, TabGraphics), (OzNightRain.Label, TabGraphics),
             ("MOTION BLUR · FAST DEBRIS AND SHELLS", TabGraphics), (OzLensEdges.Label, TabGraphics), (OzQuality.FpsLabel, TabGraphics),
             (OzSmoothFrames.Label, TabGraphics), (OzSunSteps.Label, TabGraphics), (OzEndingDebris.Label, TabGraphics), (OzGfxApi.Label, TabGraphics), (OzMassLod.Label, TabGraphics),   // v1.3 item 25: rows for slower computers; ue_mass_battles: MASS BATTLES last
             (OzLightRows.LightestLabel, TabGraphics), (OzLightRows.ShadowsLabel, TabGraphics), (OzLightRows.AoLabel, TabGraphics), (OzLightRows.TreesLabel, TabGraphics), (OzLightRows.WrecksLabel, TabGraphics),   // 1.3 item 40: after MASS BATTLES
-            (OzLowPicture.Label, TabGraphics),                                               // 1.5 issue 8: 3D PICTURE (a LIGHTEST FOR SLOW PCS row, after WRECKS AND DEBRIS)
-            (OzCapsHonest.HeatLabel, TabGraphics), (OzPerfOptions.AaLabel, TabGraphics), (OzPerfOptions.MistLabel, TabGraphics),   // 1.6 kit perf16_options: the GRAPHICS tab's last rows, after 3D PICTURE
+            (OzLowPicture.Label, TabGraphics),                                               // 1.5 issue 8: 3D PICTURE, the GRAPHICS tab's last row (a LIGHTEST FOR SLOW PCS row, after WRECKS AND DEBRIS)
+            (OzWaterPlayCalm.ReflectionLabel, TabGraphics),
+            (OzQuality.HardwareAaLabel, TabGraphics),
+            (OzQuality.PostAaLabel, TabGraphics),
+            (OzQuality.FogLabel, TabGraphics),
+            (HeatGuardRuntime.LimitLabel, TabGraphics),
             (OzStrikeGroups.Label, TabAdvanced), (OzTouch.Label, TabAdvanced), (OzTrackpadScroll.Label, TabAdvanced), (PathV3Label, TabAdvanced), (OzOvertake.Label, TabAdvanced), (CraterField.Label, TabAdvanced), (MechWalk.Label, TabAdvanced), ("PLAY INTRO · ON GAME START", TabAdvanced),
         };
+        internal static bool IsCustomGraphics(string label) =>
+            label == OzWaterPlayCalm.ReflectionLabel || label == OzQuality.HardwareAaLabel ||
+            label == OzQuality.PostAaLabel || label == OzQuality.FogLabel || label == HeatGuardRuntime.LimitLabel;
+
+        internal static bool Visible(string label) => !IsCustomGraphics(label) || OzQuality.IsCustom;
+
         static int TabRow(string label) { for (int i = 0; i < TabRows.Length; i++) if (TabRows[i].label == label) return i; return -1; }
         /// <summary>The options tab of a row label. A label that is not in the table shows on ADVANCED, so a new row is never lost.</summary>
         public static int TabOf(string label) { int i = TabRow(label); return i >= 0 ? TabRows[i].tab : TabAdvanced; }

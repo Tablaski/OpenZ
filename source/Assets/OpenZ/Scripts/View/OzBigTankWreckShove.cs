@@ -50,21 +50,6 @@ namespace OpenZ
         void Awake() { if (I && I != this) { Destroy(gameObject); return; } I = this; }
         void OnDestroy() { if (I == this) I = null; }
 
-        int proveN;
-        /// <summary>1.6 kit perf16_growth, bench proof only (OzGrowth.ProveLists): the old engine search finds the same tanks and wrecks.</summary>
-        void ProveSame()
-        {
-            int miss = 0, a = 0;
-            foreach (var v in FindObjectsByType<UnitView>(FindObjectsSortMode.None))
-            {
-                if (!v || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
-                bool t = Crusher(v), d = !t && v.Dying && v.IsWreckNow && v.Obj.Kind == ZKind.Vehicle;
-                if (t) { a++; if (!tanks.Contains(v)) miss++; } else if (d) { a++; if (!dead.Contains(v)) miss++; }
-            }
-            miss += Mathf.Abs(tanks.Count + dead.Count - a);
-            OzGrowth.CountListCheck(miss);
-        }
-
         static bool Crusher(UnitView v) => v && v.Obj != null && !v.Dying && !v.Obj.Destroyed && v.Obj.Kind == ZKind.Vehicle && ZWorld.WreckCrusherType(v.Obj.Type) && ZWorld.BigTankWreckDeviation;
 
         void LateUpdate()
@@ -74,17 +59,6 @@ namespace OpenZ
             if ((scanT -= Time.unscaledDeltaTime) <= 0f)
             {   // the lists: every 0.25 s (views come and go slowly)
                 scanT = 0.25f; tanks.Clear(); dead.Clear();
-                if (OzGrowth.WreckListsOn)
-                {   // 1.6 kit perf16_growth WreckLists: ZGame's own table of views instead of an engine-wide search (it grew with every death); same tests
-                    foreach (var v in ZGame.I.Views.Values)
-                    {
-                        if (!v || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
-                        if (Crusher(v)) tanks.Add(v);
-                        else if (v.Dying && v.IsWreckNow && v.Obj.Kind == ZKind.Vehicle) dead.Add(v);
-                    }
-                    if (OzGrowth.ProveLists && (++proveN % 20) == 0) ProveSame();
-                }
-                else
                 foreach (var v in FindObjectsByType<UnitView>(FindObjectsSortMode.None))
                 {
                     if (!v || !v.gameObject.activeInHierarchy || v.Obj == null) continue;

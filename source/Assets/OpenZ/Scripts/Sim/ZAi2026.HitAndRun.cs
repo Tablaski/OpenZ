@@ -1,0 +1,737 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenZ.Sim
+{
+    public sealed partial class ZWorld
+    {
+        public bool UseAi2026IsolationManeuvers { get; set; }
+    }
+
+    internal sealed partial class ZAi2026
+    {
+        enum IsolationPhase { Approach, Fire, Withdraw }
+
+        readonly Dictionary<int, (int Target, int X, int Y, IsolationPhase Phase, double Until, double ReloadUntil,
+            int TargetHealth)>
+            isolationOrders = new();
+        readonly List<int> expiredIsolationOrders = new();
+        readonly Dictionary<int, double> isolationRetryAt = new();
+        int isolationSearches, movingFireSearches;
+
+        void BeginIsolationCycle()
+        {
+            isolationSearches = 0;
+            movingFireSearches = 0;
+            expiredIsolationOrders.Clear();
+            foreach (var (id, plan) in isolationOrders)
+            {
+                var unit = world.Get(id);
+                if (!world.UseAi2026IsolationManeuvers || unit == null || !Alive(unit) || unit.Owner != team ||
+                    !OwnsIsolationOrder(unit, plan.Target, plan.X, plan.Y, plan.Phase))
+                    expiredIsolationOrders.Add(id);
+            }
+            foreach (int id in expiredIsolationOrders) isolationOrders.Remove(id);
+            expiredIsolationOrders.Clear();
+            foreach (var (id, retry) in isolationRetryAt)
+                if (world.Time >= retry) expiredIsolationOrders.Add(id);
+            foreach (int id in expiredIsolationOrders) isolationRetryAt.Remove(id);
+        }
+
+        static bool OwnsIsolationOrder(ZObject unit, int target, int x, int y, IsolationPhase phase)
+        {
+            if (unit.Waypoints.Count == 0) return true;
+            var wp = unit.Waypoints[0];
+            return phase == IsolationPhase.Fire ? wp.mode == WpMode.Attack && wp.refId == target :
+                wp.mode == WpMode.Move && wp.refId < 0 && wp.x == x && wp.y == y;
+        }
+
+        bool StartIsolationManeuver(ZObject unit)
+        {
+            if (!world.UseAi2026IsolationManeuvers || level < ZBotDifficulty.Alright ||
+                unit == fortReserve || unit == sortieCrew || isolationRetryAt.ContainsKey(unit.Id) ||
+                !HitAndRunEligible(unit) || unit.IsMinion || WithdrawalInProgress(unit) ||
+                unit.IsElectroWeapon || unit.Type == ZFlameTank.Type) return false;
+
+            var wp = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
+            if (wp.mode is not (WpMode.None or WpMode.Move or WpMode.Attack or WpMode.Agro)) return false;
+            bool traveling = wp.mode == WpMode.Move;
+            var focus = wp.mode is WpMode.Attack or WpMode.Agro ? world.Get(wp.refId) : unit.AttackObject;
+            int pursuers = 0;
+            if (traveling)
+            {
+                if (focus == null && unit.AttackObject is { CanMove: false } emplacement &&
+                    enemies.Contains(emplacement) && TryMovingWithdrawalFire(unit, emplacement)) return true;
+                focus = null;
+                double earliest = 6;
+                foreach (var enemy in enemies)
+                {
+                    if (!enemy.IsMobile || enemy.IsMinion || !enemy.CanAttackObject(unit) ||
+                        !PursuingIsolationUnit(enemy, unit)) continue;
+                    double gap = ZAiGeometry.Distance(enemy, unit) - Math.Max(enemy.RangeTo(unit), unit.RangeTo(enemy));
+                    double arrival = gap / Math.Max(1, enemy.AiTravelSpeed + unit.AiTravelSpeed);
+                    if (arrival > 9) continue;
+                    pursuers++;
+                    if (arrival > earliest) continue;
+                    earliest = arrival;
+                    focus = enemy;
+                }
+                if (pursuers == 0) return false;
+            }
+            if (focus == null || !focus.IsUnit || !enemies.Contains(focus))
+            {
+                // A defending unit may have no attack waypoint of its own.
+                focus = null;
+                foreach (var enemy in enemies)
+                    if (enemy.IsMobile && FiringAtGroup(enemy, unit) && enemy.WithinAttackRadius(unit))
+                    {
+                        focus = enemy.Leader ?? enemy;
+                        break;
+                    }
+            }
+            if (focus == null) return false;
+            focus = focus.Leader ?? focus;
+            return TryMovingWithdrawalFire(unit, focus) ||
+                (!traveling || pursuers >= 2) && focus.IsMobile && FindIsolationAngle(unit, focus, intercepted: traveling);
+        }
+
+        bool PursuingIsolationUnit(ZObject enemy, ZObject unit)
+        {
+            if (FiringAtGroup(enemy, unit)) return true;
+            if (!contacts.TryGetValue(enemy.Id, out var contact)) return false;
+            double dx = unit.CenterX - enemy.CenterX, dy = unit.CenterY - enemy.CenterY;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            return dx * contact.Vx + dy * contact.Vy > length * Math.Max(2, enemy.AiTravelSpeed * .45);
+        }
+
+        bool FindIsolationAngle(ZObject unit, ZObject focus, bool reengaging = false, bool intercepted = false)
+        {
+            bool expert = level == ZBotDifficulty.Zod;
+            bool skilled = level == ZBotDifficulty.Skilled;
+            int limit = expert ? 4 : skilled ? 2 : 1;
+            if (isolationSearches >= limit || !isolationOrders.ContainsKey(unit.Id) && isolationOrders.Count >= limit)
+                return false;
+            var (fx, fy) = FiringApproach(unit, focus);
+            double approachTime = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, fx, fy)) / Math.Max(1, unit.AiTravelSpeed);
+            bool groupContact = HasIsolationInterference(unit, focus, fx, fy, approachTime + 1.5) ||
+                HasIsolationInterference(unit, focus, unit.CenterX, unit.CenterY, 1.5);
+            if (!groupContact && !reengaging && !intercepted) return false;
+            isolationSearches++;
+
+            double opportunityCost = 0;
+            double groupExchange = double.NaN;
+            if (groupContact && enemies.Contains(focus) &&
+                ReferenceSides(unit, focus, fx, fy, 0, true, out var support, out var second) &&
+                support == null && second != null)
+            {
+                double firstDps = ExpectedCombatFirepower(unit, focus);
+                double secondDps = ExpectedCombatFirepower(unit, second);
+                double clearTime = focus.Health / Math.Max(1, firstDps) + second.Health / Math.Max(1, secondDps);
+                double incoming = ExpectedCombatFirepower(focus, unit) + ExpectedCombatFirepower(second, unit);
+                double live = unit.Health / Math.Max(1, clearTime * incoming);
+                groupExchange = CanUseCombatTables ? JudgeReferenceGroup(unit, focus, null, second, fx, fy, live) : live;
+                opportunityCost = Math.Clamp((groupExchange - 1) * .04, 0, .10);
+            }
+            int own = DuelUnitIndex(unit);
+            int angles = expert ? 4 : skilled ? 2 : 1;
+            double maxTravel = expert ? 7 : skilled ? 5 : 4.5;
+            double speed = unit.AiTravelSpeed;
+            double maxDistance = maxTravel * speed;
+            double best = 0, bestTravel = 0;
+            int bestX = 0, bestY = 0;
+            ZObject selected = null;
+            bool fireInPlace = false;
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            foreach (var target in enemies)
+            {
+                if (!target.IsMobile || target.IsMinion || target.Stunned || !unit.CanAttackObject(target) ||
+                    !target.CanAttackObject(unit) || !SafeShot(unit, target)) continue;
+                int range = unit.RangeTo(target);
+                double dx = unit.CenterX - target.CenterX, dy = unit.CenterY - target.CenterY;
+                double gap = Math.Sqrt(dx * dx + dy * dy);
+                if (range < 28 || gap < 1 || gap > range + maxDistance ||
+                    target != focus && ZAiGeometry.DistanceSquared(focus, target.CenterX, target.CenterY) >
+                        (long)(range + 64) * (range + 64)) continue;
+                if (!expert && range < target.RangeTo(unit) + 8 &&
+                    speed <= target.AiTravelSpeed * 1.10) continue;
+
+                if ((reengaging || intercepted) && unit.WithinAttackRadius(target))
+                {
+                    double window = HitAndRunReload(unit) + tuning.Tactics;
+                    bool pressured = HasIsolationInterference(unit, target, unit.CenterX, unit.CenterY, window);
+                    double splash = IsolationSplashGain(unit, target, window);
+                    if (!pressured || splash > 0)
+                    {
+                        double damage = RouteDamage(unit, unit.CenterX, unit.CenterY, window);
+                        double score = IsolationDuelValue(unit, target, own, unit.CenterX, unit.CenterY, damage, splash);
+                        bool clearFirstShot = intercepted && HitAndRunReload(unit) <= tuning.Tactics &&
+                            !target.WithinAttackRadius(unit) && damage < unit.Health * .12 &&
+                            (splash > .12 || !pressured && unit.Damage >= target.Health);
+                        if (score > best && (clearFirstShot ||
+                            FindIsolationExit(unit, target, unit.CenterX, unit.CenterY, 0, out _, out _)))
+                        {
+                            (selected, best) = (target, score);
+                            fireInPlace = true;
+                        }
+                    }
+                }
+                double facing = Math.Atan2(dy, dx);
+                for (int step = -angles; step <= angles; step++)
+                {
+                    if (step == 0 && target == focus && !reengaging) continue;
+                    double angle = facing + step * Math.PI / (expert ? 9 : skilled ? 12 : 10);
+                    contacts.TryGetValue(target.Id, out var movement);
+                    double lead = intercepted ? Math.Clamp((gap - range + 24) /
+                        Math.Max(1, target.AiTravelSpeed + speed), 0, 2) : 0;
+                    int x = target.CenterX + (int)(movement.Vx * lead + Math.Cos(angle) * (range - 8));
+                    int y = target.CenterY + (int)(movement.Vy * lead + Math.Sin(angle) * (range - 8));
+                    long distance = ZAiGeometry.DistanceSquared(unit, x, y);
+                    if (distance < 17 * 17 || distance > maxDistance * maxDistance ||
+                        RepeatsStoppedApproach(unit, -1, x, y) || !IsolationPointOnMap(x, y) ||
+                        !unit.AiSalvageLine(x, y, target) ||
+                        world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
+                        !world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, unit.IsRobot, false)) continue;
+                    double arrival = SalvageTravel(unit, x, y, before: maxTravel) + RetreatTurnTime(unit, x, y);
+                    double fireWindow = Math.Max(arrival, HitAndRunReload(unit)) + tuning.Tactics;
+                    if (arrival > maxTravel || HasIsolationInterference(unit, target, x, y, fireWindow)) continue;
+                    double damage = EvaluateRouteDamage(unit, x, y, fireWindow, false, out _, out _, arrival: arrival);
+                    double value = IsolationDuelValue(unit, target, own, x, y, damage);
+                    if (value <= 0 || !FindIsolationExit(unit, target, x, y, fireWindow, out _, out _)) continue;
+                    double score = value - (.055 + opportunityCost) * fireWindow + (target == focus ? .05 : 0);
+                    if (score <= best) continue;
+                    best = score;
+                    fireInPlace = false;
+                    (selected, bestX, bestY, bestTravel) = (target, x, y, arrival);
+                }
+            }
+            if (selected == null)
+            {
+                if (!reengaging) isolationRetryAt[unit.Id] = world.Time + Math.Max(.6, 2 * tuning.Tactics);
+                if (reengaging || !(groupExchange < tuning.HoldRatio) ||
+                    !BackOut(unit, focus, requireEscape: true, anticipate: true)) return false;
+                world.DebugDecision?.Invoke(unit, "AI 2026", "Isolation: no safe angle and unfavorable group exchange");
+                return true;
+            }
+            if (fireInPlace)
+            {
+                double reload = HitAndRunReload(unit);
+                bool splash = IsolationSplashGain(unit, selected, reload + tuning.Tactics) > 0;
+                return FireAtIsolatedOpponent(unit, selected, reload, splash);
+            }
+            if (!SendIsolationMove(unit, bestX, bestY, false, "Angle to isolate an opponent")) return false;
+            hitAndRunAssignments.Remove(unit.Id);
+            var wp = unit.Waypoints[0];
+            isolationOrders[unit.Id] = (selected.Id, wp.x, wp.y, IsolationPhase.Approach,
+                world.Time + bestTravel + 2 * tuning.Tactics, 0, selected.Health);
+            world.DebugDecision?.Invoke(unit, "AI 2026",
+                $"Isolation: target #{selected.Id}, angle score {best:F2}, group exchange {groupExchange:F2}");
+            return true;
+        }
+
+        bool FireAtIsolatedOpponent(ZObject unit, ZObject target, double reload, bool splash = false)
+        {
+            if (TryMovingWithdrawalFire(unit, target, splash)) return true;
+            if (!Issue(unit, target, WpMode.Attack, urgent: true, reason: splash ?
+                "Fire into the clustered pursuers" : "Fire at the isolated opponent")) return false;
+            isolationOrders[unit.Id] = (target.Id, unit.CenterX, unit.CenterY, IsolationPhase.Fire,
+                world.Time + reload + 3 * tuning.Tactics, unit.AiReloadUntil, target.Health);
+            return true;
+        }
+
+        static bool CanFireWhileWithdrawing(ZObject unit) => unit.Kind == ZKind.Vehicle || unit.FiresOnMove;
+
+        bool KeepWithdrawalTarget(ZObject unit, ZObject target)
+        {
+            if (!CanFireWhileWithdrawing(unit) || target == null || !Alive(target) ||
+                !unit.CanAttackObject(target) || !unit.WithinAttackRadius(target) || !SafeShot(unit, target)) return false;
+            unit.Engage(target);
+            foreach (var member in unit.Minions)
+                if (member.FiresOnMove && member.CanAttackObject(target) &&
+                    member.WithinAttackRadius(target) && SafeShot(member, target))
+                    member.Engage(target);
+            return true;
+        }
+
+        bool TryMovingWithdrawalFire(ZObject unit, ZObject target, bool splash = false)
+        {
+            if (!CanFireWhileWithdrawing(unit) || !unit.WithinAttackRadius(target) || !SafeShot(unit, target) ||
+                !unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
+
+            double dx = unit.CenterX - target.CenterX, dy = unit.CenterY - target.CenterY;
+            double gap = Math.Sqrt(dx * dx + dy * dy);
+            int range = unit.RangeTo(target);
+            int returnRange = target.RangeTo(unit);
+            double reload = HitAndRunReload(unit);
+            double speed = unit.AiTravelSpeed;
+            if (gap < 1 || speed <= 0 || gap > returnRange + 20 || reload > 2.5) return false;
+            int limit = level == ZBotDifficulty.Zod ? 4 : level == ZBotDifficulty.Skilled ? 2 : 1;
+            if (movingFireSearches >= limit) return false;
+            movingFireSearches++;
+
+            double facing = Math.Atan2(dy, dx);
+            double shotReach = range - (target.CanMove ? 2 : 4);
+            if (shotReach <= 0) return false;
+            double best = double.NegativeInfinity, bestTravel = 0;
+            int bestX = 0, bestY = 0;
+            contacts.TryGetValue(target.Id, out var movement);
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            int angles = level == ZBotDifficulty.Zod ? 2 : 1;
+            for (int step = -angles; step <= angles; step++)
+            {
+                double angle = facing + step * Math.PI / (angles + 3);
+                double distance = Math.Clamp(speed * (reload + 1.5), 24, 64);
+                int x = unit.CenterX + (int)(Math.Cos(angle) * distance);
+                int y = unit.CenterY + (int)(Math.Sin(angle) * distance);
+                if (!IsolationPointOnMap(x, y) || RepeatsStoppedApproach(unit, -1, x, y) ||
+                    !world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, unit.IsRobot, false)) continue;
+                double travel = SalvageTravel(unit, x, y, before: 4.5);
+                if (!double.IsFinite(travel)) continue;
+                double turn = unit.Behavior?.On(ZBehaviorKey.Enabled) == true ? RetreatTurnTime(unit, x, y) : 0;
+                double shot = Math.Max(reload, Math.Max(.15, turn));
+                if (shot >= turn + travel) continue;
+                // A reverse leg can start before the full turn estimate. Check range at the farther point.
+                double fraction = Math.Min(1, shot / travel);
+                int sx = unit.CenterX + (int)((x - unit.CenterX) * fraction);
+                int sy = unit.CenterY + (int)((y - unit.CenterY) * fraction);
+                double lookAhead = Math.Min(shot, 2);
+                double shotDx = sx - target.CenterX - movement.Vx * lookAhead;
+                double shotDy = sy - target.CenterY - movement.Vy * lookAhead;
+                if (shotDx * shotDx + shotDy * shotDy > shotReach * shotReach ||
+                    !unit.AiSalvageLine(sx, sy, target) ||
+                    world.EngageBarrierBetween(sx, sy, target.CenterX, target.CenterY) ||
+                    HasIsolationInterference(unit, target, sx, sy, shot + tuning.Tactics) &&
+                        (!splash || IsolationSplashGain(unit, target, shot) <= 0)) continue;
+
+                double damage = RouteDamage(unit, x, y, turn + travel);
+                double escapeGap = Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y));
+                if (escapeGap <= gap + 5 || damage >= unit.Health * .25) continue;
+                double score = (escapeGap - gap) / (travel + turn) - 25 * damage / unit.Health;
+                if (score <= best) continue;
+                best = score;
+                (bestX, bestY, bestTravel) = (x, y, travel + turn);
+            }
+            if (!double.IsFinite(best) || !SendIsolationMove(unit, bestX, bestY, true,
+                "Withdraw while firing", target)) return false;
+            hitAndRunAssignments.Remove(unit.Id);
+            var wp = unit.Waypoints[0];
+            isolationOrders[unit.Id] = (target.Id, wp.x, wp.y, IsolationPhase.Withdraw,
+                world.Time + bestTravel + 2 * tuning.Tactics, unit.AiReloadUntil, target.Health);
+            return true;
+        }
+
+        bool SendIsolationMove(ZObject unit, int x, int y, bool urgent, string reason, ZObject fireTarget = null)
+        {
+            var waypoint = ZWaypoint.Move(x, y);
+            waypoint.directMove = true;
+            if (!orders.Send(unit, waypoint, planned, urgent, reason)) return false;
+            foreach (var member in unit.Minions) member.Disengage();
+            if (!KeepWithdrawalTarget(unit, fireTarget)) unit.Disengage();
+            return true;
+        }
+
+        bool IsolationPointOnMap(int x, int y) => x >= 0 && y >= 0 &&
+            x < world.Map.WidthPix && y < world.Map.HeightPix;
+
+        bool HasIsolationInterference(ZObject unit, ZObject target, int x, int y, double window)
+        {
+            foreach (var enemy in enemies)
+            {
+                if ((enemy.Leader ?? enemy) == target) continue;
+                if (enemy.IsFort ? FortIntervenesInDuel(enemy, x, y) :
+                    CanCoverIsolationPoint(enemy, unit, x, y, window, clearance: 8)) return true;
+            }
+            return false;
+        }
+
+        bool CanCoverIsolationPoint(ZObject enemy, ZObject unit, int x, int y, double window, int clearance)
+        {
+            double radius = enemy.RangeTo(unit) + clearance;
+            double speed = enemy.CanMove ? enemy.AiTravelSpeed : 0;
+            double reach = radius + Math.Min(96, speed * window);
+            if (!enemy.IsUnit || enemy.Stunned || reach <= 0 ||
+                ZAiGeometry.DistanceSquared(enemy, x, y) > reach * reach || !enemy.CanAttackObject(unit)) return false;
+            if (CanInterveneInDuel(enemy, unit, x, y, Math.Min(window, 1), clearance)) return true;
+            if (!contacts.TryGetValue(enemy.Id, out var contact)) return false;
+            // Extrapolate observed movement briefly, then allow time for a change of heading.
+            double dx = contact.Vx, dy = contact.Vy;
+            double lookAhead = Math.Min(2, window);
+            int ex = enemy.CenterX + (int)(dx * lookAhead), ey = enemy.CenterY + (int)(dy * lookAhead);
+            double closing = ((x - enemy.CenterX) * dx + (y - enemy.CenterY) * dy);
+            bool following = PursuingIsolationUnit(enemy, unit);
+            reach = radius + speed * (following ? Math.Max(0, window - lookAhead) : closing > 0 ? 1 : .5);
+            long deltaX = (long)x - ex, deltaY = (long)y - ey;
+            return deltaX * deltaX + deltaY * deltaY <= reach * reach &&
+                !world.EngageBarrierBetween(ex, ey, x, y) &&
+                (!enemy.LosActive || world.Sight.Clear(ex, ey, world.Sight.ExemptOf(enemy), x, y, 0));
+        }
+
+        double IsolationSplashGain(ZObject unit, ZObject target, double window)
+        {
+            if (!unit.DamageIsMissile || unit.DamageRadius <= 0 || !SafeShot(unit, target) ||
+                world.SkirmishFriendlyFire && !SafeShot(unit, target.CenterX, target.CenterY, world.ShellScatter(unit.Type)))
+                return 0;
+            double flight = window + ZAiGeometry.Distance(unit, target) / Math.Max(1, unit.MissileSpeed);
+            double margin = Math.Sqrt(2) * world.ShellScatter(unit.Type) + 8;
+            double best = 0;
+            contacts.TryGetValue(target.Id, out var first);
+            foreach (var enemy in enemies)
+            {
+                if (enemy == target || (enemy.Leader ?? enemy) == target || !enemy.IsMobile ||
+                    !PursuingIsolationUnit(enemy, unit) || !unit.CanAttackObject(enemy)) continue;
+                contacts.TryGetValue(enemy.Id, out var second);
+                double horizon = Math.Min(2, flight);
+                double dx = target.CenterX - enemy.CenterX + (first.Vx - second.Vx) * horizon;
+                double dy = target.CenterY - enemy.CenterY + (first.Vy - second.Vy) * horizon;
+                double reach = Math.Sqrt(dx * dx + dy * dy) + margin;
+                if (reach >= unit.DamageRadius || world.EngageBarrierBetween(target.CenterX, target.CenterY,
+                    enemy.CenterX, enemy.CenterY)) continue;
+                best = Math.Max(best, Math.Min(unit.Damage, enemy.Health) / (double)Math.Max(1, enemy.Health) *
+                    (1 - reach / unit.DamageRadius));
+            }
+            return best;
+        }
+
+        double IsolationDuelValue(ZObject unit, ZObject target, int own, int x, int y, double damage, double splash = 0)
+        {
+            double health = unit.Health;
+            if (damage > health * (level == ZBotDifficulty.Zod ? .30 : level == ZBotDifficulty.Skilled ? .18 : .08))
+                return 0;
+            int match = own < 0 || splash > 0 ? 0 : HitAndRunMatchup(own, target);
+            int enemy = DuelUnitIndex(target);
+            double liveAdvantage = (health - damage) / Math.Max(1, target.Health) *
+                ExpectedCombatFirepower(unit, target) / Math.Max(1, ExpectedCombatFirepower(target, unit));
+            if (splash > 0)
+                return liveAdvantage * (.5 + splash) >= 1 ? .55 + splash - damage / health : 0;
+            if (match == 0 && liveAdvantage < 1.25) return 0;
+            double win = match == 0 ? .50 : (match >> 8) / 100d;
+            if (CanUseCombatTables && own >= 0 && enemy >= 0 && MatchesFreshReference(unit) && MatchesFreshReference(target))
+            {
+                int terrain = ReferenceTerrain(unit, target, x, y);
+                if (terrain >= 0)
+                {
+                    int measured = ZAi2026CombatTables.Solo(terrain, own, enemy, true);
+                    if (measured != ZAi2026CombatTables.Missing) win = .4 * win + .6 * (measured & 15) / 10;
+                }
+            }
+            double rangeEdge = unit.RangeTo(target) - target.RangeTo(unit);
+            double liveAdjustment = .18 * Math.Clamp(Math.Log(Math.Max(.01, liveAdvantage)), -2, 2) +
+                Math.Clamp(rangeEdge / 240, -.15, .16) - damage / health;
+            double value = win + liveAdjustment;
+            double required = level == ZBotDifficulty.Zod ? .48 : level == ZBotDifficulty.Skilled ? .65 : .75;
+            return value >= required ? value : 0;
+        }
+
+        bool FindIsolationExit(ZObject unit, ZObject target, int fromX, int fromY, double delay, out int x, out int y)
+        {
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            double dx = fromX - target.CenterX, dy = fromY - target.CenterY;
+            double gap = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            double distance = Math.Clamp(unit.AiTravelSpeed * 2.5, 48, 96);
+            double angle = Math.Atan2(dy, dx);
+            double best = double.PositiveInfinity;
+            x = y = 0;
+            for (int turn = -1; turn <= 1; turn++)
+            {
+                double heading = angle + turn * Math.PI / 4;
+                int nextX = fromX + (int)(Math.Cos(heading) * distance);
+                int nextY = fromY + (int)(Math.Sin(heading) * distance);
+                if (!IsolationPointOnMap(nextX, nextY) ||
+                    !world.Path.DirectPathPossible(fromX, fromY, nextX, nextY, unit.IsRobot, false)) continue;
+                double travel = distance / Math.Max(1, unit.AiTravelSpeed);
+                double window = delay + travel;
+                if ((CanCoverIsolationPoint(target, unit, nextX, nextY, window, clearance: 0) &&
+                    (unit.AiTravelSpeed <= target.AiTravelSpeed * 1.05 || gap <= target.RangeTo(unit) &&
+                        gap + distance - target.AiTravelSpeed * window <= target.RangeTo(unit))) ||
+                    HasIsolationInterference(unit, target, nextX, nextY, window)) continue;
+                double damage = delay == 0 ? RouteDamage(unit, nextX, nextY, travel + RetreatTurnTime(unit, nextX, nextY)) : 0;
+                if (damage >= unit.Health * .25 || damage + Math.Abs(turn) * .01 >= best) continue;
+                best = damage + Math.Abs(turn) * .01;
+                (x, y) = (nextX, nextY);
+            }
+            return double.IsFinite(best);
+        }
+
+        bool ContinueIsolationManeuver(ZObject unit)
+        {
+            if (!isolationOrders.TryGetValue(unit.Id, out var plan)) return false;
+            var target = world.Get(plan.Target);
+            if (!OwnsIsolationOrder(unit, plan.Target, plan.X, plan.Y, plan.Phase))
+            {
+                isolationOrders.Remove(unit.Id);
+                return false;
+            }
+            bool visible = target != null && Alive(target) && enemies.Contains(target);
+            bool defeatedInView = target != null && !Alive(target) &&
+                sight.CanSee(target.CenterX, target.CenterY, target.IsMobile);
+            bool arrived = ZAiGeometry.DistanceSquared(unit, plan.X, plan.Y) <= 16 * 16;
+            double reload = HitAndRunReload(unit);
+            if (plan.Phase == IsolationPhase.Withdraw)
+            {
+                if (!arrived && unit.Waypoints.Count != 0 && world.Time < plan.Until &&
+                    RouteDamage(unit, plan.X, plan.Y, tuning.Tactics) < unit.Health * .20)
+                {
+                    if (visible && unit.AttackObject == null) KeepWithdrawalTarget(unit, target);
+                    return true;
+                }
+                if (arrived && reload > tuning.Tactics * .5 && world.Time < plan.Until)
+                    return true;
+                bool madeProgress = defeatedInView || visible && target.Health < plan.TargetHealth;
+                if (arrived && madeProgress && FindIsolationAngle(unit, target, reengaging: true)) return true;
+                isolationOrders.Remove(unit.Id);
+                isolationRetryAt[unit.Id] = world.Time + (madeProgress ? 2 : 4);
+                return false;
+            }
+
+            if (visible && HitAndRunEligible(unit) && unit.CanAttackObject(target))
+            {
+                if (unit.WithinAttackRadius(target) && SafeShot(unit, target) &&
+                    !HasIsolationInterference(unit, target, unit.CenterX, unit.CenterY, reload + tuning.Tactics))
+                {
+                    double damage = RouteDamage(unit, unit.CenterX, unit.CenterY, reload + tuning.Tactics);
+                    bool favorable = IsolationDuelValue(unit, target, DuelUnitIndex(unit), unit.CenterX, unit.CenterY,
+                        damage) > 0;
+                    if (favorable && plan.Phase == IsolationPhase.Fire)
+                    {
+                        bool fired = unit.AiReloadUntil > plan.ReloadUntil;
+                        if (!fired && world.Time < plan.Until) return true;
+                        if (fired && !CanCoverIsolationPoint(target, unit, unit.CenterX, unit.CenterY,
+                            reload + tuning.Tactics, clearance: 0))
+                        {
+                            plan.ReloadUntil = unit.AiReloadUntil;
+                            plan.Until = world.Time + reload + 3 * tuning.Tactics;
+                            isolationOrders[unit.Id] = plan;
+                            return true;
+                        }
+                    }
+                    if (favorable && plan.Phase == IsolationPhase.Approach && arrived &&
+                        FindIsolationExit(unit, target, unit.CenterX, unit.CenterY, 0, out _, out _) &&
+                        FireAtIsolatedOpponent(unit, target, reload)) return true;
+                }
+                if (plan.Phase == IsolationPhase.Approach && world.Time < plan.Until && !arrived &&
+                    unit.Waypoints.Count != 0 &&
+                    !HasIsolationInterference(unit, target, plan.X, plan.Y, tuning.Tactics) &&
+                    RouteDamage(unit, plan.X, plan.Y, tuning.Tactics) < unit.Health * .18) return true;
+            }
+            if (visible && FindIsolationExit(unit, target, unit.CenterX, unit.CenterY, 0, out int x, out int y) &&
+                SendIsolationMove(unit, x, y, true, "Disengage from the group", target))
+            {
+                var wp = unit.Waypoints[0];
+                isolationOrders[unit.Id] = (target.Id, wp.x, wp.y, IsolationPhase.Withdraw, world.Time + 5, 0,
+                    plan.TargetHealth);
+                return true;
+            }
+            if (defeatedInView && FindIsolationAngle(unit, target, reengaging: true)) return true;
+            isolationOrders.Remove(unit.Id);
+            isolationRetryAt[unit.Id] = world.Time + 2;
+            if (unit.Waypoints.Count == 0 || !orders.Stop(unit, target)) return false;
+            return true;
+        }
+
+        readonly Dictionary<int, (int Target, int Matchup, bool Withdrawing)> hitAndRunAssignments = new();
+        readonly List<int> expiredHitAndRun = new();
+
+        void PlanHitAndRun()
+        {
+            if (level != ZBotDifficulty.Zod && level != ZBotDifficulty.Skilled) return;
+            expiredHitAndRun.Clear();
+            foreach (var assignment in hitAndRunAssignments)
+            {
+                var unit = world.Get(assignment.Key);
+                if (!HitAndRunEligible(unit) || planned.Contains(assignment.Key)) expiredHitAndRun.Add(assignment.Key);
+            }
+            foreach (int id in expiredHitAndRun) hitAndRunAssignments.Remove(id);
+
+            if (level != ZBotDifficulty.Skilled || hitAndRunAssignments.Count != 0) return;
+            ZObject attacker = null, target = null;
+            int matchup = 0;
+            double best = 0;
+            foreach (var unit in units)
+            {
+                if (!HitAndRunEligible(unit) || planned.Contains(unit.Id)) continue;
+                var engaged = unit.AttackObject;
+                if (engaged == null && unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack)
+                    engaged = world.Get(unit.Waypoints[0].refId);
+                if (engaged == null || !enemies.Contains(engaged) ||
+                    !CanIsolateForHitAndRun(unit, DuelUnitIndex(unit), engaged, HitAndRunReload(unit), out var candidate)) continue;
+                double score = ZAiCombat.Power(unit) * candidate.Advantage;
+                if (score <= best) continue;
+                attacker = unit;
+                target = engaged;
+                matchup = candidate.Matchup;
+                best = score;
+            }
+            if (attacker != null) hitAndRunAssignments.Add(attacker.Id, (target.Id, matchup, false));
+        }
+
+        bool HitAndRunEligible(ZObject unit) => unit != null && Alive(unit) && unit.Owner == team &&
+            unit.CanMove && unit.CanAttack() && !unit.Stunned && !unit.BehaviorDodging && !unit.IsShuttle &&
+            !HasMissionOtherThanCombat(unit) && unit.Health >= unit.MaxHealth * .35 && InMicroFocus(unit);
+
+        bool TryHitAndRun(ZObject unit)
+        {
+            bool expert = level == ZBotDifficulty.Zod;
+            if ((!expert && level != ZBotDifficulty.Skilled) || !HitAndRunEligible(unit)) return false;
+            bool continuing = hitAndRunAssignments.TryGetValue(unit.Id, out var assignment);
+            if (!continuing && (!expert || (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move))) return false;
+            double reload = HitAndRunReload(unit);
+            if (assignment.Withdrawing && reload > tuning.Tactics * .5 &&
+                unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move) return true;
+            var target = continuing ? world.Get(assignment.Target) : null;
+            bool firing = !assignment.Withdrawing && target != null && Alive(target) && FiringAtGroup(unit, target) &&
+                unit.CanAttackObject(target) && unit.WithinAttackRadius(target) && SafeShot(unit, target);
+            if (!firing)
+            {
+                int own = DuelUnitIndex(unit);
+                if (target == null || !enemies.Contains(target) ||
+                    !CanIsolateForHitAndRun(unit, own, target, reload, out _, knownMatchup: assignment.Matchup,
+                        reengaging: assignment.Withdrawing))
+                {
+                    target = own < 0 ? null : PickIsolatedDuel(unit, own, reload, out assignment.Matchup);
+                    if (target == null)
+                    {
+                        if (continuing) hitAndRunAssignments.Remove(unit.Id);
+                        return false;
+                    }
+                    assignment = (target.Id, assignment.Matchup, false);
+                }
+            }
+
+            bool alreadyAttacking = unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
+                unit.Waypoints[0].refId == target.Id;
+            bool dodgeOnReload = reload > tuning.Tactics * .5 && FiringAtGroup(unit, target) &&
+                ZAiGeometry.Distance(unit, target) <= target.RangeTo(unit) + 12;
+            if (firing && (!alreadyAttacking || dodgeOnReload) &&
+                !IsIsolatedDuel(unit, target, unit.CenterX, unit.CenterY, expert ? 16 : 32))
+            {
+                hitAndRunAssignments.Remove(unit.Id);
+                return false;
+            }
+            if (dodgeOnReload && TryRetreat(unit, target, false, requireEscape: true))
+            {
+                hitAndRunAssignments[unit.Id] = (target.Id, assignment.Matchup, true);
+                return true;
+            }
+            if (!alreadyAttacking && !Issue(unit, target, WpMode.Attack, urgent: assignment.Withdrawing,
+                reason: "Engage an isolated opponent for hit and run")) return false;
+            hitAndRunAssignments[unit.Id] = (target.Id, assignment.Matchup, false);
+            return true;
+        }
+
+        ZObject PickIsolatedDuel(ZObject unit, int own, double reload, out int matchup)
+        {
+            ZObject selected = null;
+            matchup = 0;
+            double best = double.NegativeInfinity;
+            if (DuelAlreadyInProgress(unit, null)) return null;
+            foreach (var enemy in enemies)
+            {
+                if (enemy.Leader != null && Alive(enemy.Leader)) continue;
+                if (!CanIsolateForHitAndRun(unit, own, enemy, reload, out var candidate, minimumRank: best)) continue;
+                selected = enemy;
+                matchup = candidate.Matchup;
+                best = candidate.Rank;
+            }
+            return selected;
+        }
+
+        bool CanIsolateForHitAndRun(ZObject unit, int own, ZObject target, double reload,
+            out (int Advantage, double Rank, int Matchup) candidate, double minimumRank = double.NegativeInfinity,
+            int knownMatchup = 0, bool reengaging = false)
+        {
+            candidate = default;
+            if (own < 0 || !target.IsUnit || !Alive(target) ||
+                knownMatchup == 0 && DuelAlreadyInProgress(unit, target)) return false;
+            bool expert = level == ZBotDifficulty.Zod;
+            int reach = unit.RangeTo(target);
+            int approachMargin = reengaging ? 112 : expert ? 48 : 24;
+            long approachLimit = (long)reach + approachMargin;
+            long distanceSquared = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
+            if (approachLimit < 0 || distanceSquared > approachLimit * approachLimit) return false;
+            int enemyReach = target.RangeTo(unit);
+            if (!expert && reach < enemyReach + 24) return false;
+            double distance = Math.Sqrt(distanceSquared);
+            double approach = Math.Max(0, distance - Math.Max(0, reach - 8));
+            double intoRange = approach / Math.Max(1, distance);
+            int firingX = unit.CenterX + (int)((target.CenterX - unit.CenterX) * intoRange);
+            int firingY = unit.CenterY + (int)((target.CenterY - unit.CenterY) * intoRange);
+            if (approach > 0 && (stoppedApproaches.ContainsKey(unit.Id) || FortLaneTurret(unit) != null) &&
+                (RepeatsStoppedApproach(unit, target.Id, firingX, firingY) ||
+                    !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, firingX, firingY, allowDetour: true,
+                        duelTarget: target))) return false;
+            if (!IsIsolatedDuel(unit, target, firingX, firingY, expert ? 16 : 32)) return false;
+
+            int matchup = knownMatchup != 0 ? knownMatchup : HitAndRunMatchup(own, target);
+            int winChance = matchup >> 8;
+            int minimumWin = expert ? 45 : 60;
+            // Keep the rank of an existing favorable opening. A new measurement can admit a borderline option.
+            if (winChance < minimumWin && winChance >= minimumWin - 10 && CanUseCombatTables && knownMatchup == 0 &&
+                MatchesFreshReference(unit) && MatchesFreshReference(target))
+            {
+                int terrain = ReferenceTerrain(unit, target, firingX, firingY);
+                if (terrain >= 0)
+                {
+                    int result = ZAi2026CombatTables.Solo(terrain, own, DuelUnitIndex(target), true);
+                    if (result != ZAi2026CombatTables.Missing)
+                    {
+                        int band = result & 15;
+                        if (band < CombatReferenceBand) return false;
+                        winChance = band * 10;
+                        matchup = winChance << 8 | matchup & byte.MaxValue;
+                    }
+                }
+            }
+            if (winChance < minimumWin) return false;
+            int maxHealth = Math.Max(1, unit.MaxHealth);
+            double distancePenalty = distance / 8;
+            if (minimumRank > double.NegativeInfinity &&
+                winChance + (int)(100d * unit.Health / maxHealth) - distancePenalty <= minimumRank) return false;
+            double incoming = HitAndRunDamage(unit, target, reload, enemyReach, distance, approach, matchup & byte.MaxValue);
+            if (unit.Health <= incoming) return false;
+            int advantage = winChance + (int)(100 * (unit.Health - incoming) / maxHealth);
+            double rank = advantage - distancePenalty;
+            if (rank <= minimumRank) return false;
+
+            var group = target.Leader ?? target;
+            foreach (var pairing in hitAndRunAssignments)
+            {
+                if (pairing.Key == unit.Id) continue;
+                var otherTarget = world.Get(pairing.Value.Target);
+                if (otherTarget != null && (otherTarget.Leader ?? otherTarget) == group) return false;
+            }
+
+            if (((reach <= enemyReach + 16 || !expert) && !CanOpenGap(unit, target)) ||
+                !SafeShot(unit, target) || (distance > reach && !Reachable(unit, target.CenterX, target.CenterY, 6))) return false;
+            candidate = (advantage, rank, matchup);
+            return true;
+        }
+
+        double HitAndRunDamage(ZObject unit, ZObject target, double reload, int enemyReach, double distance, double approach,
+            int lossPercent)
+        {
+            double speed = unit.AiTravelSpeed, pursuerSpeed = target.AiTravelSpeed;
+            double fireWindow = Math.Max(approach / Math.Max(1, speed), reload) + tuning.Tactics;
+            double gap = distance - approach - pursuerSpeed * fireWindow;
+            // A firing window outside return fire can be evaluated on its own. Check again before the next order.
+            if (gap > enemyReach + 12 && speed > pursuerSpeed * 1.05) return 0;
+
+            double liveTargetFraction = target.Health / (double)Math.Max(1, target.MaxHealth);
+            double damage = unit.MaxHealth * (lossPercent / 100d) * liveTargetFraction;
+            if (gap <= enemyReach && HitAndRunReload(target) <= fireWindow)
+                damage = Math.Max(damage, target.Damage);
+            return damage;
+        }
+
+        double HitAndRunReload(ZObject unit)
+        {
+            if (unit.IsElectroWeapon)
+                return unit.ElPhase == ElectroPhase.Recharging ? (unit.ElReadyTick - world.TickIndex) * ZConst.TICK : 0;
+            if (unit.Type == ZFlameTank.Type)
+            {
+                double elapsed = world.Time - unit.FlameBurstStartedAt;
+                return unit.FlameBurstDuration > 0 && elapsed >= unit.FlameBurstDuration
+                    ? Math.Max(0, unit.FlameBurstDuration + unit.FlameCooldownDuration - elapsed) : 0;
+            }
+            return unit.AiWeaponWait;
+        }
+    }
+}

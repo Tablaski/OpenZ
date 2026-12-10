@@ -156,6 +156,7 @@ namespace OpenZ.Sim
                 var l = new List<string>(t[i]);
                 int k = l.IndexOf(ZMTank.Mech);
                 if (k >= 0 && !l.Contains(ZMTank.Type)) l.Insert(k + 1, ZMTank.Type);
+                if (i >= 3 && k >= 0) l.Insert(k + 2, ZFlameTank.Type);
                 r[i] = l.ToArray();
             }
             return r;

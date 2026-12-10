@@ -340,7 +340,7 @@ namespace OpenZ
             if (tossLanded)
             {
                 if (!on(tossed.position)) return false;
-                HeadRemoved("a Unit editor platform's deck gone (TossedOffDeck)"); Destroy(tossed.gameObject); tossed = null;   // 1.6 kit fx16_gun_head_solid_fix2 (N93 round 3): the log line
+                Destroy(tossed.gameObject); tossed = null;
                 return true;
             }
             if (!on(tossTo)) return false;

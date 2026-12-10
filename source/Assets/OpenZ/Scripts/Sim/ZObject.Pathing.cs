@@ -27,6 +27,8 @@ namespace OpenZ.Sim
         internal bool recentered; internal int regroupLeaderX = int.MinValue, regroupLeaderY = int.MinValue; internal double regroupDist, regroupRetry = -1;
         internal double moveDoneAt = -1; internal bool moveDoneArrived;                // last MOVE of this unit ended (time, near its goal?)
         internal int groupX = int.MinValue, groupY, groupSlotX, groupSlotY;              // group order: clicked point and this unit's spot
+        internal ZPathing.GroupTravelRoute groupTravel;
+        internal ZWaypoint groupTravelOrder;
         internal double stillX = double.NaN, stillY, stillSince;                          // watchdog: where / since when the unit has not moved
         internal double trafficSince = -1, lastTraffic = -100, lastPushed = -100;   // waiting for other units (queue, lane, jostle)
         internal int sideSign = 1; internal double sideUntil = -1, sideSince = -1, noSideUntil = -1;
@@ -88,6 +90,29 @@ namespace OpenZ.Sim
         internal bool PathOnLastLeg => cur.pfPoints == null || cur.pfPoints.Count == 0;
         internal (int x, int y)? PathNextPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[0] : ((int, int)?)null;
         internal (int x, int y) PathFinalPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[cur.pfPoints.Count - 1] : (cur.x, cur.y);
+
+        internal int[] DebugRoute(int[] previous = null)
+        {
+            if (Waypoints.Count == 0 || !cur.gotPfResponse || !lastWp.Equals(Waypoints[0]))
+                return Array.Empty<int>();
+            int count = cur.pfPoints?.Count ?? 0;
+            if (previous != null && previous.Length == (count + 1) * 2 && previous[0] == cur.x && previous[1] == cur.y)
+            {
+                int i = 0;
+                while (i < count && previous[2 + i * 2] == cur.pfPoints[i].x &&
+                    previous[3 + i * 2] == cur.pfPoints[i].y) i++;
+                if (i == count) return previous;
+            }
+            var points = new int[(count + 1) * 2];
+            points[0] = cur.x;
+            points[1] = cur.y;
+            for (int i = 0; i < count; i++)
+            {
+                points[2 + i * 2] = cur.pfPoints[i].x;
+                points[3 + i * 2] = cur.pfPoints[i].y;
+            }
+            return points;
+        }
 
         /// <summary>Length of the rest of the current path: centre -> current point -> remaining A* points.</summary>
         internal double PathRemaining()

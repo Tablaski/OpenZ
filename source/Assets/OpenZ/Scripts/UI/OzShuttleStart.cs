@@ -34,20 +34,20 @@ namespace OpenZ
         public const string Level17 = "L17";
         /// <summary>1.5 DV200 (kit level18_rules): the third level with the box, level 18 "Bridge Game" (its ship parks by the player's fort: Sim/ZWorld.L18Rules.cs).</summary>
         public const string Level18 = "L18";
-        /// <summary>The levels with the box: 16 and 17.</summary>
-        public static bool BoxLevel(string level) => level == Level || level == Level17 || level == Level18 || level == Level10;   // 1.6 kit l10_start_shuttle: level 10 too   // 1.5 DV200 (kit level18_rules): level 18 too
+        public const string Level10 = "L10";
+        public static bool BoxLevel(string level) => level == Level || level == Level17 || level == Level18 || level == Level10;
         public const string Label = "SHUTTLE";
         /// <summary>The switch row's words, the hint under it (on / off; the switch itself says ON / OFF), the locked slot on HARD, the tooltip.</summary>
         public const string RowText = "+1 SHUTTLE", HintOn = "PARKED BY YOUR FORT", HintOff = "NO SHUTTLE";
         /// <summary>K444: the hint with the box off on level 17, whose EMPTY car-park shuttle stands there whatever the box says.</summary>
         public const string HintOffL17 = "NONE BY YOUR FORT";
         public static string HintOffFor(string level) => level == Level17 ? HintOffL17 : HintOff;
-        public const string LockedRow = "NOT ON HARD"; public static readonly string LockedHint = OzAi2026.Offered ? "EASY · MEDIUM · 2026 AI" : "EASY · MEDIUM ONLY";   // 1.6 kit l10_owner28b 5c: hidden = the words of 1.5   // 1.6 kit ai16_2026: 2026 AI has the box too (MEDIUM's rules)
+        public const string LockedRow = "NOT ON HARD", LockedHint = "EASY · MEDIUM ONLY";
         /// <summary>1.4 MAYHEM: the locked slot's words when MAYHEM is chosen (MAYHEM plays HARD's rules: no shuttle box).</summary>
         public const string LockedRowMayhem = "NOT ON MAYHEM";
         public static string LockedRowFor(GameDifficulty choice) => choice == GameDifficulty.Mayhem ? LockedRowMayhem : LockedRow;
         public const string TipTitle = "SHUTTLE · KEY ";
-        public static readonly string TipBody = "Your shuttle waits by your fort.\nOrder one squad into it, then right-click a place:\nit flies there and lands.\n" + (OzAi2026.Offered ? "LEVELS 10, 16, 17, 18: EASY, MEDIUM, 2026 AI." : "LEVELS 10, 16, 17 AND 18 on EASY and MEDIUM.") + "\nHARD, MAYHEM or OFF: none by your fort.";   // 1.6 kit l10_owner28b 5c
+        public const string TipBody = "Your shuttle waits by your fort.\nOrder one squad into it, then right-click a place:\nit flies there and lands.\nLEVELS 10, 16, 17 AND 18 on EASY and MEDIUM.\nHARD, MAYHEM or OFF: none by your fort.";
 
         /// <summary>The box (saved at once; ON when nothing is saved yet).</summary>
         public static bool On
@@ -106,20 +106,12 @@ namespace OpenZ
             return on;
         }
 
-        /// <summary>
-        /// stands by his fort (red: the intro's rest point, Sim/ZWorld.L10StartShuttle.cs); the red intro keeps its own ship only.</summary>
-        public const string Level10 = "L10";
-        public static bool L10Start(string level, GameDifficulty d, bool box) => level == Level10 && OpenZDifficulty.Rules(d) != GameDifficulty.Hard && box;
-        public static bool L10StartAtStart(string level, GameDifficulty d)
-        {
-            bool box = On, on = OzPlayBlue.FortShuttleRule(L10Start(level, d, box));
-            if (level == Level10) Debug.Log($"[OpenZ] shuttle at the start of {level} ({Name(d)}): " + (OpenZDifficulty.Rules(d) == GameDifficulty.Hard ? "none by the fort (the box is not offered)" : box ? "the box is ON: the shuttle stands by your fort (after the intro, if it plays)" : "the box is OFF: no shuttle") + $" ({Pref} {(box ? 1 : 0)})");
-            return on;
-        }
+        public static bool L10StartAtStart(string level, GameDifficulty difficulty) => level == Level10
+            && Offered(level, difficulty) && OzPlayBlue.FortShuttleRule(On);
 
         /// <summary>K347: the OPTIONS row SHUTTLE is not built any more (main menu and pause menu); the switch is this box.</summary>
         public static bool InOptions => false;
 
-        static string Name(GameDifficulty d) => d == GameDifficulty.Easy ? "EASY" : d == GameDifficulty.Medium ? "MEDIUM" : d == GameDifficulty.Ai2026 ? "2026 AI" : d == GameDifficulty.Mayhem ? "MAYHEM" : "HARD";
+        static string Name(GameDifficulty d) => d == GameDifficulty.Easy ? "EASY" : d == GameDifficulty.Medium ? "MEDIUM" : d == GameDifficulty.Mayhem ? "MAYHEM" : "HARD";
     }
 }

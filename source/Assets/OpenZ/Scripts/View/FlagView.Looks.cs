@@ -99,7 +99,7 @@ namespace OpenZ
             {
                 if (f.fort) continue;
                 var L = new Look { f = f, foot = f.root.position, ballVerts = ballVerts };
-                L.ball = L.foot + Vector3.up * ballY; L.footY = L.foot.y;
+                L.ball = f.root.TransformPoint(Vector3.up * ballY); L.footY = L.foot.y;
                 var mf = f.poleR ? f.poleR.GetComponent<MeshFilter>() : null;
                 if (mf)
                 {   // its own copy of the pole: the lamp's colour and phase ride in its uv1 (no per-renderer properties)
@@ -250,7 +250,7 @@ namespace OpenZ
         {
             bool on = Looks && looks.Count > 0;
             nightLook = on ? NightOf(NightGrade.TimeOfDay) : 0f;
-            Shader.SetGlobalVector(FlagLookId, on ? new Vector4(nightLook, OzSnowMarks.Lamp(lampGain), clothGlow, clothLit) : Vector4.zero);   // 1.6 kit snow16_marks: FlagLampLow (off = lampGain as before)
+            Shader.SetGlobalVector(FlagLookId, on ? new Vector4(nightLook, OzSnowMarks.Lamp(lampGain), clothGlow, clothLit) : Vector4.zero);
             if (!on)
             {
                 if (marksR && marksR.enabled) marksR.enabled = false;
@@ -336,7 +336,7 @@ namespace OpenZ
 
         /// <summary>The enemy ring's colour: the team's ground-disc colour (TeamColors.DiscRed / DiscBlue, brighter than the paint so a
         /// </summary>
-        static Color RingColor(Team t) => OzSnowMarks.Ring(t == Team.Red ? TeamColors.DiscRed : t == Team.Blue ? TeamColors.DiscBlue : TeamColors.DiscEmpty);   // 1.6 kit snow16_marks: FlagRingDeep (off = the colour as before)
+        static Color RingColor(Team t) => OzSnowMarks.Ring(TeamColors.Disc(t));
 
         static Color32 Col32(Color c, float a) =>
             new Color32((byte)(Mathf.Clamp01(c.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(c.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(c.b) * 255f + 0.5f), (byte)(Mathf.Clamp01(a) * 255f + 0.5f));

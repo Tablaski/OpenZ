@@ -130,7 +130,7 @@ namespace OpenZ
         /// (Replay / next level / menu load a new scene, which releases it), the player cannot move the view: WASD / arrows, screen-edge
         /// scroll, middle-button drag, wheel zoom and every FlyTo (minimap clicks, message / factory toasts, Space, group double taps,
         /// next-unit keys) are ignored. Only the ending's own camera (follow, ZoomTo, yaw) moves it. Counters for the Play check.</summary>
-        public static bool InputLocked => OpenZEnding.LocksCamera;
+        public static bool InputLocked => OpenZEnding.LocksCamera || OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused;
         public static int LockedFlyTos, LockedInputs;
         // clamped area never arrived (the focus is clamped every frame, the target was not), and keys were ignored while flying. Now the
         // target is clamped with the focus, any pan key cancels a fly-to or a follow, and a fly-to ends after FlyTimeout s at the latest.
@@ -154,17 +154,53 @@ namespace OpenZ
         public static float FreeFloorEaseSeconds = 0.15f, FreeFloorDiscM = 4f;
         float floorEased, floorVel; int floorFrame = -10;
 
-        void Start() { targetHeight = height; Place(); }
+        // Match the Car Park reference framing at the standard 32-degree field of view.
+        internal const float RadarLockHeight = 97f;
+        const float RadarLockPitch = 55f;
+        float startingRadarPitch;
+        bool radarZoomWasLocked;
+        void Start() { targetHeight = height; startingRadarPitch = pitch; Place(); }
         void OnValidate() { targetHeight = height; Place(); }
 
         void Update()
         {
+            var debug = OpenZ.Replay.DebugSession.For(ZGame.I);
+            bool debugHelp = debug?.HasHelpOverlay == true;
+            bool reviewScroll = debug?.CanScrollReviewCamera == true;
+            if (debugHelp && !reviewScroll) return;
+            var replay = ZGame.I ? ZGame.I.Replay : null;
+            bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
+            if (replay)
+            {
+                if (replay.Perspective != null || OpenZ.Multiplayer.DuelRuntime.I?.Menus.ReplayAllowsCameraInput != true) return;
+            }
+            else
+            {
+                if (!debugCamera && (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused || OpenZ.Multiplayer.DuelRuntime.CapturesInput)) return;
+                var duel = OpenZ.Multiplayer.DuelRuntime.I;
+                if (duel && duel.MatchGhost && duel.GhostFollowing) return;
+            }
             if (!Application.isPlaying) { Place(); return; }
             if (OzFpsView.HoldsCamera) return;                                                   // 1.4 fps_view: the first-person view has the camera (View/OzFpsView.cs); false while it is off
             if (targetHeight < 0) targetHeight = height;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            if (debugCamera)
+            {
+                if (debugHelp || debug.EditingText) kb = null;
+                if (debugHelp || mouse != null && debug.OverPanel(mouse.position.ReadValue())) mouse = null;
+            }
+            if (replay)
+            {
+                var events = UnityEngine.EventSystems.EventSystem.current;
+                if (events)
+                {
+                    var selected = events.currentSelectedGameObject;
+                    if (selected && selected.TryGetComponent<UnityEngine.UI.InputField>(out var field) && field.isFocused) kb = null;
+                    if (events.IsPointerOverGameObject()) mouse = null;
+                }
+            }
             Vector2 dir = Vector2.zero;
-            if (InputLocked)
+            if (!replay && InputLocked && !reviewScroll)
             {
                 if ((kb != null && kb.anyKey.isPressed) || (mouse != null && Mathf.Abs(mouse.scroll.ReadValue().y) > 0.01f)) LockedInputs++;
                 kb = null; mouse = null; flying = false;
@@ -195,15 +231,28 @@ namespace OpenZ
                 bool rightScroll = OzRightDrag.Scrolling(mouse);                                                 // 1.4 RIGHT-DRAG SCROLL: a right press dragged past a few pixels moves the map as the middle drag does (View/OzRightDrag.cs); off (default): never
                 if (rightScroll && !mouse.middleButton.isPressed) MiddleDrag(mouse.delta.ReadValue());
                 if (startMouse.x < 0) startMouse = p; else if (!mouseMoved && (p - startMouse).sqrMagnitude > 16f) mouseMoved = true;
-                if (mouseMoved && !flying && !OpenZHud.ArrangingNow && !mouse.middleButton.isPressed && !rightScroll && p.x >= 0 && p.y >= 0 && p.x <= Screen.width && p.y <= Screen.height)
+                if ((replay || mouseMoved) && !flying && !OpenZHud.ArrangingNow && !mouse.middleButton.isPressed && !rightScroll && p.x >= 0 && p.y >= 0 && p.x <= Screen.width && p.y <= Screen.height)
                 {
                     if (p.x < edgePx) dir.x -= 1; else if (p.x > Screen.width - edgePx) dir.x += 1;
                     if (p.y < edgePx) dir.y -= 1; else if (p.y > Screen.height - edgePx) dir.y += 1;
                 }
-                float wheel = OzTrackpadScroll.Wheel(this, mouse, kb, flying);                         // TRACKPAD SCROLL (OzTrackpadScroll.cs): ZOOM (default) = this wheel as before; MOVE MAP = the scroll pans, Ctrl / Cmd + scroll zooms; Ctrl / Cmd + + / - zoom
-                WheelInput(wheel, Time.unscaledDeltaTime);                                                   // v1.3 item 35: the same lines, in WheelInput (+ the notch limit per second)
             }
+            // Report panels may own clicks and drags. The wheel still belongs to the review camera.
+            var wheelMouse = reviewScroll ? Mouse.current : mouse;
+            if (wheelMouse != null && Application.isFocused)
+                WheelInput(OzTrackpadScroll.Wheel(this, wheelMouse, kb, flying, reviewScroll), Time.unscaledDeltaTime);
             UpdateConfine(kb);
+            bool radarZoom = !reviewScroll && OzRadarLoss.I && OzRadarLoss.I.Zoom;
+            if (radarZoom || radarZoomWasLocked)
+            {
+                pitch = Mathf.MoveTowards(pitch, radarZoom ? RadarLockPitch : startingRadarPitch, 150 * Time.unscaledDeltaTime);
+                if (radarZoom)
+                {
+                    targetHeight = Mathf.Clamp(RadarLockHeight, minHeight, maxHeight);
+                    freeTilt = Mathf.Clamp(freeTilt, RadarLockPitch - pitch, 89f - pitch);
+                }
+                radarZoomWasLocked = radarZoom || !Mathf.Approximately(pitch, startingRadarPitch);
+            }
             FeelStep(Time.unscaledDeltaTime, dir, kb != null && kb.shiftKey.isPressed);                 // v1.3 item 35: the same lines, in FeelStep (pan, zoom ease, free look back, yaw ease)
             Place();
         }
@@ -342,16 +391,16 @@ namespace OpenZ
 
         void OnDisable() { FreeLookOff(); if (Application.isPlaying && confineSet) { Cursor.lockState = CursorLockMode.None; confineSet = false; } }   // another camera takes over (briefing flight, cinematic modes): the free look ends with it
 
-        public void SetHeightImmediate(float h) { height = targetHeight = Mathf.Clamp(h, minHeight, maxHeight); zoomVel = 0; Place(); }
+        public void SetHeightImmediate(float h) { if (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused) return; height = targetHeight = Mathf.Clamp(h, minHeight, maxHeight); zoomVel = 0; Place(); }
 
         /// <summary>Touch and gamepad (OzTouch.cs): move the view as if the ground were dragged by px screen pixels (two fingers: their
         /// travel; a stick: against its push). Metres per pixel as the middle-button drag measures them at the screen centre, the
         /// up / down travel divided by the sine of the pitch (the ground is seen at a slant), so the point under the fingers stays
         /// under them. A fly-to or a follow ends, as for a pan key; the map limits apply as always (Place). Ignored while the
         /// ending holds the view.</summary>
-        public void DragPixels(Vector2 px)
+        public void DragPixels(Vector2 px, bool reviewScroll = false)
         {
-            if (!Application.isPlaying || InputLocked) return;
+            if (!Application.isPlaying || InputLocked && !reviewScroll) return;
             float sin = Mathf.Max(0.3f, Mathf.Sin(pitch * Mathf.Deg2Rad));
             float mPerPx = 2f * height * Mathf.Tan(16f * Mathf.Deg2Rad) / Mathf.Max(1, Screen.height) / sin;
             var mv = new Vector3(-px.x, 0f, -px.y / sin) * mPerPx;
@@ -360,9 +409,9 @@ namespace OpenZ
         }
 
         /// <summary>Touch and gamepad: zoom by a factor of the height (under 1 = closer), eased and limited like the wheel.</summary>
-        public void ZoomBy(float factor)
+        public void ZoomBy(float factor, bool reviewScroll = false)
         {
-            if (!Application.isPlaying || InputLocked || factor <= 0f) return;
+            if (!Application.isPlaying || InputLocked && !reviewScroll || factor <= 0f) return;
             if (targetHeight < 0) targetHeight = height;
             targetHeight = Mathf.Clamp(targetHeight * factor, minHeight, maxHeight);
         }
@@ -371,6 +420,14 @@ namespace OpenZ
         /// metres the focus stops short of the north edge, and may go farther south, at the widest zoom (eased in from 70 m). Set by the
         /// level (OzL16Outskirts); 0 elsewhere.</summary>
         [System.NonSerialized] public float northCut, southGive, sideCut;
+
+        internal void FocusGhostView(Vector3 observedFocus, float observedHeight)
+        {
+            focus = observedFocus;
+            height = targetHeight = observedHeight;
+            zoomVel = 0;
+            flying = false;
+        }
 
         public void Place()
         {

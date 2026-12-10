@@ -39,6 +39,8 @@ namespace OpenZ.Sim
         /// calls it). Refused while the rule is off ('Zod exact') or without DV21's queue.</summary>
         public bool SetBuildingRepeatQueue(Team team, ZObject b, bool on)
         {
+            // OpenZ duel command: RepeatQueue
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.RepeatQueue, Enabled = on });
             if (!RepeatQueueDeviation || !FifoQueueDeviation || !Owns(team, b) || !b.IsProducer) return false;
             b.RepeatQueue = on; Emit(ZEventType.ProductionChanged, b); return true;
         }
@@ -62,7 +64,7 @@ namespace OpenZ.Sim
             {
                 string next = Queue[0];
                 Queue.RemoveAt(0);
-                if (ZBuildLists.InList(Type, BuildLevel, next)) { SetBuildingProduction(next); return true; }
+                if (ZBuildLists.InList(Type, BuildLevel, next) && World.DuelAllowsUnit(next)) { SetBuildingProduction(next); return true; }
                 World.RepeatQueueSkips++;
             }
             return true;

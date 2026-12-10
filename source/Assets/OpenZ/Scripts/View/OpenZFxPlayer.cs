@@ -525,7 +525,6 @@ namespace OpenZ
             {
                 riseK = 0.8f + 0.45f * Rand(); lifeK = 0.85f + 0.35f * Rand(); sizeK = 0.85f + 0.32f * Rand(); dens = 0.78f + 0.32f * Rand();
                 tone = Color.Lerp(new Color(0.8f, 0.79f, 0.78f, 1f), new Color(1.1f, 1.02f, 0.88f, 1f), Rand());
-                if (OzL10LifeR3.PuffLive) tone = Color.Lerp(new Color(0.95f, 0.98f, 1.02f, 1f), new Color(1.04f, 1.05f, 1.07f, 1f), tone.r - 0.8f);   // 1.6 kit l10_u7u8 round 3: snow powder, never tan
                 float la = Rand() * 6.2831853f; lean = new Vector3(Mathf.Cos(la), 0f, Mathf.Sin(la)) * (0.12f + 0.6f * Rand());
                 if (L.channel == "blast_smoke") { chB = Ch("blast_smoke_b"); chC = Ch("blast_smoke_c"); mixB = 0.15f + 0.5f * Rand(); mixC = 0.1f + 0.45f * Rand(); }
             }
@@ -733,7 +732,7 @@ namespace OpenZ
                 }
                 EmitGolden(OpenZFxCatalog.M12Fire, at, onWater ? s * 0.35f : s);
                 EmitGolden(OpenZFxCatalog.M12BlastCore, at, onWater ? s * 0.55f : s);        // fx_look: small hot core (was M12Core: a white disc)
-                if (!onWater) EmitGolden(OpenZFxCatalog.M12BlastSmoke, at, s, 1f, airBurst ? OzShuttleBreakup.AirBurstSmoke : OzL10LifeR3.BlastPuff);   // 1.6 kit l10_u7u8 round 3: white / blue-white powder on level 10 (null elsewhere)   // K256e: an air burst's smoke is dark               // fx_look: billowing lit smoke that darkens
+                if (!onWater) EmitGolden(OpenZFxCatalog.M12BlastSmoke, at, s, 1f, airBurst ? OzShuttleBreakup.AirBurstSmoke : OzL10LifeR3.BlastPuff);
             }
             EmitGolden(OpenZFxCatalog.M12Sparks, at, s);                                     // the additive "squares"
             if (!mirror) BlastEmbers(at, gy, s);                                             // fx_look: burning bits thrown high
@@ -761,9 +760,8 @@ namespace OpenZ
                 float I0 = ((large ? OpenZFxCatalog.LegLightBaseLarge : OpenZFxCatalog.LegLightBase) + vr * OpenZFxCatalog.LegLightPerVr) * (hero ? OpenZFxCatalog.LegLightHeroMul : 1f);
                 float range = vr * (large ? OpenZFxCatalog.LegLightRangeLarge : OpenZFxCatalog.LegLightRange) * (hero ? OpenZFxCatalog.LegLightRangeHeroMul : 1f);
                 float life = hero ? OpenZFxCatalog.LegLightLifeHero : large ? OpenZFxCatalog.LegLightLifeLarge : OpenZFxCatalog.LegLightLife;
-                float wk = WinterDayBlastK();                                                   // 1.6 kit l10_polish_life DAY 2 Dec: the "flashing rock" (OpenZFxPlayer.WinterDay.cs)
-                AddLight(at + Vector3.up * OpenZFxCatalog.BlastLightLift, hot, I0 * OpenZFxCatalog.BlastLightGain * Mathf.Lerp(1f, WinterDayBlastPower, wk), range * OpenZFxCatalog.BlastLightRangeMul,
-                    life * OpenZFxCatalog.BlastLightLifeMul, OpenZFxCatalog.LegLightDecayPow, 0f, wk < 0.5f);   // fx_v2: lifted, stronger, longer
+                AddLight(at + Vector3.up * OpenZFxCatalog.BlastLightLift, hot, I0 * OpenZFxCatalog.BlastLightGain, range * OpenZFxCatalog.BlastLightRangeMul,
+                    life * OpenZFxCatalog.BlastLightLifeMul, OpenZFxCatalog.LegLightDecayPow, 0f, true);   // fx_v2: lifted, stronger, longer
             }
             if (legGlow)
             {
@@ -795,11 +793,9 @@ namespace OpenZ
             // glow clouds: 3 (hero 4), delay 18 i ms, (large 285 : 230) + 70 i ms, vr (18 - 2 i) -> vr (30 - 3 i) px
             var cloud = Ch("leg_cloud");
             int clouds = hero ? 4 : 3;
-            float cg = Mathf.Lerp(1f, WinterDayCloudGain, WinterDayBlastK());                 // 1.6 kit l10_polish_life DAY 2 Dec: the additive glow clouds on day snow (OpenZFxPlayer.WinterDay.cs)
             for (int i = 0; i < clouds; i++)
             {
                 var c = i == 1 ? hot : OpenZFxCatalog.LegCloudColors[Mathf.Min(i, 3)];
-                c = new Color(c.r * cg, c.g * cg, c.b * cg, c.a);
                 EmitP(cloud, new Vector3(at.x, at.y + i * 0.08f, at.z), new Vector3(0f, 0.08f + i * 0.04f, 0f),
                     (large ? 0.285f : 0.23f) + i * 0.07f, vr * (18f - 2f * i) * px, c, 1f, i * 0.018f);
             }
@@ -1116,6 +1112,7 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ projectiles
         sealed class Proj
         {
+            public bool classicMlrs;
             public bool active; public FxWeapon w; public FxProjectileSpec spec;
             public Vector3 pos, vel, prev; public float age, life, g, smokeRemainder, legTimer, spinX, spinZ; public int legStep, index;
             public bool ease; public Vector3 from, to;
@@ -1234,16 +1231,20 @@ namespace OpenZ
         /// <summary>A projectile flying over the sim's missile delay (M12 projectile(): v = (target - from) / t, v.y += g t / 2) with
         /// its launch flash. Rockets: continuous exhaust flame x15, M12 smoke puffs every .05 s, LEG halo + sparkle trail. Shells:
         /// dark body, hot rear tracer, tank x2.2. Grenades: spinning grenade.glb x1.55. The sim's detonation calls Blast().</summary>
-        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false)
+        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false,
+            bool straight = false, float classicMlrsLift = 0f, float bodyScaleMultiplier = 1f)
         {
             var spec = OpenZFxCatalog.ProjectileOf(w);
+            spec.bodyScale *= bodyScaleMultiplier;
+            if (straight && w == FxWeapon.Mlrs) spec.legTrail = false;
             // the sim's missile delay (ZEvent.value = explodeTime - time) is in sim seconds; ZGame runs the sim at gameSpeed
             // (ZGame.cs:106, the bot match plays at 4x), so the flight must last delay / gameSpeed real seconds to land on the blast
             duration = RealFlight(duration, ZGame.I ? ZGame.I.gameSpeed : 1f);
-            float g = OpenZFxCatalog.GravityOf(w);
-            float lifted = ShotClearance.LiftGravity(from, to, duration, g, w == FxWeapon.Grenade ? 0.3f : ShotClearance.Margin);
+            float g = straight ? 0f : OpenZFxCatalog.GravityOf(w);
+            float lifted = straight ? 0f : ShotClearance.LiftGravity(from, to, duration, g, w == FxWeapon.Grenade ? 0.3f : ShotClearance.Margin);
             bool over = !arc && w != FxWeapon.Grenade && w != FxWeapon.Mlrs && ShotLine.FlightOver(from, to, g * duration * duration * 0.5f);   // shots_over_walls: its own arc, no lift, drawn over the wall
             if (arc || (!over && ShotLine.RaisesArc(w, from, g, lifted, duration))) g = lifted;       // arcing fire only (bullets_straight: a direct shell or rocket ends on what it meets, View/ShotLine.cs)
+            if (classicMlrsLift > 0f) g = 8f * classicMlrsLift / (duration * duration);
             var dir = to - from; var heading = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward;
             if (w != FxWeapon.Grenade)
             {
@@ -1254,12 +1255,13 @@ namespace OpenZ
             foreach (var x in projs) if (!x.active) { p = x; break; }
             if (p == null) { if (projs.Count >= OzAirShots.MaxLive) { p = OzAirShots.On ? OldestProjectile() : null; if (p == null) return; } else { p = new Proj(); projs.Add(p); } }   // K337: full = the oldest ends first (was: the new one was not drawn)
             p.active = true; p.w = w; p.spec = spec; p.pos = p.prev = from; p.age = 0f; p.life = duration; p.g = g; p.over = over;
+            p.classicMlrs = classicMlrsLift > 0f;
             p.vel = (to - from) / duration; p.vel.y += g * duration * 0.5f;
             p.ease = ease && RocketEasing && w != FxWeapon.Grenade; p.from = from; p.to = to;
             p.simEnd = p.ease ? NextSimEnd : -1; NextSimEnd = -1;
             if (p.ease) p.vel *= RocketEaseStart / (1f - RocketEaseRamp * (1f - RocketEaseStart) * 0.5f);   // out of the tube slower
             p.smokeRemainder = 0f; p.legTimer = 0f; p.legStep = 0; p.spinX = Rand() * 6.28f; p.spinZ = Rand() * 6.28f; p.index = serial++;
-            TubeLaunch(p, from);                                                                       // k87b, item 148: an MLRS rocket is bound to the tube it leaves (View/OpenZFxPlayer.TubeExit.cs)
+            if (!straight) TubeLaunch(p, from);                                                                       // k87b, item 148: an MLRS rocket is bound to the tube it leaves (View/OpenZFxPlayer.TubeExit.cs)
             if (OzAirShots.On) OnAirLaunch(p, to);                                                     // K337: bound to its round at the flying shuttle (OpenZFxPlayer.AirShots.cs)
         }
 
@@ -1284,6 +1286,20 @@ namespace OpenZ
         }
 
         /// <summary>Tough bazooka back-blast (CombatView.cs:130-135): launch flash out of the rear + dust + pop.</summary>
+        internal void ClassicMlrsExhaust(Vector3 port, Vector3 aft)
+        {
+            var smoke = Ch(OpenZFxCatalog.TrailCh);
+            var right = Vector3.Cross(Vector3.up, aft).normalized;
+            for (int i = 0; i < 8; i++)
+            {
+                float t = i / 7f;
+                var velocity = aft * Mathf.Lerp(4.9f, 1.6f, t) + Vector3.up * (.12f + t * .65f)
+                    + right * (i % 2 == 0 ? .22f : -.22f);
+                EmitP(smoke, port + aft * (t * .22f), velocity, .54f + t * .52f,
+                    .32f + t * .51f, OpenZFxCatalog.TrailColor, .82f, t * .075f);
+            }
+        }
+
         public void BackBlast(Vector3 back, Vector3 backwards)
         {
             LaunchFlash(back, backwards, 0.6f);
@@ -1317,9 +1333,9 @@ namespace OpenZ
                 }
                 else if (p.age >= p.life) { p.active = false; continue; }                 // the sim's MissileExploded draws the blast
                 p.prev = p.pos;
-                if (p.ease)
+                if (p.ease || p.classicMlrs)
                 {
-                    float u = EaseProgress(p.age / p.life);
+                    float u = p.ease ? EaseProgress(p.age / p.life) : Mathf.Clamp01(p.age / p.life);
                     var q = Vector3.LerpUnclamped(p.from, p.to, u); q.y += p.g * p.life * p.life * 0.5f * (u - u * u);
                     if (dt > 1e-5f && (q - p.prev).sqrMagnitude > 1e-10f) p.vel = (q - p.prev) / dt;   // resting on the impact point: keep its heading
                     p.pos = q;
@@ -1805,7 +1821,6 @@ namespace OpenZ
             float r = (OpenZFxCatalog.GroundLightRadiusBase + OpenZFxCatalog.GroundLightRadiusPerS * s) * radiusMul;   // 1.3 item 32: a grenade drawn bigger reaches x k (same strength)
             float w = blast ? Mathf.Min(OpenZFxCatalog.GroundLightMaxWBlast, OpenZFxCatalog.GroundLightWPerSBlast * s)   // fx_look
                             : Mathf.Min(OpenZFxCatalog.GroundLightMaxW, OpenZFxCatalog.GroundLightWPerS * s);
-            w *= Mathf.Lerp(1f, WinterDayGroundGain, WinterDayBlastK());                         // 1.6 kit l10_polish_life DAY 2 Dec: the additive ground light on day snow = the "flashing rock" (OpenZFxPlayer.WinterDay.cs)
             if (!blast)
                 foreach (var f in flashes)   // 10 shots/s guns: refresh a fresh flash close by instead of rebuilding a mesh
                     if (f.active && f.age < 0.08f && (f.c - flat).sqrMagnitude < 2.25f) { if (w > f.w0) { f.w0 = w; f.age = 0f; } return; }
@@ -1820,7 +1835,7 @@ namespace OpenZ
         public void Scorch(Vector3 at, float s, int priority = 1)
         {
             if (!scorchMarks || s <= 0f || !float.IsNaN(UeFlatY)) return;   // 1.5 kit explosions_in_game_1_5: no scorch on the ground under a roof beat
-            if (OzL10LifeR3.DentDecal(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s))) return;   // 1.6 kit l10_u7u8 round 3: a dent mark on level 10's snow
+            if (OzL10LifeR3.DentDecal(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s))) return;
             if (ScorchDecals.Available)
             {   // combatview: ONE scorch system (ScorchDecals: conforming grid, random size x0.7-1.4 / rotation / variant, same M12 lives)
                 ScorchDecals.Add(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s), (ScorchKind)Mathf.Clamp(priority, 0, 2));

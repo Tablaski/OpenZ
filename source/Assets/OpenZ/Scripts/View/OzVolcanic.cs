@@ -18,16 +18,16 @@ namespace OpenZ
 
         // ---- dust: dark grey-brown ash in the place of the desert's tan
         public static readonly Color DustAsh = new Color(0.40f, 0.36f, 0.33f);
-        /// <summary>The dust of every blast, shell and landing: ash on level 7, the given colour on the other levels.</summary>
-        public static Color Dust(Color other) => Here ? DustAsh : OzWinter.RulesHere ? OzWinter.DustSnow : other;   // 1.6 kit l10_u2 (level 10 winter rules)
+        /// <summary>The dust of every blast, shell and landing takes the ground's biome tint.</summary>
+        public static Color Dust(Color other) => DustTint ?? other;
         /// <summary>The tint OpenZFxPlayer.EmitGolden takes for the dust layer (null = the layer's own colour).</summary>
-        public static Color? DustTint => Here ? DustAsh : OzWinter.RulesHere ? OzWinter.DustSnow : (Color?)null;   // 1.6 kit l10_u2 (level 10 winter rules)
+        public static Color? DustTint => Here ? DustAsh : OzWinter.RulesHere ? OzWinter.DustSnow : (Color?)null;
         public static readonly Color32 FallbackDust = new Color32(102, 92, 84, 255);
 
         // ---- stone chunks: grey in the place of the desert's brown (the hut's own grey)
         public static readonly Color StoneGrey = new Color(0.34f, 0.31f, 0.29f);
-        /// <summary>The colour of flying stone: grey on level 7, the given colour on the other levels.</summary>
-        public static Color Stone(Color other) => Here ? StoneGrey : OzWinter.RulesHere ? OzWinter.StoneBasalt : other;   // 1.6 kit l10_u2 (level 10 winter rules)
+        /// <summary>The colour of flying stone takes the ground's biome tint.</summary>
+        public static Color Stone(Color other) => Here ? StoneGrey : OzWinter.RulesHere ? OzWinter.StoneBasalt : other;
 
         // ---- the small maps (OpenZMinimap.Palette, OzLevelPreview.Bake)
         public static readonly Color32 MiniGround = new Color32(98, 84, 72, 255), MiniRoad = new Color32(126, 114, 102, 255),
@@ -40,7 +40,7 @@ namespace OpenZ
         /// own when the kit has it, else the city's grey, never the desert's sand.</summary>
         public static string PortraitBg(string level)
         {
-            if (OzCity.Is(level)) return "city";
+            if (OzCity.Is(level) || level == "L19") return "city";
             if (level != Level) return "desert";
             return OzKit.GetSprite("Portrait/portrait_bg_" + PortraitBgName) != null ? PortraitBgName : "city";
         }

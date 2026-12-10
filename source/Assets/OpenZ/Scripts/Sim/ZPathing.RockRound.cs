@@ -55,6 +55,7 @@ namespace OpenZ.Sim
         /// whether the way through really crosses a rock; false = nothing to choose (a clear line without the rocks).</summary>
         public bool RockMeasure(bool robot, int sx, int sy, int ex, int ey, out double through, out double round)
         {
+            using var profile = ZRuleProf.ProfileTerrain(ZRuleProf.Rocks);
             through = round = -1;
             var pf = W.Path;
             if (pf.DirectPathPossible(sx, sy, ex, ey, robot, false)) return false;          // a clear line without the rocks: nothing to choose

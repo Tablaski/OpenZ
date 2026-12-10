@@ -20,6 +20,7 @@ namespace OpenZ.Sim
         /// <summary>ZWorld.SendWaypoints hook (player and bot orders).</summary>
         public void OnOrder(ZObject o)
         {
+            o.PS.groupTravel = null;
             GroupOrderReset(o);                                                            // DV44: a new order: the old group's rules no longer apply (ZCommit.Settle.cs)
             PassReset(o);                                                                  // DV105: nor the last order's passing state (ZOvertake.cs)
             if (!Enabled || o.Waypoints.Count != 1 || !o.CanMove) return;
@@ -49,7 +50,12 @@ namespace OpenZ.Sim
                     if (Separable(oj) && oj.Waypoints.Count == 1 && oj.Waypoints[0].mode == WpMode.Move && oj.Waypoints[0].x == px && oj.Waypoints[0].y == py)
                         group.Add(oj);
                 }
-                if (group.Count >= 2) { SpreadGroup(group, px, py); ContactOrder(group, px, py); }   // DV105: a group order with an enemy near the clicked point: today's rules for all of it (ZOvertake.cs)
+                if (group.Count >= 2)
+                {
+                    SpreadGroup(group, px, py);
+                    ContactOrder(group, px, py);
+                    AssignGroupTravel(group, px, py);
+                }
             }
             pendingOrders.Clear();
         }
@@ -122,7 +128,7 @@ namespace OpenZ.Sim
                 {
                     if (Reach.Comp(tx, ty, robot, nr) != comp) continue;
                     var (x, y) = ZReach.FootCentre(tx, ty, robot);
-                    if (x == px && y == py) continue; if (robot && W.ColdSlotWet(px, py, x, y)) continue;   /* 1.6 kit l10_robot_freeze (N41): a group move to land gives no robot an arrival spot in a snow map's open water (Sim/ZWorld.ColdSwim.cs); off: false */
+                    if (x == px && y == py) continue;
                     if (KeepClearAt(x, y) is ZLane kc && !(spreadLive && kc.Short)) continue;  // never park the group on a bridge, its approach or its mouth (pathing v3: live spots ignore DV44's short lanes)
                     long d = (long)(x - px) * (x - px) + (long)(y - py) * (y - py);
                     var cl = W.Clearance;                                                       // DV22: spots clear of a building's margin first

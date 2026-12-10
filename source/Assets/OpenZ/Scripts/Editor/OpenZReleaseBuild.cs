@@ -29,7 +29,7 @@ namespace OpenZ.EditorTools
     {
         public const string Define = "OZ_RELEASE";
         public const string ReleaseCompany = "OpenZ";
-        static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L07_Volcanic", "L10_TheWall", "L16_Jungle", "L17_CarPark", "L18_BridgeGame" };
+        static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L07_Volcanic", "L16_Jungle", "L17_CarPark", "L18_BridgeGame" };
         internal static bool Building;
         /// <summary>A letter after the day tag for a second private test build on one day (release\OpenZ_&lt;tag&gt;&lt;suffix&gt;); empty by
         /// default. Only the folder names change: bundleVersion stays the day tag, so the in-game version text still reads the build day.</summary>
@@ -53,7 +53,7 @@ namespace OpenZ.EditorTools
             // ---- pre-flight
             var scenes = Array.ConvertAll(Array.FindAll(EditorBuildSettings.scenes, e => e.enabled), e => e.path);
             var missing = RequiredScenes.Where(r => !scenes.Any(s => Path.GetFileNameWithoutExtension(s) == r)).ToArray();
-            if (missing.Length > 0) return Fail("Build Settings scenes miss " + string.Join(", ", missing) + " (Intro, MainMenu, L02_Desert, L07_Volcanic, L10_TheWall, L16_Jungle, L17_CarPark, L18_BridgeGame must be enabled)");
+            if (missing.Length > 0) return Fail("Build Settings scenes miss " + string.Join(", ", missing) + " (Intro, MainMenu, L02_Desert, L07_Volcanic, L16_Jungle, L17_CarPark, L18_BridgeGame must be enabled)");
             string introSrc = Path.Combine(Application.dataPath, "OpenZ/Scripts/Intro/OzIntroData.cs");
             if (File.Exists(introSrc) && !File.ReadAllText(introSrc).Contains("PlayerPrefs.GetInt(Pref, 0) == 1"))
                 return Fail("the intro default is not OFF in OzIntroData.cs (expected PlayerPrefs.GetInt(Pref, 0) == 1)");
@@ -356,7 +356,7 @@ namespace OpenZ.EditorTools
 $@"{OzVersion.Display(d)}
 ==============================
 A faithful fan tribute remake of Z by The Bitmap Brothers (1996), made for its 30th anniversary.
-Free and non-commercial. Six maps: Z level 2 (desert), Z level 7 (volcano), Z level 10 ""The Wall"" (winter), Z level 16 (jungle), Z level 17 ""Car Park"" (city) and Z level 18 ""Bridge Game"" (city).
+Free and non-commercial. Five maps: Z level 2 (desert), Z level 7 (volcano), Z level 16 (jungle), Z level 17 ""Car Park"" (city) and Z level 18 ""Bridge Game"" (city).
 
 START
 - Run OpenZ.exe. The game opens full screen at your screen's resolution (Alt+Enter or OPTIONS > FULLSCREEN for a window).
@@ -366,48 +366,83 @@ START
 - CONTROLS in the main menu lists every key and lets you change them. OPTIONS holds music, screen and game settings.
 
 SYSTEM
-- Windows 10 / 11, 64-bit, a DirectX 12 graphics card. About 7 GB on disk.
+- Windows 10 / 11, 64-bit, a DirectX 12 graphics card. About 5 GB on disk.
 - Settings are stored per Windows user. A log for bug reports is written to
   %USERPROFILE%\AppData\LocalLow\OpenZ\OpenZ\Player.log
 - If the game crashes or is closed by force, the log of that session is kept at the next start (the last 10) in
   %USERPROFILE%\AppData\LocalLow\OpenZ\OpenZ\CrashLogs
   Please attach the newest file from there to a bug report. The game itself sends nothing anywhere.
 
-NEW IN 1.6
+NEW IN 1.5
 New:
-- A new winter level, THE WALL (level 10): a frozen land cut by open water, where only a few ice fords lead across. Robots walk over the ice and the jeep crosses freely; a light tank gets over a ford twice and sinks the third time, every other vehicle gets over once and sinks the second time, until the ice has healed after some minutes; and any vehicle heavier than a light tank that stops on the ice breaks it. Cracks and the lamps beside the fords (green, amber, blinking red) show what the ice can still carry.
-- Your own order takes a vehicle over a cracked ford, at its own risk; a ford with a fresh hole in it is closed to vehicles until it has frozen over. Hold Ctrl and right-click a ford to break its ice: units with explosives shell it, Pyros burn it through, and grenades and rockets that burst on it wear it too.
-- A vehicle that breaks through goes down in a burst of water, ice and snow dust, its driver has a last word, and the ship's computer reports the loss. Robots swimming in the icy water freeze after about 14 seconds; a blue thermometer over each one shows how cold it is.
-- Snow weather on THE WALL: snowfall that can grow into a storm, drifting snow and the northern lights at night; on the blue side the battle opens at midnight. Penguins, white hares and terns live along its shores.
-- On snowy ground, vehicles that stand still slowly gather snow on their roofs and decks; shots, hits and a wreck knock it off.
-- Two new briefings for THE WALL, one for each side, a Christmas line for the blue general's win, new lines of both generals on its level card, a short flyby on the card and its own loading picture. With the SHUTTLE option on (EASY, MEDIUM) it starts with your shuttle near your fort.
-- Three winter flybys of THE WALL in the main menu; from 1 December to 31 January the menu opens on one of them.
-- On 24, 25 and 31 December and on 1 January the pines of the snow levels carry Christmas ornaments and warm lights.
-- Grunts, Lasers and Snipers hurry for a moment when they are hit while walking: about a quarter faster for 2 seconds at most, then a rest of about 9 seconds.
-- New voice lines in the style of Z: more robots answer with the classic reporting line when selected, and squads in trouble have new calls for help.
-- The crane's driver can now get out, like a tank's: select the crane and press EXIT; the empty crane can be taken by any robot. (Not while it is repairing.)
-- OPTIONS > MAIN has a new INTERFACE volume for button clicks, menu and message sounds; 0 turns them off. It starts at 100 %, as loud as before.
-- OPTIONS > GAME: a new row TERRITORY BORDERS. NONE (the default) shows nothing, as before; DOTTED LINES draws rows of dots along the territory borders in the owner's colour, grey for ground nobody holds; STROKE lays a soft band of the owner's colour along each frontier.
-- OPTIONS > GAME: a new row GROUPED RANGE. ON (the default) joins the range rings of a selected group into one outline round all its units instead of many overlapping circles; OFF draws the rings as before. Guns keep their own rings.
-- OPTIONS > GRAPHICS: three new rows, each starting on the look and behaviour you know. HEAT GUARD 30 FPS: the game has always held 30 frames a second while the graphics card is over 90 C; now it says so at the top of the screen, and you can turn the guard off. ANTI-ALIASING (FULL, SMAA ONLY, MSAA ONLY): on a very sharp screen one of the two edge smoothers is often enough. MIST DETAIL (FULL, LIGHT): LIGHT draws the mist with less work.
-- The repair station sends the orange light of the bridge repair from its crane into the vehicle it repairs.
-- UNIT EDITOR: a new background, Arctic, the deep snow of THE WALL with tracks, footprints and snow on parked vehicles, and its own SNOW COVER, SNOW ON VEHICLES and SNOWFALL settings.
+- A new city level, BRIDGE GAME (level 18), the last card after level 17: the three long bridges in the middle lie blown up from the start, robots wade across, vehicles go round over the one bridge still standing, a crane can rebuild a bridge; a ruined harbour, half-sunk tower stumps and rusty containers in the water, the city's night storm, a briefing for each side, a line of each general on the level card, and an empty BIZON and MAMMOTH to take.
+- UNIT EDITOR: two big tanks, the MAMMOTH and the BIZON, each driven by a Psycho, with their own voice lines, real moving tracks with worn, dusty links, lamps and glowing team strips at night, and dozens of flying pieces when destroyed. No factory builds them: place them in the Unit editor, or take the empty ones that wait on level 18.
+- UNIT EDITOR: the MAMMOTH fires from two heavy barrels in turn and rams an enemy vehicle with a crew that comes close in front of it, rolling it onto its back. Enemy robots caught behind the rolling hull are crushed.
+- UNIT EDITOR: the BIZON, the toughest and slowest tank of all, never backs away: it climbs onto an enemy vehicle or ground gun right in front of it, rides over it and crushes it flat. It is the only vehicle that can cross water, and even lava, which slowly burns it.
+- Soft shadows of passing clouds drift across the battlefield by day and fade out at night and in the rain.
+- Forts show their damage stage by stage: soot, cracks, breaches, broken parapets, smoke and fire, until a heavy ruin stands just before the fort falls.
+- The big cannon on a fort's roof goes up in a towering geyser of fire with a column of flame and a shake of the screen when it is shot off a standing fort, and after a won battle the beaten fort's cannon is blown off before the final talk, leaving a burning ruin.
+- Crocodile attacks: no more siren. A robot of yours nearby calls out a warning instead, in one of six lines.
+- UNIT EDITOR: a DAY / NIGHT switch under BACKGROUND, track prints and dust on the Desert dunes and Snow field floors, and an eye button in the top right corner that hides and shows the whole interface, like F10.
+- TACTICAL PAUSE in OPTIONS (on by default): press Space to freeze time, look around, give orders and change production, then Space again to go on. Switched off, Space goes to the last message as before.
+- UNIT EDITOR: seven test explosions on the SPECIAL tab (COLUMN, FUEL, CHAIN, GEYSER, FLAK, SHOCK, BURST): drag one onto the field, or click it and then the field.
+- Now and then a vehicle or gun that blows up in view goes up in one of four big new explosions, the heavy tank, the MAMMOTH and the BIZON every time (jeeps, light tanks, the GATLING and the GUN never), a turret thrown high may burst in the air, and every destroyed building sends out a shock wave.
+- OPTIONS > GRAPHICS: a new row 3D PICTURE (SHARP, SOFT, SOFTEST) sets how small GRAPHICS QUALITY LOW draws the battlefield; menus and text stay sharp. LOW only, not on the Mac.
+- OPTIONS > GAME: a new row ROBOT SIZE, under VEHICLE SIZE, draws the robots smaller, down to 60 %; only the look changes. The default is 100 %, as before.
+- A repaired bridge comes back with see-through orange pieces flying into place like a puzzle while orange light sweeps over it; a repaired factory, radar or repair station comes back the same way.
+- Every river, canal and swamp reflects the glitter of the sun and the light of fires and explosions, softly in battle and brighter in the briefings; the ripples on levels 17 and 18 are low and calm.
+- The OpenZ Launcher (Windows), a small program in the game folder: start the game with it, and from the next version on it downloads, checks and installs each new version by itself; settings and saves stay as they are.
+- A squad losing people on your screen calls for help on the radio with real urgency while the fight is still on, never after it has fallen or the duel is won.
+- Machine gun and sniper bullets that hit sound like hits: one sound on a robot, another on metal, another on a building.
+- Water mirrors the bridges, banks and units in it, and rockets and shells landing in it throw up white spray.
 Changed:
-- The GENERAL rank can now be reached: the speed score gets a head start of one minute on MEDIUM, two on HARD and three on MAYHEM (EASY counts as before), and results you saved earlier are counted again by the same rule.
-- The repair station fits the big tanks: the heavy tank stands inside, and the MAMMOTH and the BIZON are repaired on the apron in front of it.
-- Big battles run faster: destroyed units are cleared away sooner (wrecks, craters and scorch marks stay), units far from your view cost less, and the pointer, the water mirror and big armies need less work; nothing looks or plays differently.
-- Every driver who stands up in a hatch holds a gun, the MAMMOTH and BIZON drivers and an Electrobot at the wheel included; veteran drivers come up four times less often, then fire and can be sniped like any driver.
-- Finer stun arcs on the hull of a stunned vehicle, a smoother Pyro flame, a red thermometer over robots in lava, and a destroyed gatling's head lands in about a second instead of spinning in the air.
-- The head thrown off a destroyed gun is now a solid piece of wreckage; in open water it splashes and sinks.
-- The shuttle's two engine mouths are rebuilt: clean nozzles with glowing rings.
+- Missile cannons on fort towers fire half as fast (every 2.2 s); missile cannons on the ground are unchanged.
+- A vehicle that captures a flag and has no further order rolls a short way off it to a free spot beside the flag.
+- Captured or abandoned vehicles and guns fill into their new colour over a moment instead of switching at once.
+- Crocodiles no longer stop and slowly surface before they strike: they swim straight in and lunge.
+- When a tank or the mech blows up while its driver is still climbing out, the blast throws him clear: he lies stunned for a moment, then gets up.
+- Heavy hits knock chips of painted armour off where the shell strikes, and the chips lie on the ground for a while.
+- The smoke at a tank's muzzle and behind shells and rockets is a soft grey wisp instead of a row of white balls.
+- Level 2 has one dust devil, a tall twisting column of sand with dust swirling round its foot.
+- UNIT EDITOR: EXIT DRIVER sits in a picked tank's card, flags can stand on PLATFORM and TOWER decks and ramps, and towers and platforms collapse into concrete slabs and rubble with dust and sound.
+- The fort's mega cannon wreck now shakes the screen when it crashes down.
+- The Bizon and the Mammoth now wear desert paint like the heavy tank.
+- MINIMAL UI: the OPTIONS tip now says that in a match the MINIMAL UI key (U, see CONTROLS) switches it.
+- MINIMAL UI: in a match, H with nothing selected now switches it too, as H hides the panels in the Unit editor; with units selected, H still orders HOLD POSITION.
+- While your squad marches, the one robot nearest a flag that is not yours runs off to take it, and the one nearest an empty gun by the way goes to man it; the rest keep walking.
+- Units shoot at the guns on an enemy fort's towers as soon as the tower is within their reach, before the robots on the roof or anything else.
+- Pits and ravines lower than the ground around them no longer block sight or shots; they still cannot be crossed.
+- Bridges go down about as fast as in Z: an MLRS needs six volleys instead of eleven, and other weapons need fewer shots too.
+- A destroyed bridge goes up in a chain of blasts, a long bridge in three big charges along its span.
+- A crane repairs a bridge from the bank at its end instead of driving out onto the broken span, to a new construction sound, and you hear 'Bridge repaired' once.
+- GRAPHICS QUALITY LOW leaves out the sun and fire glints on the water and draws the far scenery more simply, to run lighter.
+- Grunts, Psychos, the jeep and the GATLING hit robots on foot harder.
+- A missile cannon takes 40 % longer to build than a howitzer: 4:11 instead of 3:02.
+- A transport ship sent to a spot where it cannot land flies to the nearest place where it can.
+- The MAMMOTH and the BIZON: the driver rides up in the hatch for most of a fight, so a good sniper can pick him off.
+- UNIT EDITOR: the zoom tools sit in the BACKGROUND box, the RED / BLUE / NEUTRAL buttons are bigger and show their team colour, the FPS counter sits in the top bar, and a paused fight darkens the corners.
+- The dark smoke of a turret bursting in the air clears in a few seconds, and a fort taken by one of your units falls without a shock wave.
+- The loading bar no longer stands still at the end: while the battlefield is built the screen says so. New loading pictures for level 2 and the CAR PARK card.
+- Mac: lighter on big screens and older Macs. Macs with Intel or AMD graphics start on LOW, and the loading screen gets the graphics ready before the battle.
 Fixed:
-- Clicking one of your buildings while units are selected now drops those units, so setting the building's rally point no longer sends them off.
-- Vehicles stay steady at a very low frame rate: their springs no longer run wild when the game runs slowly.
-- An APC carrying Pyros can now burn enemy buildings and bridges: hold Ctrl and right-click the building.
-- A vehicle at exactly 40 % health is now slowed down like any badly damaged vehicle.
-- Shots at a fort's building no longer hurt its tower guns: to destroy a tower gun, aim at the gun itself.
-- After RESTART LEVEL the game no longer runs slightly slow when ESC was pressed just as the tactical pause began: the new start always runs at normal speed.
-- CHANGES & UPDATES in the main menu lists every change, those of 1.5, 1.4, 1.3, 1.2, 1.1 and 1.0 included, and opens with the main additions of 1.6.
+- Tanks no longer lose their hatch lid when they are hit hard.
+- Crater marks fade softly into any ground, with no pale ring round the edge.
+- Shell hits leave soft scorch marks with no ring round them.
+- A tank stepping aside from a shell no longer throws up round pale balls of dust.
+- The card of a selected tank or gun names its real driver, so after a driver swap it no longer looks as if a Grunt still drives it.
+- Wrecks and wading robots sit in the water instead of on top of it.
+- A vehicle with a track over the water dips that side into it, and a turret thrown onto the river's edge goes into the water instead of lying on top of it.
+- Tanks and robots kick up the same soft dust everywhere, the Unit editor and the big tanks included, darker at night, with no round puffs.
+- UNIT EDITOR: unit names show only when you point at a unit or pick it, instead of staying stuck over every unit, and a tank on a platform ramp lies along the ramp.
+- GRAPHICS QUALITY LOW is much lighter on big screens: the battlefield is drawn at a smaller size there, while menus and text stay sharp.
+- Slow graphics chips: the first start picks GRAPHICS QUALITY LOW, LIGHTEST FOR SLOW PCS and FRAME RATE LIMIT 30 by itself; shadows and the other lightest rows are off on LOW only.
+- Linux: the game keeps a copy of your settings in its own folder and puts them back if they get lost.
+- On the jungle level the gravel paths from the factories to the roads no longer fade away when you zoom out.
+- Wrecks, thrown turrets, gun seats and the helmets and packs of fallen robots no longer hang in the air, and no fire burns in mid-air.
+- The jeep's wheels have hubcaps instead of a hole in the middle.
+- RESOLUTION: a left click picks the next larger size, a right click (or Shift + click) the next smaller one; with FULLSCREEN off the window always fits on your screen with its title bar.
+- Choosing DX11 under GRAPHICS API really starts the game on DX11 (it used to stay on DX12).
+- CHANGES & UPDATES in the main menu lists every change, those of 1.4, 1.3, 1.2, 1.1 and 1.0 included, and opens with the main additions of 1.5.
 
 EXPERIMENTAL (provided as is, not tried on real devices: tell us how it works for you)
 - Touch screen and gamepad input (the TOUCH and GAMEPAD row on the ADVANCED tab of OPTIONS).

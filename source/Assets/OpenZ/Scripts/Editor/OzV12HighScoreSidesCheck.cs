@@ -209,8 +209,7 @@ namespace OpenZ.EditorTools
                              + "{\"score\":14000,\"seconds\":600,\"kills\":1,\"side\":7},{\"score\":13000,\"seconds\":600,\"kills\":2,\"side\":-1},{\"score\":12000,\"seconds\":600,\"kills\":3,\"side\":1}]}]}";
                 Fresh("oz_hs_sides_check_c7.json", odd);
                 string l7 = Line(OzHighScores.Top("L17", GameDifficulty.Hard));
-                int g7 = OzHighScores.SpeedGain(600, GameDifficulty.Hard);                                  // 1.6 kit rank16_general: a file from before, counted again with HARD's head start
-                Check($"C7 a side that is not 0 or 1 reads as ZOD: \"{l7}\"", l7 == $"E1:ZOD:{14000 + g7}/600 E2:ZOD:{13000 + g7}/600 E3:EVILZOD:{12000 + g7}/600");
+                Check($"C7 a side that is not 0 or 1 reads as ZOD: \"{l7}\"", l7 == "E1:ZOD:14000/600 E2:ZOD:13000/600 E3:EVILZOD:12000/600");
 
                 // C8 the TOP 10 tooltip's lines
                 Fresh("oz_hs_sides_check_c8.json");

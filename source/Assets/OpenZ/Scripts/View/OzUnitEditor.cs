@@ -45,6 +45,14 @@ namespace OpenZ
     {
         public const string SceneName = "UE_Playground";
         public const string LevelId = "UE";
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void OpenFromCommandLine()
+        {
+            if (!OzResourcePackage.Compatible) return;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-oz-unit-editor") >= 0 &&
+                SceneManager.GetActiveScene().name != SceneName)
+                SceneManager.LoadScene(SceneName);
+        }
         /// <summary>Log prefix of every editor line.</summary>
         public const string Tag = "[OpenZ UnitEditor]";
         /// <summary>Seconds a flag holds after it changed its owner in the playground (spec E111; 0 in every other world).</summary>
@@ -136,6 +144,9 @@ namespace OpenZ
             Add<OzUeStatsRoot>();                                                             // P3: the STATS box, sets, table, balance, card
             Add<OzUeShellRoot>();                                                             // P4: top bar, dialogs, keys, placing, marks, files
             Add<OzUePauseLook>();                                                             // 1.5 kit ue_pause_vignette_r8: the pause's eased vignette and dim (View/OzUePauseLook.cs)
+            Add<OzBehaviorPanel>();
+            w.EnableUnitTesting();
+            Add<OzUnitTestingOverlay>();
         }
 
         void Add<T>() where T : Component
@@ -235,7 +246,6 @@ namespace OpenZ
             fails += Run("P4 drop words", log, () => OzUeWords.SelfCheck(log));                            // the drop's words clear the models and the range ring (View/OzUeWords.cs)
             fails += Run("P2 layout grid", log, () => OzUeLayoutGrid.SelfCheck(log));                      // no panel over another at every design size x UI SCALE step (UI/OzUeLayoutGrid.cs)
             fails += Run("P3 opaque cards", log, () => OzUeSolid.SelfCheck(log));                          // the floating cards' opaque backing (UI/OzUeSolid.cs)
-            fails += Run("1.6 Arctic floor", log, () => OzUeArctic.SelfCheck(log));                        // 1.6 kit ue16_arctic_backdrop: the 13th background (View/OzUeArctic.cs)
             fails += Run("P4 test round", log, () => OzUePlainChecks.SelfCheck(log));                      // the cap, RESET STATS, the leave question, the words, the loading picture (View/OzUePlainChecks.cs)
             return fails;
         }

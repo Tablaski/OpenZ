@@ -92,16 +92,16 @@ namespace OpenZ
         /// <summary>L17 quay-edge perches: (x, z, facing x, facing z) facing the water; straight quay edges with open water
         /// in front (the 9 m landing approach point over water or flat quay, never over the south bluffs), >= 2 tiles from
         /// every Zod object, >= 1.6 m from the marina moorings.</summary>
-        static readonly Vector4[] L17Perches =
+        static Vector4[] L17Perches =   // 1.6 kit l10_u7u8: level 10's terns get their own (OzL10Life.TernPlaces)
         {
             new Vector4(11f, -161.55f, 0f, -1f), new Vector4(41f, -161.55f, 0f, -1f), new Vector4(143f, -161.55f, 0f, -1f), new Vector4(159f, -161.55f, 0f, -1f),
             new Vector4(57f, -172.45f, 0f, 1f), new Vector4(77f, -172.45f, 0f, 1f), new Vector4(49f, -170.45f, 0f, 1f), new Vector4(165f, -172.45f, 0f, 1f),
             new Vector4(42.45f, -187f, -1f, 0f), new Vector4(177.55f, -187f, 1f, 0f), new Vector4(57f, -239.55f, 0f, -1f), new Vector4(69.5f, -241.55f, 0f, -1f),
         };
         /// <summary>L17 gull flock circles (x, z, radius): west harbour, east harbour, the canal through the pier.</summary>
-        static readonly Vector3[] L17GullCircles = { new Vector3(25f, -200f, 13f), new Vector3(196f, -200f, 13f), new Vector3(110f, -214f, 9f) };
-        static readonly int[] L17GullHome = { 0, 0, 1, 1, 2 };
-        static readonly bool[] L17GullStartPerched = { true, false, true, false, false };
+        static Vector3[] L17GullCircles = { new Vector3(25f, -200f, 13f), new Vector3(196f, -200f, 13f), new Vector3(110f, -214f, 9f) };
+        static int[] L17GullHome = { 0, 0, 1, 1, 2 };
+        static bool[] L17GullStartPerched = { true, false, true, false, false };
 
         // ------------------------------------------------------------------ clip layout (build_critters.py, 24 fps, frame 1 = 0 s)
         const float Fps = 24f;
@@ -238,8 +238,10 @@ namespace OpenZ
             FindWater();
             BuildObstacles();
             BuildShared();
+            bool ternsHere = OzL10Life.TernPlaces(game, level, ref L17Perches, ref L17GullCircles, ref L17GullHome, ref L17GullStartPerched);   // 1.6 kit l10_u7u8: level 17's arrays back on every other level
             if (level == "L02") { if (eagles) SpawnEagles(); if (worms) SpawnWorms(); }
             else if (OzCity.Is(level)) { if (gulls) SpawnGulls(); }
+            else if (ternsHere) { if (gulls) SpawnGulls(); }   // 1.6 kit l10_u7u8: white terns over level 10's open water
             else if (level == "L07") { if (dragons) SpawnDragons(); }                                       // level 7: lava dragons in the place of Z's volcanic pterodactyls (AmbientLife.Dragons.cs)
             FxManager.Exploded += OnExplosion; subscribed = true;
             int e = 0, g = 0; foreach (var b in birds) if (b.eagle) e++; else g++;
@@ -1507,6 +1509,7 @@ namespace OpenZ
         void Sound(string id, Vector3 p, float vol, int emitter)
         {
             if (!playSounds) return;
+            if (id == SndGullCall && OzWinter.Is(level)) id = OzL10Life.TernCall;   // 1.6 kit l10_u7u8: the tern's cry
             if (AudioEvent != null) { AudioEvent(id, p, vol); return; }
             var au = CombatAudio.I; if (!au) return;
             string[] names;

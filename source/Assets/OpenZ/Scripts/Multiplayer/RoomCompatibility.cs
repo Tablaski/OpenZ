@@ -44,6 +44,7 @@ namespace OpenZ.Multiplayer
         [Serializable] internal sealed class Map
         {
             public string Id, Grid, Layout, Scene;
+            public int BattlefieldState;
         }
 
         public int Schema;
@@ -57,7 +58,7 @@ namespace OpenZ.Multiplayer
         internal bool CanReceiveMap(Map selected)
         {
             var local = FindMap(selected.Id);
-            return local != null && (local.Grid == selected.Grid ||
+            return local != null && local.BattlefieldState == selected.BattlefieldState && (local.Grid == selected.Grid ||
                 !string.IsNullOrEmpty(local.Scene) && local.Scene == selected.Scene && local.Layout == selected.Layout);
         }
 
@@ -65,7 +66,7 @@ namespace OpenZ.Multiplayer
             RoomCompatibility.IsHash(Core) && Units != null && Units.Length <= 256 && Maps != null && Maps.Length <= 256 &&
             Units.All(unit => unit != null && RoomCompatibility.IsId(unit.Id) && RoomCompatibility.IsHash(unit.Settings)) &&
             Units.Select(unit => unit.Id).Distinct(StringComparer.Ordinal).Count() == Units.Length &&
-            Maps.All(map => map != null && RoomCompatibility.IsId(map.Id) && RoomCompatibility.IsHash(map.Grid) &&
+            Maps.All(map => map != null && map.BattlefieldState >= 0 && RoomCompatibility.IsId(map.Id) && RoomCompatibility.IsHash(map.Grid) &&
                 RoomCompatibility.IsHash(map.Layout) && (string.IsNullOrEmpty(map.Scene) || RoomCompatibility.IsHash(map.Scene))) &&
             Maps.Select(map => map.Id).Distinct(StringComparer.Ordinal).Count() == Maps.Length;
     }
@@ -154,6 +155,7 @@ namespace OpenZ.Multiplayer
                     return new RoomCapabilities.Map
                     {
                         Id = map.Id, Grid = Hash(data), Layout = Layout(ZMapData.FromJson(Utf8.GetString(data))),
+                        BattlefieldState = DuelReplica.MapStateVersion(map.Id),
 #if UNITY_EDITOR
                         Scene = Hash(UnityEditor.AssetDatabase.GetAssetDependencyHash(map.ScenePath).ToString()),
 #endif

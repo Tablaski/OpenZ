@@ -524,7 +524,7 @@ namespace OpenZ.Replay
             report.generatorStartingVehicleTypes = custom?.startingVehicleSlots;
             var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
-                DuelReplica.SchemaHash, OzForkVersion.Number,
+                DuelReplica.ReplaySchema(game.level), OzForkVersion.Number,
                 world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player);
             var skirmish = world.DebugSkirmishRules;
             var duel = world.DuelConfiguration;

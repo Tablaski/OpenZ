@@ -288,9 +288,10 @@ namespace OpenZ
             ZWorld.AheadWalkDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                      // 1.3 item 29 DV166: a squad member ahead of its leader, out of his reach, walks its own path to the goal instead of standing (Sim/ZCommit.AheadWalk.cs)
             ZWorld.ProneTargetDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;                                                  // DV122: a kneeling / lying sniper is a smaller target, the stance a rule (Sim/ZObject.ProneTarget.cs)
             bool useOpenZRules = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
-            bool winterRules = useOpenZRules && OzWinter.Is(level) && !OpenZ.Multiplayer.DuelRuntime.Active;
-            ZWorld.IceDeviation = winterRules && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
-            OzColdSwim.On = winterRules && OzColdSwim.Game;
+            bool onlineWinter = OzWinter.Is(level) && OpenZ.Multiplayer.DuelRuntime.Active;
+            bool soloWinter = OzWinter.Is(level) && useOpenZRules;
+            ZWorld.IceDeviation = onlineWinter || soloWinter && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
+            OzColdSwim.On = onlineWinter || soloWinter && OzColdSwim.Game;
             ZWorld.UnderFireSprint = useOpenZRules;
             ZWorld.DamagedAt40Deviation = useOpenZRules;
             ZWorld.RepairApronDeviation = useOpenZRules && PlayerPrefs.GetInt("oz_repair_apron", 1) == 1;

@@ -1241,7 +1241,7 @@ namespace OpenZ.Sim
         EvilConeHit,                                                            // DV167 (Sim/ZEvilZod.Cone.cs): objId EvilZod, otherId a robot his shot hit in its cone (not its target); x, y its centre; value HP removed; radius d px; flag dash shot; flag2 killed
         MammothRam,                                                             // 1.5 DV182 (Sim/ZObject.MammothRam.cs): objId the Mammoth, otherId its target; x, y the target's centre (start) / the contact point (impact); radius the hold ticks; flag = the impact (off = the start: the boost)
         BizonCrush,                                                              // 1.5 DV183 (kit bizon_crush) (Sim/ZObject.BizonCrush.cs): objId the Bizon, otherId its target; x, y the target's centre (start) / the contact point (contact); radius the longest hold ticks; flag = the contact (off = the start: the boost)
-        IceStage, IceBreak, IceSink, IceRefreeze // Campaign-only simulation events.
+        IceStage, IceBreak, IceSink, IceRefreeze // The Wall battlefield events.
     }
 
     /// <summary>Sim -> view events (sounds, FX, animation), consumed by the view once per frame.</summary>

@@ -114,7 +114,8 @@ namespace OpenZ.Replay
 
         internal static (string Scene, OzPortfolioMap Map, string Error) Resolve(ReplayHeader header)
         {
-            if (!string.Equals(header.StateSchema, DuelReplica.SchemaHash, StringComparison.Ordinal))
+            if (!string.Equals(header.StateSchema, DuelReplica.SchemaHash, StringComparison.Ordinal) &&
+                !string.Equals(header.StateSchema, DuelReplica.ReplaySchema(header.MapId), StringComparison.Ordinal))
                 return (null, null, "This recording uses an incompatible game state format.");
             string id = header.MapId;
             if (id.Length > 80 || id.Any(ch => !char.IsLetterOrDigit(ch) && ch != '_' && ch != '-'))

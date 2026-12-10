@@ -7,7 +7,7 @@
 // For a pixel in zone a it looks at the 8 neighbour tiles; a neighbour b != a gives an edge at a known distance (side: straight, diagonal:
 // the corner point).
 //   mode 1 DOTTED: the nearest zone edge; round dots every _OzTbDot.x m along it, _OzTbDot.y m inside zone a (two rows side by side where
-//          two zones meet, the Z way) or, with _OzTbLook.y = 1, one row on the edge whose dots alternate between the two zones' colours.
+//          two zones meet).
 //          Far away (dots under ~10 px apart) the dots melt into a thin line of the same ink, so nothing shimmers.
 //   mode 2 STROKE: for every neighbour of a DIFFERENT owner (or the outer rim): a soft band, _OzTbBand.x at the frontier fading to 0 over
 //          _OzTbBand.y m inward; the strongest of them wins (no doubling at corners). Same-owner zones merge.
@@ -50,7 +50,7 @@ Shader "OpenZ/TerritoryBorders"
 
             TEXTURE2D(_OzTbZoneTex);
             float4 _OzTbMap;      // x width (tiles), y height (tiles), z 1 = rows read the other way
-            float4 _OzTbLook;     // x mode (1 dotted, 2 stroke), y alternate dots, z strength (level), w show fade 0..1
+            float4 _OzTbLook;     // x mode (1 dotted, 2 stroke), z strength (level), w show fade 0..1
             float4 _OzTbDot;      // x step m, y inset m, z half width m, w half length m
             float4 _OzTbDot2;     // x dot alpha, y smoothness
             float4 _OzTbBand;     // x alpha at the frontier, y width m, z power, w rim edges on
@@ -95,7 +95,7 @@ Shader "OpenZ/TerritoryBorders"
                 int a = ZoneAt(t);
                 if (a < 0 || i.color.a <= 0.001) discard;
 
-                float dMin = 99.0; int bMin = -1; float alongZ = 0.0;         // DOTTED: the nearest zone edge
+                float dMin = 99.0; float alongZ = 0.0;                        // DOTTED: the nearest zone edge
                 float band = 0.0;                                             // STROKE: the strongest frontier band
                 bool rim = _OzTbBand.w > 0.5;
                 [unroll] for (int k = 0; k < 8; k++)
@@ -106,22 +106,21 @@ Shader "OpenZ/TerritoryBorders"
                     float2 e = float2(o.x > 0 ? 2.0 - l.x : (o.x < 0 ? l.x : 0.0), o.y > 0 ? 2.0 - l.y : (o.y < 0 ? l.y : 0.0));
                     bool diag = o.x != 0 && o.y != 0;
                     float d = diag ? length(e) : e.x + e.y;
-                    if (d < dMin) { dMin = d; bMin = b; alongZ = (o.x != 0 && !diag) ? 1.0 : 0.0; }   // an east / west edge runs along z
+                    if (d < dMin) { dMin = d; alongZ = (o.x != 0 && !diag) ? 1.0 : 0.0; }   // an east / west edge runs along z
                     float diff = b < 0 ? 1.0 : saturate(1.0 - (dot(_OzTbOwn[a], _OzTbOwn[b])
                         + dot(_OzTbOwn2[a], _OzTbOwn2[b]) + dot(_OzTbOwn3[a], _OzTbOwn3[b])));
                     float soft = _OzTbNeutral.z > 0.001 ? smoothstep(0.0, _OzTbNeutral.z, _OzTbBand.y - d) : 1.0;   // round 3: soft outer end
                     band = max(band, diff * _OzTbBand.x * pow(saturate(1.0 - d / _OzTbBand.y), _OzTbBand.z) * soft);
                 }
 
-                float alpha; int ci = a; float neutralK;
+                float alpha; float neutralK;
                 if (_OzTbLook.x < 1.5)
                 {   // DOTTED
-                    bool alt = _OzTbLook.y > 0.5;
                     float hw = _OzTbDot.z, hl = _OzTbDot.w, stepM = _OzTbDot.x;
-                    float inset = alt ? (bMin < 0 ? hw : 0.0) : _OzTbDot.y;   // alternate: on the edge (inside at the outer rim)
+                    float inset = _OzTbDot.y;
                     float across = dMin - inset;
                     float along = alongZ > 0.5 ? -p.z : p.x;
-                    float tt = (along - (alt ? 0.0 : inset)) / stepM;        // dots land on the zone corners (edges are 2 m apart)
+                    float tt = (along - inset) / stepM;                     // dots land on the zone corners (edges are 2 m apart)
                     float kf = round(tt); float off = (tt - kf) * stepM;
                     float hwE = max(hw, px * 0.7);                            // never thinner than about 1.4 pixels...
                     float ink = hw / hwE;                                     // ...then fainter instead
@@ -130,11 +129,6 @@ Shader "OpenZ/TerritoryBorders"
                     float lineM = (1.0 - smoothstep(hwE - px, hwE + px, abs(across))) * saturate(2.0 * hl / stepM);
                     float farK = saturate((px * 10.0 - stepM) / stepM);       // dots under ~10 px apart melt into the line
                     alpha = lerp(dotM, lineM, farK) * ink * _OzTbDot2.x;
-                    if (alt && bMin >= 0)
-                    {
-                        int lo = min(a, bMin), hi = max(a, bMin);
-                        ci = ((int)kf & 1) == 0 ? lo : hi;                     // both sides agree: the dot is one colour across the edge
-                    }
                     neutralK = _OzTbNeutral.x;
                 }
                 else
@@ -142,7 +136,7 @@ Shader "OpenZ/TerritoryBorders"
                     alpha = band;
                     neutralK = _OzTbNeutral.y;
                 }
-                float4 zc = _OzTbCol[ci];
+                float4 zc = _OzTbCol[a];
                 float strength = lerp(_OzTbLook.z, _OzTbNeutral.w > 0.001 ? _OzTbNeutral.w : _OzTbLook.z, saturate(_OZNight));   // round 4: the level's day / night strength
                 alpha *= lerp(neutralK, 1.0, zc.a) * i.color.a * strength * _OzTbLook.w * lerp(1.0, _OzTbNight.x, saturate(_OZNight));
                 if (alpha < 0.003) discard;

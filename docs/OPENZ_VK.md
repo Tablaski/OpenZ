@@ -73,7 +73,7 @@ Braking, Pivoting, Accelerating or Driving plus actual simulation speed.
 
 Only fork additions are violet (#D570FF), with a left accent stripe, and sort after
 upstream options on each tab. The shared registry currently includes FORCE BAR,
-FLAG SIZE, DOTTED TERRITORY BORDERS, TANK BEHAVIOR, ROBOT BEHAVIOR and CHAT SHORTCUT.
+FLAG SIZE, TANK BEHAVIOR, ROBOT BEHAVIOR and CHAT SHORTCUT.
 The online lobby uses its orange and neutral presentation. Register new fork options in the shared registry.
 
 ## Territorial advantage and optional cap

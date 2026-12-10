@@ -10,8 +10,7 @@ namespace OpenZ
     ///  * NONE (default, 0): nothing is built and nothing is drawn: the game as before.
     ///  * DOTTED LINES (1): the classic Z zone dots. Z puts one small marker on every passable border tile of every zone (zmap.cpp
     ///    SetupAllZoneInfo / DoZoneEffects), so two neighbouring zones show two dotted rows side by side, each inside its own zone, in its
-    ///    owner's colour (grey: nobody's). Here: round dots every DotStep metres, DotInset metres inside each zone edge (Dots = Pair, the Z
-    ///    way, default), or one dotted row on the edge itself whose dots alternate between the two zones' colours (Dots = Alternate).
+    ///    owner's colour (grey: nobody's). Round dots sit DotInset metres inside each zone edge, spaced DotStep metres apart.
     ///  * STROKE (2): a soft see-through band of the owner's colour inside each territory along its frontier, strongest at the frontier and
     ///    fading inward over BandWidth metres. Frontier = an edge between two zones of DIFFERENT owners (or the outer rim of the play area):
     ///    zones of one owner merge into one territory, so two colours sit side by side where two owners meet. No dots.
@@ -24,14 +23,14 @@ namespace OpenZ
     /// the ground (sun or moon, sky light, lamps, shadows, cloud shadows, fog), so it never glows at night.
     /// Cost: the mesh is built once, the first time a mode other than NONE is in force, spread over frames (BuildMsPerFrame); a capture
     /// changes the colours and owner weights during a FadeTime fade.
-    /// Test (never in the release exe): -ozborders none|dotted|stroke (session only, nothing saved), -ozbordersalt (alternating dots),
+    /// Test (never in the release exe): -ozborders none|dotted|stroke (session only, nothing saved),
     /// -ozbordersold (the kit off: no row, nothing drawn). Checks: TestMode, TestOwners, Report().
     /// </summary>
     public sealed class OzTerritoryBorders : MonoBehaviour
     {
         // ------------------------------------------------------------------ the OPTIONS row
         public const string Label = "TERRITORY BORDERS", Pref = "oz_vk_territory_border_mode";
-        public const string LegacyPref = "oz_territory_borders";
+        const string LegacyPref = "oz_territory_borders";
         public const string Tip = "TERRITORY BORDERS|How the edges of the territories show on the ground. NONE (default): nothing, as before. DOTTED LINES: the classic dotted lines in the owner's colour, grey for ground nobody holds. STROKE: a soft see-through band of the owner's colour along each frontier. Only the look changes, never the rules.|";
         public const string NoneName = "NONE", DottedName = "DOTTED LINES", StrokeName = "STROKE";
         public const int None = 0, Dotted = 1, Stroke = 2;
@@ -83,10 +82,6 @@ namespace OpenZ
         public static void Reload() => cached = -1;
 
         // ------------------------------------------------------------------ look (all view-only tunables; Retune() after a change in Play)
-        public enum DotStyle { Pair, Alternate }
-        /// <summary>DOTTED LINES where two zones meet: Pair = two dotted rows side by side, one inside each zone (Z's own way, default);
-        /// Alternate = one row on the edge, its dots alternating between the two zones' colours.</summary>
-        public static DotStyle Dots = DotStyle.Pair;
         public static float DotStep = 1.0f, DotInset = 0.5f, DotWidth = 0.28f, DotLength = 0.28f, DotAlpha = 0.85f, DotNeutralK = 0.7f;   // proof rounds 1-2: round dots (were 0.2 x 0.36 = dashes), neutral 0.6 -> 0.7
         public static float BandAlpha = 0.42f, BandWidth = 1.9f, BandPower = 0.6f, BandNeutralK = 0.45f;   // proof rounds 1-2: was 0.38 / 1.6 / 1.4 / 0.5 (barely seen by day)
         /// <summary>The ink for ground nobody holds: a light cool grey (the units' warm grey 122,116,106 vanished on sand). null = TeamColors.Neutral.</summary>
@@ -149,7 +144,6 @@ namespace OpenZ
             for (int i = 0; i < a.Length; i++)
             {
                 if (a[i].Equals("-ozbordersold", System.StringComparison.OrdinalIgnoreCase)) argOld = true;
-                if (a[i].Equals("-ozbordersalt", System.StringComparison.OrdinalIgnoreCase)) Dots = DotStyle.Alternate;
                 if (a[i].Equals("-ozborders", System.StringComparison.OrdinalIgnoreCase) && i + 1 < a.Length)
                 {
                     var v = a[i + 1].ToLowerInvariant();
@@ -203,7 +197,7 @@ namespace OpenZ
             world = game.World; map = world.Map;
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy) waterY = Mathf.Max(waterY, r.bounds.min.y + 0.02f);   // as ZoneMarkers: the flat water surface
-            Debug.Log($"[OpenZ Borders] level {game.level}: {world.Zones.Count} zones, mode {NameOf(Mode)}, dots {Dots}, rim edges {(RimEdges ? "on" : "off")}; nothing is built while NONE");
+            Debug.Log($"[OpenZ Borders] level {game.level}: {world.Zones.Count} zones, mode {NameOf(Mode)}, rim edges {(RimEdges ? "on" : "off")}; nothing is built while NONE");
         }
 
         void OnDestroy()
@@ -226,7 +220,7 @@ namespace OpenZ
             {
                 if (shownMode <= None) showAt = now;                                                        // from nothing: a short fade in
                 shownMode = m; mr.enabled = true; lookDirty = true;
-                Debug.Log($"[OpenZ Borders] shown: {NameOf(m)}{(m == Dotted ? " (" + Dots + ")" : "")}");
+                Debug.Log($"[OpenZ Borders] shown: {NameOf(m)}");
             }
             PollOwners(now);
             float show = ShowTime > 0f ? Mathf.Clamp01((now - showAt) / ShowTime) : 1f;
@@ -326,7 +320,7 @@ namespace OpenZ
                 if (stroke && LevelBandFeather.TryGetValue(lv, out var bf)) feather = bf;
             }
             mat.SetVector(IdMap, new Vector4(W, H, FlipRows ? 1f : 0f, 0f));
-            mat.SetVector(IdLook, new Vector4(m, Dots == DotStyle.Alternate ? 1f : 0f, s, show));
+            mat.SetVector(IdLook, new Vector4(m, 0f, s, show));
             float dw = LevelDotWidth.TryGetValue(lv, out var lw) ? lw : DotWidth;                                   // round 3: wider dots on busy ground
             mat.SetVector(IdDot, new Vector4(Mathf.Max(0.1f, DotStep), DotInset, dw * 0.5f, Mathf.Max(dw, DotLength) * 0.5f));
             mat.SetVector(IdDot2, new Vector4(DotAlpha, Smooth, 0f, 0f));
@@ -476,7 +470,7 @@ namespace OpenZ
         {
             var b = I;
             if (!b) return $"[OpenZ Borders] no host (mode {NameOf(Mode)})";
-            return $"[OpenZ Borders] mode {NameOf(Mode)} dots {Dots} built {b.built} failed {b.failed} renderer {(b.mr && b.mr.enabled ? "on" : "off")} " +
+            return $"[OpenZ Borders] mode {NameOf(Mode)} built {b.built} failed {b.failed} renderer {(b.mr && b.mr.enabled ? "on" : "off")} " +
                    $"tiles {b.borderTiles.Count} verts {(b.mesh ? b.mesh.vertexCount : 0)} tris {(b.mesh ? b.mesh.triangles.Length / 3 : 0)} " +
                    $"build {b.buildMs:F1} ms / {b.buildFrames} frames, zones {b.nz}, fades {b.fades}, array pushes {b.pushes}";
         }

@@ -9,12 +9,12 @@ player chooses their own presentation; no simulation or network rules change.
   flags. Capture distances and ownership do not change. Flag motion, capture
   animations and night effects remain attached; ground capture rings keep their
   original size.
-- **DOTTED TERRITORY BORDERS**: Choose Off, x1, x2 or x4. Round dots sit just
-  inside each territory. A light rim and dark outer edge keep team colours
-  distinct across bright and dark terrain. Neutral territory uses dark grey
-  on Arctic maps, white on City maps and light grey elsewhere. Colours follow
-  capture and visual team-colour changes. Marks follow ground and shallow water
-  and skip impassable tiles and buildings.
+- **TERRITORY BORDERS** offers three display modes from OpenZ 1.6.
+  **NONE** hides the borders and is the default for new players.
+  **DOTTED LINES** shows a row of owner-coloured dots inside each zone.
+  **STROKE** shows a fading band where territories with different owners meet.
+  Colours follow captures and team-colour changes. Marks follow ground and
+  shallow water and skip impassable tiles.
 - **MINIMAP RADARS**: On by default. Visible intact radars get an outline. A
   white ring expands and fades around active friendly radars, and their markers
   light up white during the sweep. White brackets identify the emitting radar
@@ -23,12 +23,6 @@ player chooses their own presentation; no simulation or network rules change.
 - **MINIMAP RADAR SWEEP INTERVAL**: Choose 1.5, 3, 5 or 10 seconds between sweeps
   from your active radars. The default is 3 seconds.
 
-The reference is local Zod Engine's `ZMap::SetupAllZoneInfo` and `DoZoneEffects`
-in `src/zmap.cpp`: owner-coloured markers along passable perimeter tiles, with
-separate water markers. OpenZ-VK renders these as 3D ground dots. The optional
-persistent border display and capture flashes are separate effects.
-
-Native validation is included in the requested release's multiplayer proof:
-both option menus, flag cycles while options are open, border enable/disable,
-owner/neutral colours and screenshots. Terrain alignment, readability at extreme
-zoom and large fort-flag occlusion still deserve manual play checks.
+Switching territory borders to **NONE** still shows the capture animation when
+an owner changes. Saved active dot sizes from older OpenZ-VK builds select
+**DOTTED LINES** on upgrade. A saved **OFF** choice selects **NONE**.

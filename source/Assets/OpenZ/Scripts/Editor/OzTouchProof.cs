@@ -314,10 +314,9 @@ namespace OpenZ.EditorTools
                         got = !hud.IsOverUi(fp) && hud.Production.ProducerUnder(fp) == fac && !OzTouch.TapIsOrder(fp) && FreeOfOwnUnits(hud, fp);
                     }
                 }
-                int sel = input.Selection.Count;
                 if (got) yield return Tap(fp);
                 bool open = got && hud.Production.IsOpen && hud.Production.Building == fac;
-                Check(open && input.Selection.Count == sel, $"T16 a tap on the own fort or factory opens its build menu, the selection stays (found a point {got}, open {open}, selected {input.Selection.Count} of {sel})");
+                Check(open && input.Selection.Count == 0, $"T16 a tap on the own fort or factory opens its build menu and clears the selection (found a point {got}, open {open}, selected {input.Selection.Count})");
                 bool built = false; string unit = null;
                 if (open)
                 {

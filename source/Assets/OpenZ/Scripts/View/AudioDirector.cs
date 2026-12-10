@@ -864,6 +864,7 @@ namespace OpenZ
             {   // shuffled bag = round robin without the same clip twice in a row
                 d.bag = Enumerable.Range(0, n).OrderBy(_ => UnityEngine.Random.value).ToList();
                 if (d.noRepeat && d.bag[0] == d.lastIdx && n > 1) { d.bag.RemoveAt(0); d.bag.Add(d.lastIdx); }
+                PickSpread16Bag(d, n);
             }
             int k = d.bag[0]; d.bag.RemoveAt(0);
             // While the team colours are swapped, a take that names a colour ("GG, blue!", "Blue's not your colour!") is skipped for
@@ -874,7 +875,7 @@ namespace OpenZ
                     if (d.bag.Count == 0) d.bag = Enumerable.Range(0, n).OrderBy(_ => UnityEngine.Random.value).ToList();
                     k = d.bag[0]; d.bag.RemoveAt(0);
                 }
-            return d.lastIdx = k;
+            return d.lastIdx = PickNote16(d, k);
         }
 
         Voice Grab(SoundEventDef d)

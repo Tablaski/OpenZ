@@ -78,10 +78,11 @@ namespace OpenZ.Sim
         internal static string NetworkSchema => string.Join("\n", new[] { SchemaHash, "waypoint-flags-1" }
             .Concat(WaypointFields.Select(field => field.Name + ":" + field.FieldType.FullName))
             .Concat(MapObjectFields.Select(field => field.Name + ":" + field.FieldType.FullName))
-            .Concat(NetworkValues<ZKind>()).Concat(NetworkValues<ZEventType>()).Concat(NetworkValues<WpMode>())
+            .Concat(NetworkValues<ZKind>()).Concat(NetworkValues<ZEventType>(value => value < ZEventType.IceStage)).Concat(NetworkValues<WpMode>())
             .Concat(NetworkValues<Team>()).Concat(NetworkValues<DuelOrderKind>()));
 
-        static IEnumerable<string> NetworkValues<T>() where T : Enum => Enum.GetValues(typeof(T)).Cast<T>()
+        static IEnumerable<string> NetworkValues<T>(Func<T, bool> onWire = null) where T : Enum => Enum.GetValues(typeof(T)).Cast<T>()
+            .Where(value => onWire == null || onWire(value))
             .Select(value => typeof(T).Name + ":" + value.ToString("D") + ":" + value);
 
         static Slot[] Schema()

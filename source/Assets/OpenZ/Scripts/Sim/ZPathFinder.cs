@@ -289,7 +289,7 @@ namespace OpenZ.Sim
         public bool DirectPathPossible(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives)
         {
             const int crawl = 4;
-            if (sx == ex && sy == ey) return true;
+            if (sx == ex && sy == ey) return true; if (isRobot && ColdCrosses(sx, sy, ex, ey)) return false;   /* 1.6 kit l10_robot_freeze (N41): a robot's line over 2+ tiles of a snow map's open water is no straight line (Sim/ZPathFinder.ColdSwim.cs); off: false at once */
             double x = sx, y = sy, dx = ex - sx, dy = ey - sy;
             int distLeft = (int)Math.Sqrt(dx * dx + dy * dy);
             double hyp = Math.Abs(dx) > Math.Abs(dy) ? 1 / Math.Cos(Math.Atan2(Math.Abs(dy), Math.Abs(dx)))
@@ -313,7 +313,7 @@ namespace OpenZ.Sim
                         for (int ty = cty - bc; ty <= cty + bc; ty++)
                         {
                             if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
-                            if (Passable(tc, tx, ty) && !LavaLine(tx, ty)) continue;   // 1.5 DV192 amended N12b (kit sim_notes11): for the Bizon a lava tile is no straight line: the A* weighs it
+                            if (Passable(tc, tx, ty) && !LavaLine(tx, ty) && (isRobot || !IceLine(tx, ty))) continue;   // 1.5 DV192 amended N12b (kit sim_notes11): for the Bizon a lava tile is no straight line: the A* weighs it
                             int cx = tx * 16 + 8, cy = ty * 16 + 8;
                             if (distCheck >= Math.Abs(A * cx + B * cy + C)) return false;
                         }

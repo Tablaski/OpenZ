@@ -288,7 +288,7 @@ namespace OpenZ.Sim
             if (Reach.PointOk(tx, ty, robot, nr, c)) { s.goalX = tx; s.goalY = ty; ForceSearchIfClipping(o, tx, ty, robot, nr); return true; }
             var mode = o.PathMode; int refId = o.Waypoints.Count > 0 ? o.Waypoints[0].refId : -1;
             if (mode == WpMode.EnterFort || mode == WpMode.CraneRepair || mode == WpMode.UnitRepair ||
-                !NearestReachableFor(o, tx, ty, robot, nr, c, out int rx, out int ry))          // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
+                !(IceObeyGoal(o, tx, ty, robot, nr, c, out int rx, out int ry) || NearestReachableFor(o, tx, ty, robot, nr, c, out rx, out ry)))   /* 1.6 kit l10_ice_orders_fix1 (N36): a player's own move onto a broken ford stops at the near edge (Sim/ZPathing.IceObeyGoal.cs) */          // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
             {
                 s.Remember(refId, W.Time + UnreachableMemory);
                 s.giveUp = true; o.PathHoldForGiveUp();

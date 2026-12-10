@@ -42,6 +42,10 @@ namespace OpenZ.Sim
         /// <summary>1.5 DV178 SPRINT ORDER (Sim/ZObject.SprintOrder.cs): this MOVE order was given as a sprint: the unit moves x ZWorld.SprintPct / 100
         /// while it is the unit's first waypoint (the rule's switch on). A mark on the order, not a part of it: Equals does not compare it.</summary>
         public bool sprint;
+        /// <summary>1.6 kit l10_ice_orders (N36, Sim/ZWorld.IceObey.cs): the player's own order from the order input (right-click on the map or
+        /// the minimap); SendWaypoints keeps it only for a human team's MOVE / ATTACK; such an order paths over a cracked ford as over whole ice.
+        /// A mark on the order, not a part of it: Equals does not compare it.</summary>
+        internal bool humanOrder;
 
         public bool directMove, groupMove;
 

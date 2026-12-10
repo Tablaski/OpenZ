@@ -167,7 +167,7 @@ namespace OpenZ
             }
             bStop = Btn("Stop", "STOP", "STOP|Stop production and clear the queue (Zod: Cancel).|", HudButtonStyle.Danger);
             bPlace = Btn("Place", "PLACE", "PLACE|Place the stored cannon: then click a free 2x2 spot inside this zone.|" + OzBindings.Cap(OzAction.PlaceCannon), HudButtonStyle.Normal);
-            bRally = Btn("Rally", "SET RALLY", "SET RALLY|Click the map or minimap (Shift+clicks = a route, Esc cancels). Zod way: nothing selected, right-click the map.|" + OzBindings.Cap(OzAction.RepairVehicles), HudButtonStyle.Normal);   // K327: its key, the repair key while a build menu is open (View/OzRallyKey.cs)
+            bRally = Btn("Rally", "SET RALLY", "SET RALLY|Use this button, then left-click the map or minimap. While the production menu is open, right-click the map or minimap to set the rally directly. Hold Shift to chain points.|" + OzBindings.Cap(OzAction.RepairVehicles), HudButtonStyle.Normal);   // K327: its key, the repair key while a build menu is open (View/OzRallyKey.cs)
             bClear = Btn("ClearRally", "CLEAR", "CLEAR RALLY|Remove the rally points: new units stop at the door.|", HudButtonStyle.Normal);
             bStop.OnClick = _ => StopProduction(true);
             bPlace.OnClick = c => { var b = Building; if (b != null && b.StoredCannons.Count > 0) { hud.input.BeginPlaceCannon(b); hud.Toast($"PLACE THE {UnitInfo.Name(b.StoredCannons[0])}: CLICK A SPOT IN THE ZONE", HudStyle.Amber, 3f); Close(); } };

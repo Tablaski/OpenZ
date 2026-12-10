@@ -10,8 +10,7 @@ namespace OpenZ
     /// Factory rally points, Zod style. The Sim already stores and applies them (ZWorld.SetRallyPoints keeps MOVE waypoints
     /// only, zcore.cpp:189-194; RulesSideEffects appends them after the new unit's FORCE_MOVE out of the door,
     /// zserver.cpp:1240-1256); this component is the player side:
-    ///  - Zod's own gesture (zplayer.cpp:2866-2878, zplayer_events.cpp:390-429, 596-603): with a production window open and
-    ///    NOTHING selected, right-click the map or the minimap = rally point (MOVE_WP, attack_to = true). Hold Shift to chain
+    ///  - With a production window open, right-click the map or the minimap to set a rally point (MOVE_WP, attack_to = true). Hold Shift to chain
     ///    several; releasing Shift sends the chain. Each send replaces the factory's whole rally list.
     ///  - The production window's SET RALLY button arms a rally tool: the next left click on the map or minimap sets the
     ///    point even while units stay selected (Shift+clicks chain, Esc cancels); CLEAR removes the rally list.

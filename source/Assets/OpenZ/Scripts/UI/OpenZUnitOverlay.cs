@@ -234,6 +234,7 @@ namespace OpenZ
                 }
 
             DrawLavaThermos(cam, sf, W);                                                                 // level 7: the heat of each robot in lava (UI/OpenZUnitOverlay.Thermo.cs)
+            DrawColdThermos(cam, sf, W);
             var open = hud.Production ? hud.Production.Building : null;
             if (open != null)
             {

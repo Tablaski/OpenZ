@@ -9,10 +9,11 @@ namespace OpenZ
     /// Level 7: a small thermometer beside the health bar's place over each robot lava is heating, selected or not. It fills with the rules' own
     /// heat (ZObject.LavaHeat, the same that melts it), turns red as it fills and is gone once the robot has cooled. Drawn only; no lava level, or
     /// nobody in lava yet, costs nothing.
+    /// 1.6 kit hud16_thermo_icons: drawn as the thermometer art (UI/OpenZUnitOverlay.ThermoArt.cs) unless <see cref="ThermoArt"/> is off.
     /// </summary>
     public partial class OpenZUnitOverlay
     {
-        sealed class Thermo { public RectTransform rt, fill; public Image fillImg, bulb; }
+        sealed class Thermo { public RectTransform rt, fill; public Image fillImg, bulb; public Image tube, body, liquid, front; public bool art, artSet; }
         readonly List<Thermo> thermos = new List<Thermo>();
         int thermoUsed;
         const float ThermoW = 6f, ThermoH = 16f, ThermoBulb = 8f, ThermoOff = 28f;
@@ -26,7 +27,7 @@ namespace OpenZ
             {
                 var t = new Thermo { rt = Hud.Node("Thermo", root) };
                 t.rt.anchorMin = t.rt.anchorMax = Vector2.zero; t.rt.pivot = new Vector2(0.5f, 0f); t.rt.sizeDelta = new Vector2(ThermoBulb, ThermoH + ThermoBulb);
-                var tube = Hud.Img(t.rt, "Tube", OzUi.A(Color.black, 0.8f)); tube.raycastTarget = false;
+                var tube = t.tube = Hud.Img(t.rt, "Tube", OzUi.A(Color.black, 0.8f)); tube.raycastTarget = false;
                 tube.rectTransform.anchorMin = tube.rectTransform.anchorMax = new Vector2(0.5f, 0f); tube.rectTransform.pivot = new Vector2(0.5f, 0f);
                 tube.rectTransform.anchoredPosition = new Vector2(0f, ThermoBulb - 2f); tube.rectTransform.sizeDelta = new Vector2(ThermoW, ThermoH);
                 t.bulb = Hud.Img(t.rt, "Bulb", ThermoCool); t.bulb.raycastTarget = false;
@@ -47,10 +48,19 @@ namespace OpenZ
                 {
                     if (!o.IsRobot || o.Destroyed || o.KillAt >= 0 || o.LavaHeat <= 0 || !UnitRect(cam, o, out var r)) continue;
                     var t = NextThermo();
-                    float h = Mathf.Clamp01((float)o.LavaHeat); var c = Color.Lerp(ThermoCool, ThermoHot, h);
-                    t.rt.anchoredPosition = SnapU(new Vector2(r.center.x / sf + ThermoOff, r.yMax / sf + OzLayout.HpBarGap - 8f), sf);
-                    t.fill.sizeDelta = new Vector2(ThermoW - 2f, Mathf.Max(1f, (ThermoH - 1f) * h));
-                    t.fillImg.color = c; t.bulb.color = c;
+                    float h = Mathf.Clamp01((float)o.LavaHeat);
+                    if (ThermoArtUse(t))
+                    {   // kit hud16_thermo_icons: the art's left edge where today's tube had it (ThermoOff - ThermoBulb / 2 right of the rect's centre)
+                        t.rt.anchoredPosition = SnapU(new Vector2(r.center.x / sf + ThermoArtLavaLeft + ThermoArtW * 0.5f, r.yMax / sf + OzLayout.HpBarGap - 8f), sf);
+                        ThermoArtSet(t, h, Color.Lerp(LavaArtLow, LavaArtHigh, h));
+                    }
+                    else
+                    {
+                        var c = Color.Lerp(ThermoCool, ThermoHot, h);
+                        t.rt.anchoredPosition = SnapU(new Vector2(r.center.x / sf + ThermoOff, r.yMax / sf + OzLayout.HpBarGap - 8f), sf);
+                        t.fill.sizeDelta = new Vector2(ThermoW - 2f, Mathf.Max(1f, (ThermoH - 1f) * h));
+                        t.fillImg.color = c; t.bulb.color = c;
+                    }
                     ThermoShown++; if (h > ThermoTop) ThermoTop = h;
                 }
             for (int i = thermoUsed; i < thermos.Count; i++) thermos[i].rt.gameObject.SetActiveFast(false);

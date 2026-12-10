@@ -918,10 +918,15 @@ namespace OpenZ
         ZWaypoint BuildWaypoint(ZObject u, ZObject h, int x, int y, bool ctrl, bool alt)
         {
             var wp = ZWaypoint.Move(x, y, !NearHostiles(u));
+            if (W.IceLive || W.ColdSwimLive) OzIceObeyNote.Mark(W, ref wp);
             if (ctrl) { wp.attackTo = true; wp.fightOnWay = true; }                     // b49: Ctrl = the unit may leave its way to fight what it meets (Sim/ZObject.Calm.cs)
             if (ctrl) wp.forceFire = true;                                              // DV113: Ctrl = force fire: a Pyro flames the building or bridge it is sent at (Sim/ZObject.PyroForceBurn.cs)
             if (alt) wp.attackTo = false;
-            if (h == null) return wp;
+            if (h == null)
+            {
+                IceFordClick(u, x, y, ctrl, ref wp);
+                return wp;
+            }
             wp.refId = h.Id;
             bool notOurs = !W.AreAllied(BothSides ? u.Owner : game.player, h.Owner);
             if (h.Type == "flag")

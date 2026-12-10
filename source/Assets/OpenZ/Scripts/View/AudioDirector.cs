@@ -1313,6 +1313,7 @@ namespace OpenZ
             if (o == null) return;
             NoteLoss(o);                                                                        // help_cries: a lost member = heavy fire
             var p = PosOf(o);
+            if (o.Kind == ZKind.Robot && o.ColdFrozen) LossRobot16(o, p);
             switch (o.Kind)
             {
                 case ZKind.Robot:
@@ -1327,6 +1328,12 @@ namespace OpenZ
                     }
                     break;
                 case ZKind.Vehicle:
+                    if (o.IceSunk && OzL10IceView.I)
+                    {
+                        SinkVoice16(o, p);
+                        LossVehicle16(o);
+                        break;
+                    }
                     if (VehicleDeathLater(e, o, p)) break;                                              // version 1.1 item 202: with its held explosion (AudioDirector.Kc5b.cs)
                     Owned("exp_vehicle_death");
                     if (o.Type == "light" || o.Type == "medium" || o.Type == ZMTank.Type || o.Type == "heavy" || OzBigTanks.Is(o.Type)) Play("dst_turret_toss", p + Vector3.up * 2f, o.Id);   // DV145 the medium tank (Sim/ZMTank.cs)
@@ -2746,7 +2753,8 @@ namespace OpenZ
                 if (!rob.TryGetValue(o.Id, out var s)) rob[o.Id] = s = new RobState { last = v.transform.position };
                 var pos = v.transform.position; float step = (pos - s.last).magnitude; s.last = pos;
                 if (step > 3f) { s.dist = 0; continue; }                                       // teleport (exit, spawn)
-                var cls = ClassAt(pos); bool water = cls == ZClass.Water || cls == ZClass.DeepWater || LavaUnder(pos);   // level 7: lava wades like water, its own sounds below
+                var cls = ClassAt(pos);
+                bool water = (cls == ZClass.Water || cls == ZClass.DeepWater) && !OzL10IceWalk.Solid(pos) || LavaUnder(pos);
                 bool moving = step / dt > 0.25f;
                 var lead = o.Leader ?? o; bool running = lead.IsRunning || o.FortRushOn || o.YieldRunOn;                      // boarding_nb_v1 DV34
                 float g = EzIs(o) ? 1f : WalkGain(o, lead);                                            // DV161: his slow walk outlasts an order's window: every step of his counts
@@ -2776,6 +2784,7 @@ namespace OpenZ
                 if (s.dist < stride) continue;
                 s.dist = 0;
                 string ev = w.water ? (LavaUnder(w.pos) ? "rob_step_lava" : "rob_step_water") : o.Type == "tough" ? "mech_tough_step" : o.IsFortDefender ? "rob_step_metal" : OnBridge(o) ? (City ? "rob_step_metal" : "rob_step_wood")
+                          : OzL10IceWalk.Solid(w.pos) ? (HasClips("rob_step_ice") ? "rob_step_ice" : "rob_step_concrete")
                           : City || w.cls == ZClass.Road ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : "rob_step_sand";
                 if (stepTokens < 1f || !OnScreen(w.pos, 0.02f)) continue;                                   // audio_v2: on screen, 12 steps / s at most
                 if (stepAllowed.Contains(o.Id))

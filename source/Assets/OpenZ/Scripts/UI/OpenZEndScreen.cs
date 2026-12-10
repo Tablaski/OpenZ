@@ -208,6 +208,7 @@ namespace OpenZ
             Color accent = win ? OzUi.Amber : kind == "defeat" ? (Color)OzUi.Alert : (Color)OzUi.Ink2;
             float cx = OzLayout.RefW * 0.5f;
             string level = OzAiMapCatalog.Find(game.level) is OzAiMap converted ? converted.Name.ToUpperInvariant() : game.level == "L19" ? "MAYHEM" : game.level == "L17" ? "THE CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameEndName : game.level == "L16" ? "THE JUNGLE" : OzVolcanic.Is(game.level) ? OzVolcanic.EndName : "THE DESERT";
+            if (OzWinter.Is(game.level)) level = OzWinter.EndName;
             if (portfolioMap != null) level = portfolioMap.title.ToUpperInvariant();
             string lvlCode = game.level;
             Team enemy = W.Map.skirmish

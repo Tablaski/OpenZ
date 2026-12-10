@@ -134,7 +134,7 @@ namespace OpenZ
                 if (robots && (takers || h.IsShuttle) && h.CanTakePassengers(me)) return "enter";                                 // apc_v1 DV15: board an own APC as passengers
                 return "move";
             }
-            return canMove ? "move" : "cannon";
+            return input.IceFordCursor(mp, canAttack, explosives) ?? (canMove ? "move" : "cannon");
         }
 
         bool OnDoor(ZObject fort, Vector2 mp)

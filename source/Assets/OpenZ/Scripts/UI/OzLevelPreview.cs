@@ -15,21 +15,29 @@ namespace OpenZ
         public OzLevelDef(string id, string scene, string number, string name, string mood, string wordmark, string objective, string goal, string[] chips)
         { Id = id; Scene = scene; Number = number; Name = name; Mood = mood; Wordmark = wordmark; Objective = objective; Goal = goal; FallbackChips = chips; }
 
-        /// <summary>The levels in menu order: Z level 2 (desert), Z level 16 (jungle), Z level 17 "Car Park" (city).</summary>
-        public static readonly OzLevelDef[] All =
+        /// <summary>The levels available in this build, in menu order.</summary>
+        public static readonly OzLevelDef[] All = AvailableLevels();
+
+        static OzLevelDef[] AvailableLevels()
         {
-            new OzLevelDef("L02", "L02_Desert", "02", "DESERT", "DAY · DUST HAZE", "Wordmarks/mask_desert",
-                "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
-                new[] { "9 ZONES", "7 FLAGS", "2 FORTS", "72×90 TILES" }),
-            OzLevelL07.Def,
-            new OzLevelDef("L16", "L16_Jungle", "16", "JUNGLE", "DAY · SWAMP STEAM", "Wordmarks/mask_jungle",
-                "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
-                new[] { "15 ZONES", "13 FLAGS", "2 FORTS", "104×128 TILES" }),
-            new OzLevelDef("L17", "L17_CarPark", "17", "CAR PARK", "NIGHT · CANAL FOG", "Wordmarks/mask_carpark",
-                "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
-                new[] { "16 ZONES", "14 FLAGS", "2 FORTS", "110×128 TILES" }),
-            OzLevelL18.Def,                                                                                     // 1.5 level 18 "Bridge Game", the fifth card, after the Car Park by number (kit level18_map, register_l18.py; UI/OzLevelL18.cs)
-        };
+            var levels = new List<OzLevelDef>
+            {
+                new OzLevelDef("L02", "L02_Desert", "02", "DESERT", "DAY · DUST HAZE", "Wordmarks/mask_desert",
+                    "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
+                    new[] { "9 ZONES", "7 FLAGS", "2 FORTS", "72×90 TILES" }),
+                OzLevelL07.Def,
+                new OzLevelDef("L16", "L16_Jungle", "16", "JUNGLE", "DAY · SWAMP STEAM", "Wordmarks/mask_jungle",
+                    "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
+                    new[] { "15 ZONES", "13 FLAGS", "2 FORTS", "104×128 TILES" }),
+                new OzLevelDef("L17", "L17_CarPark", "17", "CAR PARK", "NIGHT · CANAL FOG", "Wordmarks/mask_carpark",
+                    "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
+                    new[] { "16 ZONES", "14 FLAGS", "2 FORTS", "110×128 TILES" }),
+                OzLevelL18.Def,                                                                                     // 1.5 level 18 "Bridge Game", the fifth card, after the Car Park by number (kit level18_map, register_l18.py; UI/OzLevelL18.cs)
+            };
+            if (Application.CanStreamedLevelBeLoaded(OzLevelL10.Scene))
+                levels.Insert(levels.FindIndex(level => level.Id == OzLevelL10.After) + 1, OzLevelL10.Def);
+            return levels.ToArray();
+        }
     }
 
     /// <summary>
@@ -90,7 +98,12 @@ namespace OpenZ
             {   // level 7: ash ground, grey rock; lava tiles below in lava orange
                 ground = OzVolcanic.MiniGround; road = OzVolcanic.MiniRoad; cliff = OzVolcanic.MiniCliff; cliffDark = OzVolcanic.MiniCliffDark;
             }
-            if (W.Map.planet == "arctic")
+            if (OzWinter.Is(level))
+            {
+                ground = OzWinter.MiniGround; road = OzWinter.MiniRoad; water = OzWinter.MiniWater;
+                deep = OzWinter.MiniDeep; cliff = OzWinter.MiniCliff; cliffDark = OzWinter.MiniCliffDark;
+            }
+            else if (W.Map.planet == "arctic")
             {
                 ground=new Color32(226,237,242,255); road=new Color32(167,202,221,255); water=new Color32(52,134,194,255);
                 deep=new Color32(28,75,132,255); cliff=new Color32(177,207,226,255); cliffDark=new Color32(112,150,180,255);

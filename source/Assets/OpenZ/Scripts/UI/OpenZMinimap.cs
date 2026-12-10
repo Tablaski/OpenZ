@@ -94,6 +94,7 @@ namespace OpenZ
             else Hud.Plate(panel, "lg", 28f, OzUi.Amber);
             panel.gameObject.AddComponent<Canvas>();                                                   // nested canvas: per-frame frustum updates rebuild only this panel
             string lvl = OzAiMapCatalog.Find(game.level) is OzAiMap converted ? converted.Title : game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : OzVolcanic.Is(game.level) ? OzVolcanic.OperationLabel : game.level;
+            if (OzWinter.Is(game.level)) lvl = OzWinter.OperationLabel;
             Hud.Label(panel, "Level", lvl, 10, OzUi.Muted, 0.16f, OzStyle.Plain).At(OzLayout.MinimapTitleX, OzLayout.MinimapLevelY, OzH.L, false, 200);
 
             // well: the map fitted keeping its aspect (zmini_map.cpp:24-59), letterbox bands hatched with coordinate ticks
@@ -146,6 +147,9 @@ namespace OpenZ
         public static readonly Color32 L18Water = new Color32(47, 46, 47, 255), L18Deep = new Color32(38, 37, 38, 255);
         Pal Palette()
         {
+            if (OzWinter.Is(game.level))
+                return new Pal { ground = OzWinter.MiniGround, road = OzWinter.MiniRoad, water = OzWinter.MiniWater,
+                    deep = OzWinter.MiniDeep, cliff = OzWinter.MiniCliff, cliffDark = OzWinter.MiniCliffDark };
             if (OzCity.IsBridgeGame(game.level))                                                              // fixes_r5 (A1): level 18 = level 17's city colours with its own water
                 return new Pal { ground = new Color32(86, 86, 84, 255), road = new Color32(118, 116, 110, 255), water = L18Water, deep = L18Deep,
                                  cliff = new Color32(172, 168, 158, 255), cliffDark = new Color32(138, 134, 126, 255), plates = true };
@@ -562,6 +566,7 @@ namespace OpenZ
             foreach (var u in sel)
             {
                 var wp = ZWaypoint.Move(px.x, px.y, !(br?.NearHostiles(u) ?? false));
+                if (W.IceLive || W.ColdSwimLive) OzIceObeyNote.Mark(W, ref wp);
                 if (ctrl) wp.attackTo = true;
                 if (alt) wp.attackTo = false;
                 if (pend != null) { if (!pend.TryGetValue(u, out var l)) pend[u] = l = new List<ZWaypoint>(); l.Add(wp); }

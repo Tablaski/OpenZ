@@ -156,6 +156,7 @@ namespace OpenZ
             }
             else if (preset == Preset.Volcanic) lampK = OzVolcanicAir.Apply(t, night, golden, blue);   // level 7: its own air (OzVolcanicAir.cs)
             else if (preset == Preset.Jungle) lampK = OzJungleAir.Apply(this, t, night, golden, blue);   // level 16: its own air (OzJungleAir.cs)
+            else if (OzArcticAir.Live) lampK = OzArcticAir.Apply(t, night, golden, blue);
             else if (preset == Preset.Arctic)
             {
                 Shader.SetGlobalColor(IdColor, Color.Lerp(new Color(.72f, .86f, .94f), new Color(.40f, .56f, .76f), night));

@@ -144,6 +144,12 @@ namespace OpenZ
             w.wasDying = false;
             var p = t.position;                                                             // UnitView: ground + yOffset (+ recoil)
             bool waterTile = OpenZFxPlayer.IsWaterTile(p);
+            bool iceHolds = waterTile && OzL10IceWalk.Solid(p);
+            if (iceHolds)
+            {
+                waterTile = false;
+                OzL10IceWalk.RobotFrames++;
+            }
             float depth = waterTile ? waterY - p.y : 0f;                                    // water above the robot's feet on the bed
             float targetWet = depth > OpenZFxCatalog.WadeMinDepth ? Mathf.Clamp01((depth - OpenZFxCatalog.WadeMinDepth) / OpenZFxCatalog.WadeRampDepth) : 0f;
             // sits at the water surface (no carved bed under the robot) the depth reads ~0 and nothing sank. On a water tile a
@@ -171,6 +177,25 @@ namespace OpenZ
                     w.skin.GetPropertyBlock(w.block, 0);
                     float lo = w.block.GetFloat(AccentLoId), hi = w.block.GetFloat(AccentHiId);
                     if (hi > lo) { w.block.SetFloat(AccentLoId, lo - w.sink); w.block.SetFloat(AccentHiId, hi - w.sink); w.skin.SetPropertyBlock(w.block, 0); }
+                }
+            }
+
+            if (iceHolds && OzL10IceWalk.LiftRobots && w.sink <= 0.001f && p.y < waterY - 0.005f)
+            {
+                float lift = waterY - p.y;
+                t.position = new Vector3(p.x, waterY, p.z);
+                OzL10IceWalk.Lifted++;
+                OzL10IceWalk.LastLift = lift;
+                if (w.skin)
+                {
+                    w.skin.GetPropertyBlock(w.block, 0);
+                    float lo = w.block.GetFloat(AccentLoId), hi = w.block.GetFloat(AccentHiId);
+                    if (hi > lo)
+                    {
+                        w.block.SetFloat(AccentLoId, lo + lift);
+                        w.block.SetFloat(AccentHiId, hi + lift);
+                        w.skin.SetPropertyBlock(w.block, 0);
+                    }
                 }
             }
 

@@ -252,7 +252,11 @@ namespace OpenZ
             if (m.leftButton.wasReleasedThisFrame && !hud.Modal && hud.PressCapture == OpenZHud.Capture.Building && hud.PressBuilding != null)
             {
                 Vector2 up = m.position.ReadValue(); float slop = OpenZHud.BuildingClickSlopPx;
-                if ((up - hud.PressPos).sqrMagnitude <= slop * slop && ProducerUnder(up) == hud.PressBuilding && hud.PressBuilding != b) Open(hud.PressBuilding);
+                if ((up - hud.PressPos).sqrMagnitude <= slop * slop && ProducerUnder(up) == hud.PressBuilding)
+                {
+                    if (kb == null || !kb.shiftKey.isPressed) hud.input.Selection.Clear();
+                    if (hud.PressBuilding != b) Open(hud.PressBuilding);
+                }
             }
             if (Building == null)
             {

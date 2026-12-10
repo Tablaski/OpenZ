@@ -86,15 +86,22 @@ namespace OpenZ.Sim
         {
             if (!ZWorld.BigTankUpDeviation || !ZBigTanks.Is(Type)) return;                       // every other vehicle, and the switch off: nothing here
             long tick = World != null ? World.TickIndex : 0;
-            if (btHeld && tick != btTick + 1) BigTankUpRelease();                                 // this step did not run in the last tick (the tank stood empty: DV79's hold ends its tick before it): a crew in it now starts afresh
+            if ((btHeld || btDown) && tick != btTick + 1) BigTankUpRelease();
             btTick = tick;
-            if (!BigTankUpFor) { if (btHeld) BigTankUpRelease(); return; }                        // emptied (with DV79 off; with it on the hold ends the tick before this step): Zod's lid
-            if (BigTankFighting()) { btFightAt = time; btUntil = time + ZWorld.BigTankUpLingerSeconds; }
+            if (!BigTankUpFor) { if (btHeld || btDown) BigTankUpRelease(); return; }
+            if (BigTankFighting())
+            {
+                if (btFightAt < 0 || time >= btUntil) BigTankFightStart();
+                btFightAt = time;
+                btUntil = time + ZWorld.BigTankUpLingerSeconds;
+            }
             if (btFightAt < 0 || time >= btUntil)
             {                                                                                     // no fight for 8 s: down (Zod's close step already shut the lid at btUntil)
                 if (btHeld) { BigTankUpRelease(); if (ZWorld.BigTankUpDowns < int.MaxValue) ZWorld.BigTankUpDowns++; }
+                else if (btDown) BigTankUpRelease();
                 return;
             }
+            if (BigTankVetDownHold()) return;
             btHeld = true;
             if (!LidOpen)
             {
@@ -109,7 +116,7 @@ namespace OpenZ.Sim
         /// fight, a driver shot out with DV79 off): the lid stays as Zod has it and Zod's own close comes when the tank lets go of it.</summary>
         void BigTankUpRelease()
         {
-            btHeld = false; btFightAt = btUntil = -1;
+            btHeld = btDown = false; btFightAt = btUntil = -1;
             if (AttackObject == null) LidOpen = false;
             doCloseLid = false;
         }

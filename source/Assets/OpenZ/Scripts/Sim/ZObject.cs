@@ -184,6 +184,7 @@ namespace OpenZ.Sim
             if (DoAutoRepair && time >= NextAutoRepairTime) { DoAutoRepair = false; World.AutoRepair(this); }   // :4235-4257
             ProcessRunStamina(dt);
             if (Destroyed || World.UnitTesting != null && World.UnitTesting.Held(this)) return;
+            if (IsRobot) UnderFireStep();
             // Ordinary scenery can take damage and block a route, but has no orders or weapons.
             // Keep the shared reset, repair and stamina work above, and the passive check's clock.
             if (Kind == ZKind.MapItem && Owner == Team.Neutral && Waypoints.Count == 0 &&
@@ -417,7 +418,9 @@ namespace OpenZ.Sim
                 double tile = World.Map.TileWalkSpeed(CenterX, CenterY);
                 if (pathing != null) tile = pathing.SafeTileSpeed(this, tile);                                  // never speed 0 (research 11.9)
                 tile = BizonWadePace(tile);   // 1.5 DV192 / DV193 (kit sim_notes11): a Bizon on water / lava x 0.6 (Sim/ZBigTanks.Ground.cs)
-                RealMoveSpeed = MoveSpeed * tile * DamagedSpeed() * RunSpeed();
+                double plain = MoveSpeed * tile * DamagedSpeed();
+                double run = RunSpeed();
+                RealMoveSpeed = IsRobot ? UnderFireSpeed(plain, run) : plain * run;
                 if (strikePace < 1.0) RealMoveSpeed *= StrikePaceNow;                                              // DV107: a strike group marches at the pace of its slowest member (ZBot.StrikeGroup.cs); every other unit: untouched
                 PremiumDodgePace();                                                                                // 1.4 DV173: a tank / the mech with a non-grunt driver steps aside x 1.08 faster (Sim/ZObject.PremiumDodge.cs); every other unit: untouched
                 SprintPace();                                                                                      // 1.5 DV178: a move order with the sprint mark x 1.5 (Sim/ZObject.SprintOrder.cs); every other order: untouched
@@ -788,7 +791,7 @@ namespace OpenZ.Sim
             if (IsRobot && AttackObject != null) return DebugDodgeRefused("Robot engaged");
             if (Owner == Team.Neutral) return DebugDodgeRefused("Neutral unit");
             if (CalmHoldsDodge(timeTillExplode)) return DebugDodgeRefused("Native stand-and-fire or dodge timing restriction");
-            double dps = DodgePlanSpeed;                                                // 1.4 DV173: RealMoveSpeed; a tank / the mech with a non-grunt driver: its dodge speed (Sim/ZObject.PremiumDodge.cs)
+            double dps = UnderFirePlanSpeed(DodgePlanSpeed);
             double dist = timeTillExplode > Stamina ? timeTillExplode * dps : timeTillExplode * dps * World.S.run_unit_speed;
             int mDist = (int)(dist * 2.0 / 4.0), fDist = (int)(dist * 4.0 / 4.0);
             if (mDist <= 0) mDist = 1;
@@ -824,7 +827,16 @@ namespace OpenZ.Sim
             return true;
         }
 
-        void SignalLidShouldOpen() { if (!HasLid) return; if (World.Rng.Next(5) == 0) return; if (HatchShutSpot(World.Time, true)) { if (ZWorld.HatchesHeld < int.MaxValue) ZWorld.HatchesHeld++; return; } LidOpen = true; }   // quirk 11.10: 80 %; a pending close is NOT cancelled (zvehicle.cpp:198-207); DV87: the roll is drawn all the same, but no lid opens on a bridge or in a door lane (ZObject.DriverFire.cs)
+        void SignalLidShouldOpen()
+        {
+            if (!HasLid || LidRollShut(World.Rng.Next(5))) return;
+            if (HatchShutSpot(World.Time, true))
+            {
+                if (ZWorld.HatchesHeld < int.MaxValue) ZWorld.HatchesHeld++;
+                return;
+            }
+            LidOpen = true;
+        }
         void SignalLidShouldClose()
         {
             if (!HasLid) return;
@@ -1081,8 +1093,12 @@ namespace OpenZ.Sim
             bool was = Destroyed;
             int previous = Health;
             Health = Math.Max(0, Math.Min(MaxHealth, h));
-            if (World.MoveSpeed1996 && Health < previous)
-                World.NoteEnemyFire1996(this, attackerTeam ?? World.GetAny(attackerId)?.Owner ?? Team.Neutral);
+            if (Health < previous && (World.MoveSpeed1996 || UnderFireUnit))
+            {
+                var attacker = attackerTeam ?? World.GetAny(attackerId)?.Owner ?? Team.Neutral;
+                if (World.MoveSpeed1996) World.NoteEnemyFire1996(this, attacker);
+                else UnderFireDamage(attacker);
+            }
             if (previous != Health)
                 World.DebugDecision?.Invoke(this, "Health", $"{previous} -> {Health}, attacker {attackerId}");
             if (was && !Destroyed) World.OnRevive(this);
@@ -1109,7 +1125,9 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ speed factors, running
-        public bool ShowDamaged => Kind == ZKind.Vehicle && MaxHealth > 0 && (double)Health / MaxHealth < 0.4;               // zvehicle.cpp:71-83
+        public bool ShowDamaged => Kind == ZKind.Vehicle && MaxHealth > 0 &&
+            ((long)Health * 5 < (long)MaxHealth * 2 ||
+                ZWorld.DamagedAt40Deviation && (long)Health * 5 == (long)MaxHealth * 2);
         public bool ShowPartiallyDamaged { get { if (Kind != ZKind.Vehicle || MaxHealth <= 0) return false; double p = (double)Health / MaxHealth; return p > 0.4 && p < 0.7; } }
         double DamagedSpeed() => ShowPartiallyDamaged ? World.S.partially_damaged_unit_speed : ShowDamaged ? World.S.damaged_unit_speed : 1.0;
 

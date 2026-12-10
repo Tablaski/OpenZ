@@ -10,7 +10,7 @@ namespace OpenZ
         static bool? cached;
         public static bool On
         {
-            get => cached ??= PlayerPrefs.GetInt(Pref, 0) == 1;
+            get => cached ??= PlayerPrefs.GetInt(Pref, 1) == 1;
             set
             {
                 cached = value;

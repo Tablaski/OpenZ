@@ -40,7 +40,7 @@ namespace OpenZ.Sim
 
         bool PyroBurnUnit(ZObject o) =>
             ZWorld.PyroForceBurnDeviation && o != null && World != null && World.IsHumanTeam(Owner) &&
-            (o.Kind == ZKind.Building ? IsRobot && Type == "pyro" : IceFordPyroShooter && World.IceFordBurnTarget(o));
+            IceFordPyroShooter && (o.Kind == ZKind.Building || World.IceFordBurnTarget(o));
 
         internal bool IceFordPyroShooter => (IsRobot && Type == "pyro") || (IsApc && CrewWeaponType == "pyro");
 
@@ -60,7 +60,7 @@ namespace OpenZ.Sim
         {
             if (!PyroForceBurnDeviation || !ctrl || h == null || h.Destroyed || h.Kind != ZKind.Building || (h.Owner == player || h.World?.AreAllied(player, h.Owner) == true) || selection == null) return false;
             foreach (var u in selection)
-                if (u != null && !u.Destroyed && u.Owner == player && u.IsRobot && u.Type == "pyro" && u.CanAttack()) return true;
+                if (u != null && !u.Destroyed && u.Owner == player && u.IceFordPyroShooter && u.CanAttack()) return true;
             return false;
         }
     }

@@ -54,7 +54,7 @@ namespace OpenZ.Sim
         internal double HitChance() => VeteranActive ? Math.Min(1.0, DamageChance * ZWorld.VeteranHitFactor) : DamageChance;
         /// <summary>This attacker's snipe threshold against target: DC2 open seats (ZWorld.SnipeChanceOn), then DV12 veteran crews
         /// stay buttoned up (x VeteranSnipeFactor).</summary>
-        internal double SnipeChanceAgainst(ZObject target) { double sc = ZWorld.SnipeChanceOn(this, target); return target != null && target.VeteranActive ? sc * ZWorld.VeteranSnipeFactor : sc; }
+        internal double SnipeChanceAgainst(ZObject target) { double sc = ZWorld.SnipeChanceOn(this, target); return target != null && target.VeteranActive && !target.VeteranLidRuled ? sc * ZWorld.VeteranSnipeFactor : sc; }
         /// <summary>A missile's scatter offset (one Zod draw, rand()%32 - 16): DV12 veterans ScatterNum / ScatterDen of it.</summary>
         internal int Scatter(int offset) => VeteranActive ? offset * ZWorld.VeteranScatterNum / ZWorld.VeteranScatterDen : offset;
 

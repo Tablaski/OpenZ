@@ -78,7 +78,7 @@ namespace OpenZ
             if (hud.PointerOverUi) return OzRallyMinimap.MoveCursor(hud.Minimap && hud.Minimap.PointerOverMap, sel.Count, hud.Rally && hud.Rally.Armed) ? "move" : "arrow";   // 1.4 rally_minimap: the armed rally tool over the minimap: the map's armed cursor
             if (input.Placing != null) return input.PlaceValid ? "place" : "nono";
             if (hud.Rally && hud.Rally.Armed) return "move";
-            if (m.leftButton.isPressed || sel.Count == 0) return "arrow";
+            if (m.leftButton.isPressed || sel.Count == 0 || OzSelect16.MenuOwnsRight(hud)) return "arrow";
 
             bool canMove = false, canCapture = false, robots = false, takers = false, crane = false, repairable = false, canAttack = false, explosives = false, pickup = false;
             foreach (var u in sel)

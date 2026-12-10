@@ -69,7 +69,7 @@ namespace OpenZ
             var W = game.World; var me = hud.Player; var st = hud.Stats;
             int zonesTotal = W.Zones.Count, zonesMine = 0; foreach (var z in W.Zones) if (z.Owner == me) zonesMine++;
             int kills = OpenZMatchStats.Get(st.Kills, me), losses = OpenZMatchStats.Get(st.Losses, me), built = OpenZMatchStats.Get(st.Built, me);
-            scoreParts = OzHighScores.Score(win, W.Time, kills, losses, zonesMine, zonesTotal);
+            scoreParts = OzHighScores.Score(win, W.Time, kills, losses, zonesMine, zonesTotal, game.ShownDifficulty);
             bool modern = ZAiDifficulty.IsModern(game.SoloAi2026);
             string exclusion = UnrankedWhy(modern);
             scoreWhy = exclusion ?? (modern && !win ? "2026 AI SOLO PROGRESS" : null);
@@ -148,7 +148,7 @@ namespace OpenZ
             var p = scoreParts;
             return OzHighScores.KeepScoreLabelsTogether("SCORE " + OzHighScores.Group(p.total) + "|"
                  + "Victory " + OzHighScores.Group(p.victory) + "\n"
-                 + "Speed " + OzHighScores.Group(p.speed) + " (9 000 minus 5 per second, for a victory)\n"
+                 + "Speed " + OzHighScores.Group(p.speed) + " (" + OzHighScores.SpeedRule(game.ShownDifficulty) + ")\n"
                  + "Combat " + OzHighScores.Group(p.combat) + " (3 000 x kills / kills + losses)\n"
                  + "Territory " + OzHighScores.Group(p.territory) + " (3 000 x zones held / zones)\n"
                  + OzHighScores.LadderTip() + "|");

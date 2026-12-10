@@ -69,6 +69,7 @@ namespace OpenZ.Sim
             if (Owner == Team.Neutral || Drivers.Count == 0) { why = "nobody inside"; return false; }
             if (!World.DuelAllowsUnit(DriverType)) { why = "crew type excluded by lobby rules"; return false; }
             if (!World.IsHumanTeam(Owner)) { why = "a computer team's vehicle"; return false; }
+            if (Type == "crane" && CraneInRuin()) { why = ZWorld.DriverWhyFactory; return false; }
             if (!CanOverwriteWP() || PathInBuildingStage) { why = ZWorld.DriverWhyFactory; return false; }
             if (World.DriverStillClimbing(this)) { why = ZWorld.DriverWhyClimbing; return false; }               // fix round 4: the last driver let out of it is still held on its hull
             return World.DriverExitSpot(this, out sx, out sy, out why);

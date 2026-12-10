@@ -64,9 +64,11 @@ namespace OpenZ
         struct Drawn { public OzBadgeState st; public OzProductionBadge badge; public Vector2 pos; public float s, up, down, left, right; }
         RectTransform badgeRoot;                                                                              // first child of Root: every mark draws above it
         readonly List<ItemMark> items = new List<ItemMark>(); int iUsed;
+        readonly List<(RectTransform rt, GameObject warning, GameObject robot)> aiBadges = new();
+        int aiBadgesUsed;
         readonly Dictionary<ZObject, int> groupOf = new Dictionary<ZObject, int>();
         SelectionOverlay rings;
-        Image order; float orderShownFor = -100f; string orderGlyph;
+        Image order; string orderGlyph;
         RectTransform rally; bool always;
 
         sealed class Mark
@@ -179,22 +181,25 @@ namespace OpenZ
         void LateUpdate() { BoardingView.LateFirst(); long ozT0 = OzPerfNumbers.Now(); LateUpdateDraw(); OzPerfNumbers.OverlayDone(ozT0); }   // 1.3 item 38 (log only): the overlay's own time for the per-minute perf line; 1.4 DV171 fix round 5: BoardingView's frame first, once (a climbing driver's frame and bar on this frame's figure; View/BoardingView.VehicleExit.cs)
         void LateUpdateDraw()
         {
-            used = 0; bUsed = 0; lUsed = 0; iUsed = 0;
+            used = 0; bUsed = 0; lUsed = 0; iUsed = 0; aiBadgesUsed = 0;
             OzRadarBars.Tick(game); HoverRadarId = -1; HoverRadarAlpha = -1f;                                 // 1.4 radar_enemy_bars DV172: the radar rule's frame (the switches, the radar, the fade; View/OzRadarBars.cs), before any mark
             AboardBegin();                                                                                   // 1.2 item 2: the proof's list of shuttle name chips with who is aboard
             if (hud == null || game == null || game.World == null || !canvas || !canvas.enabled || hud.Modal) { HoverMember = null; HoverShownId = -1; HoverShown01 = -1f; Hide(); return; }
             if (hideSelectionRings && rings && rings.enabled) rings.enabled = false;
             var cam = hud.rts ? RtsCam() : Camera.main; if (!cam) { Hide(); return; }
             float sf = canvas.scaleFactor > 0 ? canvas.scaleFactor : 1f;
-            var W = game.World; var sel = hud.input.Selection;
+            var W = game.World; var sel = hud.input.DisplaySelection;
+            var view = hud.GhostView;
             if (Time.unscaledTime > nextAlways) { nextAlways = Time.unscaledTime + 0.5f; always = AlwaysBars; }
 
             groupOf.Clear();
-            var groups = hud.Bridge?.Groups;
+            var groups = hud.IsGhostViewer ? hud.input.GhostGroups : hud.Bridge?.Groups;
             if (groups != null) foreach (var kv in groups) foreach (var o in kv.Value) if (o != null && !groupOf.ContainsKey(o)) groupOf[o] = kv.Key;
 
             HoverMember = null; HoverShownId = -1; HoverShown01 = -1f;
-            ZObject hover = hud.PointerOverUi || PlayerInput.MatchDecided(W) ? null : HoverUnit(cam, hud.Pointer);   // 1.2 item 68: nothing hovered once the match is decided (View/PlayerInput.MatchEnd.cs)
+            bool hideHover = hud.IsGhostViewer ? view == null || !view.HasMouse || view.PointerOverUi : hud.PointerOverUi;
+            var pointer = view != null ? new Vector2(view.MouseX * Screen.width, view.MouseY * Screen.height) : hud.Pointer;
+            ZObject hover = hideHover || PlayerInput.MatchDecided(W) ? null : HoverUnit(cam, pointer);   // 1.2 item 68: nothing hovered once the match is decided (View/PlayerInput.MatchEnd.cs)
             var pointed = HoverMember;                                                                       // the robot under the pointer itself (a squad member, not its leader)
             foreach (var u in sel)
             {
@@ -203,7 +208,7 @@ namespace OpenZ
                 bool split = SquadSplit(u);
                 Draw(r, sf, u, BracketColor(u), 1, u == hover, groupOf.TryGetValue(u, out var g) ? g : -1, !split, 1f, false, u == hover ? pointed : null);
                 DrawFarMembers(cam, sf, BracketColor(u), 1);
-                if (split) DrawSquadBars(cam, sf, u, 1f, u == hover ? pointed : null);
+                if (split) DrawSquadBars(cam, sf, u, 1f, u == hover ? pointed : null, selected: true);
                 if (u == hover) HoverRectLog(u, r);
             }
             if (hover != null && !sel.Contains(hover) && UnitRect(cam, hover, out var hr))
@@ -214,17 +219,22 @@ namespace OpenZ
                 if (split) DrawSquadBars(cam, sf, hover, 1f, pointed);
                 HoverRectLog(hover, hr);
             }
+            if (hud.Minimap && hud.hudVisible)
+                foreach (var radar in hud.Minimap.SweepingRadars)
+                    if (MeshRect(cam, radar, out var radarRect))
+                        Draw(radarRect, sf, radar, Color.white, 1, false, -1, false, 1f);
             if (always)
-                foreach (var o in W.Objects)
+                foreach (var o in W.UnitObjects)
                 {
-                    if (!o.IsUnit || o.IsMinion || o.Destroyed || o.KillAt >= 0 || o.Health >= o.MaxHealth || sel.Contains(o) || o == hover) continue;
+                    if (o.IsMinion || o.Destroyed || o.KillAt >= 0 || o.Health >= o.MaxHealth || sel.Contains(o) || o == hover) continue;
                     if (OzFogOfWar.Covers(o)) continue;                                                    // 1.4 FOG OF WAR: no health bar on a unit under the fog (View/OzFogOfWar.cs)
                     if (OzRadarBars.BarAlpha(o) <= OzRadarBars.Hidden) { OzRadarBars.SkippedAlways++; continue; }   // 1.4 DV172: no mark at all on an enemy without a radar (a lone grenade icon or star would tell which enemies are hurt)
                     if (!UnitRect(cam, o, out var ar)) continue;
                     if (SquadSplit(o)) DrawSquadBars(cam, sf, o, 0.6f, null, true); else Draw(ar, sf, o, default, 0, false, -1, true, 0.6f, false, null, true);   // 1.4 DV172: always: the whole mark fades with an enemy's bar
                 }
 
-            DrawLavaThermos(cam, sf, W); DrawColdThermos(cam, sf, W);   /* 1.6 kit l10_robot_freeze (N41): the cold of a robot swimming in the arctic water (UI/OpenZUnitOverlay.ColdThermo.cs) */                                                                 // level 7: the heat of each robot in lava (UI/OpenZUnitOverlay.Thermo.cs)
+            DrawLavaThermos(cam, sf, W);                                                                 // level 7: the heat of each robot in lava (UI/OpenZUnitOverlay.Thermo.cs)
+            DrawColdThermos(cam, sf, W);
             var open = hud.Production ? hud.Production.Building : null;
             if (open != null)
             {
@@ -232,6 +242,15 @@ namespace OpenZ
                 if (br.width > 0 && br.height > 0) Draw(br, sf, open, OzUi.Amber, 1, false, -1, false, 1f);
             }
             if (buildingTimers) DrawBadges(cam, sf);
+            if (W.DuelAiIdleHelp)
+                foreach (var unit in W.Objects)
+                {
+                    if (unit.Owner != hud.Player || unit.AiHelpStatus == DuelAiStatus.None || unit.Destroyed || unit.KillAt >= 0) continue;
+                    if (unit.AiHelpStatus == DuelAiStatus.CoolingDown && Mathf.Repeat(Time.unscaledTime, .8f) >= .5f) continue;
+                    if (!UnitRect(cam, unit, out var rect)) continue;
+                    DrawAiBadge(Px(new Vector2(rect.center.x, rect.yMax), sf) + Vector2.up * 12,
+                        unit.AiHelpStatus == DuelAiStatus.IdleWarning);
+                }
             if (itemMarkers)
                 foreach (var o in W.Objects)
                 {
@@ -252,8 +271,32 @@ namespace OpenZ
             for (int i = bUsed; i < badges.Count; i++) badges[i].SetActive(false);
             for (int i = lUsed; i < lvlTags.Count; i++) lvlTags[i].SetActive(false);
             for (int i = iUsed; i < items.Count; i++) items[i].rt.gameObject.SetActiveFast(false);
+            for (int i = aiBadgesUsed; i < aiBadges.Count; i++) aiBadges[i].rt.gameObject.SetActiveFast(false);
             FactoryReminderTip();   // factory reminder (k247, UI/OzFactoryReminder.cs): its mouseover tip, drawn or hidden every frame
             if (hud == null || hud.Modal || !canvas || !canvas.enabled) { if (order) order.gameObject.SetActiveFast(false); if (rally) rally.gameObject.SetActiveFast(false); }
+        }
+
+        void DrawAiBadge(Vector2 position, bool warning)
+        {
+            if (aiBadgesUsed == aiBadges.Count)
+            {
+                var rt = Hud.Node("AI Help badge", root);
+                rt.anchorMin = rt.anchorMax = Vector2.zero;
+                rt.sizeDelta = new Vector2(62, 22);
+                var idle = Hud.Chip(rt, "Idle warning", new OzRect(0, 0, 62, 22), "⚠ IDLE", OzUi.GM950, OzUi.Amber, 12);
+                var ai = Hud.Chip(rt, "AI", new OzRect(10, 0, 42, 22), "AI", OzUi.GM950, OzUi.Ink, 12);
+                var icon = Hud.Img(ai.bg.transform.parent, "Robot head", Color.white);
+                icon.rectTransform.TL(25, 3, 15, 15);
+                icon.sprite = OzAiMapBadge.Robot();
+                icon.raycastTarget = false;
+                ai.text.At(8, 4);
+                aiBadges.Add((rt, idle.bg.transform.parent.gameObject, ai.bg.transform.parent.gameObject));
+            }
+            var badge = aiBadges[aiBadgesUsed++];
+            badge.rt.anchoredPosition = position;
+            badge.warning.SetActiveFast(warning);
+            badge.robot.SetActiveFast(!warning);
+            badge.rt.gameObject.SetActiveFast(true);
         }
 
         // ------------------------------------------------------------------ production badges (production_badge_v2)
@@ -405,6 +448,9 @@ namespace OpenZ
                 d.st.View.alpha *= OzShuttleBadgeFade.Alpha(d.st.Id, new Rect((p.x - d.left) * sf, (p.y - d.down) * sf, (d.left + d.right) * sf, (d.up + d.down) * sf), dt);   // K256e: under a flying shuttle's hull it fades
                 d.badge.Rt.anchoredPosition = SnapU(p, sf);                                                   // whole pixels
                 d.badge.Apply(ref d.st.View, sf, d.s);
+                var factory = W.Get(d.st.Id);
+                if (d.st.View.alpha > .01f && factory != null && !factory.Destroyed && factory.AiHelpFactoryFor == player)
+                    DrawAiBadge(p + Vector2.up * (d.up + 8), false);
                 bool remFlag = !string.IsNullOrEmpty(d.st.View.flag) && d.st.View.flagAlpha > 0.004f, remOn = d.st.Want && Reminding(d.st.Id);   // factory reminder (k247 + k247b): a cue flag on the plate, the mark this frame
                 d.badge.Reminder(remOn, d.st.View.compact, remFlag, now, sf, d.s);   // factory reminder (k247, UI/OzFactoryReminder.cs): the amber ring and the "!" chip, bouncing
                 if (remOn && OzBadgeArt.Available) ReminderTipAnchor(d.st.Id, d.badge.Rt.anchoredPosition, d.s, d.st.View.compact, remFlag, d.st.View.plateW);   // factory reminder tip (k247b, UI/OpenZUnitOverlay.ReminderTip.cs): its tip hangs under this "!"
@@ -424,7 +470,7 @@ namespace OpenZ
         /// player chose); an enemy = the enemy's shown team colour (blue when the enemy is blue, red when the player chose blue);
         /// neutral grey. Buildings keep the amber frame; health bars keep green / amber / red by health.</summary>
         public static Color OwnSelection = new Color(0.34f, 0.96f, 0.46f, 1f);
-        Color BracketColor(ZObject o) => o.Owner == hud.Player && !OzUeHooks.TeamBrackets ? OwnSelection : OzUeHooks.DarkMarks ? OzUeHooks.DeepMark(o.Owner) : o.Owner == Team.Neutral ? (Color)OzUi.Neutral : OzUi.Mark(o.Owner);   // 1.2 item 6: the playground's brackets in each team's colour (both teams pick); 1.3 item 26: in the deep tone on its light floors
+        Color BracketColor(ZObject o) => o.Owner == hud.DisplayPlayer && !OzUeHooks.TeamBrackets ? OwnSelection : OzUeHooks.DarkMarks ? OzUeHooks.DeepMark(o.Owner) : o.Owner == Team.Neutral ? (Color)OzUi.Neutral : OzUi.Mark(o.Owner);   // 1.2 item 6: the playground's brackets in each team's colour (both teams pick); 1.3 item 26: in the deep tone on its light floors
 
         /// <summary>(g) proof: hover rect changes of a unit that has not moved (the rect is logged in whole pixels; a still unit under a
         /// still camera must give 0 changes). Counters read by the Play check.</summary>
@@ -477,7 +523,8 @@ namespace OpenZ
 
         /// <summary>pointed = the squad member under the pointer (null = none): the shared bar of the members still together shows
         /// its health while the pointer is on one of them.</summary>
-        void DrawSquadBars(Camera cam, float sf, ZObject u, float alpha, ZObject pointed = null, bool always = false)
+        void DrawSquadBars(Camera cam, float sf, ZObject u, float alpha, ZObject pointed = null, bool always = false,
+            bool selected = false)
         {
             sqCore.Clear(); sqApart.Clear();
             foreach (var m in sqAll) (apartIds.Contains(m.Id) ? sqApart : sqCore).Add(m);
@@ -485,12 +532,12 @@ namespace OpenZ
             if (sqCore.Count > 0)
             {
                 sqPts.Clear(); foreach (var m in sqCore) sqPts.Add(ViewPos(m));
-                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(u), 1.9f * OzHeroSquadView.Tall(u), out var cr)) Draw(cr, sf, sqCore.Contains(u) ? u : sqCore[0], default, 0, false, -1, true, alpha, true, pointed != null && sqCore.Contains(pointed) ? pointed : null, always);
+                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(u), 1.9f * OzHeroSquadView.Tall(u), out var cr)) Draw(cr, sf, sqCore.Contains(u) ? u : sqCore[0], default, 0, false, -1, true, alpha, true, pointed != null && sqCore.Contains(pointed) ? pointed : null, always, selected);
             }
             foreach (var m in sqApart)
             {
                 sqPts.Clear(); sqPts.Add(ViewPos(m));
-                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(m), 1.9f * OzHeroSquadView.Tall(m), out var mr)) { Draw(mr, sf, m, default, 0, false, -1, true, alpha, true, m == pointed ? m : null, always); MemberBars++; }
+                if (PointsRect(cam, sqPts, 0.55f * OzHeroSquadView.Tall(m), 1.9f * OzHeroSquadView.Tall(m), out var mr)) { Draw(mr, sf, m, default, 0, false, -1, true, alpha, true, m == pointed ? m : null, always, selected); MemberBars++; }
             }
         }
 
@@ -513,7 +560,8 @@ namespace OpenZ
         /// own health (every squad member has its own), never the leader's in its place. The star and the grenade icon stay the
         /// squad's (o).</summary>
         // 1.4 radar_enemy_bars DV172: always = a mark of HEALTH BARS ON EVERY DAMAGED UNIT (its bar, grenade icon and star only): all of it fades with an enemy's bar.
-        void Draw(Rect screen, float sf, ZObject o, Color bracket, int brackets, bool hovered, int group, bool bar, float alpha, bool barOnly = false, ZObject hpOf = null, bool always = false)
+        void Draw(Rect screen, float sf, ZObject o, Color bracket, int brackets, bool hovered, int group, bool bar, float alpha,
+            bool barOnly = false, ZObject hpOf = null, bool always = false, bool selected = false)
         {
             var m = NextMark();
             var ho = hpOf != null && !hpOf.Destroyed && hpOf.MaxHealth > 0 ? hpOf : o;                        // whose health the bar shows
@@ -591,18 +639,18 @@ namespace OpenZ
         // ------------------------------------------------------------------ order marker ("-ED" cursor echo, guide 9.9)
         void DrawOrderMarker(Camera cam, float sf)
         {
-            var inp = hud.input; float age = Time.unscaledTime - inp.MarkerTime;
+            var inp = hud.input;
+            var view = hud.GhostView;
+            float age = hud.IsGhostViewer
+                ? view == null ? float.MaxValue : view.OrderAge + inp.SpectatorFrameAge
+                : Time.unscaledTime - inp.MarkerTime;
             // 1.0 scale in 0.12 s) that fades out by OrderMarkLife and is gone
             bool on = age >= 0f && age < OrderMarkLife && order.sprite != null;
             order.gameObject.SetActiveFast(on);
             if (!on) return;
-            if (!Mathf.Approximately(orderShownFor, inp.MarkerTime))
-            {
-                orderShownFor = inp.MarkerTime;
-                string g = hud.Cursors ? hud.Cursors.OrderMark : "placed";
-                if (g != orderGlyph) { orderGlyph = g; var s = OzKit.GetSprite("Cursors/mark_" + g); if (s) order.sprite = s; }
-            }
-            var sp = cam.WorldToScreenPoint(inp.MarkerPos);
+            string g = view?.OrderMark ?? (hud.Cursors ? hud.Cursors.OrderMark : "placed");
+            if (g != orderGlyph) { orderGlyph = g; var s = OzKit.GetSprite("Cursors/mark_" + g); if (s) order.sprite = s; }
+            var sp = cam.WorldToScreenPoint(view != null ? new Vector3(view.OrderX, view.OrderY, view.OrderZ) : inp.MarkerPos);
             if (sp.z < 0) { order.gameObject.SetActiveFast(false); return; }
             order.rectTransform.anchoredPosition = Px(sp, sf);
             const float popT = 0.12f, fadeT = 0.14f;
@@ -751,9 +799,9 @@ namespace OpenZ
         ZObject HoverUnit(Camera cam, Vector2 mp)
         {
             ZObject hit = null; float best = float.MaxValue;
-            foreach (var o in game.World.Objects)
+            foreach (var o in game.World.UnitObjects)
             {
-                if (!o.IsUnit || o.Destroyed || o.KillAt >= 0 || !BoardingView.FigureShown(o)) continue;   // K431: no mouse-over box on the empty spot of a robot still inside its carrier
+                if (o.Destroyed || o.KillAt >= 0 || !BoardingView.FigureShown(o)) continue;   // K431: no mouse-over box on the empty spot of a robot still inside its carrier
                 if (OzFogOfWar.Covers(o)) continue;                                                        // 1.4 fog_hover_leak: a unit the fog hides is no hover hit (no box, name or bar: an empty spot; View/OzFogOfWar.cs Covers, always false outside MAYHEM)
                 var p = ViewPos(o);
                 var c = cam.WorldToScreenPoint(p + Vector3.up * 0.9f);

@@ -270,8 +270,12 @@ namespace OpenZ.Sim
         /// <summary>ZSight.ExemptOf: the platform a unit stands high on (its centre on the deck, the rails or the ramp's upper half); 0 = none.</summary>
         public int PlatformSeatId(ZObject o)
         {
-            if (platId == null || o == null) return 0;
-            int tx = o.CenterX >> 4, ty = o.CenterY >> 4;
+            return o == null ? 0 : PlatformSeatIdAt(o.CenterX >> 4, o.CenterY >> 4);
+        }
+
+        internal int PlatformSeatIdAt(int tx, int ty)
+        {
+            if (platId == null) return 0;
             if (tx < 0 || ty < 0 || tx >= Map.width || ty >= Map.height) return 0;
             int k = ty * Map.width + tx;
             byte part = platPart[k];

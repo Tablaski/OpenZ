@@ -36,7 +36,25 @@ namespace OpenZ.Sim
         public int TargetLevel => ShuttleAirborne ? ZWorld.HighLevelAir : IsFortDefender ? ZWorld.HighLevelTop : StandLevel;
 
         /// <summary>The range `radius` (px) of one of this unit's weapons at t: longer when t stands below it. t null: `radius`.</summary>
-        public int HighRange(int radius, ZObject t) => HighRangeFlat(radius, t) + TowerBodyPad(radius, t) + TowerDrawnPad(radius, t);   // 1.5 DV204 (kit fort_gun_target_r3): the range to an enemy fort tower gun is measured to the body of its tower (Sim/ZObject.FortGunAnswer.cs); 1.5 DV208 (kit tower_reach_dv208): to where its tower is drawn (Sim/ZObject.TowerDrawnReach.cs)
+        public int HighRange(int radius, ZObject t)
+        {
+            int range = HighRangeFlat(radius, t);
+            if (radius > 0 && t != null && FortTargetDistance(t, out double distance))
+                return range + (int)Math.Ceiling(DistanceFrom(t)) - (int)Math.Ceiling(distance);
+            return range + TowerBodyPad(radius, t) + TowerDrawnPad(radius, t);
+        }
+
+        bool FortTargetDistance(ZObject t, out double distance)
+        {
+            distance = 0;
+            if (!ZWorld.TowerDrawnReachDeviation || !(t.IsTowerGun || t.IsFortDefender)) return false;
+            TowerDrawnAt(out int x, out int y);
+            return t.TryFortTargetDistance(x, y, out distance);
+        }
+
+        internal bool InWeaponReach(ZObject t, int radius) =>
+            FortTargetDistance(t, out double distance) ? distance <= HighRangeFlat(radius, t) :
+            InReach(t, CenterX, CenterY, HighRangeFlat(radius, t) + TowerBodyPad(radius, t) + TowerDrawnPad(radius, t));
 
         /// <summary>DV162: the range of one weapon at t (to the centre of t).</summary>
         int HighRangeFlat(int radius, ZObject t)

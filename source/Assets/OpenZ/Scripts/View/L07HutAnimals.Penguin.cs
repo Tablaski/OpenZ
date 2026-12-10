@@ -78,13 +78,6 @@ namespace OpenZ
             Debug.Log($"[OpenZ] L10 penguins (kit l10_u7u8): {shore.Count} shore places by open water, moves {(PenguinMoves ? "on" : "off")}, far copy {(penLod1 ? penLod1.GetIndexCount(0) / 3 + " triangles from " + LodFar + " m" : "off")}");
         }
 
-        /// <summary>The door place of a hut (the igloo turns its door there; OzL10Life).</summary>
-        public bool DoorOfHut(int simId, out Vector3 door)
-        {
-            foreach (var h in huts) if (h.id == simId) { door = h.door; return true; }
-            door = Vector3.zero; return false;
-        }
-
         float PenRoam(Animal a) => a.kind == Kind.Penguin && huts[a.hut].colony && OzL10Weather.W > 0.75f ? 2.5f : a.s.roam;
 
         /// <summary>Pose: the far copy past LodFar m from the camera (same bones, so the pose carries over).</summary>

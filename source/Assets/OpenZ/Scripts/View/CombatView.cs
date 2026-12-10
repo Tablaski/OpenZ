@@ -109,9 +109,14 @@ namespace OpenZ
 
         static float Strength(int radius) => 0.2f + 0.02f * radius;          // plan/04: 40 px -> 1.0, 80 px -> 1.8
 
-        void LateUpdate()
+        // duel event forwarding
+            void LateUpdate()
         {
+            OpenZ.Multiplayer.DuelRuntime.CaptureEvents(game);
             if (game == null || game.World == null) return;
+            OpenZ.Replay.ReplayRecorder.ObserveEvents(game);
+            OpenZ.Replay.DebugSession.For(game)?.ObserveFrame();
+            OpenZ.Multiplayer.DuelRuntime.I?.ObserveDebugCompanion(game);
             var fx = FxManager.I; var au = CombatAudio.I;
             var ev = game.World.Events;
             for (int i = 0; i < ev.Count; i++)
@@ -132,7 +137,7 @@ namespace OpenZ
                         var at = OzShuttleAim.AirAim(b, PxGround(e.x, e.y), 0f);                                          // DV118: a blast at the flying shuttle bursts up at its hull
                         BoardingView.HatchExitBlastAt(b, ref at);                                                     // 1.4 DV171 fix round 4: and bursts there (View/BoardingView.VehicleExit.cs)
                         if (b != null && b.IsFortDefender) at = FortDefenderView.RoofPoint(at);             // fort_defender_v1 DV41: on the roof where he stands
-                        if (b != null && !b.Destroyed && !OzBridgeDeckHits.OnDeck(b, a, at) && BodyBounds(b, out var bb) && bb.Contains(new Vector3(at.x, bb.center.y, at.z)))   // 1.5 DV210 (kit bridge_aim_further_r6): a blast at a bridge bursts on its deck at the sim's point (View/OzBridgeDeckHits.cs)
+                        if (a?.UsesClassicMissileLauncher != true && b != null && !b.Destroyed && !OzBridgeDeckHits.OnDeck(b, a, at) && BodyBounds(b, out var bb) && bb.Contains(new Vector3(at.x, bb.center.y, at.z)))   // 1.5 DV210 (kit bridge_aim_further_r6): a blast at a bridge bursts on its deck at the sim's point (View/OzBridgeDeckHits.cs)
                         {   // bug #13: a shell that lands inside a building / vehicle footprint bursts on the wall facing the shooter
                             var src = a != null ? (ViewOf(a.Id) ? ViewOf(a.Id).transform.position : game.CenterWorld(a)) + Vector3.up * 1.2f : at + Vector3.up * 8f;
                             at = OnSurface(b, src, at + Vector3.up * 1f);                             // IM1: on the drawn wall
@@ -185,7 +190,30 @@ namespace OpenZ
 
         void Hitscan(ZEvent e, ZObject a, ZObject t, FxManager fx, CombatAudio au)
         {
-            if (a == null || t == null) return;
+            if (a == null) return;
+            if (a.Type == ZFlameTank.Type)
+            {
+                var source = ViewOf(e.objId);
+                if (source && t != null && source.TryGetComponent<OzFlameTankView>(out var flame))
+                {
+                    var target = ViewOf(t.Id);
+                    var impact = target ? target.AimPos() : PosOf(t) + Vector3.up * 1.3f;
+                    flame.Fire(t, impact, !e.flag2, fx);
+                }
+                return;
+            }
+            if (t == null)
+            {
+                if (e.otherId >= 0) return;
+                var av = ViewOf(e.objId);
+                if (av) av.OnFire();
+                var from = av ? av.MuzzlePos() : PosOf(a);
+                var to = PxGround(e.x, e.y);
+                if (a.Type == "pyro") { if (fx) fx.Flame(from, to); }
+                else if (a.Type == "laser") { if (fx) fx.Laser(from, to); }
+                else LegacyMatch.Shot(e, null, a.Type, from, to, fx, au);
+                return;
+            }
             // parity P5: a roll only arms the attacker's Zod client fire clock; StepFireClocks draws the shots that fall due through
             // DrawShot (UnitAim hold / replay + LegacyMatch.Shot as before). A shot UnitAim held and now replays is drawn as is.
             if (!UnitAim.Replaying && ArmFireClock(e, a, t, fx, au)) return;
@@ -417,12 +445,43 @@ namespace OpenZ
                 var back = BS01Stance.BackBlast(av, from - dir * 1.3f);                                // robot_models_v2: the v2 bazooka's BazookaBackBlast socket
                 LegacyMatch.BackBlast(back, dir, fx);
             }
+            if (a.UsesClassicMissileLauncher && av && av.TryGetComponent<OzClassicMlrsModel>(out var classic))
+            {
+                classic.ShowLaunch(e.end - e.value);
+                Vector3 blastCenter = OzShuttleAim.AirAim(t, PxGround(e.x, e.y) + Vector3.up * 0.08f, e.value);
+                Vector3 line = classic.AimSalvo(blastCenter);
+                float lift = OzClassicMlrsModel.SalvoLift(line);
+                var fxPlayer = OpenZFxPlayer.I;
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 outlet = classic.Outlet(i);
+                    if (fxPlayer)
+                    {
+                        fxPlayer.ClassicMlrsExhaust(classic.Exhaust(i), classic.RearDirection);
+                        OpenZFxPlayer.NextSimEnd = e.end;
+                        try { fxPlayer.Launch(outlet, outlet + line, delay, FxWeapon.Mlrs, straight: true, classicMlrsLift: lift); }
+                        finally { OpenZFxPlayer.NextSimEnd = -1; }
+                    }
+                    else if (fx)
+                    {
+                        LegacyMatch.BackBlast(classic.Exhaust(i), -classic.RearDirection, fx);
+                        fx.LaunchFlash(outlet, line, 0.9f);
+                        float duration = OpenZFxPlayer.RealFlight(delay, game.gameSpeed);
+                        fx.Projectile(outlet, outlet + line, "rocket", duration, 8f * lift / (duration * duration));
+                    }
+                }
+                LegacyMatch.LaunchSound(type, classic.CenterOutlet, e.objId, au);
+                return;
+            }
             if (type == "medium") from = MechRockets.LeftMuzzle(game, av, a.Id, from);
             if (type == "missile_cannon") from = MissileCannonSalvo.LeftMuzzle(game, av, a.Id, from);  // MC1: rocket 1 from the left pod, side kick
+            if (a.UsesHeavy1996 && e.end > 0) delay = (float)System.Math.Max(0, e.end - game.World.Time);
             OpenZFxPlayer.NextSimEnd = e.end;
             try { LegacyMatch.Launch(a, type, from, to, delay, fx); }
             finally { OpenZFxPlayer.NextSimEnd = -1; }
-            if (type != "missile_cannon") LegacyMatch.LaunchSound(type, from, e.objId, au);
+            if (a.UsesHeavy1996)
+                au?.PlayFixedPitch("heavyshot", from, 1.05f, 0.1f, e.objId, .78f, "OpenZ/Audio/Sfx/heavy-tank-1", "heavy-tank-1");
+            else if (type != "missile_cannon") LegacyMatch.LaunchSound(type, from, e.objId, au);
             if (type == "tough") LegacyMatch.RocketFlight(from, to, delay, e.objId, au);
             OzSoundV3.Flight(type, from, to, delay, e.objId, au);                                      // sound_v3: mech / missile-cannon rockets + tank shells in flight               // SOUND-bundle: the bazooka rocket's roar flies with it (APC crew / fallback path)
             LegacyMatch.GunMuzzleBlast(type, from, to, delay);
@@ -509,7 +568,8 @@ namespace OpenZ
             {
                 case ZKind.Robot:
                     if (o.Squashed && v) { v.Squash(game.World.GetAny(e.otherId)); break; }
-                    if (o.Eaten && v) { v.EatenByCrocodile(); break; } if (o.ColdFrozen && v && OzColdSwimView.TakesDeath(v)) break;   /* 1.6 kit l10_robot_freeze (N41): frozen in the arctic water: the ice block bobs and sinks (View/OzColdSwimView.cs) */                                        // level 16: taken by a crocodile (UnitView.Eaten.cs, CrocodileView.cs)
+                    if (o.Eaten && v) { v.EatenByCrocodile(); break; }                                        // level 16: taken by a crocodile (UnitView.Eaten.cs, CrocodileView.cs)
+                    if (o.ColdFrozen && v && OzColdSwimView.TakesDeath(v)) break;
                     if (OzEvilZodThrow.TakesDeath(game, e, o, v)) break;                                       // 1.3 row 71: EvilZod's close shot throws the body back from him, when his pellet arrives (View/OzEvilZodThrow.cs)
                     var kv = ViewOf(e.otherId); var from = kv ? kv.transform.position : p + Random.insideUnitSphere;   // thrown away from the killer
                     float prox = 1f;
@@ -530,11 +590,12 @@ namespace OpenZ
                     if (!(v && v.Popped)) LegacyMatch.RobotDeath(p, from, e.flag2, au);                             // a pop plays its own crunch + smoke
                     break;
                 case ZKind.Vehicle: case ZKind.Cannon:
-                    if (OzL10IceView.TakesDeath(o, v, p)) break;                                            // 1.6 DV213 (kit l10_ice): down through the ice: it sinks, no explosion (View/OzL10IceView.cs)
+                    if (OzL10IceView.TakesDeath(o, v, p)) break;
                     if (VehicleDeathSync.Hold(this, game, e, o, v, au)) break;                               // version 1.1 item 202: it explodes when its killing round / MLRS rocket is drawn hitting it
                     if (OzShuttleBreakup.TakesDeath(o, v, p, fx, au)) break;                                 // DV118: the shuttle falls apart into its pieces (View/OzShuttleBreakup.cs)
                     if (v) v.Die(false, true, p);
                     ScorchDecals.Add(p, 2.2f, ScorchKind.Wreck);
+                    if (v && v.TryGetComponent<OzFlameTankView>(out var flameTank)) flameTank.Detonate(fx);
                     LegacyMatch.UnitDeath(o, p, fx, au);                                                 // legacy_match: size per chassis + wreck fire
                     break;
                 case ZKind.Building:
@@ -543,19 +604,23 @@ namespace OpenZ
                         int cleared = ScorchDecals.ClearDeck(ZGame.PxToWorld(o.LocX, o.LocY), ZGame.PxToWorld(o.LocX + o.WidthPix, o.LocY + o.HeightPix));
                         if (cleared > 0) Debug.Log($"[OpenZ] bridge #{o.Id} died: {cleared} scorch mark(s) on its deck faded");
                     }
-                    ScorchDecals.Add(p, 4.5f, ScorchKind.Wreck);
-                    LegacyMatch.BuildingDeath(o, p, fx);
+                    if (!OzFogOfWar.Covers(o))
+                    {
+                        ScorchDecals.Add(p, 4.5f, ScorchKind.Wreck);
+                        LegacyMatch.BuildingDeath(o, p, fx);
+                    }
                     if (rules) rules.BuildingDeath(o, p); else game.RuinStatic(o.Id);
                     break;
                 default:
                     if (o.Type == "flag") break;
                     if (o.Type == "rock" && game.StaticViews.TryGetValue(o.Id, out var rgo) && rgo && rgo.GetComponent<RockPillar>() is RockPillar pil)
                     {
+                        if (OzFogOfWar.Covers(o)) { game.HideStatic(o.Id); break; }
                         var blast = ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p;
                         pil.Break(blast);                                                            // plays dst_rock_crash_large itself
                         break;
                     }
-                    if (OzL10Life.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;   // 1.6 kit l10_u7u8: level 10: a pine falls, an igloo breaks (View/OzL10Life.cs); no other level binds any
+                    if (OzL10Life.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;
                     if (OzSandbagNest.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;   // 1.5 kit l18_placeholder_boxes_r6: level 18's Zod map objects 14 are sandbag positions: they break as sandbags (bags, sand, the sandbag sounds), not as stone (View/OzSandbagNest.cs)
                     if (o.Type == "hut" && L16Hut.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;   // level 16: the thatched hut breaks itself (straw and wood, its fallen state, the wood sound)
                     if (o.Type == "hut" && game.StaticViews.TryGetValue(o.Id, out var hgo) && hgo && hgo.GetComponentInChildren<BaseProp>(true) is BaseProp bprop)

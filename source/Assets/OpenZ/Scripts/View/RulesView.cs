@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using OpenZ.Sim;
 using UnityEngine;
 
@@ -17,6 +18,7 @@ namespace OpenZ
         readonly Dictionary<int, float> craneWork = new Dictionary<int, float>();              // building id -> sparks until
         string banner; float bannerTime = -100; Color bannerColor = Color.white;
         float nextSpark;
+        readonly HashSet<Team> skirmishNukes = new HashSet<Team>();
         float lastNukeFx = -100f;                                                                   // fx_v2: one mushroom for both fort halves
 
         void Awake() { game = GetComponent<ZGame>(); if (!game) game = FindFirstObjectByType<ZGame>(); }
@@ -48,7 +50,7 @@ namespace OpenZ
                     var team = (Team)(int)e.value; var old = (Team)e.radius;
                     var g = Static(e.objId); if (g) { var tp = g.GetComponent<TeamPaint>(); if (tp) tp.Team = team; }
                     var p = Ground(e.x, e.y);
-                    if (!FlagView.Active)
+                    if (!FlagView.Active && a != null && OzRadarLoss.Presented(a) == a)
                     {   // FlagView (flags package) owns the capture ring and sounds when present
                         StartCoroutine(Pulse(p, TeamColors.Paint(team)));
                         au?.Play("flag", p, 0.9f, 0.2f, e.objId, "flag-capture-1", "v3-capture-raise");
@@ -111,9 +113,10 @@ namespace OpenZ
                         {
                             var g = Static(a.Id); var br = g ? g.GetComponent<BuildingBreaker>() : null; bool was = br && br.Collapsed;
                             if (br) br.Restore();
-                            if (g && was && OzBuildingRestore.Begin(game, a, g)) { }
-                            else if (g && was && RiseOnRestore) StartCoroutine(RiseUp(a, g.transform));
+                            if (g && was && !OzFogOfWar.Covers(a) && !OzBuildingRestore.Begin(game, a, g) && RiseOnRestore)
+                                StartCoroutine(RiseUp(a, g.transform));
                         }
+                        if (OzFogOfWar.Covers(a)) break;
                         var p = game.CenterWorld(a); if (!(a.IsBridge && OzBridgeRestore.Active) && !OzBuildingRestore.Running(a.Id)) fx?.Pop(p + Vector3.up * 2, 1.2f);   // 1.5 kit bridge_restore_r3: no round puff over the bridge
                         if (!AudioDirector.Has("bld_building_revived")) au?.Play("revived", p, 0.8f, 0, a.Id, "v3-capture-raise");
                     }
@@ -124,7 +127,18 @@ namespace OpenZ
                 case ZEventType.TeamEliminated:
                 {
                     var team = (Team)(int)e.value;
-                    if (!FindFirstObjectByType<OpenZEndScreen>()) Show($"{TeamColors.Name(team)} TEAM ELIMINATED", TeamColors.Of(team));   // fx_v2: no IMGUI text over the nuke
+                    if (W.HasIndividualDefeatSequence && !e.flag && team != game.player)
+                    {
+                        var runtime = Multiplayer.DuelRuntime.I;
+                        int seat = (int)team - 1;
+                        var name = runtime?.JoinedRoom?.Humans.FirstOrDefault(member => member.Position == seat)?.Name
+                            ?? runtime?.HostedRoom?.Members.FirstOrDefault(member => member.Seat.Position == seat).Name
+                            ?? TeamColors.Name(team);
+                        var message = $"{name} was eliminated";
+                        if (runtime && runtime.Playing) runtime.Menus?.NotifyMatch(message);
+                        else OpenZHud.I?.Toast(message, "alert", false, null);
+                    }
+                    else if (!FindFirstObjectByType<OpenZEndScreen>()) Show($"{TeamColors.Name(team)} TEAM ELIMINATED", TeamColors.Of(team));   // fx_v2: no IMGUI text over the nuke
                     break;
                 }
                 case ZEventType.GameOver:
@@ -142,20 +156,49 @@ namespace OpenZ
         /// others = rubble with Zod's 8-10 (factory) / 6-8 (repair) / 4-6 (radar) explosions over ~2-3 s.</summary>
         public void BuildingDeath(ZObject o, Vector3 p)
         {
+            if (OzFogOfWar.Covers(o) && (!o.IsFort || !game.World.GameOver && game.World.HasIndividualDefeatSequence))
+            {
+                if (o.IsBridge) SetBridge(o, 2, false);
+                else
+                {
+                    OzBuildingRestore.Died(game, o, Static(o.Id));
+                    game.RuinStatic(o.Id);
+                }
+                return;
+            }
             var fx = FxManager.I; var au = CombatAudio.I;
             if (o.IsFort)
             {
+                bool individualDefeat = game.World.HasIndividualDefeatSequence;
+                var leader = game.World.LinkedDefeatLeader(o.Owner);
+                var focusTeam = leader == Team.Neutral ? o.Owner : leader;
+                bool ours = focusTeam == game.player ||
+                    game.World.SkirmishAllForOne && game.World.AreAllied(focusTeam, game.player);
+                bool inBackground = individualDefeat && (game.World.GameOver
+                    ? !game.World.IsFinalSkirmishFort(focusTeam) : !ours);
                 var c = game.CenterWorld(o);
                 var fg = Static(o.Id);
                 System.Action boom = () =>
                 {
                     if (!(fg && BuildingBreaker.For(fg, o).Collapse(c, 1.7f))) game.RuinStatic(o.Id);    // cells fly out under the mushroom
-                    if (Time.time - lastNukeFx > 5f) { lastNukeFx = Time.time; NukeFx.Trigger(c); }
+                    if (individualDefeat ? skirmishNukes.Add(o.Owner) : Time.time - lastNukeFx > 5f)
+                    {
+                        lastNukeFx = Time.time;
+                        NukeFx.Trigger(c, inBackground || leader != Team.Neutral);
+                    }
                 };
+                if (leader != Team.Neutral)
+                {
+                    if (!OpenZNukeStrike.JoinImpact(inBackground ? leader : Team.Neutral, boom)) boom();
+                    return;
+                }
                 // fx_v2: the nuke is delivered (bomber fly-by, the bomb falls, slow-motion impact); the fort stands until it hits
-                if (!OpenZNukeStrike.Begin(c, o.Owner == game.player, boom)) boom();
-                var cam = FindFirstObjectByType<RtsCamera>();
-                if (cam) { cam.FlyTo(c + new Vector3(0, 0, 9f)); cam.ZoomTo(78f); }   // frame the whole column at game height (55 deg pitch)
+                if (!OpenZNukeStrike.Begin(c, ours, boom, inBackground ? o.Owner : Team.Neutral)) boom();
+                if (!inBackground)
+                {
+                    var cam = FindFirstObjectByType<RtsCamera>();
+                    if (cam) { cam.FlyTo(c + new Vector3(0, 0, 9f)); cam.ZoomTo(78f); }
+                }
                 return;
             }
             OpenZFxShake.I?.Kick(game.CenterWorld(o), o.IsBridge ? OpenZFxCatalog.ShakeBridgePx : OpenZFxCatalog.ShakeBuildingPx, o.IsBridge ? "bridge" : "building", true);   // a building or a bridge blowing up in view always kicks the camera
@@ -189,6 +232,24 @@ namespace OpenZ
         readonly Dictionary<int, GameObject[]> bridgeVariants = new Dictionary<int, GameObject[]>();
         readonly Dictionary<int, int> bridgeState = new Dictionary<int, int>();
         static readonly string[] BridgeStates = { "intact", "damaged", "destroyed" };
+        GameObject BridgePrefab(ZObject bridge, string stage)
+        {
+            if (!game.World.Map.aiMap)
+                return OzBridgeKit.Prefab(game, bridge, stage);
+            var placed = Static(bridge.Id);
+            string kit = game.World.Map.planet switch
+            {
+                "city" => "city",
+                "jungle" => "jungle",
+                // Older Arctic scenes use the stone-ramp bridge. The newer kit has
+                // named ramp pieces at its root, including on its destroyed model.
+                "arctic" when placed && placed.transform.Find("Approach ramp") => "arctic",
+                _ => "desert"
+            };
+            string name = $"Z_bridge_{kit}_{stage}";
+            var prefab = game.Prefab(name);
+            return prefab ? prefab : Experimental.OzAiBridgeKit.Find(name);
+        }
 
         GameObject[] Variants(ZObject o)
         {
@@ -199,7 +260,7 @@ namespace OpenZ
             for (int st = 0; st < 3; st++)
             {
                 if (v[st]) continue;
-                var pf = OzBridgeKit.Prefab(game, o, BridgeStates[st]); if (!pf) continue;
+                var pf = BridgePrefab(o, BridgeStates[st]); if (!pf) continue;
                 var go = Instantiate(pf, cur.transform.parent); go.name = cur.name + "_" + BridgeStates[st];
                 go.transform.SetLocalPositionAndRotation(cur.transform.localPosition, cur.transform.localRotation); go.transform.localScale = cur.transform.localScale;
                 go.SetActive(false); v[st] = go;
@@ -209,6 +270,14 @@ namespace OpenZ
         }
 
         /// <summary>The bridge's models (intact, damaged, destroyed; made on first use).</summary>
+        internal GameObject ActiveBridgeModel(int id)
+        {
+            if (bridgeVariants.TryGetValue(id, out var models))
+                foreach (var model in models)
+                    if (model && model.activeSelf) return model;
+            return Static(id);
+        }
+
         public GameObject[] BridgeModels(ZObject o) => o != null && o.IsBridge ? Variants(o) : null;   // 1.5 kit factory_restore_crane_r3: OzCraneDeck (R3.6)
 
         void SetBridge(ZObject o, int st, bool effects)
@@ -222,7 +291,7 @@ namespace OpenZ
             var cur = Static(o.Id);
             var under = cur && cur.transform.parent ? cur.transform.parent.Find("underlay_" + cur.name) : null;
             if (under) under.gameObject.SetActive(st == 0);
-            if (!effects || st == was) return;
+            if (!effects || st == was || OzFogOfWar.Covers(o)) return;
             var p = game.CenterWorld(o);
             if (st == 1) { StartCoroutine(Booms(o, 3, 0.8f)); BridgeChunks(o, 3, true); CombatAudio.I?.Play("collapse", p, 0.7f, 0, -1, "v3-collapse-small-a", "v3-collapse-small-b"); }
             if (st == 2) { BridgeChunks(o, 14, false); OzRuinFires.Bridge(o); }                 // its broken ends and banks burn for a while
@@ -231,7 +300,7 @@ namespace OpenZ
         /// <summary>Kit chunks (8 per biome) thrown from the middle third of the deck: real physics, bounce, settle, sink.</summary>
         void BridgeChunks(ZObject o, int n, bool small)
         {
-            var set = OzBridgeKit.Prefab(game, o, "chunks"); if (!set) return;
+            var set = BridgePrefab(o, "chunks"); if (!set) return;
             var parts = new List<Transform>(); foreach (Transform t in set.transform) parts.Add(t);
             if (parts.Count == 0) return;
             var c = game.CenterWorld(o); var deck = c.y + (game.level == "L02" ? 1.2f : 0.3f);
@@ -259,7 +328,7 @@ namespace OpenZ
         void SwapBridge(ZObject o, bool destroyed)
         {
             SetBridge(o, destroyed ? 2 : 0, destroyed);
-            if (OzBridgeRestore.Swapped(game, o, destroyed, Variants(o))) return;   // 1.5 kit bridge_restore_r3: its restore instead of the haze puffs
+            if (OzFogOfWar.Covers(o) || OzBridgeRestore.Swapped(game, o, destroyed, Variants(o))) return;   // 1.5 kit bridge_restore_r3: its restore instead of the haze puffs
             if (!destroyed && !rebuilding.Contains(o.Id)) { var p = game.CenterWorld(o); FxManager.I?.DemolitionDust(p, 4f, 4f, 0.35f, 0.28f, 2.2f); /* critic: faint wide haze, not orange balls */ CombatAudio.I?.Play("repair", p, 0.8f, 0, -1, "atom-repair-wrench"); }
         }
 
@@ -272,7 +341,7 @@ namespace OpenZ
             var W = game.World;
             foreach (var o in W.Objects)
             {
-                if (!o.IsBridge) continue;
+                if (!o.IsBridge || OzFogOfWar.Covers(o)) continue;
                 bool down = o.Destroyed && o.DoAutoRepair;
                 if (!down) continue;
                 double left = o.NextAutoRepairTime - W.Time;
@@ -325,7 +394,7 @@ namespace OpenZ
         {
             rebuilding.Add(o.Id); if (crane) CraneRebuilds++;
             OzRuinFires.End(o.Id);                                                              // the deck comes back: no fire under it
-            var set = OzBridgeKit.Prefab(game, o, "chunks");
+            var set = BridgePrefab(o, "chunks");
             var c = game.CenterWorld(o); float deck = c.y + (game.level == "L02" ? 1.2f : 0.3f); bool vert = o.Type == "bridge_vert";
             var pieces = new List<(Transform t, Vector3 from, Vector3 to, Quaternion r0, Quaternion r1, float t0, float t1)>();
             if (set)

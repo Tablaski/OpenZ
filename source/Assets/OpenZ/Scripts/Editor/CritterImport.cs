@@ -36,7 +36,7 @@ namespace OpenZ.EditorTools
             var ti = (TextureImporter)assetImporter;
             ti.sRGBTexture = true; ti.alphaSource = TextureImporterAlphaSource.None;
             if (assetPath.EndsWith("critter_palette.png")) { ti.mipmapEnabled = false; ti.filterMode = FilterMode.Bilinear; ti.textureCompression = TextureImporterCompression.Uncompressed; }
-            else { ti.mipmapEnabled = true; ti.maxTextureSize = assetPath.EndsWith("penguin_tex.png") ? 1024 : 512; }   // 1.6 kit l10_u3: the penguin kit's 1024 picture
+            else { ti.mipmapEnabled = true; ti.maxTextureSize = 512; }
         }
     }
 }

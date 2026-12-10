@@ -65,6 +65,9 @@ namespace OpenZ.Sim
     {
         public bool active; public ZDuelKind kind, lastKind; public int sign, lastSign, targetId = -1, seq, sameSign;
         public double start, until, lastTime = -100, nextAim, retryAt = -100, fx, fy, movedX, movedY, movedAt, endedAt = -100;
+        internal double curveVariation, nextFeint, feintAxis, feintTurn, feintSwitch, feintEnd;
+        internal int experimentalGear;
+        internal bool feintCounted, separating;
         // counters
         public int Manoeuvres, Expired, AbortBlocked, AbortHeld, AbortRange, AbortTarget, AbortOther, ShortAborts, SignFlips, Stands, Resumes;
         public readonly int[] ByKind = new int[5];
@@ -93,7 +96,7 @@ namespace OpenZ.Sim
         internal int DuelStep(ZObject t, double dt, bool agro)
         {
             if (ChargeStep(t, dt, agro, out int chargeResult)) return chargeResult;     // DV121: a jeep drives at a robot it runs over, where Zod stops and fires (Sim/ZObject.JeepCharge.cs)
-            if (!ZWorld.DuelDeviation || !DuelCapable || t == null || !(t.Kind == ZKind.Vehicle || t.Kind == ZKind.Cannon)
+            if (Behavior != null && !Behavior.On(ZBehaviorKey.CombatManoeuvres) || !ZWorld.DuelDeviation || !DuelCapable || t == null || !(t.Kind == ZKind.Vehicle || t.Kind == ZKind.Cannon)
                 || (ZWorld.NoTankDuelVsJeep && Type != "jeep" && t.Kind == ZKind.Vehicle && t.Type == "jeep"))   // combat_nb_v1 NB12: tanks do not manoeuvre against a jeep
             {
                 if (duel != null && duel.active) EndDuel(duel, DuelEnd.Other);
@@ -104,7 +107,7 @@ namespace OpenZ.Sim
             bool resumed = false;
             if (d.active)
             {
-                if (d.targetId != t.Id) EndDuel(d, DuelEnd.Target);
+                if (d.targetId != t.Id) { d.feintEnd = 0; EndDuel(d, DuelEnd.Target); }
                 else if (now - d.lastTime > ZDuel.ResumeGap) EndDuel(d, DuelEnd.Other);
                 else if (now - d.lastTime > 0.015)
                 {                                                                            // back from a Zod dodge: the same manoeuvre goes on, for at
@@ -113,9 +116,11 @@ namespace OpenZ.Sim
                 }
             }
             d.lastTime = now;
+            if (ExperimentalDodging) ObserveExperimentalMotion(t);
             Engage(t);                                                                       // fire (Zod's ProcessAttackDamage, own cooldown)
             if (d.active && now >= d.until) EndDuel(d, DuelEnd.Expired);
-            if (d.active && (resumed || now >= d.nextAim || NearCurTarget()))
+            bool needsSeparation = ExperimentalDodging && ExperimentalDuelGap(t) > Dist(CenterX, CenterY, t.CenterX, t.CenterY);
+            if (d.active && (resumed || now >= d.nextAim || NearCurTarget() || needsSeparation && !d.separating))
             {
                 var why = DuelAim(d, t, agro, ZDuel.LookPx);
                 if (why == DuelEnd.Blocked && now - d.start < ZDuel.CommitMin)
@@ -135,7 +140,11 @@ namespace OpenZ.Sim
                 return ZDuel.Manoeuvre;
             }
             if (Math.Abs(PosX - d.movedX) + Math.Abs(PosY - d.movedY) >= ZDuel.HeldPx) { d.movedX = PosX; d.movedY = PosY; d.movedAt = now; }
-            else if (now - d.movedAt > ZDuel.HeldWindow) { EndDuel(d, DuelEnd.Held); d.sign = -d.sign; d.sameSign = 0; }
+            else if (now - d.movedAt > ZDuel.HeldWindow)
+            {
+                if (DodgeRadar) NoteRadarStop(cur.x - CenterX, cur.y - CenterY, terrain: false);
+                EndDuel(d, DuelEnd.Held); d.sign = -d.sign; d.sameSign = 0;
+            }
             return ZDuel.Manoeuvre;
         }
 
@@ -145,7 +154,7 @@ namespace OpenZ.Sim
         {
             if (duel == null || !duel.active) return;
             EndDuel(duel, DuelEnd.Range);
-            if (replan) { StopMove(); ClearCur(); }
+            if (replan) { if (!BehaviorCombatFlow) StopMove(); ClearCur(); }
         }
 
         bool NearCurTarget() => Math.Abs(CenterX - cur.x) + Math.Abs(CenterY - cur.y) <= 3;
@@ -179,6 +188,7 @@ namespace OpenZ.Sim
             if (d.sign == 0) d.sign = r1 == 0 ? 1 : -1;
             int s0 = d.sign;
             if (d.sameSign >= ZDuel.FlipAfter && r2 < ZDuel.FlipPct) s0 = -s0;
+            if (ExperimentalDodging) d.curveVariation = r4 / 100.0;
             double dur = ZDuel.CommitMin + (ZDuel.CommitMax - ZDuel.CommitMin) * r4 / 100.0;
             bool roomBack = (dMax - dist) / (ZDuel.ReverseRoom * v) >= ZDuel.CommitMin;   // room to back up 1 s even if the target backs away too
             var list = new (ZDuelKind k, int s)[5];
@@ -232,7 +242,12 @@ namespace OpenZ.Sim
             double dist = Dist(CenterX, CenterY, t.CenterX, t.CenterY);
             int R = RangeTo(t);
             double P = R - ZDuel.Margin(Type), dMax = R - ZDuel.CloseBand;
-            if (d.kind == ZDuelKind.Reverse)
+            double gap = ExperimentalDodging ? ExperimentalDuelGap(t) : 0;
+            bool separating = gap > 0 && dist < gap + (d.separating ? 6 : 0);
+            d.experimentalGear = 0;
+            if (ExperimentalDodging && !separating && TryExperimentalFeint(d, t, agro)) return DuelEnd.Expired;
+            if (separating) d.feintEnd = World.Time;
+            if (!separating && d.kind == ZDuelKind.Reverse)
             {                                                                                // backs up to the edge of the band, never out of range
                 if (dist >= dMax - 2) return DuelEnd.Range;
                 look = Math.Max(6, Math.Min(look, (int)(dMax - dist)));
@@ -250,7 +265,30 @@ namespace OpenZ.Sim
                     hx = tx + rx * k; hy = ty + ry * k; break;
                 }
             }
+            if (separating)
+            {
+                hx = rx + tx * .35; hy = ry + ty * .35;
+            }
+            else if (ExperimentalDodging && Behavior[ZBehaviorKey.ExperimentalCurveVariance] > 0 && d.kind != ZDuelKind.Reverse)
+            {
+                double variety = Behavior[ZBehaviorKey.ExperimentalCurveVariance] / 100;
+                double phase = (World.Time - d.start) * (3.6 + d.curveVariation * 2.2) + (Id % 7) * .31;
+                double bend = variety * (.22 + .66 * d.curveVariation) * ExperimentalCurvePulse(phase);
+                if (dist > dMax) bend = Math.Min(0, bend);
+                hx += rx * bend; hy += ry * bend;
+            }
+            else if (BehaviorCombatFlow && d.kind != ZDuelKind.Reverse)
+            {
+                // Alternate short inward/outward feints within the larger committed arc.
+                // Bias back inside the ring near the edge. The normal route checks still apply.
+                double phase = ((World.Time - d.start) + (Id % 7) * .09) % 1.4;
+                double feint = phase < .7 ? .32 : -.32;
+                if (phase < .16 || phase >= .7 && phase < .86) feint *= 2;
+                if (dist > dMax) feint = Math.Min(0, feint);
+                hx += rx * feint; hy += ry * feint;
+            }
             double hl = Math.Sqrt(hx * hx + hy * hy); hx /= hl; hy /= hl;
+            if (DodgeRadar) return RadarDuelAim(d, t, agro, hx, hy, look, separating);
             foreach (double deg in RotTry)
             {
                 double a = deg * Math.PI / 180 * d.sign, c = Math.Cos(a), s = Math.Sin(a);
@@ -261,8 +299,10 @@ namespace OpenZ.Sim
                     double cx = PosX + (WidthPix >> 1), cy = PosY + (HeightPix >> 1);
                     ex = (int)Math.Round(cx + ux * ZDuel.LookPx); ey = (int)Math.Round(cy + uy * ZDuel.LookPx);
                 }
+                if (separating && !d.separating) ExperimentalSeparations++;
+                d.separating = separating;
                 SetTarget(ex, ey); SetVelocity();
-                d.nextAim = World.Time + ZDuel.AimInterval;
+                d.nextAim = World.Time + (BehaviorCombatFlow ? .16 : ZDuel.AimInterval);
                 return DuelEnd.Expired;
             }
             return DuelEnd.Blocked;
@@ -275,12 +315,13 @@ namespace OpenZ.Sim
         /// <summary>A heading is valid when the unit's box swept `look` px along it stays on free vehicle tiles (water, cliffs,
         /// rocks, buildings and the map edge are walls) and out of bridge / lane keep-clear areas, and the end point keeps the
         /// target in range with a clear line of fire, does not close on another unit and (AGRO) stays in Zod's agro leash.</summary>
-        bool DuelHeadingOk(ZObject t, double ux, double uy, int look, bool agro, out int ex, out int ey)
+        bool DuelHeadingOk(ZObject t, double ux, double uy, int look, bool agro, out int ex, out int ey, int gear = 0)
         {
             double cx = PosX + (WidthPix >> 1), cy = PosY + (HeightPix >> 1);
             ex = (int)Math.Round(cx + ux * look); ey = (int)Math.Round(cy + uy * look);
             var lanes = World.Pathing != null && World.Pathing.Enabled ? World.Pathing : null;
-            for (int s = 4; ; s += 4)
+            if (DodgeRadar && (gear != 0 && RadarRunway(ux, uy, look, gear) < look * .55)) return false;
+            for (int s = 4; !DodgeRadar; s += 4)
             {
                 if (s > look) s = look;
                 double px = cx + ux * s, py = cy + uy * s;
@@ -290,7 +331,18 @@ namespace OpenZ.Sim
             }
             double de = Dist(ex, ey, t.CenterX, t.CenterY);
             if (de > RangeTo(t) - ZDuel.EndSlack) return false;
-            if (de < ZPathing.MinSpacing(this, t) + 8) return false;
+            double hardGap = ZPathing.MinSpacing(this, t) + 8;
+            double desiredGap = ExperimentalDodging ? ExperimentalDuelGap(t) : 0;
+            if (desiredGap > 0)
+            {
+                double startGap = Dist(CenterX, CenterY, t.CenterX, t.CenterY);
+                if (de < Math.Max(hardGap, desiredGap) && de <= startGap) return false;
+                double closest = Math.Clamp((t.CenterX - cx) * ux + (t.CenterY - cy) * uy, 0, look);
+                double ax = cx + ux * closest - t.CenterX, ay = cy + uy * closest - t.CenterY;
+                double floor = Math.Max(0, Math.Min(startGap, desiredGap) - 1);
+                if (ax * ax + ay * ay < floor * floor) return false;
+            }
+            else if (de < hardGap) return false;
             if (!t.IsDestroyableImpass && !t.ShuttleAirborne && World.EngageBarrierBetween(ex, ey, t.CenterX, t.CenterY)) return false;   // DV118: not for the flying shuttle
             if (LosActive && !World.Sight.ClearFrom(ex, ey, 0, t)) return false;          // DV23: the end point keeps a clear line
             if (agro)
@@ -298,6 +350,7 @@ namespace OpenZ.Sim
                 double lim = World.S.agro_distance + ZDuel.AgroLeash, dn = Dist(CenterX, CenterY, cur.agroX, cur.agroY), dl = Dist(ex, ey, cur.agroX, cur.agroY);
                 if (dl > lim && dl > dn) return false;
             }
+            if (DodgeRadar) return true; // The curved forecast already sweeps the moving units and terrain.
             foreach (var o in World.Objects)
             {
                 if (o == this || o == t || !o.IsUnit || o.Destroyed || o.KillAt >= 0) continue;
@@ -309,10 +362,11 @@ namespace OpenZ.Sim
         }
 
         /// <summary>ZReach.BoxFree on the vehicle grid with rocks (box shrunk by 1 px like Zod's WithinImpassable, on the map).</summary>
-        bool DuelBoxFree(int x, int y)
+        bool DuelBoxFree(int x, int y, int margin = 0)
         {
             var pf = World.Path;
-            int w = WidthPix - 2, h = HeightPix - 2; x += 1; y += 1;
+            int w = WidthPix - 2 + 2 * margin, h = HeightPix - 2 + 2 * margin;
+            x += 1 - margin; y += 1 - margin;
             if (x < 0 || y < 0 || x + w >= pf.WidthPix || y + h >= pf.HeightPix) return false;
             for (int j = y >> 4; j <= (y + h - 1) >> 4; j++)
                 for (int i = x >> 4; i <= (x + w - 1) >> 4; i++)

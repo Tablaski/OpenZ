@@ -53,6 +53,7 @@ namespace OpenZ
         public static readonly BlastSpec MediumShell = B("medium (mech) shell", FxBlastKind.Shell, 1.2f, 4.25f, "tank_impact", BankTankImpact, GainTankImpact, 0.97f);
         public static readonly BlastSpec MechRocket = B("mech rocket (1 of 2)", FxBlastKind.Rocket, 0.95f, 3.4f, "explosion", BankExplosion, GainExplosion * 0.8f);
         public static readonly BlastSpec HeavyShell = B("heavy tank shell", FxBlastKind.HeavyShell, 1.65f, 4.5f, "tank_impact", BankTankImpact, GainTankImpact, 0.92f);
+        static readonly BlastSpec Heavy1996Shell = B("Heavy 1996 shell", FxBlastKind.HeavyShell, 2.85f, 7.1f, "heavy", BankHeavy, GainHeavy, 0.86f);
         public static readonly BlastSpec GunShell = B("gun (cannon) shell", FxBlastKind.Shell, 1.05f, 4.25f, "explosion", BankExplosion, GainExplosion);
         public static readonly BlastSpec HowitzerShell = B("howitzer shell", FxBlastKind.Shell, 1.4f, 5.0f, "explosion", BankExplosion, GainExplosion, 0.95f);
         /// <summary>
@@ -105,7 +106,7 @@ namespace OpenZ
                 case "tough": return Bazooka;
                 case "light": return LightShell;
                 case "medium": return MechRocket;
-                case "heavy": return HeavyShell;
+                case "heavy": return attacker.UsesHeavy1996 ? Heavy1996Shell : HeavyShell;
                 case "missile_launcher": return MlrsRocket;
                 case "missile_cannon": return MissileCannonSmall;                                     // MC1: 1 of 3 small blasts
                 case "gun": return GunShell;
@@ -224,6 +225,11 @@ namespace OpenZ
         {
             U = 0f;
             if (e.flag || e.flag2 || attacker == null) return Exp2Kind.None;
+            if (!e.driver && attacker.UsesHeavy1996)
+            {
+                U = 2.6f * d.s;
+                return OpenZFxPlayer.Pick(Exp2Kind.Big, 1f, at, id);
+            }
             string t = e.driver ? "tough" : TypeOf(attacker);                                      // DV87: a hatch driver's rocket
             if (t == "missile_launcher" || t == "tough")
             {
@@ -340,12 +346,19 @@ namespace OpenZ
         {
             Launched?.Invoke(a, type, delay);
             var w = MissileWeapon(a, type);
+            float bodyScale = a?.UsesHeavy1996 == true ? 1.30f : 1f;
             if (type == "howitzer" && OpenZHeavyShells.Launch(from, to, delay, a != null && a.IsFort)) return;   // nuke_fx_v3: big glowing shell, same arc + flight time
-            if (Live(out var z)) { z.Launch(from, to, delay, w, Eased(type), type == "howitzer"); return; }
+            if (Live(out var z))
+            {
+                z.Launch(from, to, delay, w, Eased(type), type == "howitzer",
+                    bodyScaleMultiplier: bodyScale);
+                return;
+            }
             if (!fx) return;
             bool rocket = IsRocket(w);
             fx.LaunchFlash(from, to - from, rocket ? 0.9f : 1.2f);
-            fx.Projectile(from, to, rocket ? "rocket" : "shell", OpenZFxPlayer.RealFlight(delay, ZGame.I ? ZGame.I.gameSpeed : 1f), rocket ? 6f : 9.8f);   // parity P5: legacy pool flies real s
+            fx.Projectile(from, to, rocket ? "rocket" : "shell",
+                OpenZFxPlayer.RealFlight(delay, ZGame.I ? ZGame.I.gameSpeed : 1f), rocket ? 6f : 9.8f, bodyScale);
         }
 
         /// <summary></summary>

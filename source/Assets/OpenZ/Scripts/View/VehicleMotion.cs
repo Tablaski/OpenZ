@@ -47,7 +47,7 @@ namespace OpenZ
                     wheels.Add(new Wheel { t = t, rest = t.localRotation, radius = Mathf.Max(0.2f, r), side = Mathf.Sign(root.InverseTransformPoint(t.position).x) });
                 }
                 else if (n.StartsWith("WheelSteer_F") || n.StartsWith("Steer_F")) steers.Add(new Steer { t = t, rest = t.localRotation });
-                else if (!body && (n == "Suspension" || n == "TankSuspension" || n == "MLRSSuspension" || n == "Chassis" || n == "BuggyChassis")) { body = t; bodyPos = t.localPosition; bodyRot = t.localRotation; }
+                else if (!body && (n == "Suspension" || n == "TankSuspension" || n == "Heavy1996Suspension" || n == "MLRSSuspension" || n == "Chassis" || n == "BuggyChassis")) { body = t; bodyPos = t.localPosition; bodyRot = t.localRotation; }
                 var rr = t.GetComponent<Renderer>();
                 if (rr && (n.Contains("track") || n.Contains("Track") || n.Contains("Tread") || n.Contains("tread")))
                     tracks.Add((rr, Mathf.Sign(root.InverseTransformPoint(rr.bounds.center).x + 1e-4f)));
@@ -58,6 +58,7 @@ namespace OpenZ
         /// <summary></summary>
         public void Kick(float rollDeg, float pitchDeg) { kRollV += rollDeg * KickFreq; kPitchV += pitchDeg * KickFreq; }
         const float KickFreq = 8f, KickDamp = 4.5f;
+        const float MaxSpringStep = 0.05f;
         float kRoll, kRollV, kPitch, kPitchV;
         /// <summary>1.5 pass 6b (gate B12): 1 while the Bizon's crush ride (OzCrushRide) poses the hull over its target: the flat-ground drive
         /// wobble of the whole model (+-3 deg pitch at 0.9 Hz) eases out (0.33 s) and back in afterwards, so it does not rock the ride's
@@ -67,11 +68,19 @@ namespace OpenZ
 
         public Quaternion Step(float speed, float yawRate, float dt)
         {
-            float sdt = SpringClamp ? Mathf.Clamp(dt, 0f, MaxSpringDt) : dt;                         // 1.6 kit vehmotion16_nan: the spring never takes a step it blows up on (View/VehicleMotion.NanGuard.cs)
-            if (SpringClamp) { if (BadF(speed)) speed = 0f; if (BadF(yawRate)) yawRate = 0f; if (BadF(dt)) dt = 0f; }
-            kRollV += (-KickFreq * KickFreq * kRoll - 2f * KickDamp * kRollV) * sdt; kRoll += kRollV * sdt;
-            kPitchV += (-KickFreq * KickFreq * kPitch - 2f * KickDamp * kPitchV) * sdt; kPitch += kPitchV * sdt;
-            if (SpringClamp) NanGuard();
+            if (!IsFinite(speed)) speed = 0f;
+            if (!IsFinite(yawRate)) yawRate = 0f;
+            if (!IsFinite(dt) || dt < 0f) dt = 0f;
+
+            // OpenZ 1.6 caps the kick springs' visual step to keep them stable through slow frames.
+            float springStep = Mathf.Min(dt, MaxSpringStep);
+            kRollV += (-KickFreq * KickFreq * kRoll - 2f * KickDamp * kRollV) * springStep;
+            kRoll += kRollV * springStep;
+            kPitchV += (-KickFreq * KickFreq * kPitch - 2f * KickDamp * kPitchV) * springStep;
+            kPitch += kPitchV * springStep;
+            if (!IsFinite(kRoll) || !IsFinite(kRollV) || !IsFinite(kPitch) || !IsFinite(kPitchV))
+                kRoll = kRollV = kPitch = kPitchV = 0f;
+
             var kickRot = Quaternion.Euler(Mathf.Clamp(kPitch, -6f, 6f), 0f, Mathf.Clamp(-kRoll, -6f, 6f));
             bool moving = Mathf.Abs(speed) > 0.05f;                                                  // motion_v1: speed < 0 = backing up (UnitView / HullSteer)
             lastSpeed = speed; lastYawRate = yawRate; lastStepFrame = Time.frameCount;                // run 11: TreadsRolling
@@ -80,7 +89,6 @@ namespace OpenZ
             speedSmooth = Mathf.Lerp(speedSmooth, speed, 1f - Mathf.Exp(-10f * dt));
             float a = dt > 0 ? (speedSmooth - prevSpeed) / dt : 0; prevSpeed = speedSmooth;
             accel = Mathf.Lerp(accel, a, 1f - Mathf.Exp(-6f * dt));
-            if (SpringClamp) NanGuard();                                                              // 1.6 kit vehmotion16_nan
             float wobble = Mathf.Clamp01(Mathf.Abs(speed) / 0.8f), bounce = Mathf.Clamp01(Mathf.Abs(speed));
 
             foreach (var w in wheels)
@@ -114,14 +122,14 @@ namespace OpenZ
             {
                 var pos = bodyPos; var rot = bodyRot * Quaternion.Euler(squat, 0, lean) * kickRot;
                 if (moving) { pos.y += Mathf.Sin(motionAge * 7f) * 0.075f * bounce; rot = rot * Quaternion.Euler(0, 0, Mathf.Sin(motionAge * 5.4f) * 0.05f * bounce * Mathf.Rad2Deg); }
-                if (SpringClamp && (Bad(pos) || Bad(rot))) { ResetSprings(); NanResets++; pos = bodyPos; rot = bodyRot; }   // 1.6 kit vehmotion16_nan: NaN = the rest pose
                 body.localPosition = pos; body.localRotation = rot;
-                return SpringClamp && Bad(wob) ? Quaternion.identity : wob;
+                return wob;
             }
             // no suspension node: the whole model carries the body motion
-            if (SpringClamp && (Bad(kickRot) || Bad(wob) || BadF(squat) || BadF(lean))) { ResetSprings(); NanResets++; return Quaternion.identity; }   // 1.6 kit vehmotion16_nan
             return wob * kickRot * Quaternion.Euler(squat, 0, lean) * (moving ? Quaternion.Euler(0, 0, Mathf.Sin(motionAge * 5.4f) * 0.05f * bounce * Mathf.Rad2Deg) : Quaternion.identity);
         }
+
+        static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         public float Bounce => wasMoving && !body ? Mathf.Sin(motionAge * 7f) * 0.06f : 0f;
     }

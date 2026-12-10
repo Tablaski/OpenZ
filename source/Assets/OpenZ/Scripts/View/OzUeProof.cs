@@ -363,7 +363,7 @@ namespace OpenZ
             int n = 0, good = 0; var sb = new StringBuilder();
             foreach (var id in Concat(OzUePlayground.Robots, OzUePlayground.Vehicles, OzUePlayground.Guns))
             {
-                var u = W.S.Unit(id); if (u == null) { sb.Append(' ').Append(id).Append(": no row;"); continue; }
+                var u = W.S.Unit(OzUePlayground.GameUnitType(id)); if (u == null) { sb.Append(' ').Append(id).Append(": no row;"); continue; }
                 n++;
                 var hp = OzUeSets.Cell(id, UeStat.Health, UeSet.OpenZ); var bt = OzUeSets.Cell(id, UeStat.Build, UeSet.OpenZ); var sq = OzUeSets.Cell(id, UeStat.Squad, UeSet.OpenZ);
                 bool robot = Array.IndexOf(OzUePlayground.Robots, id) >= 0;

@@ -739,7 +739,7 @@ namespace OpenZ
         void MgImpact(Hit h, OpenZFxPlayer z)
         {
             if (h.surf == FxSurface.Water) { var w = new Vector3(h.pos.x, z.SurfaceY(h.pos), h.pos.z); z.Droplets(w, 0.15f, 3); z.BulletRing(w, 0.16f); return; }   // 1.5 kit water_blast_r6 (A16)
-            OzHitFeedback.Landed(h.pos, h.hit, h.surf, h.target, false);                               // 1.5 kit hit_feedback_sounds_r8 (A31): a psycho's round that hits says what it hit (View/OzHitFeedback.cs)       
+            OzHitFeedback.Landed(h.pos, h.hit, h.surf, h.target, false);                               // 1.5 kit hit_feedback_sounds_r8 (A31): a psycho's round that hits says what it hit (View/OzHitFeedback.cs)
             // psycho's rounds get the same new HDR streak bursts as every other bullet (a bit smaller: ~7 hits/s per psycho), and its
             // varied ricochets on about every 3rd hit (hitsparks rate-limits the sounds itself)
             if (OpenZHitSparks.Active)

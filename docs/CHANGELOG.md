@@ -1,5 +1,1256 @@
 # OpenZ change log
 
+OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
+
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open **Multiplayer → Online Games** to find compatible players and public matches, invite a private group, or share an invitation link. Use TCP/IP for direct play with up to eight players or choose local Skirmish to play with bots. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use a free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings and review key moments. A local review inbox can also group pending Debug reports separately for follow-up.
+
+Try optional AI 2026 tactical groups, grenade crate tactics and threat anticipation in Gaming Options. Set an opening-orders timer in Solo Gaming Options, try the optional 1996 movement boost, or mute in-match hover sounds. Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.5.306 (8 Dec 2026)
+
+- Solo + Multiplayer — Try three optional AI 2026 previews in Gaming Options. Tactical groups coordinate attacks and regrouping, grenade crate tactics consider explosions, and threat anticipation responds to visible approaching enemies.
+- Replay Games — Replay storage and playback have been updated to support more compact recordings and Debug reports.
+- Solo + Multiplayer — Rally routes appear in green on the battlefield and minimap.
+- Multiplayer — Use matching builds to play online with the updated battle rules.
+## OpenZ-VK 1.5.305 (8 Dec 2026)
+
+- Solo + Multiplayer — The optional 1996 movement rule lets a unit move faster after being targeted by enemy fire. Give it a new move order to use the boost. The unit pauses automatic fire while the boost is active. The setting is available in Solo Gaming Options and in the host's battle rules.
+- Solo — Set an opening-orders timer in Gaming Options to queue commands before the battle starts. The countdown begins after the briefing and opening sequence.
+- Solo + Multiplayer — Turn off Hover Sounds in Options → Main to mute battlefield and interface rollover sounds during a match.
+- Multiplayer — Use matching builds to play online with the updated battle rules.
+
+## OpenZ-VK 1.5.303 (7 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 weighs flag defense and recapture against the cover available on its other fronts and incoming reinforcements. Zod can prioritize a factory flag when a valuable enemy build can still be inherited.
+
+## OpenZ-VK 1.5.302 (7 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 gives threatened factories more cover as units near completion, with more weight for units that take longer to build. A defender that arrives late can still help recover a lost flag.
+
+## OpenZ-VK 1.5.301 (7 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 can hand off flag captures to a unit passing closer when it can reach the flag safely and sooner.
+- Solo + Multiplayer — AI 2026 can keep a unit covering a threatened friendly flag and release it when the opponent turns away. Infantry can support an allied tank already engaging an enemy tank.
+
+## OpenZ-VK 1.5.300 (7 Dec 2026)
+
+- PvP status is available from the main menu, during local Solo and Skirmish matches, in replay playback, and on local match results. Opening it during a local match or replay pauses play and gives the panel its own space beside the game view.
+- Multiplayer replays show the recorded participants in the spectator controls. Camera follow is available for the recorded viewpoint.
+
+## OpenZ-VK 1.5.299 (7 Dec 2026)
+
+- Map Generator — Each reel keeps spinning while it waits for a map. Results appear one at a time, even when several maps are ready together.
+
+## OpenZ-VK 1.5.298 (7 Dec 2026)
+
+- Map Generator — Choose fort turrets and starting vehicles in two four-slot galleries. Equipment is placed automatically for both teams. New maps start with a Howitzer and a Missile Cannon on each fort and empty vehicle slots.
+- Map Generator — Map Setup shows fixed examples, including for each specialty. Reference maps use the multiplayer map gallery. Skirmish opened from the generator returns to it.
+- Map Generator — Reels keep spinning while candidates are pending. Ready maps can be held, setup can be edited during a draw, and the draw ends if the search takes too long.
+
+## OpenZ-VK 1.5.296 (6 Dec 2026)
+
+- Solo + Multiplayer — In solo and Skirmish, AI 2026 can reposition to isolate an opponent and keep firing during a withdrawal when the unit supports moving fire. Zod searches more angles, while Skilled and Alright use shorter searches.
+- Solo — AI 2026 can also look for a safe way to close in on a wounded opponent.
+- Multiplayer — Use battlefield chat during a match and rename bots in hosted Skirmish lobbies.
+- Replay Games — Debug review labels marked areas separately from marked points.
+- Solo + Multiplayer — The Pyro Tank has updated barrel materials and firing effects.
+- Controls — A default production shortcut moves from R to F. Saved bindings are preserved.
+
+## OpenZ-VK 1.5.295 (6 Dec 2026)
+
+- Replay Games — A local review inbox separates pending Debug reports from recorded matches. Replay IDs and report IDs can be copied for discussion, and reports can open their embedded incident replay or screenshot.
+- Solo — AI 2026 coordinates attacks on defended forts, looks for safer flag approaches, and weighs incoming fire before committing to a fight.
+- Multiplayer — Find Players can recover after a lost connection, private lobby invitations can be retried, and the lobby follows host setup changes more smoothly.
+- Solo + Multiplayer — Debug review shows recorded unit appearance, orders, health and attack range. Fixed and dismissed reports are kept out of the replay list.
+- Solo + Multiplayer — Cannons can be placed on valid dry ground inside their factory zone even when it has no land connection to the factory.
+
+## OpenZ-VK 1.5.287 (6 Dec 2026)
+
+- Multiplayer — Find Players is available in the Windows development downloads. Browse public games, message compatible players, and choose whom to invite directly from a public or private Find Players lobby. Public games can also share an invitation link, and hosts can create an unlisted game for people with the link.
+- Multiplayer — Private Find Players lobbies are visible to invited players who accept the invitation. Choose whether to allow Ghost spectators before opening a lobby.
+- Multiplayer — Availability can stay on, be set manually, or be limited to Find Players and multiplayer lobbies. You can resume a Solo or Skirmish game that you put on hold while browsing Find Players.
+- Replay Games — New Solo and local Skirmish recordings keep production menus and the factory list open for their recorded real-time duration in Ghost view. The minimap stays visible alongside production menus during replays.
+- Solo + Multiplayer — The Pyro Tank takes 4 min 40 s to build at base speed. The lobby accounts for its production time when comparing multiplayer builds.
+- Solo + Multiplayer — Debug Reports show unit intentions during review and preserve the match pause while you work on the report. Buildings without a rally point are easier to spot in the Factories list.
+
+## OpenZ-VK 1.5.286 (5 Dec 2026)
+
+- Multiplayer — The lobby identifies version and content differences before a match starts and explains when a player needs to update.
+- Solo — AI 2026 uses isolated matchups to choose engagements and judges active fights by current battlefield conditions. Skilled and ZOD can plan hit-and-run attacks. ZOD accounts for incoming shells when choosing an escape route and can return fire when it cannot retreat safely.
+- Solo + Multiplayer — Updated Pyro Tank and Heavy 1996 artwork. The Pyro Tank has the same hull health as the Medium Tank and a shorter attack range than in the previous pre-release.
+- Solo + Multiplayer — Per-player balancing is disabled on original OpenZ maps. When you opt in to submit a Debug Report, queued reports can also be sent from the main menu.
+- Map Generator — Setup examples illustrate the selected options, drawn maps appear as they finish, and sparse rock placement leaves paved roads clear. Observe remembers its camera and display settings.
+
+## OpenZ-VK 1.5.257 (5 Dec 2026)
+
+- Solo + Multiplayer — While Debug Mode is on, press Tab twice to rewind up to 60 seconds of battlefield activity. Highlight the relevant units and areas and describe the issue. Each saved report creates one ZIP, and Debug Mode stays on after you save or cancel.
+- Solo + Multiplayer — The first Debug Mode activation explains how recording and sharing work. The first Debug Report on an installation explains playback, selection and highlights.
+- Solo — In solo and local Skirmish, temporarily hide fog caused by losing radar while you review a Debug Report.
+- Solo — AI 2026 groups keep moving toward usable firing positions when attacking a defended fort. They account for whether help can arrive in time when a Pyro Tank attacks and pulls back.
+
+## OpenZ-VK 1.5.256 (5 Dec 2026)
+
+- Solo + Multiplayer — In the Factories list (B), a crossed-out pin beside the timer shows which buildings have no rally point.
+- Solo + Multiplayer — The Pyro Tank now takes 5 min 41 s to build at base speed, halfway between the Heavy Tank and the MSLR.
+- Solo + Multiplayer — In the Debug Report, double-click a unit to add or remove its highlight, Shift-click to inspect several units, and drag with the left mouse button to draw an area. Right-click an area's number to remove it. The report lists each gesture.
+- Solo + Multiplayer — Improved unit rendering when jumping to an earlier moment in the Debug Report.
+- Solo + Multiplayer — Saving or canceling a Debug Report turns off Debug Mode and clears the live intention labels when play resumes.
+- Multiplayer — Find Players explains PvP availability when you hover over its status button, shows the remaining places in a group invitation, and clears expired listings.
+- Solo — ZOD keeps advancing during attacks on defended forts.
+- Map Generator — Maps with linked islands leave more room around nearby forts and keep vehicle parks clear of the bridge approaches.
+
+## OpenZ-VK 1.5.255 (4 Dec 2026)
+
+- Map Generator — Set the planet, size, fort spacing, routes and bridges on one screen. Choose a specialty such as car parks with neutral vehicles, repairable crossings, island outposts or factory complexes.
+- Map Generator — Use a random or saved seed to draw five maps, optionally inspired by an existing map. Edit the settings and redraw open slots while keeping the maps you held.
+
+## OpenZ-VK 1.5.254 (4 Dec 2026)
+
+- Multiplayer — Find Players can use Epic Online Services to look for compatible players and public games. Choose when you appear online and which alerts you see while playing Solo or Skirmish. Invite a group, send direct messages, or wait for a seat in a full game. Hosts can choose whether ghosts may join a game in progress. The existing multiplayer lobby is still available.
+
+## OpenZ-VK 1.5.253 (4 Dec 2026)
+
+- Solo and local Skirmish — The ZOD portrait now fills the height of the loading screen. When a ZOD illustration appears on the victory or defeat screen, it lines up with the match results and the two are centered together. Win after eliminating a ZOD bot yourself, or get eliminated directly by ZOD, to see a special line on the result screen.
+
+## OpenZ-VK 1.5.252 (4 Dec 2026)
+
+- Solo + Multiplayer — After backing away from snipers, Zod keeps vehicles that cannot escape their pursuit from driving straight back into their fire.
+
+## OpenZ-VK 1.5.250 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod updates its reinforcement plans when a factory switches production, so later factories react to what is still being built.
+
+## OpenZ-VK 1.5.249 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can redirect a unit to a closer objective when another squad has already captured its assigned flag.
+
+## OpenZ-VK 1.5.247 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod preserves an effective unit already in production when switching would delay its next reinforcement.
+
+## OpenZ-VK 1.5.246 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can rush the enemy fort, divert its guards or start a siege as soon as it sees a viable opportunity.
+
+## OpenZ-VK 1.5.245 (4 Dec 2026)
+
+- Solo + Multiplayer — After the initial captures, Zod gives more weight to factory territories when choosing where to expand.
+
+## OpenZ-VK 1.5.244 (4 Dec 2026)
+
+- Multiplayer — Try the optional Find Players preview on one computer. Browse local games, invite players, send messages, and switch between Find Players and a paused Solo or Skirmish game. Use the existing lobby for online play.
+
+## OpenZ-VK 1.5.242 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can build a faster first vehicle at its fort when the enemy already fields a stronger mobile force.
+
+## OpenZ-VK 1.5.239 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod uses the effective firing lines of deployed cannons when deciding which fort approaches still need protection.
+
+## OpenZ-VK 1.5.230 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod rechecks advances that expose a vehicle crew to concentrated fire.
+
+## OpenZ-VK 1.5.225 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod rechecks repair routes when an enemy is pursuing the damaged unit and can divert it or return fire.
+
+## OpenZ-VK 1.5.224 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod places cannons where obstacles leave more of their firing range usable while keeping the local objective covered.
+- Solo + Multiplayer — Zod chooses fort defenses according to the available technology, expected attackers and usable firing range.
+
+## OpenZ-VK 1.5.219 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod prioritizes mobile combat units at factories and deploys their stored guns where they can protect a flag.
+
+## OpenZ-VK 1.5.218 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can send covering fire before an advancing unit enters a losing fight.
+
+## OpenZ-VK 1.5.215 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can use Electrobots to immobilize opponents that they can reach safely and outrange.
+
+## OpenZ-VK 1.5.206 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can reinforce a threatened production territory earlier and regroup units from unsafe capture attempts.
+
+## OpenZ-VK 1.5.205 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod distinguishes a committed flag capture from an enemy manoeuvring nearby before stopping production.
+
+## OpenZ-VK 1.5.204 (4 Dec 2026)
+
+- Solo + Multiplayer — With enough starting units to contest early objectives, Zod can commit its fort to an advanced vehicle or a turret.
+
+## OpenZ-VK 1.5.203 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod waits until an enemy is about to touch a flag before cancelling production in its territory.
+
+## OpenZ-VK 1.5.202 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod gives ongoing production more time to finish. Its fort can open with a defensive turret when the starting army can cover the first captures.
+
+## OpenZ-VK 1.5.201 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod can intercept attackers at the edge of its fort territory and place turrets to cover the exposed approach.
+
+## OpenZ-VK 1.5.200 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod starts intercepting a visible attempt to enter its fort earlier, including when the attacker briefly dodges.
+
+## OpenZ-VK 1.5.199 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod considers several incoming enemy unit types and favors reinforcements that fill gaps on the front.
+
+## OpenZ-VK 1.5.198 (4 Dec 2026)
+
+- Solo + Multiplayer — When Zod has a strong lead, it brings more units forward for a siege and keeps firing from safe positions while they assemble.
+
+## OpenZ-VK 1.5.197 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod waits for covering fire before entering contested ground and calls for help when reinforcements can arrive in time to change the fight. It looks for a new escape route when a retreat stalls and can return fire when it is trapped.
+
+## OpenZ-VK 1.5.196 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod uses the units approaching a flag to choose defenders that can cover it together. Unsupported infantry can pause a capture when an enemy tank is about to reach it.
+
+## OpenZ-VK 1.5.195 (4 Dec 2026)
+
+- Solo + Multiplayer — Zod uses measured matchups and expected enemy reinforcements when choosing what to build. It can queue a counter or switch the active build when the counter is needed sooner.
+- Solo + Multiplayer — Zod favors stronger options over Grunts, Jeeps and Gatlings. It can still build Grunts to crew accessible neutral vehicles when the opening calls for extra capturers.
+
+## OpenZ-VK 1.5.194 (3 Dec 2026)
+
+- Solo + Multiplayer — Zod considers the risk to exposed vehicle crews when deciding whether to send a vehicle through enemy rifle fire.
+
+## OpenZ-VK 1.5.193 (3 Dec 2026)
+
+- Solo + Multiplayer — Zod uses measured unit matchups to choose fights. Health, nearby support, grenades and enemies engaged elsewhere can change its decision.
+- Solo + Multiplayer — Zod can send squads to collect grenades before the early fights and gives more weight to reinforcements that can arrive quickly.
+
+## OpenZ-VK 1.5.192 (3 Dec 2026)
+
+- Solo + Multiplayer — Zod anticipates reinforcements from enemy factories and positions units to cover threatened production flags before an attack arrives. Skilled estimates reinforcements from the units it sees leaving factories.
+- Solo + Multiplayer — Zod can shell a factory to delay a dangerous unit when a capture or local fight offers no better use for the shooter.
+- Solo + Multiplayer — AI 2026 compares how quickly opponents can enter its fort or destroy it with their combined fire. Zod can cover the entrance and counterattack a vulnerable bombardment force at the same time.
+
+## OpenZ-VK 1.5.191 (3 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 uses less processing time to evaluate firing positions and routes, including when Zod plans a siege.
+
+## OpenZ-VK 1.5.190 (3 Dec 2026)
+
+- Maps Portfolio — The minimap draw has slot-machine sounds when the reels start, roll and stop. Hold and release a map to hear distinct clicks, or use Spin Again to hear the reels start up again.
+
+## OpenZ-VK 1.5.189 (3 Dec 2026)
+
+- Solo + Multiplayer — Zod can commit a larger siege force when ahead, clear defenders and try a different firing position when its approach stalls.
+- Solo + Multiplayer — Zod keeps useful fort defense orders longer and can intercept units moving toward a flag that controls production.
+
+## OpenZ-VK 1.5.188 (3 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 compares nearby attacks and captures at every difficulty. Higher difficulties look further ahead and coordinate more units.
+- Solo + Multiplayer — Zod can reinforce a losing fight, contest two fronts, and compare a rush at the enemy fort with concentrated fire or clearing its defenses first.
+- Solo + Multiplayer — AI 2026 checks whether a factory can finish its unit before a threatened flag falls.
+
+## OpenZ-VK 1.5.187 (3 Dec 2026)
+
+- Solo + Multiplayer — Zod reconsiders nearby captures and attacks as the fight changes. It can switch from shelling a factory to taking its flag, send help to a retreating unit, and rethink a retreat that is failing to gain ground.
+- Solo + Multiplayer — Zod compares more combinations of capturers and escorts and adjusts production as the front changes.
+
+## OpenZ-VK 1.5.186 (3 Dec 2026)
+
+- Replay Games — Fixed free-camera input after opening a replay from the library.
+
+## OpenZ-VK 1.5.185 (3 Dec 2026)
+
+- Solo + Multiplayer — Debug area highlights draw a continuous outline at different window sizes. Playback labels fit their controls, and hover help disappears when the pointer leaves a control.
+
+## OpenZ-VK 1.5.184 (3 Dec 2026)
+
+- Solo + Multiplayer — Click Debug beside REC to arm debug capture. Click again to review recent gameplay, or right-click to disarm.
+
+## OpenZ-VK 1.5.183 (3 Dec 2026)
+
+- Solo + Multiplayer — Removed the Wider Howitzer Spread option from all lobbies, including local Skirmish.
+
+## OpenZ-VK 1.5.182 (3 Dec 2026)
+
+- Replay Games — Import several recordings or debug ZIPs at once. The library shows each imported file's format and marks recordings after you open them. Use Back to Replays to return to the same list and choose the next recording.
+- Replay Games — Open the incident embedded in a debug ZIP directly from the library.
+
+## OpenZ-VK 1.5.181 (3 Dec 2026)
+
+- Solo + Multiplayer — Debug Mode shows yellow intent text directly over the battlefield, both during play and in the 30-second review.
+
+## OpenZ-VK 1.5.180 (3 Dec 2026)
+
+- Solo + Multiplayer — Debug Mode shows selected units' intentions above their health bars. In the 30-second review, Shift-click to inspect several units and move through the timeline to see when their intentions change. Use Intents to hide or show the labels.
+
+## OpenZ-VK 1.5.179 (3 Dec 2026)
+
+- Solo + Multiplayer — Move the Debug Report by dragging its title. Click units to see their recorded order, and mark units or flat areas directly on the battlefield. The report has Undo, Redo and Clear for highlights.
+- Solo + Multiplayer — The incident view preserves the match's lighting and colours. Debug reports are compressed without reducing the captured history and are saved in the game's Debug folder.
+
+## OpenZ-VK 1.5.178 (3 Dec 2026)
+
+- Solo + Multiplayer — Hover over the Debug Mode controls for explanations of the report categories, battlefield highlights, playback, statistics and export options.
+
+## OpenZ-VK 1.5.177 (2 Dec 2026)
+
+- Solo + Multiplayer — After arming Debug Mode, press Tab twice to open a report. Review the capture with Replay Games-style controls, playback speeds from 0.25x to 4x, and territory and unit graphs. The report leaves more of the battlefield visible, with more room to describe what happened and a Maps category for any map.
+
+## OpenZ-VK 1.5.176 (2 Dec 2026)
+
+- Replay Games — Free Cam can pan and zoom while playback is paused, including while a comment is open. Hover over the playback controls for a short explanation in the title row.
+
+## OpenZ-VK 1.5.175 (2 Dec 2026)
+
+- Map Generator — Roads leave more room at the battlefield edge. Bridges cross real rivers or lava with dry approaches, and repair centers leave more room at the entrance.
+- Map Generator — Neutral cannons can cover bridge approaches and narrow routes to flags. Rock barriers can slow an opening attack toward a contested objective.
+- Maps Portfolio — Generated maps use the rock models of their AI Maps biome. Lava is visible in Observe Map and in new 3D previews.
+
+## OpenZ-VK 1.5.174 (2 Dec 2026)
+
+- Solo + Multiplayer — Removed the misplaced glowing lines beside the Heavy 1996's tracks. Its painted team markings are visible again.
+
+## OpenZ-VK 1.5.173 (2 Dec 2026)
+
+- Solo + Multiplayer — The Heavy 1996 has slightly brighter armor, clean track guards and smaller rear lamp glows. Its larger shell has a deeper cannon report and a much more pronounced impact explosion.
+
+## OpenZ-VK 1.5.172 (2 Dec 2026)
+
+- Map Generator — Open central lanes can have flags facing each other. Rock formations vary by planet, and a neutral howitzer can cover a rock gate when technology allows it.
+- Map Generator — Fort placement leaves room for bridge approaches, including in tight layouts.
+
+## OpenZ-VK 1.5.171 (2 Dec 2026)
+
+- Replay Games — Playback controls and Exit Replay appear when you open a recording. Esc closes an open dialog or hides the playback panel. Press Esc with the panel hidden to return to the replay library.
+- Replay Games — The pointer stays an arrow while you inspect units.
+
+## OpenZ-VK 1.5.170 (2 Dec 2026)
+
+- Maps Portfolio — Saved map rows have centered text groups and smaller favorite stars.
+- Observe Map — Click or drag on the minimap to move the camera. The yellow outline tracks the current view. Adjust flag size and dotted territory borders for the preview.
+- Solo — Generated maps offer a mix of unclaimed tanks and guns suited to their factory technology. Changing technology in Maps Portfolio or local Skirmish changes the equipment available to claim.
+- Map Generator — New layouts have more paved routes, including on the Sparse setting.
+- Map Generator — New layouts place flags on more varied axes, leave space around buildings and offer at least two factory pairs. Rock gates can obstruct paved routes and delay an early rush.
+
+## OpenZ-VK 1.5.169 (2 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 bots can cover important flag captures, use their factories to reinforce contested areas, and weigh fortified approaches before attacking.
+- Solo + Multiplayer — Alright, Skilled and Zod can time attacks around enemy production and repairs, including ambushes at exits and captures of occupied repair stations.
+- Solo + Multiplayer — Zod can redirect its opening after spotting a stronger enemy force heading for an objective. Skilled and Zod can also spread fire across targets when one already has enough attackers.
+
+## OpenZ-VK 1.5.168 (2 Dec 2026)
+
+- Solo + Multiplayer — Alright bots react faster and can set bridge ambushes, flank tanks, deny captures of abandoned vehicles and coordinate fort attacks. Skilled bots can also spot opportunities for an earlier coordinated fort attack.
+
+## OpenZ-VK 1.5.167 (2 Dec 2026)
+
+- Solo + Multiplayer — Use the Dodging category to flag incidents involving evasive movement, boosts or combat routes. Every Debug report includes the available diagnostic data for all categories.
+
+## OpenZ-VK 1.5.166 (2 Dec 2026)
+
+- Multiplayer — The match ends when the last human player is eliminated. In team games, the alliance with the highest average Attacking Power per surviving bot wins. In free-for-all, the surviving bot with the highest Attacking Power wins.
+
+## OpenZ-VK 1.5.165 (2 Dec 2026)
+
+- Replay Games — The compact playback panel has a single row of controls and a speed slider from 0.25x slow motion to 4x fast-forward. Use Prev Note and Next Note to step through bookmarks and comments in match order.
+- Replay Games — Click a unit, drag a selection box or Shift-click to inspect units from any team. Recorded routes and order destinations appear on the map, with a summary of the selected units' orders.
+
+## OpenZ-VK 1.5.164 (2 Dec 2026)
+
+- Replay Games — Show Controls and Exit Replay stay in place when the playback panel is hidden. The camera controls explain that bots have no point of view and identify recordings that only support Free Cam.
+- Replay Games — Comments appear in a notification with their replay timestamp.
+
+## OpenZ-VK 1.5.163 (2 Dec 2026)
+
+- Solo + Multiplayer — Press Ctrl+Alt+Up to arm Debug Mode. Use Debug beside REC or press Esc twice to pause and review up to 30 seconds. Bookmark a moment, mark units and areas, inspect routes, and save a shareable bug report.
+- Multiplayer — Any participating player with Debug Mode armed can pause the match to prepare a report. Everyone sees who paused, and the pause has no timer.
+
+## OpenZ-VK 1.5.162 (2 Dec 2026)
+
+- Replay Games — Watch with the spectator HUD, including unit counts and Attacking Power. Use Free Cam or follow the recorded camera from the upper-left controls. Move and zoom even while playback is paused, and use Hide Controls or Esc to clear the playback panel.
+- Replay Games — Map previews follow the pointer in Recorded Matches. Import opens the Windows file picker.
+
+## OpenZ-VK 1.5.161 (2 Dec 2026)
+
+Replay Games and Map Generator are early proofs of concept for testing and feedback.
+
+- Solo + 1 vs 1 — Open Replay Games from the main menu to watch recorded Solo Play, multiplayer, and Skirmish matches. Rename, import, and export your recordings.
+- Replay Games — Pause and drag the timeline, skip unrecorded intervals, add bookmarks and comments, and compare territories and unit counts by team. Watch with Free Cam or choose a reconstructed team view. When the recording contains a camera track, you can also follow the recorder.
+
+## OpenZ-VK 1.5.160 (1 Dec 2026)
+
+- Solo + 1 vs 1 — The Heavy 1996's brake lights stay on the rear lamps when it stops, removing the red streaks beside the tracks. This also applies in Skirmish and multiplayer rooms.
+
+## OpenZ-VK 1.5.159 (1 Dec 2026)
+
+- Solo + 1 vs 1 — The Heavy 1996 has brighter armor and clearer team markings, making it easier to spot on dark terrain. This also applies in Skirmish and multiplayer rooms.
+
+## OpenZ-VK 1.5.158 (1 Dec 2026)
+
+- Solo + 1 vs 1 — The Z 1996 unit preset selects Heavy 1996 by default. The OpenZ unit preset selects the standard Heavy Tank. You can still swap variants in Allowed Units. The same defaults apply in Skirmish and multiplayer rooms.
+
+## OpenZ-VK 1.5.157 (1 Dec 2026)
+
+- Solo — Generate five candidate maps with Map Generator. Keep favorite layouts, preview them in 3D, and play completed maps in local Skirmish.
+- Map Generator — Hold any reel while drawing new candidates for the other slots. Each candidate gets a name based on its biome. Expand the selected minimap to see the full layout alongside its legend.
+- Maps Portfolio — Rename, export and import layouts. Set each map's default factory technology, fort turrets and starting vehicles.
+
+## OpenZ-VK 1.5.156 (1 Dec 2026)
+
+- Solo + 1 vs 1 — Preview a ground move before clicking. A selection shows one route, and nearby units share it where they can. A selected unit shows its remaining route after the order. The preview and shared group routes have separate controls in the Game options.
+- Solo + 1 vs 1 — Right-click open ground twice near the same point within one second to favor a straight approach. Units still route around obstacles.
+
+## OpenZ-VK 1.5.155 (1 Dec 2026)
+
+- Solo + 1 vs 1 — Select Heavy 1996 in Allowed Units to field a single-barrel variant of the Heavy tank. Its one shell delivers the full damage of the standard Heavy's two-shot salvo on the same reload cycle. You can also place and inspect it in the Unit Editor.
+
+## OpenZ-VK 1.5.154 (1 Dec 2026)
+
+- Solo + 1 vs 1 — Units now take road and terrain speed into account on move orders. This also applies to local Skirmish and multiplayer rooms with up to eight players. The remaining route stays on the map while one unit is selected.
+
+## OpenZ-VK 1.5.153 (1 Dec 2026)
+
+- Solo — Try Fastest Routes in the advanced options to take road and terrain speed into account on move orders. The remaining route stays on the map while one unit is selected. The option also applies to local Skirmish.
+
+## OpenZ-VK 1.5.152 (1 Dec 2026)
+
+- All unit thumbnails in Allowed Units and the starting army selector are visible without scrolling.
+
+## OpenZ-VK 1.5.151 (30 Nov 2026)
+
+- Solo + 1 vs 1 — Fort corner turrets and defenders on the ramparts must be fully inside an attacker's weapon range to take direct or splash damage, including from the MSLR 1996 salvo.
+
+## OpenZ-VK 1.5.150 (30 Nov 2026)
+
+- Solo + 1 vs 1 — Ground vehicles can back up on a rearward move order as soon as they can reach an enemy unit with their weapons or an enemy unit can reach them. This applies before the first shot.
+
+## OpenZ-VK 1.5.149 (30 Nov 2026)
+
+- Multiplayer — Create or join a direct TCP/IP game for up to eight players. TCP/IP games use the shared multiplayer lobby, including map and team selection, bots, battle rules and the same loading and in-game menus. The lobby handles players leaving during loading and during a match more reliably.
+
+## OpenZ-VK 1.5.148 (30 Nov 2026)
+
+- Solo + 1 vs 1 — When a ground vehicle is fighting or has just taken enemy fire, a move order behind it makes it back up if that takes less turning.
+
+## OpenZ-VK 1.5.147 (30 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — Use REC next to the command bar to start or stop saving a local match recording as the single-player commander or multiplayer host. Recording can resume later in the same match.
+
+## OpenZ-VK 1.5.146 (30 Nov 2026)
+
+- 1 vs 1 + Skirmish — Adjust construction speed for each player and inspect the selected map's fort turrets in Starting Armies.
+- Solo + 1 vs 1 — Try the Pyro Tank, with flame bursts and burning ground, and choose the three-rocket MSLR 1996 in Allowed Units.
+- Solo + 1 vs 1 — Try the optional smart dodging tank profile, with predictive movement, curves and feints.
+- Solo + 1 vs 1 — AI 2026 responds to threats across the battlefield and defends exposed forts more effectively.
+- Solo — High scores carry over between versions, with a local backup.
+- Unit Editor — Customize Pyro Tank stats and select the MSLR 1996 in scenarios and statistics.
+- Solo + 1 vs 1 — Enable team rings in Options to identify unit ownership.
+
+## OpenZ-VK 1.5.145 (30 Nov 2026)
+
+- Solo + 1 vs 1 — The Pyro Tank now takes 280 seconds to build before production modifiers.
+
+## OpenZ-VK 1.5.144 (30 Nov 2026)
+
+- Solo, Skirmish and multiplayer: In Options > Game, turn on Team Rings to see who owns each unit. The option is off by default, including in Skirmish.
+
+## OpenZ-VK 1.5.143 (30 Nov 2026)
+
+- Skirmish + multiplayer — Use Player Balancing to speed up or slow down construction for each player. The slider shows an example as you adjust it. Skirmish lists you and the AI bots by name, alongside their fort numbers.
+
+## OpenZ-VK 1.5.142 (30 Nov 2026)
+
+- Solo + 1 vs 1 — Tracked tanks, including the MSLR 1996, turn toward a move order behind them and drive forward with the default combat profile.
+
+## OpenZ-VK 1.5.141 (30 Nov 2026)
+
+- Unit Editor: The Pyro Tank's Custom stats let you change Firing Duration and Cooldown. Set Firing Duration to 0 for continuous fire, or Cooldown to 0 to remove the pause and make the barrels cool instantly when firing stops.
+- Solo + 1 vs 1 — The Pyro Tank has 20% less health than the Medium Tank. The barrels heat up while firing and cool according to the selected timing.
+
+## OpenZ-VK 1.5.140 (29 Nov 2026)
+
+- Unit Editor: Select the Pyro Tank in Stats, Balance and the table to view its card or edit its Custom stats. Its damage per second accounts for the cooldown between bursts.
+
+## OpenZ-VK 1.5.139 (29 Nov 2026)
+
+- 1 vs 1 + Skirmish — Starting Armies shows the selected map's original fort turrets. If forts differ, choose a team to inspect its slots. After editing a turret, use **Use Map Turrets** to restore the original layout.
+
+## OpenZ-VK 1.5.138 (29 Nov 2026)
+
+- Solo + 1 vs 1 — The Pyro Tank's cannons glow progressively through the five-second firing phase and fade over the three-second cooldown. The glow also follows custom firing and cooldown durations.
+
+## OpenZ-VK 1.5.137 (29 Nov 2026)
+
+- Solo + 1 vs 1 — The Pyro Tank now has the same health as the Medium Tank. Its flames deal 25% more direct damage and retain full strength at maximum range while moving. They also leave burning ground at the main target, with the same rules as the Pyros' flames.
+
+## OpenZ-VK 1.5.136 (29 Nov 2026)
+
+- Solo + 1 vs 1 — The Pyro Tank's cooldown display follows its firing cycle when custom stats change the timing.
+
+## OpenZ-VK 1.5.135 (29 Nov 2026)
+
+- Fixed the MSLR 1996 rockets appearing as large gray blocks in flight.
+
+## OpenZ-VK 1.5.134 (29 Nov 2026)
+
+- Unit Editor: Select the MSLR 1996 directly in Stats, Balance or the table. Its card explains how the three rockets share the salvo damage and how its flat trajectory affects firing over cover.
+
+## OpenZ-VK 1.5.133 (29 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — The cyan MSLR 1996 now has its own production image.
+
+## OpenZ-VK 1.5.132 (29 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — The Pyro Tank and MSLR 1996 have new production images and team-colored portraits for all eight forces. The cyan MSLR production image still uses the existing fallback.
+
+## OpenZ-VK 1.5.131 (29 Nov 2026)
+
+- Solo + 1 vs 1 — The Pyro Tank now has health halfway between the Medium Tank and the Heavy Tank.
+
+## OpenZ-VK 1.5.130 (29 Nov 2026)
+
+- Solo + 1 vs 1 — AI 2026 watches for attacks around the corners of its fort. Mobile defenders can respond to blind spots while defensive turrets cover the entrance.
+
+## OpenZ-VK 1.5.129 (29 Nov 2026)
+
+- Solo + 1 vs 1 — AI 2026 anticipates threats to its fort. It can keep a strong unit within reach and build a defensive turret when the fort stays exposed.
+
+## OpenZ-VK 1.5.128 (29 Nov 2026)
+
+- Solo + 1 vs 1 — The Pyro Tank deals full damage at maximum range when stationary. Damage still falls off near maximum range while it moves.
+
+## OpenZ-VK 1.5.127 (29 Nov 2026)
+
+- Solo + 1 vs 1 — Fixed the Pyro Tank's missing headlights and rear lights at night.
+
+## OpenZ-VK 1.5.126 (29 Nov 2026)
+
+- Solo + 1 vs 1 — Territory borders at x1 use twice as many points along each edge as x2 and x4.
+
+## OpenZ-VK 1.5.125 (29 Nov 2026)
+
+- Solo + 1 vs 1 — AI 2026 keeps track of its army across the battlefield and can respond on several fronts. Difficulty changes how quickly it reacts and which units it sends.
+- Solo + 1 vs 1 — AI 2026 gives priority to defending a threatened fort. It can cover the entrance, intercept an attacker or take an opening at the enemy fort when it has time to get there first.
+
+## OpenZ-VK 1.5.124 (29 Nov 2026)
+
+- Unit Editor — Place the MSLR 1996 and the OpenZ launcher from the vehicle palette, and save either variant in a scenario.
+
+## OpenZ-VK 1.5.122 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Pick either missile launcher in Allowed Units while keeping the OpenZ or Z 1996 preset selected.
+
+## OpenZ-VK 1.5.121 (28 Nov 2026)
+
+- Solo + 1 vs 1 — The MSLR 1996 tilts its rack to fire three rockets in a shallow arc. Loaded rockets are visible from both ends of the tubes.
+
+## OpenZ-VK 1.5.120 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Allowed Units now lets you choose the MSLR 1996 or the OpenZ missile launcher. The choice applies to factories and to launchers you can capture on the map. Both variants have the same production cost.
+- Solo + 1 vs 1 — The MSLR 1996 has its own driver portrait. Its three rockets are visible when loaded and reappear one second before it can fire again.
+
+## OpenZ-VK 1.5.115 (28 Nov 2026)
+
+- Solo: Choose the OG Z missile launcher in Gaming Options. It has a taller cabin and fires three unguided rockets side by side in a straight line.
+
+## OpenZ-VK 1.5.113 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tanks can boost farther and spread an S-shaped dodge over the full burst. Their main routes steer through longer curves.
+
+## OpenZ-VK 1.5.112 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tanks can boost more often while dodging. Their zigzags change bend sooner when there is room to keep moving.
+
+## OpenZ-VK 1.5.111 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tanks can accelerate along longer routes around an opponent. During a defensive boost they can curve or weave through an opening that the dodge radar has checked.
+
+## OpenZ-VK 1.5.110 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tanks favor angled departures in duels and carry their movement through more turns. They leave more room to maneuver between forward-and-reverse feints.
+
+## OpenZ-VK 1.5.109 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tanks try to find firing positions with room to lead a moving target. They can change position when obstacles keep cutting off that firing angle, and they slow into turns to keep rolling through more corners.
+
+## OpenZ-VK 1.5.108 (28 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tanks can take a route around obstacles to reach an open firing position and resume it after a dodge. Tanks with more health can press closer, and threatened tanks favor smaller corrections when a shot is likely to arrive quickly.
+
+## OpenZ-VK 1.5.107 (27 Nov 2026)
+
+- Solo + 1 vs 1 — Experimental tank dodges favor sideways and outward routes. Tanks use shorter bursts, try a different direction after getting blocked, and can fire as soon as an obstructed shot opens up.
+
+## OpenZ-VK 1.5.106 (27 Nov 2026)
+
+- Solo + 1 vs 1 — zExperimentalDodging tanks look for room to dodge around obstacles and leave more space around allies. They can break away through an open route when crowded and drive through enemy infantry when run-over is enabled. They sometimes miss an obstacle, especially in reverse.
+
+## OpenZ-VK 1.5.105 (27 Nov 2026)
+
+- Solo — AI 2026 can pick a safer direction when retreating from one enemy would expose a unit to another. Zod checks every retreat, Skilled usually checks, and Alright sometimes overlooks the danger.
+- Solo — AI 2026 can avoid enemy fire along the way to repairs. It gives extra priority to safe bridge repairs when allied units are nearby.
+
+## OpenZ-VK 1.5.104 (27 Nov 2026)
+
+- Solo — Local high scores carry over between versions. The game keeps a backup and loads it if the main score file is missing or unreadable.
+
+## OpenZ-VK 1.5.103 (27 Nov 2026)
+
+- Solo + 1 vs 1 — zExperimentalDodging tanks steer through smoother, more varied curves. They can feint forward and reverse, and pull away when an opponent gets too close. Gunners try to predict whether the target will continue its curve.
+
+## OpenZ-VK 1.5.102 (27 Nov 2026)
+
+- Solo + 1 vs 1 — Try zExperimentalDodging, an optional tank profile. Tanks learn enemy firing rhythms, accelerate into forward and reverse curves, and sometimes brake sharply to dodge. They try to keep their attack target within firing range.
+
+## OpenZ-VK 1.5.101 (26 Nov 2026)
+
+- Multiplayer and Skirmish — Set up teams or free-for-all matches with the updated player colors and the All for One rule.
+- Solo + 1 vs 1 — Try the updated Z Classic tank dodges, or experiment with custom manoeuvring in the Unit Editor.
+
+## OpenZ-VK 1.5.100 (26 Nov 2026)
+
+- Solo + 1 vs 1 — Fort tower guns are protected from explosions on the fort's base. Explosions near the guns now account for their position and height.
+
+## OpenZ-VK 1.5.99 (26 Nov 2026)
+
+- Unit Editor — Continuous tank manoeuvring is available for custom profiles. Tanks can carry speed from a dodge into an attack and feint while turning.
+
+## OpenZ-VK 1.5.98 (26 Nov 2026)
+
+- Unit Editor — The optional Range Aware direction strategy lets tanks accelerate while turning to dodge a shot, favoring routes that also keep their target in range.
+
+## OpenZ-VK 1.5.97 (26 Nov 2026)
+
+- Solo + 1 vs 1 — Z Classic tanks accelerate sooner into a dodge and keep their escape direction through an incoming volley. Heavy tanks retain their defensive burst when damaged.
+
+## OpenZ-VK 1.5.96 (26 Nov 2026)
+
+- Solo + 1 vs 1 — Z Classic tanks can reverse to dodge a shot, turning their hull toward the nearer direction of travel. The Light has the strongest burst and quickest response. The Medium and Heavy pivot, accelerate and brake more slowly.
+
+## OpenZ-VK 1.5.95 (26 Nov 2026)
+
+- Solo + 1 vs 1 — Reduce movement slowdowns in large battles, including traffic at bridges and narrow passages.
+
+## OpenZ-VK 1.5.94 (26 Nov 2026)
+
+- 1 vs 1 — Built-in voice chat and microphone controls have been removed from online lobbies and matches. Text chat is still available.
+
+## OpenZ-VK 1.5.93 (26 Nov 2026)
+
+- Solo — Options > Main shows the original OpenZ difficulty controls again. Choose between 1996 and 2026 AI on the mission selection screen.
+
+## OpenZ-VK 1.5.92 (26 Nov 2026)
+
+- Multiplayer and Skirmish — The eight player colors now include mint green, lemon yellow, deep violet, cyan, white and chocolate brown alongside red and blue. Mammoth turrets carry a larger patch of team color, and the post-match chart uses the updated colors.
+
+## OpenZ-VK 1.5.91 (26 Nov 2026)
+
+- Solo + 1 vs 1 — Vehicles stay visible and vulnerable while being repaired, but stop firing until they leave the pad. Capture the station's flag during a repair to take control of the vehicle; its previous orders are cleared.
+- Skirmish — Each human or bot seat has its own unit color and matching ground rings. Rings no longer reveal units hidden by fog or robots inside vehicles.
+- 1 vs 1 — A Skirmish invitation remains available while the host is alone in the lobby.
+- Solo + 1 vs 1 — Additional starting units follow the available roster, including Mammoth and Bizon where allowed. Starting shuttles and hero squads are placed correctly and count toward the unit limit.
+- 1 vs 1 — Online teams stack vertically, with full-width draggable cards for players and bots. Human cards show readiness, microphone state and available connection information; a wrench marks custom advantages.
+- Solo + 1 vs 1 — In Skirmish, switch between the large Minimap and 3D Preview. Numbered fort markers match roster colors and starting positions.
+- Solo + 1 vs 1 — Skirmish groups bot AI and difficulty choices on each row. Choose fort turrets and additional units for the match or for individual players. Team Defeat is now called All for One.
+
+## OpenZ-VK 1.5.88 (26 Nov 2026)
+
+- Solo and Skirmish — AI 2026 holds its ground in even fights and fights back when a damaged or slower unit cannot get away. Skilled and Zod look for covering fire when they withdraw and can counterattack with nearby reinforcements.
+- Solo and Skirmish — AI 2026 robots avoid chasing tanks on their own. Skilled and Zod can bring a second Sniper or Psycho squad in from another angle while the tank is firing at the first squad.
+
+## OpenZ-VK 1.5.87 (25 Nov 2026)
+
+- Online multiplayer and Skirmish — Drag participants into teams directly from the roster. Drag a numbered fort badge to change starting position. Find Team Defeat under Battle Rules.
+- Online multiplayer — TCP/IP uses the multiplayer lobby. The roster shows individual advantages, voice activity and connection quality. Open the version warning to compare releases before launching.
+- Online multiplayer — The chat shows your microphone level, gain and transmission state. Use the labeled controls to mute, choose a voice mode or open audio settings.
+- 1 vs 1 — A temporary TCP/IP disconnection can pause the match while the guest reconnects to the same seat.
+
+## OpenZ-VK 1.5.86 (25 Nov 2026)
+
+- Solo — The original OpenZ-VK Arctic map now appears as Chilly Willy V2 so you can tell it apart from the campaign map.
+
+## OpenZ-VK 1.5.85 (25 Nov 2026)
+
+- Online lobby — Follow the host as they set up the match. A cyan marker shows where the host points and clicks while you use the chat. Turn off Follow Host or open another setup panel to browse the official settings in read-only mode.
+- Multiplayer and Skirmish — Bot and All for One labels display without stray squares.
+
+## OpenZ-VK 1.5.84 (25 Nov 2026)
+
+- Solo + 1 vs 1 — Neutral starting units stay in place when the difference in travel cost is small. A relocated gun keeps the road junctions it could cover.
+- Multiplayer and Skirmish — Matched neutral units keep their original positions if the map offers no suitable relocation.
+
+## OpenZ-VK 1.5.83 (25 Nov 2026)
+
+- Controls has a Build keys tab. Factory shortcuts use single keys and take priority while a factory menu is open. You can bind separate shortcuts to stop production or stop and clear the queue. The game asks before assigning a key that is already in use.
+- Online results show a 30-second countdown before returning to the lobby. You can return early and see who is still viewing the results.
+- The invitation prompt opens automatically when the host first enters a new online lobby.
+
+## OpenZ-VK 1.5.82 (25 Nov 2026)
+
+- Tap J to toggle dotted territory borders, or hold it to show them until you release it. The shortcut keeps your dot size and can be reassigned in the controls menu.
+
+## OpenZ-VK 1.5.81 (25 Nov 2026)
+
+- AI Maps — Each map preview opens with a wide view, then flies continuously between landmarks and terrain details. The new previews run twice as long.
+
+## OpenZ-VK 1.5.80 (25 Nov 2026)
+
+- Territory borders use one row of dots along shared edges, with the colour of the first territory in the map's order.
+
+## OpenZ-VK 1.5.79 (25 Nov 2026)
+
+- Solo + 1 vs 1 — Neutral guns and vehicles are balanced by the shortest walkable route from each fort. Roads make a route faster when they help, and off-road placements can still be matched.
+
+## OpenZ-VK 1.5.78 (25 Nov 2026)
+
+- Solo and Skirmish — The 2026 difficulties use the same checks for deciding when to advance, retreat or return to a fight. The difficulty still controls how cautious the bot is and how often it accepts a bad fight.
+
+## OpenZ-VK 1.5.77 (25 Nov 2026)
+
+- Solo + 1 vs 1 — Empty guns and vehicles start at equal distances from the forts in comparable positions near roads, junctions, flags, factories and bridges. Unmatched units are removed. The OpenZ campaign with 1996 AI keeps its original setup.
+- Solo and Skirmish — 2026 AI starts with at most as many units as each human player. Extra starting units chosen in Player Balancing still apply.
+
+## OpenZ-VK 1.5.76 (25 Nov 2026)
+
+- Local and online Skirmish — Switching an existing bot to 2026 AI immediately assigns a modern difficulty. With fog active, 2026 bots can scout toward known flags when they lack visible objectives.
+- Solo and Skirmish — 2026 bots account for enemies that can intercept an advance. After withdrawing from a losing fight, they wait longer before trying the same front again.
+
+## OpenZ-VK 1.5.75 (25 Nov 2026)
+
+- Solo + 1 vs 1 — With fog active, forts, buildings, rocks, flags and the map's starting empty tanks and guns retain their normal appearance and can still be used to plan opening orders. Bridges show the condition set by the map.
+- Solo + 1 vs 1 — Buildings keep their last known appearance in the fog. Damage, destruction and repairs become visible when friendly units scout the area or radar coverage updates it. In team games, teammates' units and radars contribute to the same battlefield picture.
+
+## OpenZ-VK 1.5.74 (25 Nov 2026)
+
+- 1 vs 1 — After surrendering or being eliminated in an online Skirmish, the host can follow the remaining human players in Ghost mode. Select a numbered seat or cycle with Q and E. Select FREE CAM or press F to return to the free camera.
+
+## OpenZ-VK 1.5.73 (25 Nov 2026)
+
+- Solo + 1 vs 1 — Arctic, Desert and Volcanic AI Maps have smoother banks around bridge pillars. On Arctic maps, snow also sits lower around the foot of each ramp.
+- Solo + 1 vs 1 — Water and lava connect across bridge spans in Desert and Volcanic AI Maps, and roads meet the bridge ramps on City AI Maps.
+- Solo + 1 vs 1 — Arctic bridges keep their original design when damaged, destroyed or repaired.
+
+## OpenZ-VK 1.5.72 (24 Nov 2026)
+
+- Solo — The battlefield selector describes what to expect from each 2026 AI difficulty.
+
+## OpenZ-VK 1.5.71 (24 Nov 2026)
+
+- Solo + 1 vs 1 — With the Z Classic profile, Light, Medium and Heavy tanks turn their hulls toward the direction of travel before accelerating. Light tanks change direction quickest, and Heavy tanks take the longest to build speed and brake.
+
+## OpenZ-VK 1.5.70 (24 Nov 2026)
+
+- AI Maps — V5 terrain is now used throughout the converted map catalog, including the new snow material on Arctic maps.
+- AI Maps — Each converted map has its own 3D preview, with views of its terrain, forts, factories and starting troops.
+
+## OpenZ-VK 1.5.69 (24 Nov 2026)
+
+- AI Maps — The experimental Arctic V5 has rounded snowbanks and irregular ice edges where they meet open water.
+
+## OpenZ-VK 1.5.68 (24 Nov 2026)
+
+- Local Skirmish and online multiplayer — Teams can have different numbers of players. Local end-of-match statistics now use the same participant table as online matches with three or more sides.
+- Local Skirmish and online multiplayer — Yellow units have brighter paint and visible yellow accents in daylight and at night.
+- Solo — Head Start substitutes units from the allowed roster. The campaign deployment screen shows the reinforcements for the selected map and roster.
+- Solo + 1 vs 1 — Field howitzer shots are shown as they fire, so swapping crews cannot make them appear in quick succession.
+- Solo + 1 vs 1 — Crane drivers can leave using Exit Driver. APCs firing Tough rockets or Pyro flames can target empty guns and tanks with a right-click.
+- Solo + 1 vs 1 — Tank tracks follow bridge approaches more closely, and attack orders use the same route checks when they lead over a bridge.
+
+## OpenZ-VK 1.5.67 (24 Nov 2026)
+
+- AI Maps — The experimental V5 Car Park uses the ruined facades from the original 3D map along its perimeter. Arctic has finely crusted snow and colder, lightly rippled open water.
+
+## OpenZ-VK 1.5.66 (24 Nov 2026)
+
+- AI Maps — The experimental V5 examples refine Arctic snow, open water and shorelines, add more volcanic cones to the perimeter, and give The Car Park a ruined concrete barrier.
+
+## OpenZ-VK 1.5.65 (24 Nov 2026)
+
+- Solo, local Skirmish and online multiplayer — Switch between the 1996 and 2026 AI using a compact selector with one row of difficulties. The solo choice is shared with Options > Main. In local Skirmish, set all bots together or mix generations by choosing each bot's difficulty.
+- Solo, local Skirmish and online multiplayer — The 2026 AI now weighs who can reach an abandoned tank or gun first. Higher difficulties send a crew to claim it, cover it while waiting for friendly robots, or destroy it before the opponent can board. In team games, bots take allied crews into account.
+
+## OpenZ-VK 1.5.64 (24 Nov 2026)
+
+- AI Maps — The five experimental V5 examples have clearer terrain detail at tactical zoom. Arctic has wind ripples in the snow, patchy snow on gravel roads and finer lake ice. The Car Park clears the ruins beyond the map boundary, and Molten Kombat's cones now sit on the volcanic barrier.
+
+## OpenZ-VK 1.5.63 (24 Nov 2026)
+
+- Solo + 1 vs 1 — The fog of war shows map landmarks, last known unit and rock positions, and the last known state of buildings and bridges.
+- Solo + 1 vs 1 — Movement orders keep their destination when the fog returns. Attack orders aim at the target's last known position until it is seen again or that position is searched.
+
+## OpenZ-VK 1.5.62 (23 Nov 2026)
+
+- AI Maps — The experimental V5 examples restore the V4 open water on Arctic, refine the lake ice and soften the cliffs alongside the raised road on The Jungle.
+
+## OpenZ-VK 1.5.61 (23 Nov 2026)
+
+- Solo and Skirmish — The 2026 AI prioritizes an exposed fort entrance. It can also bombard a fort or hunt the remaining enemy units, and uses its available forces to decide how to deal with surviving turrets.
+
+## OpenZ-VK 1.5.60 (23 Nov 2026)
+
+- Solo and Skirmish — The 2026 AI now sends a nearby unit into an undefended enemy fort. A Heavy that has cleared the defenses can enter on its own.
+
+## OpenZ-VK 1.5.59 (23 Nov 2026)
+
+- AI Maps — The five experimental V5 examples use the V4 layouts and bridge designs with finer sand, basalt, paving, grass, snow and ice textures.
+
+## OpenZ-VK 1.5.58 (23 Nov 2026)
+
+- AI Maps — Try an experimental V5 look on one map per planet with `-oz-ai-maps-v5`. The examples feature new cliffs, terrain materials and scenery. Bridge layouts and crossing rules remain the same.
+
+## OpenZ-VK 1.5.57 (23 Nov 2026)
+
+- Solo and Skirmish — Choose the 2026 AI in Noob, Alright, Skilled or Zod. Higher levels coordinate more units, use firing range and repairs more effectively, anticipate production and look for openings at forts. The 1996 opponents remain available.
+- Skirmish — Both generations can assist teammates. The 2026 opponents account for shared radar, friendly fire and the risk of losing an allied fort in All for One.
+
+## OpenZ-VK 1.5.56 (23 Nov 2026)
+
+- AI Maps — Arctic maps now use V4, with finer snow and roads, calmer open water, clearer frosted banks and the same bridge clearance as the other planets.
+
+## OpenZ-VK 1.5.55 (23 Nov 2026)
+
+- Online multiplayer and Skirmish — **Wider Howitzer Spread** applies only to howitzers on the ground or mounted on fort towers.
+- Online multiplayer and Skirmish — Click a fort turret or starting-unit slot to open the illustrated unit gallery. Pick a unit by its portrait and name or empty the slot.
+
+## OpenZ-VK 1.5.54 (23 Nov 2026)
+
+- AI Maps — Desert, Volcanic, City and Jungle maps have finer ground and road detail. Bridge sides are clearer and long cliffs follow the original layout more closely.
+
+## OpenZ-VK 1.5.53 (23 Nov 2026)
+
+- Local Skirmish — Losing your fort now ends the match and opens the Defeat screen with your match statistics, even when several opponents are still in play.
+
+## OpenZ-VK 1.5.52 (23 Nov 2026)
+
+- Solo + 1 vs 1 — AI Maps now offers Desert (02), Pyro Technics (07), The Jungle (16) and The Car Park (17) alongside the official OpenZ levels.
+
+## OpenZ-VK 1.5.51 (22 Nov 2026)
+
+- Online team matches — Text chat goes to your teammates by default. Select **TO ALL** to send a highlighted message to everyone, including Ghosts.
+
+## OpenZ-VK 1.5.50 (22 Nov 2026)
+
+- Online multiplayer and Skirmish — Teams need the same number of players, with at least two on each side. The lobby warns about uneven teams and blocks launch. Teams mode is available only when the starting positions in use can form equal teams.
+- Online multiplayer and Skirmish — With **All for one** enabled, losing one fort destroys every allied fort together. The camera focuses on the first fort to fall. The option is on by default online and off by default in local Skirmish.
+
+## OpenZ-VK 1.5.49 (22 Nov 2026)
+
+- Team matches — Allied bots defend threatened forts and occupied territory, reinforce a teammate’s attack, and look for opportunities to capture an undefended enemy flag. They prioritise their own fort when it is in danger.
+- Team matches — Attack orders cannot target teammates’ units or buildings. You can use an ally’s repair centre and keep control of your repaired vehicle.
+- Team matches — Allies share radar coverage and the territory bonus to production. The minimap shows each radar sweep in its owner’s colour.
+- Team matches — You can capture an ally’s territory when you own fewer factories than that ally and the flag is closer to your fort than theirs. A red cross marks a blocked capture order.
+
+## OpenZ-VK 1.5.48 (22 Nov 2026)
+
+- Online multiplayer — Asking to change the map pauses the match for everyone. The HUD shows who made the request and how much time remains. The requester has 30 seconds to choose a map and its factory tech, and the other players get a fresh 30 seconds to respond. A player must wait three minutes between requests unless the map changes.
+- Online multiplayer — Browse maps with the lobby's paged minimap gallery. Compare factory tech with the map defaults and reset it before sending. The vote shows the proposed map and factory tech together.
+
+## OpenZ-VK 1.5.47 (22 Nov 2026)
+
+- Skirmish and online multiplayer — Loading screens show the battlefield minimap and its planet. Skirmish shows when it is setting up teams and bots. Online, you can see when your map has loaded and the match is waiting for the other players.
+
+## OpenZ-VK 1.5.46 (22 Nov 2026)
+
+- Online matches with three or more players — The Victory and Defeat screens show each player's units built, territories, kills and losses. In larger matches, switch between the full table and the Forces Over Time graph.
+- Online multiplayer — In human-only matches, return to the lobby immediately or let the results screen's 30-second countdown take you there. Players who are still viewing their results appear as Waiting.
+
+## OpenZ-VK 1.5.45 (22 Nov 2026)
+
+- 1 vs 1 — Two people in an online lobby or match connect directly whenever their networks allow it. If a larger room drops to two people, it switches back to this connection automatically. TURN is available as a fallback.
+- Online multiplayer — Battlefield updates use less bandwidth by default over TURN and the Cloudflare relay.
+
+## OpenZ-VK 1.5.44 (22 Nov 2026)
+
+- Online matches with three or more participants — The camera locks onto the final fort as it falls for all players and Ghosts. Earlier eliminations show a notification with the eliminated player's name while the match continues.
+
+## OpenZ-VK 1.5.43 (22 Nov 2026)
+
+- Online multiplayer — The Ghost controls sit to the left of the score. Pick a player by their colour to follow their view, or choose Free Cam to explore the battlefield. On maps with fog of war, Free Cam lets you toggle the fog.
+- Online matches with three or more participants — Player pings and connection indicators appear next to the players in the score bar.
+
+## OpenZ-VK 1.5.42 (22 Nov 2026)
+
+- Solo + 1 vs 1 — When you lose your last radar with Zoom Lock enabled, the camera locks at a fixed zoom level with the usual battlefield angle.
+
+## OpenZ-VK 1.5.41 (22 Nov 2026)
+
+- Solo — Factory Tech is available from the deployment bar for both the OpenZ campaign and AI Maps. Each map keeps its own factory settings.
+
+## OpenZ-VK 1.5.40 (22 Nov 2026)
+
+- Skirmish and online matches with three or more participants — Only the eliminated player’s camera follows their fort’s destruction. Everyone else keeps playing and receives an elimination notice. Online, the eliminated player can then watch the rest of the match as a Ghost.
+
+## OpenZ-VK 1.5.39 (22 Nov 2026)
+
+- Solo — Gaming Options and Allowed Units are now in the main deployment bar, to the left of Difficulty and Head Start.
+- Solo — Gaming Options highlights the active combat profile and radar-loss rule in yellow. Custom is disabled until you save a combat profile in the Unit Editor.
+
+## OpenZ-VK 1.5.38 (22 Nov 2026)
+
+- Solo and multiplayer — Choose a 1.5, 3, 5 or 10 second minimap radar sweep interval. An active radar's minimap icon turns white during each sweep, and white corner marks identify the building on the battlefield.
+- Solo and multiplayer — Choose a flag size of 1x, 1.5x, 2x, 2.5x or 3x. A previously saved 4x setting appears as 3x.
+
+## OpenZ-VK 1.5.37 (22 Nov 2026)
+
+- Skirmish — Added an experimental rendering mode for Desert P08M01 to reduce CPU work when drawing rock walls. Enable it with `-oz-batch-desert-rocks` when launching the game.
+
+## OpenZ-VK 1.5.36 (22 Nov 2026)
+
+- Solo and multiplayer — Minimap radars sweep at the selected 3, 5 or 10 second interval, including in matches with Radar Loss Consequence turned off. Look for **Minimap Radar Sweep Interval** in Options → Game.
+- Solo and multiplayer — Dotted territory borders use contrasting outlines so team colours are easier to see on snow, pavement and near lava and water. Neutral dots are dark grey on Arctic maps and white on City maps.
+
+## OpenZ-VK 1.5.35 (22 Nov 2026)
+
+- Solo and multiplayer — Choose one combat profile for the match. Use standard OpenZ behavior, select Z Classic or load a saved custom profile.
+- Multiplayer and Skirmish — Choose Free for All or Teams directly. New lobbies start in Free for All. Set each bot to Easy, Medium or Hard.
+- Multiplayer and Skirmish — See the effects of balancing and construction settings as you move their sliders. Wider Howitzer Spread also applies to fort guns. Friendly Fire is available in Teams.
+- Online multiplayer — Open player actions from the roster, including Change Name on your own row. Browse maps using visible world filters. Recent visible settings notices merge in chat, and voice buttons show icons and hover help.
+- Solo and Skirmish — Battlefield options have more space, and Skirmish shows map loading progress before the match. Menu controls have more room around the build identity, and the frame-rate counter is hidden in menus.
+
+## OpenZ-VK 1.5.34 (22 Nov 2026)
+
+- Skirmish and online multiplayer — Reduced repeat work when units check paths and the host prepares battlefield updates on large maps.
+
+## OpenZ-VK 1.5.33 (22 Nov 2026)
+
+- Online multiplayer — Invite friends with a link, choose a map from its full minimap, and drag players and bots between teams. The lobby shows player readiness, ping to the host and a short record of rule changes in chat.
+- Online multiplayer — Choose who plays when switching to a map with fewer positions. Ghosts can watch with a free camera or follow a human player's view, cursor, selection and production. Only players with a starting position need to ready up.
+- Online multiplayer — Choose extra units in individual slots, set optional AI Help for a participant, and see examples for the production and radar rules before starting.
+
+## OpenZ-VK 1.5.32 (22 Nov 2026)
+
+- Graphics — Pick Low, Medium, High or Custom with one click in the main or pause menu. Custom reveals the OpenZ-VK performance options and remembers your choices when you switch presets.
+- Graphics — Set hardware and post-processing anti-aliasing independently. In Custom you can also lighten or turn off volumetric fog, disable water object reflections, and bypass the game's thermal FPS limit. Hover over each setting for help.
+
+## OpenZ-VK 1.5.31 (22 Nov 2026)
+
+- Skirmish — Pick an OpenZ map or an AI map from its full minimap, and see the selected battlefield in 3D. Bots fill the starting positions automatically. Drag participants between teams or choose Free for All.
+- Skirmish — Choose AI maps for 2, 3, 4, 6 or 8 players. Six-player games use eight-start battlefields with two positions closed.
+
+## OpenZ-VK 1.5.30 (22 Nov 2026)
+
+- Solo — Switch between the OpenZ campaign and AI Maps from the top of mission selection. Gaming Options and Allowed Units are beside the deployment settings.
+- Solo — Browse AI Maps by Z Original, Z Expansion or Zod Engine. You can play the 13 two-start Zod Engine maps against the computer.
+
+## OpenZ-VK 1.5.29 (21 Nov 2026)
+
+- Solo — Only the selected AI map plays a 3D preview with a minimap overlay. Other cards show a static view of the entire battlefield.
+- Solo + 1 vs 1 — Removed the Experimental category and its map from AI Maps.
+
+## OpenZ-VK 1.5.28 (21 Nov 2026)
+
+- Graphics — Choose Off, FXAA, SMAA, MSAA 2x or MSAA 4x independently of resolution and graphics quality. The tooltip explains each mode and its relative GPU cost.
+
+## OpenZ-VK 1.5.27 (21 Nov 2026)
+
+- Graphics — Set MSAA to Off, 2x or 4x independently of your graphics preset and resolution. Your choice is saved. A fresh installation starts on High with 4x MSAA.
+
+## OpenZ-VK 1.5.26 (21 Nov 2026)
+
+- Graphics — You can disable volumetric fog during battle or limit multisample anti-aliasing to 2x while keeping your selected resolution and graphics preset. The new options are off by default.
+- Graphics — The thermal limit and water reflection options now describe what turning them on disables. Existing choices carry over.
+
+## OpenZ-VK 1.5.25 (21 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — Reduced the work required to position units on screen, including when they move close to buildings.
+
+## OpenZ-VK 1.5.24 (21 Nov 2026)
+
+- Graphics — The Lighter Volumetric Fog option reduces the detail of mist and light shafts while keeping the selected screen resolution and object shadows.
+
+## OpenZ-VK 1.5.23 (21 Nov 2026)
+
+- Graphics — You can turn off the game’s thermal frame rate limit. The Detailed FPS Counter now shows GPU temperature when available.
+
+## OpenZ-VK 1.5.22 (21 Nov 2026)
+
+- Graphics — Water reflections take less work to draw. On High and Medium, you can turn off reflections of structures and units in Graphics options while keeping the same screen resolution.
+
+## OpenZ-VK 1.5.21 (21 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — Reduced repeated building outline calculations when the camera and building stay still.
+
+## OpenZ-VK 1.5.20 (21 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — Reduced the cost of path searches, minimap updates and cursor picking on rock-heavy maps.
+
+## OpenZ-VK 1.5.19 (21 Nov 2026)
+
+- Solo + 1 vs 1 + Skirmish — Battles on large maps spend less time processing scenery and locating targets under the cursor.
+
+## OpenZ-VK 1.5.18 (21 Nov 2026)
+
+- Solo + 1 vs 1 — Reduced the work needed to display crowded battles and maps with many destructible rocks. Unit behavior and graphics settings are unchanged.
+- Skirmish — Reduced repeated work for bots and state updates in large local and online matches.
+
+## OpenZ-VK 1.5.17 (21 Nov 2026)
+
+- Skirmish — Local and online setup share five lobby tabs. Local Skirmish supports two to eight participants, including 1 vs 1 against a bot with balancing, starting armies and battle rules.
+- Online Skirmish — The host can start a match with bots before any guests join. Readiness applies to human participants.
+- Skirmish — The 23 AI Maps with three, four or eight starting positions use the V3 terrain and show a 3D preview alongside the numbered tactical map.
+- Solo — Open Factory Tech in AI Maps to see a mission's original vehicle factory, robot factory and fort levels. Adjust the factory levels for that mission or restore the original technology.
+
+## OpenZ-VK 1.5.16 (20 Nov 2026)
+
+- Multiplayer Skirmish — Set up the map, shared starting army, team balancing, battle rules and individual advantages in five lobby tabs. Close unused starts, assign waiting players and select the AI difficulty for each bot.
+- Multiplayer Skirmish — Hosts can mute voice, remove players with an optional message, or block their network from rejoining the current lobby.
+- Multiplayer Skirmish — Optional progressive production balancing compares each alliance's offensive strength with the strongest opposing alliance.
+
+## OpenZ-VK 1.5.15 (20 Nov 2026)
+
+- Multiplayer Skirmish — Invite up to seven friends with the same magic link. On supported maps, friends can fill available positions or take over positions reserved for bots.
+- Multiplayer Skirmish — Online sessions can use a shared relay or switch to direct connections automatically. The game adjusts network updates during play to keep traffic down when connections are busy.
+
+## OpenZ-VK 1.5.14 (20 Nov 2026)
+
+- Multiplayer Skirmish — Assign humans and bots to teams in the online lobby. Join a friend against bots or put bots on both sides. Allies keep their own units and colors and share victory.
+
+## OpenZ-VK 1.5.13 (20 Nov 2026)
+
+- Multiplayer Skirmish — Play free-for-all on 23 converted AI Maps for 3, 4 or 8 starting positions. Play locally against bots or use an invitation to play with a friend and bots.
+- Multiplayer Skirmish — Set bot difficulty individually. Online, both humans must be ready and every starting position must be filled before the match can begin.
+- Multiplayer Skirmish — Propose another map from the match menu and vote in the chat panel. Surrendering leaves you in the match to watch the remaining forces.
+- Multiplayer Skirmish — The force bar shows each side, with a choice of Units, Attacking Power or both.
+
+## OpenZ-VK 1.5.12 (20 Nov 2026)
+
+- 1 vs 1 — Open the online lobby through Multiplayer. The AI Maps gallery can now browse maps by starting capacity, with tactical previews for the three-, four- and eight-player layouts.
+
+## OpenZ-VK 1.5.11 (20 Nov 2026)
+
+- Solo + 1 vs 1 — The force bar can show Units, Attacking Power, or both. The percentage difference appears next to the attacking power score. Units shows the count and unit limit.
+
+## OpenZ-VK 1.5.10 (20 Nov 2026)
+
+- 1 vs 1 — The lobby has separate tabs for maps, starting armies, balancing and battle rules. Both players’ readiness, chat history and microphone controls are visible across tabs. The invitation window explains how to bring a second player into the match.
+- 1 vs 1 — The map tab shows the tactical map and the map’s default tech levels. Adjust vehicle and robot factories separately or restore the map defaults. Opening Orders can run for up to 20 seconds, with an in-match countdown.
+- 1 vs 1 — Set four shared fort turrets and save or reuse presets for the extra units that start near each fort.
+- 1 vs 1 — Use the offensive production-value gap to tune progressive territory caps and earlier fort catch-up. The force bar shows this gap by default. The optional Nerfed Howitzers rule gives howitzer shells a wider spread.
+- 1 vs 1 — Each new lobby match starts with OpenZ dynamics selected. Z Classic and custom profiles are available in Battle Rules.
+
+## OpenZ-VK 1.5.9 (20 Nov 2026)
+
+- Solo + 1 vs 1 — Bridge Game is available in both the OpenZ and AI Maps catalogues. AI Maps uses the original conversion in Solo and the balanced conversion in 1 vs 1.
+- 1 vs 1 — The lobby shows the selected map's video preview for both catalogues.
+- 1 vs 1 — Click Pause Match or hold Esc for 2 seconds to pause directly. The player who paused can resume with the button or by holding Esc again.
+
+## OpenZ-VK 1.5.8 (20 Nov 2026)
+
+- Solo + 1 vs 1 — Units excluded under Allowed Units no longer leave unusable models at their starting positions, including empty vehicles and guns.
+- Solo — Mammoth and Bizon can be allowed or excluded separately for Bridge Game.
+- 1 vs 1 — Ping and sync rate appear next to the force display during the match.
+
+## OpenZ-VK 1.5.7 (20 Nov 2026)
+
+- Solo + 1 vs 1 — Choose a radar sweep interval of 3, 5 or 10 seconds in Options → Game.
+
+## OpenZ-VK 1.5.6 (20 Nov 2026)
+
+- Solo + 1 vs 1 — With a Radar Loss Consequence selected, owned radar markers light up white as their white sweep expands. Selecting Off restores the standard OpenZ radar markers and minimap behavior.
+
+## OpenZ-VK 1.5.5 (20 Nov 2026)
+
+- Solo + 1 vs 1 — Radar Loss Zoom Lock uses a wider overhead view after you lose your last radar.
+- Solo + 1 vs 1 — Minimap Radars adds an outline to visible radars and a sweeping ring around active radars you own. Turn it off in Options → Game to use the standard markers. Reduced Motion keeps the outlines and hides the sweeps.
+
+## OpenZ-VK 1.5.4 (20 Nov 2026)
+
+- 1 vs 1 — Voice chat keeps transmitting while you type. The lobby chat shows your microphone gain, input level and transmission status.
+- 1 vs 1 — Microphone / Speakers in the lobby and pause menu lets you adjust voice playback, restore Windows sound if it is muted and open the Windows output selector or volume mixer.
+
+## OpenZ-VK 1.5.3 (19 Nov 2026)
+
+- Solo — Gaming Options in mission selection lets you choose OpenZ or experimental Z Classic dynamics and set what happens when you have no working radar.
+- 1 vs 1 — AI Help can give idle units occasional orders, replace weak builds when a factory is captured, or cancel production on capture.
+- 1 vs 1 — Restart, map change, lobby return and rules proposals identify the player making the request and explain what each answer does.
+- 1 vs 1 — Opening an advanced TCP invitation in the game now connects directly to the lobby. Online invitations show how to open the game from the invitation page.
+
+## OpenZ-VK 1.5.2 (19 Nov 2026)
+
+- Solo + 1 vs 1 — The in-match OpenZ-VK logo is larger, with no background panel.
+- Solo + 1 vs 1 — AI Maps cards play their previews automatically as they come into view. The selected map supplies the animated background.
+- Solo — AI Maps mission selection no longer plays commentary for official OpenZ maps.
+
+## OpenZ-VK 1.5.1 (19 Nov 2026)
+
+- OpenZ 1.5 brings Bridge Game, the Mammoth and Bizon tanks, and tactical pause in solo battles. The official Bridge Game replaces both AI versions in solo and 1 vs 1.
+- In 1 vs 1, the host can exclude the Mammoth and Bizon separately under Allowed Units. Excluded tanks do not appear on Bridge Game.
+- In 1 vs 1, either player can pause from the match menu after confirming. Both armies, cameras and the match clock stop. The menus, chat and voice stay available. The player who paused can resume the match.
+- Turn on Damaged Tank Shake, Damaged Tank Oil Trails, or both. Each effect starts at 30% health and intensifies as health drops. Oil trails appear while tanks move.
+- AI Maps previews now cut between wide map views, low passes between forts and sweeping views of each battlefield's landmarks.
+- The 1 vs 1 match menu now makes it clear that the battle keeps running, with more space around the options tab labels.
+
+## OpenZ-VK 0.2.40 (18 Nov 2026)
+
+- Fixed an issue where typing in the 1 vs 1 chat could replace the message you were still writing.
+
+## OpenZ-VK 0.2.39 (18 Nov 2026)
+
+- In the Unit Editor, turn on projectile avoidance to see how much incoming damage each unit dodges. Reset the score at any time or clear it automatically when combat tuning changes.
+- Turn on VK Infinite Combat Testing Mode to set up automatic rematches with damage, scores and respawn points 19 metres apart. Turn it off to return to your previous testing setup.
+- Change build keys from the pause menu during solo games and 1 vs 1 matches. The chat shortcut appears in duel settings.
+- Changes & Updates has separate OpenZ and OpenZ-VK tabs. The fork tab explains the project, links to the OpenZ / ZZone Discord and lists changes by version.
+
+## OpenZ-VK 0.2.38 (18 Nov 2026)
+
+- Easy Tuning refreshes each vehicle's agility when you load, import or reset a profile in the Unit Editor.
+
+## OpenZ-VK 0.2.37 (18 Nov 2026)
+
+- Radar fog turns terrain outside your vision monochrome, with occasional brief signal interference. Last known enemy positions stay marked until your units can check them.
+
+## OpenZ-VK 0.2.35 (18 Nov 2026)
+
+- Choose four fort turret slots per team. The strongest guns cover the entrance, with the next strongest covering the closest road or bridge. The default starts each fort with a howitzer and a missile cannon, and leaves the outside slots empty.
+- New lobbies open with the map and game options from your last hosted duel.
+- Pause a duel to suggest a new map or ask to return to the lobby. You can chat while choosing a map, and an accepted map change keeps the current rules.
+- A connection interruption pauses the duel while the game tries to reconnect. Wait up to 30 seconds or leave early. The network menu shows the TURN allowance at the last connection.
+- Set optional build keys in the main menu. Use them from an open factory to switch production or queue another copy of the current unit.
+- Choose OpenZ or Z Classic dynamics in the lobby, or select a saved custom profile. In the Unit Editor, tune vehicle dodge agility, including hull pivot speed, and vary each dodge and boost.
+- Damaged tanks can leave smoke and oil trails. The 1 vs 1 lobby offers fog of war, a zoom lock, or both when a side loses its last radar.
+
+## OpenZ-VK 0.2.34 (18 Nov 2026)
+
+- Choose allowed units and switch tank and robot dynamics from the solo battlefield selector, in both the OpenZ campaign and AI Maps.
+- The Z 1996 roster includes the Light, Medium and Heavy Tanks. The Medium Mech remains available in OpenZ and Custom rosters.
+
+- The OpenZ-VK logo identifies the faction and battlefield selectors. The in-match logo has a transparent background in 1 vs 1.
+
+## OpenZ-VK 0.2.33 (18 Nov 2026)
+
+- **AI Maps** brings 61 V3 battlefields to the solo selection and 1 vs 1 lobby, with looping previews. The lobby gallery pairs each preview with a larger tactical minimap and keeps its world and sort filters.
+- The original **Lava Burns Robots** option also controls lava on AI Maps. Jungle rain and crocodile encounters use the terrain of each map.
+
+## OpenZ-VK 0.2.32 (18 Nov 2026)
+
+- All 65 converted maps now use detailed planet terrain in the solo and 1v1 galleries. Arctic uses the snowy rock and steel bridge art from the OpenZ-VK Chilly Willy trial. Molten Kombat has one gallery entry across solo and 1v1.
+
+## OpenZ-VK 0.2.31 (18 Nov 2026)
+
+- The AI Maps solo gallery offers V2 and V3 terrain for **Desert**, **Pyro Technics**, **Molten Kombat**, **Jungle** and **Car Park**. V3 adds windblown sand and gravel shoulders, ashy basalt and scorched lava banks, moss and mud around jungle crossings, and patched concrete around the city streets.
+
+## OpenZ-VK 0.2.30 (18 Nov 2026)
+
+- **Chilly Willy V2** adds an original Arctic layout to the solo AI Maps gallery under OpenZ-VK. Fight across a snowy relay island with breakable slate ridges, blue meltwater and three steel bridges. The east crossing starts in ruins and can be reopened by repair.
+
+## OpenZ-VK 0.2.29 (18 Nov 2026)
+
+- The solo AI Maps gallery adds V2 versions of **16 Jungle**, **17 Car Park** and **02 Desert**, with textured roads and terrain, scenery and animated water drawn from each planet's OpenZ assets. Car Park starts with two ruined bridges, as in the original layout.
+
+## OpenZ-VK 0.2.28 (18 Nov 2026)
+
+- The solo AI Maps gallery now includes V2 versions of **07 Pyro Technics** and **08 Molten Kombat**. They use textured volcanic ground and roads, animated lava, taller destructible rock formations and the detailed grenade crates. The original OpenZ Volcano and the V1 Molten Kombat remain available in their usual menus.
+
+## OpenZ-VK 0.2.27 (17 Nov 2026)
+
+- The host can swap the red and blue players in the 1 vs 1 lobby. Both players can correct their own name before marking themselves ready.
+- The hidden duel diagnostics let the host try binary events and state compression separately. Both start off, and the panel shows the amount of game-state data sent or received.
+
+## OpenZ-VK 0.2.26 (17 Nov 2026)
+
+- The 1 vs 1 HUD shows **SYNC** next to ping. It counts the game-state updates per second sent by the host or received by the guest.
+
+## OpenZ-VK 0.2.24 (17 Nov 2026)
+
+- 1 vs 1 matches open directly on the battlefield without a briefing.
+- The lobby can give both players up to 10 seconds to issue opening orders. Units and the match clock wait for the countdown to finish. This option is off by default.
+- Browse OpenZ maps with the same flyby previews as solo, or open the separate AI Maps gallery to browse converted maps.
+- Save and load named presets for the four starting slots outside the fort. The default formation is Light Tank, Heavy Tank, Pyros and Laser.
+- In Controls, bind **Stop + produce hovered unit** to a key or enable **Hold L-click**. Use it over a unit in the production menu to clear the queue and start that unit from the beginning.
+
+## OpenZ-VK 0.2.22 (17 Nov 2026)
+
+### Install and update
+
+- A new OpenZ-VK installer guides you through choosing a version, reading its changelog and installing or updating the game. Ready-to-play releases need neither Unity nor Git.
+- Updates reuse game files already on your PC instead of downloading everything again. Your settings and saved combat profiles are kept, and damaged or missing game files can be repaired.
+- You can also build a main (stable) or dev (development) version yourself with Unity. The installer helps you find or install the required Unity editor. Git is optional and is used automatically when available.
+- When a version needs different game resources, the installer helps prepare the matching package. The game now warns you and prevents play if incompatible resources are installed, with instructions to repair the installation.
+
+### Set up your match
+
+- Choose Allowed units on the solo mission selection screen, using OpenZ, Z 1996 or Custom. Your choice applies to both your army and the computer, including starting units and production.
+
+- Choose allowed units with OpenZ, Z 1996 or Custom presets, adjust starting armies and handicaps, and choose each of the four fort cannons separately for the red and blue teams.
+- The guest can prepare several lobby changes together and send one proposal for the host to accept or decline. The host remains in control of the match rules.
+- Choose tank and robot combat profiles independently. Multiplayer profiles are agreed in the lobby and remain fixed during the match.
+- Optional balance settings let you limit the territorial production advantage or give the weaker army a separate fort-production bonus. Leaving the territory cap off keeps the original territorial advantage.
+
+### Combat and Unit Editor
+
+- Tank and robot profile selection now matches the game's menus and includes your saved custom profiles.
+- Fresh installations offer OpenZ and Z Classic reference profiles. Z Classic uses a x5 defensive boost, with both boost travel and the whole dodge limited to 6.25 m. Your personal profiles are preserved across updates and are never included in the downloads.
+- The Unit Editor offers more control over dodging, turning, acceleration and damage effects, plus repeatable fights, damage and success counters, and paired respawns.
+- Open the Unit Editor directly from the installer or from the build's Unit Editor folder.
+
+### Maps and interface
+
+- The solo and multiplayer map galleries are named AI Maps and marked with the poop icon.
+
+- Browse experimental AI Maps from Z Original, Z Expansion and multiplayer collections, with minimaps, terrain filters and sorting, including Arctic, City and Volcanic maps.
+- Choose whether the force bar shows unit counts or offensive production value. Resize flags and use dotted territory borders to make battles easier to read.
+- Fixed option switches appearing on the far left in the main menu and during matches.
+- Centered the fort-placement button label and aligned AI Map icons with their text.
+- Added options outside the lobby are highlighted in violet.
+
+Converted maps remain experimental. The separate experimental Map Editor is not included in this release.
+
+## OpenZ-VK 0.2.21 (17 Nov 2026)
+
+- Guests can send a grouped proposal for lobby settings. The host can review, accept or decline it; guests can replace or withdraw their proposal.
+- Changing the official lobby rules clears outdated proposals. Accepted changes require both players to confirm readiness again.
+- A top-down fort view lets you choose each cannon independently for the red and blue teams.
+
+## OpenZ-VK 0.2.20 (17 Nov 2026)
+
+- Improved multiplayer performance while units move and fight.
+
+## OpenZ-VK 0.2.18 (17 Nov 2026)
+
+- Set maximum dodge and boost durations and travel distances in the Unit Editor. Zero keeps the selected limit unlimited.
+- A direction circle lets you adjust how likely units are to dodge in each direction, with percentages and a reset to the reference behavior.
+- Saved combat profiles keep these choices. Shorter explanations make the Dynamics and Testing panels easier to use.
+
+## OpenZ-VK 0.2.17 (17 Nov 2026)
+
+- Updated the OpenZ-VK logo in multiplayer menus and map galleries.
+
+## OpenZ-VK 0.2.15 (17 Nov 2026)
+
+- Added the OpenZ-VK logo to the Unit Editor and in-game display.
+
+## OpenZ-VK 0.2.14 (17 Nov 2026)
+
+- Updated the main-menu logo and adjusted menu spacing around it.
+
+## OpenZ-VK 0.2.13 (17 Nov 2026)
+
+- Fixed the map gallery opening behind the multiplayer lobby and clicks reaching the wrong menu.
+
+## OpenZ-VK 0.2.12 (16 Nov 2026)
+
+- Added converted Z Original, Z Expansion and multiplayer maps, including Arctic terrain.
+- Browse minimaps by terrain and sort the map list. Multiplayer offers balanced variants where available and warns when a map has no balanced version.
+- Guests can inspect maps while the host chooses the battlefield.
+- Improved the appearance of damaged bridges and made blue territory borders easier to see on City terrain.
+
+## OpenZ-VK 0.2.11 (16 Nov 2026)
+
+- Added converted Mayhem to the multiplayer map selector.
+- Raised its rock obstacles to match the surrounding cliffs and improved its concrete ground and roads.
+- Fixed the blue army percentage overlapping the team badge.
+
+## OpenZ-VK 0.2.9 (16 Nov 2026)
+
+- Improved multiplayer performance and match timing during busy battles and on congested connections.
+
 ## OpenZ 1.5 (17 Nov 2026)
 
 OpenZ is a free remake of the original Z (The Bitmap Brothers, 1996), the real-time strategy game where flags and territory decide the battle and time is the only resource. Version 1.5 brings BRIDGE GAME, a new city level whose long bridges lie blown up from the start; two big tanks, the MAMMOTH and the BIZON (the only vehicle that can cross water); forts that crumble stage by stage; soft cloud shadows; TACTICAL PAUSE; the OpenZ Launcher, which keeps the Windows game up to date from the next version on; and many changes and fixes.

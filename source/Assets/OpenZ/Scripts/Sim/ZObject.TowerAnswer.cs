@@ -37,6 +37,16 @@ namespace OpenZ.Sim
         /// map start, ZWorld.PlaceCannon for one placed from the fort's store, DV73's door-tower gun on Hard).</summary>
         public bool IsTowerGun => Kind == ZKind.Cannon && !Ejectable;
 
+        // A human unit can return fire in range. Closing on a tower gun requires a player attack or attack-move.
+        internal bool CanAutomaticallyApproachTowerGun(ZObject target)
+        {
+            if (!target.IsTowerGun || !ZWorld.TowerAnswerDeviation && !ZWorld.FortGunAnswerDeviation || !World.IsHumanTeam(Owner))
+                return true;
+            foreach (var waypoint in Waypoints)
+                if (waypoint.playerGiven) return waypoint.fightOnWay;
+            return false;
+        }
+
         /// <summary>DV153: o is a living enemy fort tower gun this unit can hit from where it stands.</summary>
         internal bool TowerGunInReach(ZObject o) =>
             ZWorld.TowerAnswerDeviation && o != null && o.IsTowerGun && !o.Destroyed && o.KillAt < 0 && o.Owner != Owner && o.Owner != Team.Neutral && WithinAttackRadius(o);

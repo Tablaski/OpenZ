@@ -231,9 +231,6 @@ namespace OpenZ
         /// <summary>
         /// height) over FadeSeconds with a last puff of dust, then hides; a landed turret sinks with it.</summary>
         bool fireLoopOn, wreckPyroLit, wreckPyro; float burnTop = float.NaN;
-        /// <summary>1.6 kit perf16_growth (View/OzGrowth.cs DeadViews): this view was removed by Hide and nothing of it still runs
-        /// (no thrown turret left in the world, no fire loop playing), so taking it out of ZGame.Views and destroying it changes nothing.</summary>
-        public bool GrowthMayDrop => death == Death.Gone && !tossed && !fireLoopOn;
 
         // ---- a few of the burning ground's flame tongues on and beside the burning wreck (WreckFx.GroundFlames)
         struct WreckFlame { public Vector3 p; public bool onHull; public float seed, size, speed; }

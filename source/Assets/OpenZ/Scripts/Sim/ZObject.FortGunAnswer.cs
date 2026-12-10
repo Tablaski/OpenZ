@@ -15,12 +15,12 @@ namespace OpenZ.Sim
     /// howitzer, gun or gatling on one of a fort's four tower spots) that is shooting at this unit, or at a unit of its side while this unit
     /// stands in the gun's own reach, and that this unit can damage (CanAttackObject), comes first:</para>
     /// <list type="bullet">
-    /// <item>a vehicle or robot that is idle, on a move order (plain or attack-move, the player's or the computer's, a flag run), on an automatic
-    /// chase (AGRO) or on an attack it picked on the way (not a target the player or the computer named) gets an ATTACK waypoint on the gun in
+    /// <item>a computer-controlled vehicle or robot that is idle, moving or on an automatic chase, or a human-controlled unit on an
+    /// explicit attack-move, gets an ATTACK waypoint on the gun in
     /// front of that order (behind a sidestep in progress): Zod's attack planner with DV28 / DV23 takes it to the nearest spot in range with a
     /// clear shot, it fires until the gun is destroyed (the calm-move rule does not end this attack when the gun is out of range: that is the
     /// point), and then its order goes on where it was;</item>
-    /// <item>a unit holding position, stunned, on a SPRINT order (the player chose to run) or on an order of its own kind (enter, repair, pick up,
+    /// <item>a human-controlled unit waiting or following a plain move, a unit holding position, stunned, on a SPRINT order or on an order of its own kind (enter, repair, pick up,
     /// fort, factory exit, a named attack) does not turn: when the gun is in its reach it fires at it before any other target;</item>
     /// <item>a gun it cannot reach a shot spot for is remembered like an unreachable goal (ZPathing.UnreachableMemory s), no ask every beat.</item>
     /// </list>
@@ -127,7 +127,7 @@ namespace OpenZ.Sim
             int k = 0; while (k < Waypoints.Count && Waypoints[k].mode == WpMode.Dodge) k++;
             if (k < Waypoints.Count && Waypoints[k].mode == WpMode.Attack && World.Get(Waypoints[k].refId) is ZObject on && on.IsTowerGun && !on.Destroyed && on.KillAt < 0)
                 return true;                                                           // already on a fort tower gun (its own answer or an order)
-            if (engageOnly || !FortGunMayTurn(k)) return fire;
+            if (engageOnly || !FortGunMayTurn(k) || !CanAutomaticallyApproachTowerGun(g)) return fire;
             if (!reach && PathUnreachable(g)) return false;                            // no shot spot found lately
             Waypoints.Insert(k, new ZWaypoint { mode = WpMode.Attack, refId = g.Id, x = g.CenterX, y = g.CenterY });
             fgaGun = g.Id;

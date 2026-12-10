@@ -299,7 +299,7 @@ namespace OpenZ
         }
     }
 
-    public struct HudClick { public bool shift, ctrl, alt, right; }
+    public struct HudClick { public bool shift, ctrl, alt, right, longPress; }
 
     public enum HudButtonKind { Small, Large, Key }
     public enum HudButtonStyle { Normal, Primary, Danger }
@@ -322,6 +322,7 @@ namespace OpenZ
         public bool Interactable = true, Selected, Hovered, Pressed, Dead, Alert, Empty;
         public HudButtonKind Kind; public HudButtonStyle Style;
         public Color LabelColor = OzUi.Ink;
+        public Color SelectedLabelColor = OzUi.AmberHi;
         public Color BgColor = HudStyle.SlateDeep, EdgeColor = HudStyle.Line, SelectedColor = HudStyle.Amber;   // flat fallback only
         OzButtonState shownState = (OzButtonState)(-1); bool shownEmpty; float sink;
 
@@ -400,7 +401,7 @@ namespace OpenZ
             {
                 var c = st == OzButtonState.Primary || st == OzButtonState.PrimaryHover ? (Color)OzUi.GM950
                       : st == OzButtonState.Disabled || Empty ? (Color)OzUi.Dim
-                      : Selected ? (Color)OzUi.AmberHi
+                      : Selected ? SelectedLabelColor
                       : st == OzButtonState.Danger || st == OzButtonState.DangerHover ? (Color)OzUi.AlertText
                       : LabelColor;
                 Label.color = c;
@@ -544,8 +545,30 @@ namespace OpenZ
             return Find(portraits, robotType, team) ?? Find(icons, robotType, team);
         }
 
-        public static Texture2D Icon(string type, Team team)
+        internal static bool Heavy1996(string type, bool useMatchVariant = true) =>
+            type == Multiplayer.DuelUnitRoster.Heavy1996 ||
+            useMatchVariant && type == Multiplayer.DuelUnitRoster.Heavy && ZGame.I && ZGame.I.World?.UseHeavy1996 == true;
+
+        internal static bool ClassicLauncher(string type, bool useMatchVariant = true)
         {
+            return type == Multiplayer.DuelUnitRoster.MissileLauncher1996 ||
+                useMatchVariant && type == OzMlrs.Type && ZGame.I && ZGame.I.World?.ClassicMissileLauncher == true;
+        }
+
+        public static Texture2D Icon(string type, Team team, bool useMatchVariant = true)
+        {
+            if (Heavy1996(type, useMatchVariant))
+            {
+                var picture = OzHeavy1996Model.Portrait(team);
+                if (picture) return picture;
+                type = Multiplayer.DuelUnitRoster.Heavy;
+            }
+            if (ClassicLauncher(type, useMatchVariant))
+            {
+                var picture = OzClassicMlrsModel.Portrait(team);
+                if (picture) return picture;
+                type = OzMlrs.Type;
+            }
             var hv = OzHeavyTank.Art("icon", type, team); if (!hv) hv = OzV2Units.Art("icon", type, team); if (hv) return hv;   // 1.2 item 117: the heavy tank v2's own production picture (View/OzHeavyTank.cs); 1.2 v2 units: the light tank v2's (View/OzV2Units.cs)
             portraits ??= Load(PortraitFolders); icons ??= Load(IconFolders);
             if (ZBuildLists.IsRobot(type)) return Portrait(type, team);
@@ -554,9 +577,21 @@ namespace OpenZ
 
         /// <summary>The crewed vehicle's / cannon's own portrait for this team, or null (robots, neutral = empty vehicles, missing art).
         /// Exact team only: a red picture never stands in for a blue crew.</summary>
-        public static Texture2D VehiclePortrait(string type, Team team)
+        public static Texture2D VehiclePortrait(string type, Team team, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(type) || ZBuildLists.IsRobot(type) || team == Team.Neutral) return null;
+            if (Heavy1996(type, useMatchVariant))
+            {
+                var picture = OzHeavy1996Model.Portrait(team);
+                if (picture) return picture;
+                type = Multiplayer.DuelUnitRoster.Heavy;
+            }
+            if (ClassicLauncher(type, useMatchVariant))
+            {
+                var picture = OzClassicMlrsModel.Portrait(team);
+                if (picture) return picture;
+                type = OzMlrs.Type;
+            }
             var hp = OzHeavyTank.Art("portrait", type, team); if (!hp) hp = OzV2Units.Art("portrait", type, team); if (hp) return hp;   // 1.2 item 117: the heavy tank v2's own unit card picture; 1.2 v2 units: the light tank v2's
             vehiclePortraits ??= Load(VehiclePortraitFolders);
             return vehiclePortraits.TryGetValue(type + "|" + TeamColors.Key(team), out var t) ? t : null;
@@ -574,11 +609,14 @@ namespace OpenZ
         public static string Name(string t)
         {
             if (t == null) return "";
+            if (UnitArt.Heavy1996(t)) return "HEAVY 1996";
+            if (UnitArt.ClassicLauncher(t)) return "MSLR 1996";
             if (names.TryGetValue(t, out var n)) return n;
             switch (t)
             {
                 case "light": n = "LIGHT TANK"; break;
                 case "medium": n = "MECH"; break;
+                case ZFlameTank.Type: n = "PYRO TANK"; break;
                 case ZMTank.Type: n = "MEDIUM TANK"; break;                           // DV145: the new tank (the mech keeps Zod's medium type)
                 case "heavy": n = "HEAVY TANK"; break;
                 case OzBigTanks.Mammoth: n = "MAMMOTH"; break; case OzBigTanks.Bizon: n = "BIZON"; break;   // 1.5 DV180 / DV181
@@ -604,7 +642,7 @@ namespace OpenZ
                 case ZMTank.Type: return "MEDIUM";                                   // DV145
                 case "heavy": return "HEAVY";
                 case OzBigTanks.Mammoth: return "MAMMOTH"; case OzBigTanks.Bizon: return "BIZON";   // 1.5 DV180 / DV181
-                case "missile_launcher": return "MLRS";
+                case "missile_launcher": return Name(t);
                 case "missile_cannon": return "MISSILE";
                 case "howitzer": return "HOWITZ.";
                 case "electrobot": return "ELECTRO";
@@ -688,7 +726,7 @@ namespace OpenZ
             switch (o.Kind == ZKind.Vehicle && o.Type == "apc" && o.Drivers.Count > 0 ? o.CrewWeaponType : o.Type)   // apc_v1: the crew's weapon
             {
                 case "tough": return "bazooka";
-                case "pyro": return "flame";
+                case "pyro": case ZFlameTank.Type: return "flame";
                 case "laser": return "laser";
                 case ZEvilZod.Type: return "shotgun";                                        // DV161: Kit/Icons/ic_shotgun_48 / 96 / 192
                 case "electrobot": return "tesla";                                          // electrobot_v1: Kit/Icons/ic_tesla_48 / 96 / 192

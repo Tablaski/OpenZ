@@ -17,6 +17,7 @@ Shader "OpenZ/AtmosphereFullscreen"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_fragment _ OZ_L10_WINTER
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -26,6 +27,7 @@ Shader "OpenZ/AtmosphereFullscreen"
 
             float _AtmoEnabled;
             float _AtmoSteps;
+            float _OZLighterVolumetricFog;
             float _AtmoKeepAlpha;
             float4 _FogColor;          // rgb albedo of the fog
             float4 _FogAmbient;        // rgb ambient light on the fog
@@ -41,7 +43,9 @@ Shader "OpenZ/AtmosphereFullscreen"
             float4 _HorizonColor; float _HorizonStart, _HorizonEnd;
             float _LowFogDensity, _LowFogHeight, _LowFogWaterBoost;   // L17 mystery fog / L02 blue-hour river mist
             float _LowFogMode;
-            float4 _LowFogExact;       // 1.6 kit l10_water_colour: x 1 = the mode 0 mist integrated per step (no jitter dots), y metres under the fog base where it ends; unset = 0 = as before
+            #if defined(OZ_L10_WINTER)
+            float4 _LowFogExact;    // x enables integration per step, y is the maximum depth below the fog base.
+            #endif
             float4 _LowFogBanks;       // x bank noise scale (1/m), y cover threshold, z threshold softness, w depth over water (m)
             float4 _LowFogShape;       // x density factor over land, y water value beyond the map edge, z cover bonus over water, w band step share
             float4 _LowFogBanks2;      // l17_night_fog_read: x bank drift (x wind), y detail octave share, z sky floor height (m, the depthless sea skirt), w detail scale
@@ -131,33 +135,35 @@ Shader "OpenZ/AtmosphereFullscreen"
                 return _LowFogDensity * prof * lerp(_LowFogShape.x, _LowFogWaterBoost, near) * patch;
             }
 
-            // the plain low mist (mode 0) over the ray segment tA..tB. Its height profile (1 under the fog base, (1 - h / H)^2 above it,
-            // as Density() has it) is integrated exactly over the segment, so no pixel depends on where its jittered sample fell; the
-            // pattern (water boost, noise) is read at the middle of the part of the segment that lies in the mist; nothing under
-            // _LowFogExact.y metres below the base (the water sheet: the old profile kept full mist all the way down to the lake bed).
+            #if defined(OZ_L10_WINTER)
+            // Integrate the low mist's height profile across the ray segment. Sample the water mask and noise at
+            // the midpoint of the portion inside the mist, so the low layer is independent of ray-march jitter.
             float LowMistStep(float3 cam, float3 dir, float tA, float tB)
             {
-                float H = max(0.1, _LowFogHeight);
+                float height = max(0.1, _LowFogHeight);
                 float yA = cam.y + dir.y * tA, yB = cam.y + dir.y * tB;
-                float lo_ = min(yA, yB), hi_ = max(yA, yB);
-                float floorY = _FogBase - max(0, _LowFogExact.y), topY = _FogBase + H;
-                if (lo_ >= topY || hi_ <= floorY) return 0;
-                float a = clamp(lo_, floorY, topY), b = clamp(hi_, floorY, topY);
-                float span = hi_ - lo_;
-                float um = saturate(1 - (0.5 * (a + b) - _FogBase) / H);
-                float prof = um * um;                                                              // a level ray: the profile at its own height
+                float lowY = min(yA, yB), highY = max(yA, yB);
+                float floorY = _FogBase - max(0, _LowFogExact.y), topY = _FogBase + height;
+                if (lowY >= topY || highY <= floorY) return 0;
+                float a = clamp(lowY, floorY, topY), b = clamp(highY, floorY, topY);
+                float span = highY - lowY;
+                float middleY = 0.5 * (a + b);
+                float u = saturate(1 - (middleY - _FogBase) / height);
+                float profile = u * u;
                 if (span > 1e-3)
                 {
                     float below = max(0, min(b, _FogBase) - a);
-                    float ua = 1 - clamp(a - _FogBase, 0, H) / H, ub = 1 - clamp(b - _FogBase, 0, H) / H;
-                    prof = (below + H * (ua * ua * ua - ub * ub * ub) / 3) / span;               // the mean over the whole segment (0 outside the band)
+                    float ua = 1 - clamp(a - _FogBase, 0, height) / height;
+                    float ub = 1 - clamp(b - _FogBase, 0, height) / height;
+                    profile = (below + height * (ua * ua * ua - ub * ub * ub) / 3) / span;
                 }
-                float tm = abs(dir.y) > 1e-4 ? clamp((0.5 * (a + b) - cam.y) / dir.y, tA, tB) : 0.5 * (tA + tB);
+                float tm = abs(dir.y) > 1e-4 ? clamp((middleY - cam.y) / dir.y, tA, tB) : 0.5 * (tA + tB);
                 float3 pm = cam + dir * tm;
                 float3 q = pm * _FogNoiseScale + _FogWind.xyz * _Time.y * _FogNoiseScale + _OZFogShift.xyz * _FogNoiseScale;
-                float low = _LowFogDensity * prof * lerp(1, _LowFogWaterBoost, WaterMask(pm)) * saturate(Fbm(q * 1.7 + 5.3) * 1.8 - 0.25);
-                return low * (1 - 0.8 * _FlybySkyW) * lerp(1, Fbm(q) * 1.6, _FogNoiseAmount) * (tB - tA);   // as Density(): x the haze noise, thinned in the flyby
+                float low = _LowFogDensity * profile * lerp(1, _LowFogWaterBoost, WaterMask(pm)) * saturate(Fbm(q * 1.7 + 5.3) * 1.8 - 0.25);
+                return low * (1 - 0.8 * _FlybySkyW) * lerp(1, Fbm(q) * 1.6, _FogNoiseAmount) * (tB - tA);
             }
+            #endif
 
             // ray distance of the march position u (0..1) with the band split (sb > 0) or uniform
             float BandT(float u, float sb, float tBand, float maxD)
@@ -173,7 +179,11 @@ Shader "OpenZ/AtmosphereFullscreen"
                 float haze = _FogDensity * exp(-max(0, p.y - _FogBase) / max(0.1, _FogHeightFalloff));
                 float low = 0;
                 if (_LowFogMode > 0.5) low = 0;                                                  // l17_night_fog_read: the L17 banks are integrated per segment in Frag (LowBankStep), not x the haze FBM
-                else if (_LowFogDensity > 0 && _LowFogExact.x < 0.5)                              // 1.6 kit l10_water_colour: with the exact mist on it is added per step in Frag (LowMistStep)
+            #if defined(OZ_L10_WINTER)
+                else if (_LowFogDensity > 0 && _LowFogExact.x < 0.5)
+            #else
+                else if (_LowFogDensity > 0)
+            #endif
                 {
                     float hMask = saturate(1 - (p.y - _FogBase) / max(0.1, _LowFogHeight));
                     if (hMask > 0)
@@ -229,6 +239,11 @@ Shader "OpenZ/AtmosphereFullscreen"
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 uv = input.texcoord;
+                [branch] if (_AtmoEnabled < 0.5 && _ShimmerAmount <= 0.0)
+                {
+                    half4 source = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
+                    return half4(source.rgb, _AtmoKeepAlpha > 0.5 ? source.a : 1);
+                }
                 float rawDepth = SampleSceneDepth(uv);
                 float3 posWS = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
                 float3 cam = _WorldSpaceCameraPos;
@@ -305,7 +320,9 @@ Shader "OpenZ/AtmosphereFullscreen"
                 half outA = _AtmoKeepAlpha > 0.5 ? src4.a : 1;
                 if (_AtmoEnabled < 0.5) return half4(col, outA);
 
+                bool lighterFog = _OZLighterVolumetricFog > 0.5;
                 int STEPS = _AtmoSteps >= 1 ? (int)_AtmoSteps : 16;
+                if (lighterFog) STEPS = min(STEPS, 8);
                 float maxD = min(dist, _FogMaxDistance);
                 // l17_night_fog_read: the L17 sea skirt writes no depth, so its pixels marched 480 m (under the floor) uncapped while the
                 // map next to them marched ~80 m: a hard bright band at the map border, day and night. In gameplay those rays now end on
@@ -317,7 +334,9 @@ Shader "OpenZ/AtmosphereFullscreen"
                     maxD = lerp(maxD, min(maxD, max(0, cam.y - _LowFogBanks2.z) / -dir.y), floorK);
                 }
                 bool banks = _LowFogMode > 0.5 && _LowFogDensity > 0;
-                bool mistX = _LowFogMode < 0.5 && _LowFogDensity > 0 && _LowFogExact.x > 0.5;      // 1.6 kit l10_water_colour: the plain low mist, exact per step
+            #if defined(OZ_L10_WINTER)
+                bool exactMist = _LowFogMode < 0.5 && _LowFogDensity > 0 && _LowFogExact.x > 0.5;
+            #endif
                 float stepLen = maxD / STEPS;
                 // uniform steps put ~1 sample in it (why the old low fog never read). With banks on, the same 16 steps are split: a share sb
                 // (>= _LowFogShape.w) inside the band, the rest above it. sb = 0: the original uniform march, bit for bit.
@@ -337,6 +356,7 @@ Shader "OpenZ/AtmosphereFullscreen"
                 // so the sun-scatter term inside every cast shadow boiled frame to frame (up to one step of in-scatter per pixel).
                 float jitter = Ign(uv * _ScreenParams.xy);
                 Light sun = GetMainLight();
+                float3 shadowSide = normalize(cross(sun.direction, float3(0, 1, 0.001))) * 0.6;
                 float3 phaseDir = (sky && _FlybySkyW > 0) ? FlybySafeDir(lerp(sun.direction, _FlybySunDir.xyz, _FlybySkyW), sun.direction) : sun.direction;   // sky only: the ground keeps its haze; 1.2 item 49: never normalize(0) (FlybySky.hlsl)
                 if (farW > 0 && _FlybySkyW > 0) phaseDir = FlybySafeDir(lerp(phaseDir, FlybySafeDir(lerp(sun.direction, _FlybySunDir.xyz, _FlybySkyW), sun.direction), farW), phaseDir);   // endings round 4: the far land's in-scatter as the sky's; 1.2 item 49: never normalize(0)
                 float phase = HG(dot(dir, phaseDir), _FogG) * 12.566371;   // normalised so isotropic = 1
@@ -371,15 +391,20 @@ Shader "OpenZ/AtmosphereFullscreen"
                         float tA = BandT(i / (float)STEPS, sb, tBand, maxD), tB = BandT((i + 1) / (float)STEPS, sb, tBand, maxD);
                         extLow = LowBankStep(p, cam.y + dir.y * tA, cam.y + dir.y * tB) * (tB - tA) * (1 - 0.8 * _FlybySkyW);
                     }
-                    else if (mistX) extLow = LowMistStep(cam, dir, i * stepLen, (i + 1) * stepLen);   // mode 0 never splits the march (sb = 0): uniform steps
+                #if defined(OZ_L10_WINTER)
+                    else if (exactMist) extLow = LowMistStep(cam, dir, i * stepLen, (i + 1) * stepLen);
+                #endif
                     float sEnd = sb > 0 ? BandT((i + 1) / (float)STEPS, sb, tBand, maxD) : (i + 1) * stepLen;   // 1.5 kit smoke_fog_r3: this step's far end
                     bool atS = !snapS && fxT < sEnd;
                     if (atS && d < 1e-5 && extLow < 1e-6) { trS = trans; scS = scat; snapS = true; }
                     if (d < 1e-5 && extLow < 1e-6) continue;
                     // two taps 1.2 m apart across the sun (+ a little softening): thin poles and posts no longer cut razor-thin
                     // shafts through the whole view (long red lines on screen); cliffs and buildings keep their god rays
-                    float3 side = normalize(cross(sun.direction, float3(0, 1, 0.001))) * 0.6;
-                    float sh = 0.5 * (MainLightRealtimeShadow(TransformWorldToShadowCoord(p + side)) + MainLightRealtimeShadow(TransformWorldToShadowCoord(p - side)));
+                    float sh;
+                    [branch] if (lighterFog)
+                        sh = MainLightRealtimeShadow(TransformWorldToShadowCoord(p));
+                    else
+                        sh = 0.5 * (MainLightRealtimeShadow(TransformWorldToShadowCoord(p + shadowSide)) + MainLightRealtimeShadow(TransformWorldToShadowCoord(p - shadowSide)));
                     sh = lerp(0.3, 1, sh);
                     float3 light = _FogAmbient.rgb + sun.color * (sh * phase * _FogSunScatter);
                     if (lampMask != 0)

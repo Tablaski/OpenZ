@@ -132,14 +132,14 @@ namespace OpenZ.EditorTools
         static void CountRows()
         {
             var E = GameDifficulty.Easy; var M = GameDifficulty.Medium; var H = GameDifficulty.Hard; var X = GameDifficulty.Mayhem;
-            var all = OzAi2026.Offered ? new[] { E, M, GameDifficulty.Ai2026, H, X } : new[] { E, M, H, X };   // 1.6 kit l10_owner28b 5c: hidden = the four of 1.5   // 1.6 kit ai16_2026: five difficulties, 2026 AI before HARD
+            var all = new[] { E, M, H, X };
 
             // ---- C1 the list, the labels, the C key's steps
             string labels = string.Join(" / ", all.Select(OpenZDifficulty.Label));
-            Row("C1a", labels == (OzAi2026.Offered ? "EASY / MEDIUM / 2026 AI / HARD / MAYHEM" : "EASY / MEDIUM / HARD / MAYHEM") && (int)X == 3 && (int)H == 0 && (int)E == 1 && (int)M == 2 && Enum.GetValues(typeof(GameDifficulty)).Length == 5,
+            Row("C1a", labels == "EASY / MEDIUM / HARD / MAYHEM" && (int)X == 3 && (int)H == 0 && (int)E == 1 && (int)M == 2 && Enum.GetValues(typeof(GameDifficulty)).Length == 4,
                 $"four difficulties {labels}; stored numbers Hard 0, Easy 1, Medium 2 as before, Mayhem 3 (never stored in oz_difficulty)");
-            var steps = new List<GameDifficulty> { E }; for (int i = 0; i < all.Length; i++) steps.Add(OpenZDifficulty.Next(steps[steps.Count - 1]));
-            Row("C1b", steps.SequenceEqual(all.Concat(new[] { E })), "the C key's steps (OpenZDifficulty.Next): " + string.Join(", ", steps.Select(OpenZDifficulty.Label)));
+            var steps = new List<GameDifficulty> { E }; for (int i = 0; i < 4; i++) steps.Add(OpenZDifficulty.Next(steps[steps.Count - 1]));
+            Row("C1b", steps.SequenceEqual(new[] { E, M, H, X, E }), "the C key's steps (OpenZDifficulty.Next): " + string.Join(", ", steps.Select(OpenZDifficulty.Label)));
             Row("C1c", OzDeployBar.CpuWords.SequenceEqual(all.Select(OpenZDifficulty.Label)), "the battlefield screen's four buttons say " + string.Join(" | ", OzDeployBar.CpuWords));
 
             // ---- C2 the saved choice
@@ -331,11 +331,11 @@ namespace OpenZ.EditorTools
             var X = GameDifficulty.Mayhem; var H = GameDifficulty.Hard;
             bool loads = OzHighScores.Top("L02", H).Count == 1 && OzHighScores.Top("L02", GameDifficulty.Medium).Count == 1 && OzHighScores.Top("L17", GameDifficulty.Easy).Count == 1 && OzHighScores.Best("L02", X) == null;
             int place = OzHighScores.Submit("L02", X, new OzScoreEntry { score = 18000, seconds = 700, kills = 40, losses = 8, built = 50, zones = 8, zonesTotal = 9 });
-            bool hardSame = OzHighScores.Top("L02", H).Count == 1 && OzHighScores.Top("L02", H)[0].score == 15000 + OzHighScores.SpeedGain(900, H);   // 1.6 kit rank16_general: the file from before, counted again with HARD's head start
+            bool hardSame = OzHighScores.Top("L02", H).Count == 1 && OzHighScores.Top("L02", H)[0].score == 15000;
             string text = File.Exists(path) ? File.ReadAllText(path) : "";
             bool named = Regex.IsMatch(text, "\"difficulty\"\\s*:\\s*\"MAYHEM\"") && Regex.IsMatch(text, "\"difficulty\"\\s*:\\s*\"HARD\"");   // OzHighScores.Save writes JsonUtility.ToJson(Data, true): pretty, "difficulty": "MAYHEM"
             OzHighScores.UseFile(path);                                                                       // read again from the file
-            bool again = OzHighScores.Top("L02", X).Count == 1 && OzHighScores.Best("L02", X).score == 18000 && OzHighScores.Top("L02", H)[0].score == 15000 + OzHighScores.SpeedGain(900, H);
+            bool again = OzHighScores.Top("L02", X).Count == 1 && OzHighScores.Best("L02", X).score == 18000 && OzHighScores.Top("L02", H)[0].score == 15000;
             Row("C8", loads && place == 1 && hardSame && again && named && OzHighScores.TableTitle("L02", X) == "TOP 10 · L02 · MAYHEM",
                 $"a table file from before (HARD, MEDIUM, EASY) loads as it was {loads}; a MAYHEM victory enters its own table (place {place}, the file's table \"MAYHEM\"), HARD's untouched {hardSame}, read again {again}; the saved file names both tables {named}; title \"{OzHighScores.TableTitle("L02", X)}\" (a file of its own: {path})");
             OzHighScores.UseFile(null);
@@ -350,20 +350,19 @@ namespace OpenZ.EditorTools
                 float W(string s, float size, float tr, OzStyle st = OzStyle.Underlay) { var t = OzText.Make(root.transform, "W", s, size, Color.white, tr, st); return t.preferredWidth; }
                 var sb = new StringBuilder(); bool ok = true;
                 var words = OzDeployBar.CpuWords.Select(w => W(w, OzDeployBar.CpuText, OzDeployBar.CpuTrack)).ToArray();
-                for (int i = 0; i < words.Length; i++) { bool k = words[i] <= OzDeployBar.CpuWordW[i] + 0.5f; ok &= k; }
+                for (int i = 0; i < 4; i++) { bool k = words[i] <= OzDeployBar.CpuWordW[i] + 0.5f; ok &= k; }
                 sb.Append($"words at {OzDeployBar.CpuText} / {OzDeployBar.CpuTrack}: " + string.Join(", ", OzDeployBar.CpuWords.Select((w, i) => $"{w} {words[i]:0.0} u (kit {OzDeployBar.CpuWordW[i]:0.0})")));
                 foreach (float bw in new[] { OzDeployBar.BlockWide, OzDeployBar.BlockNarrow, OzDeployBar.BlockCompact })
                 {
-                    float cw = OzDeployBar.CpuBlockW(bw); int last = OzDeployBar.CpuWords.Length - 1;   // 1.6 kit ai16_2026: five cells in the DIFFICULTY block (it grows to the left when five words need it), 2 u or more each side
-                    float total = OzDeployBar.CpuCellX(cw, last) + OzDeployBar.CpuCellW(cw, last), room = float.MaxValue; bool apart = true;
-                    for (int i = 0; i <= last; i++) { room = Mathf.Min(room, (OzDeployBar.CpuCellW(cw, i) - words[i]) * 0.5f); if (i > 0) apart &= Mathf.Abs(OzDeployBar.CpuCellX(cw, i) - OzDeployBar.CpuCellX(cw, i - 1) - OzDeployBar.CpuCellW(cw, i - 1) - OzDeployBar.CpuGap) < 0.01f; }
-                    bool k = Mathf.Abs(total - cw) < 0.01f && apart && room >= OzDeployBar.CpuRoomMin - 0.01f; ok &= k;
-                    sb.Append($"; block {bw} u (DIFFICULTY {cw:0.0} u): cells {string.Join(" | ", Enumerable.Range(0, last + 1).Select(i => OzDeployBar.CpuCellW(cw, i).ToString("0.0")))}, {OzDeployBar.CpuGap} u apart, end at {total:0.0}, the least room beside a word {room:0.0} u{(k ? "" : " WRONG")}");
+                    float total = OzDeployBar.CpuCellX(bw, 3) + OzDeployBar.CpuCellW(bw, 3), room = float.MaxValue; bool apart = true;
+                    for (int i = 0; i < 4; i++) { room = Mathf.Min(room, (OzDeployBar.CpuCellW(bw, i) - words[i]) * 0.5f); if (i > 0) apart &= Mathf.Abs(OzDeployBar.CpuCellX(bw, i) - OzDeployBar.CpuCellX(bw, i - 1) - OzDeployBar.CpuCellW(bw, i - 1) - OzDeployBar.CpuGap) < 0.01f; }
+                    bool k = Mathf.Abs(total - bw) < 0.01f && apart && room >= 3f; ok &= k;
+                    sb.Append($"; block {bw} u: cells {string.Join(" | ", Enumerable.Range(0, 4).Select(i => OzDeployBar.CpuCellW(bw, i).ToString("0.0")))}, {OzDeployBar.CpuGap} u apart, end at {total:0.0}, the least room beside a word {room:0.0} u{(k ? "" : " WRONG")}");
                 }
                 Row("C9a", ok, "the battlefield screen's DIFFICULTY row (same block width; every word at full size with 3 u or more each side): " + sb);
-                float optW = 600f - 2f * OzLayout.OptX, ob = (optW - 4f * (OzDeployBar.CpuWords.Length - 1)) / OzDeployBar.CpuWords.Length;   /* 1.6 kit ai16_2026: five buttons; l10_owner28b 5c: four while hidden */ float[] ow = OzDeployBar.CpuWords.Select(w => W(w, OzLayout.OptRowText, 0.14f)).ToArray();
+                float optW = 600f - 2f * OzLayout.OptX, ob = (optW - 12f) / 4f; float[] ow = OzDeployBar.CpuWords.Select(w => W(w, OzLayout.OptRowText, 0.14f)).ToArray();
                 Row("C9b", ow.All(x => x + 6f <= ob), $"the OPTIONS row: four buttons {ob:0.0} u wide, the widest word {ow.Max():0.0} u at {OzLayout.OptRowText} / 0.14");
-                float tabsEnd = OpenZMainMenu.HsTabX + (OzDeployBar.CpuWords.Length - 1) * (   /* 1.6 kit ai16_2026: five tabs; l10_owner28b 5c: four while hidden */OpenZMainMenu.HsTabW + OpenZMainMenu.HsTabGap) + OpenZMainMenu.HsTabW;
+                float tabsEnd = OpenZMainMenu.HsTabX + 3f * (OpenZMainMenu.HsTabW + OpenZMainMenu.HsTabGap) + OpenZMainMenu.HsTabW;
                 float note = W("THE " + OzHighScores.TableSize + " BEST VICTORIES OF EACH LEVEL", 9f, 0.2f, OzStyle.Plain), noteLeft = OpenZMainMenu.HsW - OpenZMainMenu.HsPad - note;
                 float tabWord = OzDeployBar.CpuWords.Select(w => W(w, 11f, 0.14f)).Max();
                 Row("C9c", noteLeft - tabsEnd >= 8f && tabWord + 6f <= OpenZMainMenu.HsTabW, $"HIGH SCORES: four tabs end at x {tabsEnd:0}, the note starts at x {noteLeft:0.0} ({noteLeft - tabsEnd:0.0} u apart); the widest tab word {tabWord:0.0} u in {OpenZMainMenu.HsTabW} u");
@@ -488,7 +487,7 @@ namespace OpenZ.EditorTools
                 string litHard = menu.ProofDifficultyLit;
                 menu.ProofDifficultyKey(); yield return Seconds(0.8f);
                 var chip = Object.FindObjectsByType<OzBestChip>(FindObjectsSortMode.None).Select(c => c.Shown).FirstOrDefault(s => s.Contains("MAYHEM")) ?? "(no card says MAYHEM)";
-                bool four = Enumerable.Range(0, OzDeployBar.CpuWords.Length).All(i => menu.ProofDifficultyButton(i));   /* 1.6 kit ai16_2026: five buttons */
+                bool four = Enumerable.Range(0, 4).All(i => menu.ProofDifficultyButton(i));
                 Row("P2", litHard == "CpuHard" && menu.ProofDifficultyLit == "CpuMayhem" && OpenZDifficulty.Choice == GameDifficulty.Mayhem && OpenZDifficulty.Level == GameDifficulty.Hard
                           && menu.ProofDifficultyHint == OzDeployBar.CpuMayhem && chip.Contains("MAYHEM") && four,
                     $"the C key from HARD (\"{litHard}\") lights \"{menu.ProofDifficultyLit}\", the hint \"{menu.ProofDifficultyHint}\", the level card \"{chip}\"; saved oz_difficulty {PlayerPrefs.GetInt(OpenZDifficulty.Key, -1)} + oz_mayhem {PlayerPrefs.GetInt(OpenZDifficulty.MayhemKey, -1)}; four buttons built {four}");
@@ -496,8 +495,8 @@ namespace OpenZ.EditorTools
 
                 // ---- P3 the C key's round
                 var seen = new List<string>();
-                for (int i = 0; i < OzDeployBar.CpuWords.Length; i++) { menu.ProofDifficultyKey(); yield return Seconds(0.3f); seen.Add(menu.ProofDifficultyLit); }
-                Row("P3", seen.SequenceEqual(OzAi2026.Offered ? new[] { "CpuEasy", "CpuMedium", "CpuAi2026", "CpuHard", "CpuMayhem" } : new[] { "CpuEasy", "CpuMedium", "CpuHard", "CpuMayhem" }) && OpenZDifficulty.Choice == GameDifficulty.Mayhem,
+                for (int i = 0; i < 4; i++) { menu.ProofDifficultyKey(); yield return Seconds(0.3f); seen.Add(menu.ProofDifficultyLit); }
+                Row("P3", seen.SequenceEqual(new[] { "CpuEasy", "CpuMedium", "CpuHard", "CpuMayhem" }) && OpenZDifficulty.Choice == GameDifficulty.Mayhem,
                     "the C key again, four times: " + string.Join(", ", seen) + " (back on MAYHEM)");
 
                 // ---- P4 DEPLOY L02 on MAYHEM

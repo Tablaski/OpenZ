@@ -14,18 +14,9 @@ namespace OpenZ.Sim
         /// <summary>Proof counter: repair trips that stopped on the apron.</summary>
         public static int RepairApronStops;
 
-        /// <summary>Round 3 (critic 27 Nov: the heavy tank still touched the deck lip, nose up on the ramp): every other kind whose drawn fit
-        /// in the bay is SQUEEZED (no clear place inside, measured in Play for every vehicle kind, kit README) takes the same apron rule.
-        /// A fixed list, so the rules stay the same on every PC (the fit itself is view only).
-        /// Round 4 (critic 27 Nov: the five pad kinds still touched the deck's front lip for under a second on the door ramp, 40-73 cells): EVERY
-        /// vehicle kind is on the list, so no vehicle climbs the ramp or touches the deck: the jeep, the light tank, the mech ("medium"), the
-        /// APC, the crane and the medium tank (DV145 "mtank", the tenth kind) join the heavy tank and the missile launcher (the Mammoth and the
-        /// Bizon by ZBigTanks.Is). Still one list behind the same switch; off = every kind drives onto the pad as before.</summary>
-        public static readonly string[] RepairApronKinds = { "heavy", "missile_launcher", "jeep", "light", "medium", "apc", "crane", ZMTank.Type };
-
-        /// <summary>This vehicle is repaired on the apron at the door (the switch on, DV62 on, a big tank or a kind of RepairApronKinds).</summary>
-        public static bool RepairApronFor(ZObject u) => u != null && ZWorld.RepairApronDeviation && ZWorld.RepairInPlaceDeviation && u.Kind == ZKind.Vehicle && !u.IsShuttle
-                                                        && (ZBigTanks.Is(u.Type) || System.Array.IndexOf(RepairApronKinds, u.Type) >= 0);
+        /// <summary>The Mammoth and Bizon are repaired at the entrance when in-place repair is enabled.</summary>
+        public static bool RepairApronFor(ZObject u) => u != null && ZWorld.RepairApronDeviation &&
+            ZWorld.RepairInPlaceDeviation && u.Kind == ZKind.Vehicle && ZBigTanks.Is(u.Type);
 
         /// <summary>ProcessUnitRepairWP, Stage.Wait -> EnterBuilding: the point it drives to (the pad = GetRepairCenter), the entrance for a big tank.</summary>
         void RepairApronPoint(ZObject t, ref int cx, ref int cy)
@@ -38,6 +29,6 @@ namespace OpenZ.Sim
     public sealed partial class ZWorld
     {
         /// <summary>1.6 kit repair16_station: the big tanks are repaired on the apron at the station's door (Sim/ZObject.RepairApron.cs).</summary>
-        public static bool RepairApronDeviation = false;
+        public static bool RepairApronDeviation = true;
     }
 }

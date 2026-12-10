@@ -125,7 +125,7 @@ namespace OpenZ.Sim
             ZObject best = null; long bd = long.MaxValue;
             foreach (var o in World.Objects)
             {
-                if (!o.IsUnit || o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || o.Owner == Owner || o.IsFortDefender) continue;
+                if (!o.IsUnit || o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || World.AreAllied(Owner, o.Owner) || o.IsFortDefender) continue;
                 long dx = o.CenterX - CenterX, dy = o.CenterY - CenterY, d = dx * dx + dy * dy;
                 if (d > r2) continue;
                 var a = o.AttackObject;
@@ -207,7 +207,7 @@ namespace OpenZ.Sim
                 fdMan = null; SetFdPhase(FortDefenderPhase.Down, time);
                 if (killed) { fdNextSpawn = time + ZWorld.FortDefenderRespawn; fdHealth = -1; fdNadesKeep = -1; FortDefenderDeaths++; }
             }
-            bool on = ZWorld.FortDefenderDeviation && Owner != Team.Neutral;
+            bool on = ZWorld.FortDefenderDeviation && Owner != Team.Neutral && World.DuelAllowsUnit(ZWorld.FortSniperDeviation ? "sniper" : "grunt");
             bool frozen = World.GameOver && ZWorld.EndFreezeDeviation;                               // DV10: nothing new after the game over
             if (on && !frozen) FortDefenderThreatScan(time);
             double lastThreat = Math.Max(LastEnemyHit, fdThreatAt);
@@ -650,9 +650,9 @@ namespace OpenZ.Sim
             fdNades--; FortDefenderLobs++;
             fdNextNade = nextDamageTime = time + World.S.grenade_attack_speed;
             fdHoldUntil = time + ZWorld.FortDefenderThrowHold;
-            World.AddMissile(m);
+            World.AddMissile(m, FdLobRange);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, true);
-            t.DodgeMissile(tx, ty, m.explodeTime - time);
+            World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
         }
 
         /// <summary>The fort's last attacker when in range, else the nearest enemy unit in range (ties: object order).</summary>

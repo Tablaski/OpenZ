@@ -24,6 +24,28 @@ namespace OpenZ
         sealed class Fall { public Transform t; public float vy, turnLeft; public Quaternion target; public bool flatten, points; public int unitId; }
         sealed class Seen { public Vector3 p; public Quaternion r; public float at; }
         readonly Dictionary<Transform, Seen> passed = new Dictionary<Transform, Seen>();
+        static readonly HashSet<UnitView> landedViews = new HashSet<UnitView>();
+        readonly List<UnitView> candidates = new List<UnitView>(64);
+        readonly List<Transform> retired = new List<Transform>();
+
+        internal static void Track(UnitView view, bool landed)
+        {
+            if (OzBattleViewCulling.Baseline) return;
+            if (landed) landedViews.Add(view);
+            else landedViews.Remove(view);
+        }
+
+        void CollectCandidates()
+        {
+            candidates.Clear();
+            if (OzBattleViewCulling.Baseline)
+            {
+                candidates.AddRange(FindObjectsByType<UnitView>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+                return;
+            }
+            landedViews.RemoveWhere(view => !view || !view.TossedPiece);
+            candidates.AddRange(landedViews);
+        }
 
         // pass C (15 Nov, FAILS A13): the pile check (View/OzWreckGroundCheck.cs Probe.Gap) measures a thrown turret by its 32 lowest drawn solid points,
         // each against the support right under it; the box measure (OzWreckGround.PieceSupported: the support under the box middle / 4 footprint
@@ -32,24 +54,6 @@ namespace OpenZ
         static readonly List<Vector3> pvb = new List<Vector3>();
         static readonly Dictionary<Mesh, Vector3[]> pick = new Dictionary<Mesh, Vector3[]>();
         static readonly Vector3[] plow = new Vector3[32];
-
-        // 1.6 kit perf16_growth WreckLists: the views a look walks. Off = the engine-wide search as before (it grew with every death: the
-        // dead views stay in the scene); on = ZGame's own table, only the views that hold a landed thrown turret (the loop's own first test).
-        static readonly List<UnitView> members = new List<UnitView>(64);
-        static int proveN;
-        static List<UnitView> Members()
-        {
-            members.Clear();
-            if (!OzGrowth.WreckListsOn) { members.AddRange(FindObjectsByType<UnitView>(FindObjectsInactive.Include, FindObjectsSortMode.None)); return members; }
-            foreach (var v in ZGame.I.Views.Values) if (v && v.TossedLanded) members.Add(v);
-            if (OzGrowth.ProveLists && (++proveN % 20) == 0)
-            {   // bench proof only: the old search finds the same views for the same test
-                int miss = 0, a = 0;
-                foreach (var v in FindObjectsByType<UnitView>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (v && v.TossedLanded) { a++; if (!members.Contains(v)) miss++; }
-                OzGrowth.CountListCheck(miss + Mathf.Abs(a - members.Count));
-            }
-            return members;
-        }
 
         static bool PointSolid(Renderer r)
         {
@@ -113,14 +117,20 @@ namespace OpenZ
             if (now >= nextLook && ZGame.I)
             {
                 nextLook = now + LookEveryS;
-                if (passed.Count > 256) { var gone = new List<Transform>(); foreach (var k in passed.Keys) if (!k) gone.Add(k); foreach (var k in gone) passed.Remove(k); }   // pass C: turrets taken away
-                foreach (var v in Members())   // 1.6 kit perf16_growth
+                if (passed.Count > 256)
+                {
+                    retired.Clear();
+                    foreach (var previous in passed.Keys) if (!previous) retired.Add(previous);
+                    foreach (var previous in retired) passed.Remove(previous);
+                    retired.Clear();
+                }
+                CollectCandidates();
+                foreach (var v in candidates)
                 {
                     if (!v || !v.TossedLanded) continue;
                     var t = v.TossedPiece;
                     if (!t || !t.gameObject.activeInHierarchy || busy.Contains(t)) continue;
-                    if (OzWaterLanding.InWater(t) || OzLavaMelt.Busy(t)) continue;
-                    if (OzGunHeadSolid.Owns(t)) continue;                                                       // 1.6 kit fx16_gun_head_solid (N93): a gun head this kit laid down is watched by its own rest (View/OzGunHeadRest.cs)
+                    if (OzWaterLanding.InWater(t) || OzLavaMelt.Busy(t) || OzGunHeadSolid.Owns(t)) continue;
                     if (OzWreckGround.PieceSupported(t, out float gap, out bool water) || water)
                     {   // pass C: held by the box measure; its lowest points must touch too (the pile check's measure), else it comes straight down
                         if (water) continue;
@@ -132,6 +142,7 @@ namespace OpenZ
                     passed.Remove(t);
                     Begin(t, gap, v, false);
                 }
+                candidates.Clear();
             }
             if (dt <= 0f) return;
             for (int i = falling.Count - 1; i >= 0; i--)

@@ -35,7 +35,7 @@ namespace OpenZ
         /// <summary>The blue side's briefing scene of a level: level 18's own once its data and voice are in, else what level 7's rule answers
         /// (its own lava walk on level 7, the shared scene everywhere else).</summary>
         public static string BlueBriefingScene(string level) =>
-            OzL10Briefing.BlueReady(level) ? OzL10Briefing.BlueScene : IsBridgeGame(level) && OzBlueScenes.Shared.Ready(BlueStartScene, out _) ? BlueStartScene : OzVolcanic.BlueBriefingScene(level);   // 1.6 kit l10_briefings
+            IsBridgeGame(level) && OzBlueScenes.Shared.Ready(BlueStartScene, out _) ? BlueStartScene : OzVolcanic.BlueBriefingScene(level);
     }
 
     /// <summary>Which bridge model a bridge of the rules wears. The desert, jungle and city kits are one model each, scaled to the footprint; a

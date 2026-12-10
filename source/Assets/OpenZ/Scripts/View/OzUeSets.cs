@@ -121,6 +121,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ cells
         public static UeCell Cell(string id, UeStat stat, UeSet set)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return UeCell.Of(UeCellKind.NotInSet);
             int i = (int)stat;
@@ -130,7 +131,10 @@ namespace OpenZ
                 case UeSet.ZodEngine: return d.shipped.zod.TryGetValue(id, out var z) ? z[i] : UeCell.Of(UeCellKind.NotInSet);
                 case UeSet.ZWiki: return d.shipped.wiki.TryGetValue(id, out var w) ? w[i] : UeCell.Of(UeCellKind.NotInSet);
             }
-            if (stat == UeStat.Dps) return OzUeLiveStats.DpsCell(Cell(id, UeStat.Damage, set), Cell(id, UeStat.Reload, set), Cell(id, UeStat.Hit, set));
+            if (stat == UeStat.Dps)
+                return id == ZFlameTank.Type
+                    ? (d.customPlan?.table ?? d.openz)[id][i]
+                    : OzUeLiveStats.DpsCell(Cell(id, UeStat.Damage, set), Cell(id, UeStat.Reload, set), Cell(id, UeStat.Hit, set));
             var route = Route(id, stat, out _);
             if (OzUeLiveStats.Editable(route)) return UeCell.Num(CustomValue(id, stat));
             if (route == UeRoute.Fixed && d.customPlan != null) return d.customPlan.table[id][i];
@@ -140,6 +144,7 @@ namespace OpenZ
         /// <summary>The value the playground uses now (the set in use through the game's rules); NaN = no value.</summary>
         public static double InPlay(string id, UeStat stat)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return double.NaN;
             var t = d.inUsePlan != null ? d.inUsePlan.table : d.openz;
@@ -149,6 +154,7 @@ namespace OpenZ
 
         public static UeCell InPlayCell(string id, UeStat stat)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return UeCell.Of(UeCellKind.NotInSet);
             return (d.inUsePlan != null ? d.inUsePlan.table : d.openz)[id][(int)stat];
@@ -269,7 +275,7 @@ namespace OpenZ
             foreach (var u in OzUeLiveStats.Units)
             {
                 if (id != null && u != id) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++) if (IsChanged(u, (UeStat)i)) n++;
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++) if (IsChanged(u, (UeStat)i)) n++;
             }
             return n;
         }
@@ -295,7 +301,7 @@ namespace OpenZ
         internal static void CopyToCustom(string id, UeSet from)
         {
             var a = Slot(id);
-            for (int i = 0; i < (int)UeStat.Dps; i++)
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++)
             {
                 var st = (UeStat)i;
                 if (!Editable(id, st)) continue;
@@ -341,7 +347,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = NewSlot();
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     if (OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, d.rules, out _)) && d.openz[id][i].HasNumber) a[i] = d.openz[id][i].value;
                 d.custom[id] = a;
             }
@@ -365,7 +371,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!d.custom.TryGetValue(id, out var a)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     if (double.IsNaN(a[i]) || !OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, d.rules, out _))) continue;
                     if (sb.Length > 0) sb.Append(';');
@@ -406,7 +412,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var vals = new Dictionary<string, object>();
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     if (!Editable(id, st)) continue;
@@ -418,7 +424,8 @@ namespace OpenZ
                 if (vals.Count > 0) units[id] = vals;
             }
             var fields = new Dictionary<string, object>();
-            for (int i = 0; i < (int)UeStat.Dps; i++) fields[OzUeLiveStats.Defs[i].key] = StatLong((UeStat)i);
+            foreach (var def in OzUeLiveStats.Defs)
+                if (def.stat != UeStat.Dps) fields[def.key] = StatLong(def.stat);
             return new Dictionary<string, object>
             {
                 ["name"] = d.customName ?? DefaultName, ["based_on"] = FileKey(d.customBase), ["changed"] = changed, ["fields"] = fields, ["units"] = units,
@@ -478,13 +485,24 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ texts
+        static string StatDescription(string id, UeStat stat)
+        {
+            if (id == ZFlameTank.Type)
+            {
+                if (stat == UeStat.Dps) return "Direct damage per second against one target over a full firing and cooldown cycle";
+                if (stat == UeStat.Reload) return "Time between flame pulses during a burst";
+                if (stat == UeStat.Damage) return "Direct damage per flame pulse";
+            }
+            return OzUeLiveStats.Def(stat).longText;
+        }
+
         /// <summary>The tooltip of one value (DESIGN_SPEC 6.4): what it is, the set's value, the source's own words, the difference.</summary>
         internal static string ValueTip(string id, UeStat st, UeSet set)
         {
             var def = OzUeLiveStats.Def(st);
             var c = Cell(id, st, set);
             var sb = new StringBuilder(256);
-            sb.Append(UnitName(id)).Append(" - ").Append(def.longText).Append(" (").Append(def.unitLong).Append(')');
+            sb.Append(UnitName(id)).Append(" - ").Append(StatDescription(id, st)).Append(" (").Append(def.unitLong).Append(')');
             if (st == UeStat.Dps)
             {
                 sb.Append('|').Append(Name(set)).Append(": ").Append(Text(st, c)).Append(c.HasNumber ? " HP/s" : "");
@@ -495,7 +513,9 @@ namespace OpenZ
                 case UeCellKind.NotInSet: sb.Append('|').Append(Name(set)).Append(": this unit is not in this set (OpenZ value is used in the playground)"); break;
                 case UeCellKind.NotListed: sb.Append('|').Append(Name(set)).Append(": not listed in this source (OpenZ value is used in the playground)"); break;
                 case UeCellKind.NotApplicable: sb.Append("|Does not apply to this unit"); break;
-                case UeCellKind.NoRoll: sb.Append("|Shells and rockets have no hit roll: they fly to the aimed spot +-2 m"); break;
+                case UeCellKind.NoRoll:
+                    sb.Append(id == ZFlameTank.Type ? "|Flame pulses have no hit roll" : "|Shells and rockets have no hit roll: they fly to the aimed spot +-2 m");
+                    break;
                 default: sb.Append('|').Append(Name(set)).Append(": ").Append(Text(st, c)).Append(def.unit.Length > 0 ? " " + def.unit : ""); break;
             }
             if (set == UeSet.Custom && Route(id, st, out string rule) == UeRoute.Fixed) sb.Append("|Fixed by the game's rule: ").Append(rule);
@@ -523,7 +543,7 @@ namespace OpenZ
             string who = st == UeStat.Squad ? "|For " + UnitName(id) + " squads placed from now on, both teams (squads on the field keep their size)"
                        : st == UeStat.Build ? "|Counts in the levels when you pick Custom on the level screen (nothing is built here)"
                        : "|Every " + UnitName(id) + " here takes it at once, both teams";                    // whom a Custom change reaches (View/OzUeSets.Reset.cs)
-            return UnitName(id) + " - " + def.longText + " (" + def.unitLong + ")|Type a value: Enter applies, Esc goes back|Mouse wheel or arrow keys: 1 % steps, with Shift 10 %|Right-click: back to " + Name(D.customBase) + who;
+            return UnitName(id) + " - " + StatDescription(id, st) + " (" + def.unitLong + ")|Type a value: Enter applies, Esc goes back|Mouse wheel or arrow keys: 1 % steps, with Shift 10 %|Right-click: back to " + Name(D.customBase) + who;
         }
 
         /// <summary>The checks (OzUeStatsRoot.SelfCheck, the proof): the session's tables as text.</summary>

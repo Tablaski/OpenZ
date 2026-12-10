@@ -15,7 +15,7 @@ namespace OpenZ
         public PlayerInput input;
         public Material overlayMaterial;
         Mesh ring, dot;
-        Material selMat, minionMat, markerMat, pathMat;
+        Material selMat, minionMat, markerMat, pathMat, aiPathMat;
         // Enemy target markers stay red
         static readonly Color SelColor = new Color(0.30f, 1f, 0.42f, 0.95f);
         Mesh selRing;
@@ -150,11 +150,36 @@ namespace OpenZ
             var g = input.game;
             if (darkInk != OzUeHooks.DarkMarks) FloorInk(!darkInk);                                          // 1.3 item 26: false in every level
             ApplyNight(); DotsSeated = 0; DotsOnDeckLegs = 0;
+            var debug = Replay.DebugSession.For(g);
+            if (debug?.Reviewing == true)
+            {
+                if (debug.RecordedSelectionFrame is Replay.DebugFrame frame)
+                    foreach (var unit in frame.objects)
+                        if (unit.mobile && !unit.destroyed && debug.IsRecordedSelected(unit.id))
+                            DrawRecordedSelection(g, unit);
+                return;
+            }
             float now = Time.unscaledTime;
             var kbd = UnityEngine.InputSystem.Keyboard.current;
             bool queuing = (kbd != null && kbd.shiftKey.isPressed) || input.Pending.Count > 0;
             bool showPath = queuing || now - Mathf.Max(input.SelectTime, input.MarkerTime) < 3f;
-            foreach (var o in input.Selection)
+            bool ghost = input.IsSpectator;
+            var tracked = input.SpectatorView;
+            var selection = input.DisplaySelection;
+            var preview = ghost ? null : input.UpdateMovePreview();
+            bool showingPreview = preview?.Points?.Count > 0;
+            if (showingPreview) DrawMovePreview(g, preview);
+            bool groupRoute = !ghost && selection.Count > 1 && !queuing;
+            ZObject routeUnit = null;
+            if (!ghost && !showingPreview && g.World.Pathing?.TravelTimeRouting == true)
+            {
+                if (selection.Count == 1) routeUnit = selection[0];
+                else if (groupRoute) routeUnit = input.MoveRouteAnchor ?? ZPathing.RepresentativeMoveUnit(selection, g.player);
+            }
+            var guestRoute = OpenZ.Multiplayer.DuelRuntime.Active
+                ? OpenZ.Multiplayer.DuelRuntime.I.SelectedMoveRoute(g, ghost ? null : routeUnit)
+                : null;
+            foreach (var o in selection)
             {
                 if (o.Destroyed || o.KillAt >= 0) continue;                                                   // KC4b: got into a vehicle / gun / troop carrier / fort (or leaving the game): no ring left on the map
                 float r = (o.Kind == ZKind.Robot ? 0.95f * OzHeroSquadView.Tall(o) : 1.9f) * OzRingClock.Pulse;   // subtle pulse (K403: on the rings' own frame clock, View/OzRingClock.cs: smooth in a fixed-step recording too); KC4b: a hero's ring grows with him
@@ -163,31 +188,67 @@ namespace OpenZ
                 if (!o.IsShuttle) { if (!OzBigTanks.Is(o.Type) && BoardingView.FigureAt(o, ref cp)) Draw(selRing, cp + Vector3.up * 0.25f, r, selMat); }   /* K431: none while it is still inside its carrier, at its figure while it gets out (View/BoardingView.ExitRings.cs) */                   // clears the render terrain (it can sit above the collider), still under the feet
                 else OzShuttleShadowRing.Draw(g, o, r / 1.9f, selMat);                                  // K256e: the shuttle's own ring (View/OzShuttleShadowRing.cs): inside its frame, the tank's band, on the drawn ground; none in the air, on a deck or in a crash landing
                 foreach (var m in o.Minions) { if (m.KillAt >= 0) continue; var mp = g.Views.TryGetValue(m.Id, out var mv) ? mv.transform.position : g.CenterWorld(m); if (BoardingView.FigureAt(m, ref mp)) { OzLavaWade.Lift(ref mp, 0.2f); Draw(selRing, mp + Vector3.up * 0.25f, 0.7f * OzHeroSquadView.Tall(m), minionMat); } }   /* K431: a member still inside its carrier gets no ring, one getting out its ring at its figure */   // KC4b: a hero's size; none for a member that left the map
+                if (ghost)
+                {
+                    if (input.InspectingReplayUnits) DrawReplayRoute(g, o);
+                    else if (tracked != null) DrawGhostRoute(g, o, tracked);
+                    continue;
+                }
                 if (o.Patrolling)
                 {
                     var pa = Px(g, o.PatrolAx, o.PatrolAy, out bool paDeck); var pb = Px(g, o.PatrolBx, o.PatrolBy, out bool pbDeck);
                     Leg(g, pa, paDeck, pb, pbDeck, 0.7f, 1.6f, 0.1f, 0.14f, markerMat);
                     Draw(ring, pa + Vector3.up * 0.1f, 0.8f, markerMat); Draw(ring, pb + Vector3.up * 0.1f, 0.8f, markerMat);
                 }
-                if (!showPath) continue;
+                bool aiOrder = o.AiHelpStatus == DuelAiStatus.Ordered;
+                bool activeMoveRoute = o == routeUnit && (o.HasActiveMoveRoute || guestRoute?.Length > 0);
+                if (!queuing && (showingPreview || (groupRoute && o != routeUnit))) continue;
+                if (!showPath && !aiOrder && !activeMoveRoute) continue;
+                if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.25f, 1f, .49f, .95f), 1.3f), 4);
+                var routeMaterial = aiOrder ? aiPathMat : pathMat;
                 if (o.IsShuttle && ShuttleRoute(g, o, queuing)) continue;                                   // K387: in the air (or taking off, or a Shift queue) a shuttle's route runs from the ship in the sky down to its goal (SelectionOverlay.ShuttleRoute.cs)
                 // waypoint path: current target, remaining path points, then the queued waypoints
                 var prev = g.CenterWorld(o); bool prevDeck = OnDeck(prev), d;
                 var pts = legPts; pts.Clear(); legDeck.Clear();
-                if (o.IsMoving) { pts.Add(Px(g, o.CurrentTarget.x, o.CurrentTarget.y, out d)); legDeck.Add(d); }
-                if (o.PathPoints != null) foreach (var p in o.PathPoints) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
-                for (int i = 1; i < o.Waypoints.Count; i++) { pts.Add(Px(g, o.Waypoints[i].x, o.Waypoints[i].y, out d)); legDeck.Add(d); }
+                if (guestRoute?.Length > 0)
+                    foreach (var p in guestRoute) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
+                else if (!g.World.DuelIsReplica)
+                {
+                    if (o.IsMoving || activeMoveRoute) { pts.Add(Px(g, o.CurrentTarget.x, o.CurrentTarget.y, out d)); legDeck.Add(d); }
+                    if (o.PathPoints != null) foreach (var p in o.PathPoints) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
+                }
+                if (aiOrder && pts.Count == 0 && o.Waypoints.Count > 0)
+                {
+                    pts.Add(Px(g, o.Waypoints[0].x, o.Waypoints[0].y, out d));
+                    legDeck.Add(d);
+                }
+                var memory = OzRadarLoss.I;
+                if (memory && o.Waypoints.Count > 0 && memory.TryAttackContact(o.Waypoints[0], out int attackX, out int attackY))
+                {
+                    var contact = Px(g, attackX, attackY, out d);
+                    pts.Add(contact);
+                    legDeck.Add(d);
+                    Draw(ring, contact + Vector3.up * .08f, .65f, routeMaterial);
+                }
+                for (int i = 1; i < o.Waypoints.Count; i++)
+                {
+                    var waypoint = o.Waypoints[i];
+                    int x = waypoint.x, y = waypoint.y;
+                    if (memory && memory.TryAttackContact(waypoint, out int knownX, out int knownY)) { x = knownX; y = knownY; }
+                    pts.Add(Px(g, x, y, out d));
+                    legDeck.Add(d);
+                }
                 for (int i = 0; i < pts.Count; i++)
                 {
-                    Leg(g, prev, prevDeck, pts[i], legDeck[i], 0.8f, 1.2f, 0.1f, 0.12f, pathMat);
+                    Leg(g, prev, prevDeck, pts[i], legDeck[i], 0.8f, 1.2f, 0.1f, 0.12f, routeMaterial);
                     prev = pts[i]; prevDeck = legDeck[i];
                 }
                 // while Shift-queuing
                 float mAge = now - input.MarkerTime, markLife = OpenZUnitOverlay.OrderMarkLife;
-                if (queuing || (mAge >= 0f && mAge < markLife))
+                if (aiOrder || queuing || (mAge >= 0f && mAge < markLife))
                 {
-                    float ms = queuing ? 0.45f : 0.45f * (mAge < 0.12f ? Mathf.Lerp(0.6f, 1.3f, mAge / 0.12f) : Mathf.Lerp(1.3f, 1.05f, (mAge - 0.12f) / (markLife - 0.12f)));
-                    for (int i = 0; i < o.Waypoints.Count; i++) Draw(ring, Px(g, o.Waypoints[i].x, o.Waypoints[i].y, out d) + Vector3.up * 0.08f, ms, pathMat);
+                    float ms = aiOrder || queuing ? 0.45f : 0.45f * (mAge < 0.12f ? Mathf.Lerp(0.6f, 1.3f, mAge / 0.12f) : Mathf.Lerp(1.3f, 1.05f, (mAge - 0.12f) / (markLife - 0.12f)));
+                    for (int i = 0; i < o.Waypoints.Count; i++) Draw(ring, Px(g, o.Waypoints[i].x, o.Waypoints[i].y, out d) + Vector3.up * 0.08f, ms, routeMaterial);
                 }
                 // Shift-queued orders (not sent yet): brighter dots + a marker ring at every waypoint. 1.2 item 9 (DV135): their line goes on
                 // from where the list that will be sent goes on: the end of the order the queue is added to, or the unit itself when nothing
@@ -208,6 +269,137 @@ namespace OpenZ
                 }
             }
             // (the old pulsing yellow order ring at input.MarkerPos is gone: the restyled HUD draws the "-ED" order marker,
+        }
+
+        ZPathing.MovePreview drawnPreview;
+        readonly List<Vector3> previewDots = new List<Vector3>(96);
+        readonly List<Vector3> previewGroundSamples = new List<Vector3>(96);
+
+        void DrawMovePreview(ZGame game, ZPathing.MovePreview preview)
+        {
+            if (drawnPreview != preview)
+            {
+                drawnPreview = preview;
+                previewDots.Clear();
+                previewGroundSamples.Clear();
+                int x = preview.X, y = preview.Y;
+                float length = 0;
+                foreach (var point in preview.Points)
+                {
+                    length += Vector2.Distance(new Vector2(x, y), new Vector2(point.x, point.y));
+                    x = point.x; y = point.y;
+                }
+                float step = Mathf.Max(12f, length / 95f), toDot = step * .5f;
+                x = preview.X; y = preview.Y;
+                foreach (var point in preview.Points)
+                {
+                    var a = ZGame.PxToWorld(x, y);
+                    var b = ZGame.PxToWorld(point.x, point.y);
+                    float leg = Vector2.Distance(new Vector2(x, y), new Vector2(point.x, point.y));
+                    for (; toDot < leg; toDot += step)
+                        previewGroundSamples.Add(Vector3.Lerp(a, b, toDot / leg));
+                    toDot -= leg;
+                    x = point.x; y = point.y;
+                }
+                previewGroundSamples.Add(ZGame.PxToWorld(x, y));
+            }
+
+            int limit = Mathf.Min(previewGroundSamples.Count, previewDots.Count + 12);
+            for (int i = previewDots.Count; i < limit; i++)
+            {
+                var p = previewGroundSamples[i];
+                previewDots.Add(Seat(game, p, .12f, OnDeck(p)));
+            }
+            foreach (var p in previewDots) Draw(dot, p, .15f, markerMat);
+        }
+
+        void DrawRecordedSelection(ZGame game, Replay.DebugUnit unit)
+        {
+            var previous = Px(game, unit.x, unit.y, out bool previousDeck);
+            float radius = (ZBuildLists.IsRobot(unit.type) ? 0.95f : 1.9f) * OzRingClock.Pulse;
+            Draw(selRing, previous + Vector3.up * .25f, radius, selMat);
+
+            var route = unit.route;
+            for (int i = 0; route != null && i + 1 < route.Length; i += 2)
+            {
+                var point = Px(game, route[i], route[i + 1], out bool deck);
+                Leg(game, previous, previousDeck, point, deck, .8f, 1.2f, .1f, .12f, pathMat);
+                previous = point;
+                previousDeck = deck;
+            }
+            if (unit.order != null && unit.order != nameof(WpMode.None))
+                Draw(ring, Px(game, unit.goalX, unit.goalY, out _) + Vector3.up * .08f, .65f, markerMat);
+        }
+
+        void DrawReplayRoute(ZGame game, ZObject unit)
+        {
+            if (unit.Patrolling)
+            {
+                var from = Px(game, unit.PatrolAx, unit.PatrolAy, out bool fromDeck);
+                var to = Px(game, unit.PatrolBx, unit.PatrolBy, out bool toDeck);
+                Leg(game, from, fromDeck, to, toDeck, .7f, 1.6f, .1f, .14f, markerMat);
+                Draw(ring, from + Vector3.up * .1f, .8f, markerMat);
+                Draw(ring, to + Vector3.up * .1f, .8f, markerMat);
+            }
+
+            var previous = game.CenterWorld(unit);
+            bool previousDeck = OnDeck(previous);
+            if (unit.IsMoving || unit.Waypoints.Count > 0 && unit.PathPoints?.Count > 0)
+            {
+                PathPoint(unit.CurrentTarget.x, unit.CurrentTarget.y);
+                if (unit.PathPoints != null)
+                    foreach (var point in unit.PathPoints) PathPoint(point.x, point.y);
+            }
+            foreach (var order in unit.Waypoints)
+                Draw(ring, Px(game, order.x, order.y, out _) + Vector3.up * .08f, .65f, markerMat);
+
+            void PathPoint(int x, int y)
+            {
+                var point = Px(game, x, y, out bool deck);
+                Leg(game, previous, previousDeck, point, deck, .8f, 1.2f, .1f, .12f, pathMat);
+                previous = point;
+                previousDeck = deck;
+            }
+        }
+
+        void DrawGhostRoute(ZGame game, ZObject unit, OpenZ.Multiplayer.DuelRuntime.GhostFrame view)
+        {
+            if (view.Routes == null) return;
+            var route = System.Array.Find(view.Routes, item => item != null && item.Unit == unit.Id);
+            if (route == null) return;
+            if (route.Patrolling)
+            {
+                var from = Px(game, route.PatrolFrom.x, route.PatrolFrom.y, out bool fromDeck);
+                var to = Px(game, route.PatrolTo.x, route.PatrolTo.y, out bool toDeck);
+                Leg(game, from, fromDeck, to, toDeck, .7f, 1.6f, .1f, .14f, markerMat);
+                Draw(ring, from + Vector3.up * .1f, .8f, markerMat);
+                Draw(ring, to + Vector3.up * .1f, .8f, markerMat);
+            }
+            if (!view.ShowRoute || route.Path == null || route.Waypoints == null || route.Draft == null) return;
+            var prev = game.CenterWorld(unit);
+            bool prevDeck = OnDeck(prev);
+            foreach (var point in route.Path) DrawPoint(point, false);
+            for (int i = 1; i < route.Waypoints.Length; i++) DrawPoint(route.Waypoints[i], false);
+            float age = view.OrderAge + input.SpectatorFrameAge;
+            if (view.Queueing || age < OpenZUnitOverlay.OrderMarkLife)
+                foreach (var waypoint in route.Waypoints) Draw(ring, Px(game, waypoint.x, waypoint.y, out _) + Vector3.up * .08f, .45f, pathMat);
+            if (route.Draft.Length == 0) return;
+            if (route.HasDraftFrom) prev = Px(game, route.DraftFrom.x, route.DraftFrom.y, out prevDeck);
+            else { prev = game.CenterWorld(unit); prevDeck = OnDeck(prev); }
+            foreach (var point in route.Draft) DrawPoint(point, true);
+
+            void DrawPoint(Vector2Int point, bool draft)
+            {
+                var pos = Px(game, point.x, point.y, out bool deck);
+                if (draft)
+                {
+                    Leg(game, prev, prevDeck, pos, deck, .6f, .9f, .12f, .16f, markerMat);
+                    Draw(ring, pos + Vector3.up * .1f, .7f, markerMat);
+                }
+                else Leg(game, prev, prevDeck, pos, deck, .8f, 1.2f, .1f, .12f, pathMat);
+                prev = pos;
+                prevDeck = deck;
+            }
         }
 
         /// <summary>A map point on the surface drawn there (rendered ground, bridge deck or water surface); deck = it is a bridge deck.</summary>

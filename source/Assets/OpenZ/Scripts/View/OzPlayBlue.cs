@@ -87,7 +87,8 @@ namespace OpenZ
         }
 
         /// <summary>ZodBriefing.Install: no Commander Zod cameo in a blue level (the menu keeps its greeting and quips).</summary>
-        public static bool NoStoryIn(string sceneName) => Active && sceneName != MenuScene;
+        // duel no solo briefing
+            public static bool NoStoryIn(string sceneName) => OpenZ.Multiplayer.DuelRuntime.Active || (Active && sceneName != MenuScene);
 
         /// <summary>ZGame.Awake, before the world is built: the sides of this match. Box off (or a bot match): nothing changes (the scene's
         /// red human and blue CPU, Z's sides). Box on: the human blue, the CPU red; the level component places the camera.</summary>

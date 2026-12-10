@@ -6,7 +6,7 @@ namespace OpenZ
     /// <summary>
     /// The lower panels and the production window. While the production window of a fort or factory shows
     /// (OpenZProductionWindow.IsOpen), the panels along the bottom (command bar, unit panel with its EXIT CREW tab, the
-    /// under-attack tab, the factory list) and the minimap are not drawn and take no pointer; the top group (command strip,
+    /// under-attack tab, the factory list) and the minimap outside replays are not drawn and take no pointer; the top group (command strip,
     /// territory tab, menu button, cannon plates, messages, the fort alarm) stays. They are back on the frame the window
     /// closes, whatever closed it.
     ///
@@ -62,7 +62,7 @@ namespace OpenZ
         void BuildLowerPanels()
         {
             AddLowerPanel(alertTab);                                                                       // under the unit panel, as built
-            AddLowerPanel(Minimap ? Minimap.Panel : null);
+            if (!IsReplayViewer && Minimap) AddLowerPanel(Minimap.Panel);
             AddLowerPanel(unitPanel);                                                                      // with the EXIT CREW tab (its child)
             AddLowerPanel(cmdBar);
             AddLowerPanel(factoryPanel);

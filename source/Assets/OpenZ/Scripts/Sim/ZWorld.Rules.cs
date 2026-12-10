@@ -101,23 +101,65 @@ namespace OpenZ.Sim
             return (double)n / Flags.Count;
         }
 
-        void ResetZoneOwnagePercentages()
+        double AlliedFlagFraction(Team team)
         {
-            foreach (var b in Objects) if (b.IsProducer) b.ResetBuildTime(TeamFlagFraction(b.Owner));
+            if (!SkirmishHasTeams || Flags.Count == 0) return TeamFlagFraction(team);
+            int count = 0;
+            foreach (var flag in Flags) if (AreAllied(team, flag.Owner)) count++;
+            return (double)count / Flags.Count;
         }
 
-        /// <summary>Every 0.2 s: the first enemy robot / vehicle whose box touches a flag takes its zone.</summary>
+        void ResetZoneOwnagePercentages()
+        {
+            foreach (var b in Objects) if (b.IsProducer) b.ResetBuildTime(AlliedFlagFraction(b.Owner));
+        }
+
+        /// <summary>Checks capture rights against the flag's current owner, including transfers within an alliance.</summary>
+        internal bool CanCaptureFlag(Team claimant, ZObject flag)
+        {
+            Team owner = flag.Owner;
+            if (claimant == Team.Neutral || owner == claimant) return false;
+            if (!AreAllied(claimant, owner)) return true;
+
+            ZObject claimantFort = null, ownerFort = null;
+            int claimantFactories = 0, ownerFactories = 0;
+            foreach (var building in Objects)
+            {
+                bool ours = building.Owner == claimant;
+                if ((!ours && building.Owner != owner) || building.Kind != ZKind.Building || building.KillAt >= 0) continue;
+                if (building.IsFort && !building.Destroyed)
+                {
+                    if (ours) claimantFort = building;
+                    else ownerFort = building;
+                }
+                else if (building.Type == "robot_factory" || building.Type == "vehicle_factory")
+                {
+                    if (ours) claimantFactories++;
+                    else ownerFactories++;
+                }
+            }
+            return claimantFactories < ownerFactories && claimantFort != null && ownerFort != null &&
+                FlagFortDistanceSquared(flag, claimantFort) < FlagFortDistanceSquared(flag, ownerFort);
+        }
+
+        static long FlagFortDistanceSquared(ZObject flag, ZObject fort)
+        {
+            long dx = flag.CenterX - fort.CenterX, dy = flag.CenterY - fort.CenterY;
+            return dx * dx + dy * dy;
+        }
+
+        /// <summary>Every 0.2 s: the first eligible robot or vehicle whose box touches a flag takes its zone.</summary>
         void CheckFlagCaptures()
         {
             if (Time <= nextFlagCheck) return;
             nextFlagCheck = Time + 0.2;
             foreach (var f in Flags)
-                foreach (var o in Objects)
+                foreach (var o in UnitObjects)
                 {
                     if (o.Owner == Team.Neutral || f.Owner == o.Owner) continue;
                     if (o.IsShuttle) continue;                                                                 // DV118: the shuttle never takes a flag (Sim/ZWorld.Shuttle.cs)
                     if (!(o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) || o.IsFortDefender) continue;   // fort_defender_v1 DV41
-                    if (!f.IntersectsObject(o) || !FlagCaptureAllowed(f)) continue;                     // 1.2 item 6: the playground's 1 s hold after a change (Sim/ZWorld.Playground.cs; 0 = the game's rule)
+                    if (!f.IntersectsObject(o) || !FlagCaptureAllowed(f) || !CanCaptureFlag(o.Owner, f)) continue;                     // 1.2 item 6: the playground's 1 s hold after a change (Sim/ZWorld.Playground.cs; 0 = the game's rule)
                     AwardZone(f, o.Owner, o);
                     FlagStepOffNote(f, o);                                                     // 1.5 DV184 (kit vehicle_off_flag): a vehicle that took it may roll a short way off it later (Sim/ZObject.FlagStepOff.cs); off = Zod
                     break;
@@ -125,7 +167,7 @@ namespace OpenZ.Sim
         }
 
         /// <summary>zserver.cpp:2009-2063: flag, linked buildings (default production if idle) and zone switch team;
-        /// units inside are untouched; build times re-scale to the new flag fractions.</summary>
+        /// an occupied repair pad transfers with its station; build times re-scale to the new flag fractions.</summary>
         public void AwardZone(ZObject flag, Team team, ZObject conqueror = null)
         {
             var z = ZoneOf(flag);
@@ -134,8 +176,20 @@ namespace OpenZ.Sim
             bool radar = false;
             foreach (var b in flag.LinkedObjects)
             {
+                var previousOwner = b.Owner;
                 SetOwnerZod(b, team);
-                if (b.SetBuildingDefaultProduction()) Emit(ZEventType.ProductionChanged, b);
+                if (previousOwner != team && b.RepairingUnit && b.CanRepairUnit(team))
+                {
+                    var vehicle = Get(b.RepairOccupantId);
+                    if (vehicle != null && !vehicle.Destroyed && vehicle.KillAt < 0 && vehicle.Owner != Team.Neutral &&
+                        vehicle.Owner != team && vehicle.OnRepairPad(b.Id))
+                    {
+                        vehicle.DiscardCapturedRepairOrders();
+                        ResetObjectTeam(vehicle, team);
+                    }
+                }
+                if (!ApplyDuelAiOnCapture(b, previousOwner, team) && b.SetBuildingDefaultProduction())
+                    Emit(ZEventType.ProductionChanged, b);
                 if (b.Type == "radar") radar = true;
             }
             if (z != null) z.Owner = team;
@@ -148,9 +202,15 @@ namespace OpenZ.Sim
         public int UnitCount(Team t)
         {
             int n = 0;
-            foreach (var o in Objects) if (o.Owner == t && o.IsUnit && !o.IsFortDefender) n++;            // zcore.cpp:712-747; fort_defender_v1 DV41: not a unit of the cap
+            foreach (var o in UnitObjects) if (o.Owner == t && !o.IsFortDefender) n++;
             return n;
         }
+        internal void CountMatchForces(int[] counts)
+        {
+            foreach (var unit in UnitObjects)
+                if (unit.Owner != Team.Neutral && !unit.IsFortDefender) counts[(int)unit.Owner - 1]++;
+        }
+
         public bool UnitLimitReached(Team t) => t != Team.Neutral && UnitCount(t) >= MAX_UNITS_PER_TEAM;
 
         /// <summary>zbuilding.cpp:429-452: stored cannons of every building in the zone + every cannon object in the zone (any team).</summary>
@@ -169,6 +229,7 @@ namespace OpenZ.Sim
 
         ZObject BuildingCreateUnit(ZObject b, string type)
         {
+            if (!DuelAllowsUnit(type)) return null;
             if (ZBuildLists.IsCannon(type))
             {
                 if (CannonsInZone(b) < ZObject.MAX_STORED_CANNONS && b.StoredCannons.Count < ZObject.MAX_STORED_CANNONS)
@@ -204,7 +265,9 @@ namespace OpenZ.Sim
         void BuildingRepairUnit(ZObject st)
         {
             if (!st.GetRepairCenter(out int x, out int y)) return;
-            var u = CreateObject("vehicle", st.RepairType, x, y, st.Owner);
+            Team owner = SkirmishHasTeams ? st.RepairTeam : st.Owner;
+            if (SkirmishHasTeams && SkirmishEliminated(owner)) return;
+            var u = CreateObject("vehicle", st.RepairType, x, y, owner);
             if (st.RepairDrivers.Count > 0) { u.DriverType = st.RepairDriverType; u.Drivers.Clear(); u.Drivers.AddRange(st.RepairDrivers); u.ResetDamageInfo(); }
             if (st.RepairDrivers.Count > 0) u.SetCrew(st.RepairCrew);                                    // veterancy_v1 DV12
             st.RestoreRepairPassengers(u);                                                               // apc_v1 DV15
@@ -249,28 +312,153 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ elimination + game end (zserver.cpp:277-367, 1675-1729)
-        void EliminateTeam(ZObject fort, Team team)
+        int skirmishEliminated;
+        int skirmishEliminationEvent = -1;
+        int linkedDefeatFort = -1;
+        int multiplayerHumanSeats;
+        readonly Team?[] eliminationSources = new Team?[(int)Team.Black + 1];
+        readonly Team[] lastZodEliminatedByTeam = new Team[(int)Team.Black + 1];
+        int directEliminations;
+        bool MultiplayerHumansEliminated => multiplayerHumanSeats != 0 &&
+            (skirmishEliminated & multiplayerHumanSeats) == multiplayerHumanSeats;
+
+        internal void SetMultiplayerHumanSeats(IEnumerable<Team> teams)
         {
-            Events.Add(new ZEvent { type = ZEventType.TeamEliminated, objId = fort.Id, x = fort.CenterX, y = fort.CenterY, value = (float)team });
+            multiplayerHumanSeats = 0;
+            foreach (var team in teams) multiplayerHumanSeats |= 1 << (int)team;
+        }
+
+        internal Team LocalSkirmishPlayer { get; set; }
+        internal bool LocalSkirmishDefeat => SkirmishEliminated(LocalSkirmishPlayer);
+        internal bool IsDraw => Winner == Team.Neutral && !LocalSkirmishDefeat;
+
+        internal Team LinkedDefeatLeader(Team team)
+        {
+            int index = Events.FindIndex(e => e.type == ZEventType.TeamEliminated && e.flag2 && (Team)(int)e.value == team);
+            if (index < 0) return Team.Neutral;
+            return GetAny(Events[index].otherId)?.Owner ?? Team.Neutral;
+        }
+
+        internal bool IsFinalSkirmishFort(Team team) => HasIndividualDefeatSequence && GameOver &&
+            Events.Exists(e => e.type == ZEventType.TeamEliminated && e.flag && (Team)(int)e.value == team);
+
+        public bool SkirmishEliminated(Team team) => Map.skirmish && team != Team.Neutral && (DuelIsReplica
+            ? !Objects.Any(o => o.IsFort && o.Owner == team && !o.Destroyed)
+            : (skirmishEliminated & (1 << (int)team)) != 0);
+
+        public bool SurrenderSkirmish(Team team)
+        {
+            if (!Map.skirmish || GameOver || team == Team.Neutral || SkirmishEliminated(team)) return false;
+            var fort = Objects.FirstOrDefault(o => o.IsFort && o.Owner == team && !o.Destroyed);
+            if (fort == null) return false;
+            fort.SetHealth(0);
+            UpdateObjectHealth(fort);
+            if (HasIndividualDefeatSequence || LocalSkirmishDefeat || MultiplayerHumansEliminated) CheckEndGame();
+            return true;
+        }
+
+        internal Team LastDirectlyEliminatedZod(Team team) => lastZodEliminatedByTeam[(int)team];
+
+        internal bool DirectlyEliminatedByZod(Team team)
+        {
+            if (!WasDirectlyEliminated(team)) return false;
+            Team source = eliminationSources[(int)team] ?? Team.Neutral;
+            return source != Team.Neutral && !AreAllied(team, source) &&
+                Bots.Any(bot => bot.Team == source && bot.Difficulty == ZBotDifficulty.Zod);
+        }
+
+        bool WasDirectlyEliminated(Team team) => (directEliminations & (1 << (int)team)) != 0;
+
+        internal bool EliminatedByZodAlliance(Team team)
+        {
+            Team source = eliminationSources[(int)team] ?? Team.Neutral;
+            return source != Team.Neutral && !AreAllied(team, source) &&
+                Bots.Any(bot => bot.Difficulty == ZBotDifficulty.Zod && AreAllied(bot.Team, source));
+        }
+
+        void EliminateTeam(ZObject fort, Team team, Team attacker)
+        {
+            Team linkedTeam = linkedDefeatFort >= 0 ? GetAny(linkedDefeatFort)?.Owner ?? Team.Neutral : Team.Neutral;
+            bool linked = linkedTeam != Team.Neutral && AreAllied(team, linkedTeam);
+            if (Map.skirmish)
+            {
+                if (HasIndividualDefeatSequence && SkirmishEliminated(team)) return;
+                bool localFort = LocalSkirmishPlayer != Team.Neutral &&
+                    (team == LocalSkirmishPlayer || SkirmishAllForOne && AreAllied(team, LocalSkirmishPlayer));
+                if (HasIndividualDefeatSequence && !linked && !GameOver && !NoGameEnd &&
+                    !MultiplayerHumansEliminated && (localFort || !LocalSkirmishDefeat))
+                    skirmishEliminationEvent = Events.Count;
+                skirmishEliminated |= 1 << (int)team;
+            }
+            if (!GameOver && !NoGameEnd && !eliminationSources[(int)team].HasValue)
+            {
+                eliminationSources[(int)team] = linked ? eliminationSources[(int)linkedTeam] ?? Team.Neutral : attacker;
+                if (!linked && attacker != Team.Neutral)
+                {
+                    directEliminations |= 1 << (int)team;
+                    if (!AreAllied(attacker, team) && Bots.Any(bot => bot.Team == team && bot.Difficulty == ZBotDifficulty.Zod))
+                        lastZodEliminatedByTeam[(int)attacker] = team;
+                }
+            }
+            Events.Add(new ZEvent { type = ZEventType.TeamEliminated, objId = fort.Id, x = fort.CenterX, y = fort.CenterY,
+                value = (float)team, flag2 = linked, otherId = linked ? linkedDefeatFort : -1 });
             foreach (var o in Objects.ToList())
                 if (o != fort && o.Owner == team && o.Kind != ZKind.MapItem && !o.Destroyed && o.MaxHealth > 0) { o.SetHealth(0); UpdateObjectHealth(o); }
             foreach (var f in Flags.ToList()) if (f.Owner == team) AwardZone(f, Team.Neutral);
+            if (!Map.skirmish || !SkirmishAllForOne || linked) return;
+
+            int previousDefeatFort = linkedDefeatFort;
+            linkedDefeatFort = fort.Id;
+            try
+            {
+                foreach (var allyFort in Objects.Where(o => o.IsFort && o.Owner != team && AreAllied(team, o.Owner) && !o.Destroyed).ToArray())
+                {
+                    if (allyFort.Destroyed) continue;
+                    allyFort.SetHealth(0);
+                    UpdateObjectHealth(allyFort);
+                }
+            }
+            finally { linkedDefeatFort = previousDefeatFort; }
         }
 
-        /// <summary>Every 1 s: the game ends when at most one team still owns a robot, vehicle or cannon.</summary>
+        /// <summary>Checks surviving forces every second and resolves decisive fort losses in the same tick.</summary>
         void CheckEndGame()
         {
             if (NoGameEnd) return;                                                                   // 1.2 item 6: the Unit editor's playground never ends (Sim/ZWorld.Playground.cs; off in every other world)
             if (GameOver) { if (EndFreezeDeviation) HoldAfterGameOver(); return; }
-            if (Time < nextEndCheck) return;
-            nextEndCheck = Time + 1.0;
-            var teams = new HashSet<Team>();
-            foreach (var o in Objects) if (o.IsUnit && o.Owner != Team.Neutral && !o.Destroyed && !o.IsFortDefender) teams.Add(o.Owner);   // fort_defender_v1 DV41
-            if (teams.Count > 1) return;
-            GameOver = true; Winner = teams.Count == 1 ? teams.First() : Team.Neutral;
-            Events.Add(new ZEvent { type = ZEventType.GameOver, value = teams.Count == 1 ? (float)Winner : -1 });
+            int elimination = skirmishEliminationEvent;
+            skirmishEliminationEvent = -1;
+            bool humansEliminated = MultiplayerHumansEliminated;
+            if (Time < nextEndCheck && elimination < 0 && !LocalSkirmishDefeat && !humansEliminated) return;
+            if (Time >= nextEndCheck) nextEndCheck = Time + 1.0;
+            Team winner;
+            if (humansEliminated) winner = StrongestSurvivingBotAlliance();
+            else
+            {
+                var teams = new HashSet<Team>();
+                foreach (var o in Objects) if (CountsForElimination(o)) teams.Add(o.Owner);   // fort_defender_v1 DV41
+                winner = teams.Count == 0 ? Team.Neutral : teams.Min();
+                if (teams.Any(team => !AreAllied(winner, team)))
+                {
+                    if (!LocalSkirmishDefeat) return;
+                    winner = Team.Neutral;
+                }
+                if (LocalSkirmishDefeat && AreAllied(winner, LocalSkirmishPlayer)) winner = Team.Neutral;
+            }
+            GameOver = true; Winner = winner;
+            if (elimination >= 0)
+            {
+                // The replicas receive the same decisive fort even when several forts fall in one tick.
+                var finalFort = Events[elimination];
+                finalFort.flag = true;
+                Events[elimination] = finalFort;
+            }
+            Events.Add(new ZEvent { type = ZEventType.GameOver, value = winner != Team.Neutral ? (float)winner : -1 });
             if (EndFreezeDeviation) FreezeAfterGameOver();                                     // endgame_ui_v1 (DV10)
         }
+
+        internal static bool CountsForElimination(ZObject unit) =>
+            unit.IsUnit && unit.Owner != Team.Neutral && !unit.Destroyed && !unit.IsFortDefender;
 
         /// <summary>endgame_ui_v1 (DV10): production off, every unit on the map halts (queued orders dropped, targets released). Units in
         /// a step that Zod never interrupts (a force move, the inside of a repair / crane / fort entry) finish it. No events.</summary>
@@ -317,16 +505,38 @@ namespace OpenZ.Sim
 
         public bool StartBuilding(Team team, ZObject b, string unit)
         {
+            // OpenZ duel command: Build
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.Build, Unit = unit });
             if (!Owns(team, b)) return false;
-            bool ok = b.SetBuildingProduction(unit); if (ok) Emit(ZEventType.ProductionChanged, b); return ok;
+            bool ok = b.SetBuildingProduction(unit);
+            if (ok) { b.AiHelpFactoryFor = Team.Neutral; Emit(ZEventType.ProductionChanged, b); }
+            return ok;
         }
-        public bool StopBuilding(Team team, ZObject b)
+        public bool StopBuilding(Team team, ZObject b, bool clearQueue = true)
         {
+            // OpenZ duel command: StopBuild
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = clearQueue ? DuelOrderKind.StopBuild : DuelOrderKind.StopBuildKeepQueue });
             if (!Owns(team, b)) return false;
-            b.StopBuildingProduction(); Emit(ZEventType.ProductionChanged, b); return true;
+            b.StopBuildingProduction(clearQueue); b.AiHelpFactoryFor = Team.Neutral; Emit(ZEventType.ProductionChanged, b); return true;
+        }
+        public bool RestartBuilding(Team team, ZObject b, string unit)
+        {
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.RestartBuild, Unit = unit });
+            if (!Owns(team, b) || b.Destroyed || !ProductionUnits(b).Contains(unit)) return false;
+            return StopBuilding(team, b) && StartBuilding(team, b, unit);
+        }
+        public bool BuildShortcut(Team team, ZObject b, string unit)
+        {
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.BuildShortcut, Unit = unit });
+            if (!Owns(team, b) || b.Destroyed || !b.IsProducer || UnitLimitReached(team) || !ProductionUnits(b).Contains(unit)) return false;
+            if (b.Building && b.CurUnit == unit) return AddBuildingQueue(team, b, unit);
+            if (b.StoredCannons.Count > 0) return false;
+            return b.Building ? RestartBuilding(team, b, unit) : StartBuilding(team, b, unit);
         }
         public bool AddBuildingQueue(Team team, ZObject b, string unit)
         {
+            // OpenZ duel command: Queue
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.Queue, Unit = unit });
             if (!Owns(team, b)) return false;
             bool ok = !b.Building ? b.SetBuildingProduction(unit) : b.AddBuildingQueue(unit);
             if (ok) Emit(ZEventType.ProductionChanged, b); return ok;
@@ -334,16 +544,22 @@ namespace OpenZ.Sim
         /// <summary>DV21 command: the REPEAT toggle of a factory / fort the team owns.</summary>
         public bool SetBuildingRepeat(Team team, ZObject b, bool repeat)
         {
+            // OpenZ duel command: Repeat
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.Repeat, Enabled = repeat });
             if (!Owns(team, b) || !b.IsProducer) return false;
             b.RepeatProduction = repeat; Emit(ZEventType.ProductionChanged, b); return true;
         }
         public bool CancelBuildingQueue(Team team, ZObject b, int i, string unit)
         {
+            // OpenZ duel command: CancelQueue
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.CancelQueue, Index = i, Unit = unit });
             if (!Owns(team, b)) return false;
             bool ok = b.CancelBuildingQueue(i, unit); if (ok) Emit(ZEventType.ProductionChanged, b); return ok;
         }
         public bool SetRallyPoints(Team team, ZObject b, IList<ZWaypoint> pts)
         {
+            // OpenZ duel command: Rally
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.Rally, Points = new List<ZWaypoint>(pts).ToArray() });
             if (!Owns(team, b) || !b.IsProducer) return false;
             b.RallyPoints.Clear();
             foreach (var p in pts) b.RallyPoints.Add(new ZWaypoint { mode = WpMode.Move, refId = -1, x = p.x, y = p.y, attackTo = p.attackTo });   // MOVE only (zcore.cpp:189-194)
@@ -352,17 +568,35 @@ namespace OpenZ.Sim
 
         /// <summary>zcore.cpp:637-676: 2x2 tiles inside the zone shrunk by 16 px, overlapping nothing but robots/vehicles
         /// (fort turret spots may overlap their fort); no terrain check, no distance limit.</summary>
-        public bool CannonPlacable(ZObject b, int tx, int ty)
+        public bool CannonPlacable(ZObject b, int tx, int ty, bool allowReplacement = true) =>
+            CannonPlacable(b, tx, ty, allowReplacement, out _, out _);
+
+        static readonly (int x, int y)[] FortTurretSpots = { (16, 0), (16, 48), (112, 0), (112, 48) };
+
+        static bool IsFortTurretOffset(int x, int y) => (x == 16 || x == 112) && (y == 0 || y == 48);
+
+        bool CannonPlacable(ZObject b, int tx, int ty, bool allowReplacement, out ZObject fort, out ZObject outgoing)
         {
+            fort = outgoing = null;
             int x = tx * 16, y = ty * 16, right = x + 32, bottom = y + 32;
             if (tx < 0 || ty < 0 || tx > Map.width || ty > Map.height) return false;
             var z = ZoneOf(b); if (z == null) return false;
             if (x < z.X + 16 || y < z.Y + 16 || x + 32 > z.X + z.W - 16 || y + 32 > z.Y + z.H - 16) return false;
+            bool replace = allowReplacement && ReplaceFortTurrets;
             foreach (var o in Objects)
             {
                 if (o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) continue;
-                if (CannonNotPlacable(o, x, right, y, bottom)) return false;
+                if (!CannonNotPlacable(o, x, right, y, bottom))
+                {
+                    if (replace && o.IsFort && o.Owner == b.Owner && !o.Destroyed &&
+                        IsFortTurretOffset(x - o.LocX, y - o.LocY)) fort = o;
+                    continue;
+                }
+                if (!replace || outgoing != null || o.Kind != ZKind.Cannon || o.Owner != b.Owner ||
+                    o.Destroyed || o.KillAt >= 0 || o.LocX != x || o.LocY != y) return false;
+                outgoing = o;
             }
+            if (outgoing != null && fort == null) return false;
             if (!GunGroundOk(tx, ty)) return false;                                                    // DV80 gun ground: not on water, not on impassable ground (ZWorld.GunGround.cs)
             return true;
         }
@@ -373,11 +607,11 @@ namespace OpenZ.Sim
             if (o.IsFort)                                                                                   // bfort.cpp:534-548
             {
                 int lx = l - o.LocX, ly = t - o.LocY;
-                if ((lx == 16 || lx == 112) && (ly == 0 || ly == 48)) return false;
+                if (IsFortTurretOffset(lx, ly)) return false;
             }
             return WithinSelection(o, l, r, t, btm);
         }
-        bool AreaIsFortTurret(int tx, int ty)                                                               // zcore.cpp:678-699
+        internal bool AreaIsFortTurret(int tx, int ty)                                                      // zcore.cpp:678-699
         {
             int x = tx * 16, y = ty * 16;
             foreach (var o in Objects) if (o.IsFort && WithinSelection(o, x, x + 32, y, y + 32) && !CannonNotPlacable(o, x, x + 32, y, y + 32)) return true;
@@ -388,14 +622,44 @@ namespace OpenZ.Sim
         /// cap does not apply; on a fort turret spot it becomes non-ejectable.</summary>
         public ZObject PlaceCannon(Team team, ZObject b, int tx, int ty, int index = 0)
         {
+            // OpenZ duel command: PlaceCannon
+            if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.PlaceCannon, X = tx, Y = ty, Index = index }) ? b : null;
             if (!Owns(team, b) || index < 0 || index >= b.StoredCannons.Count) return null;
-            if (!CannonPlacable(b, tx, ty)) return null;
+            if (!DuelAllowsUnit(b.StoredCannons[index])) return null;
+            if (!CannonPlacable(b, tx, ty, true, out var fort, out var outgoing)) return null;
+            if (outgoing != null) ReplaceFortTurret(fort, outgoing);
             var type = b.StoredCannons[index]; b.StoredCannons.RemoveAt(index);
             var c = CreateObject("cannon", type, tx * 16, ty * 16, b.Owner);
             if (AreaIsFortTurret(tx, ty)) c.Ejectable = false;
             Emit(ZEventType.Created, c, b);
             Emit(ZEventType.CannonPlaced, c, b);
             return c;
+        }
+
+        void ReplaceFortTurret(ZObject fort, ZObject outgoing)
+        {
+            int bestDistance = int.MaxValue;
+            int bestX = 0, bestY = 0;
+            foreach (var (offsetX, offsetY) in FortTurretSpots)
+            {
+                int x = fort.LocX + offsetX, y = fort.LocY + offsetY;
+                int dx = x - outgoing.LocX, dy = y - outgoing.LocY;
+                int distance = dx * dx + dy * dy;
+                if (distance == 0 || distance >= bestDistance || !CannonPlacable(fort, x / 16, y / 16, allowReplacement: false))
+                    continue;
+                bestDistance = distance;
+                bestX = x;
+                bestY = y;
+            }
+            if (bestDistance == int.MaxValue)
+            {
+                FortDoorGuns.Remove(outgoing);
+                DeleteObject(outgoing);
+                return;
+            }
+            outgoing.SetCords(bestX, bestY);
+            outgoing.ZoneIndex = GetZoneIndex(bestX, bestY);
+            outgoing.Ejectable = false;
         }
     }
 }

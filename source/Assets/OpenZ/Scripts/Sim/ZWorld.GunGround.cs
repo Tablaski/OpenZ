@@ -4,8 +4,8 @@ namespace OpenZ.Sim
     /// Gun ground rule (deviation DV80). The Zod placement rule (ZCore::CannonPlacable, zcore.cpp:637-676) tests the zone and the
     /// objects in the way and ends on an empty "is it all over good terrain?" step, so a stored gun could be put into a river or
     /// on top of impassable ground. OpenZ closes that step: the four tiles of the 2x2 spot must be plain ground or road. A fort
-    /// tower spot is exempt (the gun stands on the fort). The check is one line at the end of ZWorld.CannonPlacable, so every
-    /// caller (the player's click, the placement overlay, tests) gets the same answer.
+    /// tower spot is exempt (the gun stands on the fort). ZWorld.CannonPlacable applies the ground check to player orders,
+    /// the placement overlay and AI orders.
     /// Also here: the reason why a spot is refused, for the player's notice. The yes or no always comes from CannonPlacable itself.
     /// </summary>
     public sealed partial class ZWorld
@@ -20,12 +20,13 @@ namespace OpenZ.Sim
         public bool GunGroundOk(int tx, int ty)
         {
             if (!GunGroundRule) return true;
+            bool jungle = IsOfficialJungleTerrain;
             bool ground = true;
             for (int j = 0; j < 2; j++)
                 for (int i = 0; i < 2; i++)
                 {
                     var c = Map.ClassAt(tx + i, ty + j);
-                    if (c != ZClass.Ground && c != ZClass.Road) ground = false;
+                    if ((c != ZClass.Ground && c != ZClass.Road) || jungle && Path.IsJungleRavineFloor(tx + i, ty + j)) ground = false;
                 }
             return ground || AreaIsFortTurret(tx, ty);                      // a fort tower spot: the gun stands on the fort, not on the ground
         }
@@ -53,7 +54,7 @@ namespace OpenZ.Sim
             {
                 for (int j = 0; j < 2; j++)
                     for (int i = 0; i < 2; i++)
-                        if (Map.ClassAt(tx + i, ty + j) == ZClass.Impassable) return GunSpot.RoughGround;
+                        if (Map.ClassAt(tx + i, ty + j) == ZClass.Impassable || Path.IsJungleRavineFloor(tx + i, ty + j)) return GunSpot.RoughGround;
                 return GunSpot.Water;
             }
             return GunSpot.Blocked;

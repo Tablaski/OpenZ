@@ -423,7 +423,7 @@ namespace OpenZ
             if (grenade && !robot) return false;
             var p = missile ? OzShuttleAim.AirAim(t, GroundAt(e.x, e.y) + Vector3.up * 0.25f, e.value) : t != null ? AimPointOf(t) : holdPoint;   // DV118: up to the flying shuttle
             if (missile && BoardingView.HatchExitAimAt(t, out var hatchShellAim)) p = hatchShellAim;           // 1.4 DV171 final fix: a held shell, rocket or grenade at a driver climbing out of a tank: aimed at his figure, as AimPointOf (View/BoardingView.VehicleExit.cs)
-            bool ballistic = missile && !grenade;
+            bool ballistic = missile && !grenade && !obj.UsesClassicMissileLauncher;
             float T = missile ? Mathf.Max(0.05f, e.value) : 0f, g = ballistic ? ProjectileGravity(wtype, IsRocket(wtype)) : 0f;
             float flightReal = T / Speed;
             float maxWait = grenade ? Mathf.Min(0.3f, 0.3f * flightReal) : missile ? Mathf.Min(0.8f, 0.6f * flightReal) : robot ? 0.5f : 0.35f;
@@ -440,6 +440,21 @@ namespace OpenZ
                 Count(eu, 0f, false, "kill shot, no hold"); Mark(p, ballistic, T, g); return false;
             }
             float err0 = ErrorTo(p, ballistic, T, g, grenade);
+            // A classic MLRS salvo cannot shorten its visible flight without changing its constant rocket speed.
+            // Field howitzers keep their displayed shot on the same clock as the reload across crew changes.
+            if (obj.UsesClassicMissileLauncher)
+            {
+                Count(ErrorTo(p, ballistic, T, g, grenade), 0f, false, "classic salvo");
+                Mark(p, ballistic, T, g);
+                return false;
+            }
+            if (ballistic && obj.Kind == ZKind.Cannon && obj.Type == "howitzer" && obj.Ejectable)
+            {
+                if (err0 > slew.tol && Snap(p, ballistic, T, g)) err0 = ErrorTo(p, ballistic, T, g, grenade);
+                Count(err0, 0f, false, "howitzer shot, no hold");
+                Mark(p, ballistic, T, g);
+                return false;
+            }
             if (robot && missile && !grenade && view.StanceHoldsFire) err0 = 180f;                    // robot_models_v2: the Tough still lowers the tube (tough_prepare)
             if (held.Count == 0 && err0 <= slew.tol) { Count(err0, 0f, false, "on target, no hold"); Mark(p, ballistic, T, g); return false; }
             held.Add(new Held { e = e, point = p, at = Time.time, maxWait = maxWait, ballistic = ballistic, grenade = grenade, T = T, g = g });
@@ -578,7 +593,7 @@ namespace OpenZ
                 if (obj.MissileSpeed > 0)
                 {
                     float dx = t.CenterX - obj.CenterX, dy = t.CenterY - obj.CenterY;
-                    ballistic = true; g = ProjectileGravity(wtype, IsRocket(wtype));
+                    ballistic = !obj.UsesClassicMissileLauncher; g = ballistic ? ProjectileGravity(wtype, IsRocket(wtype)) : 0f;
                     T = Mathf.Max(0.05f, Mathf.Sqrt(dx * dx + dy * dy) / obj.MissileSpeed);         // zdamagemissile.h CalcExplodeTime
                 }
             }
@@ -613,12 +628,9 @@ namespace OpenZ
             return null;
         }
 
-        OzFarUnits.Slot ozFarAim; bool ozScanDue;                                                       // 1.6 kit perf16_far_units (View/OzFarUnits.cs)
         void Update()
         {
             if (!view || obj == null || game == null) return;
-            if (OzFarUnits.HoldScan(view)) { ozScanDue = true; return; }                                // 1.6 kit perf16_far_units: a far unit's target scan waits; its first awake frame scans
-            if (ozScanDue) { ozScanDue = false; nextScan = 0f; }
             if ((nextScan -= Time.deltaTime) > 0) return;
             nextScan = 0.25f;
             predicted = view.Dying ? null : Predict();
@@ -630,11 +642,9 @@ namespace OpenZ
             if (!view || obj == null) { enabled = false; return; }
             if (view.Reacting) return;                                                                 // deaths_mech_v1: knocked down (the torso solve would twist the fall)
             if (view.Dying) { FlushHeld(); return; }                                                   // its last shots still leave the gun
-            if (OzFarUnits.Skip(ref ozFarAim, view, held.Count > 0, out float ozStep)) return;   // 1.6 kit perf16_far_units: a far gun turns on every 4th frame with the skipped time (never with shots held); off = Time.deltaTime
-            if (ozScanDue && !OzFarUnits.HoldScan(view)) { ozScanDue = false; nextScan = 0.25f; predicted = view.Dying ? null : Predict(); }   // 1.6 kit perf16_far_units: woken: its target scan now, before the gun turns
-            if (QuietStep(ozStep)) return;                                                    // vehicle_exit_jump part B: nobody inside (EXIT, sniped): the gun stands still and quiet from this frame (View/UnitAim.Quiet.cs)
-            if (RamLockStep(ozStep)) return;                                                  // 1.5 quick fix 14d (gate B10): rammed by a Mammoth: the turret locked on the hull through the flip (View/UnitAim.RamLock.cs)
-            float dt = ozStep;   // 1.6 kit perf16_far_units
+            if (QuietStep(Time.deltaTime)) return;                                                    // vehicle_exit_jump part B: nobody inside (EXIT, sniped): the gun stands still and quiet from this frame (View/UnitAim.Quiet.cs)
+            if (RamLockStep(Time.deltaTime)) return;                                                  // 1.5 quick fix 14d (gate B10): rammed by a Mammoth: the turret locked on the hull through the flip (View/UnitAim.RamLock.cs)
+            float dt = Time.deltaTime;
             VeteranMarks.AimSlew(obj, ref slew, ref vetBaseSlew, ref vetSlewOn);                       // veterancy_v1 DV12: veterans x1.35 slew
             if (robot) SolveRobot(dt);
             else

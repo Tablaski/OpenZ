@@ -43,6 +43,8 @@ namespace OpenZ.Sim
         /// <summary>DV171: a light, medium or heavy tank or the mech: the vehicles a driver enters through a roof hatch with a lid.</summary>
         public bool IsHatchVehicle => Kind == ZKind.Vehicle && HasLid && !IsShuttle && (Type == "light" || Type == ZMTank.Type || Type == "heavy" || Type == ZMTank.Mech || ZBigTanks.Is(Type));   // 1.5 DV180 / DV181: the big tanks' turret hatch
 
+        public bool SupportsDriverExit => IsHatchVehicle || (Kind == ZKind.Vehicle && Type == "crane");
+
         /// <summary>DV171: sim tick until which nobody climbs into this vehicle by himself (-1 = none).</summary>
         public long DriverOutLockUntilTick = -1;
         /// <summary>DV171: 30 s at Zod's 100 Hz server tick.</summary>
@@ -61,12 +63,13 @@ namespace OpenZ.Sim
         {
             sx = sy = -1; why = null;
             if (!ZWorld.VehicleExitDeviation) { why = "off in 'Zod exact'"; return false; }
-            if (!IsDriverExitVehicle) { why = "only a tank or the mech"; return false; }                       // 1.6 kit player16_reports cure 4: + the crane (ZWorld.CraneExitDeviation, Sim/ZWorld.PlayerReports16.cs); off = IsHatchVehicle
+            if (!SupportsDriverExit) { why = "only a tank, mech or crane"; return false; }
             if (World == null || Destroyed || KillAt >= 0) { why = "destroyed"; return false; }
             if (RamDoomed) { why = "destroyed"; return false; }                                           // 1.5 DV182: rammed by a Mammoth: no way out (Sim/ZObject.MammothRam.cs)
             if (Owner == Team.Neutral || Drivers.Count == 0) { why = "nobody inside"; return false; }
+            if (!World.DuelAllowsUnit(DriverType)) { why = "crew type excluded by lobby rules"; return false; }
             if (!World.IsHumanTeam(Owner)) { why = "a computer team's vehicle"; return false; }
-            if (CraneExitBusy) { why = ZWorld.DriverWhyCraneWork; return false; }                                // cure 4: a crane at work or in a ruin keeps its driver (DV141's rule; ZObject.CraneExitBusy)
+            if (Type == "crane" && CraneInRuin()) { why = ZWorld.DriverWhyFactory; return false; }
             if (!CanOverwriteWP() || PathInBuildingStage) { why = ZWorld.DriverWhyFactory; return false; }
             if (World.DriverStillClimbing(this)) { why = ZWorld.DriverWhyClimbing; return false; }               // fix round 4: the last driver let out of it is still held on its hull
             return World.DriverExitSpot(this, out sx, out sy, out why);
@@ -84,7 +87,7 @@ namespace OpenZ.Sim
         /// medium 520, heavy 670, mech 840. Fixed per type: integer ticks, deterministic, no view input. The view lands its figure on this tick
         /// (it moves and turns the landing until the arc clears the hull; none clears: a longer flight, LATE); the Play check measures the touch (H5). A
         /// change of these numbers is a kit change (vehicle_exit_jump kit/edits.py HOLDS). 0 = not a hatch vehicle.</summary>
-        public static int DriverOutHoldTicks(string type) => type == "light" ? 145 : type == ZMTank.Type ? 142 : type == "heavy" ? 136 : type == ZMTank.Mech ? 146 : type == ZBigTanks.Mammoth ? ZBigTanks.MammothExitHoldTicks : type == ZBigTanks.Bizon ? ZBigTanks.BizonExitHoldTicks : type == "crane" && ZWorld.CraneExitDeviation ? ZWorld.CraneExitHoldTicks : 0;   // 1.5 DV180 / DV181; 1.6 cure 4: the crane's cab-door exit (Sim/ZWorld.PlayerReports16.cs)
+        public static int DriverOutHoldTicks(string type) => type == "light" ? 145 : type == ZMTank.Type ? 142 : type == "heavy" ? 136 : type == ZMTank.Mech ? 146 : type == ZBigTanks.Mammoth ? ZBigTanks.MammothExitHoldTicks : type == ZBigTanks.Bizon ? ZBigTanks.BizonExitHoldTicks : 0;   // 1.5 DV180 / DV181
 
         /// <summary>DV171 (fix round 2): the vehicle this robot climbed out of and the DV132 out moment it got then (-1: none). The hold ends early
         /// only for that hold (an APC's or the shuttle's later hold has another out moment).</summary>
@@ -322,7 +325,7 @@ namespace OpenZ.Sim
             // ZSeparation.cs:614); RunOverTick needs a driver (ZWorld.RunOver.cs:58); ShuttleStep is the shuttle's only (ZObject.cs:175).
             v.DriverOutLockUntilTick = TickIndex + ZObject.DriverOutLockTicks;      // nobody climbs in by himself for 30 s
             DriverOutCrewsWalk(v);                                                  // fix round 5: an L17 start crew already on its way to v walks to the spot next to it instead (DV59's walk)
-            if (ExitWalkHoldOn)
+            if (ExitWalkHoldOn && v.IsHatchVehicle)
             {   // fix round 2, DV132's hold: his figure is still on the hull or in the air (no step, no shot; fix round 4: a target all the same, DriverOutTarget) until it lands (vehicle_exit_jump)
                 double outAt = Time + ZObject.DriverOutHoldTicks(v.Type) * ZConst.TICK;
                 foreach (var m in squad) { m.ExitOutAt = outAt; m.DriverOutFromId = v.Id; m.DriverOutAt = outAt; ExitWalksSet++; }

@@ -29,11 +29,10 @@ namespace OpenZ
             => z.AddLight(Mp(at), color, power * flashK, range * k, life * sk, decayPow, flicker, whiteHot);
         void GroundL(Vector3 flat, float s, bool electro = false, bool blast = false) => z.GroundLight(Mp(flat), s, electro, blast, k);
         void ScorchL(Vector3 at, float s, int priority = 1)
-        {   // 1.6 kit ue16_arctic_backdrop_fix1 (code review 7 Dec): on the Unit editor's Arctic floor only a BLAST presses a hollow into the snow, as on level 10;
-            // this explosion's impact / destruction scorch (priority 1, 2) says so, its small contact scorches (0) and every other scorch
-            // of the game (a burning hull's stain, a laser miss) leave level 10's soft mark only. The flag is read by OzUeArctic.ScorchOnSnow.
+        {
             OzUeArctic.ScorchIsBlast = priority >= 1;
-            try { z.Scorch(Mp(at), s * k, priority); } finally { OzUeArctic.ScorchIsBlast = false; }
+            try { z.Scorch(Mp(at), s * k, priority); }
+            finally { OzUeArctic.ScorchIsBlast = false; }
         }
         void UeRingL(Vector3 flat, float radiusM, float life, float delay, Color color) => z.UeRing(Mp(flat), radiusM * k, life * sk, delay * sk, color);
     }

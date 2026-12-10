@@ -287,19 +287,6 @@ namespace OpenZ
 
         int CountExp2Channels() { int n = 0; foreach (var k in channels.Keys) if (k.StartsWith("exp2_")) n++; return n; }
 
-        /// <summary>1.6 kit perf16_exp2_warm (View/OzExp2Warm.cs, switch OzExp2Warm.On): EnsureExp2 run ahead, in the level's first
-        /// frames: the same channels and lights (emitting nothing, lights off), only made before the match instead of in the frame of
-        /// the first big explosion. Returns the ms of work, -1 = nothing built (no effect player yet, or built already).</summary>
-        public static double WarmExp2()
-        {
-            var z = I; if (!z || !z.enabled || z.e2Ready || !z.fxShader) return -1;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            z.EnsureExp2();
-            return sw.Elapsed.TotalMilliseconds;
-        }
-        /// <summary>Checks: the big explosion's channels exist.</summary>
-        public static bool Exp2Built => I && I.e2Ready;
-
         // ------------------------------------------------------------------------------------------------ L11 lights
         sealed class E2Light { public Light l; public float age = 99f, life, peak, refreshAt = -1f; public float[] curve; }
         readonly List<E2Light> e2Lights = new List<E2Light>();
@@ -401,7 +388,6 @@ namespace OpenZ
         public bool Exp2(Vector3 at, float U, Exp2Kind k, int id, float s, FxBlastKind kind, bool overlay = false, bool vehicle = false)
         {
             if (!enabled || k == Exp2Kind.None) return false;
-            if (!e2Ready) { var ozSw = System.Diagnostics.Stopwatch.StartNew(); EnsureExp2(); Debug.Log("[OpenZ Perf] exp2 channels built at the first big explosion: " + ozSw.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms in that frame"); }   // 1.6 kit perf16_exp2_warm: log only
             EnsureExp2();
             if (e2Core[2] == null) return false;
             if (id < 0) id = ++serial;

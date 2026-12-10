@@ -103,9 +103,9 @@ namespace OpenZ.EditorTools
         {
             int n = OzUeBackdrop.StyleCount;
             // S1
-            Check((n == 12 || n == 13) && OzUeBackdrop.Names.Length >= n && OzUeBackdrop.Notes.Length >= n && OzUeBackdrop.Looks.Length >= n && OzUeBackdrop.FirstLight == 10,   // 1.6 kit ue16_arctic_backdrop: + 13 Arctic
+            Check(n == 12 && OzUeBackdrop.Names.Length == n && OzUeBackdrop.Notes.Length == n && OzUeBackdrop.Looks.Length == n && OzUeBackdrop.FirstLight == 10,
                   $"S1 style count {n} (names {OzUeBackdrop.Names.Length}, notes {OzUeBackdrop.Notes.Length}, looks {OzUeBackdrop.Looks.Length}), first light style {OzUeBackdrop.FirstLight + 1}");
-            bool lightOk = (n == 12 || n == 13) && OzUeBackdrop.Looks[10].light && OzUeBackdrop.Looks[11].light && OzUeBackdrop.Names[10] == "Snow field" && OzUeBackdrop.Names[11] == "Desert dunes";
+            bool lightOk = n == 12 && OzUeBackdrop.Looks[10].light && OzUeBackdrop.Looks[11].light && OzUeBackdrop.Names[10] == "Snow field" && OzUeBackdrop.Names[11] == "Desert dunes";
             for (int i = 0; i < 10 && i < n; i++) lightOk &= !OzUeBackdrop.Looks[i].light;
             Check(lightOk, $"S1 styles 1..10 dark, 11 {Nm(10)} and 12 {Nm(11)} light");
             // S2
@@ -146,7 +146,7 @@ namespace OpenZ.EditorTools
             for (int i = 0; i < OzUeBackdrop.FirstLight && i < n; i++) if (big[i] != null) depthOf[i] = LineDepth(big[i], false);
             for (int i = OzUeBackdrop.FirstLight; i < n; i++)
             {
-                if (big[i] == null || i == OzUeArctic.Style) continue;   // 1.6 kit ue16_arctic_backdrop: 13 Arctic is level 10's real snow, not a line-drawn floor (its own lines: OzUeArctic.SelfCheck)
+                if (big[i] == null) continue;
                 var px = big[i].GetPixels32();
                 var Ls = px.Select(p => Lstar(p)).OrderBy(v => v).ToArray();
                 float med = Ls[Ls.Length / 2], depth = LineDepth(big[i], true);
@@ -176,19 +176,14 @@ namespace OpenZ.EditorTools
             SavedIndex();
             // S7
             float h2 = OzUeBackdropMenu.Height(2), h3 = OzUeBackdropMenu.Height(3);
-            bool arc = OzUeArctic.On;                                                                       // 1.6 kit ue16_arctic_backdrop_fix1: 13 styles + the three Arctic rows; five layouts, the popover above the bottom bar
-            Check(Mathf.Abs(h2 - (arc ? 1061.6875f : 864.875f)) < 0.01f && Mathf.Abs(h3 - (arc ? 826.75f : 637f)) < 0.01f,
-                  $"S7 popover heights: 2 columns {h2:0.###} u ({(arc ? "1061.688: 13 styles and the three Arctic rows" : "864.875")}), 3 columns {h3:0.###} u ({(arc ? "826.75" : "637, as with 10 styles")}; 1.5 kit ue_bottom_left_r10: + the 36 u VIEW header)");
-            if (arc)
-                Check(Mathf.Abs(OzUeBackdropMenu.Height(OzUeBackdropMenu.Lays[2]) - 640.75f) < 0.01f && Mathf.Abs(OzUeBackdropMenu.Height(OzUeBackdropMenu.Lays[3]) - 476.125f) < 0.01f && Mathf.Abs(OzUeBackdropMenu.Height(OzUeBackdropMenu.Lays[4]) - 360.75f) < 0.01f,
-                      $"S7 the short layouts: 4 columns {OzUeBackdropMenu.Height(OzUeBackdropMenu.Lays[2]):0.###} u (640.75), 5 columns {OzUeBackdropMenu.Height(OzUeBackdropMenu.Lays[3]):0.###} u (476.125), 7 columns {OzUeBackdropMenu.Height(OzUeBackdropMenu.Lays[4]):0.###} u (360.75)");
+            Check(Mathf.Abs(h2 - 864.875f) < 0.01f && Mathf.Abs(h3 - 637f) < 0.01f, $"S7 popover heights: 2 columns {h2:0.###} u (864.875), 3 columns {h3:0.###} u (637, as with 10 styles; 1.5 kit ue_bottom_left_r10: + the 36 u VIEW header)");
             foreach (var cs in UI_OzUeControlsRoot_CheckSizes())
             {
                 const float topY = 56f + 28f + 8f;                                                         // under the gear (OzUeBackdropMenu: the default gear rect 17,56 28x28 + 8 u)
-                var lay = OzUeBackdropMenu.Lays[OzUeBackdropMenu.Pick(topY, cs.x, cs.y)]; int cols = lay.cols; float ph = OzUeBackdropMenu.Height(lay), pw = lay.w;
-                float py = OzUeBackdropMenu.TopFor(topY, cs.y, ph);
-                Check(py + ph <= cs.y - OzUeBottomLayout.Gap + 0.01f && pw <= cs.x - 2f * OzUeBottomLayout.Gap && (!arc || py + ph <= cs.y - OzUeBackdropMenu.BarTop + 0.01f),
-                      $"S7 canvas {cs.x:0} x {cs.y:0} u: {cols} columns, {pw:0} x {ph:0.#} u at y {py:0.#}, inside the canvas{(arc ? " and above the bottom bar" : "")}");
+                int cols = topY + h2 + 12f > cs.y ? 3 : 2; float ph = cols == 3 ? h3 : h2, pw = cols == 3 ? OzUeBackdropMenu.Width3 : OzUeBackdropMenu.Width2;
+                float py = Mathf.Min(topY, Mathf.Max(OzUeBottomLayout.Gap, cs.y - ph - OzUeBottomLayout.Gap));
+                Check(py + ph <= cs.y - OzUeBottomLayout.Gap + 0.01f && pw <= cs.x - 2f * OzUeBottomLayout.Gap,
+                      $"S7 canvas {cs.x:0} x {cs.y:0} u: {cols} columns, {pw:0} x {ph:0.#} u at y {py:0.#}, inside the canvas");
             }
             // S8
             Check(!OzUeHooks.DarkMarks || EditorApplication.isPlaying, $"S8 OzUeHooks.DarkMarks {OzUeHooks.DarkMarks} outside the playground (false: the levels' rings and dots stay as they are)");
@@ -245,17 +240,16 @@ namespace OpenZ.EditorTools
                 foreach (int v in new[] { -3, 0, 3, 7, 9, 10, 11, 12, 99 })
                 {
                     PlayerPrefs.SetInt(key, v); fl.SetValue(null, false);                                    // a restart: the next read loads the saved value
-                    int s = OzUeBackdrop.Style, want = v == OzUeArctic.Style && !OzUeArctic.On ? OzUeDust.SnowStyle : Mathf.Clamp(v, 0, OzUeBackdrop.StyleCount - 1);   // 1.6 kit ue16_arctic_backdrop_fix1: a saved 13 = Arctic (Snow field with the Arctic switch off)
+                    int s = OzUeBackdrop.Style, want = Mathf.Clamp(v, 0, OzUeBackdrop.StyleCount - 1);
                     bool same = s == want && (v < 0 || v > 9 || OzUeBackdrop.Names[s] == OldNames[v]);
                     all &= same; got.Append($" {v}->{s + 1}{(same ? "" : " (WRONG)")}");
                 }
                 Check(all, "S6 saved oz_ue_backdrop after a restart (saved -> style):" + got + "; a 1.2 save 0..9 keeps its style and name");
                 PlayerPrefs.SetInt(key, 4); fl.SetValue(null, false);
                 OzUeBackdrop.SetStyle(10); int a = OzUeBackdrop.Style; fl.SetValue(null, false); int a2 = OzUeBackdrop.Style;
-                int count = OzUeBackdrop.StyleCount;                                                        // 1.6 kit ue16_arctic_backdrop_fix1: 13 styles (12 with the Arctic switch off): the wrap is tested at the list's real ends
-                OzUeBackdrop.SetStyle(count); int b = OzUeBackdrop.Style;
+                OzUeBackdrop.SetStyle(12); int b = OzUeBackdrop.Style;
                 OzUeBackdrop.SetStyle(-1); int c = OzUeBackdrop.Style;
-                Check(a == 10 && a2 == 10 && b == 0 && c == count - 1, $"S6 a pick of 11 is saved and read back after a restart ({a + 1}, {a2 + 1}); SetStyle({count}) -> {b + 1}, SetStyle(-1) -> {c + 1} (wraps round the {count} styles)");
+                Check(a == 10 && a2 == 10 && b == 0 && c == 11, $"S6 a pick of 11 is saved and read back after a restart ({a + 1}, {a2 + 1}); SetStyle(12) -> {b + 1}, SetStyle(-1) -> {c + 1} (wraps)");
             }
             finally
             {

@@ -21,7 +21,7 @@ namespace OpenZ.EditorTools
     ///    settings as the Windows release build, for this build only (restored afterwards);
     ///  * needs the editor's Linux build module (Linux Build Support, Mono); this file only names the core build target, so it
     ///    also compiles in an editor without that module (the menu items then say the module is missing);
-    ///  * output: release\OpenZ_&lt;tag&gt;_linux_EXPERIMENTAL\OpenZ.x86_64 (+ OpenZ_Data, UnityPlayer.so), and NEXT to that folder
+    ///  * output: builds\experimental\OpenZ_&lt;tag&gt;_linux_EXPERIMENTAL\OpenZ.x86_64 (+ OpenZ_Data, UnityPlayer.so), and NEXT to that folder
     ///    the build record OpenZ_&lt;tag&gt;_linux_EXPERIMENTAL_BUILD_INFO.txt. The header of the built program is read back: it must
     ///    be a 64-bit x86-64 ELF file, else the build counts as not usable;
     ///  * 1.3 item 31 (GitHub issue 2): the graphics list Vulkan first, OpenGL Core second, for this build only (restored afterwards).
@@ -40,7 +40,7 @@ namespace OpenZ.EditorTools
         const string ProgramName = "OpenZ.x86_64";
         static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L07_Volcanic", "L10_TheWall", "L16_Jungle", "L17_CarPark", "L18_BridgeGame" };
 
-        static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../../../.."));
+        static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
         static bool ModuleSeen => BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneLinux64);
 
         [MenuItem("OpenZ/Linux experimental/1 Switch the editor to Linux", false, 70)]
@@ -117,7 +117,7 @@ namespace OpenZ.EditorTools
             UnityEditor.SceneManagement.EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
             DateTime now = DateTime.Now;
             string tag = OzVersion.Tag(now);
-            string relRoot = Path.Combine(JobRoot, "release");
+            string relRoot = Path.Combine(JobRoot, "builds", "experimental");
             string dir = Path.Combine(relRoot, "OpenZ_" + tag + FolderSuffix);
             string record = dir + "_BUILD_INFO.txt";
             Directory.CreateDirectory(relRoot);
@@ -156,7 +156,7 @@ namespace OpenZ.EditorTools
             try
             {
                 PlayerSettings.companyName = OpenZReleaseBuild.ReleaseCompany;
-                PlayerSettings.bundleVersion = tag;
+                PlayerSettings.bundleVersion = OzForkVersion.Number;
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);                // item 31: Vulkan first, OpenGL Core as the fallback
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLCore });
                 OpenZReleaseBuild.Building = true;
@@ -187,7 +187,7 @@ namespace OpenZ.EditorTools
             info.AppendLine("usable: " + (usable ? "yes" : "NO"));
             info.AppendLine($"time: {now:yyyy-MM-dd HH:mm}  duration: {s.totalTime}");
             info.AppendLine($"errors: {s.totalErrors}, warnings: {s.totalWarnings}");
-            info.AppendLine($"options: {s.options} (non-development), define {OpenZReleaseBuild.Define}, company {OpenZReleaseBuild.ReleaseCompany}, bundleVersion {tag} (restored to '{oldCompany}' / '{oldVersion}')");
+            info.AppendLine($"options: {s.options} (non-development), define {OpenZReleaseBuild.Define}, company {OpenZReleaseBuild.ReleaseCompany}, bundleVersion {OzForkVersion.Number} (restored to '{oldCompany}' / '{oldVersion}')");
             info.AppendLine("scenes: " + string.Join(", ", scenes.Select(Path.GetFileNameWithoutExtension)));
             info.AppendLine($"target: {s.platform}");
             info.AppendLine("program header: " + elf);

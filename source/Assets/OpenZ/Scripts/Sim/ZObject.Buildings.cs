@@ -36,6 +36,7 @@ namespace OpenZ.Sim
 
         // ---- repair station (brepair.cpp)
         public bool RepairingUnit; public double RepairTime;
+        internal Team RepairTeam;
         public string RepairType, RepairDriverType; public readonly List<int> RepairDrivers = new List<int>();
         public readonly List<ZWaypoint> RepairWaypoints = new List<ZWaypoint>();
 
@@ -111,18 +112,23 @@ namespace OpenZ.Sim
         public bool GetRepairCenter(out int x, out int y) { x = LocX + 32; y = LocY + 32; return Type == "repair"; }
 
         // ------------------------------------------------------------------ rules
-        public bool CanEnterFort(Team team) => IsFort && team != Owner && !Destroyed;                     // bfort.cpp:483-489
+        public bool CanEnterFort(Team team) => IsFort && team != Owner && !Destroyed && World?.AreAllied(team, Owner) != true;                     // bfort.cpp:483-489
         public bool CanBeRepairedByCrane(Team team) =>                                                     // zobject.cpp:4494-4504
             Kind == ZKind.Building && !IsFort &&
             (Destroyed ? ZWorld.CraneAnyRuinDeviation || Owner == Team.Neutral || team == Owner            // DV74: a destroyed building / bridge in any zone (Zod: own or neutral)
                        : (Owner == Team.Neutral || team == Owner) && ZWorld.CraneFixDeviation && Health < MaxHealth && GetCraneCenter(out _, out _));   // DV61: a damaged standing one too (own or neutral)
         public bool CanBeRepaired() => Kind == ZKind.Vehicle && !Destroyed && Health < MaxHealth;        // zvehicle.cpp:170-176
-        public bool CanRepairUnit(Team team) => Type == "repair" && Owner != Team.Neutral && team == Owner && !Destroyed;   // brepair.cpp:473-480
+        internal bool ProvidesRadarTo(Team team) => Kind == ZKind.Building && Type == "radar" &&
+            Owner != Team.Neutral && (Owner == team || World?.AreAllied(team, Owner) == true) && !Destroyed && KillAt < 0;
+
+        public bool CanRepairUnit(Team team) => Type == "repair" && Owner != Team.Neutral && (team == Owner || World?.AreAllied(team, Owner) == true) && !Destroyed;   // brepair.cpp:473-480
 
         // ------------------------------------------------------------------ production (zbuilding.cpp)
         /// <summary>zbuilding.cpp:633-667: T = base * (1 - 0.5 z) * (1 + 1.25 (1 - hp/max)), from the ORIGINAL start time.</summary>
         public double BuildTimeModified(int baseSeconds)
         {
+            // OpenZ duel hook: production policy belongs to the match.
+            if (World?.HasDuelRules == true || World?.HasSkirmishProduction == true) return World.DuelBuildSeconds(this, baseSeconds);
             double z = Math.Max(0, Math.Min(1, ZoneOwnage));
             double t = baseSeconds - baseSeconds * 0.5 * z;
             double hp = MaxHealth > 0 ? (double)Health / MaxHealth : 1;
@@ -138,6 +144,8 @@ namespace OpenZ.Sim
         /// <summary>zbuilding.cpp:621-631: only when the fraction really changed.</summary>
         public void ResetBuildTime(double zoneOwnage)
         {
+            // OpenZ duel hook: preserve work already completed.
+            if (DuelResetZoneBuildTime(zoneOwnage)) return;
             if (zoneOwnage == ZoneOwnage) return;
             ZoneOwnage = zoneOwnage;
             RecalcBuildTime();
@@ -150,7 +158,7 @@ namespace OpenZ.Sim
             if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: no build clock on a ruin, so nothing comes out of it when it is rebuilt (Sim/ZWorld.RuinProduction.cs)
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10): no production after the win
             if (unit == CurUnit) return false;
-            if (!ZBuildLists.InList(Type, BuildLevel, unit)) return false;
+            if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
             CurUnit = unit; Building = true; BInit = World.Time;
             RecalcBuildTime();
             if (Queue.Count == 0 && !ZWorld.FifoQueueDeviation) Queue.Add(unit);                           // the repeat copy (Zod; DV21 repeats by flag)
@@ -162,7 +170,7 @@ namespace OpenZ.Sim
             if (Owner == Team.Neutral || !IsProducer || Queue.Count >= MAX_QUEUE_ITEMS) return false;
             if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: a ruin queues nothing either
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10)
-            if (!ZBuildLists.InList(Type, BuildLevel, unit)) return false;
+            if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
             if (pushToFront && !ZWorld.FifoQueueDeviation) Queue.Insert(0, unit); else Queue.Add(unit);   // DV21: first in, first out
             return true;
         }
@@ -180,7 +188,7 @@ namespace OpenZ.Sim
         public bool SetBuildingDefaultProduction()
         {
             if (!IsProducer || Building || CurUnit != null) return false;
-            var list = ZBuildLists.For(Type, BuildLevel);
+            var list = World.ProductionUnits(this);
             return list.Count > 0 && SetBuildingProduction(list[0]);
         }
         /// <summary>zbuilding.cpp:477-506: pop the front item and start it (it repeats when it was the last one).</summary>
@@ -212,7 +220,7 @@ namespace OpenZ.Sim
             BuildUnitType = null; RepairUnitReady = false;
             if (IsProducer && Building && CurUnit != null && Owner != Team.Neutral && time >= BFinal && !World.UnitLimitReached(Owner)
                 && !(World.GameOver && ZWorld.EndFreezeDeviation))                                   // endgame_ui_v1 (DV10): nothing is built after the win
-                BuildUnitType = CurUnit;
+                if (World.DuelAllowsUnit(CurUnit)) BuildUnitType = CurUnit;
             if (Type == "repair" && ZWorld.RepairInPlaceDeviation) RepairBayTick(time);
             else if (Type == "repair" && RepairingUnit && time >= RepairTime) { RepairingUnit = false; RepairUnitReady = true; }
             if (IsFort) { ProcessFortGun(time); FortDefenderStep(time); }                                  // DV7 fort gun (OpenZ); fort_defender_v1 DV41 roof defender
@@ -222,6 +230,7 @@ namespace OpenZ.Sim
         public bool SetRepairUnit(ZObject unit)
         {
             if (unit == null || RepairingUnit || !CanRepairUnit(unit.Owner)) return false;
+            RepairTeam = unit.Owner;
             RepairType = unit.Type; RepairDriverType = unit.DriverType;
             RepairDrivers.Clear(); RepairDrivers.AddRange(unit.Drivers);
             RepairCrew = unit.CrewOf();                                                                    // veterancy_v1 DV12
@@ -396,8 +405,8 @@ namespace OpenZ.Sim
                     break;
                 case Stage.Wait:
                     if (!t.GetRepairCenter(out int cx, out int cy)) { KillWP(); return; }
+                    RepairApronPoint(t, ref cx, ref cy);
                     if (ZWorld.RepairInPlaceDeviation) { if (t.RepairingUnit || t.BayTakenFor(this)) break; t.RepairOccupantId = Id; }   // DV62: claim the bay before driving in (no two in the bay)
-                    RepairApronPoint(t, ref cx, ref cy);                                                   // 1.6 kit repair16_station: a big tank stops on the apron at the door (Sim/ZObject.RepairApron.cs); switch off = the pad
                     cur.stage = Stage.EnterBuilding; SetTarget(cx, cy); SetVelocity();
                     break;
                 default: KillWP(); break;

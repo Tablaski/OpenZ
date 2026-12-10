@@ -18,6 +18,8 @@ namespace OpenZ
         const int RoomyRows = 9;
         const float OptW = 600f;                                                                              // panel units; x optionsScale on the canvas
         int optTab; RectTransform optMainPage;
+        OzGraphicsQualityButtons graphicsQuality;
+        OzHoverSounds hoverSounds;
         readonly List<HudButton> optTabBtns = new List<HudButton>();
 
         /// <summary>BuildOptions: the page for MAIN's fixed controls (difficulty, volume sliders), moved down to clear the tab strip.</summary>
@@ -31,13 +33,15 @@ namespace OpenZ
         /// Returns the plate height: the tallest tab.</summary>
         float BuildOptTabs(RectTransform p)
         {
-            float x = OzLayout.OptX, w = OptW - 2 * OzLayout.OptX, tallest = 0f; int n = OzSettingTips.TabNames.Length;
+            float x = OzLayout.OptX, w = OptW - 2 * OzLayout.OptX, tallest = 530f; int n = OzSettingTips.TabNames.Length;
             float bw = (w - OzLayout.OptTabGap * (n - 1)) / n;
             optTabBtns.Clear();
             for (int i = 0; i < n; i++)
             {
                 int id = i;
-                var b = HudButton.Make(p, "Tab" + i, OzSettingTips.TabNames[i], new Vector2(bw, OzLayout.OptTabH), HudButtonKind.Small, 11, 0.14f);
+                string label = OzSettingTips.TabNames[i];
+                var b = HudButton.Make(p, "Tab" + i, label, new Vector2(bw, OzLayout.OptTabH), HudButtonKind.Small, 11, 0.14f);
+                OzForkOptions.Highlight(b, label);
                 b.Rt.Place(new OzRect(x + i * (bw + OzLayout.OptTabGap), OzLayout.OptTabY, bw, OzLayout.OptTabH));
                 AddHot(b.Rt, View.Main, () => ShowOptTab(id), null, b, "ui_tab_switch", Side.Options);
                 optTabBtns.Add(b);
@@ -46,7 +50,7 @@ namespace OpenZ
             for (int tab = 0; tab < n; tab++)
             {
                 var rows = toggles.FindAll(t => t.tab == tab);
-                rows.Sort((r1, r2) => { int o = OzSettingTips.TabOrder(r1.label).CompareTo(OzSettingTips.TabOrder(r2.label)); return o != 0 ? o : toggles.IndexOf(r1).CompareTo(toggles.IndexOf(r2)); });
+                rows.Sort((r1, r2) => { int o = OzForkOptions.Compare(r1.label, r2.label); return o != 0 ? o : toggles.IndexOf(r1).CompareTo(toggles.IndexOf(r2)); });
                 float top = tab == OzSettingTips.TabMain ? OzLayout.OptToggleY0 + OzLayout.OptTabShift : OzLayout.OptTabRowY0;
                 float step = OzLayout.OptToggleStep, rowH = OzLayout.OptToggleH;
                 if (rows.Count > RoomyRows) { step = OzLayout.OptToggleStep * (RoomyRows - 1) / (rows.Count - 1); rowH = Mathf.Min(rowH, step - 4f); }   // v1.3: more rows than fit: the tab keeps a 9-row tab's height
@@ -61,7 +65,9 @@ namespace OpenZ
         void ShowOptTab(int tab)
         {
             optTab = tab; dragging = null;
-            foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab);
+            foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
+            if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
+            if (tab == OzSettingTips.TabMain) hoverSounds.Refresh();
             if (optMainPage) optMainPage.gameObject.SetActiveFast(tab == OzSettingTips.TabMain);
             for (int i = 0; i < optTabBtns.Count; i++) SetSelected(optTabBtns[i], i == tab);
         }

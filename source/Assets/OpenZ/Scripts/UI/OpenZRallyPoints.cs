@@ -10,15 +10,14 @@ namespace OpenZ
     /// Factory rally points, Zod style. The Sim already stores and applies them (ZWorld.SetRallyPoints keeps MOVE waypoints
     /// only, zcore.cpp:189-194; RulesSideEffects appends them after the new unit's FORCE_MOVE out of the door,
     /// zserver.cpp:1240-1256); this component is the player side:
-    ///  - Zod's own gesture (zplayer.cpp:2866-2878, zplayer_events.cpp:390-429, 596-603): with a production window open and
-    ///    NOTHING selected, right-click the map or the minimap = rally point (MOVE_WP, attack_to = true). Hold Shift to chain
+    ///  - With a production window open, right-click the map or the minimap to set a rally point (MOVE_WP, attack_to = true). Hold Shift to chain
     ///    several; releasing Shift sends the chain. Each send replaces the factory's whole rally list.
     ///  - The production window's SET RALLY button arms a rally tool: the next left click on the map or minimap sets the
     ///    point even while units stay selected (Shift+clicks chain, Esc cancels); CLEAR removes the rally list.
     ///  - Display like Zod (zplayer.cpp:2143-2145, zobject.cpp:1135-1206: drawn while the window is open, from the unit
     ///    creation point inside the building to the exit, then through every rally point): marching dots, a team flag on
     ///    each point, a pulsing ring on the last one, a ghost flag under the pointer while the tool is armed. UI kit rule
-    ///    (UI_STYLE_GUIDE.md 1.1 / 9.9): world marks are INK white with a dark keyline, never amber (the L02 sand is amber);
+    ///    The route uses green dots with a dark keyline, and the rings use INK white.
     ///    the RALLY chip on the last point is drawn by OpenZUnitOverlay.
     /// <c></c>
     ///    ("OpenZ.OpenZRallyPoints") and stands by while it exists, so rally input and drawing happen once. Keep the name.
@@ -41,7 +40,7 @@ namespace OpenZ
 
         OpenZHud hud; ZGame game; ZWorld W => game ? game.World : null;
         readonly List<ZWaypoint> pending = new List<ZWaypoint>(); ZObject pendingFor;
-        Material dotMat, ringMat, poleMat, flagMat, ghostMat, keyMat;
+        Material dotMat, previewDotMat, ringMat, poleMat, flagMat, ghostMat, keyMat;
         Mesh dot, ring, pole, pennant;
         float pulseAt = -10f; Vector3 pulsePos;
 
@@ -54,10 +53,11 @@ namespace OpenZ
             var shader = so && so.overlayMaterial ? so.overlayMaterial.shader : Shader.Find("OpenZ/Overlay");   // the scene's overlay material keeps the shader in builds
             if (!shader) shader = Shader.Find("Sprites/Default");
             Material M(Color c, float zTest) { var m = new Material(shader) { name = "RallyOverlay" }; if (m.HasProperty("_Color")) m.SetColor("_Color", c); else m.color = c; if (m.HasProperty("_ZTest")) m.SetFloat("_ZTest", zTest); return m; }
-            dotMat = M(HudStyle.WithA(OzUi.Ink, 0.9f), 8);                                               // INK in world space (guide 1.1 rule 2)
+            dotMat = M(HudStyle.WithA(OzUi.Go, 0.9f), 8);
+            previewDotMat = M(HudStyle.WithA(OzUi.Go, 0.45f), 8);
             ringMat = M(OzUi.Ink, 8);
             ghostMat = M(HudStyle.WithA(OzUi.Ink, 0.45f), 8);
-            keyMat = M(new Color(0.03f, 0.035f, 0.04f, 0.7f), 8);                                        // the dark keyline under every INK mark
+            keyMat = M(new Color(0.03f, 0.035f, 0.04f, 0.7f), 8);
             poleMat = M(HudStyle.Ink, 4);
             flagMat = M(HudStyle.TeamUi(h.Player), 4);
             dot = Disc(0f, 1f, 14); ring = Disc(0.8f, 1f, 40);
@@ -123,7 +123,7 @@ namespace OpenZ
 
         void Update()
         {
-            if (hud == null || W == null) return;
+            if (hud == null || W == null || hud.IsReplayViewer) return;
             var b = Building;
             if (b != null || showAllInWorld) UpdatePennant();
             if (b == null)
@@ -137,9 +137,8 @@ namespace OpenZ
             var m = Mouse.current; var kb = Keyboard.current; if (m == null) return;
             Vector2 mp = hud.Pointer; bool shift = kb != null && kb.shiftKey.isPressed;
             bool overUi = hud.PointerOverUi;
-            // Zod: right release on the map, production window open, nothing selected (tested before PlayerInput sent its orders)
-            if (OzRightDrag.Click(m, OzRightDrag.SiteBuildRally) && !overUi && (OzSelect16.RightForMenu(hud.input.Selection.Count) || hud.SelectionCountBeforeInput == 0 && hud.input.Selection.Count == 0)   // 1.4: a drag sets no rally point; 1.6 kit select16_building: the open menu owns the right-click (View/OzSelect16.cs)
-                && hud.input.Placing == null && PointerGround(mp, out var rp))
+            if (OzSelect16.MenuOwnsRight(hud) && OzRightDrag.Click(m, OzRightDrag.SiteBuildRally) &&
+                !overUi && PointerGround(mp, out var rp))
                 AddPoint(rp.x, rp.y, shift);
             // rally tool: this left press was captured by the HUD, PlayerInput never saw it
             if (Armed && m.leftButton.wasReleasedThisFrame && hud.PressCapture == OpenZHud.Capture.Rally && PointerGround(mp, out var lp))
@@ -179,7 +178,7 @@ namespace OpenZ
                 route.Add(exit);
                 int first = route.Count;
                 for (int wi = 0; wi < list.Count; wi++) { var w = list[wi]; route.Add(Ground(w.x, w.y)); }  // index loop: no boxed enumerator per frame
-                var dm = pend != null ? ghostMat : dotMat; var fm = pend != null ? ghostMat : flagMat;      // unsent Shift chain = ghost style
+                var dm = pend != null ? previewDotMat : dotMat; var fm = pend != null ? ghostMat : flagMat; // unsent Shift chain = ghost style
                 for (int i = 1; i < route.Count; i++) Dots(route[i - 1], route[i], march, dm);
                 for (int i = first; i < route.Count; i++) Flag(route[i], i == route.Count - 1 ? 1f : 0.75f, poleMat, fm);
                 tail = route[route.Count - 1];
@@ -192,7 +191,7 @@ namespace OpenZ
             if (ghost.HasValue && PointerGround(ghost.Value, out var gp))
             {
                 var g = Ground(gp.x, gp.y);
-                Dots(tail, g, march, ghostMat);
+                Dots(tail, g, march, previewDotMat);
                 Flag(g, 0.9f, ghostMat, ghostMat);
             }
         }
@@ -261,7 +260,7 @@ namespace OpenZ
 
         void OnDestroy()
         {
-            foreach (var m in new[] { dotMat, ringMat, poleMat, flagMat, ghostMat, keyMat }) if (m) Destroy(m);
+            foreach (var m in new[] { dotMat, previewDotMat, ringMat, poleMat, flagMat, ghostMat, keyMat }) if (m) Destroy(m);
             foreach (var m in new[] { dot, ring, pole, pennant }) if (m) Destroy(m);
         }
     }

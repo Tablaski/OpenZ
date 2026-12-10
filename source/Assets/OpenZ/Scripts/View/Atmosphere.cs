@@ -14,7 +14,7 @@ namespace OpenZ
     [ExecuteAlways]
     public class Atmosphere : MonoBehaviour
     {
-        public enum Preset { Desert, City, Jungle, Volcanic }
+        public enum Preset { Desert, City, Jungle, Volcanic, Arctic }
         public Preset preset = Preset.Desert;
         public DayNight dayNight;
         [Tooltip("Parent of DEC_*lamp* objects (the environment root)")] public Transform lampRoot;
@@ -130,7 +130,7 @@ namespace OpenZ
             float midday = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.10f, 0.22f, Mathf.Min(t, 1 - t)));
             Color amb = RenderSettings.ambientEquatorColor.linear * 0.8f;
 
-            Shader.SetGlobalFloat(IdEnabled, 1);
+            Shader.SetGlobalFloat(IdEnabled, OzQuality.SkipBattleFog ? 0f : 1f);
             Shader.SetGlobalColor(IdAmbient, amb);
             Shader.SetGlobalFloat(IdBase, 0f);
             Shader.SetGlobalFloat(IdMaxDist, 480f);
@@ -156,7 +156,24 @@ namespace OpenZ
             }
             else if (preset == Preset.Volcanic) lampK = OzVolcanicAir.Apply(t, night, golden, blue);   // level 7: its own air (OzVolcanicAir.cs)
             else if (preset == Preset.Jungle) lampK = OzJungleAir.Apply(this, t, night, golden, blue);   // level 16: its own air (OzJungleAir.cs)
-            else if (OzArcticAir.Live) lampK = OzArcticAir.Apply(t, night, golden, blue);   // 1.6 kit l10_u4: level 10's arctic air (OzArcticAir.cs; switch OzL10Weather.On)
+            else if (OzArcticAir.Live) lampK = OzArcticAir.Apply(t, night, golden, blue);
+            else if (preset == Preset.Arctic)
+            {
+                Shader.SetGlobalColor(IdColor, Color.Lerp(new Color(.72f, .86f, .94f), new Color(.40f, .56f, .76f), night));
+                Shader.SetGlobalFloat(IdDensity, .00145f);
+                Shader.SetGlobalFloat(IdFalloff, 31f);
+                Shader.SetGlobalFloat(IdNoiseScale, .024f);
+                Shader.SetGlobalFloat(IdNoiseAmount, .46f);
+                Shader.SetGlobalVector(IdWind, new Vector4(2.2f, 0, .9f, 0));
+                Shader.SetGlobalFloat(IdSun, .82f);
+                Shader.SetGlobalFloat(IdG, .36f);
+                Shader.SetGlobalFloat(IdLow, .009f + .014f * night);
+                Shader.SetGlobalFloat(IdLowH, 2.8f);
+                Shader.SetGlobalFloat(IdLowW, 2.2f);
+                Shader.SetGlobalFloat(IdLowMode, 0);
+                Shader.SetGlobalFloat(IdShimmer, 0);
+                lampK = night;
+            }
             else
             {
                 Shader.SetGlobalColor(IdColor, Color.Lerp(new Color(0.86f, 0.88f, 0.9f), new Color(0.62f, 0.68f, 0.8f), night));

@@ -114,6 +114,7 @@ namespace OpenZ.Sim
         void IceBlast(ZMissile m)
         {
             if (!IceBlastWear || iceSlabs.Count == 0 || m == null || m.damage <= 0) return;
+            using var profile = ZRuleProf.ProfileTerrain(ZRuleProf.Ice);
             if (iceBlastPend == null || iceBlastPend.Length != iceSlabs.Count) iceBlastPend = new int[iceSlabs.Count];
             if (IceBlastCalm)
             {

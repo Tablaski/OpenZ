@@ -55,6 +55,12 @@ namespace OpenZ
         public readonly OpenZMatchStats Stats = new OpenZMatchStats();
         public ZWorld W => game ? game.World : null;
         public Team Player => game ? game.player : Team.Red;
+        internal RectTransform GhostScorePanel => top;
+        internal bool GhostFactoryListOpen => factoryListOpen;
+        internal bool IsReplayViewer => game && game.Replay;
+        internal bool IsGhostViewer => input && input.IsSpectator;
+        internal Multiplayer.DuelRuntime.GhostFrame GhostView => input ? input.SpectatorView : null;
+        internal Team DisplayPlayer => GhostView is { } view ? (Team)(view.Seat + 1) : Player;
         /// <summary>The pause menu or the end screen owns the mouse and keyboard.</summary>
         public bool Modal => (Pause && Pause.IsOpen) || (EndScreen && EndScreen.IsShown) || Arranging || ArrangeHeld || OzUeHooks.HudModal;   // ARRANGE INTERFACE owns the mouse too, also for the moment it waits for the pause menu to close (OpenZHud.Arrange.cs); 1.2 item 6: the Unit editor's dialogs
 
@@ -108,6 +114,25 @@ namespace OpenZ
 
         public static void RegisterButton(HudButton b) { if (b != null && !buttons.Contains(b)) buttons.Add(b); }
         public void AddBlocker(RectTransform rt) { if (rt && !blockers.Contains(rt)) blockers.Add(rt); }
+        internal void RemoveBlocker(RectTransform rt) => blockers.Remove(rt);
+
+        internal void CollectMatchChatObstacles(List<Rect> occupied, float scale, RectTransform chatNotices)
+        {
+            if (!Canvas || !Canvas.isActiveAndEnabled) return;
+            foreach (var panel in blockers)
+                if (panel && panel != chatNotices && panel.gameObject.activeInHierarchy && !LowerHides(panel))
+                    occupied.Add(OverlayRect(panel, scale));
+        }
+
+        internal static Rect OverlayRect(RectTransform panel, float scale)
+        {
+            var rect = panel.rect;
+            var bottomLeft = panel.TransformPoint(rect.xMin, rect.yMin, 0);
+            var topRight = panel.TransformPoint(rect.xMax, rect.yMax, 0);
+            return Rect.MinMaxRect(bottomLeft.x / scale, (Screen.height - topRight.y) / scale,
+                topRight.x / scale, (Screen.height - bottomLeft.y) / scale);
+        }
+
         /// <summary>Full-screen roots of the pause menu / end screen: over them only their own buttons (Priority 100) react.</summary>
         public void AddModalBlocker(RectTransform rt) { if (rt && !modalBlockers.Contains(rt)) modalBlockers.Add(rt); }
 
@@ -197,9 +222,12 @@ namespace OpenZ
             Production = gameObject.AddComponent<OpenZProductionWindow>();
             Overlay = gameObject.AddComponent<OpenZUnitOverlay>();
             Cursors = gameObject.AddComponent<OpenZCursors>();
-            Pause = gameObject.AddComponent<OpenZPauseMenu>();
-            EndScreen = gameObject.AddComponent<OpenZEndScreen>();
-            Help = gameObject.AddComponent<OzHelpOverlay>();
+            if (!IsReplayViewer)
+            {
+                Pause = gameObject.AddComponent<OpenZPauseMenu>();
+                EndScreen = gameObject.AddComponent<OpenZEndScreen>();
+                Help = gameObject.AddComponent<OzHelpOverlay>();
+            }
 
             Overlay.Build(this);            // own canvas under the HUD
             BuildAlertTab();                // behind the unit panel (it slides out from under it)
@@ -207,10 +235,11 @@ namespace OpenZ
             Minimap.Build(this);            // bottom-right; its width places the unit panel
             BuildUnitPanel();
             BuildBottomBar();
+            BuildForkHud();
             BuildRepairKey();                                                                          // 1.2 item 10: the wrench key over the bar's R key (OpenZHud.RepairKey.cs)
             BuildFactoryList();
             BuildStoredCannons();
-            BuildMenuButton();
+            if (!IsReplayViewer) BuildMenuButton();
             BuildTouchKeys();                                                                          // touch and gamepad: the on-screen keys and their help card (OpenZHud.TouchKeys.cs)
             BuildToasts();
             Production.Build(this);
@@ -218,9 +247,12 @@ namespace OpenZ
             BuildBanner();
             BuildTooltip();
             Cursors.Build(this);
-            Pause.Build(this);
-            EndScreen.Build(this);
-            Help.Build(this);
+            if (!IsReplayViewer)
+            {
+                Pause.Build(this);
+                EndScreen.Build(this);
+                Help.Build(this);
+            }
             BuildLowerPanels();                                                                        // the lower panels and the minimap step aside for the production window (OpenZHud.LowerPanels.cs)
             BuildArrange();                                                                            // ARRANGE INTERFACE: outlines, grips, RESET LAYOUT / DONE (OpenZHud.Arrange.cs)
             ApplyUiScale();
@@ -229,6 +261,7 @@ namespace OpenZ
 
         void FinishStart()
         {
+            if (IsReplayViewer) return;
             Stats.Begin(W, game);
             StartIntro();
             Debug.Log($"[OpenZ HUD] built: {buttons.Count} buttons, kit {(OzKit.Available ? "OK" : "MISSING (flat fallback)")}, text {(OzText.UsesTmp ? "TextMeshPro" : "legacy")}, "
@@ -256,12 +289,39 @@ namespace OpenZ
         }
 
         // ================================================================== input + gating
+        const float LongClickSeconds = .5f;
+        float leftPressedAt;
+
         void Update()
         {
+            if (IsReplayViewer)
+            {
+                if (!Canvas || W == null) return;
+                if (Mouse.current != null) Pointer = Mouse.current.position.ReadValue();
+                if (OzBindings.Pressed(OzAction.HideHud)) SetVisible(!hudVisible);
+                RefreshTopBar();
+                RefreshUnitPanel();
+                RefreshBottomBar();
+                RefreshFactoryList();
+                RefreshStoredCannons();
+                return;
+            }
+            if (OpenZ.Multiplayer.DuelRuntime.CapturesInput) return;
             if (!Canvas || W == null) return;
+            RefreshReplayRecordButton();
+            RefreshDebugButton();
+            if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
+                OpenZ.Multiplayer.DuelRuntime.Active && OpenZ.Multiplayer.DuelRuntime.I.DebugPaused) return;
             var m = Mouse.current; var kb = Keyboard.current;
             if (m == null) return;
             Pointer = m.position.ReadValue();
+            if (OzBehaviorOptions.CapturesInput || OzBehaviorPanel.OwnsPointer)
+            {
+                PointerOverUi = true;
+                leftDown = rightDown = null;
+                if (m.leftButton.wasPressedThisFrame) PressCapture = Capture.Ui;
+                return;
+            }
             bool modal = Modal;
             if (kb != null && OzBindings.Pressed(OzAction.HideHud) && !(Pause && Pause.IsOpen)) SetVisible(!hudVisible);   // menu_exe_v1: bound key (F10); not under the pause menu (it hides the HUD itself)
             if (!modal && kb != null && OzBindings.Pressed(OzAction.FactoryList) && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) FactoryListKey();   // the list is a lower panel: with the production window up the key closes the window and shows the list
@@ -284,13 +344,16 @@ namespace OpenZ
             int minPriority = OzConfirm.Blocks ? int.MaxValue : (modal || exited) ? 100 : Production && Production.IsOpen && Contains(Production.WindowRect, Pointer) ? 10 : int.MinValue;
             if (PointerOverUi)
                 for (int i = buttons.Count - 1; i >= 0; i--)
-                    if (buttons[i].Priority >= minPriority && (hudVisible || buttons[i].Priority >= 100) && (over == null || buttons[i].Priority > over.Priority) && buttons[i].Alive && Contains(buttons[i].Rt, Pointer)) over = buttons[i];
+                    if (buttons[i].Priority >= minPriority && !(IsGhostViewer && buttons[i].Priority == 10) && (hudVisible || buttons[i].Priority >= 100) && (over == null || buttons[i].Priority > over.Priority) && buttons[i].Alive && Contains(buttons[i].Rt, Pointer)) over = buttons[i];
             if (over != HotButton) { if (HotButton != null) { HotButton.Hovered = false; HotButton.Refresh(); } HotButton = over; if (over != null) { over.Hovered = true; over.Refresh(); } }
+            if (!modal && over != null && over.Interactable && Production && Production.CanRestartHovered(over) && OzBindings.Pressed(OzAction.RestartProduction))
+                Production.RestartHovered(over);
 
             bool lp = m.leftButton.wasPressedThisFrame, lr = m.leftButton.wasReleasedThisFrame;
             bool rp = m.rightButton.wasPressedThisFrame, rr = m.rightButton.wasReleasedThisFrame;
             if (lp)
             {
+                leftPressedAt = Time.unscaledTime;
                 PressPos = Pointer; PressBuilding = null;
                 if (PointerOverUi) PressCapture = Capture.Ui;
                 else if (input.Placing != null) PressCapture = Capture.None;                             // placement owns the mouse
@@ -304,13 +367,18 @@ namespace OpenZ
             if (lr && leftDown != null)
             {
                 var b = leftDown; leftDown = null; b.Pressed = false; b.Refresh();
-                if (b == over && b.Interactable && b.OnClick != null) { b.OnClick(Click(kb, false)); UiClickSound(); }
+                if (b == over && b.Interactable && b.OnClick != null && !(IsGhostViewer && b.Priority == 10))
+                {
+                    var click = Click(kb, false);
+                    click.longPress = Time.unscaledTime - leftPressedAt >= LongClickSeconds;
+                    b.OnClick(click); UiClickSound();
+                }
                 else if (b == over && !b.Interactable && b.OnClick != null) OzSfx.Ui("ui_disabled");        // sound_v3
             }
             if (rr && rightDown != null)
             {
                 var b = rightDown; rightDown = null;
-                if (b == over && b.Interactable && b.OnRightClick != null) { b.OnRightClick(Click(kb, true)); UiClickSound(); }
+                if (b == over && b.Interactable && b.OnRightClick != null && !(IsGhostViewer && b.Priority == 10)) { b.OnRightClick(Click(kb, true)); UiClickSound(); }
             }
 
             // b30 (a player of 1.0): a press on an own fort / factory
@@ -336,6 +404,7 @@ namespace OpenZ
             RefreshTopBar();
             RefreshUnitPanel();
             RefreshAlertTab();
+            TickForkHud();
             RefreshBottomBar();
             RefreshFactoryList();
             TickRepairKey();                                                                               // 1.2 item 10: after the factory list, whose place it keeps clear of (OpenZHud.RepairKey.cs)
@@ -373,7 +442,13 @@ namespace OpenZ
         /// <summary>UI click (sound coverage list: "UI click"). The audio track's AudioDirector re-points this key at its
         /// ui_click event; set ClickSound to a clip name (or null for silence).</summary>
         public static string ClickSound = "ui_click";
-        public static void UiClickSound() { var au = CombatAudio.I; if (au && !string.IsNullOrEmpty(ClickSound)) au.Play2D(ClickSound, 0.22f); }
+        public static void UiClickSound()
+        {
+            var au = CombatAudio.I;
+            float gain = OzAudio.InterfaceGain;
+            if (au && gain > 0.001f && !string.IsNullOrEmpty(ClickSound))
+                au.Play2D(ClickSound, 0.22f * gain);
+        }
 
         public void SetVisible(bool v)
         {
@@ -415,7 +490,8 @@ namespace OpenZ
         {
             Enter(top, new Vector2(0, 90), 0f); Enter(terr, new Vector2(0, 90), 0.06f); Enter(menuBtn.Rt, new Vector2(0, 60), 0.06f);
             Enter(cmdBar, new Vector2(0, -80), 0.12f); Enter(Minimap.Panel, new Vector2(360, 0), 0.18f); Enter(unitPanel, new Vector2(40, 0), 0.24f);
-            bool intro = missionIntro && PlayerPrefs.GetInt("oz_hud_intro", 1) == 1 && !OzMotion.Reduced;
+            // duel HUD ready for shared countdown
+            bool intro = !OpenZ.Multiplayer.DuelRuntime.Active && missionIntro && PlayerPrefs.GetInt("oz_hud_intro", 1) == 1 && !OzMotion.Reduced;
             introAt = OzMotion.Now + (intro ? 2.9f : 0f); introDone = false;
             ControlAt = introAt;
             bannerAt = intro ? OzMotion.Now : -100f;
@@ -482,6 +558,7 @@ namespace OpenZ
             {
                 var e = ev[i];
                 Stats.OnEvent(W, e);
+                if (OzRadarLoss.I && OzRadarLoss.I.Jammed) continue;
                 switch (e.type)
                 {
                     case ZEventType.UnitBuilt:
@@ -507,7 +584,9 @@ namespace OpenZ
                         var team = (Team)(int)e.value; var old = (Team)e.radius;
                         int fx = e.x, fy = e.y;
                         System.Action fly = () => { if (rts) rts.FlyTo(ZGame.PxToWorld(fx, fy)); };
-                        if (team == Player && old != Player) { Toast("TERRITORY CAPTURED", "flag", false, fly); if (e.flag && OzRadarTruth.StandingRadarOf(W, e.objId, team)) Toast("RADAR ACTIVATED", "radar", false, fly); }   // 1.4 radar_voice_fix: a standing radar only (FlagCaptured.flag marks every zone with a radar, a ruin too: View/OzRadarTruth.cs)
+                        if (team == Player && old != Player) Toast("TERRITORY CAPTURED", "flag", false, fly);
+                        if (Player != Team.Neutral && !W.AreAllied(old, Player) && W.AreAllied(team, Player) && e.flag &&
+                            OzRadarTruth.StandingRadarOf(W, e.objId, Player)) Toast("RADAR ACTIVATED", "radar", false, fly);   // 1.4 radar_voice_fix: a standing radar only (FlagCaptured.flag marks every zone with a radar, a ruin too: View/OzRadarTruth.cs)
                         else if (old == Player && team != Player) { Toast("TERRITORY LOST", "flag", true, fly); Minimap?.PingAlert(fx, fy); }
                         Minimap?.FlashZones();
                         break;
@@ -526,6 +605,25 @@ namespace OpenZ
             Stats.Tick(W);
             CheckFortDanger();
         }
+
+        const string LastRadarText = "RADAR DESTROYED · COMMS CUT";
+        internal void ClearRadarCommunications()
+        {
+            recentEvents.Clear();
+            toastQueue.RemoveAll(t => t.action != null);
+            foreach (var toast in toasts) toast.action = null;
+            lastAction = null;
+        }
+        internal void RadarDestroyed(int x, int y, bool last)
+        {
+            if (last)
+            {
+                Toast(LastRadarText, "radar", true, null);
+                lastRadarAction = () => { if (rts) rts.FlyTo(ZGame.PxToWorld(x, y)); };
+            }
+            else Toast("RADAR DESTROYED", "radar", true, () => { if (rts) rts.FlyTo(ZGame.PxToWorld(x, y)); });
+        }
+        System.Action lastRadarAction;
 
         void SelectAndFly(ZObject u)
         {
@@ -594,6 +692,7 @@ namespace OpenZ
 
         void BuildTopBar()
         {
+            if (W.Map.skirmish) { BuildSkirmishTopBar(); return; }
             top = Hud.Node("TopStrip", Root).Place(OzHudLayout.At(OzPanel.Status, OzLayout.TopStrip));
             AddBlocker(top);
             if (OzKit.GetSprite("Panels/topbar") != null)
@@ -624,8 +723,9 @@ namespace OpenZ
             clockW = cr.w; clockH = cr.h;
             Hud.Kit(cw, "Glass", "Panels/well_clock_glass", new OzRect(0, 0, cr.w, cr.h), null, Image.Type.Simple).enabled = OzKit.Available;
             clockHot = Hotspot(top, "ClockHot", cr, "MISSION TIME|Game time since the start (Zod clock). Stops while paused.|");
-            Hotspot(top, "RedHot", new OzRect(20, 4, 280, 56), TeamColors.Name(Team.Red) + " FORCE|Units on the field (robots count one by one). At 70 the factories pause.|");
-            Hotspot(top, "BlueHot", new OzRect(480, 4, 280, 56), TeamColors.Name(Team.Blue) + " FORCE|Units on the field (robots count one by one). At 70 the factories pause.|");
+            forceRedHot = Hotspot(top, "RedHot", new OzRect(20, 4, 280, 56), TeamColors.Name(Team.Red) + " FORCE|");
+            forceBlueHot = Hotspot(top, "BlueHot", new OzRect(480, 4, 280, 56), TeamColors.Name(Team.Blue) + " FORCE|");
+            BuildForceComparison();
 
             // territory tab: one segment per zone, red packed from the left, blue from the right, neutral between
             terr = Hud.Node("Territory", Root).Place(OzHudLayout.At(OzPanel.Status, OzLayout.TerrTab));
@@ -656,15 +756,15 @@ namespace OpenZ
 
         void RefreshTopBar()
         {
+            if (W.Map.skirmish) { RefreshSkirmishTopBar(); return; }
             float now = OzMotion.Now;
             if (now >= nextTop)
             {
                 nextTop = now + 0.1f;
                 int r = W.UnitCount(Team.Red), b = W.UnitCount(Team.Blue);
-                redTick.Set(r); blueTick.Set(b);
-                redBar.Set(r / (float)ZWorld.MAX_UNITS_PER_TEAM); blueBar.Set(b / (float)ZWorld.MAX_UNITS_PER_TEAM);
+                RefreshForceMetrics(r, b);
                 bool rl = W.UnitLimitReached(Team.Red), bl = W.UnitLimitReached(Team.Blue);
-                redLimit.gameObject.SetActiveFast(rl && redLimit.texture); blueLimit.gameObject.SetActiveFast(bl && blueLimit.texture);
+                redLimit.gameObject.SetActiveFast(!forceValueMode && rl && redLimit.texture); blueLimit.gameObject.SetActiveFast(!forceValueMode && bl && blueLimit.texture);
 
                 // territory (zones: owned per team; red from the left, blue from the right)
                 int zr = 0, zb = 0, total = W.Zones.Count;
@@ -689,11 +789,12 @@ namespace OpenZ
                 }
             }
             // tickers + flashes every frame (strings are only built when the shown number changes: no per-frame garbage)
-            SetNum(redCount, ref shownRed, redTick.Value); SetNum(blueCount, ref shownBlue, blueTick.Value);
-            bool rl2 = W.UnitLimitReached(Team.Red), bl2 = W.UnitLimitReached(Team.Blue);
+            RefreshForceNumbers();
+            bool rl2 = !forceValueMode && W.UnitLimitReached(Team.Red), bl2 = !forceValueMode && W.UnitLimitReached(Team.Blue);
             redCount.color = rl2 ? (Color)OzUi.Signal : redTick.Colour(OzUi.Ink, OzUi.TeamText(Team.Red));
             blueCount.color = bl2 ? (Color)OzUi.Signal : blueTick.Colour(OzUi.Ink, OzUi.TeamText(Team.Blue));
             PlaceOf70();
+            RefreshForceAppearance();
             SetNum(terrRed, ref shownTerrRed, terrRedTick.Value); SetNum(terrBlue, ref shownTerrBlue, terrBlueTick.Value);
             terrRed.color = terrRedTick.Colour(OzUi.TeamText(Team.Red), OzUi.Ink); terrBlue.color = terrBlueTick.Colour(OzUi.TeamText(Team.Blue), OzUi.Ink);
             for (int i = 0; i < segs.Count; i++)
@@ -707,7 +808,8 @@ namespace OpenZ
             // clock (Zod: game time h:mm:ss, "!" past 9 h); PAUSED blinks 0.5 s in AMBER, SPEED xN in AMBER
             int sec = (int)W.Time;
             if (sec != lastClockSec) { lastClockSec = sec; clock.Set(OzText.Tab(UnitInfo.Clock(W.Time))); }
-            bool paused = (game.paused && (OzTacticalPause.ClockSaysPaused || !OzTacticalPause.Frozen)) || (Pause && Pause.IsOpen);
+            bool paused = IsReplayViewer ? !game.Replay.Playing :
+                (game.paused && (OzTacticalPause.ClockSaysPaused || !OzTacticalPause.Frozen)) || (Pause && Pause.IsOpen);
             string sub = W.GameOver ? "GAME OVER" : paused ? "PAUSED" : Mathf.Abs(game.gameSpeed - 1f) > 0.01f ? SpeedLabel(game.gameSpeed) : "";
             sub = OzSpeedKeys.ClockLine(sub, game, W.GameOver || paused);                               // speed keys: the new speed for 1.5 s, also at x1
             clockSub.Set(sub);
@@ -738,8 +840,8 @@ namespace OpenZ
         void PlaceOf70()
         {
             float rw = redCount.preferredWidth, bw = blueOf.preferredWidth;
-            if (!Mathf.Approximately(rw, lastRedW)) { lastRedW = rw; redOf.At(OzLayout.TopCountLX + rw + OzLayout.TopOf70Gap, OzLayout.TopOf70Y, OzH.L, false, 60); }
-            if (!Mathf.Approximately(bw, lastBlueW)) { lastBlueW = bw; blueCount.At(OzLayout.TopCountRX - bw - OzLayout.TopOf70Gap, OzLayout.TopCountY, OzH.R, false, 80); }
+            if (!Mathf.Approximately(rw, lastRedW)) { lastRedW = rw; redOf.At(OzLayout.TopCountLX + rw + OzLayout.TopOf70Gap, OzLayout.TopOf70Y, OzH.L, false, 120); }
+            if (!Mathf.Approximately(bw, lastBlueW)) { lastBlueW = bw; blueCount.At(OzLayout.TopCountRX - bw - OzLayout.TopOf70Gap, OzLayout.TopCountY, OzH.R, false, 120); }
         }
 
         // ================================================================== menu button (guide 9.12)
@@ -757,7 +859,7 @@ namespace OpenZ
         }
 
         // ================================================================== unit panel (guide 9.3 + kit 4)
-        RectTransform unitPanel; PortraitView portrait; Image groupBadge, divider, weaponIcon, nadeIcon;
+        RectTransform unitPanel; PortraitView portrait; Image groupBadge, divider, weaponIcon, secondFlameIcon, nadeIcon;
         OzText uName, uSub, uCount, uWeaponLabel, uWeapon, uNadeLabel, uNades, uHpLabel, uHp;
         UnitIcon typeIcon; Image typeWell; HudBar uHealth; RectTransform uStats;
         ZObject hudUnit; int selHash = -1; ZObject shownUnit; float unitAt = -10f;
@@ -785,6 +887,8 @@ namespace OpenZ
             var sg = uStats.gameObject.AddComponent<CanvasGroup>(); sg.blocksRaycasts = false;
             uWeaponLabel = Hud.Label(uStats, "WeaponLabel", "WEAPON", 9, OzUi.Muted, 0.22f, OzStyle.Plain).At(OzLayout.UnitNameX, OzLayout.UnitLabelY);
             weaponIcon = Hud.Icon(uStats, "WeaponIcon", "rifle", OzLayout.UnitWeaponIconX, OzLayout.UnitWeaponIconY, OzLayout.UnitWeaponIconSize, OzUi.Ink);
+            secondFlameIcon = Hud.Icon(uStats, "SecondFlameIcon", "flame", OzLayout.UnitWeaponX, OzLayout.UnitWeaponIconY, OzLayout.UnitWeaponIconSize, OzUi.Ink);
+            secondFlameIcon.enabled = false;
             uWeapon = Hud.Label(uStats, "Weapon", "", 16, OzUi.Ink, 0.04f).At(OzLayout.UnitWeaponX, OzLayout.UnitValueY, OzH.L, false, 118);
             uNadeLabel = Hud.Label(uStats, "NadeLabel", "GRENADES", 9, OzUi.Muted, 0.22f, OzStyle.Plain).At(OzLayout.UnitNadeLabelX, OzLayout.UnitLabelY);
             nadeIcon = Hud.Icon(uStats, "NadeIcon", "grenade", OzLayout.UnitNadeIconX, OzLayout.UnitWeaponIconY, OzLayout.UnitNadeIconSize, OzUi.Amber);
@@ -814,15 +918,16 @@ namespace OpenZ
 
         int GroupOf(ZObject u)
         {
-            var groups = Groups;
+            var groups = IsGhostViewer ? input.GhostGroups : Groups;
             for (int d = 1; d <= 10; d++) { int k = d % 10; if (groups.TryGetValue(k, out var g) && g.Contains(u)) return k; }
             return -1;
         }
 
         HudButton exitBtn; float panelHide;
-        bool CanExit(ZObject o) => o != null && !o.Destroyed && (o.Owner == Player || OzUeHooks.BothTeams(o.Owner)) && OzShuttleAirOffers.Exit(o) && !W.GameOver;   // apc_v1 (DV15): an APC exits its passengers only; K430b: the button, its key, the touch key, the gamepad: never a shuttle up in the air (UI/OzShuttleAirOffers.cs); 1.2 item 6: both teams in the playground
+        bool CanExit(ZObject o) => o != null && !o.Destroyed && (o.Owner == DisplayPlayer || OzUeHooks.BothTeams(o.Owner)) && OzShuttleAirOffers.Exit(o) && !W.GameOver;   // apc_v1 (DV15): an APC exits its passengers only; K430b: the button, its key, the touch key, the gamepad: never a shuttle up in the air (UI/OzShuttleAirOffers.cs); 1.2 item 6: both teams in the playground
         public void ExitSelected()
         {
+            if (IsGhostViewer) return;
             bool any = false, crew = false;
             foreach (var o in new List<ZObject>(input.Selection)) if (CanExit(o)) { crew = true; any |= input.EjectUnit(o); }
             if (crew) CrewExitUsed();                                                                      // 1.4 DV171: EXIT CREW used: no driver for 0.4 s (a double-click, E twice: UI/OpenZHud.VehicleExit.cs)
@@ -837,17 +942,19 @@ namespace OpenZ
 
         void RefreshUnitPanel()
         {
-            var sel = input.Selection;
+            var sel = input.DisplaySelection;
+            var view = GhostView;
             bool canExit = false; foreach (var o in sel) if (CanExit(o)) { canExit = true; break; }
             exitBtn.Rt.gameObject.SetActiveFast(canExit);
             RefreshDriverTab(sel, canExit);                                                                  // 1.4 DV171: EXIT DRIVER while EXIT CREW is not shown (UI/OpenZHud.VehicleExit.cs)
             int h = sel.Count; foreach (var o in sel) h = h * 31 + o.Id;
             bool changed = false;
-            if (h != selHash || hudUnit == null || !sel.Contains(hudUnit) || hudUnit.Destroyed)
+            if (h != selHash || hudUnit == null || !sel.Contains(hudUnit) || hudUnit.Destroyed || view != null && view.Portrait != hudUnit.Id)
             {
                 selHash = h;
                 var was = hudUnit;
-                hudUnit = sel.Count > 0 ? sel[Random.Range(0, sel.Count)] : null;
+                hudUnit = view != null ? sel.Find(unit => unit.Id == view.Portrait) ?? sel.FirstOrDefault()
+                    : sel.Count > 0 ? sel[Random.Range(0, sel.Count)] : null;
                 changed = true;
                 if (hudUnit != null) { unitAt = OzMotion.Now; portrait.Reselect(hudUnit == was); }
             }
@@ -876,9 +983,10 @@ namespace OpenZ
                     portrait.Idle();
                     groupBadge.gameObject.SetActiveFast(false);
                     uName.Set("NO SELECTION"); uName.FontSize = OzLayout.UnitNameSize; uName.color = OzUi.Dim;
-                    uSub.Set("SELECT UNITS · CLICK FORT OR FACTORY TO BUILD");
+                    uSub.Set(IsReplayViewer ? "" : "SELECT UNITS · CLICK FORT OR FACTORY TO BUILD");
                     uCount.Set(""); typeIcon.Set(null, Player); typeIcon.Rt.gameObject.SetActiveFast(false); typeWell.gameObject.SetActiveFast(false);
                     uWeapon.Set("—"); uNades.Set(""); uNadeLabel.Set(""); nadeIcon.enabled = false; weaponIcon.enabled = false;
+                    secondFlameIcon.enabled = false;
                     uHp.Set(""); uHealth.Set(0f, 0f);
                     SetStatsAlpha(0f);
                 }
@@ -913,6 +1021,7 @@ namespace OpenZ
             else ShuttleTypeChip(u);                                                                        // 1.2 item 2: who is aboard, once (round 3)
             uWeapon.Set(UnitInfo.Weapon(u));
             weaponIcon.enabled = !u.IsShuttle; Hud.SetIcon(weaponIcon, UnitInfo.WeaponGlyph(u), OzLayout.UnitWeaponIconSize);   // 1.2 item 2 round 3: the shuttle has no weapon (DV118): "NONE", no rifle glyph
+            secondFlameIcon.enabled = u.Type == ZFlameTank.Type;
             bool nades = robot && u.Type != "tough";                                                       // Zod: robots except Tough (zhud.cpp:794-819)
             if (nades) { uNadeLabel.Set("GRENADES"); nadeIcon.enabled = true; Hud.SetIcon(nadeIcon, "grenade", 24); nadeIcon.color = OzUi.Amber; uNades.Set(OzText.Tab($"{u.SquadGrenades:00}")); uNades.color = OzUi.Ink; }   // KH: + a hero member's own (Alan's)
             else if (u.IsShuttle) ShuttlePilotSlot(u);                                                     // 1.2 item 2 round 3: the PILOT (stays in / a hero can exit), not who is aboard again (UI/OpenZHud.ShuttleAboard.cs)
@@ -1471,6 +1580,10 @@ namespace OpenZ
                 b.OnClick = c => GroupClick(d, c.ctrl);
                 groupBtn[d] = b;
             }
+            commandButtons = Hud.Node("CommandButtons", cmdBar);
+            PlaceCommandButtons();
+            BuildReplayRecordButton();
+            BuildDebugButton();
         }
 
         Dictionary<int, List<ZObject>> Groups => Bridge?.Groups ?? localGroups;
@@ -1506,18 +1619,20 @@ namespace OpenZ
         void RefreshBottomBar()
         {
             if (OzMotion.Now < nextBottom) return; nextBottom = OzMotion.Now + 0.2f;
+            Team display = DisplayPlayer;
+            bool displayFactoryList = IsGhostViewer ? GhostView?.FactoryList == true : factoryListOpen;
             int nR = 0, nV = 0, nG = 0, nB = 0;
             foreach (var o in W.Objects)
             {
-                if (o.Owner != Player || o.Destroyed || o.IsFortDefender) continue;                   // fort_defender_v1 DV41
+                if (o.Owner != display || o.Destroyed || o.IsFortDefender) continue;                   // fort_defender_v1 DV41
                 if (o.Kind == ZKind.Robot) nR++; else if (o.Kind == ZKind.Vehicle) nV++; else if (o.Kind == ZKind.Cannon) nG++;
                 else if (o.IsProducer) nB++;
             }
             SetInteract(bR, nR > 0); SetInteract(bV, nV > 0); SetInteract(bG, nG > 0); SetInteract(bB, nB > 0);   // greyed like Zod (zplayer.cpp:1457-1568)
-            if (bB.Selected != factoryListOpen) { bB.Selected = factoryListOpen; bB.Refresh(); }
+            if (bB.Selected != displayFactoryList) { bB.Selected = displayFactoryList; bB.Refresh(); }
             KeyCount(cR, bR, nR, 0); KeyCount(cV, bV, nV, 1); KeyCount(cB, bB, nB, 2); KeyCount(cG, bG, nG, 3);
-            var groups = Groups; var sel = input.Selection;
-            selAlive.Clear(); foreach (var o in sel) if (o != null && !o.Destroyed && o.Owner == Player) selAlive.Add(o);
+            var groups = IsGhostViewer ? input.GhostGroups : Groups; var sel = input.DisplaySelection;
+            selAlive.Clear(); foreach (var o in sel) if (o != null && !o.Destroyed && o.Owner == display) selAlive.Add(o);
             for (int d = 0; d < 10; d++)
             {
                 // alive members only: PlayerInput prunes the selection every frame but a group only when it is recalled, so a
@@ -1528,11 +1643,11 @@ namespace OpenZ
                     typeCount.Clear();
                     foreach (var o in g)
                     {
-                        if (o == null || o.Destroyed || o.Owner != Player) continue;
+                        if (o == null || o.Destroyed || o.Owner != display) continue;
                         n++; if (!selAlive.Contains(o)) all = false;
                         int c = typeCount.TryGetValue(o.Type, out var k) ? k + 1 : 1; typeCount[o.Type] = c; if (c > best) best = c;
                     }
-                    foreach (var o in g) if (o != null && !o.Destroyed && o.Owner == Player && typeCount[o.Type] == best) { topType = o.Type; break; }   // most common type, first seen wins
+                    foreach (var o in g) if (o != null && !o.Destroyed && o.Owner == display && typeCount[o.Type] == best) { topType = o.Type; break; }   // most common type, first seen wins
                 }
                 var b = groupBtn[d];
                 bool empty = n == 0;
@@ -1562,7 +1677,7 @@ namespace OpenZ
 
         // ================================================================== factory list (Zod B list, gwfactory_list.cpp; guide 9.7)
         RectTransform factoryPanel, factoryContent;
-        sealed class FactoryRow { public ZObject b; public HudButton btn; public OzText name, unit, time; public HudBar prog, hp; public UnitIcon icon; public Image[] pips; public RawImage paused; }
+        sealed class FactoryRow { public ZObject b; public HudButton btn; public OzText name, unit, time; public HudBar prog, hp; public UnitIcon icon; public Image[] pips; public RawImage paused; public RectTransform noRally; }
         readonly List<FactoryRow> factoryRows = new List<FactoryRow>();
         readonly List<ZObject> factoryList = new List<ZObject>(); readonly List<int> factoryIds = new List<int>(); bool factoryBuilt;
         static readonly System.Comparison<ZObject> FactoryOrder = (a, b) =>
@@ -1596,7 +1711,7 @@ namespace OpenZ
 
         void RefreshFactoryList()
         {
-            bool want = factoryListOpen && hudVisible && !exited;
+            bool want = (IsGhostViewer ? GhostView?.FactoryList == true : factoryListOpen) && hudVisible && !exited;
             if (want && !factoryShown) { factoryOpenAt = OzMotion.Now; OzSfx.Ui("ui_panel_open", 0.7f); }
             else if (!want && factoryShown && !factoryListOpen && hudVisible) OzSfx.Ui("ui_panel_close", 0.7f);   // audio_v2: the list closes with a cue
             factoryShown = want;
@@ -1610,7 +1725,7 @@ namespace OpenZ
             if (OzMotion.Now < nextFactory) return; nextFactory = OzMotion.Now + 0.2f;
             // Zod order: forts, then robot factories, then vehicle factories (gwfactory_list.cpp:333-367); reused lists, no LINQ garbage
             var list = factoryList; list.Clear();
-            foreach (var o in W.Objects) if (o.IsProducer && o.Owner == Player) list.Add(o);
+            foreach (var o in W.Objects) if (o.IsProducer && o.Owner == DisplayPlayer) list.Add(o);
             list.Sort(FactoryOrder);
             bool same = factoryBuilt && factoryIds.Count == list.Count;
             for (int i = 0; same && i < list.Count; i++) same = factoryIds[i] == list[i].Id;
@@ -1639,8 +1754,9 @@ namespace OpenZ
             var c = row.btn.Content;
             row.icon = new UnitIcon(c, "Icon", OzLayout.FactoryRowWell.Size, true, 2f); row.icon.Rt.Place(OzLayout.FactoryRowWell);
             row.name = Hud.Label(c, "Name", "", 11, OzUi.Ink, 0.1f).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowNameY, OzH.L, false, 180);
-            row.unit = Hud.Label(c, "Unit", "", 10, OzUi.Ink2, 0.1f, OzStyle.Plain).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowUnitY, OzH.L, false, 190);
-            row.time = Hud.Label(c, "Time", "", 12, OzUi.Amber).At(OzLayout.FactoryRowTimeRX, OzLayout.FactoryRowTimeY, OzH.R, false, 60);
+            row.unit = Hud.Label(c, "Unit", "", 10, OzUi.Ink2, 0.1f, OzStyle.Plain).At(OzLayout.FactoryRowTextX, OzLayout.FactoryRowUnitY, OzH.L, false, OzLayout.FactoryNoRally.x - OzLayout.FactoryRowTextX - 3);
+            float timerWidth = OzLayout.FactoryRowTimeRX - (OzLayout.FactoryNoRally.x + OzLayout.FactoryNoRally.w) - 3;
+            row.time = Hud.Label(c, "Time", "", 12, OzUi.Amber).At(OzLayout.FactoryRowTimeRX, OzLayout.FactoryRowTimeY, OzH.R, false, timerWidth);
             row.pips = new Image[6];
             for (int p = 0; p < 6; p++) row.pips[p] = Hud.KitNative(c, "Pip" + p, "Bits/pip", OzLayout.FactoryPipsX + p * 9, OzLayout.FactoryPipsY, OzUi.GM500);
             row.prog = new HudBar(c, "Prog", "amber", false, false, null, false); row.prog.Root.Place(new OzRect(OzLayout.FactoryRowTextX, OzLayout.FactoryProgY, OzLayout.FactoryBarsW, 5));
@@ -1649,12 +1765,33 @@ namespace OpenZ
             row.hp = new HudBar(c, "Hp", "health", false, false, null, false); row.hp.Root.Place(new OzRect(OzLayout.FactoryRowTextX, OzLayout.FactoryHpY, OzLayout.FactoryBarsW, 3));
             if (b != null)
             {
+                row.noRally = BuildFactoryNoRally(c);
                 var target = b;
                 row.btn.OnClick = cl => { if (rts) rts.FlyTo(game.CenterWorld(target)); Production.Open(target); };   // gwfactory list click: fly + open
                 row.btn.Tooltip = $"{UnitInfo.Name(b.Type)}|Fly there and open its production window.|";
             }
             else { row.btn.Interactable = false; row.btn.Refresh(); row.name.Set("NO FACTORIES"); row.unit.Set("CAPTURE A FLAG TO WIN ONE"); }
             return row;
+        }
+
+        static RectTransform BuildFactoryNoRally(Transform parent)
+        {
+            var rect = OzLayout.FactoryNoRally;
+            var root = Hud.Node("NoRally", parent).Place(rect);
+            Hud.Icon(root, "Pin", "pin", 0, 0, rect.w, OzUi.Alert);
+            AddStroke("SlashShadow", OzUi.HazardInk, 4f);
+            AddStroke("Slash", OzUi.Alert, 1.7f);
+            root.gameObject.SetActive(false);
+            return root;
+
+            void AddStroke(string name, Color color, float height)
+            {
+                var stroke = Hud.Img(root, name, color).rectTransform;
+                stroke.anchorMin = stroke.anchorMax = stroke.pivot = new Vector2(0.5f, 0.5f);
+                stroke.anchoredPosition = new Vector2(-0.2f, -0.1f);
+                stroke.sizeDelta = new Vector2(15.4f, height);
+                stroke.localRotation = Quaternion.Euler(0, 0, 43.4f);
+            }
         }
 
         void RefreshFactoryRow(FactoryRow r)
@@ -1666,7 +1803,15 @@ namespace OpenZ
             bool paused = W.UnitLimitReached(b.Owner) && b.Building;
             string state = b.Destroyed ? "DESTROYED" : b.StoredCannons.Count > 0 ? "PLACING CANNON" : !b.Building || b.CurUnit == null ? "NO PRODUCTION"
                          : paused ? "PAUSED · UNIT LIMIT" : UnitInfo.Name(b.CurUnit);
-            r.unit.Set(state + (b.RallyPoints.Count > 0 && !paused ? " · RALLY" : ""));
+            bool hasRally = b.RallyPoints.Count > 0;
+            r.unit.Set(state + (hasRally && !paused ? " · RALLY" : ""));
+            bool showNoRally = !hasRally && !b.Destroyed;
+            if (r.noRally.gameObject.activeSelf != showNoRally)
+            {
+                r.noRally.gameObject.SetActive(showNoRally);
+                string hint = showNoRally ? "No rally point set. " : "";
+                r.btn.Tooltip = $"{UnitInfo.Name(b.Type)}|{hint}Fly there and open its production window.|";
+            }
             r.unit.color = b.Destroyed || paused ? (Color)OzUi.AlertText : b.StoredCannons.Count > 0 ? (Color)OzUi.Amber : (Color)OzUi.Ink2;
             r.time.Set(b.Building && b.CurUnit != null && !paused && !b.Destroyed ? OzText.Tab(UnitInfo.Mmss(b.ProductionTimeLeft)) : "");
             r.prog.Set((float)b.ProductionProgress);
@@ -1777,6 +1922,7 @@ namespace OpenZ
         public void Toast(string text, string glyph, bool alert, System.Action action, bool feedback = false, float hold = 5f)
         {
             if (!hudVisible || exited) return;
+            if (action != null && OzRadarLoss.I && OzRadarLoss.I.Jammed) return;
             if (BuildMenuShowing)
             {   // the build menu is open: no plate over it and none waiting for it to close; the event is still known to the last-message key
                 OzSoundLog.Add("hud", "toast", text, "held back (build menu open)"); PlatesHeldBack++;
@@ -1855,6 +2001,8 @@ namespace OpenZ
 
         void SpaceEvent()
         {
+            if (OzRadarLoss.I && OzRadarLoss.I.Jammed) { lastRadarAction?.Invoke(); return; }
+            lastRadarAction = null;
             if (recentEvents.Count == 0) { lastAction?.Invoke(); return; }
             float now = OzMotion.Now;
             spaceIdx = spaceIdx >= 0 && now - spaceAt < SpaceChain ? (spaceIdx + 1) % recentEvents.Count : 0;
@@ -1969,7 +2117,8 @@ namespace OpenZ
             bannerCg = banner.gameObject.AddComponent<CanvasGroup>(); bannerCg.blocksRaycasts = false;
             if (OzKit.Available) Hud.Shadow(banner, "Panels/panel_lg_mask");
             Hud.Kit(banner, "Plate", "Panels/mission_banner", new OzRect(0, 0, r.w, r.h), null);
-            string lvl = game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : OzVolcanic.Is(game.level) ? OzVolcanic.OperationLabel : OzWinter.Is(game.level) ? OzWinter.OperationLabel : game.level;
+            string lvl = game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : OzVolcanic.Is(game.level) ? OzVolcanic.OperationLabel : game.level;
+            if (OzWinter.Is(game.level)) lvl = OzWinter.OperationLabel;
             string enemy = TeamColors.Name(Player == Team.Red ? Team.Blue : Team.Red);
             Hud.Label(banner, "Eyebrow", "OPERATION " + lvl, 11, OzUi.Amber, 0.3f).At(OzLayout.BannerTextX, OzLayout.BannerEyebrowY);
             Hud.Label(banner, "Line", $"CAPTURE THE FLAGS · DESTROY THE {enemy} FORT", 20, OzUi.Ink, 0.08f).At(OzLayout.BannerTextX, OzLayout.BannerLineY, OzH.L, false, 600);

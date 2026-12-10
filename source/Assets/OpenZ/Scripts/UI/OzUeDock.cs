@@ -48,7 +48,6 @@ namespace OpenZ
         CanvasGroup plateCg;
         readonly List<Tile> tiles = new List<Tile>();
         readonly List<Tile>[] byTab = { new List<Tile>(), new List<Tile>(), new List<Tile>(), new List<Tile>() };
-        HudButton snowPager; OzText snowPagerText;                                                       // 1.6 kit ue16_snowset_explosions: the SPECIAL tab's page key
         Tile flag, obstacle, box, grenades, nuke, platMid, platHigh;                                      // 1.5 ue_boxes: + BOX
         bool pinned = true, wasInside; float leftAt = -1f;
         float slideFrom, slideTo = 0f, slideAt = -10f, slideShown;
@@ -98,14 +97,6 @@ namespace OpenZ
             var lists = new[] { OzUePlayground.Robots, OzUePlayground.Vehicles, OzUePlayground.Guns, OzUePlayground.Special };
             for (int k = 0; k < 4; k++) foreach (var id in lists[k]) byTab[k].Add(MakeTile(id, k, false));
             foreach (var id in OzUeBlasts.Ids) byTab[3].Add(MakeTile(id, 3, true));
-            foreach (var id in OzUeSnowset.TileIds) byTab[3].Add(MakeTile(id, 3, true));
-            if (OzUeSnowset.On)
-            {   // the page key stands after the tab's last tile: SNOW > shows the four winter explosions, < BACK the heroes and the seven
-                snowPager = OzUeW.Bare(Plate, "SnowPager", 48f, 48f);
-                snowPagerText = OzUeW.Centred(snowPager.Content, "Word", OzUeSnowset.PagerMore, 10f, OzUi.Ink, 0.04f);
-                snowPager.Tooltip = OzUeW.Tip("Winter explosions", null, "Four test explosions for snow maps: mushroom, starburst, splash, billow", "Click to turn the page, click again to come back");
-                snowPager.OnClick = c => { OzUeSnowset.FlipPage(); placedOnce = false; dirtyLook = true; };
-            }
             sep = Hud.Img(Plate, "ExtrasLine", OzUi.A(OzUi.Khaki, 0.5f));
             caption = Hud.Label(Plate, "ExtrasCaption", "EXTRAS", 11f, OzUi.Khaki, 0.12f, OzStyle.Plain).FillParent(OzH.C);   // centred in its box
             caption.rectTransform.localEulerAngles = new Vector3(0f, 0f, 90f);                             // reads bottom to top
@@ -288,14 +279,11 @@ namespace OpenZ
                 for (int j = 0; j < list.Count; j++)
                 {
                     float w = d.tileCells != null && k < d.tileCells.Length && j < d.tileCells[k].Length ? d.tileCells[k][j] : d.tile;
-                    if (k == 3 && OzUeSnowset.Is(list[j].id)) w = d.tile * OzUeSnowset.CellK;                    // 1.6 kit ue16_snowset_explosions: their names are longer than a tile
                     PlaceTile(list[j], x, d.tileArea.y, w, d.tile);
                     if (!OzUePlayground.ForTeam(list[j].id, side)) continue;                                  // its place goes to the next tile
-                    if (k == 3 && OzUeSnowset.OnOtherPage(list[j].id)) continue;                              // 1.6 kit ue16_snowset_explosions: so does the place of a tile of the page not shown
                     x += w + d.tileGap;
                     if (k == 3) shown.Add(OzUePlayground.ShortName(list[j].id));
                 }
-                if (k == 3 && snowPager != null) { snowPager.Rt.TL(x, d.tileArea.y, d.tile, d.tile); snowPagerText.Set(OzUeSnowset.Page == 1 ? OzUeSnowset.PagerBack : OzUeSnowset.PagerMore); }   // 1.6 kit ue16_snowset_explosions
             }
             if (!placedOnce || side != placedFor) Debug.Log("[OpenZ UnitEditor] dock SPECIAL under " + side.ToString().ToUpperInvariant() + ": " + string.Join(", ", shown));
             placedFor = side; placedOnce = true;
@@ -398,8 +386,7 @@ namespace OpenZ
             tabs.Select(tabIdx);
             tabs.SetDim(0, neutral); tabs.SetDim(3, neutral);
             if (lay != null && (!placedOnce || t0 != placedFor)) PlaceTabs(t0);                                // rows 79 / 80: the team button changed: the SPECIAL tab's tiles close up for that side's heroes
-            for (int k = 0; k < 4; k++) foreach (var t in byTab[k]) t.root.gameObject.SetActiveFast(k == tabIdx && OzUePlayground.ForTeam(t.id, t0) && !(k == 3 && OzUeSnowset.OnOtherPage(t.id)));   // rows 79 / 80: EvilZod only under BLUE, ALAN & BRAD only under RED
-            if (snowPager != null) snowPager.Rt.gameObject.SetActiveFast(tabIdx == 3);                        // 1.6 kit ue16_snowset_explosions: the page key shows on the SPECIAL tab only
+            for (int k = 0; k < 4; k++) foreach (var t in byTab[k]) t.root.gameObject.SetActiveFast(k == tabIdx && OzUePlayground.ForTeam(t.id, t0));   // rows 79 / 80: EvilZod only under BLUE, ALAN & BRAD only under RED
             foreach (var t in tiles) LookTile(t, t0);
         }
 
@@ -625,7 +612,7 @@ namespace OpenZ
             var lists = new[] { OzUePlayground.Robots, OzUePlayground.Vehicles, OzUePlayground.Guns, OzUePlayground.Special };
             var o = new string[4][];
             for (int k = 0; k < 4; k++) { o[k] = new string[lists[k].Length]; for (int j = 0; j < lists[k].Length; j++) o[k][j] = OzUePlayground.ShortName(lists[k][j]); }
-            { var sp = new List<string>(o[3]); foreach (var id in OzUeBlasts.Ids) sp.Add(OzUePlayground.ShortName(id)); if (OzUeSnowset.On) sp.Add(""); /* 1.6 kit ue16_snowset_explosions: the page key's cell */ o[3] = sp.ToArray(); }   // 1.5 ue_explosions_6: + the six test explosions
+            { var sp = new List<string>(o[3]); foreach (var id in OzUeBlasts.Ids) sp.Add(OzUePlayground.ShortName(id)); o[3] = sp.ToArray(); }   // 1.5 ue_explosions_6: + the six test explosions
             return o;
         }
     }

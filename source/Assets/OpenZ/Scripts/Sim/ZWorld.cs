@@ -31,7 +31,8 @@ namespace OpenZ.Sim
         readonly List<ZMissile> missiles = new List<ZMissile>(), newMissiles = new List<ZMissile>();
         int nextRefId = 1;
         double nextScuffleTime;
-        readonly List<(ZObject o, int id, List<(int x, int y)> pts)> pathResults = new List<(ZObject, int, List<(int, int)>)>();
+        List<(ZObject o, int id, List<(int x, int y)> pts)> pathResults = new List<(ZObject, int, List<(int, int)>)>();
+        List<(ZObject o, int id, List<(int x, int y)> pts)> pathBatch = new List<(ZObject, int, List<(int, int)>)>();
 
         public IReadOnlyList<ZMissile> PendingMissiles => missiles;
         /// <summary>deaths_mech_v1 (read only, for the view): missiles queued this tick (death debris of a unit that died after
@@ -69,6 +70,7 @@ namespace OpenZ.Sim
             w.InitL17Crews();
             w.InitCrocodiles();                                                     // level 16: the crocodiles' water and places (ZWorld.Crocodiles.cs)
             w.Events.Clear();
+            w.DuelRockBaseline = DuelReplica.MapRockBaseline(w);
             return w;
         }
 
@@ -79,13 +81,29 @@ namespace OpenZ.Sim
         readonly Dictionary<int, ZObject> graveyard = new Dictionary<int, ZObject>(); readonly Queue<int> graveOrder = new Queue<int>();
         public ZObject GetAny(int id) => byId.TryGetValue(id, out var o) ? o : graveyard.TryGetValue(id, out var d) ? d : null;
 
-        public void Emit(ZEventType t, ZObject a, ZObject b = null, int x = 0, int y = 0, float value = 0, int radius = 0, bool flag = false, bool flag2 = false) =>
+        internal bool MoveSpeed1996;
+
+        internal void NoteEnemyFire1996(ZObject target, Team attacker)
+        {
+            if (MoveSpeed1996 && target != null && target.IsUnit && target.MoveSpeed > 0 && !target.Destroyed &&
+                target.Owner != Team.Neutral && attacker != Team.Neutral && !AreAllied(attacker, target.Owner))
+                target.NoteEnemyFire1996();
+        }
+
+        public void Emit(ZEventType t, ZObject a, ZObject b = null, int x = 0, int y = 0, float value = 0, int radius = 0, bool flag = false, bool flag2 = false)
+        {
+            if (MoveSpeed1996 && a != null &&
+                (t == ZEventType.Hitscan || t == ZEventType.DriverShot || t == ZEventType.MechHandGun ||
+                 t == ZEventType.ElectroBolt || t == ZEventType.EvilShot))
+                NoteEnemyFire1996(b, a.Owner);
             Events.Add(new ZEvent { type = t, objId = a?.Id ?? -1, otherId = b?.Id ?? -1, x = x, y = y, value = value, radius = radius, flag = flag, flag2 = flag2, end = Time + value });
+        }
 
         /// <summary>zmap.cpp:2004-2034 InitPathfinding from the tile classes, then vehicle wide weights.</summary>
         void InitPathfinding()
         {
             Path.Reset(Map.width, Map.height);
+            Path.JungleRavineFloor = JungleRavineFloor();
             Path.WaterCost = CrocPathWaterCost();                                   // level 16: a swamp tile weighs double for robots (ZWorld.Crocodiles.cs); 1 everywhere else
             for (int j = 0; j < Map.height; j++)
                 for (int i = 0; i < Map.width; i++)
@@ -96,11 +114,69 @@ namespace OpenZ.Sim
                 }
             Path.SetTileWideWeights();
             BigTankGridsInit();   // 1.5 DV192 / DV193 (kit sim_notes11): lava open in the Bizon's grid, its 2x2 weights (Sim/ZBigTanks.Ground.cs)
-            IceInit(); ColdSwimGrids();   /* 1.6 kit l10_robot_freeze (N41): a snow map's open water weighs x5 for robot routes (Sim/ZWorld.ColdSwim.cs); off / other maps: nothing */   // 1.6 DV213 (kit l10_ice): level 10's crossings open for vehicles, the slabs (Sim/ZWorld.Ice.cs); switch off / no layer: nothing
+            IceInit(IceDeviation); ColdSwimGrids();   /* 1.6 kit l10_robot_freeze (N41): a snow map's open water weighs x5 for robot routes (Sim/ZWorld.ColdSwim.cs); off / other maps: nothing */   // 1.6 DV213 (kit l10_ice): level 10's crossings open for vehicles, the slabs (Sim/ZWorld.Ice.cs); switch off / no layer: nothing
         }
 
+        bool[] JungleRavineFloor()
+        {
+            if (LowPitsDeviation && IsOfficialJungleTerrain)
+            {
+                // The east gorge beside the central road has no ford. Its floor is below the playable banks.
+                var floor = new bool[Map.width * Map.height];
+                for (int y = 66; y <= 92; y++)
+                {
+                    int left = y switch
+                    {
+                        >= 87 and <= 89 => 55,
+                        >= 67 and <= 69 or 77 or 78 => 56,
+                        _ => 57
+                    };
+                    int right = y >= 90 ? 61 : 60;
+                    for (int x = left; x <= right; x++)
+                        if (Map.ClassAt(x, y) is ZClass.Ground or ZClass.Water) floor[y * Map.width + x] = true;
+                }
+                return floor;
+            }
+            if (!Map.aiMap || Map.planet != "jungle") return null;
+            var terraces = new OpenZ.Experimental.OzJungleTerracesV4(Map);
+            if (!terraces.HasTerraces) return null;
+
+            var blocked = new bool[Map.width * Map.height];
+            for (int i = 0; i < blocked.Length; i++)
+                blocked[i] = terraces.IsRavineFloor(i);
+
+            // The deck spans the ravine. The bridge itself controls passability when destroyed or repaired.
+            foreach (var obj in Map.objects)
+            {
+                bool vertical = obj.kind == "building:bridge_vert";
+                if (!vertical && obj.kind != "building:bridge_horz") continue;
+                var (width, height) = BuildingSize(obj.Type, obj.extra_links);
+                for (int y = obj.y + (vertical ? 0 : 1); y < obj.y + height - (vertical ? 0 : 1); y++)
+                    for (int x = obj.x + (vertical ? 1 : 0); x < obj.x + width - (vertical ? 1 : 0); x++)
+                        if (Path.TileOnMap(x, y)) blocked[y * Map.width + x] = false;
+            }
+            return blocked;
+        }
+
+        bool IsOfficialJungleTerrain => !Map.aiMap && Map.file == L16MapFile && Map.width == 104 && Map.height == 128;
+
         // ------------------------------------------------------------------ object creation (zserver.cpp:623-833)
-        static Team ParseOwner(string o) => o == "red" ? Team.Red : o == "blue" ? Team.Blue : Team.Neutral;
+        static Team ParseOwner(string owner) => ZMapData.ParseOwner(owner);
+        public void ConfigureThreePlayerSkirmish(ZBotDifficulty blue, ZBotDifficulty green, int seed) =>
+            ConfigureSkirmishBots(new[] { (Team.Blue, blue), (Team.Green, green) }, seed);
+
+        internal void ConfigureSkirmishBots(IEnumerable<(Team Team, ZBotDifficulty Difficulty)> assignments, int seed)
+        {
+            var forts = Objects.Where(o => o.IsFort).Select(o => o.Owner).OrderBy(team => team).ToArray();
+            if (!Map.skirmish || Bots.Count != 0 || forts.Length < 2 || forts.Length > 8 ||
+                !forts.SequenceEqual(Enumerable.Range(1, forts.Length).Select(position => (Team)position)))
+                throw new InvalidOperationException("A skirmish requires distinct starting forts and an empty bot roster.");
+            var bots = assignments.ToArray();
+            if (bots.Length >= forts.Length || bots.Any(bot => !forts.Contains(bot.Team)) ||
+                bots.Select(bot => bot.Team).Distinct().Count() != bots.Length)
+                throw new ArgumentException("Invalid bot assignments for this skirmish.", nameof(assignments));
+            foreach (var bot in bots) Bots.Add(new ZBot(this, bot.Team, ZBot.SeedFor(bot.Team, seed), bot.Difficulty));
+        }
 
         /// <summary>
         /// driver) on both sides, so they no longer race to the fort flags at 0 s (the west one sits against a rock wall: blocked
@@ -134,6 +210,35 @@ namespace OpenZ.Sim
         /// fort's front). Returns the created vehicles.
         /// </summary>
         public List<ZObject> AddHeadStart(Team team, params string[] types) => AddHeadStart(team, false, types);
+
+        static readonly string[] HeadStartScouts = { "jeep", "light", "apc", ZMTank.Type, "medium", "heavy", "missile_launcher" };
+        static readonly string[] HeadStartLightTanks = { "light", ZMTank.Type, "medium", "heavy", "jeep", "apc", "missile_launcher" };
+        static readonly string[] HeadStartMediumTanks = { "medium", ZMTank.Type, "heavy", "light", "missile_launcher", "jeep", "apc" };
+        static readonly string[] HeadStartHeavyTanks = { "heavy", ZMTank.Type, "medium", "light", "missile_launcher", "jeep", "apc" };
+        static readonly string[] HeadStartArtillery = { "missile_launcher", "heavy", ZMTank.Type, "medium", "light", "jeep", "apc" };
+        static readonly string[] HeadStartOtherUnits = { ZBigTanks.Mammoth, ZBigTanks.Bizon, "tough", "pyro", "laser", "psycho", "sniper", "grunt",
+            "electrobot", "crane", "gun", "missile_cannon", "howitzer", "gatling" };
+
+        internal static string[] SelectHeadStart(IEnumerable<string> preferred, Func<string, bool> allows)
+        {
+            var selected = new List<string>();
+            foreach (string type in preferred)
+            {
+                var alternatives = type switch
+                {
+                    "jeep" => HeadStartScouts,
+                    "light" => HeadStartLightTanks,
+                    "medium" => HeadStartMediumTanks,
+                    "heavy" => HeadStartHeavyTanks,
+                    "missile_launcher" => HeadStartArtillery,
+                    _ => Array.Empty<string>()
+                };
+                string unit = allows(type) ? type : Array.Find(alternatives, candidate => allows(candidate)) ??
+                    Array.Find(HeadStartOtherUnits, candidate => allows(candidate));
+                if (unit != null) selected.Add(unit);
+            }
+            return selected.ToArray();
+        }
 
         /// <summary><paramref name="empty"/>: parked empty and neutral (DV32 on L17) instead of crewed.</summary>
         public List<ZObject> AddHeadStart(Team team, bool empty, params string[] types)
@@ -181,7 +286,19 @@ namespace OpenZ.Sim
             {
                 if (k >= types.Length) break;
                 if (!Free(c.tx, c.ty, types[k])) continue;
-                made.Add(CreateObject("vehicle", types[k++], c.tx * 16, c.ty * 16, empty ? Team.Neutral : team));
+                string type = types[k];
+                int x = c.tx * 16, y = c.ty * 16;
+                if (type == ShuttleType)
+                {
+                    int shuttleX = x + 16, shuttleY = y + 16;
+                    if (!ShuttleLandSpot(shuttleX, shuttleY, null, ShuttleDropHeadingDeg, out double heading, out _)) continue;
+                    made.Add(CreatePlayableShuttle(shuttleX, shuttleY, empty ? Team.Neutral : team, (float)ZObject.ShuttleNormDeg(heading)));
+                }
+                else if (type == "heroes") made.Add(CreateHeroSquad(ZHeroSquads.AlanBrad, team, new[] { c.tx, c.ty }));
+                else if (ZBuildLists.IsRobot(type)) made.Add(CreateRobotGroup(type, c.tx * 16, c.ty * 16, team, 1));
+                else if (ZBuildLists.IsCannon(type)) made.Add(CreateObject("cannon", type, c.tx * 16, c.ty * 16, team));
+                else made.Add(CreateObject("vehicle", type, c.tx * 16, c.ty * 16, empty ? Team.Neutral : team));
+                k++;
             }
             return made;
         }
@@ -230,6 +347,7 @@ namespace OpenZ.Sim
             o.Health = o.MaxHealth * Math.Max(0, Math.Min(100, healthPercent)) / 100;
             if (o.Destroyed) { OnKilled(o); o.HasProcessedDeath = true; }
             if (type == "flag") Flags.Add(o);
+            UnitTesting?.Initialize(o);
             return o;
         }
 
@@ -242,6 +360,7 @@ namespace OpenZ.Sim
                 case "tough": o.HasExplosivesFlag = true; o.DamageIsMissile = true; break;
                 case ZEvilZod.Type: o.IsEvilZod = ZWorld.EvilZodDeviation; break;      // DV161 (Sim/ZEvilZod.cs): false for every object of every level
                 case "jeep": o.CanSnipe = true; o.CanBeSnipedFlag = true; break;
+                case ZFlameTank.Type: o.HasExplosivesFlag = true; o.HasLid = true; o.CanBeSnipedFlag = true; break;
                 case "light": case "medium": case ZMTank.Type: case "heavy": o.HasExplosivesFlag = true; o.DamageIsMissile = true; o.HasLid = true; o.CanBeSnipedFlag = true; break;   // DV145: the medium tank is a lid tank like the light tank
                 case ZBigTanks.Mammoth: case ZBigTanks.Bizon: o.HasExplosivesFlag = true; o.DamageIsMissile = true; o.HasLid = true; o.CanBeSnipedFlag = true; break;   // 1.5 DV180 / DV181: lid tanks like the heavy (Sim/ZBigTanks.cs)
                 case "missile_launcher": o.HasExplosivesFlag = true; o.DamageIsMissile = true; break;
@@ -262,11 +381,11 @@ namespace OpenZ.Sim
         {
             foreach (var f in Objects.Where(o => o.Type == "fort_front" || o.Type == "fort_back").ToList())
                 foreach (var c in Objects.Where(o => o.Kind == ZKind.Cannon))
-                    foreach (var (ox, oy) in new[] { (16, 0), (16, 48), (112, 0), (112, 48) })
+                    foreach (var (ox, oy) in FortTurretSpots)
                         if (c.LocX == f.LocX + ox && c.LocY == f.LocY + oy) c.Ejectable = false;
         }
 
-        static (int, int) BuildingSize(string type, int extraLinks)
+        internal static (int, int) BuildingSize(string type, int extraLinks)
         {
             int links = extraLinks < 100 ? extraLinks : 0;          // L17 carries junk extra_links on some objects
             switch (type)
@@ -338,12 +457,32 @@ namespace OpenZ.Sim
                 case "bridge_horz": for (int i = tx; i < tx + w; i++) { Path.SetImpassable(i, ty); Path.SetImpassable(i, ty + 3); } break;
                 case WreckType: WreckImpassables(o, set); break;                   // l17_details_v1 DV39: the whole footprint, destroyable like a rock
                 case DetailPropType: DetailPropImpassables(o, set); break;
-                case "rock": Path.SetImpassable(tx, ty + 2, set, true); break;
-                case "hut": Path.SetImpassable(tx, ty, set, true); break;
+                case "rock":
+                    using (ZRuleProf.ProfileTerrain(ZRuleProf.Rocks)) SetObstacleTile(o, tx, ty + 2, set);
+                    break;
+                case "hut": SetObstacleTile(o, tx, ty, set); break;
                 default:
-                    if (o.Type.StartsWith("map_object")) Path.SetImpassable(tx, ty, set, true);
+                    if (o.Type.StartsWith("map_object")) SetObstacleTile(o, tx, ty, set);
                     break;
             }
+        }
+
+        void SetObstacleTile(ZObject obj, int x, int y, bool blocked)
+        {
+            if (blocked || !Map.aiMap)
+            {
+                Path.SetImpassable(x, y, blocked, true);
+                return;
+            }
+            foreach (var other in Objects)
+            {
+                if (other == obj || other.Destroyed || !other.IsDestroyableImpass || other.LocX / 16 != x) continue;
+                if ((other.Type == "rock" || other.Type == "hut" || other.Type.StartsWith("map_object")) &&
+                    other.LocY / 16 + (other.Type == "rock" ? 2 : 0) == y) return;
+            }
+            var terrain = Map.ClassAt(x, y);
+            bool land = terrain == ZClass.Ground || terrain == ZClass.Road;
+            Path.RestoreTerrainPassability(x, y, land || terrain == ZClass.Water, land);
         }
 
         /// <summary>bbridge.cpp:196-232: a destroyed bridge also blocks its centre.</summary>
@@ -357,8 +496,13 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ server loop (zserver.cpp:924-1041, 1132-1330)
         public void Tick(double dt)
         {
+            // OpenZ duel hook: a replica never runs gameplay rules.
+            if (DuelIsReplica) return;
+            DuelUpdateFortBonus();
             ZRuleProf.TickBegin(); TickIndex++;                                                            // electrobot_v1 DV45: the stun / tesla clock (ZObject.Electro.cs)
             Time += dt;
+            ObservePlayerOrders();
+            UnitTesting?.Tick();
             L17CrewsTick();
             EvilLastDefenseTick();
             FortAutoRushTick();                                                     // DV168: a player's idle robot near an enemy fort's gate runs in, as the player's gate click sends it (Sim/ZWorld.FortAutoRush.cs); off = returns at once
@@ -374,8 +518,11 @@ namespace OpenZ.Sim
             for (int i = 0; i < n && i < Objects.Count; i++) ProcessServerKind(Objects[i]);   /* 1.5 DV192 / DV193 (kit sim_notes11): inside the unit's grid kind, then the wreck crush (Sim/ZBigTanks.Ground.cs) */
             if (pathResults.Count > 0)                                              // the path thread answers after the objects ran
             {
-                var batch = pathResults.ToArray(); pathResults.Clear();
-                foreach (var (o, id, pts) in batch) o.PostPathFindingResult(id, pts);
+                var batch = pathResults;
+                pathResults = pathBatch;
+                pathBatch = batch;
+                try { foreach (var (o, id, pts) in batch) o.PostPathFindingResult(id, pts); }
+                finally { batch.Clear(); }
             }
             n = Objects.Count;
             for (int i = 0; i < n && i < Objects.Count; i++)                        // side effects
@@ -401,8 +548,10 @@ namespace OpenZ.Sim
             HeroRegenTick(dt);                                                      // DV112: the heroes' self-repair (Sim/ZHeroSquad.Kh4.cs)
             ProneTargetTick(dt);                                                    // DV122: every sniper's stance, a rule (Sim/ZObject.ProneTarget.cs)
             CheckFlagCaptures();
+            UpdateDuelAiHelp();
             FlagStepOffTick();                                                      // 1.5 DV184 (kit vehicle_off_flag): a vehicle at rest on the flag it captured, no order: one short roll off it (Sim/ZObject.FlagStepOff.cs)
             rp = ZRuleProf.Enter(ZRuleProf.Combat); ProcessMissiles(); ZRuleProf.Exit(rp);   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
+            UnitTesting?.FinishRespawns();
             HeavyFallTick();                                                        // DV124: a fort cannon shot to pieces gets its toss; the shuttle / cannon that land now fell their trees (Sim/ZWorld.HeavyFall.cs)
             BoxSettleTick();                                                        // 1.5 ue_boxes DV194: the Unit editor's boxes above a destroyed box fall, whole levels (Sim/ZWorld.UeBoxes.cs); returns at once in every level
             CheckEndGame();
@@ -414,12 +563,31 @@ namespace OpenZ.Sim
                 ZRuleProf.Exit(rp);
             }
             ZRuleProf.TickEnd();   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
+            DebugTick?.Invoke(this);
             AfterTickHook?.Invoke(this);                                                // 1.3 item 25: -oz-simprint only (View/OzPerfLine.cs), reads the world
         }
 
+        internal Action<ZWorld> DebugTick;
+        internal Action<ZObject, string, string> DebugDecision;
+        internal Action<ZObject, string> DebugAiOrder;
+        internal OpenZ.Multiplayer.SkirmishRules DebugSkirmishRules => skirmishRules;
+
         internal void QueuePathResult(ZObject o, int id, List<(int x, int y)> pts) => pathResults.Add((o, id, pts));
-        internal void AddMissile(ZMissile m) { newMissiles.Add(m); NoteIncoming(m); }   // DV150: a shell aimed at a medium tank is noted on it (Sim/ZObject.MTankHurry.cs)
-        public void AddMissileForTest(ZMissile m) => newMissiles.Add(m);
+        internal void AddMissile(ZMissile m, int? weaponRange = null)
+        {
+            SetTowerBlastOrigin(m);
+            SetFortBlastReach(m, weaponRange);
+            newMissiles.Add(m);
+            UnitTesting?.TrackProjectile(m);
+            if (MoveSpeed1996 && m.targetId >= 0) NoteEnemyFire1996(Get(m.targetId), m.team);
+            NoteIncoming(m); // DV150: note shells aimed at a medium tank.
+        }
+        public void AddMissileForTest(ZMissile m)
+        {
+            SetTowerBlastOrigin(m);
+            SetFortBlastReach(m, null);
+            newMissiles.Add(m);
+        }
 
         /// <summary>zserver.cpp:974-1041, every 1 s: idle same-team units whose centres are within 6 px get a random nudge.</summary>
         void ScuffleUnits()
@@ -462,43 +630,71 @@ namespace OpenZ.Sim
             HeavyFallTurret(m);                                                     // DV124: a blown-off turret lands here now and fells the trees it lies on (Sim/ZWorld.HeavyFall.cs)
             if (!m.nuke)                                                            // 1.3 item 2: the Unit editor's NUKE is drawn by its own strike (View/OzUeNuke.cs), not as a shell's blast
                 Events.Add(new ZEvent { type = ZEventType.MissileExploded, objId = m.attackerId, otherId = m.targetId, x = m.x, y = m.y, radius = m.radius, flag = m.grenade, flag2 = m.debris, value = m.damage, driver = m.driver });   // driver: DV87, a hatch driver's rocket
+            if (m.testingSample != null) UnitTesting?.ScoreProjectile(m, Get(m.targetId));
             int n = Objects.Count;
             for (int i = 0; i < n && i < Objects.Count; i++)
             {
                 var o = Objects[i];
-                if (o.Destroyed || (m.team != Team.Neutral && o.Owner == m.team)) continue;   // no friendly fire
+                if (o.Destroyed || (!SkirmishFriendlyFire && m.team != Team.Neutral && AreAllied(m.team, o.Owner))) continue;
                 if (m.onlyId >= 0 && o.Id != m.onlyId) continue;                   // DV164: a shell at a rock the heavy tank clips hurts that rock alone (Sim/ZObject.HeavyRock.cs)
                 if (PlatformBlastOff(m, o)) continue;                              // 1.3 the Unit editor: a blast does not cross the levels of a ramp platform (Sim/ZWorld.Platforms.cs); false in every level
                 if (BoxBlastOff(m, o)) continue;                                   // 1.5 ue_boxes DV194: a blast hurts the Unit editor's boxes of one level only (Sim/ZWorld.UeBoxes.cs); false in every level
                 if (ShuttleAirBlast(m, o)) continue;                               // DV118: up in the air only a blast aimed at the shuttle reaches it, and nobody below (Sim/ZWorld.Shuttle.cs)
-                if (FortBlastSparesTower(m, o)) continue;                          // 1.6 kit player16_reports: a shell aimed at a fort no longer hurts the guns up on its towers (Sim/ZWorld.PlayerReports16.cs)
                 int dx = m.x - o.CenterX, dy = m.y - o.CenterY;
                 bool walls = o.Id == m.targetId && o.ReachToWalls;                  // combat_nb_v1 DV26: the aimed building takes it from its walls
-                if (!walls && (Math.Abs(dx) > m.radius || Math.Abs(dy) > m.radius)) continue;
-                float mag = walls ? (float)o.WallBlastDistance(m.x, m.y) : (float)Math.Sqrt((float)(dx * dx + dy * dy));
+                float mag;
+                if (TowerDrawnReachDeviation && !m.nuke && o.TowerDrawnAt(out int towerX, out int towerY))
+                    mag = TowerBlastDistance(m, o, towerX, towerY);
+                else
+                {
+                    if (!walls && (Math.Abs(dx) > m.radius || Math.Abs(dy) > m.radius)) continue;
+                    mag = walls ? o.WallBlastDistance(m.x, m.y) : (float)Math.Sqrt((float)(dx * dx + dy * dy));
+                }
                 if (mag >= m.radius) continue;
+                if (FortTargetOutsideBlastReach(m, o)) continue;
                 if (o.MaxHealth <= 0) continue;                                     // flags: immune
                 if (m.nuke && !PlaygroundNukeReach(m, o)) continue;                  // 1.3 item 2: the Unit editor's NUKE: its wave front reaches each object once (Sim/ZWorld.Playground.cs)
                 // double. The explicit cast rounds the ratio to float on every JIT / AOT (Mono kept it in double: 1000 HP r50 at 30 px gave
                 // 400 instead of Zod's 399, 18 of 50 distances off by 1 HP, and the editor could disagree with a build).
                 float ratio = (float)(mag / m.radius);
-                int dmg = m.nuke ? PlaygroundNukeDamage(m, o, mag) : CoverBlast(o, BlastHit(m, o, ratio)), hp0 = o.Health;     // 1.3 item 2: the Unit editor's NUKE takes all of it inside its inner ring, a share in its outer band (1.3 final, Sim/ZWorld.Playground.cs); DV104: a thrown grenade on the target's body = its own damage, only in its area = Zod's less one tenth; every other blast and the rule off: Zod's line (ZWorld.GrenadeBoost.cs); DV122: a kneeling / lying sniper takes less of it (Sim/ZObject.ProneTarget.cs)
-                if (o.IsFortDefender && o.FortDefenderInNest && mag > ZWorld.FortDefenderNestPx) dmg /= ZWorld.FortDefenderNestCover;
-                o.DamageHealth(dmg);
+                int dmg = m.nuke ? NestBlastCover(o, mag, PlaygroundNukeDamage(m, o, mag)) :
+                    ProjectileBlastDamage(m, o, mag, ratio);
+                int hp0 = o.Health;
+                o.DamageHealth(dmg, m.attackerId, m.team);
                 if (m.nuke) PlaygroundNukeNote(m, o, mag, hp0);                      // 1.3 item 2: the check's record of the NUKE's wave (rule time, distance)
                 if (m.team != Team.Neutral && o.Health < hp0) { o.LastEnemyHit = Time; if (o.IsFort) { o.FortGunTakeHit(dmg); o.NoteFortAttack(m.attackerId, m.x, m.y); } }   // combat_nb_v1: NB31 hit time, DV25 the gun shares the fort's hits; fort_defender_v1 DV41: the attack's side
                 o.LastMissileHit = Time;
                 o.GunLossBlast(hp0, m);                                             // DV149: a heavy blast that leaves a mech under 20 % may knock its hand gun off (Sim/ZObject.MechGunLoss.cs)
-                UpdateObjectHealth(o, m.attackerId);
+                UpdateObjectHealth(o, m.attackerId, m.team);
                 if (m.team != Team.Neutral && o.Health < hp0) HelpCall(o, Get(m.attackerId));   // DV53: squad help
                 KnockOnBlast(o, m, ratio);
             }
         }
 
+        int ProjectileBlastDamage(ZMissile missile, ZObject target, float distance, float ratio,
+            int dodgeX = 0, int dodgeY = 0, bool countCover = true)
+        {
+            int damage = CoverBlast(target, BlastHit(missile, target, ratio, dodgeX, dodgeY), countCover);
+            return NestBlastCover(target, distance, damage);
+        }
+
+        static int NestBlastCover(ZObject target, float distance, int damage) =>
+            target.IsFortDefender && target.FortDefenderInNest && distance > FortDefenderNestPx ? damage / FortDefenderNestCover : damage;
+
+        internal int TestingProjectileDamage(ZMissile missile, ZObject target, int dodgeX, int dodgeY)
+        {
+            // Shift the blast relative to the target for both falloff and direct grenade hits.
+            int dx = missile.x - target.CenterX + dodgeX, dy = missile.y - target.CenterY + dodgeY;
+            if (Math.Abs(dx) >= missile.radius || Math.Abs(dy) >= missile.radius) return 0;
+            float distance = (float)Math.Sqrt((float)(dx * dx + dy * dy));
+            return distance >= missile.radius ? 0 :
+                ProjectileBlastDamage(missile, target, distance, (float)(distance / missile.radius), dodgeX, dodgeY, false);
+        }
+
         public bool EngageBarrierBetween(int x1, int y1, int x2, int y2)          // zmap.cpp:2266-2295
         {
-            foreach (var (x, y) in ZPathFinder.Bresenham(x1 >> 4, y1 >> 4, x2 >> 4, y2 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
-            foreach (var (x, y) in ZPathFinder.Bresenham(x2 >> 4, y2 >> 4, x1 >> 4, y1 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
+            foreach (var (x, y) in ZPathFinder.WalkTiles(x1 >> 4, y1 >> 4, x2 >> 4, y2 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
+            foreach (var (x, y) in ZPathFinder.WalkTiles(x2 >> 4, y2 >> 4, x1 >> 4, y1 >> 4, Map.width, Map.height)) if (Path.HasDestroyableBarrier(x, y)) return true;
             return false;
         }
 
@@ -546,8 +742,16 @@ namespace OpenZ.Sim
         /// <summary>OpenZ deviation DV7: the fort's big gun is a real howitzer of the fort (ZObject.FortGun.cs). OFF = Zod exact
         /// (forts have no weapon). Static like SnipeDeviation; ZGame sets it at every start (PlayerPrefs oz_fortgun_sim).</summary>
         public static bool FortGunDeviation = true;
+
+        internal bool DisableFortMegaMortar { get; set; }
+        internal bool ReplaceFortTurrets { get; set; }
+        internal bool FortGunEnabled => !DisableFortMegaMortar && (skirmishRules != null || HasDuelRules || FortGunDeviation);
+        internal bool FortMortarEnabled => FortGunEnabled && (skirmishRules != null || HasDuelRules || FortMortarDeviation);
         public static readonly Dictionary<string, int> DriverHitFloor = new Dictionary<string, int> { ["jeep"] = 57, ["light"] = 29, ["medium"] = 19, [ZMTank.Type] = 29, ["heavy"] = 15, [ZBigTanks.Mammoth] = 15, [ZBigTanks.Bizon] = 15 };   // 1.5 DV180 / DV181: their drivers as the heavy's   // DV145: the medium tank's driver like the light tank's
         public const int SniperDriverFactor = 3;
+
+        // The Pyro Tank shares the Medium Tank's driver protection and attacker-specific open-seat rules.
+        static string DriverTargetType(ZObject target) => target.Type == ZFlameTank.Type ? ZMTank.Type : target.Type;
 
         /// <summary>HP one driver hit removes: Zod = the attacker's normal damage (zobject.cpp:2192); with the deviation at least
         /// the pair's own value when the attacker and target types are listed in OpenSeatPair, else at least the target's
@@ -556,8 +760,9 @@ namespace OpenZ.Sim
         {
             int d = attacker.Damage;
             if (!SnipeDeviation) return d;
-            if (OpenSeatPair.TryGetValue((attacker.Type, target.Type), out var pair) && pair.hit > 0) { if (d < pair.hit) d = pair.hit; }
-            else if (DriverHitFloor.TryGetValue(target.Type, out int floor) && d < floor) d = floor;
+            string targetType = DriverTargetType(target);
+            if (OpenSeatPair.TryGetValue((attacker.Type, targetType), out var pair) && pair.hit > 0) { if (d < pair.hit) d = pair.hit; }
+            else if (DriverHitFloor.TryGetValue(targetType, out int floor) && d < floor) d = floor;
             d = SmallArmsDriverHit(attacker, d);                        // 1.5 DV212 part 2 (kit small_arms_balance_r8, OFF): a small arm's crew hit at least its hit on a grunt (Sim/ZObject.SmallArms.cs)
             d = CraneDriverHit(target, d);                              // DV141: a driver hit on the crane's driver up in his hatch removes at least CraneDriverHitFloor (Sim/ZObject.CraneSnipe.cs)
             d = ApcDriverHit(target, d);                                // DV143: a driver hit on the APC's lone driver up in the roof hatch removes at least ApcDriverHitFloor (Sim/ZObject.ApcSnipe.cs)
@@ -597,7 +802,7 @@ namespace OpenZ.Sim
         {
             double sc = SmallArmsCrewRoll(attacker, attacker.SnipeChance);       // 1.5 DV212 part 2 (kit small_arms_balance_r8, OFF): a small arm's crew roll at least Z95's 60/128 (Sim/ZObject.SmallArms.cs)
             if (!SnipeDeviation || target == null) return sc;
-            if (OpenSeatPair.TryGetValue((attacker.Type, target.Type), out var pair) && pair.chance > sc) sc = pair.chance;
+            if (OpenSeatPair.TryGetValue((attacker.Type, DriverTargetType(target)), out var pair) && pair.chance > sc) sc = pair.chance;
             return sc;
         }
 
@@ -609,16 +814,21 @@ namespace OpenZ.Sim
             if (ruin) RuinRevived(o);                                               // DV155: the owner's alternative only (RuinReviveDefault): Zod's default unit from now
         }
 
-        public void UpdateObjectHealth(ZObject o, int attackerId = -1)
+        public void UpdateObjectHealth(ZObject o, int attackerId = -1) =>
+            UpdateObjectHealth(o, attackerId, null);
+
+        void UpdateObjectHealth(ZObject o, int attackerId, Team? sourceTeam)
         {
             if (o == null || !o.Destroyed || o.HasProcessedDeath) return;
             o.HasProcessedDeath = true;
+            bool combatUnit = o.IsUnit && !o.IsFortDefender;
+            Team attacker = o.IsFort || combatUnit ? sourceTeam ?? GetAny(attackerId)?.Owner ?? Team.Neutral : Team.Neutral;
             RelayObjectDeath(o, attackerId);
             ShuttleDown(o);                                                         // DV118: the shuttle shot down in the air crashes with its passengers; on the ground they get out (Sim/ZWorld.Shuttle.cs)
             PlatformFell(o);                                                        // 1.3 the Unit editor: a ramp platform takes what stands on it with it (Sim/ZWorld.Platforms.cs); nothing in a level
-            CheckDestroyedFort(o);
+            CheckDestroyedFort(o, attacker);
             CheckDestroyedBridge(o);
-            CheckNoUnitsDestroyFort(o.Owner);
+            CheckNoUnitsDestroyFort(o.Owner, combatUnit ? attacker : Team.Neutral);
         }
 
         void RelayObjectDeath(ZObject o, int attackerId)
@@ -666,20 +876,20 @@ namespace OpenZ.Sim
         }
 
         /// <summary>zserver.cpp:1675-1729: a destroyed fort eliminates its team (units die, buildings become rubble, its flags go neutral).</summary>
-        void CheckDestroyedFort(ZObject f)
+        void CheckDestroyedFort(ZObject f, Team attacker)
         {
             if (!f.IsFort) return;
             var team = f.Owner; if (team == Team.Neutral) return;
-            EliminateTeam(f, team);
+            EliminateTeam(f, team, attacker);
         }
 
         /// <summary>zserver.cpp:1925-1965: a team with no robot, vehicle or cannon left loses its forts.</summary>
-        void CheckNoUnitsDestroyFort(Team team)
+        void CheckNoUnitsDestroyFort(Team team, Team attacker)
         {
             if (team == Team.Neutral) return;
             if (Objects.Any(o => o.Owner == team && o.IsUnit && !o.Destroyed && o.KillAt < 0 && !o.IsFortDefender)) return;   // fort_defender_v1 DV41: the roof defender is the fort's, not a unit
             foreach (var f in Objects.Where(o => o.Owner == team && (o.Type == "fort_front" || o.Type == "fort_back") && !o.Destroyed).ToList())
-            { f.SetHealth(0); UpdateObjectHealth(f); }
+            { f.SetHealth(0); UpdateObjectHealth(f, -1, attacker); }
         }
 
         /// <summary>zserver.cpp:1808-1874 after a driver hit.</summary>
@@ -697,7 +907,8 @@ namespace OpenZ.Sim
             foreach (var o in Objects)
             {
                 if (o.AttackObject == v) o.Disengage();
-                if (o.Waypoints.Count > 0 && (o.Waypoints[0].mode == WpMode.Attack || o.Waypoints[0].mode == WpMode.Agro) && o.Waypoints[0].refId == v.Id)
+                if (o.Waypoints.Count > 0 && (o.Waypoints[0].mode == WpMode.Attack || o.Waypoints[0].mode == WpMode.Agro) && o.Waypoints[0].refId == v.Id &&
+                    !TryFogAttack(o.Owner, o.Waypoints[0], v, out _))
                 { o.Waypoints.RemoveAt(0); o.StopMove(); }
             }
         }
@@ -705,6 +916,7 @@ namespace OpenZ.Sim
         void ResetObjectTeam(ZObject o, Team t)
         {
             o.Owner = t;
+            o.ClearMoveSpeed1996();
             o.ClearStun(true);                                                      // electrobot_v1 DV45: sniped driver, eject, capture end a stun (StunEnd, early)
             Emit(ZEventType.OwnerChanged, o, null, 0, 0, (float)t);
         }
@@ -759,16 +971,29 @@ namespace OpenZ.Sim
             if (!o.CanAttack()) wp.attackTo = false;
             switch (wp.mode)
             {
-                case WpMode.Move: return o.CanMove;
+                case WpMode.Move:
+                {
+                    if (!o.CanMove) return false;
+                    if (!SkirmishHasTeams || wp.refId < 0) return true;
+                    var flag = Get(wp.refId);
+                    return flag?.Type != "flag" || flag.Owner == o.Owner || CanCaptureFlag(o.Owner, flag);
+                }
                 case WpMode.ForceMove: if (!o.CanMove) return false; wp.mode = WpMode.Move; return true;
                 case WpMode.Dodge: if (!o.CanMove) return false; wp.mode = WpMode.Attack; return o.CanAttackObject(Get(wp.refId));   // Zod falls through into AGRO
                 case WpMode.Agro: wp.mode = WpMode.Attack; return o.CanAttackObject(Get(wp.refId));
-                case WpMode.Attack: IceFordAttackOrder(o, ref wp); return o.CanAttackObject(Get(wp.refId)) || o.PyroBurnOrderOk(Get(wp.refId), wp) || AttackOrderFallback(o, ref wp);   // DV113: the player's Ctrl order sends a Pyro at a building or bridge (ZObject.PyroForceBurn.cs); 1.3 item 29 DV158: a player's unit that cannot attack it walks to the clicked point (ZWorld.OrderFallback.cs)
-                case WpMode.Enter: { var t = Get(wp.refId); return o.CanMove && o.IsRobot && t != null && (t.CanBeEntered() || t.CanTakePassengers(o)) && o.EvilMayEnter(t); }   // apc_v1 DV15: + passengers
+                case WpMode.Attack:
+                {
+                    if (IceLive) IceFordAttackOrder(o, ref wp);
+                    var target = Get(wp.refId);
+                    if (TryFogAttack(o.Owner, wp, target, out _, knownOnly: true)) return o.CanAttack();
+                    if (target != null && target.Owner != o.Owner && AreAllied(o.Owner, target.Owner)) return false;
+                    return o.CanAttackObject(target) || o.PyroBurnOrderOk(target, wp) || AttackOrderFallback(o, ref wp);
+                }
+                case WpMode.Enter: { var t = Get(wp.refId); return o.CanMove && o.IsRobot && (TryFogApproach(o.Owner, wp, t) || t != null && (t.CanBeEntered() || t.CanTakePassengers(o)) && o.EvilMayEnter(t)); }   // apc_v1 DV15: + passengers
                 case WpMode.PickupGrenades: { var t = Get(wp.refId); return o.CanPickupGrenades() && t != null && t.Type == "grenades"; }
-                case WpMode.CraneRepair: { var t = Get(wp.refId); return o.CanMove && o.Kind == ZKind.Vehicle && o.Type == "crane" && t != null && t.CanBeRepairedByCrane(o.Owner); }
+                case WpMode.CraneRepair: { var t = Get(wp.refId); return o.CanMove && o.Kind == ZKind.Vehicle && o.Type == "crane" && (TryFogApproach(o.Owner, wp, t) || t != null && t.CanBeRepairedByCrane(o.Owner)); }
                 case WpMode.UnitRepair: { var t = Get(wp.refId); return o.CanMove && o.CanBeRepaired() && t != null && t.CanRepairUnit(o.Owner); }
-                case WpMode.EnterFort: { var t = Get(wp.refId); return o.CanMove && t != null && t.CanEnterFort(o.Owner); }
+                case WpMode.EnterFort: { var t = Get(wp.refId); return o.CanMove && (TryFogApproach(o.Owner, wp, t) || t != null && t.CanEnterFort(o.Owner)); }
             }
             return false;
         }
@@ -802,22 +1027,52 @@ namespace OpenZ.Sim
 
         static bool CanSetWaypoints(ZObject o) => (o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon) && !o.IsFortDefender && !o.EvilGuarding;   // fort_defender_v1 DV41: never controllable; DV165: nor EvilZod on guard (Sim/ZEvilZod.Appear.cs)
 
+        bool VehicleInCombatRange(ZObject vehicle)
+        {
+            if (vehicle.Kind != ZKind.Vehicle) return false;
+            foreach (var enemy in Objects)
+            {
+                if (!enemy.IsUnit || enemy.Destroyed || enemy.KillAt >= 0 || enemy.Owner == Team.Neutral || AreAllied(vehicle.Owner, enemy.Owner))
+                    continue;
+                if ((vehicle.CanAttackObject(enemy) && vehicle.WithinAttackRadius(enemy)) ||
+                    (enemy.CanAttackObject(vehicle) && enemy.WithinAttackRadius(vehicle)))
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>SEND_WAYPOINTS: replaces the unit's whole list (keeps a non-overwritable first one), validates each
         /// waypoint, clones it to the squad, empty list = stop. Used by the player input and the bot alike.</summary>
         public bool SendWaypoints(Team team, ZObject o, IList<ZWaypoint> list)
         {
+            // OpenZ duel command: Waypoints
+            if (DuelDefersOrders) return DuelSend(team, o, new DuelOrder { Kind = DuelOrderKind.Waypoints, Points = new List<ZWaypoint>(list).ToArray() });
             if (o == null || o.Owner == Team.Neutral || o.Owner != team) return false;
             if (!CanSetWaypoints(o) || o.IsMinion || o.Destroyed) return false;
             if (RamStillRefuses(o)) return false;                                   // 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: no order any more (Sim/ZObject.RamChain.cs)
             if (o.IsShuttle) return ShuttleOrder(team, o, list);                                   // DV118: a move order is the shuttle's flight target; a CPU team's order is refused (Sim/ZWorld.Shuttle.cs)
+            if (DuelAiIdleHelp) { o.AiHelpStatus = DuelAiStatus.None; o.AiHelpNextOrder = 0; }
             if (RepairInPlaceDeviation) o.RepairBayOnOrder(IsHumanTeam(team));                    // DV62: a player's order calls a vehicle off the repair pad
             L17CrewForget(o); list = ColdBotGoals(team, o, list);   /* 1.6 kit l10_robot_freeze (N41): a computer robot's move into a snow map's open water goes to the nearest dry land (Sim/ZWorld.ColdSwim.cs); off / human: unchanged */                                                       // 1.4 DV171 final fix: a new order: no start crew's ENTER left to turn into a walk at an EXIT (Sim/ZObject.VehicleExit.cs)
             o.ClearOrderModes(); foreach (var m in o.Minions) m?.ClearOrderModes();                // DV68: any new order ends a patrol / hold
             o.ChargeOrdered();                                                                     // DV121: a new order ends a jeep's charge or its drive back at once (Sim/ZObject.JeepCharge.cs)
             o.RamOrdered();                                                                        // 1.5 DV182: a new order ends a Mammoth's ram at once (Sim/ZObject.MammothRam.cs)
-            if (!o.CanOverwriteWP()) { var first = o.Waypoints[0]; o.Waypoints.Clear(); o.Waypoints.Add(first); }
+            bool replacesFirst = o.CanOverwriteWP();
+            bool move1996 = false;
+            if (!replacesFirst) { var first = o.Waypoints[0]; o.Waypoints.Clear(); o.Waypoints.Add(first); }
             else o.Waypoints.Clear();
-            foreach (var w0 in list) { var w = w0; w.playerGiven = true; w.humanOrder = IceObeyMark(team, w); if (CheckWaypoint(o, ref w)) o.Waypoints.Add(w); } /* 1.6 kit l10_ice_orders (N36): Sim/ZWorld.IceObey.cs */
+            foreach (var w0 in list)
+            {
+                var w = w0;
+                w.playerGiven = true;
+                if (IceLive) w.humanOrder = IceObeyMark(team, w);
+                if (!CheckWaypoint(o, ref w)) continue;
+                w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder && VehicleInCombatRange(o);
+                if (MoveSpeed1996 && o.Waypoints.Count == 0)
+                    move1996 = w.mode == WpMode.Move && w.IsPlayerMoveOrder &&
+                        (w0.mode == WpMode.Move || w0.mode == WpMode.ForceMove) && !w.fightOnWay;
+                o.Waypoints.Add(w);
+            }
             BoxOrderNote(o);                                                        // 1.5 N29b (kit ue_boxes_range_n29b, DV194): a new order ends a box order; an order onto a box is noted for its group's firing places (Sim/ZWorld.UeBoxGroup.cs); returns at once in every level
             LavaOrder(team, o);                                                     // DV152: a player's robot sent onto lava walks in by the least way; a lava walk never outlives a new order (ZWorld.Lava.cs)
             o.JustLeftCannon = false;
@@ -830,6 +1085,16 @@ namespace OpenZ.Sim
             { o.Disengage(); foreach (var m in o.Minions) m?.Disengage(); }
             Pathing?.OnOrder(o);                                                    // OpenZ pathing: group moves get their own spots
             o.CloneMinionWayPoints();
+            if (MoveSpeed1996 && replacesFirst)
+            {
+                o.ApplyMoveOrder1996(move1996);
+                foreach (var member in o.Minions) member?.ApplyMoveOrder1996(move1996);
+            }
+            if (DebugDecision != null)
+            {
+                var accepted = o.Waypoints.Count > 0 ? o.Waypoints[0] : ZWaypoint.Cleared;
+                DebugDecision(o, "Order", $"{accepted.mode} to ({accepted.x},{accepted.y}), target {accepted.refId}, {o.Waypoints.Count}/{list.Count} waypoints");
+            }
             if (o.Waypoints.Count == 0) { o.StopMove(); foreach (var m in o.Minions) m.StopMove(); }
             return true;
         }
@@ -838,9 +1103,12 @@ namespace OpenZ.Sim
         /// Each robot keeps its stored health (quirk 11.4 fixed to the intent).</summary>
         public bool Eject(Team team, ZObject v)
         {
+            // OpenZ duel command: Eject
+            if (DuelDefersOrders) return DuelSend(team, v, new DuelOrder { Kind = DuelOrderKind.Eject });
+            if (v != null && !DuelAllowsUnit(v.IsApc || v.IsShuttle ? v.PassengerType : v.DriverType)) return false;
             if (v != null && v.IsShuttle) return EjectPassengers(team, v);                       // DV118: the shuttle's passengers leave by the APC's rules, only on the ground (Sim/ZWorld.Shuttle.cs)
             if (ApcCrewDeviation && v != null && v.IsApc) return EjectPassengers(team, v);   // apc_v1 DV15: only the passengers leave, the driver stays
-            if (v != null && v.IsDriverExitVehicle) return ExitDriver(team, v);              // 1.6 kit player16_reports cure 4: + the crane (ZWorld.CraneExitDeviation; off = IsHatchVehicle exactly)                   // 1.4 DV171 EXIT DRIVER: a tank's or the mech's driver climbs out beside the hull, nobody climbs in by himself for 30 s (Sim/ZObject.VehicleExit.cs); switch off or a computer team: refused, as before
+            if (v != null && v.SupportsDriverExit) return ExitDriver(team, v);
             if (v == null || v.Owner != team || team == Team.Neutral || !v.CanEjectDrivers() || v.Drivers.Count == 0) return false;
             var hp = v.Drivers.ToList();
             var leader = CreateRobotGroup(v.DriverType, v.LocX, v.LocY, team, hp.Count);

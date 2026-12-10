@@ -15,22 +15,29 @@ namespace OpenZ
         public OzLevelDef(string id, string scene, string number, string name, string mood, string wordmark, string objective, string goal, string[] chips)
         { Id = id; Scene = scene; Number = number; Name = name; Mood = mood; Wordmark = wordmark; Objective = objective; Goal = goal; FallbackChips = chips; }
 
-        /// <summary>The levels in menu order: Z level 2 (desert), Z level 16 (jungle), Z level 17 "Car Park" (city).</summary>
-        public static readonly OzLevelDef[] All =
+        /// <summary>The levels available in this build, in menu order.</summary>
+        public static readonly OzLevelDef[] All = AvailableLevels();
+
+        static OzLevelDef[] AvailableLevels()
         {
-            new OzLevelDef("L02", "L02_Desert", "02", "DESERT", "DAY · DUST HAZE", "Wordmarks/mask_desert",
-                "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
-                new[] { "9 ZONES", "7 FLAGS", "2 FORTS", "72×90 TILES" }),
-            OzLevelL07.Def,
-            OzLevelL10.Def,                                                                                     // 1.6 level 10 "The Wall" (winter), after level 7 by number (kit l10_route; UI/OzLevelL10.cs)
-            new OzLevelDef("L16", "L16_Jungle", "16", "JUNGLE", "DAY · SWAMP STEAM", "Wordmarks/mask_jungle",
-                "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
-                new[] { "15 ZONES", "13 FLAGS", "2 FORTS", "104×128 TILES" }),
-            new OzLevelDef("L17", "L17_CarPark", "17", "CAR PARK", "NIGHT · CANAL FOG", "Wordmarks/mask_carpark",
-                "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
-                new[] { "16 ZONES", "14 FLAGS", "2 FORTS", "110×128 TILES" }),
-            OzLevelL18.Def,                                                                                     // 1.5 level 18 "Bridge Game", the fifth card, after the Car Park by number (kit level18_map, register_l18.py; UI/OzLevelL18.cs)
-        };
+            var levels = new List<OzLevelDef>
+            {
+                new OzLevelDef("L02", "L02_Desert", "02", "DESERT", "DAY · DUST HAZE", "Wordmarks/mask_desert",
+                    "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
+                    new[] { "9 ZONES", "7 FLAGS", "2 FORTS", "72×90 TILES" }),
+                OzLevelL07.Def,
+                new OzLevelDef("L16", "L16_Jungle", "16", "JUNGLE", "DAY · SWAMP STEAM", "Wordmarks/mask_jungle",
+                    "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
+                    new[] { "15 ZONES", "13 FLAGS", "2 FORTS", "104×128 TILES" }),
+                new OzLevelDef("L17", "L17_CarPark", "17", "CAR PARK", "NIGHT · CANAL FOG", "Wordmarks/mask_carpark",
+                    "CAPTURE THE FLAGS TO TAKE TERRITORY. BREAK INTO THE BLUE FORT TO WIN.", "Capture the flags. Break into the blue fort.",
+                    new[] { "16 ZONES", "14 FLAGS", "2 FORTS", "110×128 TILES" }),
+                OzLevelL18.Def,                                                                                     // 1.5 level 18 "Bridge Game", the fifth card, after the Car Park by number (kit level18_map, register_l18.py; UI/OzLevelL18.cs)
+            };
+            if (Application.CanStreamedLevelBeLoaded(OzLevelL10.Scene))
+                levels.Insert(levels.FindIndex(level => level.Id == OzLevelL10.After) + 1, OzLevelL10.Def);
+            return levels.ToArray();
+        }
     }
 
     /// <summary>
@@ -46,21 +53,22 @@ namespace OpenZ
 
         public string[] Chips(OzLevelDef d) => !Ok ? d.FallbackChips : new[] { $"{Zones} ZONES", $"{Flags} FLAGS", $"{Forts} FORTS", $"{Width}×{Height} TILES" };
 
-        public static OzLevelInfo Load(string level)
+        public static OzLevelInfo Load(string level, bool fixedTeamColors = false)
         {
             var info = new OzLevelInfo();
             try
             {
                 var st = Resources.Load<TextAsset>("OpenZ/default_settings");
                 var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
-                if (st == null || map == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
-                var w = ZWorld.Create(st.text, map.text, 1);
+                var portfolio = OzPortfolioLibrary.Find(level);
+                if (st == null || map == null && portfolio == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
+                var w = ZWorld.Create(st.text, portfolio == null ? map.text : JsonUtility.ToJson(portfolio.grid), 1);
                 info.Width = w.Map.width; info.Height = w.Map.height;
                 info.Zones = w.Zones.Count; info.Flags = w.Flags.Count;
                 int forts = 0;
                 foreach (var o in w.Objects) if (o.Kind == ZKind.Building && (o.Type == "fort_front" || o.Type == "fort_back")) forts++;
                 info.Forts = forts;
-                info.Mini = Bake(w, level);
+                info.Mini = Bake(w, level, includeUnits: portfolio != null, fixedTeamColors: fixedTeamColors);
             }
             catch (Exception e) { Debug.LogWarning($"[OpenZ Menu] {level}: could not read the map ({e.Message}), card uses its fallback facts"); info.Zones = -1; }
             return info;
@@ -71,24 +79,35 @@ namespace OpenZ
         static float Hash(int x, int y) { unchecked { int h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 1023) / 1023f; } }
 
         /// <summary>Same palette and zone tint as the in-game minimap (OpenZMinimap.Palette / RebuildZones), 3 texels per tile.</summary>
-        static Texture2D Bake(ZWorld W, string level)
+        public static Texture2D Bake(ZWorld W, string level, bool includeUnits = false, bool fixedTeamColors = false)
         {
             const int k = 3; const float zoneTint = 0.3f;
+            Color Mark(Team team) => fixedTeamColors ? OzUi.OriginalMark(team) : OzUi.Mark(team);
+            Color Paint(Team team) => fixedTeamColors ? TeamColors.OriginalPaint(team) : TeamColors.Of(team);
             int mw = W.Map.width, mh = W.Map.height, tw = mw * k, th = mh * k;
-            bool city = OzCity.Is(level);
+            bool city = W.Map.planet == "city";
             Color32 ground = city ? new Color32(86, 86, 84, 255) : new Color32(158, 120, 80, 255), road = city ? new Color32(118, 116, 110, 255) : new Color32(126, 124, 118, 255),
                     water = city ? new Color32(92, 104, 58, 255) : new Color32(78, 168, 160, 255), deep = city ? new Color32(70, 82, 44, 255) : new Color32(56, 128, 128, 255),
                     cliff = city ? new Color32(172, 168, 158, 255) : new Color32(190, 136, 86, 255), cliffDark = city ? new Color32(138, 134, 126, 255) : new Color32(158, 106, 64, 255);
-            if (level == "L16")
+            if (W.Map.planet == "jungle")
             {   // level 16: grass, grey road, brown swamp, brown rock (the in-game minimap's colours)
                 ground = new Color32(104, 122, 54, 255); road = new Color32(124, 122, 116, 255); water = new Color32(110, 96, 50, 255);
                 deep = new Color32(86, 74, 38, 255); cliff = new Color32(132, 104, 70, 255); cliffDark = new Color32(104, 80, 52, 255);
             }
-            if (OzVolcanic.Is(level))
+            if (W.Map.planet == "volcanic")
             {   // level 7: ash ground, grey rock; lava tiles below in lava orange
                 ground = OzVolcanic.MiniGround; road = OzVolcanic.MiniRoad; cliff = OzVolcanic.MiniCliff; cliffDark = OzVolcanic.MiniCliffDark;
             }
-            if (OzWinter.Is(level)) { ground = OzWinter.MiniGround; road = OzWinter.MiniRoad; water = OzWinter.MiniWater; deep = OzWinter.MiniDeep; cliff = OzWinter.MiniCliff; cliffDark = OzWinter.MiniCliffDark; }   // 1.6 kit l10_route (level 10 The Wall)
+            if (OzWinter.Is(level))
+            {
+                ground = OzWinter.MiniGround; road = OzWinter.MiniRoad; water = OzWinter.MiniWater;
+                deep = OzWinter.MiniDeep; cliff = OzWinter.MiniCliff; cliffDark = OzWinter.MiniCliffDark;
+            }
+            else if (W.Map.planet == "arctic")
+            {
+                ground=new Color32(226,237,242,255); road=new Color32(167,202,221,255); water=new Color32(52,134,194,255);
+                deep=new Color32(28,75,132,255); cliff=new Color32(177,207,226,255); cliffDark=new Color32(112,150,180,255);
+            }
             var px = new Color32[tw * th];
             int Idx(int x, int yTop) => (th - 1 - yTop) * tw + x;
             var zoneOf = new int[mw * mh];
@@ -117,7 +136,7 @@ namespace OpenZ
                             if (owner != Team.Neutral)
                             {
                                 bool border = (zN && sy == 0) || (zS && sy == k - 1) || (zW && sx == 0) || (zE && sx == k - 1);
-                                q = border ? Mix(q, OzUi.Mark(owner), 0.85f) : Mix(q, TeamColors.Of(owner), zoneTint);
+                                q = border ? Mix(q, Mark(owner), 0.85f) : Mix(q, Paint(owner), zoneTint);
                             }
                             px[Idx(tx * k + sx, ty * k + sy)] = q;
                         }
@@ -125,7 +144,7 @@ namespace OpenZ
             foreach (var o in W.Objects)                                                                  // building footprints: forts / factories / radar / repair
             {
                 if (o.Kind != ZKind.Building || o.Type.StartsWith("bridge")) continue;
-                Color32 bc = o.Owner == Team.Neutral ? new Color32(200, 194, 180, 255) : (Color32)OzUi.Mark(o.Owner);
+                Color32 bc = o.Owner == Team.Neutral ? new Color32(200, 194, 180, 255) : (Color32)Mark(o.Owner);
                 int x0 = o.LocX * k / 16, y0 = o.LocY * k / 16, x1 = (o.LocX + o.WidthPix) * k / 16, y1 = (o.LocY + o.HeightPix) * k / 16;
                 for (int y = Mathf.Max(0, y0); y < Mathf.Min(th, y1); y++)
                     for (int x = Mathf.Max(0, x0); x < Mathf.Min(tw, x1); x++)
@@ -134,11 +153,21 @@ namespace OpenZ
             foreach (var f in W.Flags)                                                                    // flags: INK dot with a dark rim (owned: team mark)
             {
                 int cx = (f.LocX + 8) * k / 16, cy = (f.LocY + 8) * k / 16;
-                Color32 fc = f.Owner == Team.Neutral ? (Color32)OzUi.Ink : (Color32)OzUi.Mark(f.Owner);
+                Color32 fc = f.Owner == Team.Neutral ? (Color32)OzUi.Ink : (Color32)Mark(f.Owner);
                 for (int y = cy - 2; y <= cy + 2; y++)
                     for (int x = cx - 2; x <= cx + 2; x++)
                         if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = Mathf.Abs(x - cx) == 2 || Mathf.Abs(y - cy) == 2 ? new Color32(11, 13, 12, 255) : fc;
             }
+            if (includeUnits)
+                foreach (var o in W.Objects)
+                {
+                    if (!o.IsUnit || o.Destroyed) continue;
+                    int cx = o.CenterX * k / 16, cy = o.CenterY * k / 16;
+                    Color32 mark = o.Owner == Team.Neutral ? (Color32)OzUi.NeutralText : (Color32)Mark(o.Owner);
+                    for (int y = cy - 1; y <= cy + 1; y++)
+                        for (int x = cx - 1; x <= cx + 1; x++)
+                            if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = mark;
+                }
             var tex = new Texture2D(tw, th, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, name = "OpenZ_MenuMini_" + level };
             tex.SetPixels32(px); tex.Apply(true, false);
             return tex;
@@ -155,7 +184,7 @@ namespace OpenZ
     /// 1.3 item 23, the very first start: the flybys are prepared ONE AT A TIME (<see cref="PumpPrepares"/>), the level the menu shows first
     /// going first; every level shows its still until its video is ready.
     /// </summary>
-    public sealed partial class OzLevelPreview   // kit menu16_winter_flybys: partial (UI/OzLevelPreview.CardOnly.cs)
+    public sealed partial class OzLevelPreview
     {
         /// <summary>Where the poster sits in the clip; hovering a card starts the video from here.</summary>
         public const double PosterTime = 5.0;
@@ -192,10 +221,7 @@ namespace OpenZ
         /// <summary>The flybys in their play order (names), for the log.</summary>
         public string ClipOrder { get { var sb = new System.Text.StringBuilder(); foreach (var c in clips) { if (sb.Length > 0) sb.Append(" > "); sb.Append(c.name); } return sb.ToString(); } }
         /// <summary>A new random play order; notFirst (the flyby that just played) never opens it.</summary>
-        void Shuffle(VideoClip notFirst)
-        {
-            OzWinterFlybys.Shuffle(clips, Rng, notFirst);   // kit menu16_winter_flybys: the same shuffle, moved to a Unity-free file (its test runs outside Unity)
-        }
+        void Shuffle(VideoClip notFirst) => OzWinterFlybys.Shuffle(clips, Rng, notFirst);
         public int ClipCount => clips.Count;
         public int ClipIndex => clipIx;
 
@@ -266,7 +292,7 @@ namespace OpenZ
         /// <summary>Checks only (Editor/OzV13MenuPerfCheck.cs P9): a first prepare counts as running at least this long, a slow first open
         /// emulated (0 = off, never saved).</summary>
         public static float ProofOpenDelaySec;
-        bool queued, wantPlay, wantLoop, firstRunning; double wantT; float queuedAt;
+        bool deferred, queued, wantPlay, wantLoop, firstRunning; double wantT; float queuedAt;
         /// <summary>A first prepare still waits or runs (View/OzMenuPerf.cs holds the shader warm-up meanwhile; the checks).</summary>
         public static bool PreparesPending { get { Prune(); return waiting.Count > 0 || preparing != null; } }
         /// <summary>Checks: the most first prepares that ran at the same time in this menu (1 = one at a time).</summary>
@@ -339,7 +365,8 @@ namespace OpenZ
         public void ToLight()
         {
             if (IsLight || lightLoading || !VideoOk || clips.Count == 0) return;
-            lightLoading = true; ToLightCard();   // kit menu16_winter_flybys: the card-only clip's light twin too
+            lightLoading = true;
+            ToLightCard();
             var names = new string[clips.Count]; var got = new VideoClip[clips.Count]; int left = clips.Count;
             for (int i = 0; i < names.Length; i++) names[i] = clips[i].name;
             for (int i = 0; i < names.Length; i++)
@@ -397,30 +424,45 @@ namespace OpenZ
         public const float MenuFlybyVolume = 0.22f;
         /// <summary>The flybys are heard quietly in the menu: the clip's own sound track (battle and world sounds) at a low level,
         /// scaled by the effects volume setting. Silent when the clip has no sound track. Call before Prepare.</summary>
+        readonly bool silent;
         void ApplyAudio()
         {
             if (!Player) return;
             var c = Player.clip;
-            if (c == null || c.audioTrackCount == 0) { Player.audioOutputMode = VideoAudioOutputMode.None; return; }
+            if (silent || c == null || c.audioTrackCount == 0) { Player.audioOutputMode = VideoAudioOutputMode.None; return; }
             Player.audioOutputMode = VideoAudioOutputMode.Direct;
             Player.controlledAudioTrackCount = 1;
             Player.EnableAudioTrack(0, true);
             Player.SetDirectAudioVolume(0, Mathf.Clamp01(MenuFlybyVolume * OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f))));
         }
 
-        OzLevelPreview(string level) { Level = level; }
+        OzLevelPreview(string level, bool silent) { Level = level; this.silent = silent; }
 
-        public static OzLevelPreview Create(Transform host, string level)
+        public static OzLevelPreview Create(Transform host, string level, bool mute = false)
         {
-            var p = new OzLevelPreview(level);
+            bool aiMap = OzAiMapCatalog.Find(level) != null;
+            var p = new OzLevelPreview(level, aiMap || mute);
             Prune(); if (waiting.Count == 0 && preparing == null) { queueStartAt = -1f; queueLogged = false; queueOrder.Clear(); ProofMaxAtOnce = 0; ProofAllReadySec = -1f; }   // item 23: a new menu, a new queue
             // the level card / select still = the first of the level's chosen loading stills (L02: sunrise canyon red fort, L17: car park
             // war machines at dusk), which replaced the old posters; the old poster is the fallback
             // 1.5: a level whose card has its own still (Menu/<id>_card, level 18: a frame of its blue briefing's flight) shows that one; its loading picture stays
             p.Poster = Resources.Load<Texture2D>($"OpenZ/Menu/{level}_card") ?? Resources.Load<Texture2D>($"OpenZ/Loading/{level}_loading_1") ??Resources.Load<Texture2D>($"OpenZ/Menu/{level}_preview") ?? Resources.Load<Texture2D>($"OpenZ/Menu/{level}_poster");
+            if (aiMap) p.Poster = Resources.Load<Texture2D>($"OpenZ/AiMaps/Posters/{level}_poster");
             bool light = OzMenuVideo.UseLight;                                                                // item 23: the light twins on a PC that needs them (a missing twin = its full clip)
-            var clip = LoadClip($"{level}_preview", light);
-            if (clip != null) { p.clips.Add(clip); for (int k = 2; k <= 9; k++) { var more = LoadClip($"{level}_preview_{k}", light); if (more == null) break; p.clips.Add(more); } p.SplitCardClip(); p.Shuffle(null); clip = p.clips[0]; }
+            var clip = aiMap ? Resources.Load<VideoClip>($"OpenZ/AiMaps/Videos/{level}_preview") : LoadClip($"{level}_preview", light);
+            if (clip != null)
+            {
+                p.clips.Add(clip);
+                for (int k = 2; k <= 9; k++)
+                {
+                    var more = LoadClip($"{level}_preview_{k}", light);
+                    if (more == null) break;
+                    p.clips.Add(more);
+                }
+                p.SplitCardClip();
+                p.Shuffle(null);
+                clip = p.clips[0];
+            }
             p.IsLight = clip != null && (clip.name.EndsWith(OzMenuVideo.Suffix) || clip.name.EndsWith(OzMenuVideo.LinuxSuffix));   // item 31: the Linux copies are light too (ToLight then does nothing)
             string url = null;
             if (clip == null && !OzMenuVideo.NoH264)                                                          // item 31: no .mp4 on a player that cannot decode it
@@ -451,10 +493,11 @@ namespace OpenZ
                 vp.errorReceived += (v, msg) => p.OnVideoError(v, msg);                                          // item 31: one fixed line, never prepared again
                 vp.errorReceived += (v, msg) => PumpPrepares();                                                // item 23: a failed flyby lets the next one prepare
                 p.Player = vp; p.HasVideo = true; p.ApplyAudio();
-                p.queued = true; p.queuedAt = Time.unscaledTime; waiting.Add(p);                                // item 23: prepared one at a time (PumpPrepares), the level the menu shows first going first
+                p.deferred = aiMap;
+                if (!p.deferred) { p.queued = true; p.queuedAt = Time.unscaledTime; waiting.Add(p); }                                // item 23: prepared one at a time (PumpPrepares), the level the menu shows first going first
                 live.Add(p);                                                                                  // item 23: the AUTO pick sees it
             }
-            Debug.Log($"[OpenZ Menu] preview {level}: video {(clip != null ? "Resources clip x" + p.clips.Count + " in the order " + p.ClipOrder + (p.cardClip != null ? " + the card's own clip " + p.cardClip.name + " (level select only)" : "") + " (" + clip.width + "x" + clip.height + (p.IsLight ? ", light copies: " + OzMenuVideo.Why : "") + ")" : url != null ? "StreamingAssets" : "none")}, still {(p.Poster != null ? p.Poster.width + "x" + p.Poster.height : "none")}");
+            Debug.Log($"[OpenZ Menu] preview {level}: video {(clip != null ? "Resources clip x" + p.clips.Count + " in the order " + p.ClipOrder + " (" + clip.width + "x" + clip.height + (p.IsLight ? ", light copies: " + OzMenuVideo.Why : "") + ")" : url != null ? "StreamingAssets" : "none")}, still {(p.Poster != null ? p.Poster.width + "x" + p.Poster.height : "none")}");
             return p;
         }
 
@@ -473,6 +516,7 @@ namespace OpenZ
         public void PlayFrom(double t, bool loop)
         {
             if (!VideoOk) return;
+            if (deferred) { deferred = false; queued = true; queuedAt = Time.unscaledTime; }
             if (queued)                                                                                       // item 23 (first start): its first prepare still waits
             {
                 waiting.Remove(this); waiting.Insert(0, this);                                                // the flyby the menu wants now goes first
@@ -537,7 +581,13 @@ namespace OpenZ
         public void Release()
         {
             live.Remove(this); waiting.Remove(this); queued = false; if (preparing == this) preparing = null;   // item 23
-            if (Player) { Player.Stop(); Player.targetTexture = null; }
+            if (Player)
+            {
+                Player.Stop();
+                Player.targetTexture = null;
+                UnityEngine.Object.Destroy(Player.gameObject);
+                Player = null;
+            }
             if (Frame) { Frame.Release(); UnityEngine.Object.Destroy(Frame); }
             if (blurChain != null) { foreach (var b in blurChain) if (b) { b.Release(); UnityEngine.Object.Destroy(b); } blurChain = null; }
         }

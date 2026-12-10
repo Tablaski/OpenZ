@@ -57,9 +57,12 @@ namespace OpenZ.Sim
         internal void HelpCall(ZObject v, ZObject a)
         {
             if (!HelpDeviation || v == null || a == null || !v.IsUnit || !a.IsUnit || a.Destroyed || a.KillAt >= 0) return;
-            if (v.Owner == Team.Neutral || a.Owner == Team.Neutral || a.Owner == v.Owner) return;
+            if (v.Owner == Team.Neutral || a.Owner == Team.Neutral || AreAllied(a.Owner, v.Owner)) return;
             if (Time < v.helpNext) return;
             v.helpNext = Time + HelpCooldown;
+            // Zod's planner checks the response time and combat value before moving a helper.
+            foreach (var bot in Bots)
+                if (bot.Team == v.Owner && !bot.Ignored && bot.Difficulty == ZBotDifficulty.Zod) return;
             HelpCalls++;
             var sq = v.Leader ?? v;
             foreach (var u in Objects)
@@ -70,7 +73,7 @@ namespace OpenZ.Sim
                 bool mate = u == sq || u.Leader == sq;
                 int agro = u.AttackRadius + S.agro_distance;
                 if (!mate && !ZObject.Within(u.CenterX, u.CenterY, v.CenterX, v.CenterY, agro)) continue;
-                if (!u.CanSee(a) || u.SkipUnreachable(a)) continue;                                  // DV153: a fort tower gun in reach is never dropped as 'unreachable' (Sim/ZObject.TowerAnswer.cs)
+                if (!u.CanAutomaticallyApproachTowerGun(a) || !u.CanSee(a) || u.SkipUnreachable(a)) continue;
                 double dx = u.CenterX - a.CenterX, dy = u.CenterY - a.CenterY;
                 int leash = Math.Max(0, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy)) - agro) + HelpLeashExtra;
                 u.Waypoints.Add(new ZWaypoint { mode = u.ChaseMode(a), refId = a.Id, x = a.CenterX, y = a.CenterY, leash = leash });   // DV153: a fort tower gun out of reach: an ATTACK to a spot with a clear shot; else Zod's AGRO
@@ -150,7 +153,7 @@ namespace OpenZ.Sim
         /// <summary>DV56 (see ZObject.AiCombat.cs), once per AI tick after Zod's order round.</summary>
         void CommitIdleGroups()
         {
-            if (!ZWorld.BotCommitDeviation || Difficulty != ZBotDifficulty.Normal) return;
+            if (!ZWorld.BotCommitDeviation || Difficulty == ZBotDifficulty.Easy) return;
             var units = new List<ZObject>(); var targeted = new List<ZObject>();
             CollectOurUnits_3(units, targeted);
             var idle = new List<ZObject>(); var seen = new HashSet<int>();
@@ -177,8 +180,8 @@ namespace OpenZ.Sim
             foreach (var t in W.Objects)
             {
                 if (Gone(t) || !VisibleToBot(t)) continue;
-                if (t.Kind == ZKind.MapItem && t.Type == "flag" && t.Owner != Team) flags.Add(t);
-                else if (t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed && (t.IsUnit || t.IsFort)) hostile.Add(t);
+                if (t.Kind == ZKind.MapItem && t.Type == "flag" && !W.AreAllied(Team, t.Owner)) flags.Add(t);
+                else if (!W.AreAllied(Team, t.Owner) && t.Owner != Team.Neutral && !t.Destroyed && (t.IsUnit || t.IsFort)) hostile.Add(t);
             }
             int sent = 0;
             foreach (var u in wave)

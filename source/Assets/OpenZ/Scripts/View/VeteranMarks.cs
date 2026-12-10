@@ -38,10 +38,8 @@ namespace OpenZ
 
         // ------------------------------------------------------------------ static hooks (one line each in the patched files)
         /// <summary>BoardingView guard: a veteran crew stays inside, the hatch commander never pops out (the lid itself still
-        /// follows Zod's rolls in the sim; the veteran perk is the reduced snipe chance, ZObject.SnipeChanceAgainst).
-        /// ZWorld.VeteranLidRule a veteran in a LID TANK is not buttoned up: his lid opens four times less (Sim/ZObject.VeteranLid.cs) and
-        /// whenever it is open he is drawn like any driver, gun in hand (the same rise, no pop). Other vehicles: as before.</summary>
-        public static bool ButtonedUp(ZObject o) => o != null && o.VeteranActive && !(ZWorld.VeteranLidRule && o.Kind == ZKind.Vehicle && o.HasLid);
+        /// follows Zod's rolls in the sim; the veteran perk is the reduced snipe chance, ZObject.SnipeChanceAgainst).</summary>
+        public static bool ButtonedUp(ZObject o) => o != null && o.VeteranActive && !o.VeteranLidRuled;
 
         /// <summary>UnitAim.LateUpdate: swap the unit's slew for a faster one while its crew is veteran (and back if the crew
         /// changes). baseSlew / on are two fields of the UnitAim.</summary>

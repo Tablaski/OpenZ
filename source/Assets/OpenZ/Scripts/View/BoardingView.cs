@@ -120,6 +120,7 @@ namespace OpenZ
             // ui_combat_v1 hatch commander: body heights (own units), aim, recoil, shot sync with the vehicle's visible shots
             public float cmdHips = -1f, cmdShoulder, cmdTop, kick, lastFireSeen = -100f, shotAt = -1f;
             public Quaternion crewAim; public bool crewAimSet; public Transform crewMuzzle; public WeaponHold crewHold; public string crewKey;
+            public HatchWeaponClearance hatchWeapon;
             // crews_v1: split imported cannons carry the gunner with the turret (seat + facing in turret space, the prefab's rest pose);
             // a standing gunner keeps his feet on the base plate (MeshTopSampler); guns placed at run time are manned animated
             public bool seatOnTurret, bornLive, everCrewed, feetInit; public Vector3 seatInTurret, frontInTurret;
@@ -346,6 +347,13 @@ namespace OpenZ
                 case ZMTank.Type: r.mode = Mode.Roof; r.crewScale = 0.67f; r.lid = true; break;   // DV145: the medium tank's dome hatch (its hatch 0.77 x 0.85 m, the light tank v2's 0.73 x 0.69 m)
                 case "medium": r.mode = Mode.Roof; r.crewScale = 0.7f; r.lid = true; break;
                 case "heavy": r.mode = Mode.Roof; r.crewScale = 0.62f; r.lid = true; break;
+                case ZFlameTank.Type when r.round:
+                    r.mode = Mode.Roof;
+                    r.crewScale = 0.62f;
+                    r.lid = true;
+                    r.hatchTop = r.round.Frame;
+                    r.hinge = r.round.Hinge;
+                    break;
                 case OzBigTanks.Mammoth: case OzBigTanks.Bizon: r.mode = Mode.Roof; r.crewScale = 0.62f; r.lid = true; break;   // 1.5 DV180 / DV181: the turret hatch, the heavy tank v2's commander size
                 case "missile_launcher": r.mode = Mode.Roof; r.crewScale = 0.62f; break;
                 case "jeep": r.mode = Mode.Seat; r.crewScale = 0.62f * JeepGrowNow(r); r.visible = true; break;   // x the seat's measured gain (SeatGrow; the further-back driver's own: BoardingView.JeepSeat.cs)
@@ -473,9 +481,8 @@ namespace OpenZ
         static float CrewFit(Rig r, GameObject go) => HatchGruntFit(r, go, out float hg) ? hg : JeepFit(r, go, out float jf) ? jf : CrewFit(r, FigureType(go));   // the jeep driver: his type's share (BoardingView.JeepSeat.cs); row 54: the grunt in a tank's top hatch (BoardingView.HatchGrunt.cs)
         static float CrewStow(Rig r, GameObject go) =>
             FigureType(go) == "electrobot" && r != null && r.obj != null && (r.mode == Mode.Seat || r.mode == Mode.Cannon) && ElectrobotStowIn.Contains(r.obj.Type) ? 1f : 0f;
-        /// <summary>The hatch commander's clip. The Electrobot: 1.6 kit rules16_driver_guns, the plain rifle pose "shooting" with his gun
-        /// (ElectroHatchClip, View/BoardingView.DriverGuns.cs); switch off: his forearms on the collar (electro_hatch, no gun shown).</summary>
-        static string CommanderClip(Rig r, bool engaged) => FigureType(r.crew) == "electrobot" ? ElectroHatchClip : engaged ? "shooting" : "idle";
+        /// <summary>The hatch commander's clip: the Electrobot rests his forearms on the collar (electro_hatch, no gun shown).</summary>
+        static string CommanderClip(Rig r, bool engaged) => FigureType(r.crew) == "electrobot" ? "electro_hatch" : engaged ? "shooting" : "idle";
         static float FitWindow(float from, float to) => Mathf.Abs(to - from) * 1.5f / (FitMaxPerFrame * 60f);   // SmoothStep's peak slope 1.5
 
         /// <summary>BuildEnter: 1 -> fit over the last two keys (ladder top to the hatch drop, the hop into the seat, the cab door).</summary>
@@ -1518,12 +1525,12 @@ namespace OpenZ
             if (!go) return;
             r.crew = go; r.crewAnim = go.GetComponentInChildren<Animator>(); r.crewWeapon = FindWeapon(go); r.crewHips = FindHips(go); r.crewSkin = go.GetComponentInChildren<SkinnedMeshRenderer>(true);
             r.crewBase = go.transform.localScale.x; r.crewClip = null; r.crewPop = 0f; r.everCrewed = true;   // crews_v1: everCrewed
-            if (r.crewWeapon) r.crewWeapon.gameObject.SetActive(!r.visible && CrewGunShown(r, go));
+            if (r.crewWeapon) r.crewWeapon.gameObject.SetActive(!r.visible && FigureType(go) != "electrobot");   // the lid commander shoots (electrobot_v1: the
                                                                                                            // Electrobot shows no gun in a hatch: at his hip it would hang through the turret)
             if (r.lid)
             {   // ui_combat_v1 hatch commander: the gun in both hands along his aim (WeaponHold), body heights for the pop-out
                 r.crewHold = WeaponHold.Attach(go);
-                r.crewMuzzle = HatchMuzzle(go);
+                r.crewMuzzle = FindMuzzle(go);
                 r.cmdHips = -1f; MeasureCommander(r);
                 r.crewKey = CrewKey(r); r.crewAimSet = false; r.kick = 0f; r.shotAt = -1f;
             }
@@ -1551,7 +1558,7 @@ namespace OpenZ
 
         /// <summary>hatch_v1: the ONE decision point for the hatch driver popping out (view only: reads the sim lid state, never
         /// writes sim state; the deterministic sim is untouched). Extra view guards (e.g. veteran crews stay buttoned up) go here.</summary>
-        bool ShowHatchDriver(ZObject v) => v != null && (v.LidOpen || v.CraneGunUp || v.Resting || v.ApcDriverUp) && (!VeteranMarks.ButtonedUp(v) || v.BigTankUpHeld || VeteranCraneUp(v));   // vehicles_nb_v1 NB24: + the crane's driver while he shoots back (DV31); veterancy_v1 DV12: veterans stay inside; DV87: + the APC's lone driver while it fights   // 1.5 DV211 (kit bizon_mammoth_driver_up_r7): a veteran driver of a Mammoth / Bizon is up while it fights like any other (Sim/ZObject.BigTankUp.cs)
+        bool ShowHatchDriver(ZObject v) => v != null && (v.LidOpen || v.CraneGunUp || v.Resting || v.ApcDriverUp) && (!VeteranMarks.ButtonedUp(v) || v.BigTankUpHeld);   // vehicles_nb_v1 NB24: + the crane's driver while he shoots back (DV31); veterancy_v1 DV12: veterans stay inside; DV87: + the APC's lone driver while it fights   // 1.5 DV211 (kit bizon_mammoth_driver_up_r7): a veteran driver of a Mammoth / Bizon is up while it fights like any other (Sim/ZObject.BigTankUp.cs)
 
         /// <summary>ui_combat_v1 hatch commander (Zod ZVehicle::RenderLid, zvehicle.cpp:268-330: the "tank_fire" robot sprite over
         /// and shoulders (commanderCut); he faces and aims at the vehicle's target while engaged (else along the barrel), kicks back
@@ -1579,10 +1586,21 @@ namespace OpenZ
             if (r.kick > 0f) shown += (r.crewAim * Vector3.forward) * (0.07f * s * r.kick * r.kick);          // recoil: back, away from the aim
             t.position = Vector3.Lerp(hidden, shown, Mathf.SmoothStep(0, 1, r.crewPop));
             HatchGruntPlaceUp(r, t, ref shown, s);                                                           // row 54: the grunt in a tank's top hatch, up (View/BoardingView.HatchGrunt.cs)
-            LightV2HatchClear(r, t, up, shown, LightV2GunReady(r, engaged));   // 1.6 kit rules16_driver_guns check round: a resting light v2 driver holds his gun (View/BoardingView.DriverGuns.cs)                                                     // 1.2 light tank v2: the driver's arms, lift and weapon (View/BoardingView.LightV2Hatch.cs)
+            LightV2HatchClear(r, t, up, shown, engaged);                                                     // 1.2 light tank v2: the driver's arms, lift and weapon (View/BoardingView.LightV2Hatch.cs)
             HatchGruntPlaceSide(r, t, s);                                                                    // row 54: and sideways, after the light tank v2's arms-in centring
+            if ((r.obj.UsesHeavy1996 || r.obj.Type == ZFlameTank.Type) && r.turret && r.crewWeapon && r.crewWeapon.gameObject.activeSelf)
+            {
+                bool raised = r.crewPop >= .999f && engaged;
+                if (r.crewHold) r.crewHold.AimHatchArm = raised && r.crewType == "laser";
+                if (!r.hatchWeapon || r.hatchWeapon.transform != t)
+                {
+                    r.hatchWeapon = t.gameObject.AddComponent<HatchWeaponClearance>();
+                    r.hatchWeapon.Bind(r.turret, r.crewWeapon);
+                }
+                r.hatchWeapon.Pose(raised);
+            }
             Band(r.crewSkin, t, r.crewHips, s);
-            Play(r.crewAnim, ref r.crewClip, LightV2Clip(r, CommanderClip(r, LightV2GunReady(r, engaged))), 1f, 0.15f);          // electrobot_v1: his forearms on the collar; 1.2 light tank v2: idle once his arms are in
+            Play(r.crewAnim, ref r.crewClip, LightV2Clip(r, CommanderClip(r, engaged)), 1f, 0.15f);          // electrobot_v1: his forearms on the collar; 1.2 light tank v2: idle once his arms are in
         }
 
         /// <summary>Hips, shoulder-joint and helmet-top heights of the crew figure above its root, in its own (unscaled) units: the
@@ -1689,7 +1707,7 @@ namespace OpenZ
         void CommanderShot(Rig r)
         {
             var t = r.obj.AttackObject;
-            if (r.crewWeapon && !r.crewWeapon.gameObject.activeSelf) return;                               // electrobot_v1: a commander without his gun
+            if (r.crewWeapon && (!r.crewWeapon.gameObject.activeSelf || (r.hatchWeapon && r.hatchWeapon.Hidden))) return;
             if (t == null || t.Destroyed || !r.crew || !r.crew.activeInHierarchy) return;
             if (!r.crewMuzzle) r.crewMuzzle = FindMuzzle(r.crew);
             float s = r.crewBase * r.crewScale * CrewFit(r, r.crew);

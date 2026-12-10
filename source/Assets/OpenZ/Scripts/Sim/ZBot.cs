@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenZ.Sim
 {
@@ -37,9 +38,7 @@ namespace OpenZ.Sim
     /// 2.5x slower, orders at most <see cref="ZBot.EASY_MAX_WAVE"/> units per round and keeps at most
     /// <see cref="ZBot.EASY_MAX_ATTACKERS"/> units on hostile orders (attack, enter the enemy fort) at a time.
     /// PlayerPrefs "oz_difficulty": 0 = Normal, 1 = Easy (read by ZGame).</summary>
-    // 1.6 kit ai16_2026 (DV214): Bot2026 = the 2026 AI difficulty's new computer player (Sim/ZBot.Bot2026.cs, Sim/ZBot26.cs). ZBot.Tick's first
-    // line sends such a bot to its own tick; Normal and Easy never go there. It is never a stored value (2026 AI = oz_difficulty 2 + oz_ai2026 1).
-    public enum ZBotDifficulty { Normal = 0, Easy = 1, Bot2026 = 2 }
+    public enum ZBotDifficulty { Normal = 0, Easy = 1, Hard = 2, Noob = 3, Alright = 4, Skilled = 5, Zod = 6 }
 
     public sealed partial class ZBot
     {
@@ -57,6 +56,9 @@ namespace OpenZ.Sim
         public readonly Team Team;
         readonly ZWorld W;
         readonly ZRng rng;                                    // the bot runs its own client: its own rand()
+        readonly int seed;
+        ZAi2026 modern;
+        ZAiTeamPlay teamPlay;
         double nextAiTime = 0, lastOrderTime = 0;             // ZBot::ZBot (zbot.cpp:10-11)
 
         /// <summary>Zod "Manage Bots: Off" / bots_start_ignored (zbot.cpp:111-112): still receives the game state, gives no
@@ -105,18 +107,28 @@ namespace OpenZ.Sim
         // ai_list / ai_orig_list (zobject.h:556-558), per bot (each Zod bot has its own client objects)
         readonly Dictionary<ZObject, List<ZObject>> aiList = new Dictionary<ZObject, List<ZObject>>();
         readonly Dictionary<ZObject, List<ZObject>> aiOrig = new Dictionary<ZObject, List<ZObject>>();
+        readonly HashSet<Team> flagOwners = new HashSet<Team>();
 
-        public ZBot(ZWorld world, Team team, int seed)
+        public ZBot(ZWorld world, Team team, int seed, ZBotDifficulty difficulty = ZBotDifficulty.Normal)
         {
-            W = world; Team = team; rng = new ZRng(seed * 7919 + (int)team); mixRng = MixRng(seed, team);   // DV148: the mech / medium tank coin's own stream (ZBot.MechMix.cs)
+            W = world; Team = team; this.seed = seed; rng = new ZRng(seed * 7919 + (int)team); mixRng = MixRng(seed, team);   // DV148: the mech / medium tank coin's own stream (ZBot.MechMix.cs)
+            Difficulty = difficulty;
+            if (ZAiDifficulty.IsModern(difficulty)) return;
             BuildClientRegions();
             // connect: the objects arrive without any waypoint list (waypoints only travel in relays)
             foreach (var o in W.Objects) if (o.IsMobile) known[o.Id] = new Known { live = o.Owner == Team };
         }
 
+        internal ZAi2026 ModernController => modern;
+
+        internal bool AllowsPassiveBoarding(ZObject target) => Ignored || !ZAiDifficulty.IsModern(Difficulty) ||
+            GetModernController().AllowsPassiveBoarding(target);
+
+        ZAi2026 GetModernController() => modern ??= new ZAi2026(W, Team, seed, Difficulty);
+
         // ------------------------------------------------------------------ demo switch
         /// <summary>Zod seeds per team as used by ZGame / OpenZBotMatch (red = seed, blue = seed + 101).</summary>
-        public static int SeedFor(Team team, int seed) => team == Team.Blue ? seed + 101 : seed;
+        public static int SeedFor(Team team, int seed) => team == Team.Neutral ? seed : unchecked(seed + ((int)team - 1) * 101);
 
         /// <summary>
         /// Adds CPU players to the world: every team except <paramref name="human"/> (Z: the player is red, the CPU blue);
@@ -146,7 +158,14 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ loop (called by ZWorld.Tick every server tick)
         public void Tick()
         {
-            if (Difficulty == ZBotDifficulty.Bot2026) { Tick2026(); return; }   // 1.6 kit ai16_2026 (DV214): the 2026 AI's own tick (Sim/ZBot.Bot2026.cs); false for Normal and Easy: the classic tick below, untouched
+            if (ZAiDifficulty.IsModern(Difficulty))
+            {
+                if (!Ignored && !W.SkirmishEliminated(Team) && !W.DuelDefersOrders && !W.GameOver)
+                {
+                    GetModernController().Tick();
+                }
+                return;
+            }
             if (ClientView) ObserveRelays();                  // the event handler runs every 10 ms loop (zbot.cpp:39-57)
             StrikeGroupTick();                                // DV107 enemy strike groups: forming, march, release (ZBot.StrikeGroup.cs); with the switch off it returns at once
             CpuShuttleTick();                                 // DV138 the computer flies its shuttles: one step a second, Normal and Easy (Sim/ZBot.CpuShuttle.cs); with the switch off it returns at once
@@ -156,7 +175,8 @@ namespace OpenZ.Sim
             if (EasySlowTick()) return;                                                 // K434: the Easy computer's order rounds on a 1.3 x slower clock, production on today's (Sim/ZBot.EasySlow.cs); false = this tick below, untouched
             if (W.Time + TIME_EPS < nextAiTime) return;
             bool easy = Difficulty == ZBotDifficulty.Easy;
-            nextAiTime = W.Time + (easy ? AI_INTERVAL * EASY_AI_INTERVAL_SCALE : AI_INTERVAL);
+            double intervalScale = easy ? EASY_AI_INTERVAL_SCALE : Difficulty == ZBotDifficulty.Hard ? .75 : 1;
+            nextAiTime = W.Time + AI_INTERVAL * intervalScale;
             Purge();
             if (Ignored) return;
             if (easy && W.Time + TIME_EPS < EASY_START_DELAY) return;                   // Easy: the CPU sits still at the start
@@ -170,6 +190,11 @@ namespace OpenZ.Sim
         void Stage1AI_3()
         {
             bool allOut = GoAllOut_3(out double percent, out double delay);
+            if (Difficulty == ZBotDifficulty.Hard)
+            {
+                percent = Math.Min(1, percent * 1.35);
+                delay *= .75;
+            }
             LastAllOut = allOut; LastPercent = percent; LastDelay = delay;
             bool easy = Difficulty == ZBotDifficulty.Easy;
             if (W.Time + TIME_EPS < lastOrderTime + (easy ? delay * EASY_ORDER_DELAY_SCALE * EasySlowScale : delay)) return;   // ordering too fast? (:140); K434: x 1.3 on Easy (Sim/ZBot.EasySlow.cs)
@@ -179,6 +204,7 @@ namespace OpenZ.Sim
             var units = new List<ZObject>(); var targeted = new List<ZObject>(); var targets = new List<ZObject>();
             CollectOurUnits_3(units, targeted);
             CollectOurTargets_3(targets, allOut);
+            CoordinateWithAllies(units);
             GunManRound(units, targeted, targets);                                         // 1.3 item 11 DV157: squads man the empty guns they pass and the ones at the frontier (ZBot.CpuGunMan.cs); with the switch off it returns at once
             CarParkRound(units, targeted, targets);                                        // boarding_nb_v1 DV37 (L17, Normal CPU): squads to empty vehicles first
             var escorts = ElectrobotHoldBack(units);                                       // DV72: the Electrobot leaves with a unit ordered out near him (ZBot.Electrobot.cs)
@@ -198,15 +224,27 @@ namespace OpenZ.Sim
             lastOrderTime = W.Time;
         }
 
+        internal void CoordinateWithAllies(List<ZObject> units)
+        {
+            if (units.Count == 0 || !W.HasActiveAlly(Team)) return;
+            teamPlay ??= new ZAiTeamPlay(W, Team);
+            teamPlay.CoordinateLegacy(this, units);
+        }
+
         /// <summary>zbot.cpp:635-691. Returns all_out; neutral counts as a flag owner.</summary>
         public bool GoAllOut_3(out double percent, out double delay)
         {
             percent = 0.35; delay = 4;
-            var owners = new HashSet<Team>(); int ours = 0;
-            foreach (var f in W.Flags) { owners.Add(f.Owner); if (f.Owner == Team) ours++; }
-            if (owners.Count == 0) return true;
+            flagOwners.Clear(); int ours = 0;
+            bool teamplay = W.HasActiveAlly(Team);
+            foreach (var f in W.Flags)
+            {
+                if (!teamplay || !flagOwners.Any(owner => W.AreAllied(owner, f.Owner))) flagOwners.Add(f.Owner);
+                if (f.Owner == Team || teamplay && W.AreAllied(Team, f.Owner)) ours++;
+            }
+            if (flagOwners.Count == 0) return true;
             if (W.Flags.Count == 0) return true;
-            double owned = 1.0 * ours / W.Flags.Count, fair = 1.0 / owners.Count;
+            double owned = 1.0 * ours / W.Flags.Count, fair = 1.0 / flagOwners.Count;
             if (owned >= fair) { percent = 0.15; delay = 12; return true; }
             if (owned >= fair * 0.5) { percent = 0.15; delay = 8; }
             else if (owned >= fair * 0.25) { percent = 0.25; delay = 5; }
@@ -218,7 +256,7 @@ namespace OpenZ.Sim
         /// (idle) and a repair station (busy, not recorded); a first waypoint without a target is idle unless it is a dodge.</summary>
         public void CollectOurUnits_3(List<ZObject> units, List<ZObject> targeted)
         {
-            foreach (var o in W.Objects)
+            foreach (var o in W.UnitObjects)
             {
                 if (!o.IsMobile || o.Owner != Team || Gone(o) || o.IsFortDefender || o.EvilGuarding) continue;   // fort_defender_v1 DV41: the fort's, not the CPU's; DV165: nor EvilZod on guard (Sim/ZEvilZod.Appear.cs)
                 if (o.Kind == ZKind.Robot && o.IsMinion) continue;
@@ -235,7 +273,7 @@ namespace OpenZ.Sim
                     {
                         if (t.Kind == ZKind.MapItem && t.Type == "flag")
                         {
-                            if (t.Owner != Team) { targeted.Add(t); continue; }
+                            if (!W.AreAllied(Team, t.Owner)) { targeted.Add(t); continue; }
                         }
                         else
                         {
@@ -258,20 +296,20 @@ namespace OpenZ.Sim
                 switch (t.Kind)
                 {
                     case ZKind.MapItem:
-                        if (t.Type == "flag" && t.Owner != Team) targets.Add(t);
+                        if (t.Type == "flag" && !W.AreAllied(t.Owner, Team)) targets.Add(t);
                         if (t.Type == "grenades") targets.Add(t);
                         break;
                     case ZKind.Building:
-                        if (t.IsFort) { if (t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed) targets.Add(t); }
-                        else if (t.Type == "repair") { if (t.Owner == Team && !t.Destroyed) targets.Add(t); }
+                        if (t.IsFort) { if (!W.AreAllied(t.Owner, Team) && t.Owner != Team.Neutral && !t.Destroyed) targets.Add(t); }
+                        else if (t.Type == "repair") { if (t.CanRepairUnit(Team)) targets.Add(t); }
                         if (CraneJob(t)) targets.Add(t);
                         break;
                     case ZKind.Cannon: case ZKind.Vehicle:
                         if (t.CanBeEntered()) targets.Add(t);
-                        else if (allOut && t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed) targets.Add(t);
+                        else if (allOut && !W.AreAllied(t.Owner, Team) && t.Owner != Team.Neutral && !t.Destroyed) targets.Add(t);
                         break;
                     case ZKind.Robot:
-                        if (allOut && t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed) targets.Add(t);
+                        if (allOut && !W.AreAllied(t.Owner, Team) && t.Owner != Team.Neutral && !t.Destroyed) targets.Add(t);
                         break;
                 }
             }
@@ -307,7 +345,7 @@ namespace OpenZ.Sim
         /// <summary>The crane jobs the CPU picks (zbot.cpp: every building its crane may repair). DV74 lets a crane rebuild a ruin in
         /// any zone; the CPU takes bridges and the ruins of its own or a neutral zone only, as before: a building rebuilt in the other
         /// side's zone would belong to that side.</summary>
-        bool CraneJob(ZObject t) => t.CanBeRepairedByCrane(Team) && (t.IsBridge || t.Owner == Team.Neutral || t.Owner == Team);
+        bool CraneJob(ZObject t) => t.CanBeRepairedByCrane(Team) && (t.IsBridge || t.Owner == Team.Neutral || W.AreAllied(Team, t.Owner));
 
         /// <summary>Bot target point: building centre, else top-left + 8 (zbot.cpp:437-447).</summary>
         static void TargetPoint(ZObject t, out int x, out int y)
@@ -334,12 +372,12 @@ namespace OpenZ.Sim
                     switch (t.Kind)
                     {
                         case ZKind.MapItem:
-                            if (t.Type == "flag" && t.Owner != Team) add = true;
+                            if (t.Type == "flag" && !W.AreAllied(t.Owner, Team)) add = true;
                             if (t.Type == "grenades" && u.CanPickupGrenades()) add = true;
                             break;
                         case ZKind.Building:
-                            if (t.IsFort) { if (t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed) add = true; }
-                            else if (t.Type == "repair") { if (t.Owner == Team && !t.Destroyed && u.CanBeRepaired()) add = true; }
+                            if (t.IsFort) { if (!W.AreAllied(t.Owner, Team) && t.Owner != Team.Neutral && !t.Destroyed) add = true; }
+                            else if (t.Type == "repair") { if (t.CanRepairUnit(Team) && u.CanBeRepaired()) add = true; }
                             if (CraneJob(t) && u.Kind == ZKind.Vehicle && u.Type == "crane") add = true;
                             break;
                         case ZKind.Cannon: case ZKind.Vehicle:
@@ -359,7 +397,12 @@ namespace OpenZ.Sim
         /// nearest candidate unit (distance between top-left corners); an emptied list falls back to the unit's original list.</summary>
         public void GiveOutOrders_3(List<ZObject> units, List<ZObject> targets)
         {
-            foreach (var u in units) aiOrig[u] = new List<ZObject>(AI(u));
+            foreach (var u in units)
+            {
+                if (!aiOrig.TryGetValue(u, out var original)) aiOrig[u] = original = new List<ZObject>();
+                original.Clear();
+                original.AddRange(AI(u));
+            }
             while (units.Count > 0)
             {
                 bool orderGiven = false;
@@ -387,19 +430,20 @@ namespace OpenZ.Sim
 
         /// <summary>zbot.cpp:279-392: one waypoint replacing the unit's orders; attack aims at the top-left + 8, everything
         /// else at the centre; attack_to and player_given set; sent as SEND_WAYPOINTS (SendBotDevWaypointList :1434-1451).</summary>
-        void Command(ZObject u, ZObject t, bool finisher = false)
+        internal void Command(ZObject u, ZObject t, bool finisher = false, bool coordinated = false)
         {
             WpMode mode = WpMode.None;
             switch (t.Kind)
             {
                 case ZKind.MapItem:
-                    if (t.Type == "flag" && t.Owner != Team) mode = WpMode.Move;
+                    if (t.Type == "flag" && !W.AreAllied(t.Owner, Team)) mode = WpMode.Move;
                     if (t.Type == "grenades") mode = WpMode.PickupGrenades;
                     break;
                 case ZKind.Building:
-                    if (t.IsFort) { if (t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed) mode = WpMode.EnterFort; }
-                    else if (t.Type == "repair") { if (t.Owner == Team && !t.Destroyed) mode = WpMode.UnitRepair; }
+                    if (t.IsFort) { if (!W.AreAllied(t.Owner, Team) && t.Owner != Team.Neutral && !t.Destroyed) mode = WpMode.EnterFort; }
+                    else if (t.Type == "repair") { if (t.CanRepairUnit(Team)) mode = WpMode.UnitRepair; }
                     if (CraneJob(t)) mode = WpMode.CraneRepair;
+                    if (coordinated && u.CanAttackObject(t)) mode = WpMode.Attack;
                     break;
                 case ZKind.Cannon: case ZKind.Vehicle:
                     if (t.Owner == Team.Neutral && !t.Destroyed) mode = WpMode.Enter;
@@ -409,13 +453,18 @@ namespace OpenZ.Sim
                     if (u.CanAttackObject(t)) mode = WpMode.Attack;
                     break;
             }
+            int x = mode == WpMode.Attack ? t.LocX + 8 : t.CenterX;
+            int y = mode == WpMode.Attack ? t.LocY + 8 : t.CenterY;
+            IssueOrder(u, t, mode, x, y, finisher, coordinated);
+        }
+
+        internal void IssueOrder(ZObject u, ZObject t, WpMode mode, int x, int y, bool finisher, bool coordinated)
+        {
             if (mode == WpMode.None) return;
             bool hostile = mode == WpMode.Attack || mode == WpMode.EnterFort;
             if (Difficulty == ZBotDifficulty.Easy && hostile && !finisher && easyAttackers >= EASY_MAX_ATTACKERS) { EasyHeldBack++; return; }   // DV60: finishing a won game is not an attack wave
-            if (!finisher && DefendTurn(u, t, mode)) return;                                  // DV136: from 8:00 one in four attack / capture orders becomes a defend order, given there (ZBot.CpuDefend.cs); with the switch off it is false at once
-            var wp = new ZWaypoint { mode = mode, refId = t.Id, attackTo = true, playerGiven = true };
-            if (mode != WpMode.Attack) { wp.x = t.CenterX; wp.y = t.CenterY; }
-            else { wp.x = t.LocX + 8; wp.y = t.LocY + 8; }
+            if (!finisher && !coordinated && DefendTurn(u, t, mode)) return;                                  // DV136: from 8:00 one in four attack / capture orders becomes a defend order, given there (ZBot.CpuDefend.cs); with the switch off it is false at once
+            var wp = new ZWaypoint { mode = mode, refId = t.Id, x = x, y = y, attackTo = true, playerGiven = true };
             if (!W.SendWaypoints(Team, u, new[] { wp })) { RejectedOrders++; return; }
             if (ClientView) Relay(u);                                                 // the server relays the list it kept, also when CheckWaypoint
                                                                                       // dropped ours (zcore.cpp:539-566, zserver_events.cpp:392-407)
@@ -430,6 +479,18 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ production
+        internal void AssistIdleUnits(List<ZObject> units)
+        {
+            var targets = new List<ZObject>();
+            CollectOurTargets_3(targets, true);
+            targets.RemoveAll(t => W.AreAllied(Team, t.Owner) || (t.Owner == Team.Neutral && t.Type != "flag"));
+            MatchTargets_3(units, targets);
+            GiveOutOrders_3(units, targets);
+            aiList.Clear();
+            aiOrig.Clear();
+            LastRoundOrders.Clear();
+        }
+
         /// <summary>zbot.cpp:1372-1432: every own building except radar, repair and bridges (= ZObject.IsProducer); first
         /// preferred unit in its build list at its level; if that differs from the current production: STOP then START.</summary>
         public void ChooseBuildOrders()
@@ -438,13 +499,7 @@ namespace OpenZ.Sim
             foreach (var b in W.Objects)
             {
                 if (b.Owner != Team || b.Kind != ZKind.Building || !b.IsProducer) continue;
-                string pick = null;
-                foreach (var p in Preferred) if (ZBuildLists.InList(b.Type, b.BuildLevel, p)) { pick = p; break; }
-                pick = LaserPick(b, pick);                                                          // DV71: a Laser squad now and then
-                string zodPick = pick;                                                              // DV145: the pick before DV115 (MTankPick reads it)
-                pick = RobotMixPick(b, HeavyPick(b, pick));                                         // DV115: heavy tanks / missile launchers from 8:00, the robot squads in turn (ZBot.HeavyMix.cs)
-                pick = MechMixPick(b, zodPick, pick);                                               // DV145 the medium tank beside the mech; DV148: mech or medium tank, whichever its team has built fewer of, a coin when even (Sim/ZBot.MechMix.cs; off: DV145's MTankPick)
-                pick = ElectrobotPick(b, pick);                                                     // electrobot_v1 DV46: Zod's pick unless claimed
+                string pick = PickProduction(b);
                 if (pick == null || b.CurUnit == pick) continue;
                 if (b.Destroyed && ZWorld.RuinNoBuildDeviation) { RuinSkips++; continue; }         // DV155: no orders for a ruin (picked first, so every draw of the pick stays as before; Sim/ZWorld.RuinProduction.cs)
                 W.StopBuilding(Team, b);
@@ -452,6 +507,24 @@ namespace OpenZ.Sim
                 BuildChanges++; if (pick == "laser") LaserPicks++;
                 Log.Add($"{W.Time:F0}s {Team} {b.Type}({b.LocX / 16},{b.LocY / 16}) L{b.Level} -> build {pick}");
             }
+        }
+
+        internal string PickProduction(ZObject b)
+        {
+            string pick = null;
+            foreach (var p in Preferred)
+                if (ZBuildLists.InList(b.Type, b.BuildLevel, p) && W.DuelAllowsUnit(p)) { pick = p; break; }
+            string zodPick = LaserPick(b, pick);
+            pick = RobotMixPick(b, HeavyPick(b, zodPick));
+            pick = MechMixPick(b, zodPick, pick);
+            pick = ElectrobotPick(b, pick);
+            if (b.Building && b.CurUnit == ZFlameTank.Type && W.DuelAllowsUnit(ZFlameTank.Type)) return b.CurUnit;
+            if ((pick == null || ((pick == ZMTank.Type || pick == ZMTank.Mech) && b.BuiltCount % 4 == 2)) &&
+                ZBuildLists.InList(b.Type, b.BuildLevel, ZFlameTank.Type) && W.DuelAllowsUnit(ZFlameTank.Type)) return ZFlameTank.Type;
+            if (pick == null || W.DuelAllowsUnit(pick)) return pick;
+            if (zodPick != null && W.DuelAllowsUnit(zodPick)) return zodPick;
+            var permitted = W.ProductionUnits(b);
+            return permitted.Count > 0 ? permitted[0] : null;
         }
 
         /// <summary>OpenZ deviation DV71 "the CPU builds Lasers sometimes". Zod's preferred list (zbot.cpp:20-27) has no Laser, so a
@@ -610,7 +683,7 @@ namespace OpenZ.Sim
         /// </summary>
         void ObserveRelays()
         {
-            foreach (var o in W.Objects)
+            foreach (var o in W.UnitObjects)
             {
                 if (!o.IsMobile) continue;
                 bool ours = o.Owner == Team;

@@ -253,9 +253,6 @@ Shader "OpenZ/WaterV4"
         // unset = 0 = every picture as before): x = the sun lane, y = the fire / lamp reflection, z = the clear band round objects standing in
         // the water (level 18), w = free (a later object reflection reads it). A part is skipped only while its component is 1.
         float4 _OZWaterLite;
-        // 1.6 kit l10_water_wake (View/OzL10WadeWake.cs): level 10's open water shades the slope of the things in the water: x gain, y the most
-        // light / dark, z an even lift on disturbed water; set on level 10 only, unset = 0 = every picture as before
-        float4 _OzL10RippleShade;
 
         float WaterHash21(float2 p)
         {
@@ -324,9 +321,12 @@ Shader "OpenZ/WaterV4"
             #include "OpenZWaterContact.hlsl"                                       // water_depth_soft (1.5): wrecks, pieces and swimmers in the water
             #include "OpenZWaterBlast.hlsl"   // 1.5 kit water_blast_r6 (A16): the stamps a blast leaves in the water (View/OzWaterBlast.cs)
             #include "OzWaterObjReflect.hlsl"
-            #include "OzL10Ice.hlsl"   // 1.6 kit l10_u3: level 10's ice (only under _WATER_L10_ICE)
-            #include "OzL10Shore.hlsl"   // 1.6 kit l10_shores16 (shore cure 29 Nov): level 10's open water reads the shore picture (only under _WATER_L10_ICE)
-            #include "OzL10SinkClear.hlsl"   // 1.6 kit l10_sink_clear (N37): the water over a sinking hull (only under _WATER_L10_ICE)
+            #if defined(_WATER_L10_ICE)
+            #include "OzL10Ice.hlsl"
+            #include "OzL10Shore.hlsl"
+            #include "OzL10SinkClear.hlsl"
+            float4 _OzL10RippleShade;  // Wake shading on The Wall. x gain, y limit, z lift.
+            #endif
 
             TEXTURE2D(_RippleNormal); SAMPLER(sampler_RippleNormal);
             TEXTURE2D(_FlowMap);      SAMPLER(sampler_FlowMap);
@@ -998,7 +998,11 @@ Shader "OpenZ/WaterV4"
                 if (_OZWaterObjRefl.x > 0.0 && _OZWaterLite.w < 0.5)
                 {
                     half4 ro = OzWaterObjReflect(positionWS, n, V, screenUV);
-                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis * OZL10_ICE_REFLK(iceK));   // 1.6 kit l10_u3: ice mirrors less
+                #if defined(_WATER_L10_ICE)
+                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis * OZL10_ICE_REFLK(iceK));
+                #else
+                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis);
+                #endif
                 }
                 return half4(outC * edge, edge);
             #endif

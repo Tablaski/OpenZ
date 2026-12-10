@@ -96,21 +96,23 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>The twelve values of a unit's row (the fields View/OzUeStatsApply.cs writes and copies).</summary>
+        /// <summary>Copy the customizable values of a unit's row.</summary>
         public static void Copy(ZUnitSettings from, ZUnitSettings to)
         {
             to.group_amount = from.group_amount; to.move_speed = from.move_speed; to.attack_radius = from.attack_radius;
             to.attack_damage_radius = from.attack_damage_radius; to.attack_missile_speed = from.attack_missile_speed; to.build_time = from.build_time;
             to.attack_damage = from.attack_damage; to.attack_damage_chance = from.attack_damage_chance; to.attack_speed = from.attack_speed;
             to.attack_snipe_chance = from.attack_snipe_chance; to.health = from.health; to.max_run_time = from.max_run_time;
+            to.flame_burst_seconds = from.flame_burst_seconds; to.flame_cooldown_seconds = from.flame_cooldown_seconds;
         }
 
-        /// <summary>The same twelve values (exact).</summary>
+        /// <summary>Compare the customizable values of two unit rows exactly.</summary>
         public static bool Same(ZUnitSettings a, ZUnitSettings b) =>
             a != null && b != null && a.group_amount == b.group_amount && a.move_speed == b.move_speed && a.attack_radius == b.attack_radius
             && a.attack_damage_radius == b.attack_damage_radius && a.attack_missile_speed == b.attack_missile_speed && a.build_time == b.build_time
             && a.attack_damage.Equals(b.attack_damage) && a.attack_damage_chance.Equals(b.attack_damage_chance) && a.attack_speed.Equals(b.attack_speed)
-            && a.attack_snipe_chance.Equals(b.attack_snipe_chance) && a.health.Equals(b.health) && a.max_run_time.Equals(b.max_run_time);
+            && a.attack_snipe_chance.Equals(b.attack_snipe_chance) && a.health.Equals(b.health) && a.max_run_time.Equals(b.max_run_time)
+            && a.flame_burst_seconds.Equals(b.flame_burst_seconds) && a.flame_cooldown_seconds.Equals(b.flame_cooldown_seconds);
 
         /// <summary>One line per row (sorted by unit) and the shuttle's values, exact (logs, the checks' fingerprints).</summary>
         public string Text()

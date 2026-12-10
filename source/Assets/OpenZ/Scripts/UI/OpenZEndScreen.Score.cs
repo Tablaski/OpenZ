@@ -48,11 +48,14 @@ namespace OpenZ
         public bool ProofScoreLive => scoreTableHot != null && scoreTableHot.Alive;
 
         /// <summary>null = this ending enters the table; else the line the strip shows instead.</summary>
-        string UnrankedWhy()
+        string UnrankedWhy(bool modern)
         {
+            if (OpenZ.Multiplayer.DuelRuntime.Active) return OpenZ.Multiplayer.DuelRuntime.I.SkirmishRoom
+                ? "MULTIPLAYER SKIRMISH" : "ONLINE DUEL · NOT IN THE SOLO TABLE";
+            if (game.World.Map.skirmish) return "LOCAL SKIRMISH";
             var customStats = OzLevelStats.UnrankedWhy(); if (customStats != null) return customStats;      // 1.2 item 60: a Custom stats match, won or lost, is not compared with the others (CUSTOM STATS · NOT IN THE TABLE)
-            if (kind == "defeat") return "WIN THE LEVEL TO ENTER THE TABLE";
-            if (kind != "victory") return "A DRAW DOES NOT ENTER THE TABLE";
+            if (!modern && kind == "defeat") return "WIN THE LEVEL TO ENTER THE TABLE";
+            if (!modern && kind != "victory") return "A DRAW DOES NOT ENTER THE TABLE";
             var W = game.World;
             foreach (var b in W.Bots) if (b.Team == hud.Player) return "THE CPU PLAYED YOUR SIDE · NOT IN THE TABLE";
             // owner items 144 / 144b: a blue match (GENERAL EVILZOD) is entered as a red one is; its entry keeps the side (OzScoreSides)
@@ -66,25 +69,28 @@ namespace OpenZ
             var W = game.World; var me = hud.Player; var st = hud.Stats;
             int zonesTotal = W.Zones.Count, zonesMine = 0; foreach (var z in W.Zones) if (z.Owner == me) zonesMine++;
             int kills = OpenZMatchStats.Get(st.Kills, me), losses = OpenZMatchStats.Get(st.Losses, me), built = OpenZMatchStats.Get(st.Built, me);
-            scoreParts = OzHighScores.Score(win, W.Time, kills, losses, zonesMine, zonesTotal, OzHighScores.HeadStart(game.ShownDifficulty));   // 1.6 kit rank16_general: the table's difficulty gives the head start
-            scoreWhy = UnrankedWhy();
+            scoreParts = OzHighScores.Score(win, W.Time, kills, losses, zonesMine, zonesTotal, game.ShownDifficulty);
+            bool modern = ZAiDifficulty.IsModern(game.SoloAi2026);
+            string exclusion = UnrankedWhy(modern);
+            scoreWhy = exclusion ?? (modern && !win ? "2026 AI SOLO PROGRESS" : null);
             if (!scoreSubmitted)
             {
                 scoreSubmitted = true; scorePlace = 0; scoreEntry = null;
-                if (scoreWhy == null)
+                if (exclusion == null)
                 {
                     scoreEntry = OzScoreSides.Entry(scoreParts.total, W.Time, kills, losses, built, zonesMine, zonesTotal, me);
-                    scorePlace = OzHighScores.Submit(game.level, game.ShownDifficulty, scoreEntry);
+                    scorePlace = modern ? OzHighScores.RecordModern(game.level, game.ShownDifficulty, game.SoloAi2026, scoreEntry, kind)
+                        : OzHighScores.Submit(game.level, game.ShownDifficulty, scoreEntry);
                     if (scorePlace == 0) scoreEntry = null;
                 }
-                Debug.Log($"[OpenZ] end screen score: {scoreParts.total} = victory {scoreParts.victory} + speed {scoreParts.speed} (head start {OzHighScores.HeadStart(game.ShownDifficulty)} s) + combat {scoreParts.combat} + territory {scoreParts.territory} "
+                Debug.Log($"[OpenZ] end screen score: {scoreParts.total} = victory {scoreParts.victory} + speed {scoreParts.speed} + combat {scoreParts.combat} + territory {scoreParts.territory} "
                           + $"(time {(int)W.Time} s, kills {kills}, losses {losses}, zones {zonesMine}/{zonesTotal}), rank {OzHighScores.Rank(scoreParts.total)}, "
                           + $"{game.level} {OpenZDifficulty.Label(game.ShownDifficulty)} as {OzScoreSides.Tag[OzScoreSides.Of(me)]}: {(scoreWhy != null ? "not entered (" + scoreWhy + ")" : scorePlace > 0 ? "place " + scorePlace + " of the table" : "outside the top " + OzHighScores.TableSize)}");
             }
             scoreShown = -1; scoreLanded = scoreRevealed = false; scoreRevealAt = -100f; scoreTableHot = scoreBreakHot = null;
 
             float w = OzLayout.EndChartW, h = OzLayout.EndScoreH;
-            scoreRt = Hud.Node("Score", root).Place(new OzRect(OzAnchor.TC, sx0, OzLayout.EndScoreY, w, h));
+            scoreRt = Hud.Node("Score", resultBody).Place(new OzRect(OzAnchor.TC, sx0, OzLayout.EndScoreY, w, h));
             Hud.Plate(scoreRt, "md", 0f, accent);
             scoreFlash = Hud.Img(scoreRt, "Flash", OzUi.A(win ? OzUi.AmberHi : OzUi.Alert, 0f)); scoreFlash.rectTransform.Fill();
             Hud.Icon(scoreRt, "Glyph", "star", 18, (h - 20f) * 0.5f, 20, accent);
@@ -129,10 +135,10 @@ namespace OpenZ
 
         string NoteText()
         {
-            var best = OzHighScores.Best(game.level, game.ShownDifficulty);
-            string bestText = best != null ? OzHighScores.NoBreak(" · BEST " + OzHighScores.Group(best.score)) : "";   // 1.6 kit rank16_general r2
+            var best = OzHighScores.Best(game.level, game.ShownDifficulty, game.SoloAi2026);
+            string bestText = best != null ? OzHighScores.KeepScoreLabelsTogether(" · BEST " + OzHighScores.Group(best.score)) : "";
             if (scoreWhy != null) return scoreWhy + (kind == "victory" ? "" : bestText);
-            if (scorePlace == 1) return "NEW RECORD · " + game.level + " · " + OpenZDifficulty.Label(game.ShownDifficulty);   // 1.4 MAYHEM: "NEW RECORD · L02 · MAYHEM"
+            if (scorePlace == 1) return "NEW RECORD · " + game.level + " · " + OzHighScores.DifficultyLabel(game.ShownDifficulty, game.SoloAi2026);   // 1.4 MAYHEM: "NEW RECORD · L02 · MAYHEM"
             if (scorePlace > 1) return "PLACE " + scorePlace + " OF THE TOP " + OzHighScores.TableSize + bestText;
             return "OUTSIDE THE TOP " + OzHighScores.TableSize + bestText;
         }
@@ -140,9 +146,9 @@ namespace OpenZ
         string BreakdownTip()
         {
             var p = scoreParts;
-            return OzHighScores.NoBreak("SCORE " + OzHighScores.Group(p.total) + "|"                       // 1.6 kit rank16_general r2: no-break spaces
+            return OzHighScores.KeepScoreLabelsTogether("SCORE " + OzHighScores.Group(p.total) + "|"
                  + "Victory " + OzHighScores.Group(p.victory) + "\n"
-                 + "Speed " + OzHighScores.Group(p.speed) + " (" + OzHighScores.SpeedRule(game.ShownDifficulty) + ")\n"   // 1.6 kit rank16_general: names the head start
+                 + "Speed " + OzHighScores.Group(p.speed) + " (" + OzHighScores.SpeedRule(game.ShownDifficulty) + ")\n"
                  + "Combat " + OzHighScores.Group(p.combat) + " (3 000 x kills / kills + losses)\n"
                  + "Territory " + OzHighScores.Group(p.territory) + " (3 000 x zones held / zones)\n"
                  + OzHighScores.LadderTip() + "|");
@@ -151,8 +157,14 @@ namespace OpenZ
         /// <summary>The level's table for the hover of the right half (OzHighScores.TableLines: place, rank, score, mission time).</summary>
         string TableTip()
         {
-            string lines = OzHighScores.NoBreak(OzHighScores.TableLines(game.level, game.ShownDifficulty, scoreEntry));   // 1.6 kit rank16_general r2
-            return OzHighScores.TableTitle(game.level, game.ShownDifficulty) + "|" + (lines.Length > 0 ? lines : "No victory on this level at this difficulty yet.") + "|";
+            var difficulty = game.ShownDifficulty;
+            var ai = game.SoloAi2026;
+            string lines = OzHighScores.TableLines(game.level, difficulty, scoreEntry, ai);
+            if (lines.Length == 0) lines = "No victory on this level at this difficulty yet.";
+            var progress = OzHighScores.Progress(game.level, difficulty, ai);
+            if (progress != null)
+                lines += $"\n{progress.Results}\n{progress.kills} killed / {progress.losses} lost / {progress.built} built";
+            return OzHighScores.TableTitle(game.level, difficulty, ai) + "|" + OzHighScores.KeepScoreLabelsTogether(lines) + "|";
         }
 
         // ------------------------------------------------------------------ reveal (Animate)

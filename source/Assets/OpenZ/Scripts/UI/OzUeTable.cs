@@ -29,7 +29,7 @@ namespace OpenZ
         static readonly string[][] Groups =
         {
             new[] { "ROBOTS", "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" },
-            new[] { "VEHICLES", "jeep", "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc", "missile_launcher", "crane" },   // DV145 the medium tank (Sim/ZMTank.cs)
+            OzUeStats.VehicleGroup,
             new[] { "GUNS", "gatling", "gun", "howitzer", "missile_cannon" },
             new[] { "SPECIAL", OzUeLiveStats.Heroes, ZEvilZod.Type, OzUeLiveStats.Shuttle },   // DV161: his row of the big table (Sim/ZEvilZod.cs)
         };
@@ -68,6 +68,7 @@ namespace OpenZ
             if (probe != null)
                 foreach (var d in OzUeLiveStats.Defs)
                 {
+                    if ((int)d.stat >= 14) continue;
                     probe.FontSize = 12f; probe.Tracking = 0.06f; need = Mathf.Max(need, probe.WidthAt(d.head));
                     probe.Tracking = 0f; need = Mathf.Max(need, probe.WidthAt(d.unitLong));
                 }
@@ -85,7 +86,7 @@ namespace OpenZ
             if (probe != null)
             {
                 probe.FontSize = 12f; probe.Tracking = 0.08f;
-                foreach (var id in OzUeLiveStats.Units) need = Mathf.Max(need, probe.WidthAt(OzUePlayground.FullName(id)));
+                foreach (var id in OzUeStats.SelectableUnits) need = Mathf.Max(need, probe.WidthAt(OzUePlayground.FullName(id)));
                 probe.Tracking = 0f;
                 need += 6f + probe.WidthAt(OzText.Tab("88")) + 10f + 4f;
             }
@@ -350,10 +351,10 @@ namespace OpenZ
                 order.Sort((a, b) =>
                 {
                     var ca = OzUeSets.Cell(a.id, st, use); var cb = OzUeSets.Cell(b.id, st, use);
-                    if (!ca.HasNumber && !cb.HasNumber) return Array.IndexOf(OzUeLiveStats.Units, a.id).CompareTo(Array.IndexOf(OzUeLiveStats.Units, b.id));
+                    if (!ca.HasNumber && !cb.HasNumber) return Array.IndexOf(OzUeStats.SelectableUnits, a.id).CompareTo(Array.IndexOf(OzUeStats.SelectableUnits, b.id));
                     if (!ca.HasNumber) return 1; if (!cb.HasNumber) return -1;
                     int k = sortDir < 0 ? cb.value.CompareTo(ca.value) : ca.value.CompareTo(cb.value);
-                    return k != 0 ? k : Array.IndexOf(OzUeLiveStats.Units, a.id).CompareTo(Array.IndexOf(OzUeLiveStats.Units, b.id));
+                    return k != 0 ? k : Array.IndexOf(OzUeStats.SelectableUnits, a.id).CompareTo(Array.IndexOf(OzUeStats.SelectableUnits, b.id));
                 });
                 foreach (var g in groupRows) g.gameObject.SetActiveFast(false);
                 foreach (var r in order) { Place(r, y, rh); y += rh; }

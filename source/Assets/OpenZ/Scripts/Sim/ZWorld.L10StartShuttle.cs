@@ -19,7 +19,7 @@ namespace OpenZ.Sim
         public static bool L10StartShuttle = false;
         /// <summary>Red: the intro's rest point (tile x, tile y, heading deg; 0 = east, 90 = south).</summary>
         public static readonly int[] L10RedShuttleSpot = { 55, 102, 68 };
-        bool l10Wanted; int[] l10Spot; Team l10Team;
+        bool l10Wanted; Team l10Team;
         public ZObject L10FortShuttle { get; private set; }
         public string L10ShuttleWhy { get; private set; } = "";
         public int L10ShuttlesMade { get; private set; }

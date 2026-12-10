@@ -219,7 +219,6 @@ namespace OpenZ
         {
             if (layer != 0 || !anim) return;
             if (OzHeroLegs.Drives(view)) { Release(); return; }   // hero legs (item 209): Hips + legs written by OzHeroLegs after the Animator, no IK on them
-            if (OzFarUnits.UnseenBodyOf(view)) { Release(); return; }   // 1.6 kit perf16_far_units round 3: nobody can see this robot (View/OzFarUnits.cs)
             if (OzMassLod.SkipLegIk(view)) { Release(); return; }   // 1.3 mass battles: the option on, more than 70 units AND slow frames, this robot small on the screen: the feet follow the clip (View/OzMassLod.cs)
             if (On && view && !view.Dying && anim.isHuman && view.AnticPosesLegs && !BS01Stance.LegsPosed(view) && AnticLegs) { PosedLegs(); return; }
             // boarding crews are clones without a UnitView (BoardingView.CloneView): they keep the plain clip pose, as before
@@ -576,7 +575,6 @@ namespace OpenZ
         Transform[] pFoot, pToe;
         void LateUpdate()
         {
-            if (OzFarUnits.UnseenBodyOf(view)) { rootPrevOk = false; return; }   // 1.6 kit perf16_far_units round 3: rests while unseen; the root speed starts again on wake-up
             if (view)
             {
                 var rp = view.transform.position; float ldt = Time.deltaTime;

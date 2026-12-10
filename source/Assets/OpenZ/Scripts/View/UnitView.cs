@@ -57,6 +57,10 @@ namespace OpenZ
         Vector3 basePos, sepOffset, sepCorr; float radius, weight, maxSep; float bandH = -1f;
         static readonly List<UnitView> Live = new List<UnitView>(); static int lastSolve = -1;
         static bool[] sepOn = new bool[256];
+        static int[] separationNext = new int[256];
+        static Vector2Int[] separationCells = new Vector2Int[256];
+        static readonly Dictionary<Vector2Int, int> separationGrid = new Dictionary<Vector2Int, int>();
+        static readonly List<int> separationNeighbors = new List<int>();
         /// <summary>Static view obstacles (x, z, radius; radius 0 = gone): L17 lamp posts stand on walkable Zod tiles, so robots
         /// </summary>
         public static readonly List<Vector3> Obstacles = new List<Vector3>();
@@ -72,6 +76,7 @@ namespace OpenZ
         // crews_v1: a cannon on one of Zod's 4 fort turret spots (bfort.cpp:534-548) is drawn exactly on its tower pad, on the ring
         // mount (TowerMounts), never on the terrain under its sim centre (that was 3.7 m off the pad and inside the fort)
         int towerState, towerPad = -1, towerTries; Transform towerFort; Vector3 towerAxis;
+        int towerLocX, towerLocY;
         /// <summary>crews_v1: this cannon stands on a fort tower pad (BoardingView, SelectionOverlay, CombatView read it).</summary>
         public bool OnTower => towerState > 0 && towerFort;
         public Transform TowerFort => towerFort;
@@ -87,6 +92,7 @@ namespace OpenZ
         Death death; float deathT; Vector3 deathFrom, deathTo, spinAxis; float smokeT;
 
         public bool Dying => death != Death.None;
+        internal float DebugModelYaw => modelYaw;
         /// <summary>Seconds since this unit died (0 while it lives).</summary>
         public float DeadFor => death != Death.None ? deathT : 0f;
         /// <summary>ui_combat_v1: Time.time of the last shot this view showed (OnFire). BoardingView's hatch commander fires with it.</summary>
@@ -95,8 +101,17 @@ namespace OpenZ
         public void Bind(ZGame g, ZObject o)
         {
             game = g; Obj = o;
+            OzHeavy1996Model.Fit(this, o);
+            OzClassicMlrsModel.Fit(this, o);
+            OzFlameTankView.Fit(this, o);
             anim = GetComponentInChildren<Animator>();
             paint = GetComponent<TeamPaint>();
+            if (g.World?.Map.skirmish == true || OpenZ.Multiplayer.DuelRuntime.Active)
+            {
+                if (!paint) paint = gameObject.AddComponent<TeamPaint>();
+                if (paint.Team != o.Owner) paint.Team = o.Owner;
+                else paint.Apply();
+            }
             // unit models have their front (head, rifle, gun, barrel, muzzle) at -z: the view's yaw means "front direction", so
             // those models are drawn 180 deg around; keep the placed look at bind (U3/U4 bug: they drove and aimed backwards)
             modelYaw = UnitAim.ModelYaw(gameObject, o, 180f);                                            // every unit model (robot rifle/head, mech gun, vehicle muzzles) faces -z; unsplit imported cannons +x (combatview)
@@ -328,7 +343,7 @@ namespace OpenZ
             OzRockSolid.TurretLanding(Obj.Id, turret, tossFrom, ref tossTo, ref tossApex);                      // items 331 + 332: it lands on free ground (no rock), its arc clear of rocks
             tossed = turret; turret = null; tossed.SetParent(null, true);
             foreach (var r in tossed.GetComponentsInChildren<Renderer>()) r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-            tossAxis = Random.onUnitSphere; tossSpin = Random.Range(300f, 620f); tossT = 0; tossLanded = false; tossEasing = false;
+            tossAxis = Random.onUnitSphere; tossSpin = Random.Range(300f, 620f); tossT = 0; SetTossLanded(false); tossEasing = false;
             TossAimRest();                                                                           // open_fixes_2nov wreck_toss_landing: the pose it lands in now, the arc's end at its ground (UnitView.TossAim.cs)
             TossWholePlan();                                                                         // open_fixes_2nov update 1: the whole flight turns into that pose, the spin still slows into it (UnitView.TossWhole.cs)
             GunSpinNote(m, tossDur);                                                                 // 1.3 item 17: the check's record (View/UnitView.GunSpin.cs)
@@ -343,7 +358,7 @@ namespace OpenZ
             float k = Mathf.Clamp01(tossT / tossDur);
             var p = Vector3.Lerp(tossFrom, tossTo, k); p.y += 4f * tossApex * k * (1 - k);
             tossed.position = p;
-            if (k >= HeadOfferAt && tossHeadOffered != tossed) { tossHeadOffered = tossed; if (OzExpInGame.HeadApex(Obj, tossed, p)) { tossLanded = true; return; } }
+            if (k >= HeadOfferAt && tossHeadOffered != tossed) { tossHeadOffered = tossed; if (OzExpInGame.HeadApex(Obj, tossed, p)) { SetTossLanded(true); return; } }
             float easeLeft = tossDur - tossT;
             if (TossWholeStep(k)) { }                                                                    // open_fixes_2nov update 1: planned at the throw (UnitView.TossWhole.cs); else row 25's ease as before
             else if (!tossEasing && easeLeft > Mathf.Min(TossEaseSeconds, tossDur * TossEaseShare))
@@ -367,18 +382,50 @@ namespace OpenZ
             }
             if (k >= 1)
             {
-                tossLanded = true;
+                SetTossLanded(true);
                 OzTreeCrush.TurretFell(tossed, p, tossEaseRest, Obj);                                       // the trees it comes down on fall as it lands
                 tossed.rotation = tossEaseRest;
-                if (!HeadSolidLanding(p)) /* 1.6 kit fx16_gun_head_solid (N93): a planned gun head settles by its own rest (View/OzGunHeadRest.cs) */ tossed.rotation = OzHeavyLanding.TurretRest(tossed, p, tossEaseRest, new Vector3((tossTo.x - tossFrom.x) / Mathf.Max(0.1f, tossDur), (tossTo.y - tossFrom.y - 4f * tossApex) / Mathf.Max(0.1f, tossDur), (tossTo.z - tossFrom.z) / Mathf.Max(0.1f, tossDur)));   // item 172: no snap: it tips onto its side, bounces a little, lies on the ground
-                if (HeadSolidWet()) { /* 1.6 kit fx16_gun_head_solid_fix1 (N93 round 2): a head going into the water: its own splash and sink, never the water rule's hold (View/OzGunHeadSolid.Water.cs) */ }
-                else if (HeadSolidDry() /* 1.6 kit fx16_gun_head_solid (N93): a planned gun head lies on ground or level 10 ice */ || !OzWaterLanding.Enter(tossed, "turret", new Vector3((tossTo.x - tossFrom.x) / Mathf.Max(0.1f, tossDur), -4f * tossApex / Mathf.Max(0.1f, tossDur), (tossTo.z - tossFrom.z) / Mathf.Max(0.1f, tossDur)), false, false))   // b27: into water = the shared rule (splash, rings, one sound, it rests partly under the surface)
-                    TossLanded(TossDustAt(p));                                                          // deaths_mech_v1: clang + dust + kick, only on screen; open_fixes_2nov: at the old landing height (UnitView.TossAim.cs)
+                float duration = Mathf.Max(0.1f, tossDur);
+                var velocity = (tossTo - tossFrom) / duration;
+                velocity.y -= 4f * tossApex / duration;
+                if (!HeadSolidLanding(p))
+                    tossed.rotation = OzHeavyLanding.TurretRest(tossed, p, tossEaseRest, velocity);
+                velocity.y = -4f * tossApex / duration;
+                if (!HeadSolidWet() && (HeadSolidDry() || !OzWaterLanding.Enter(tossed, "turret", velocity, false, false)))
+                    TossLanded(TossDustAt(p));
             }
         }
 
-        public void Hide() { if (!this) return; /* 1.6 kit perf16_growth: a view OzGrowth removed and destroyed */ AnticCancel("removed", true); death = Death.Gone; Live.Remove(this); if (tossed && !OzLavaMelt.PopWaits(tossed, null, true)) { HeadRemoved(fading ? "the wreck's sink end (UpdateFade -> Hide)" : "Hide (not the wreck's sink: CLEAR FIELD, a sink in ice / water, a script)"); Destroy(tossed.gameObject); }   /* 1.6 kit fx16_gun_head_solid_fix2 (N93 round 3): the log line */ gameObject.SetActive(false); }   // level 7, kit LV5: a melting turret is destroyed when it is under
-        void OnDestroy() { AnticCancel("destroyed", true); Live.Remove(this); if (tossed) { HeadRemoved("its view destroyed (OnDestroy)"); Destroy(tossed.gameObject); } StopWreckFire(0.5f); }   /* 1.6 kit fx16_gun_head_solid_fix2 (N93 round 3): the log line */
+        public void Hide()
+        {
+            AnticCancel("removed", true);
+            death = Death.Gone;
+            Live.Remove(this);
+            if (tossed && !OzLavaMelt.PopWaits(tossed, null, true))
+            {
+                HeadRemoved(fading ? "wreck sank" : "view hidden");
+                Destroy(tossed.gameObject);
+            }
+            gameObject.SetActive(false);
+        }
+        void SetTossLanded(bool landed)
+        {
+            tossLanded = landed;
+            OzWreckTurretRest.Track(this, landed);
+        }
+
+        void OnDestroy()
+        {
+            AnticCancel("destroyed", true);
+            Live.Remove(this);
+            if (tossLanded) OzWreckTurretRest.Track(this, false);
+            if (tossed)
+            {
+                HeadRemoved("view destroyed");
+                Destroy(tossed.gameObject);
+            }
+            StopWreckFire(0.5f);
+        }
         /// <summary>v1.3: bumped whenever a unit view is shown, hidden or destroyed (OnEnable / OnDisable): ZGame.LiveViews rebuilds
         /// its list of shown views on the next read after a change, and never otherwise.</summary>
         public static int LiveVersion;
@@ -451,18 +498,15 @@ namespace OpenZ
         /// Deaths / removals keep their LateUpdate handling after CombatView (a unit removed this frame is skipped here).</summary>
         public static bool SyncInUpdate = true;
         int syncedFrame = -1;
-        // 1.6 kit perf16_far_units (View/OzFarUnits.cs): written by OzFarUnits at LateUpdate order 55; Sync's skipped time
-        [System.NonSerialized] public bool ozFar; [System.NonSerialized] public float ozOutAt = -1f, ozHitAt = -100f; [System.NonSerialized] public int ozHp = int.MinValue;
-        OzFarUnits.Slot ozFarSync;
-        /// <summary>1.6 kit perf16_far_units: never far while it leaves a factory (growing, on its exit lane), is held for its death, is a tower gun not yet on its pad, or is removed.</summary>
-        public bool OzFarBusy => exitGrowing || exitLane || deathHoldUntil > Time.time || Obj == null || Obj.KillAt >= 0 || (towerState == 0 && Obj.Kind == ZKind.Cannon);
+        int poseAttemptFrame = -1;
+        float deferredPoseTime;
+        float outsideSince = -1f;
         void Update()
         {
             if (!SyncInUpdate || Obj == null || death != Death.None || Obj.Destroyed) return;
             if (OpenZEnding.Holds(Obj.Id) || game == null || game.World == null || game.World.Get(Obj.Id) != Obj) return;
             if (OzMammothRamView.Holds(Obj)) return;                                                     // 1.5 DV182: rammed: its flip places the hull until its death is drawn (View/OzMammothRamView.cs)
-            if (OzFarUnits.Skip(ref ozFarSync, this, false, out float ozStep)) return;   // 1.6 kit perf16_far_units: a far unit steps on every 4th frame with the skipped time (View/OzFarUnits.cs); off = Time.deltaTime
-            Sync(ozStep); syncedFrame = Time.frameCount;
+            Sync(Time.deltaTime); syncedFrame = Time.frameCount;
         }
 
         void LateUpdate()
@@ -474,20 +518,59 @@ namespace OpenZ
             if (deathHoldUntil > Time.time) { DeathHoldLand(Time.deltaTime); return; }                                 // combat_nb_v1 NB3: dead in the sim, thrown when the blast front reaches it (BlastWave); u2_followups: a knockdown frozen in its blast arc at his death event finishes the arc to the ground during the hold (View/UnitView.DeathOwns.cs)
             if (game.World.Get(Obj.Id) != Obj) { if (OzShuttleBreakup.KeepsDrawn(this)) return; Hide(); return; }   // entered a vehicle, removed (K256h: a shot-down shuttle stays drawn until its break-up takes it)
             if (((Time.frameCount + Obj.Id) & 31) == 0) UnitLookMotionGate.KeepUnitCrisp(gameObject);     // parts added after the bind (hatch, lid, kit) stay out of the motion blur too; about twice a second per unit, spread over the frames
-            if (syncedFrame != Time.frameCount && !OzFarUnits.Skip(ref ozFarSync, this, false, out float ozStep)) Sync(ozStep);   // 1.6 kit perf16_far_units: woken at order 55: the skipped time runs now, before the camera draws
+            if (syncedFrame != Time.frameCount) Sync(Time.deltaTime);
             if (exitGrowing) ExitGrowStep(Time.deltaTime);
         }
 
         void Sync(float dt)
         {
+            int frame = Time.frameCount;
+            if (poseAttemptFrame == frame) return;
+            poseAttemptFrame = frame;
+            if (!OzBattleViewCulling.Baseline && CanDeferPose())
+            {
+                if (outsideSince < 0f) outsideSince = Time.time;
+                if (Time.time - outsideSince >= 0.5f && ((frame + Obj.Id) & 1) != 0)
+                {
+                    deferredPoseTime += dt;
+                    if (OzPerfNumbers.DetailedCapture) OzBattleViewCulling.DeferredPoses++;
+                    return;
+                }
+            }
+            else outsideSince = -1f;
+            long started = OzPerfNumbers.Now();
+            SyncPose(dt + deferredPoseTime);
+            deferredPoseTime = 0f;
+            OzPerfNumbers.UnitViewDone(started);
+        }
+
+        bool CanDeferPose()
+        {
+            if (Obj.Kind != ZKind.Robot && Obj.Kind != ZKind.Vehicle || Obj.IsShuttle || Obj.Type == "crane" ||
+                Obj.Destroyed || Obj.KillAt >= 0 || Obj.AttackObject != null || Obj.DragonAiming ||
+                Time.time - LastFireAt < 2f || ReactingAny || Antic != null || exitGrowing || deathHoldUntil > Time.time ||
+                game.World.UnitTesting != null || Multiplayer.DuelRuntime.Active ||
+                !OzBattleViewCulling.CanCullPose(game, gameObject.layer)) return false;
+            var drawn = transform.position;
+            var simulation = game.CenterWorld(Obj, false);
+            simulation.y = drawn.y;
+            return OzBattleViewCulling.UnitOutside(drawn, simulation);
+        }
+
+        void SyncPose(float dt)
+        {
             if (Obj.Destroyed) return;
-            if (towerState == 0 && Obj.Kind == ZKind.Cannon) ResolveTower();                          // crews_v1
+            if (towerState == 0 && Obj.Kind == ZKind.Cannon ||
+                towerState > 0 && (towerLocX != Obj.LocX || towerLocY != Obj.LocY)) ResolveTower();
             SetOwner(CaptureHold.Shown(Obj));                                                          // boarding_nb_v1 NB17: grey until the robot sits inside
-            var p = game.CenterWorldSmooth(Obj);                                                        // parity P4: Zod client SmoothMove, no tick judder
+            bool networkInterpolated = Multiplayer.DuelRuntime.TryVisualPosition(game, Obj, out var p);
+            if (!networkInterpolated) p = game.CenterWorldSmooth(Obj);
             // OpenZ pathing (Sim/ZPathing.cs): a unit held in a queue / at a lane keeps Zod's heading (Dx/Dy) but stands: no walk
             // cycle, dust, bounce or turning in place. With the layer on the squad keeps 14 px (1.75 m) in the sim: no view slots.
-            bool moving = Obj.IsMoving && !Obj.PathHeld;
-            if (OzCraneDeck.Hold(this, Obj, ref p)) moving = false; BayHold(ref p, dt);   /* 1.6 kit repair16_station: on a repair trip, drawn on its kind's clear lane through the bay (View/UnitView.BayFit.cs) */   // 1.5 kit factory_restore_crane_r3 R3.6: a crane repairing a destroyed bridge stands on its deck, at the broken edge (View/OzCraneDeck.cs)
+            bool physicalMotion = Obj.BehaviorUsesActualMotion;
+            float motionDx = physicalMotion ? Obj.BehaviorStepDx : Obj.Dx, motionDy = physicalMotion ? Obj.BehaviorStepDy : Obj.Dy;
+            bool moving = (physicalMotion ? motionDx * motionDx + motionDy * motionDy > .0001f : Obj.IsMoving) && !Obj.PathHeld;
+            if (OzCraneDeck.Hold(this, Obj, ref p)) moving = false;   // 1.5 kit factory_restore_crane_r3 R3.6: a crane repairing a destroyed bridge stands on its deck, at the broken edge (View/OzCraneDeck.cs)
             bool simSpacing = game.World.Pathing != null && game.World.Pathing.Enabled;
             // view-only squad formation: in Zod every member walks the leader's exact path on top of the others (no
             // formation offsets, spread only by ScuffleUnits when idle), so a moving squad would read as one robot.
@@ -500,6 +583,7 @@ namespace OpenZ
                 float slotYaw = Obj.Leader != null && game.Views.TryGetValue(Obj.Leader.Id, out var lv) && lv ? lv.heading : heading;   // leader may be dead while the formation eases out; combatview: the path heading (a shooting leader may face backwards)
                 p += Quaternion.Euler(0, slotYaw, 0) * new Vector3(s.x, 0, s.y) * Mathf.SmoothStep(0, 1, formation);
             }
+            if (game.World.UnitTesting != null && game.World.UnitTesting.Held(Obj)) p = game.CenterWorld(Obj) + Vector3.up * 1.5f;
             basePos = p;
             SolveSeparation();
             sepOffset += Vector3.ClampMagnitude(sepCorr * Mathf.Min(1f, 12f * dt), 2f * dt);          // relax the overlap, at most 2 m/s (parity P4: no fast view-only slides)
@@ -523,7 +607,7 @@ namespace OpenZ
                     // clamped to ViewSpeedCap x max(own Zod speed, current sim speed) x gameSpeed (dt is real time; at 2x / 4x the sim
                     // covers 2x / 4x per real second): the drawn robot never outruns the sim and never falls behind into a 6 m snap
                     float cap = Mathf.Max(Obj.MoveSpeed / 8f, simSpeed) * Mathf.Max(0.25f, game.gameSpeed); var prev = disp;
-                    disp = Vector3.SmoothDamp(disp, p, ref dispVel, 0.16f, cap * 1.15f, dt);
+                    disp = Vector3.SmoothDamp(disp, p, ref dispVel, networkInterpolated ? 0.05f : 0.16f, cap * 1.15f, dt);
                     disp = prev + Vector3.ClampMagnitude(disp - prev, cap * ViewSpeedCap * dt);
                 }
                 p = disp;
@@ -545,15 +629,15 @@ namespace OpenZ
 
             bool engaged = (Obj.AttackObject != null && !Obj.AttackObject.Destroyed) || Obj.DragonAiming;   // DV163: the upper body up at a dragon
             bool vehicle = Obj.Kind == ZKind.Vehicle;
-            float speed01 = moving && Obj.MoveSpeed > 0 ? Mathf.Clamp01(Mathf.Sqrt(Obj.Dx * Obj.Dx + Obj.Dy * Obj.Dy) / (Obj.MoveSpeed * 1.689f)) : 0f;
-            var moveDir = moving ? new Vector3(Obj.Dx, 0, -Obj.Dy).normalized : Vector3.zero;
+            float speed01 = moving && Obj.MoveSpeed > 0 ? Mathf.Clamp01(Mathf.Sqrt(motionDx * motionDx + motionDy * motionDy) / (Obj.MoveSpeed * 1.689f)) : 0f;
+            var moveDir = moving ? new Vector3(motionDx, 0, -motionDy).normalized : Vector3.zero;
             var bodyDir = new Vector3(bodyVel.x, 0f, bodyVel.z);
             bool bodyGoes = Obj.Kind == ZKind.Robot && walkShown && bodyDir.sqrMagnitude > FaceMin * FaceMin;   // motion_v1: the drawn robot visibly walks
             var legDir = bodyGoes ? bodyDir.normalized : moving || !walkShown ? moveDir : new Vector3(dispVel.x, 0f, dispVel.z).normalized;   // take2 legs; motion_v1: where the drawn body goes
             prevYaw = yaw;
             bool anticFaces = antic != null && antic.OwnsFacing;                                     // fishing / the lounger: the antic alone turns the robot (AnticFace)
             if (anticFaces) { }
-            else if (vehicle) { yaw = ExitHull(SteerHull(moving, engaged, dt), dt); p = NoCrab(p, moving, speed01, moveDir, dt); ExitHoldSlip(); BayHull(dt); p = ExitLaneHold(p); }   /* 1.6 kit repair16_station: in a repair bay the hull stays on the door axis (View/UnitView.BayFit.cs) */   // vehicles_nb_v1 NB21/22: steers into sideways moves, never glides;                                     // motion_v1: path-following hull (dead zone, hold, commit); the turret tracks   // k102: held in a gate, kept between its walls (View/UnitView.ExitFit.K102.cs)
+            else if (vehicle) { yaw = ExitHull(SteerHull(moving, engaged, dt), dt); p = NoCrab(p, moving, speed01, moveDir, dt); ExitHoldSlip(); p = ExitLaneHold(p); }   // vehicles_nb_v1 NB21/22: steers into sideways moves, never glides;                                     // motion_v1: path-following hull (dead zone, hold, commit); the turret tracks   // k102: held in a gate, kept between its walls (View/UnitView.ExitFit.K102.cs)
             else if (bodyGoes)
             {   // motion_v1: a walking robot faces where its drawn body goes (low-passed), not the sim's one-tick sidestep / re-aim headings
                 float to = Mathf.Atan2(legDir.x, legDir.z) * Mathf.Rad2Deg;
@@ -584,33 +668,38 @@ namespace OpenZ
                 float hc = game.GroundY(p.x, p.z);                                                  // off a deck edge / bank step: ignore that sample
                 if (!OzBizonWade.Samples(this, p, fwd, right, ref hc, ref hf, ref hb, ref hr, ref hl, dt)) OzVehicleWaterDip.Sides(this, p, fwd, right, hc, ref hf, ref hb, ref hr, ref hl);   /* 1.5 DV192 (kit sim_notes11): a Bizon wades (View/OzBizonWade.cs) */   // 1.5 review R8 (kit review_r8_r12): a sample over open water dips a little under the water line (View/OzVehicleWaterDip.cs)
                 OzCraneDeck.Samples(this, p, fwd, right, ref hc, ref hf, ref hb, ref hr, ref hl);   // 1.5 kit factory_restore_crane_r3 R3.6: over a destroyed bridge's standing deck a crane reads the deck
-                if (Mathf.Abs(hf - hc) > 0.7f) hf = hc; if (Mathf.Abs(hb - hc) > 0.7f) hb = hc; if (Mathf.Abs(hr - hc) > 0.7f) hr = hc; if (Mathf.Abs(hl - hc) > 0.7f) hl = hc; BaySamples(p, fwd, right, ref hc, ref hf, ref hb, ref hr, ref hl);   /* 1.6 kit repair16_station: climbs the bay's door ramp on its tracks (View/UnitView.BayFit.cs) */
+                bool tracked = TrackGround.Types.Contains(Obj.Type);
+                if (Mathf.Abs(hf - hc) > 0.7f && !(tracked && GearBridgeApproach(p, p + fwd * 1.5f))) hf = hc;
+                if (Mathf.Abs(hb - hc) > 0.7f && !(tracked && GearBridgeApproach(p, p - fwd * 1.5f))) hb = hc;
+                if (Mathf.Abs(hr - hc) > 0.7f) hr = hc;
+                if (Mathf.Abs(hl - hc) > 0.7f) hl = hc;
                 var n = Vector3.Cross(fwd * 3f + Vector3.up * (hf - hb), -(right * 2.2f + Vector3.up * (hr - hl))).normalized;
                 if (n.y < 0) n = -n;
                 tilt = Quaternion.Slerp(tilt, Quaternion.FromToRotation(Vector3.up, n), 1f - Mathf.Exp(-8f * dt));
                 p.y = Mathf.Max((hf + hb + hr + hl) * 0.25f, hc) + yOffset;   // wheels on top, never inside a bump
-                float speedMs = moving ? Mathf.Sqrt(Obj.Dx * Obj.Dx + Obj.Dy * Obj.Dy) / 8f : 0f;      // px/s -> m/s
+                float speedMs = moving ? Mathf.Sqrt(motionDx * motionDx + motionDy * motionDy) / 8f : 0f;      // px/s -> m/s, actual accepted motion in custom movement modes
                 if (slip != null && VehicleSlip.Enabled) speedMs = slip.AlongSpeed; else                    // vehicles_nb_v1 NB21: wheels / tracks roll with the drawn motion
                 if (hullSteer != null && hullSteer.Reversing) speedMs = -speedMs;                         // motion_v1: backing up: wheels / tracks roll back
                 var feel = motion ? motion.Step(speedMs, yawRate, dt) : Quaternion.identity;
+                feel *= CripplingVisual(moving, p, dt);
                 if (motion) p.y += motion.Bounce * speed01;
                 if (moving && FxManager.I && !DustTrails.Active && !Obj.IsShuttle && (dustT -= dt) <= 0)   // tracks package: DustTrails owns surface-aware dust
                 {
                     dustT = Obj.Type == "jeep" ? 0.12f : 0.3f;
                     FxManager.I.Dust(p - moveDir * 1.8f + Vector3.up * 0.2f, Obj.Type == "jeep" ? 0.35f : 0.28f);
                 }
-                if (OzViewLoops.SetPosRot) transform.SetPositionAndRotation(p, tilt * Quaternion.Euler(0, yaw + modelYaw, 0) * feel);   // 1.6 kit perf16_viewloops: one write (View/OzViewLoops.cs); off = as before
-                else { transform.position = p; transform.rotation = tilt * Quaternion.Euler(0, yaw + modelYaw, 0) * feel; }
+                transform.SetPositionAndRotation(p, tilt * Quaternion.Euler(0, yaw + modelYaw, 0) * feel);
             }
             else
             {
                 if (towerState > 0 && towerFort)                                                       // crews_v1: the gun's turn axis on the pad centre, on the ring mount
                     p = TowerMounts.SeatRoot(towerFort, towerPad, Quaternion.Euler(0, yaw + modelYaw, 0), towerAxis, Mathf.Abs(transform.lossyScale.x));   // tower_gun_fix: the shared rule, same maths
                 else if (!PlaceFortDefender(ref p)) { p = GrabKeepOut(p, dt); p.y = game.GroundY(p.x, p.z) + yOffset; }
-                if (OzViewLoops.SetPosRot) transform.SetPositionAndRotation(p, Quaternion.Euler(0, yaw + modelYaw, 0));   // 1.6 kit perf16_viewloops
-                else { transform.position = p; transform.rotation = Quaternion.Euler(0, yaw + modelYaw, 0); }
+                transform.SetPositionAndRotation(p, Quaternion.Euler(0, yaw + modelYaw, 0));
                 if (reactKind != 0) ApplyReaction(ReactStep(dt));                                    // deaths_mech_v1: knockdown / stagger / flinch (view only); vehicle_exit_gun 2b: frozen (step 0) from his death event until his death is drawn (View/UnitView.DeathWins.cs)
             }
+            if (game.World.UnitTesting != null && game.World.UnitTesting.Held(Obj))
+                transform.position = game.CenterWorld(Obj) + Vector3.up * (yOffset + 1.5f);
             if (turret && !(gunAim && gunAim.HasRig))                                                 // combatview: UnitAim solves yaw + pitch on the muzzle
             {
                 float want = engaged ? AimYaw() : yaw;
@@ -693,6 +782,8 @@ namespace OpenZ
             if (s == 0 && ++towerTries < 120) return;
             towerState = s > 0 && towerFort ? 1 : -1;
             if (towerState < 0) { towerFort = null; return; }
+            towerLocX = Obj.LocX;
+            towerLocY = Obj.LocY;
             radius = 0f; weight = 0f; sepOffset = Vector3.zero;
             if (TryGetComponent<TeamPaint>(out var tp)) tp.FortPalette = true;                        // TG2: the fort's palette, not the field khaki
             if (transform.localScale.x > 0.9f) transform.localScale *= TowerMounts.CannonScaleFor(Obj.Type);   // a missile cannon smaller: its launcher inside the rim
@@ -733,19 +824,61 @@ namespace OpenZ
             if (lastSolve == Time.frameCount) return;
             lastSolve = Time.frameCount;
             Live.RemoveAll(v => !v);
-            if (sepOn.Length < Live.Count) sepOn = new bool[Mathf.NextPowerOfTwo(Live.Count + 1)];
+            if (sepOn.Length < Live.Count)
+            {
+                int capacity = Mathf.NextPowerOfTwo(Live.Count);
+                sepOn = new bool[capacity];
+                separationNext = new int[capacity];
+                separationCells = new Vector2Int[capacity];
+            }
+            float maxRadius = 0f;
+            bool useGrid = Live.Count > 32;
             for (int q = 0; q < Live.Count; q++)
             {
-                // ~7000 calls a frame with 120 views); nothing in the pair loop changes a view's active state or its Obj
                 var v = Live[q]; v.sepCorr = Vector3.zero; v.sepTouch = false; sepOn[q] = v.isActiveAndEnabled && v.Obj != null;
+                if (sepOn[q]) maxRadius = Mathf.Max(maxRadius, v.radius);
             }
-            if (OzViewLoops.SepGrid && Live.Count >= OzViewLoops.SepGridMin && OzSepGridSolve()) return;   // 1.6 kit perf16_viewloops: the same pushes in the same order from a cell grid (View/UnitView.OzSepGrid.cs); off = every pair as below
+            if (useGrid)
+            {
+                separationGrid.Clear();
+                // One cell is wider than the greatest possible pair distance, including the touch margin.
+                float cellSize = 2f * maxRadius + 0.25f;
+                for (int i = 0; i < Live.Count; i++)
+                {
+                    if (!sepOn[i]) continue;
+                    var p = Live[i].basePos + Live[i].sepOffset;
+                    if (!(Mathf.Abs(p.x) < 100000f && Mathf.Abs(p.z) < 100000f && cellSize < 100000f))
+                    {
+                        useGrid = false;
+                        break;
+                    }
+                    var cell = new Vector2Int(Mathf.FloorToInt(p.x / cellSize), Mathf.FloorToInt(p.z / cellSize));
+                    separationCells[i] = cell;
+                    separationNext[i] = separationGrid.TryGetValue(cell, out int first) ? first : -1;
+                    separationGrid[cell] = i;
+                }
+            }
             for (int i = 0; i < Live.Count; i++)
             {
                 var a = Live[i]; if (!sepOn[i]) continue;
                 var pa = a.basePos + a.sepOffset;
-                for (int j = i + 1; j < Live.Count; j++)
+                if (useGrid)
                 {
+                    separationNeighbors.Clear();
+                    var cell = separationCells[i];
+                    for (int x = cell.x - 1; x <= cell.x + 1; x++)
+                        for (int z = cell.y - 1; z <= cell.y + 1; z++)
+                        {
+                            if (!separationGrid.TryGetValue(new Vector2Int(x, z), out int neighbor)) continue;
+                            for (; neighbor > i; neighbor = separationNext[neighbor]) separationNeighbors.Add(neighbor);
+                        }
+                    // Keep the original accumulation order for the floating-point corrections.
+                    separationNeighbors.Sort();
+                }
+                int count = useGrid ? separationNeighbors.Count : Live.Count - i - 1;
+                for (int candidate = 0; candidate < count; candidate++)
+                {
+                    int j = useGrid ? separationNeighbors[candidate] : i + 1 + candidate;
                     var b = Live[j]; if (!sepOn[j]) continue;
                     float r = a.radius + b.radius;
                     var d = pa - (b.basePos + b.sepOffset); d.y = 0;

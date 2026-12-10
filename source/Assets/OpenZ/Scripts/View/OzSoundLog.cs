@@ -21,7 +21,7 @@ namespace OpenZ
         public static void Add(string src, string key, string clip, string outcome, float vol = 0f, Vector3? pos = null)
         {
             if (!Application.isPlaying) return;
-            if (OzIceSoundTrace.On) OzIceSoundTrace.Note(src, key, clip, outcome, vol, pos);   // 1.6 voice16_lines: -oz-icesound (View/OzIceSoundTrace.cs)
+            if (OzIceSoundTrace.On) OzIceSoundTrace.Note(src, key, clip, outcome, vol, pos);
             if (!On) return;
             float d = -1f;
             if (pos.HasValue)

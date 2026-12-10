@@ -71,10 +71,8 @@ namespace OpenZ
             driverBtn.Rt.gameObject.SetActive(false);
         }
 
-        /// <summary>One of the player's own crewed tanks or mechs, alive (the tab is offered for it; CanExitDriver says whether now). 1.6 kit
-        /// player16_reports cure 4: + the crane (ZObject.IsDriverExitVehicle; ZWorld.CraneExitDeviation off = the hatch vehicles only, as before).
-        /// The key, the touch key, the gamepad and the Unit editor's tab (UI/OzUeDriverTab.cs) all ask this, so they take the crane too.</summary>
-        public bool DriverTabOf(ZObject o) => o != null && ZWorld.VehicleExitDeviation && W != null && !W.GameOver && !o.Destroyed && o.KillAt < 0 && o.IsDriverExitVehicle && o.Drivers.Count > 0
+        /// <summary>One of the player's own crewed tanks or mechs, alive (the tab is offered for it; CanExitDriver says whether now).</summary>
+        public bool DriverTabOf(ZObject o) => o != null && ZWorld.VehicleExitDeviation && W != null && !W.GameOver && !o.Destroyed && o.KillAt < 0 && o.SupportsDriverExit && o.Drivers.Count > 0
                                               && (o.Owner == Player || OzUeHooks.BothTeams(o.Owner));
 
         /// <summary>The driver of every selected tank / mech that may let him out now climbs out. True: at least one did.</summary>
@@ -101,33 +99,31 @@ namespace OpenZ
             float now = Time.unscaledTime;
             if (h == driverTabHash && now - driverTabAt < DriverTabRefreshSec) return;
             driverTabHash = h; driverTabAt = now;
-            int tanks = 0, live = 0, cranes = 0; string why = null;
+            int tanks = 0, live = 0; string why = null;
             foreach (var o in sel)
             {
                 if (!DriverTabOf(o)) continue;
-                tanks++; if (o.IsCraneExit) cranes++;                                                       // cure 4: the cab-door wording when only cranes are offered
+                tanks++;
                 if (o.CanExitDriver(out var w)) live++; else if (why == null) why = w;
             }
             bool on = live > 0;
             if (driverBtn.Interactable != on) { driverBtn.Interactable = on; driverBtn.Refresh(); }
-            driverBtn.Tooltip = DriverTip(on, on && live < tanks, why, tanks > 0 && cranes == tanks, cranes > 0);
+            driverBtn.Tooltip = DriverTip(on, on && live < tanks, why);
         }
 
         /// <summary>The tooltip (title|text|keycap): live, with the key only while the key lets drivers out; greyed, with CanExitDriver's
-        /// reason in plain words. cab (1.6 cure 4): every offered vehicle is a crane: its driver climbs out of the cab door (no hatch).</summary>
-        static string DriverTip(bool live, bool someStay, string why, bool cab = false, bool anyCrane = false)
+        /// reason in plain words.</summary>
+        static string DriverTip(bool live, bool someStay, string why)
         {
             if (live)
             {
                 string key = KeyExitsDrivers ? OzBindings.Cap(OzAction.ExitCrew) : null;
-                return (key != null ? key + " · " : "") + (cab ? "EXIT DRIVER|The driver climbs out of the cab and the crane stands empty. For 30 seconds no robot climbs in by itself: right-click a robot onto it to put in a new driver."
-                                                               : "EXIT DRIVER|The driver jumps out of the hatch. For 30 seconds no robot climbs in by itself: right-click a robot onto it to put in a new driver.")
-                       + (someStay ? (anyCrane ? " A selected vehicle that cannot let its driver out now keeps him." : " A selected tank that cannot let its driver out now keeps him.") : "") + "|" + (key ?? "");
+                return (key != null ? key + " · " : "") + "EXIT DRIVER|The driver gets out. For 30 seconds no robot climbs in by itself: right-click a robot onto it to put in a new driver."
+                       + (someStay ? " A selected tank that cannot let its driver out now keeps him." : "") + "|" + (key ?? "");
             }
             switch (why)
             {
-                case ZWorld.DriverWhyCraneWork: return "EXIT DRIVER|Not while the crane is at work: wait until the repair is done.|";   // cure 4
-                case ZWorld.DriverWhyRoom: return cab ? "EXIT DRIVER|No free ground beside the crane: drive it to open ground first.|" : "EXIT DRIVER|No free ground beside the hatch: drive it to open ground first.|";
+                case ZWorld.DriverWhyRoom: return "EXIT DRIVER|No free ground beside the vehicle: drive it to open ground first.|";
                 case ZWorld.DriverWhyBridge: return "EXIT DRIVER|Not on a bridge: drive it off the bridge first.|";
                 case ZWorld.DriverWhyFactory: return "EXIT DRIVER|Not while it drives out of a factory or a repair bay.|";
                 default: return "EXIT DRIVER|The driver cannot get out now.|";

@@ -110,7 +110,7 @@ namespace OpenZ
 
         sealed class ZoneFx
         {
-            public ZZone zone; public Draped wash; public Renderer marker; public MeshRenderer border; public bool markerLooked, markerWasOn;
+            public ZZone zone; public Draped wash; public MeshRenderer border; public bool markerLooked;
             public float t0 = -1; public Vector3 centre; public float maxR; public Team from, to;
         }
 
@@ -307,6 +307,7 @@ namespace OpenZ
             var f = new Flag { obj = o, fort = fort, index = flags.Count, size = size, shown = o.Owner, seed = (o.Id * 0.6180339f) % 1f * 6.2831853f };
             f.root = new GameObject((fort ? "FortFlag_" : "Flag_") + o.Id).transform; f.root.SetParent(root, false);
             f.root.position = basePos;
+            f.root.localScale = Vector3.one * OzMapReadabilityOptions.FlagSize;
             var pg = new GameObject("Pole"); pg.transform.SetParent(f.root, false);
             pg.AddComponent<MeshFilter>().sharedMesh = pole;
             var pr = pg.AddComponent<MeshRenderer>(); pr.sharedMaterial = cloth; pr.shadowCastingMode = ShadowCastingMode.On; f.poleR = pr;
@@ -334,7 +335,14 @@ namespace OpenZ
         }
 
         /// <summary>Light colour for flashes (brighter than the paint so it reads as light on the ground and walls).</summary>
-        static Color LightColor(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? new Color(1f, 0.34f, 0.22f) : t == Team.Blue ? new Color(0.36f, 0.52f, 1f) : new Color(0.95f, 0.92f, 0.85f);
+        static Color LightColor(Team t) => TeamColors.Shown(t) switch
+        {
+            Team.Red => new Color(1f, 0.34f, 0.22f),
+            Team.Blue => new Color(0.36f, 0.52f, 1f),
+            Team.Green => new Color(0.51f, 0.91f, 0.40f),
+            Team.Neutral => new Color(0.95f, 0.92f, 0.85f),
+            _ => TeamColors.Disc(t),
+        };
 
         // ================================================================== meshes
         const int ClothCols = 16, ClothRows = 8;
@@ -630,6 +638,7 @@ namespace OpenZ
         void LateUpdate()
         {
             if (game == null || game.World == null) return;
+            ApplyFlagSize();
             float now = Time.time, dt = Time.deltaTime;
             UpdateWind(dt, now);
             if (buildQueue.Count > 0) { int budget = drapeBudget; while (buildQueue.Count > 0 && budget > 0) { var d = buildQueue[0]; int before = d.filled; if (Fill(d, budget)) { buildQueue.RemoveAt(0); d.queued = false; } budget -= Mathf.Max(1, d.filled - before); } }
@@ -699,7 +708,7 @@ namespace OpenZ
         // ================================================================== zone flag capture
         void UpdateZoneFlag(Flag f, float now)
         {
-            var owner = f.obj.Owner;
+            var owner = OzRadarLoss.Presented(f.obj).Owner;
             if (owner != f.shown) BeginCapture(f, owner, now);
             if (f.capT0 < 0) return;
             float t = now - f.capT0;
@@ -777,7 +786,7 @@ namespace OpenZ
             {
                 if (gained) Schedule(new Pending { at = now + 0.6f, kind = KindVoice, id = SndCaptured, team = f.to, old = f.from, objId = f.obj.Id });
                 if (lost) Schedule(new Pending { at = now + 0.35f, kind = KindVoice, id = SndLost, team = f.to, old = f.from, objId = f.obj.Id });
-                if (gained && radar) Schedule(new Pending { at = now + 2.2f, kind = KindVoice, id = SndRadar, team = f.to, old = f.from, objId = f.obj.Id });
+                if (gained && radar && !game.World.AreAllied(f.from, f.to)) Schedule(new Pending { at = now + 2.2f, kind = KindVoice, id = SndRadar, team = f.to, old = f.from, objId = f.obj.Id });
             }
             Captured?.Invoke(new CaptureInfo { flag = f.obj, zone = f.zone, from = f.from, to = f.to, position = basePos });
         }
@@ -807,37 +816,30 @@ namespace OpenZ
             z.maxR = Mathf.Sqrt(dx * dx + dz * dz) + 0.5f;
             if (z.wash.r) z.wash.r.enabled = true;
             if (!z.markerLooked) FindBorder(z);
-            if (z.border && z.marker)
-            {   // borders are off by default (ZoneMarkers.ShowBorders): then the band shows only for the sweep and fades out
-                if (!z.border.enabled) z.markerWasOn = z.marker.enabled;
-                z.marker.enabled = false; z.border.enabled = true;
-            }
             UpdateZoneFx(z, now);
         }
 
-        /// <summary>The zone's ZoneMarkers band ("ZoneBorder" + id, ZoneMarkers.cs:36): a copy shares its mesh and sweeps the
-        /// colour; the original is hidden during the sweep and restored to its own state after (ZoneMarkers.ShowBorders is off by
-        /// default, so usually the band only exists for the sweep; when shown it already has the new colour, ZoneMarkers.cs:46-58).</summary>
+        /// <summary>Finds the zone's draped mesh for the capture sweep.</summary>
         void FindBorder(ZoneFx z)
         {
             z.markerLooked = true;
             if (!markersLooked) { markers = FindFirstObjectByType<ZoneMarkers>(); markersLooked = true; }
             if (!markers) return;
             var t = markers.transform.Find("ZoneBorder" + z.zone.Id);
-            var src = t ? t.GetComponent<MeshRenderer>() : null; var mf = t ? t.GetComponent<MeshFilter>() : null;
-            if (!src || !mf || !mf.sharedMesh) return;
+            var mf = t ? t.GetComponent<MeshFilter>() : null;
+            if (!mf || !mf.sharedMesh) return;
             var go = new GameObject("BorderSweep"); go.transform.SetParent(t, false);
             go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = fxGround ? fxGround : fx; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.enabled = false;
-            z.marker = src; z.border = r;
+            z.border = r;
         }
 
         void UpdateZoneFx(ZoneFx z, float now)
         {
             float t = now - z.t0;
             bool washOn = t <= sweepTime + 1.05f || groundTintHold > 0f;
-            bool borderOn = z.markerWasOn ? t <= sweepTime : t <= sweepTime + 0.9f;
-            float lineFade = z.markerWasOn ? 1f : Mathf.Clamp01(t / 0.15f) * (1f - Mathf.SmoothStep(0f, 1f, (t - sweepTime) / 0.9f));
+            bool borderOn = t <= sweepTime + 0.9f;
+            float lineFade = Mathf.Clamp01(t / 0.15f) * (1f - Mathf.SmoothStep(0f, 1f, (t - sweepTime) / 0.9f));
             var c = z.centre;
             if (z.wash.r)
             {
@@ -854,7 +856,6 @@ namespace OpenZ
             if (z.border)
             {
                 z.border.enabled = borderOn;
-                if (z.marker) z.marker.enabled = !borderOn && z.markerWasOn;
                 if (borderOn)
                 {
                     mpb.Clear();
@@ -873,8 +874,9 @@ namespace OpenZ
         // ================================================================== fort flag
         void UpdateFort(Flag f, float now, float dt)
         {
-            var o = f.obj;
-            bool gone = o.Destroyed || !f.fortView || !f.fortView.activeInHierarchy;
+            var o = OzRadarLoss.Presented(f.obj);
+            bool remembered = o != f.obj;
+            bool gone = o.Destroyed || !remembered && (!f.fortView || !f.fortView.activeInHierarchy);
             if (gone)
             {   // the fort dies (nuke / collapse): the cloth drops and the flag is gone with the building
                 if (f.deadT < 0) f.deadT = now;
@@ -888,7 +890,8 @@ namespace OpenZ
 
             if (o.Health < f.lastHealth) { f.hitUntil = now + 4f; f.energy = Mathf.Max(f.energy, FlutterOnly); }   // hit: flinch (no glow)
             f.lastHealth = o.Health;
-            if (now >= f.nextCheck) { f.nextCheck = now + FortCheck; f.nearEnemy = EnemyNearFort(f); }
+            if (remembered) f.nearEnemy = false;
+            else if (now >= f.nextCheck) { f.nextCheck = now + FortCheck; f.nearEnemy = EnemyNearFort(f); }
             bool danger = f.nearEnemy || now < f.hitUntil;
             if (danger) f.calmSince = -1; else if (f.calmSince < 0) f.calmSince = now;
             bool dipping = danger || (f.calmSince >= 0 && now - f.calmSince < FortLevelDelay);

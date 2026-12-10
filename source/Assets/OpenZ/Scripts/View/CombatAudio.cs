@@ -14,6 +14,12 @@ namespace OpenZ
     public class CombatAudio : MonoBehaviour
     {
         public static CombatAudio I { get; private set; }
+
+        internal void ClearReplaySounds()
+        {
+            StopAllCoroutines();
+            foreach (var audio in GetComponentsInChildren<AudioSource>()) audio.Stop();
+        }
         [Range(0, 1)] public float volume = 0.8f;
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         readonly Dictionary<(string, int), float> last = new Dictionary<(string, int), float>();
@@ -288,7 +294,7 @@ namespace OpenZ
             if (name == null) return null;
             if (clips.TryGetValue(name, out var c)) return c;
             if (missing.Contains(name)) return null;
-            c = Resources.Load<AudioClip>("OpenZ/Audio/Sfx/" + name);
+            c = Resources.Load<AudioClip>(name.StartsWith("OpenZ/", System.StringComparison.Ordinal) ? name : "OpenZ/Audio/Sfx/" + name);
             if (c) clips[name] = c; else missing.Add(name);
             return c;
         }
@@ -424,6 +430,13 @@ namespace OpenZ
 
         /// <summary></summary>
         public void PlayPitched(string key, Vector3 pos, float vol, float throttle, int emitter, float pitch, params string[] names)
+            => PlayPitched(key, pos, vol, throttle, emitter, pitch, pitchVariance, names);
+
+        internal void PlayFixedPitch(string key, Vector3 pos, float vol, float throttle, int emitter, float pitch,
+            string resource, string fallback)
+            => PlayPitched(key, pos, vol, throttle, emitter, pitch, 0f, new[] { Clip(resource) ? resource : fallback });
+
+        void PlayPitched(string key, Vector3 pos, float vol, float throttle, int emitter, float pitch, float variance, string[] names)
         {
             lastSrc = null;
             if (names == null || names.Length == 0) { OzSoundLog.Add("CA", key, null, "DROP no clip names", 0f, pos); return; }
@@ -472,7 +485,7 @@ namespace OpenZ
             else Configure(src.s, src.lp, ki.prof, ki.range * RangeScale);
             src.distant = distant;
             src.s.transform.position = at; src.s.clip = clip;
-            src.s.pitch = pitch > 0f ? pitch * Random.Range(1f - pitchVariance, 1f + pitchVariance) : 1f;
+            src.s.pitch = pitch > 0f ? pitch * (variance == 0f ? 1f : Random.Range(1f - variance, 1f + variance)) : 1f;
             src.s.priority = distant ? 240 : 128 - ki.prio * 16;
             src.baseVol = g; src.key = key; src.start = Time.time; src.prio = distant ? 0 : ki.prio; src.bus = ki.bus; src.prof = ki.prof;
             src.s.volume = g * ZoomGain * DuckOf(ki.bus);

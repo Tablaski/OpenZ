@@ -75,7 +75,7 @@ namespace OpenZ.Sim
             long r2 = (long)GroundFireRadiusPx * GroundFireRadiusPx;
             foreach (var f in GroundFires)
             {
-                if (f.team == o.Owner || (f.team == Team.Neutral && !o.IsRobot)) continue;           // DV163: a dragon's fire burns robots of both teams, never a vehicle
+                if (AreAllied(f.team, o.Owner) || (f.team == Team.Neutral && !o.IsRobot)) continue;           // DV163: a dragon's fire burns robots of both teams, never a vehicle
                 long dx = f.x - o.CenterX, dy = f.y - o.CenterY;
                 if (dx * dx + dy * dy <= r2) return f;
             }
@@ -100,7 +100,7 @@ namespace OpenZ.Sim
                 if (Time + 1e-9 < o.GroundFireNext) continue;
                 o.GroundFireNext += GroundFireEvery;
                 int hp0 = o.Health;
-                o.DamageHealth(o.IsRobot ? GroundFireRobotHp : GroundFireVehicleHp);
+                o.DamageHealth(o.IsRobot ? GroundFireRobotHp : GroundFireVehicleHp, f.by);
                 o.LastFireHit = Time;                                                              // a death in it is a fire death
                 o.GroundFireTaken += hp0 - o.Health; GroundFireDealt += hp0 - o.Health;
                 UpdateObjectHealth(o, f.by);

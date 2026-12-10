@@ -354,7 +354,7 @@ namespace OpenZ
             m.ProofSelect(); yield return Real(0.8f);
             OpenZDifficulty.Level = d; yield return Real(0.3f);
             m.ProofHighScores(true); yield return Real(0.9f);
-            int tab = System.Array.IndexOf(new[] { GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Ai2026, GameDifficulty.Hard, GameDifficulty.Mayhem }, d);   // 1.6 kit ai16_2026: the HIGH SCORES tabs' order
+            int tab = System.Array.IndexOf(new[] { GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Hard }, d);
             var ids = OzLevelDef.All; var top = OzHighScores.Top(Level, d); int rows = m.ProofHighScoresRows(0);
             bool good = m.ProofHighScoresOpen && m.ProofHighScoresTab == tab && ids[0].Id == Level && rows == Mathf.Min(top.Count, OzHighScores.TableSize);
             var seen = new StringBuilder(); int blueRows = 0, redRows = 0;

@@ -186,7 +186,8 @@ namespace OpenZ
             if (Time.unscaledTime >= nextRebind) { nextRebind = Time.unscaledTime + 0.5f; matLook = -1; mat.SetTexture(IdMask, tex); matTex = tex; MaterialBind(); FieldUniforms(); }
 #endif
             if (matLook != ver || matY0 != blanketY) { ApplyLook(mat, look, planet, blanketY); matLook = ver; matY0 = blanketY; }
-            mat.SetFloat(IdSee, 1f - CoverNow);                                                              // 1.4 fog_biome_looks: the cover on screen every frame (MAYHEM eases it; else the session's, as before)
+            // Keep terrain, landmarks and remembered contacts legible even in the densest clouds.
+            mat.SetFloat(IdSee, Mathf.Max(.4f, 1f - CoverNow));
             float wm = mask.W * OzFowMask.CellPx / 8f, hm = mask.H * OzFowMask.CellPx / 8f;                 // 8 Zod px = 1 m (ZGame.PxToWorld: x = px / 8, z = -py / 8)
             mat.SetVector(IdMap, new Vector4(0f, 0f, 1f / wm, -1f / hm));                                   // u = x / width, v = -z / height (v grows to the south, the mask's rows)
             mat.SetFloat(IdOn, strength);
@@ -467,19 +468,86 @@ namespace OpenZ
         static bool PlayerView(Camera c) =>
             c && c.cameraType == CameraType.Game && (c.targetTexture == null || c.CompareTag("MainCamera")) && c.TryGetComponent<RtsCamera>(out var r) && r.enabled;
 
+        internal static bool HasRadarLossFog => I && I.radarFog;
+
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
-            if (!wanted || mask == null || !PlayerView(cam) || !GateCamera(cam)) return;              // 1.4 fog_gameplay_only: the gate read again at the camera (a scene begun later in the frame: no cloud, nothing held off on its first picture)
-            if (mat && pass != null && fieldA && cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            if ((!wanted && !radarFog) || mask == null || !PlayerView(cam) || !GateCamera(cam)) return;
+            if (Replay.DebugSession.For(game)?.HidesReviewFog(cam) == true)
             {
-                if (!BenchNoPass) { d.scriptableRenderer.EnqueuePass(pass); PassesQueued++; }
-                DitherOn(d);
+                RestoreDither();
+                return;
+            }
+            if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            {
+                if (radarFog && radarGroundPass != null)
+                {
+                    radarGroundMaterial.SetTexture(RadarGroundPass.Sight, tex);
+                    radarGroundMaterial.SetVector(RadarGroundPass.MapScale, new Vector4(8f / W.Map.WidthPix, -8f / W.Map.HeightPix, 0, 0));
+                    radarGroundMaterial.SetFloat(RadarGroundPass.Strength, strength);
+                    radarGroundMaterial.SetVector(RadarGroundPass.Interference,
+                        new Vector4(Time.unscaledTime, OzMotion.Reduced ? .25f : 1f, 0, 0));
+                    d.scriptableRenderer.EnqueuePass(radarGroundPass);
+                }
+                else if (!radarFog && mat && pass != null && fieldA)
+                {
+                    if (!BenchNoPass) { d.scriptableRenderer.EnqueuePass(pass); PassesQueued++; }
+                    DitherOn(d);
+                }
             }
             if (gateClock.HoldOff)                                                                      // 1.4 fog_gameplay_only: units held off whenever the player plays, from the first frame of play (View/OzFowGate.cs HoldsOff; with no cloud drawn yet GateCamera holds them off)
             {
                 long t = Stopwatch.GetTimestamp();
                 HideCovered(cam);
                 long dt = Stopwatch.GetTimestamp() - t; cHide += dt; lastHide += dt;
+            }
+        }
+
+        Material radarGroundMaterial;
+        RadarGroundPass radarGroundPass;
+        void EnsureRadarGroundPass()
+        {
+            if (radarGroundPass != null) return;
+            var shader = Resources.Load<Shader>("OzRadarGroundFog");
+            if (!shader || !shader.isSupported) { Debug.LogError("Radar ground fog shader is unavailable."); return; }
+            radarGroundMaterial = new Material(shader) { hideFlags = HideFlags.DontSave };
+            radarGroundPass = new RadarGroundPass(radarGroundMaterial);
+        }
+
+        sealed class RadarGroundPass : ScriptableRenderPass
+        {
+            internal static readonly int Sight = Shader.PropertyToID("_RadarSight"), MapScale = Shader.PropertyToID("_RadarMapScale"),
+                Strength = Shader.PropertyToID("_RadarSignalStrength"), Interference = Shader.PropertyToID("_RadarInterference");
+            static readonly ProfilingSampler Sampler = new ProfilingSampler("OpenZ Radar Ground Fog");
+            readonly Material material;
+            sealed class PassData { public Material Material; public TextureHandle Source; }
+            internal RadarGroundPass(Material material)
+            {
+                this.material = material;
+                renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing + 2;
+                requiresIntermediateTexture = true;
+                ConfigureInput(ScriptableRenderPassInput.Depth);
+            }
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer context)
+            {
+                var resources = context.Get<UniversalResourceData>();
+                if (resources.isActiveTargetBackBuffer || !resources.cameraDepthTexture.IsValid()) return;
+                var source = resources.activeColorTexture;
+                var description = graph.GetTextureDesc(source);
+                description.name = "Radar interference color";
+                description.clearBuffer = false;
+                description.msaaSamples = MSAASamples.None;
+                description.bindTextureMS = false;
+                var result = graph.CreateTexture(description);
+                using var builder = graph.AddRasterRenderPass<PassData>("OpenZ Radar Ground Fog", out var data, Sampler, file: "OzFogOfWar.Render.cs");
+                data.Material = material;
+                data.Source = source;
+                builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
+                builder.UseTexture(source, AccessFlags.Read);
+                builder.SetRenderAttachment(result, 0, AccessFlags.Write);
+                builder.SetRenderFunc((PassData pass, RasterGraphContext drawing) =>
+                    Blitter.BlitTexture(drawing.cmd, (RTHandle)pass.Source, new Vector4(1, 1, 0, 0), pass.Material, 0));
+                resources.cameraColor = result;
             }
         }
 
@@ -525,39 +593,60 @@ namespace OpenZ
             float now = Time.unscaledTime; int nv = 0, outside = 0, refreshed = 0;
             bool boxed = ViewBox(cam, out var box);
             if (earlyNow.Count > 0) RestoreEarly();                                                         // 1.4 mayhem_headstart: a camera that never reached its end gives its shadows back first
-            int band = EarlyDrawCells(), ne = 0;
             for (int i = 0; i < views.Count; i++)
             {
                 var v = views[i]; if (!v) continue;
-                var o = v.Obj; if (o == null || o.Owner == player || !o.IsUnit) continue;
-                bool los = LosCovers(o);                                                                        // 1.5 los_fog (View/OzFogOfWar.Los.cs): an enemy on explored ground nothing of ours sees now is held off too, never in the early band
-                if (!los) { if (mask.ShownAtPx(o.CenterX, o.CenterY) >= OzFowMask.Revealed) continue; }
-                bool early = !los && band > 0 && NearRevealed(mask, o.CenterX, o.CenterY, band);                          // 1.4 mayhem_headstart: under the fog's soft edge: drawn, shadows held off
+                var o = v.Obj; if (o == null || !radarFog && !o.IsUnit) continue;
+                if (!Covers(o)) continue;
+                bool los = radarFog || mask.ShownAtPx(o.CenterX, o.CenterY) >= OzFowMask.Revealed;
                 float wx = o.CenterX / 8f, wz = -o.CenterY / 8f;                                                // 8 Zod px = 1 m (ZGame.PxToWorld)
-                if (boxed && (wx < box.x || wx > box.z || wz < box.y || wz > box.w)) { if (!early && !los) outside++; continue; }   // 1.4 mayhem_headstart: early units are not held units
+                if (boxed && (wx < box.x || wx > box.z || wz < box.y || wz > box.w)) { if (!los) outside++; continue; }
                 int id = v.GetInstanceID();
                 if (!rcache.TryGetValue(id, out var c)) { c = new RCache(); rcache[id] = c; }
                 // parts added later (a gun, a crew) join within a second; at most 3 lists made again a frame (the rest wait a frame or two)
                 if (c.at < 0f || (now - c.at > 1f && refreshed < 3)) { v.GetComponentsInChildren(true, c.list); c.at = now; refreshed++; BoardingView.AddCrewRenderers(v, c.list); }   // final pass 14h: its crew figure (jeep driver, hatch commander, boarding robot: View/BoardingView.FogHide.cs) held off with it
-                if (early)
-                {
-                    for (int k = 0; k < c.list.Count; k++)
-                    {
-                        var r = c.list[k];
-                        if (r && !r.forceRenderingOff && r.shadowCastingMode != ShadowCastingMode.Off) { earlyNow.Add((r, r.shadowCastingMode)); r.shadowCastingMode = ShadowCastingMode.Off; }
-                    }
-                    ne++; continue;
-                }
                 for (int k = 0; k < c.list.Count; k++)
                 {
                     var r = c.list[k];
                     if (r && !r.forceRenderingOff) { r.forceRenderingOff = true; hiddenNow.Add(r); }
                 }
-                if (los) { LosHeldView(v); continue; }                                                           // 1.5 los_fog: counted apart (HiddenViews stays the units in covered ground), its real lamps held off too
-                nv++;
+                LosHeldView(v);
+                if (!los) nv++;
+            }
+            if (radarFog || wanted)
+            {
+                var rules = game.GetComponent<RulesView>();
+                foreach (var entry in game.StaticViews)
+                {
+                    var obj = W.GetAny(entry.Key);
+                    if (!Covers(obj)) continue;
+                    var sceneObject = obj?.IsBridge == true && rules ? rules.ActiveBridgeModel(entry.Key) : entry.Value;
+                    HideStaticView(sceneObject, now, ref refreshed);
+                    if (sceneObject && sceneObject.TryGetComponent<BuildingBreaker>(out var breaker))
+                        HideStaticView(breaker.FogDebrisModel, now, ref refreshed);
+                }
             }
             HiddenViews = nv; HiddenRenderers = hiddenNow.Count; HiddenSkippedOutside = outside;
-            EarlyViews = ne; EarlyShadowsHeld = earlyNow.Count;
+            EarlyViews = EarlyShadowsHeld = 0;
+        }
+
+        void HideStaticView(GameObject view, float now, ref int refreshed)
+        {
+            if (!view) return;
+            int id = view.GetInstanceID();
+            if (!rcache.TryGetValue(id, out var cache)) rcache[id] = cache = new RCache();
+            if (cache.at < 0 || now - cache.at > 1f && refreshed < 3)
+            {
+                view.GetComponentsInChildren(true, cache.list);
+                cache.at = now;
+                refreshed++;
+            }
+            foreach (var renderer in cache.list)
+                if (renderer && !renderer.forceRenderingOff)
+                {
+                    renderer.forceRenderingOff = true;
+                    hiddenNow.Add(renderer);
+                }
         }
 
         void RestoreHidden()
@@ -578,7 +667,7 @@ namespace OpenZ
         void PruneRendererCache()
         {
             if (!game) return;
-            if (rcache.Count > 2 * game.LiveViewValues.Count + 64) rcache.Clear();
+            if (rcache.Count > 2 * game.LiveViewValues.Count + game.StaticViews.Count + 64) rcache.Clear();
         }
 
         // ---------------------------------------------------------------- the render graph pass

@@ -14,12 +14,22 @@ namespace OpenZ
         static readonly int IdOff = Shader.PropertyToID("_OzL10ShoreOff");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Boot() { SceneManager.sceneLoaded -= Loaded; SceneManager.sceneLoaded += Loaded; Apply(); }
-        static void Loaded(Scene s, LoadSceneMode m) => Apply();
+        static void Boot()
+        {
+            SceneManager.sceneLoaded -= Loaded;
+            SceneManager.sceneLoaded += Loaded;
+            Apply();
+        }
+
+        static void Loaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name == OzWinter.Scene) Apply();
+        }
 
         /// <summary>Set the shader global and the debris root from the switch (call again after changing On).</summary>
         public static void Apply()
         {
+            if (SceneManager.GetActiveScene().name != OzWinter.Scene) return;
             Shader.SetGlobalFloat(IdOff, On ? 0f : 1f);
             var root = GameObject.Find("L10_U2b");
             if (root && root.activeSelf != On) root.SetActive(On);

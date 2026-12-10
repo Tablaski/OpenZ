@@ -39,7 +39,7 @@ namespace OpenZ
     {
         const string Tag = "[OpenZ FX check]";
         const string Menu = "OpenZ/V1.5/Explosions in game/";
-        static readonly string Sheets = OzRelease.DevRoot + "/work/staging/v1_5/owner_frames/explosions6/";   // 1.6 kit text16_release: no absolute path (the same folder)
+        const string Sheets = "../work/staging/v1_5/owner_frames/explosions6/";
         static readonly string[] Names = { "COLUMN", "FUEL", "CHAIN", "GEYSER", "FLAK", "SHOCK", "BURST" };
         static bool Ready(out ZGame g)
         {

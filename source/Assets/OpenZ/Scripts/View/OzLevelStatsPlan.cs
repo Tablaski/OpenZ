@@ -74,7 +74,7 @@ namespace OpenZ
                 foreach (var id in OzUeLiveStats.Units)
                 {
                     if (!p.Values.TryGetValue(id, out var a) || !openz.TryGetValue(id, out var oz)) continue;
-                    for (int i = 0; i < (int)UeStat.Dps; i++)
+                    for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     {
                         if (double.IsNaN(a[i]) || !oz[i].HasNumber || OzUeLiveStats.Same(a[i], oz[i].value)) continue;
                         p.Changed++;
@@ -96,7 +96,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (openz == null || !openz.TryGetValue(id, out var oz)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     if (!OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, rules, out _)) || !oz[i].HasNumber) continue;
                     string key = id + "." + OzUeLiveStats.Defs[i].key;

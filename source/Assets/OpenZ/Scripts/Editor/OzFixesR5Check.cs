@@ -18,8 +18,7 @@ namespace OpenZ.EditorTools
 {
     public static class OzFixesR5Check
     {
-        const string Ruins = "Assets/OpenZ/Models/L18/Ruins/";
-        static readonly string Proof = OzRelease.DevRoot + "/work/staging/v1_5/kits/fixes_r5/proof/";   // 1.6 kit text16_release: no absolute path (the same folder)
+        const string Ruins = "Assets/OpenZ/Models/L18/Ruins/", Proof = "../work/staging/v1_5/kits/fixes_r5/proof/";
 
         [System.Serializable] class RItem { public string id, piece; public int[] tile; public float scale, px, pz; }
         [System.Serializable] class RRuins { public RItem[] items; }

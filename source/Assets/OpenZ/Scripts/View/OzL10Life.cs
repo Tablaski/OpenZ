@@ -138,10 +138,14 @@ namespace OpenZ
         /// <summary>CombatView: a pine falls, an igloo breaks. False when it is not one of ours (the caller goes on as before).</summary>
         public static bool SimDied(ZGame game, ZObject o, Vector3 from)
         {
-            if (!I || game == null || o == null) return false;
-            if (I.pineById.TryGetValue(o.Id, out var p)) { I.Fall(p, from); return true; }
-            if (I.iglooById.TryGetValue(o.Id, out var ig)) { I.BreakIgloo(ig, o, from); return true; }
-            return false;
+            if (!I || I.game != game || o == null) return false;
+            I.pineById.TryGetValue(o.Id, out var pine);
+            I.iglooById.TryGetValue(o.Id, out var igloo);
+            if (pine == null && igloo == null) return false;
+            if (OzFogOfWar.Covers(o)) game.HideStatic(o.Id);
+            else if (pine != null) I.Fall(pine, from);
+            else I.BreakIgloo(igloo, o, from);
+            return true;
         }
 
         void Fall(Pine p, Vector3 from)

@@ -1,7 +1,7 @@
 // 1.2 item 6, View/OzUnitEditor.cs: the unit card (DESIGN_SPEC E161-E166; owner 6d
 // Opened by every "i" badge, centred in the free field under the toasts, above the
 // table (the table behind it steps back). Left: the picture (drags onto the field), the name, the class line, the game's own words
-// (UI/OzUnitFacts.cs; no "BUILD MENU" caption, owner 6k). Right: the 14 stats of the four sets, build time first as the headline row.
+// (UI/OzUnitFacts.cs; no "BUILD MENU" caption, owner 6k). Right: the stats of the four sets, build time first as the headline row.
 // < > step through all 20 units in game order; X or Esc closes it; the camera and the panels do not move.
 using OpenZ.Sim;
 using UnityEngine;
@@ -21,7 +21,7 @@ namespace OpenZ
         RawImage art;
         readonly OzText[] headText = new OzText[4];
         readonly Image[] headFill = new Image[4], colWash = new Image[4];
-        readonly OzText[,] vals = new OzText[14, 4];
+        readonly OzText[,] vals = new OzText[OzUeLiveStats.StatCount, 4];
         float w, h, leftW, rightW, statW;
         readonly float[] colX = new float[5];
         string shownId; Team shownTeam; Vector2 builtCanvas;
@@ -45,7 +45,7 @@ namespace OpenZ
             float rest = tableW - statW, k = rest / (64.6f + 94.3f + 64.7f + 73f);
             colX[0] = statW;
             for (int i = 0; i < 4; i++) colX[i + 1] = colX[i] + sw[i] * k;
-            float rightH = 8f + RowH + 14 * RowH + 10f;
+            float rightH = 8f + RowH + OzUeLiveStats.StatCount * RowH + 10f;
             h = HeaderH + rightH + FootH;
             card = OzUeGfx.Node(parent, "OzUeCard", 0, 0, w, h);
             OzUeSolid.Under(Hud.Plate(card, "md", HeaderH), "md");                                        // opaque: nothing behind the card shows through (UI/OzUeSolid.cs)
@@ -86,7 +86,7 @@ namespace OpenZ
             plusV = OzUeGfx.Rect(left, "PlusV", OzUi.Go, 19f, 0, 2f, 12f);
             minusBar = OzUeGfx.Rect(left, "Minus", OzUi.Alert, 14f, 0, 12f, 2f);
             // ---- E165 right column: Stat | OpenZ | ZodEngine | Z-Wiki | Custom
-            right = OzUeGfx.Node(card, "Right", leftW + 12f, HeaderH + 8f, tableW, RowH * 15f);
+            right = OzUeGfx.Node(card, "Right", leftW + 12f, HeaderH + 8f, tableW, RowH * (OzUeLiveStats.StatCount + 1));
             OzUeGfx.Rect(right, "HeadFill", OzUeGfx.CardHead, 0, 0, tableW, RowH);
             OzUeGfx.HLine(right, "HeadLine", OzUi.GM500, 0, RowH - OzPx.Line(1f), tableW);
             OzUeGfx.Text(right, "Stat", "STAT", 11, OzUi.Muted, 0.08f, 6f, RowH * 0.5f, OzH.L, statW - 8f);
@@ -94,11 +94,11 @@ namespace OpenZ
             {
                 var set = OzUeSets.All[i];
                 float l = colX[i], r = colX[i + 1];
-                colWash[i] = OzUeGfx.Rect(right, "Wash" + i, OzUi.A(OzUi.Amber, 0.07f), l, RowH, r - l, 14 * RowH); colWash[i].enabled = false;
+                colWash[i] = OzUeGfx.Rect(right, "Wash" + i, OzUi.A(OzUi.Amber, 0.07f), l, RowH, r - l, OzUeLiveStats.StatCount * RowH); colWash[i].enabled = false;
                 headFill[i] = OzUeGfx.Rect(right, "SetFill" + i, OzUeSets.Colour(set), l, 0, r - l, RowH - 1f); headFill[i].enabled = false;
                 headText[i] = OzUeGfx.Text(right, "Set" + i, OzUeSets.Name(set), 12, OzUi.Muted, 0.02f, r - 6f, RowH * 0.5f, OzH.R, r - l - 8f);
             }
-            for (int s = 0; s < 14; s++)
+            for (int s = 0; s < OzUeLiveStats.StatCount; s++)
             {
                 var st = (UeStat)s; var d = OzUeLiveStats.Def(st);
                 float y = RowH * (s + 1);
@@ -127,7 +127,7 @@ namespace OpenZ
         }
 
         /// <summary>The card's stat names (prototype C 2d's card: "Build time", then the short names).</summary>
-        internal static readonly string[] Labels = { "Build time", "Squad", "Health", "Damage", "vs Grunt", "Reload", "Hit", "Range", "Blast", "Shell", "Snipe", "Speed", "Run", "DPS" };
+        internal static readonly string[] Labels = { "Build time", "Squad", "Health", "Damage", "vs Grunt", "Reload", "Hit", "Range", "Blast", "Shell", "Snipe", "Speed", "Run", "DPS", "Firing Duration", "Cooldown" };
         internal static string Label(UeStat st) => Labels[(int)st];
 
         int Col(float x)
@@ -138,7 +138,7 @@ namespace OpenZ
 
         void Step(int dir)
         {
-            var u = OzUeLiveStats.Units;
+            var u = OzUeStats.SelectableUnits;
             int i = System.Array.IndexOf(u, OzUeStats.CardId);
             OzUeStats.OpenCard(u[((i < 0 ? 0 : i) + dir + u.Length) % u.Length], OzUeStats.CardTeam);
         }
@@ -173,8 +173,8 @@ namespace OpenZ
         void Show(string id, Team team)
         {
             shownId = id; shownTeam = team;
-            int i = System.Array.IndexOf(OzUeLiveStats.Units, id);
-            count.Set((i + 1) + " of " + OzUeLiveStats.Units.Length);
+            int i = System.Array.IndexOf(OzUeStats.SelectableUnits, id);
+            count.Set((i + 1) + " of " + OzUeStats.SelectableUnits.Length);
             OzUeArt.Apply(art, id, team);
             bool oz = OzUePlayground.OpenZOnly(id);
             string nm = OzUePlayground.FullName(id);
@@ -217,7 +217,7 @@ namespace OpenZ
                 headFill[i].enabled = on; colWash[i].enabled = on;
                 headText[i].color = on ? OzUeGfx.DarkInk : (Color)OzUi.Muted;
             }
-            for (int s = 0; s < 14; s++)
+            for (int s = 0; s < OzUeLiveStats.StatCount; s++)
             {
                 var st = (UeStat)s;
                 for (int i = 0; i < 4; i++)

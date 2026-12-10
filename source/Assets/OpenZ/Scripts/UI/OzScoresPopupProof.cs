@@ -471,7 +471,7 @@ namespace OpenZ
                 if (t.rectTransform.IsChildOf(view) && !Inside(r, vr, 1f)) wrong.Append("\n    leaves the view: ").Append(name);
                 boxes.Add((name, r));
             }
-            for (int i = 0; i < 5; i++) { var tr = menu.ProofHighScoresTabRt(i);   /* 1.6 kit ai16_2026: five tabs */ if (tr) boxes.Add(("tab " + i, Px(tr))); else wrong.Append("\n    tab " + i + " missing"); }
+            for (int i = 0; i < 4; i++) { var tr = menu.ProofHighScoresTabRt(i); if (tr) boxes.Add(("tab " + i, Px(tr))); else wrong.Append("\n    tab " + i + " missing"); }
             var cl = menu.ProofHighScoresClose; if (cl) boxes.Add(("the close button", Px(cl))); else wrong.Append("\n    the close button is missing");
             for (int i = 0; i < boxes.Count; i++)
             {
@@ -479,7 +479,7 @@ namespace OpenZ
                 for (int j = i + 1; j < boxes.Count; j++)
                     if (Meet(boxes[i].r, boxes[j].r)) wrong.Append("\n    meet: ").Append(boxes[i].name).Append(" and ").Append(boxes[j].name);
             }
-            Check(measured >= 100 && wrong.Length == 0, at + " P3 the popup's " + measured + " texts, 5 tabs and close button: inside the plate (the table's inside the view), at their full size, none meets another" + wrong);
+            Check(measured >= 100 && wrong.Length == 0, at + " P3 the popup's " + measured + " texts, 4 tabs and close button: inside the plate (the table's inside the view), at their full size, none meets another" + wrong);
 
             // P4 order and contents (MEDIUM: Desert 10, Jungle none, Car Park 3)
             string diffM = Compare(GameDifficulty.Medium);
@@ -504,7 +504,7 @@ namespace OpenZ
             var pts = new List<(string name, Vector2 p)>();
             int cardsShown = 0;                                                                              // 1.3 item 30: in the carousel only the cards in view are on the screen and take the pointer
             for (int i = 0; i < menu.ProofCardCount; i++) { var c = menu.ProofCard(i); if (c && menu.ProofCardShown(i)) { pts.Add(("card " + (i + 1), Px(c).center)); cardsShown++; } }
-            foreach (var n in new[] { "Back", "Deploy", "CpuEasy", "CpuMedium", "CpuAi2026", "CpuHard", "CpuMayhem", "HeadRow" })   /* 1.6 kit ai16_2026 */ { var t = sel.Find(n) as RectTransform; if (t) pts.Add((n, Px(t).center)); }
+            foreach (var n in new[] { "Back", "Deploy", "CpuEasy", "CpuMedium", "CpuHard", "CpuMayhem", "HeadRow" }) { var t = sel.Find(n) as RectTransform; if (t) pts.Add((n, Px(t).center)); }
             pts.Add(("HighScores", bp));
             var leak = new StringBuilder();
             foreach (var q in pts)
@@ -515,17 +515,17 @@ namespace OpenZ
             int focus0 = menu.ProofFocusCard; string onPlate = menu.ProofHighScoresHot(pr.center);
             menu.ProofClickAt(pr.center);
             yield return null; yield return null;
-            Check(leak.Length == 0 && pts.Count == cardsShown + 9 && cardsShown == Mathf.Min(menu.ProofCardCount, menu.ProofCarouselOn ? OzLevelCarousel.Shown : menu.ProofCardCount) && onPlate == "plate" && menu.ProofHighScoresOpen && menu.ProofFocusCard == focus0 && OpenZDifficulty.Level == GameDifficulty.Medium && menu.ProofView == "Select",
+            Check(leak.Length == 0 && pts.Count == cardsShown + 8 && cardsShown == Mathf.Min(menu.ProofCardCount, menu.ProofCarouselOn ? OzLevelCarousel.Shown : menu.ProofCardCount) && onPlate == "plate" && menu.ProofHighScoresOpen && menu.ProofFocusCard == focus0 && OpenZDifficulty.Level == GameDifficulty.Medium && menu.ProofView == "Select",
                   at + " P5 no click falls through: " + pts.Count + " places of the screen under the popup" + (leak.Length > 0 ? "; REACHABLE:" + leak : "") + "; a click on the plate (\"" + onPlate + "\") changes nothing (open " + menu.ProofHighScoresOpen + ", card " + menu.ProofFocusCard + ")");
             yield return Shot(at + "_2_popup_medium");
 
             // P6 the HARD tab by a click
             t0 = Time.unscaledTime;
-            var tab2 = menu.ProofHighScoresTabRt(3);   /* 1.6 kit ai16_2026: HARD is tab 3 (2026 AI before it) */ Vector2 tp = tab2 ? Px(tab2).center : Vector2.zero; string onTab = tab2 ? menu.ProofHighScoresHot(tp) : "none";
-            if (onTab == "tab3") menu.ProofClickAt(tp);
+            var tab2 = menu.ProofHighScoresTabRt(2); Vector2 tp = tab2 ? Px(tab2).center : Vector2.zero; string onTab = tab2 ? menu.ProofHighScoresHot(tp) : "none";
+            if (onTab == "tab2") menu.ProofClickAt(tp);
             yield return Wait(0.3f);
             string diffH = Compare(GameDifficulty.Hard); float over = menu.ProofHighScoresOverflow;
-            Check(onTab == "tab3" && menu.ProofHighScoresTab == 3 && Heard(t0, "ui_tab_switch") && diffH == "" && menu.ProofHighScoresRows(1) == 10 && over > 1f && menu.ProofHighScoresTrackOn && OpenZDifficulty.Level == GameDifficulty.Medium,
+            Check(onTab == "tab2" && menu.ProofHighScoresTab == 2 && Heard(t0, "ui_tab_switch") && diffH == "" && menu.ProofHighScoresRows(1) == 10 && over > 1f && menu.ProofHighScoresTrackOn && OpenZDifficulty.Level == GameDifficulty.Medium,
                   at + " P6 the HARD tab by a click (\"" + onTab + "\"): tab " + menu.ProofHighScoresTab + ", ui_tab_switch " + Heard(t0, "ui_tab_switch") + ", three full tables equal to the table file, " + over.ToString("0", Inv) + " u to scroll, the thumb shown " + menu.ProofHighScoresTrackOn
                   + ", the chosen difficulty still " + OpenZDifficulty.Label(OpenZDifficulty.Level) + (diffH.Length > 0 ? "; DIFFERENT:" + diffH : ""));
             yield return Shot(at + "_3_popup_hard_top");
@@ -540,14 +540,13 @@ namespace OpenZ
 
             // P8 the tabs by the keys' own handler
             t0 = Time.unscaledTime;
-            menu.ProofHighScoresInput(false, false, true, false); yield return Wait(0.15f); int kA = menu.ProofHighScoresTab;   // 1.6 kit ai16_2026: HARD -> 2026 AI first
             menu.ProofHighScoresInput(false, false, true, false); yield return Wait(0.15f); int k1 = menu.ProofHighScoresTab;
             menu.ProofHighScoresInput(false, false, true, false); yield return Wait(0.15f); int k2 = menu.ProofHighScoresTab;
             float t1 = Time.unscaledTime;
             menu.ProofHighScoresInput(false, false, true, false); yield return Wait(0.15f); int k3 = menu.ProofHighScoresTab;
             string diffE = Compare(GameDifficulty.Easy);
-            Check(kA == 2 && k1 == 1 && k2 == 0 && k3 == 0 && Heard(t0, "ui_tab_switch") && Heard(t1, "ui_disabled") && diffE == "" && menu.ProofHighScoresRows(0) == 0 && menu.ProofHighScoresOverflow < 0.5f && !menu.ProofHighScoresTrackOn,
-                  at + " P8 left x4 from HARD: tabs " + kA + ", " + k1 + ", " + k2 + ", " + k3 + " (2026 AI, MEDIUM, EASY, EASY with ui_disabled " + Heard(t1, "ui_disabled") + "); EASY shows three \"no victory\" lines and nothing to scroll" + (diffE.Length > 0 ? "; DIFFERENT:" + diffE : ""));
+            Check(k1 == 1 && k2 == 0 && k3 == 0 && Heard(t0, "ui_tab_switch") && Heard(t1, "ui_disabled") && diffE == "" && menu.ProofHighScoresRows(0) == 0 && menu.ProofHighScoresOverflow < 0.5f && !menu.ProofHighScoresTrackOn,
+                  at + " P8 left, left, left: tabs " + k1 + ", " + k2 + ", " + k3 + " (MEDIUM, EASY, EASY with ui_disabled " + Heard(t1, "ui_disabled") + "); EASY shows three \"no victory\" lines and nothing to scroll" + (diffE.Length > 0 ? "; DIFFERENT:" + diffE : ""));
             yield return Shot(at + "_5_popup_easy_empty");
 
             // P9 the close button

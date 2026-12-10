@@ -31,9 +31,6 @@ namespace OpenZ
         public float fadeIn = 0.15f, fadeOut = 0.35f;
         [Tooltip("Also reveal enemy / neutral units (Z shows every unit on the map)")]
         public bool allTeams = true;
-        /// <summary>
-        /// see-through effect is for the normal strategy camera only): no holes while the first-person view is on (off = as 1.5).</summary>
-        public static bool OffInFps = true;
 
         struct Pillar { public RockPillar rp; public Vector2 xz; public float baseY, hIntact, hDamaged, radius; }
         readonly List<Pillar> pillars = new List<Pillar>();
@@ -163,6 +160,25 @@ namespace OpenZ
 
         void LateUpdate()
         {
+            long started = OzPerfNumbers.Now();
+            UpdateOcclusion();
+            OzPerfNumbers.RockOcclusionDone(started);
+        }
+
+        void UpdateOcclusion()
+        {
+            // First-person cameras need intact scenery, including during the glide back to the RTS view.
+            if (OzFpsView.On)
+            {
+                if (ActiveCount != 0 || weight.Count != 0)
+                {
+                    weight.Clear();
+                    lastPos.Clear();
+                    Clear();
+                }
+                return;
+            }
+
             var g = ZGame.I;
             if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
             if (!cam) { var rc = FindFirstObjectByType<RtsCamera>(); if (rc) cam = rc.GetComponent<Camera>(); }
@@ -173,7 +189,6 @@ namespace OpenZ
                 if (n != pillarCount) Scan();
             }
             if (g == null || g.World == null || !cam || pillars.Count == 0) { if (ActiveCount != 0 || weight.Count != 0) { weight.Clear(); lastPos.Clear(); Clear(); } return; }
-            if (OffInFps && OzFpsView.On) { if (ActiveCount != 0 || weight.Count != 0) { weight.Clear(); lastPos.Clear(); Clear(); } return; }   // kit fps16_no_seethru: the first-person eye sees solid rocks
             if (!input) input = FindFirstObjectByType<PlayerInput>();
 
             var camPos = cam.transform.position;

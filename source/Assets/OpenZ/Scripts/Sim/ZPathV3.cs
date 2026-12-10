@@ -205,7 +205,8 @@ namespace OpenZ.Sim
                 bool squad = SqueezeFor(u);
                 int nc = t >= 0 ? nNear[t] : -1;
                 int ad = R3(8192) && t >= 0 ? ActiveDist(t, now) : int.MaxValue;
-                if (R3(16384)) ad = Math.Min(ad, GhostDist(t, now));
+                int ghostDistance = R3(16384) ? GhostDist(t, now) : int.MaxValue;
+                ad = Math.Min(ad, ghostDistance);
                 if (ad <= NarrowReach) pin = true; else if (ad <= NarrowReach + ZoneExitGrow) pband = true;   // review round 2: any active passage in reach
                 c.passActive = ad <= NarrowReach + ZoneExitGrow;
                 if (R3(8192))
@@ -221,7 +222,7 @@ namespace OpenZ.Sim
                     if (nComp[t] == nc) pin = true; else if (nDist[t] <= NarrowReach + ZoneExitGrow) pband = true;   // in it, or (hold) near it
                 }
                 bool innerTile = inner, pinTile = pin, innerAhead = false, pinAhead = false;
-                c.tightNow = TightFor(u, t) || (t >= 0 && nComp[t] >= 0) || (R3(16384) && GhostDist(t, now) <= NarrowReach + ZoneExitGrow);   // (a ghost passage is still tight)
+                c.tightNow = TightFor(u, t) || (t >= 0 && nComp[t] >= 0) || ghostDistance <= NarrowReach + ZoneExitGrow;
                 c.zCls = TileCls(u, u.CenterX, u.CenterY);                                // (its tile's kind: zone, band, tight place, passage)
                 if (c.tightNow || (R3(262144) && TightNear(u, t, ConfineBand))) c.tightLastIn = now;   // (R3 262144: spatial hysteresis, ConfineBand tiles)
                 bool oppAhead = false;
@@ -609,10 +610,13 @@ namespace OpenZ.Sim
         /// <summary>Review round 3 (R4 4194304): a unit with the one-way live term (zwhy 128) is within 3 tiles of the lane's keep-clear area and
         /// no unit outside the zones (DV44's rules) stands in it + 1 tile: the passage carries one-way live traffic now.</summary>
         internal static bool TestLaneAnyLive = true;
+        readonly List<ZObject> shortLaneTraffic = new List<ZObject>();
         bool OneWayLiveAt(ZLane L)
         {
             bool live = false;
-            foreach (var u in units)
+            // The hash was built at the start of this tick. No unit positions change before lane synchronization.
+            InTrafficCells(L.KX0 - 48, L.KY0 - 48, L.KX1 + 48, L.KY1 + 48, shortLaneTraffic);
+            foreach (var u in shortLaneTraffic)
             {
                 if (!u.IsMobile) continue;
                 int x = u.CenterX, y = u.CenterY;
@@ -910,7 +914,13 @@ namespace OpenZ.Sim
             double[] oldAct = null;
             if (R3(16384) && nComp != null && nActive != null && nComp.Length == pf.W * pf.H)
             {                                                                            // review round 2: the passages' activity per tile, carried over the rebuild
-                oldAct = new double[nComp.Length];
+                if (OptimizePassageRebuilds)
+                {
+                    if (previousPassageActivity == null || previousPassageActivity.Length != nComp.Length)
+                        previousPassageActivity = new double[nComp.Length];
+                    oldAct = previousPassageActivity;
+                }
+                else oldAct = new double[nComp.Length];
                 for (int k = 0; k < nComp.Length; k++) oldAct[k] = nComp[k] >= 0 ? nActive[nComp[k]] : -100;
             }
             zw = pf.W; zh = pf.H; int n = zw * zh;
@@ -1076,6 +1086,9 @@ namespace OpenZ.Sim
         int[] nComp, nDist, nNear; int nComps; double[] nActive; bool[] nSqueeze;
         /// <summary>Review round 2: each tile's NearK nearest passages and their walking distances (sorted, -1 = none).</summary>
         int[] nNearK, nDistK; const int NearK = 3;
+        double[] previousPassageActivity;
+        int[] passageWalkDistances, passageWalkSeen;
+        readonly List<int> passageFlood = new List<int>(), passageWalk = new List<int>();
         readonly List<int> ghostTiles = new List<int>(); double ghostUntil = -100;
         /// <summary>Review round 2: Chebyshev distance (tiles) from tile t to the nearest ghost passage tile while the ghost is active.</summary>
         int GhostDist(int t, double now)
@@ -1109,6 +1122,7 @@ namespace OpenZ.Sim
         public int SqueezeCount { get; private set; }
         public bool SqueezeAt(int tx, int ty) { EnsureZoneMap(); int t = ZIdx(tx, ty); return t >= 0 && nComp[t] >= 0 && nSqueeze[nComp[t]]; }
         readonly List<(int c, ZObject u, double dx, double dy)> nRec = new List<(int c, ZObject u, double dx, double dy)>();
+        int[] nPassageHead, nPassageNext = Array.Empty<int>();
         bool[] nOpp, nKeep; bool ghostKeep;
         /// <summary>Checks: passages (bottleneck components), activations so far.</summary>
         public int PassageCount => nComps;
@@ -1124,10 +1138,14 @@ namespace OpenZ.Sim
         void BuildPassages(bool[] pass)
         {
             int n = zw * zh; var pf = W.Path;
-            nComp = new int[n]; nDist = new int[n]; nNear = new int[n];
+            if (!OptimizePassageRebuilds || nComp == null || nComp.Length != n)
+            {
+                nComp = new int[n]; nDist = new int[n]; nNear = new int[n];
+                nNearK = new int[n * NearK]; nDistK = new int[n * NearK];
+            }
             for (int k = 0; k < n; k++) { nComp[k] = -1; nDist[k] = int.MaxValue; nNear[k] = -1; }
             nComps = 0;
-            var q = new List<int>();
+            var q = OptimizePassageRebuilds ? passageFlood : new List<int>();
             for (int k = 0; k < n; k++)
             {
                 if (!pass[k] || nComp[k] >= 0) continue;
@@ -1160,9 +1178,22 @@ namespace OpenZ.Sim
             }
             nActive = new double[nComps]; for (int i = 0; i < nComps; i++) nActive[i] = -100;
             // review round 2: every tile's NearK nearest passages (walking distance, robot grid, up to maxD) - one BFS per passage
-            nNearK = new int[n * NearK]; nDistK = new int[n * NearK];
             for (int k = 0; k < n * NearK; k++) { nNearK[k] = -1; nDistK[k] = int.MaxValue; }
-            var dist = new int[n]; var seenAt = new int[n]; int stamp = 0; var bq = new List<int>();
+            int[] dist, seenAt;
+            if (OptimizePassageRebuilds)
+            {
+                if (passageWalkDistances == null || passageWalkDistances.Length != n)
+                {
+                    passageWalkDistances = new int[n];
+                    passageWalkSeen = new int[n];
+                }
+                else Array.Clear(passageWalkSeen, 0, n);
+                dist = passageWalkDistances;
+                seenAt = passageWalkSeen;
+            }
+            else { dist = new int[n]; seenAt = new int[n]; }
+            int stamp = 0;
+            var bq = OptimizePassageRebuilds ? passageWalk : new List<int>();
             var compTiles = new List<int>[nComps]; for (int i = 0; i < nComps; i++) compTiles[i] = new List<int>();
             for (int k = 0; k < n; k++) if (nComp[k] >= 0) compTiles[nComp[k]].Add(k);
             for (int cc = 0; cc < nComps; cc++)
@@ -1184,6 +1215,7 @@ namespace OpenZ.Sim
                 }
             }
             nOpp = new bool[nComps]; nKeep = new bool[nComps];
+            nPassageHead = new int[nComps];
         }
 
         /// <summary>BeginTick: a passage becomes active when two units of different squads with orders, within NarrowSense tiles of it and
@@ -1215,13 +1247,33 @@ namespace OpenZ.Sim
                 nRec.Add((c, u, dx / l, dy / l));
             }
             double cosOpp = Math.Cos(NarrowOppose * Math.PI / 180);
-            for (int i = 0; i < nRec.Count; i++)
-                for (int j = i + 1; j < nRec.Count; j++)
+            int count = nRec.Count;
+            if (count > nPassageNext.Length)
+                Array.Resize(ref nPassageNext, Math.Max(count, nPassageNext.Length * 2));
+            if (count > 1)
+            {
+                Array.Fill(nPassageHead, -1);
+                // Link candidates in their original order within each passage.
+                for (int i = count - 1; i >= 0; i--)
                 {
-                    var a = nRec[i]; var b = nRec[j];
-                    if (a.c != b.c || nOpp[a.c] || SameSquad(a.u, b.u)) continue;
-                    if (a.dx * b.dx + a.dy * b.dy < cosOpp) { nOpp[a.c] = true; if (nActive[a.c] < now) LastPassageNote = $"{now:0.00} passage {a.c}: {a.u.Type}#{a.u.Id} ({a.u.CenterX >> 4},{a.u.CenterY >> 4}) vs {b.u.Type}#{b.u.Id} ({b.u.CenterX >> 4},{b.u.CenterY >> 4})"; }
+                    int passage = nRec[i].c;
+                    nPassageNext[i] = nPassageHead[passage];
+                    nPassageHead[passage] = i;
                 }
+            }
+            for (int i = 0; i + 1 < count; i++)
+            {
+                var a = nRec[i];
+                if (nOpp[a.c]) continue;
+                for (int j = nPassageNext[i]; j >= 0; j = nPassageNext[j])
+                {
+                    var b = nRec[j];
+                    if (SameSquad(a.u, b.u) || !(a.dx * b.dx + a.dy * b.dy < cosOpp)) continue;
+                    nOpp[a.c] = true;
+                    if (nActive[a.c] < now) LastPassageNote = $"{now:0.00} passage {a.c}: {a.u.Type}#{a.u.Id} ({a.u.CenterX >> 4},{a.u.CenterY >> 4}) vs {b.u.Type}#{b.u.Id} ({b.u.CenterX >> 4},{b.u.CenterY >> 4})";
+                    break;
+                }
+            }
             if (ghostKeep) ghostUntil = Math.Max(ghostUntil, now);
             for (int c = 0; c < nComps; c++)
             {
@@ -1245,6 +1297,73 @@ namespace OpenZ.Sim
         }
 
         int[] pSeen; int pStamp; readonly List<int> pQueue = new List<int>(); readonly List<int> pNext = new List<int>();
+        bool[] passageFootprint;
+        PassageDetours robotDetours, vehicleDetours;
+        // Deterministic reference path for the headless comparison.
+        internal bool OptimizePassageRebuilds { get; set; } = true;
+        internal int PassageDetourSearches => pStamp;
+
+        sealed class PassageDetours
+        {
+            public readonly int Width, Height;
+            readonly bool[] previousFootprint;
+            readonly int[] changes;
+            sbyte[] previous, current;
+
+            public PassageDetours(int width, int height)
+            {
+                Width = width;
+                Height = height;
+                previousFootprint = new bool[width * height];
+                changes = new int[(width + 1) * (height + 1)];
+                previous = new sbyte[2 * width * height];
+                current = new sbyte[previous.Length];
+            }
+
+            public void Begin(bool[] footprint)
+            {
+                int stride = Width + 1;
+                for (int y = 0; y < Height; y++)
+                {
+                    int changedOnRow = 0;
+                    for (int x = 0; x < Width; x++)
+                    {
+                        int tile = y * Width + x;
+                        if (footprint[tile] != previousFootprint[tile]) changedOnRow++;
+                        int cell = (y + 1) * stride + x + 1;
+                        changes[cell] = changes[cell - stride] + changedOnRow;
+                    }
+                }
+                Array.Clear(current, 0, current.Length);
+            }
+
+            public void Complete(bool[] footprint)
+            {
+                Array.Copy(footprint, previousFootprint, footprint.Length);
+                (previous, current) = (current, previous);
+            }
+
+            public int Index(bool rows, int line, int start) =>
+                rows ? line * Width + start : Width * Height + start * Width + line;
+
+            // DetourWithin starts one tile before the run and cannot read a footprint
+            // beyond its step limit, including the orthogonal checks for diagonals.
+            public bool TryGet(int index, bool rows, int line, int start, int end, out bool result)
+            {
+                int old = previous[index], length = end - start + 1;
+                result = old > 0;
+                if (Math.Abs(old) != length) return false;
+                int left = Math.Max(0, (rows ? start : line - 1) - DetourMax);
+                int top = Math.Max(0, (rows ? line - 1 : start) - DetourMax);
+                int right = Math.Min(Width, (rows ? end : line - 1) + DetourMax + 1);
+                int bottom = Math.Min(Height, (rows ? line - 1 : end) + DetourMax + 1);
+                int stride = Width + 1;
+                return changes[bottom * stride + right] - changes[bottom * stride + left] ==
+                       changes[top * stride + right] - changes[top * stride + left];
+            }
+
+            public void Set(int index, int length, bool result) => current[index] = (sbyte)(result ? length : -length);
+        }
 
         /// <summary>Bottleneck positions of one grid (robots: free tiles, rocks solid; vehicles: positions where the 2x2 footprint fits): a
         /// maximal free run across (in a row or a column) of at most NarrowRun positions, open on both ends of the passage (a position right
@@ -1254,11 +1373,25 @@ namespace OpenZ.Sim
         bool[] Passages(bool robot, bool[] run1)
         {
             var pf = W.Path; int n = zw * zh;
-            var f = new bool[n];
+            bool[] f;
+            if (OptimizePassageRebuilds)
+            {
+                if (passageFootprint == null || passageFootprint.Length != n) passageFootprint = new bool[n];
+                f = passageFootprint;
+            }
+            else f = new bool[n];
             for (int y = 0; y < zh; y++)
                 for (int x = 0; x < zw; x++)
                     f[y * zw + x] = robot ? pf.TilePassableGrid(x, y, true, false)
                                           : x + 1 < zw && y + 1 < zh && pf.TilePassableGrid(x, y, false, false) && pf.TilePassableGrid(x + 1, y, false, false) && pf.TilePassableGrid(x, y + 1, false, false) && pf.TilePassableGrid(x + 1, y + 1, false, false);
+            PassageDetours detours = null;
+            if (OptimizePassageRebuilds)
+            {
+                ref var cache = ref (robot ? ref robotDetours : ref vehicleDetours);
+                if (cache == null || cache.Width != zw || cache.Height != zh) cache = new PassageDetours(zw, zh);
+                detours = cache;
+                detours.Begin(f);
+            }
             bool F(int x, int y) => x >= 0 && y >= 0 && x < zw && y < zh && f[y * zw + x];
             var res = new bool[n];
             if (pSeen == null || pSeen.Length != n) pSeen = new int[n];
@@ -1279,10 +1412,21 @@ namespace OpenZ.Sim
                             if (rows ? F(i, line - 1) : F(line - 1, i)) before = true;
                             if (rows ? F(i, line + 1) : F(line + 1, i)) after = true;
                         }
-                        if (!before || !after || DetourWithin(f, rows, line, s, e)) continue;
+                        if (!before || !after) continue;
+                        bool hasDetour;
+                        if (detours == null) hasDetour = DetourWithin(f, rows, line, s, e);
+                        else
+                        {
+                            int index = detours.Index(rows, line, s);
+                            if (!detours.TryGet(index, rows, line, s, e, out hasDetour))
+                                hasDetour = DetourWithin(f, rows, line, s, e);
+                            detours.Set(index, e - s + 1, hasDetour);
+                        }
+                        if (hasDetour) continue;
                         for (int i = s; i <= e; i++) { res[rows ? line * zw + i : i * zw + line] = true; if (run1 != null && e == s) run1[rows ? line * zw + i : i * zw + line] = true; }
                     }
             }
+            detours?.Complete(f);
             return res;
         }
 
@@ -2116,6 +2260,7 @@ namespace OpenZ.Sim
             if (Waypoints.Count == 0 || Waypoints[0].mode != WpMode.Move) return false;
             var wp = Waypoints[0];
             var P = World.Pathing;
+            using var fogPath = World.Path.UseKnownRocks(World.FogRockTiles(Owner));
             SetTarget(wp.x, wp.y);
             if (!P.PrepareStartPath(this)) return true;                                     // unreachable: the layer's give-up runs next tick (it stopped)
             var tp = ZPathing.R3(256) && !(ZPathing.R4(512) && P.HandoverZod(this)) ? P.TrailHandoverPath(this) : null;   // (review round 3: on a bridge / water / gate zone or its band, or at its order's start: Zod's path, the live hand-over)

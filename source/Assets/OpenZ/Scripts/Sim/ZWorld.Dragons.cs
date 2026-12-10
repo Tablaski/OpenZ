@@ -166,8 +166,10 @@ namespace OpenZ.Sim
         static double DragonSnap(double v) => Math.Round(v * 64.0) / 64.0;
 
         /// <summary>The view's only way in. 0 = accepted, the pass exists from this tick; else the reason (Why*). The encounter costs the dragon its cooldown even when the chance says no.</summary>
-        public int DragonOrder(ZDragonOrder q)
+        // duel environmental attacks belong to host
+            public int DragonOrder(ZDragonOrder q)
         {
+            if (DuelIsReplica) return WhyOff;
             DragonAsked++;
             int why = DragonWhy(q);
             if (why != DragonAccepted) { DragonRefused[why]++; return why; }

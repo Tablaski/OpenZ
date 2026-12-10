@@ -534,6 +534,7 @@ namespace OpenZ
             if (optTab == OzSettingTips.TabGraphics) ShowOptTab(optTab);
             if (showControls && showBuildKeys) buildKeyOptions?.Refresh();
             string lvl = game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : OzVolcanic.Is(game.level) ? OzVolcanic.OperationLabel : game.level;
+            if (OzWinter.Is(game.level)) lvl = OzWinter.OperationLabel;
             sub.Set(OzText.Tab($"OPERATION {lvl} · {UnitInfo.Clock(game.World.Time)}"));
             RefreshValues();                                                                             // ui_pause / ui_resume: the audio track follows game.paused
         }

@@ -26,7 +26,7 @@ namespace OpenZ
             }
             float k = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.4f + phase);
             if (fade <= 0.001f) return;
-            var c = new Color(2.2f, 1.45f, 0.45f, (0.35f + 0.3f * k) * Mathf.Clamp01(fade));
+            var c = OzSnowMarks.Crate ? OzSnowMarks.CrateRing(k, fade) : new Color(2.2f, 1.45f, 0.45f, (0.35f + 0.3f * k) * Mathf.Clamp01(fade));   // 1.6 kit snow16_marks: CrateAmber (off = this line as before)
             if (mpb == null) mpb = new MaterialPropertyBlock();
             mpb.SetColor(ColorId, c);                                                                  // per crate (was one shared colour for all)
             var p = transform.position; var gy = ZGame.I ? ZGame.I.GroundY(p.x, p.z) : p.y;

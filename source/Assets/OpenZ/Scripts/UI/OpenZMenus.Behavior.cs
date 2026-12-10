@@ -8,7 +8,8 @@ namespace OpenZ
         {
             AddCycle(p, toggles.Count, OzForkOptions.ChatLabel, () => OzForkOptions.ChatName, OzForkOptions.BindChat);
             AddCycle(p, toggles.Count, OzMapReadabilityOptions.FlagLabel, () => OzMapReadabilityOptions.FlagName, OzMapReadabilityOptions.StepFlag);
-            AddCycle(p, toggles.Count, OzMapReadabilityOptions.BorderLabel, () => OzMapReadabilityOptions.BorderName, OzMapReadabilityOptions.StepBorder);
+            if (OzTerritoryBorders.RowShown)
+                AddCycle(p, toggles.Count, OzTerritoryBorders.Label, () => OzTerritoryBorders.Name, OzTerritoryBorders.Step);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.RoutePreviewLabel, () => OzMapReadabilityOptions.RoutePreview, v => OzMapReadabilityOptions.RoutePreview = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.GroupRouteLabel, () => OzMapReadabilityOptions.GroupRoutes, v => OzMapReadabilityOptions.GroupRoutes = v);
@@ -27,10 +28,8 @@ namespace OpenZ
                 chatKey.row.OnRightClick = c => OzForkOptions.BindChat();
             }
             AddGraphicsCycle(p, OzMapReadabilityOptions.FlagLabel, () => OzMapReadabilityOptions.FlagName, OzMapReadabilityOptions.StepFlag);
-            AddToggle(p, toggles.Count, OzMapReadabilityOptions.BorderLabel, null, null, true);
-            var borderSize = toggles[toggles.Count - 1];
-            borderSize.row.OnClick = c => OzMapReadabilityOptions.StepBorder(c.right || c.shift ? -1 : Arrow(borderSize));
-            borderSize.row.OnRightClick = c => OzMapReadabilityOptions.StepBorder(-1);
+            if (OzTerritoryBorders.RowShown)
+                AddGraphicsCycle(p, OzTerritoryBorders.Label, () => OzTerritoryBorders.Name, OzTerritoryBorders.Step);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.RoutePreviewLabel, () => OzMapReadabilityOptions.RoutePreview, v => OzMapReadabilityOptions.RoutePreview = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.GroupRouteLabel, () => OzMapReadabilityOptions.GroupRoutes, v => OzMapReadabilityOptions.GroupRoutes = v);

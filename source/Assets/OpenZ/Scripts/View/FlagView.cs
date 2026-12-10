@@ -110,7 +110,7 @@ namespace OpenZ
 
         sealed class ZoneFx
         {
-            public ZZone zone; public Draped wash; public Renderer marker; public MeshRenderer border; public bool markerLooked, markerWasOn;
+            public ZZone zone; public Draped wash; public MeshRenderer border; public bool markerLooked;
             public float t0 = -1; public Vector3 centre; public float maxR; public Team from, to;
         }
 
@@ -816,37 +816,30 @@ namespace OpenZ
             z.maxR = Mathf.Sqrt(dx * dx + dz * dz) + 0.5f;
             if (z.wash.r) z.wash.r.enabled = true;
             if (!z.markerLooked) FindBorder(z);
-            if (z.border && z.marker)
-            {   // borders are off by default (ZoneMarkers.ShowBorders): then the band shows only for the sweep and fades out
-                if (!z.border.enabled) z.markerWasOn = z.marker.enabled;
-                z.marker.enabled = false; z.border.enabled = true;
-            }
             UpdateZoneFx(z, now);
         }
 
-        /// <summary>The zone's ZoneMarkers band ("ZoneBorder" + id, ZoneMarkers.cs:36): a copy shares its mesh and sweeps the
-        /// colour; the original is hidden during the sweep and restored to its own state after (ZoneMarkers.ShowBorders is off by
-        /// default, so usually the band only exists for the sweep; when shown it already has the new colour, ZoneMarkers.cs:46-58).</summary>
+        /// <summary>Finds the zone's draped mesh for the capture sweep.</summary>
         void FindBorder(ZoneFx z)
         {
             z.markerLooked = true;
             if (!markersLooked) { markers = FindFirstObjectByType<ZoneMarkers>(); markersLooked = true; }
             if (!markers) return;
             var t = markers.transform.Find("ZoneBorder" + z.zone.Id);
-            var src = t ? t.GetComponent<MeshRenderer>() : null; var mf = t ? t.GetComponent<MeshFilter>() : null;
-            if (!src || !mf || !mf.sharedMesh) return;
+            var mf = t ? t.GetComponent<MeshFilter>() : null;
+            if (!mf || !mf.sharedMesh) return;
             var go = new GameObject("BorderSweep"); go.transform.SetParent(t, false);
             go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = fxGround ? fxGround : fx; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.enabled = false;
-            z.marker = src; z.border = r;
+            z.border = r;
         }
 
         void UpdateZoneFx(ZoneFx z, float now)
         {
             float t = now - z.t0;
             bool washOn = t <= sweepTime + 1.05f || groundTintHold > 0f;
-            bool borderOn = z.markerWasOn ? t <= sweepTime : t <= sweepTime + 0.9f;
-            float lineFade = z.markerWasOn ? 1f : Mathf.Clamp01(t / 0.15f) * (1f - Mathf.SmoothStep(0f, 1f, (t - sweepTime) / 0.9f));
+            bool borderOn = t <= sweepTime + 0.9f;
+            float lineFade = Mathf.Clamp01(t / 0.15f) * (1f - Mathf.SmoothStep(0f, 1f, (t - sweepTime) / 0.9f));
             var c = z.centre;
             if (z.wash.r)
             {
@@ -863,7 +856,6 @@ namespace OpenZ
             if (z.border)
             {
                 z.border.enabled = borderOn;
-                if (z.marker) z.marker.enabled = !borderOn && ZoneMarkers.ShowBorders;
                 if (borderOn)
                 {
                     mpb.Clear();

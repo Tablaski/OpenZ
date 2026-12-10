@@ -250,7 +250,7 @@ namespace OpenZ
         {
             bool on = Looks && looks.Count > 0;
             nightLook = on ? NightOf(NightGrade.TimeOfDay) : 0f;
-            Shader.SetGlobalVector(FlagLookId, on ? new Vector4(nightLook, lampGain, clothGlow, clothLit) : Vector4.zero);
+            Shader.SetGlobalVector(FlagLookId, on ? new Vector4(nightLook, OzSnowMarks.Lamp(lampGain), clothGlow, clothLit) : Vector4.zero);
             if (!on)
             {
                 if (marksR && marksR.enabled) marksR.enabled = false;
@@ -336,7 +336,7 @@ namespace OpenZ
 
         /// <summary>The enemy ring's colour: the team's ground-disc colour (TeamColors.DiscRed / DiscBlue, brighter than the paint so a
         /// </summary>
-        static Color RingColor(Team t) => TeamColors.Disc(t);
+        static Color RingColor(Team t) => OzSnowMarks.Ring(TeamColors.Disc(t));
 
         static Color32 Col32(Color c, float a) =>
             new Color32((byte)(Mathf.Clamp01(c.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(c.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(c.b) * 255f + 0.5f), (byte)(Mathf.Clamp01(a) * 255f + 0.5f));

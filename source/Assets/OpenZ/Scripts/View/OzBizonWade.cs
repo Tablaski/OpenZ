@@ -94,12 +94,37 @@ namespace OpenZ
         {
             if (OzLava.SurfaceAt(at, out s)) return 2;
             if (OzWaterLanding.OpenWaterAt(at, bed, out s)) return 1;
+            if (L10Water(at, out s)) return 1;                                                         // 1.6 kit l10_bizon_draught
             return 0;
+        }
+
+        /// <summary>
+        /// surface read under the lake (ZGame.GroundY) stands at about the water line, so the bed rule (bed at least 8 cm under the surface) said
+        /// "dry" and the Bizon rode on top. Here a point over a water tile of the MAP (ZClass Water / DeepWater) that is not ice that holds
+        /// (OzL10IceWalk.Solid: on the ford ice it drives on the ice as before) is open water with the drawn surface (or the level's water line),
+        /// and its bed counts no higher than SinkM under it: the same draught as every other level. Switch <see cref="L10Draught"/>; level 10 only.</summary>
+        public static bool L10Draught = true;
+        public static int L10Samples; public static string L10Last = "-";
+        static bool L10Water(Vector3 at, out float s)
+        {
+            s = 0f;
+            if (!L10Draught) return false;
+            var g = ZGame.I; if (!g || g.level != "L10") return false;
+            var c = OpenZFxPlayer.ClassAt(at); if (c != ZClass.Water && c != ZClass.DeepWater) return false;
+            if (OzL10IceWalk.Solid(at)) return false;
+            if (!OzWaterLanding.OpenWaterAt(at, -1e4f, out s))
+            {
+                var fxp = OpenZFxPlayer.I; if (!fxp || float.IsNegativeInfinity(fxp.WaterY)) return false;
+                s = fxp.WaterYAt(at); if (float.IsNaN(s)) return false;
+            }
+            L10Samples++;
+            return true;
         }
 
         static float Wade(Vector3 at, float bed, float lavaShare)
         {
             int k = Medium(at, bed, out float s);
+            if (k == 1 && L10Draught && bed > s - SinkM && L10Water(at, out float s10)) { L10Last = $"bed read {bed:F2}, water {s10:F2}, tracks at {s10 - SinkM:F2}"; return s10 - SinkM; }   // 1.6 kit l10_bizon_draught: the level 10 lake's bed reads at the water line
             if (k == 1) return Mathf.Max(bed, s - SinkM);
             if (k == 2) return Mathf.Max(bed, s - LavaSinkM * lavaShare);
             return bed;

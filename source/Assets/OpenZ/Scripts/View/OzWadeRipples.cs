@@ -136,7 +136,7 @@ namespace OpenZ
         {
             mesh = new Mesh { name = "OzWadeRipples", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; mesh.MarkDynamic();
             gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            mr = gameObject.AddComponent<MeshRenderer>(); mr.sharedMaterial = OzWadeWake.Mat();
+            mr = gameObject.AddComponent<MeshRenderer>(); mr.sharedMaterial = OzL10WadeWake.For(OzWadeWake.Mat());   // 1.6 kit l10_water_wake: level 10: a copy drawn after the cold crust (View/OzL10WadeWake.cs); else the same material
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false; mr.enabled = false;
         }
 
@@ -146,9 +146,10 @@ namespace OpenZ
         {
             V.Clear(); C.Clear(); T.Clear();
             int f = Time.frameCount; float frameDt = Time.deltaTime;
-            lightK = Mathf.Lerp(DayLight, NightLight, Mathf.Clamp01(DetailKit.Night));
+            lightK = Mathf.Lerp(DayLight, OzL10WadeWake.Night(NightLight), Mathf.Clamp01(DetailKit.Night));   // 1.6 kit l10_water_wake: level 10's night light (else NightLight)
+            aGain = OzL10WadeWake.Gain();                                                                       // 1.6 kit l10_water_wake: level 10's opacity gain (else 1)
             OzWadeWake.Colours();
-            cCollar = OzWadeWake.FoamTint; cRip = OzWadeWake.RippleTint; cLine = OzWadeWake.LineTint;
+            cCollar = OzWadeWake.FoamTint; cRip = OzWadeWake.RippleTint; cLine = OzWadeWake.LineTint; OzL10WadeWake.Tint(ref cCollar, ref cRip, ref cLine);   // 1.6 kit l10_water_wake: level 10: a share toward its dark water's colour (else unchanged)
             gone.Clear(); int drawn = 0;
             foreach (var kv in robots)
             {
@@ -200,12 +201,12 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ the mesh
-        float lightK; Color cCollar, cRip, cLine;
+        float lightK, aGain = 1f; Color cCollar, cRip, cLine;   // 1.6 kit l10_water_wake: aGain
         Vector3 centre;
 
         void Add(Vector3 at, Color c, float a, float k)
         {
-            a = Mathf.Clamp01(a);
+            a = Mathf.Clamp01(a * aGain);   // 1.6 kit l10_water_wake: 1 on every level but level 10
             if (a > 0.05f)
             {
                 float r = new Vector2(at.x - centre.x, at.z - centre.z).magnitude / Mathf.Max(0.3f, k);

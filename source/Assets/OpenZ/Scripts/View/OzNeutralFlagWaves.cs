@@ -82,7 +82,7 @@ namespace OpenZ
             var sh = Shader.Find("OpenZ/Overlay");
             if (!sh || !game) { enabled = false; Debug.Log("[OpenZ] neutral flag waves: off (no overlay shader or no game)"); return; }
             mat = new Material(sh) { name = "OZ_NeutralFlagWave" };
-            mat.SetColor("_Color", Tint); mat.SetFloat("_ZTest", 4);
+            mat.SetColor("_Color", OzSnowMarks.NeutralTint(Tint)); mat.SetFloat("_ZTest", 4);   // 1.6 kit snow16_marks: FlagRingDeep (off = Tint as before)
             Debug.Log($"[OpenZ] neutral flag waves: on ({game.level}; {(BeaconHere ? "the capture beacon marks the flags here: no wave on top of it" : Steady ? "level 7: a wave all the time on every neutral flag on camera, by day and by night" : "waves on neutral flags while on camera")})");
         }
 

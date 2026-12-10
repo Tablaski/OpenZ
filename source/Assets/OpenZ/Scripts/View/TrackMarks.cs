@@ -278,7 +278,8 @@ namespace OpenZ
             }
             Upload();
             Shader.SetGlobalFloat(TimeId, clock);
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);
+            if (!OzL10Trails.HideRibbons)
+                Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);
         }
 
         /// <summary>Sends every quad written since the last upload (also those Stamp()ed by other scripts earlier this frame).</summary>
@@ -411,6 +412,7 @@ namespace OpenZ
                     Quad(s.e[m], s.e[m + 1], sec[m + 1], sec[m], new Vector2(u0, s.along), new Vector2(u1, s.along), new Vector2(u1, along), new Vector2(u0, along),
                          s.birth, clock, s.str, sb, s.life, ks);
                 }
+                if (OzL10Trails.Live) OzL10Trails.I.Strip(s.c, c, lat, r.width, s.along, along, kind, s.seed);
             }
             System.Array.Copy(sec, s.e, K + 1);
             s.c = c; s.cy = cy; s.lat = lat; s.along = along; s.birth = clock; s.str = sb; s.deck = deck;
@@ -535,6 +537,7 @@ namespace OpenZ
                     else if (l == nL && w == nW) grid[g] = c; else if (l == nL && w == 0) grid[g] = d;
                     else { var p = centre + front * (hl * (2f * l / nL - 1f)) + side * (hw * (2f * w / nW - 1f)); OnGround(ref p); grid[g] = p; }
                 }
+            if (OzL10Trails.Live) OzL10Trails.I.Foot(centre, front, length, width, kind, mirror);
             byte sb = (byte)Mathf.RoundToInt(Mathf.Clamp01(strength) * 255f);
             float ks = (float)kind + Random.value * 0.9f;                                                    // one dissolve seed per print
             for (int l = 0; l < nL; l++)

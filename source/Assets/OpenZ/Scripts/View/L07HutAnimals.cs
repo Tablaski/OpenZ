@@ -93,6 +93,18 @@ namespace OpenZ
         sealed class Hut { public int id, tx, ty; public Vector3 pos, door; public bool broken; }
         readonly List<Hut> huts = new List<Hut>();
 
+        public bool DoorOfHut(int simId, out Vector3 door)
+        {
+            foreach (var hut in huts)
+            {
+                if (hut.id != simId) continue;
+                door = hut.door;
+                return true;
+            }
+            door = Vector3.zero;
+            return false;
+        }
+
         static bool hooked;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()

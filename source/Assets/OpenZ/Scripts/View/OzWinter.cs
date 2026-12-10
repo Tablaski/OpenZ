@@ -23,7 +23,7 @@ namespace OpenZ
         public static readonly Color DustSnow = new Color(0.86f, 0.89f, 0.93f);                  // snow powder (effects kit: powder white-blue)
         public static readonly Color StoneBasalt = new Color(0.37f, 0.36f, 0.41f);               // the wall's basalt (rock kits: sRGB 94 93 104)
         public static readonly Color32 FallbackDust = new Color32(214, 220, 228, 255);
-        public static bool RulesHere => Rules && Here;
+        public static bool RulesHere => Rules && (Here || OzUeArctic.Snow);
 
         // ---- the small maps (OpenZMinimap.Palette, OzLevelPreview.Bake)
         public static readonly Color32 MiniGround = new Color32(200, 205, 212, 255), MiniRoad = new Color32(150, 150, 146, 255),

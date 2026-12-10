@@ -732,7 +732,7 @@ namespace OpenZ
                 }
                 EmitGolden(OpenZFxCatalog.M12Fire, at, onWater ? s * 0.35f : s);
                 EmitGolden(OpenZFxCatalog.M12BlastCore, at, onWater ? s * 0.55f : s);        // fx_look: small hot core (was M12Core: a white disc)
-                if (!onWater) EmitGolden(OpenZFxCatalog.M12BlastSmoke, at, s, 1f, airBurst ? OzShuttleBreakup.AirBurstSmoke : (Color?)null);   // K256e: an air burst's smoke is dark               // fx_look: billowing lit smoke that darkens
+                if (!onWater) EmitGolden(OpenZFxCatalog.M12BlastSmoke, at, s, 1f, airBurst ? OzShuttleBreakup.AirBurstSmoke : OzL10LifeR3.BlastPuff);
             }
             EmitGolden(OpenZFxCatalog.M12Sparks, at, s);                                     // the additive "squares"
             if (!mirror) BlastEmbers(at, gy, s);                                             // fx_look: burning bits thrown high
@@ -1835,6 +1835,7 @@ namespace OpenZ
         public void Scorch(Vector3 at, float s, int priority = 1)
         {
             if (!scorchMarks || s <= 0f || !float.IsNaN(UeFlatY)) return;   // 1.5 kit explosions_in_game_1_5: no scorch on the ground under a roof beat
+            if (OzL10LifeR3.DentDecal(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s))) return;
             if (ScorchDecals.Available)
             {   // combatview: ONE scorch system (ScorchDecals: conforming grid, random size x0.7-1.4 / rotation / variant, same M12 lives)
                 ScorchDecals.Add(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s), (ScorchKind)Mathf.Clamp(priority, 0, 2));

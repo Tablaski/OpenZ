@@ -50,30 +50,11 @@ namespace OpenZ
         /// <summary>True: a blast went off within `within` seconds; p = where.</summary>
         public static bool LastAt(out Vector3 p, float within) { p = lastAt; return Time.time - lastT <= within; }
 
-        static byte[] iceMask;
-
-        static bool IceTile(ZGame game, Vector3 at)
-        {
-            var map = game.World.Map;
-            int x = Mathf.FloorToInt(at.x * 0.5f), y = Mathf.FloorToInt(-at.z * 0.5f);
-            if (map.ClassAt(x, y) != ZClass.Water) return false;
-            if (iceMask == null)
-            {
-                var asset = Resources.Load<TextAsset>("OpenZ/Maps/L10_icemask");
-                iceMask = asset ? asset.bytes : System.Array.Empty<byte>();
-            }
-            if (iceMask.Length < 4) return false;
-            int width = iceMask[0] | iceMask[1] << 8, height = iceMask[2] | iceMask[3] << 8;
-            if (x < 0 || y < 0 || x >= width || y >= height) return false;
-            int offset = 4 + y * width + x;
-            return offset >= 4 && offset < iceMask.Length && iceMask[offset] >= 77;
-        }
-
         /// <summary>True: at is over level 10 ice that holds (sheet or an unbroken crossing slab).</summary>
         public static bool HoldingIce(Vector3 at)
         {
             var g = ZGame.I; if (!g || g.World == null || !OzWinter.Here) return false;
-            if (!IceTile(g, at)) return false;
+            if (!OzL10Life.IceTile(g, at.x, at.z)) return false;
             int si = g.World.IceSlabIndex(Mathf.FloorToInt(at.x * 0.5f), Mathf.FloorToInt(-at.z * 0.5f));
             return si < 0 || si >= g.World.IceSlabs.Count || !g.World.IceSlabs[si].Broken;
         }
@@ -147,7 +128,7 @@ namespace OpenZ
             var w = g.World;
             int si = w.IceSlabIndex(Mathf.FloorToInt(p.x * 0.5f), Mathf.FloorToInt(-p.z * 0.5f));
             if (si >= 0 && si < w.IceSlabs.Count && (w.IceSlabs[si].Broken || w.IceSlabs[si].Stage >= 2)) return true;
-            if (!IceTile(g, p)) return false;
+            if (!OzL10Life.IceTile(g, p.x, p.z)) return false;
             foreach (var c in list) { float dx = c.p.x - p.x, dz = c.p.z - p.z; if (dx * dx + dz * dz < c.r * c.r * 1.2f) return true; }
             return false;
         }

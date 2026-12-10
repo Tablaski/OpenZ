@@ -1057,6 +1057,7 @@ namespace OpenZ
         bool Wet(Vector3 p) { var c = ClassAt(p); return c == ZClass.Water || c == ZClass.DeepWater; }
         bool City => game && OzCity.Is(game.level);
         bool Jungle => game && game.level == "L16";
+        bool Winter => game && (OzWinter.Is(game.level) || OzUeArctic.Snow) && OzL10Life.SnowSteps;
         bool Volcanic => game && OzVolcanic.Is(game.level);
         /// <summary>Level 7: lava under this point, once the lava sounds are in (the sim's own tile data, read only).</summary>
         bool LavaUnder(Vector3 p) { if (!Volcanic || !HasClips("rob_step_lava")) return false; var px = ZGame.WorldToPx(p); return W != null && W.LavaAtPx(px.x, px.y); }
@@ -2786,7 +2787,7 @@ namespace OpenZ
                 s.dist = 0;
                 string ev = w.water ? (LavaUnder(w.pos) ? "rob_step_lava" : "rob_step_water") : o.Type == "tough" ? "mech_tough_step" : o.IsFortDefender ? "rob_step_metal" : OnBridge(o) ? (City ? "rob_step_metal" : "rob_step_wood")
                           : OzL10IceWalk.Solid(w.pos) ? (HasClips("rob_step_ice") ? "rob_step_ice" : "rob_step_concrete")
-                          : City || w.cls == ZClass.Road ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : "rob_step_sand";
+                          : City || w.cls == ZClass.Road && !Winter ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : Winter && HasClips(OzL10Life.StepSnow) ? OzL10Life.StepSnow : "rob_step_sand";
                 if (stepTokens < 1f || !OnScreen(w.pos, 0.02f)) continue;                                   // audio_v2: on screen, 12 steps / s at most
                 if (stepAllowed.Contains(o.Id))
                 {

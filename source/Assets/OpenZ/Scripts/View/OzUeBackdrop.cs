@@ -13,15 +13,22 @@ namespace OpenZ
     /// and the default 1), drawn with Micro-hex's and Topographic's lines in a dark ink. On a light floor the field's marks take a dark ink
     /// too (LightFloor, Ink, InkKeyline: View/OzUeDraw.cs, its labels on their dark plates; the game's selection rings and order dots:
     /// OzUeHooks.DarkMarks, View/SelectionOverlay.cs).
+    /// A 13th style at the end, 13 Arctic, a light floor too. Its floor is not drawn by the line styles: it is
+    /// level 10's own snow ground with its trails (View/OzUeArctic.cs, View/OzUeArcticFloor.cs); the look below gives its colour to the
+    /// popover picture, the camera's clear colour and the field marks' ink. It keeps its own FLOOR LINES choice (oz_ue_arctic_lines,
+    /// default off). With the kit's switch off (OzUeArctic.On false) twelve styles are offered, as before.
     /// </summary>
     public static class OzUeBackdrop
     {
-        public const int StyleCount = 12;
+        /// <summary>The style tables' length: the twelve of 1.2 / 1.3 and 13 Arctic (1.6 kit ue16_arctic_backdrop).</summary>
+        public const int AllStyles = 13;
+        /// <summary>The styles offered: thirteen; twelve with the Arctic kit's switch off (the backgrounds as before).</summary>
+        public static int StyleCount => OzUeArctic.On ? AllStyles : AllStyles - 1;
         /// <summary>The ten dark styles of 1.2 (0..9); from here on the light ones (1.3 item 26).</summary>
         public const int FirstLight = 10;
         public static readonly string[] Names = { "Survey grid", "Dot lattice", "Micro-hex", "Topographic", "Range rings",
                                                   "Scan lines", "Triangle mesh", "Blueprint", "Tactical map", "Carbon hatch",
-                                                  "Snow field", "Desert dunes" };
+                                                  "Snow field", "Desert dunes", "Arctic" };
         /// <summary>One line per style for its tooltip (spec 8.2 "Name / note").</summary>
         public static readonly string[] Notes =
         {
@@ -37,6 +44,7 @@ namespace OpenZ
             "Graphite cross hatch every 0.75 m, ember squares every 15 m and 75 m",
             "Pale snow, slate blue 1 m hex cells, hex rings every 10 m, outline every 50 m",
             "Sand, umber contour lines of low dunes, every 5th an index line",
+            "Level 10's snow: tracks and steps press into it, snow dust behind the units, snow blasts; no lines unless switched on",
         };
 
         /// <summary>A style's colours (sRGB): the floor, the faint light in the middle, the motion highlight, the line colours; light = a light
@@ -59,6 +67,8 @@ namespace OpenZ
             // 1.3 item 26: the light styles (lines of Micro-hex / Topographic in a dark ink; hi = the light effect's and the hologram's ink)
             Light("#B5BFC8", "#EEF3F7", "#1E3A5C", "#102542", "#16304E", "#16304E"),
             Light("#CDB78E", "#F2E6CC", "#5A3A14", "#3E2A12", "#3A240C", "#3A240C"),
+            // 1.6 kit ue16_arctic_backdrop: 13 Arctic. floor = level 10's snow colour (its ground paint median 232 237 245); hi and the line colours = Snow field's ink
+            Light("#E8EDF5", "#F6F9FC", "#1E3A5C", "#102542", "#16304E", "#16304E"),
         };
 
         /// <summary>Style 4 (Topographic): the height between two neighbour contours of the fixed height field, so the average gap between
@@ -66,19 +76,26 @@ namespace OpenZ
         /// tools/p2_floor_reference.py with the same hash and noise as the shader).</summary>
         public const float ContourStep = 0.015812737f;
 
-        const string KeyStyle = "oz_ue_backdrop", KeyLines = "oz_ue_lines", KeyLabels = "oz_ue_labels", KeyMotion = "oz_ue_motion";
-        static bool loaded; static int style; static bool lines = true, labels, motion = true;
+        const string KeyStyle = "oz_ue_backdrop", KeyLines = "oz_ue_lines", KeyLabels = "oz_ue_labels", KeyMotion = "oz_ue_motion", KeyArcticLines = "oz_ue_arctic_lines";
+        static bool loaded; static int style; static bool lines = true, labels, motion = true, arcticLines;   // 1.6 kit ue16_arctic_backdrop: + the Arctic floor's own FLOOR LINES choice (default off)
 
         static void Load()
         {
             if (loaded) return;
             loaded = true;
-            style = Mathf.Clamp(PlayerPrefs.GetInt(KeyStyle, 0), 0, StyleCount - 1);
+            style = FromSaved(PlayerPrefs.GetInt(KeyStyle, 0));                                    // 1.6 kit ue16_arctic_backdrop: 0..11 as before, 12 = Arctic
+            arcticLines = PlayerPrefs.GetInt(KeyArcticLines, 0) == 1;
             lines = PlayerPrefs.GetInt(KeyLines, 1) == 1;
             labels = PlayerPrefs.GetInt(KeyLabels, 0) == 1;
             motion = PlayerPrefs.GetInt(KeyMotion, 1) == 1;
         }
 
+        /// <summary>1.6 kit ue16_arctic_backdrop: a saved number -> the style it opens as. 0..11 open as themselves (as before); 12 = Arctic (with the kit's
+        /// switch off: Snow field, the nearest of the twelve); anything else is clamped into the list, as before.</summary>
+        public static int FromSaved(int saved) => saved == OzUeArctic.Style && !OzUeArctic.On ? OzUeDust.SnowStyle : Mathf.Clamp(saved, 0, StyleCount - 1);
+        /// <summary>1.6 kit ue16_arctic_backdrop, for the test explosions: the floor is level 10's snow (the Unit editor open on the Arctic background;
+        /// = OzUeArctic.Snow). The snow's colours: OzUeArctic.PowderDay / PowderNight / PowderNow, Powder(k), Clod(k), SnowGround.</summary>
+        public static bool ArcticSnow => OzUeArctic.Snow;
         /// <summary>The floor style in use (0..11), remembered (oz_ue_backdrop), default 0 (Survey grid). A saved 0..9 of 1.2 keeps its style.</summary>
         public static int Style { get { Load(); return style; } }
         public static void SetStyle(int index)
@@ -92,8 +109,14 @@ namespace OpenZ
         }
 
         /// <summary>E017: floor lines on (default) / off (only the floor's base colour, its middle light and the vignette).</summary>
-        public static bool FloorLines { get { Load(); return lines; } }
-        public static void SetFloorLines(bool on) { Load(); if (lines == on) return; lines = on; Save(KeyLines, on, "floor lines"); }
+        // 1.6 kit ue16_arctic_backdrop: the Arctic floor has its own choice, default off (level 10's snow without a studio grid); the twelve keep theirs
+        public static bool FloorLines { get { Load(); return OzUeArctic.Chosen ? arcticLines : lines; } }
+        public static void SetFloorLines(bool on)
+        {
+            Load();
+            if (OzUeArctic.Chosen) { if (arcticLines == on) return; arcticLines = on; Save(KeyArcticLines, on, "floor lines on the Arctic floor"); return; }
+            if (lines == on) return; lines = on; Save(KeyLines, on, "floor lines");
+        }
         /// <summary>E018: a name label over every squad / vehicle (read by the world marks); default off.</summary>
         public static bool NameLabels { get { Load(); return labels; } }
         public static void SetNameLabels(bool on) { Load(); if (labels == on) return; labels = on; Save(KeyLabels, on, "name labels on every unit"); }

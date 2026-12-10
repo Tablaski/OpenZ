@@ -620,6 +620,7 @@ namespace OpenZ
                         pil.Break(blast);                                                            // plays dst_rock_crash_large itself
                         break;
                     }
+                    if (OzL10Life.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;
                     if (OzSandbagNest.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;   // 1.5 kit l18_placeholder_boxes_r6: level 18's Zod map objects 14 are sandbag positions: they break as sandbags (bags, sand, the sandbag sounds), not as stone (View/OzSandbagNest.cs)
                     if (o.Type == "hut" && L16Hut.SimDied(game, o, ViewOf(e.otherId) ? ViewOf(e.otherId).transform.position : p)) break;   // level 16: the thatched hut breaks itself (straw and wood, its fallen state, the wood sound)
                     if (o.Type == "hut" && game.StaticViews.TryGetValue(o.Id, out var hgo) && hgo && hgo.GetComponentInChildren<BaseProp>(true) is BaseProp bprop)

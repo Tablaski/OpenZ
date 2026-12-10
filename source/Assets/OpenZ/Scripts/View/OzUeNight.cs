@@ -145,6 +145,7 @@ namespace OpenZ
             RenderSettings.ambientEquatorColor = Color.Lerp(dayAmbEq, nightAmbEq, n);
             RenderSettings.ambientGroundColor = Color.Lerp(dayAmbGround, nightAmbGround, n);
             NightGrade.Apply(sun, t);                                       // NightK, TimeOfDay, the shader globals, the moon's shadows, the night volume
+            OzUeArctic.NightLight(sun, n);                                  // 1.6 kit ue16_arctic_backdrop_fix1: on the Arctic floor level 10's night light (NightGrade.Apply above scaled the moon and the ambient a second time); nothing by day, nothing on the twelve other floors
             var mul = OzUeBackdrop.LightFloor ? LightFloorNight : DarkFloorNight;
             Shader.SetGlobalVector(IdNight, new Vector4(mul.r, mul.g, mul.b, NightGrade.NightK));
             Shader.SetGlobalVector(IdPool, new Vector4(PoolGain, 0f, 0f, 0f));

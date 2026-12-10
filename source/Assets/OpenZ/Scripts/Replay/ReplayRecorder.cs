@@ -78,7 +78,7 @@ namespace OpenZ.Replay
             var mapName = custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
             var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
-                DuelReplica.ReplaySchema(game.level), OzForkVersion.Number, mode, (byte)game.player);
+                DuelReplica.ReplaySchema(game.level), OzForkVersion.Number, mode, (byte)game.player, world.DisableFortMegaMortar);
             notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), Details = new ReplayDetails() };
             writer = new ReplayWriter(notes.Path, header, compact: true, brotliDirectory: BrotliDirectory);
             soloCapture = null;

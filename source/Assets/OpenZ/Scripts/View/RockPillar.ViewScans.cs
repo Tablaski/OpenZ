@@ -34,6 +34,7 @@ namespace OpenZ
         {
             float now = Time.time;
             if (now < nextPoll || !ZGame.I || ZGame.I.World == null) return;
+            long started = OzPerfNumbers.DetailedCapture ? OzPerfNumbers.Now() : 0;
             var world = ZGame.I.World;
             nextPoll = float.PositiveInfinity;
             for (var node = pillars.First; node != null;)
@@ -42,6 +43,7 @@ namespace OpenZ
                 nextPoll = Mathf.Min(nextPoll, node.Value.CheckHealth(world, now));
                 node = next;
             }
+            if (started != 0) OzPerfNumbers.RockHealthDone(started);
         }
     }
 }

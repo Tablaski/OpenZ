@@ -101,6 +101,7 @@ namespace OpenZ
         {
             try
             {
+                long started = OzPerfNumbers.DetailedCapture ? OzPerfNumbers.Now() : 0;
                 int count = 0, draws = 0;
                 foreach (var group in groups.Values)
                 {
@@ -115,6 +116,7 @@ namespace OpenZ
                         draws++;
                     }
                 }
+                if (started != 0) OzPerfNumbers.RockSubmissionDone(started);
                 if (!logged)
                 {
                     logged = true;

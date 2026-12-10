@@ -364,7 +364,7 @@ namespace OpenZ.Sim
 
         void PlanOpeningClaims()
         {
-            if (level < ZBotDifficulty.Skilled || world.Time >= OpeningClaimEnd || EmergencyAtHome) return;
+            if (InitialRush || level < ZBotDifficulty.Skilled || world.Time >= OpeningClaimEnd || EmergencyAtHome) return;
             int limit = level == ZBotDifficulty.Zod ? 3 : 1;
             for (int claim = 0; claim < limit; claim++)
             {

@@ -59,7 +59,7 @@ namespace OpenZ.Sim
 
         internal void ProcessFortGun(double time)
         {
-            if (!ZWorld.FortGunDeviation || !IsFort || Destroyed || Owner == Team.Neutral || FortGunDestroyed || (World.GameOver && ZWorld.EndFreezeDeviation)) { FortGunTarget = null; FortGunCommitted = false; return; }   // combat_nb_v1 DV25: a destroyed gun is silent; DV10: none after the game over
+            if (!World.FortGunEnabled || !IsFort || Destroyed || Owner == Team.Neutral || FortGunDestroyed || (World.GameOver && ZWorld.EndFreezeDeviation)) { FortGunTarget = null; FortGunCommitted = false; return; }   // combat_nb_v1 DV25: a destroyed gun is silent; DV10: none after the game over
             var u = World.S.Unit("howitzer");
             if (u == null || u.Damage == 0) return;
             int range = FortGunRange(u);
@@ -89,7 +89,7 @@ namespace OpenZ.Sim
                 return;
             }
             if (time < fortGunLayUntil || time < fortGunNext) return;
-            bool mortar = ZWorld.FortMortarDeviation;                                            // combat_nb_v1 DV25: 30 s reload, a slow lob at where the target stands
+            bool mortar = World.FortMortarEnabled;                                            // combat_nb_v1 DV25: 30 s reload, a slow lob at where the target stands
             fortGunNext = time + (mortar ? FortMortarReload : u.attack_speed); FortGunLastShot = time;
             int tx = FortGunAimX, ty = FortGunAimY;
             if (!mortar && valid && EstimateMissileTarget(t, u.attack_missile_speed, out int lx, out int ly) && FortGunCanReach(lx, ly)) { tx = lx; ty = ly; }   // DV25: no lead (it can be dodged)

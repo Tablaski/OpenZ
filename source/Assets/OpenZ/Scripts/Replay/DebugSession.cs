@@ -464,7 +464,7 @@ namespace OpenZ.Replay
                 retryEvilZod = solo && world.EvilRetryId >= 0,
                 classicMissileLauncher = world.ClassicMissileLauncher, heavy1996 = world.UseHeavy1996,
                 nerfedHowitzers = world.DuelNerfedHowitzers, friendlyFire = world.SkirmishFriendlyFire,
-                allForOne = world.SkirmishAllForOne, tankDamageEffects = OzBattleOptions.Damage(world),
+                allForOne = world.SkirmishAllForOne, tankDamageEffects = OzBattleOptions.Damage(world), disableFortMegaMortar = world.DisableFortMegaMortar,
                 playerBalancingAvailable = balancingAvailable,
                 playerBalancingEnabled = duel?.AppliesPlayerBalancing ?? (skirmish != null &&
                     (skirmish.BuildPercent.Any(percent => percent != 100) || skirmish.Extras.Any(unit => !string.IsNullOrEmpty(unit)) ||
@@ -474,6 +474,7 @@ namespace OpenZ.Replay
                 highGroundRange = ZWorld.HighGroundDeviation, lavaBurnsRobots = ZWorld.LavaDeviation,
                 ai2026TacticalGroups = world.UseAi2026TacticalGroups, ai2026GrenadeTactics = world.UseAi2026GrenadeTactics,
                 ai2026ObservedApproaches = world.UseAi2026ObservedApproaches,
+                ai2026InitialRush = world.UseAi2026InitialRush,
                 landableShuttleOrders = OzShuttleOrdersOption.LandableOnly, tacticalPause = !DuelRuntime.Active && OzTacticalPause.On,
                 seats = teams.Select(team => CaptureBattleSeat(world, team, teams, duel, skirmish)).ToArray()
             };
@@ -525,7 +526,8 @@ namespace OpenZ.Replay
             var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
                 DuelReplica.ReplaySchema(game.level), OzForkVersion.Number,
-                world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player);
+                world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player,
+                world.DisableFortMegaMortar);
             var skirmish = world.DebugSkirmishRules;
             var duel = world.DuelConfiguration;
             string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :

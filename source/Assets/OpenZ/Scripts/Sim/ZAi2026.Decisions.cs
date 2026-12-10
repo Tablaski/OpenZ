@@ -989,7 +989,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        double TimeToFire(ZObject unit, ZObject target, double horizon, bool allowFinishingApproach = false)
+        double TimeToFire(ZObject unit, ZObject target, double horizon, bool allowFinishingApproach = false, int rangeMargin = 12)
         {
             double control = StandoffControlTime(unit, target);
             if (double.IsFinite(control)) return control;
@@ -998,7 +998,7 @@ namespace OpenZ.Sim
                 return recession > 0 && ZAiGeometry.Distance(unit, target) + recession * unit.AiWeaponWait > unit.RangeTo(target)
                     ? double.PositiveInfinity : unit.AiWeaponWait;
             if (!allowFinishingApproach && UnsupportedRobotChase(unit, target)) return double.PositiveInfinity;
-            var (x, y) = FiringApproach(unit, target);
+            var (x, y) = FiringApproach(unit, target, rangeMargin);
             double arrival = SalvageTravel(unit, x, y);
             if (recession > 0)
             {
@@ -1020,10 +1020,10 @@ namespace OpenZ.Sim
             return ((target.CenterX - unit.CenterX) * motion.Vx + (target.CenterY - unit.CenterY) * motion.Vy) / gap;
         }
 
-        static (int X, int Y) FiringApproach(ZObject unit, ZObject target)
+        static (int X, int Y) FiringApproach(ZObject unit, ZObject target, int rangeMargin = 12)
         {
             double distance = Math.Max(1, ZAiGeometry.Distance(unit, target));
-            double approach = Math.Clamp((distance - unit.RangeTo(target) + 12) / distance, 0, 1);
+            double approach = Math.Clamp((distance - unit.RangeTo(target) + rangeMargin) / distance, 0, 1);
             return (unit.CenterX + (int)((target.CenterX - unit.CenterX) * approach),
                 unit.CenterY + (int)((target.CenterY - unit.CenterY) * approach));
         }

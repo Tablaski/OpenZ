@@ -168,6 +168,7 @@ namespace OpenZ.Sim
                 var group = tacticalGroups[i];
                 bool targetKnown = Alive(group.Target) && enemies.Contains(group.Target);
                 if (targetKnown) ContinueGroupRally(group);
+                if (targetKnown && CounterattackInProgress(group.Target)) continue;
                 if (targetKnown && (CoverGroupDisengagement(group) || ReviewGroupAttack(group) ||
                     group.Joining != null || GroupHasTemporaryMovement(group))) continue;
                 ReleaseGroupRally(group);
@@ -193,6 +194,7 @@ namespace OpenZ.Sim
             if (level != ZBotDifficulty.Zod || tacticalGroups.Count != 2) return;
             var first = tacticalGroups[0];
             var second = tacticalGroups[1];
+            if (CounterattackInProgress(first.Target) || CounterattackInProgress(second.Target)) return;
             if (first.Joining != null || second.Joining != null || first.Withdrawing != null || second.Withdrawing != null ||
                 first.Members.Count == 0 || second.Members.Count == 0) return;
             bool firstValid = Alive(first.Target) && enemies.Contains(first.Target);
@@ -290,7 +292,7 @@ namespace OpenZ.Sim
                     relief.Members.Add(lead);
                     if (TryRallyNearObservedAlly(relief, lead)) return relief;
                 }
-                if (target == null || !target.IsMobile || !enemies.Contains(target) ||
+                if (target == null || !target.IsMobile || !enemies.Contains(target) || CounterattackInProgress(target) ||
                     !AvailableGroupShooter(lead, target) || !target.CanAttackObject(lead) ||
                     ZAiGeometry.Distance(lead, target) > target.RangeTo(lead) + 72) continue;
                 // Leave clearly favorable individual fights to the individual controller.

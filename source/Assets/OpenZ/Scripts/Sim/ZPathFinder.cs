@@ -271,6 +271,14 @@ namespace OpenZ.Sim
 
         internal List<(int X, int Y)> PreviewDetour(int sx, int sy, int ex, int ey, bool isRobot)
         {
+            if (!ZRuleProf.ProfilePathQuery) return PreviewDetourCore(sx, sy, ex, ey, isRobot);
+            int profile = ZRuleProf.Enter(ZRuleProf.Path);
+            try { return PreviewDetourCore(sx, sy, ex, ey, isRobot); }
+            finally { ZRuleProf.Exit(profile); }
+        }
+
+        List<(int X, int Y)> PreviewDetourCore(int sx, int sy, int ex, int ey, bool isRobot)
+        {
             if (!InSameRegion(sx, sy, ex, ey, isRobot)) return null;
             // A candidate route has no order or deferred path request.
             return AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives: false));
@@ -287,6 +295,14 @@ namespace OpenZ.Sim
 
         /// <summary>zpath_finding.cpp:903-1019</summary>
         public bool DirectPathPossible(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives)
+        {
+            if (!ZRuleProf.ProfilePathQuery) return DirectPathPossibleCore(sx, sy, ex, ey, isRobot, hasExplosives);
+            int profile = ZRuleProf.Enter(ZRuleProf.Path);
+            try { return DirectPathPossibleCore(sx, sy, ex, ey, isRobot, hasExplosives); }
+            finally { ZRuleProf.Exit(profile); }
+        }
+
+        bool DirectPathPossibleCore(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives)
         {
             const int crawl = 4;
             if (sx == ex && sy == ey) return true; if (isRobot && ColdCrosses(sx, sy, ex, ey)) return false;   /* 1.6 kit l10_robot_freeze (N41): a robot's line over 2+ tiles of a snow map's open water is no straight line (Sim/ZPathFinder.ColdSwim.cs); off: false at once */

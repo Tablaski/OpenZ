@@ -24,9 +24,10 @@ namespace OpenZ.Replay
         public string Build { get; }
         public ReplayMode Mode { get; }
         public byte Seat { get; }
+        public bool DisableFortMegaMortar { get; }
 
         public ReplayHeader(Guid matchId, DateTime createdUtc, string mapId, string mapName, string mapHash,
-            string stateSchema, string build, ReplayMode mode, byte seat)
+            string stateSchema, string build, ReplayMode mode, byte seat, bool disableFortMegaMortar = false)
         {
             MatchId = matchId;
             CreatedUtc = createdUtc;
@@ -37,6 +38,7 @@ namespace OpenZ.Replay
             Build = build;
             Mode = mode;
             Seat = seat;
+            DisableFortMegaMortar = disableFortMegaMortar;
         }
     }
 
@@ -231,6 +233,7 @@ namespace OpenZ.Replay
                 fields.Write(header.Build);
                 fields.Write((byte)header.Mode);
                 fields.Write(header.Seat);
+                if (header.DisableFortMegaMortar) fields.Write(true);
             }
             if (bytes.Length > MaxHeader) throw new InvalidDataException("Replay metadata is too large.");
             writer.Write(Magic);
@@ -253,7 +256,8 @@ namespace OpenZ.Replay
             long ticks = fields.ReadInt64();
             if (ticks < 0 || ticks > DateTime.MaxValue.Ticks) throw new InvalidDataException("Invalid replay date.");
             var header = new ReplayHeader(id, new DateTime(ticks, DateTimeKind.Utc), fields.ReadString(), fields.ReadString(),
-                fields.ReadString(), fields.ReadString(), fields.ReadString(), (ReplayMode)fields.ReadByte(), fields.ReadByte());
+                fields.ReadString(), fields.ReadString(), fields.ReadString(), (ReplayMode)fields.ReadByte(), fields.ReadByte(),
+                fields.BaseStream.Position < size && fields.ReadBoolean());
             if (id == Guid.Empty || header.MapId.Length == 0 || header.Mode > ReplayMode.Skirmish ||
                 header.Seat > 8 || fields.BaseStream.Position != size)
                 throw new InvalidDataException("Invalid replay metadata.");

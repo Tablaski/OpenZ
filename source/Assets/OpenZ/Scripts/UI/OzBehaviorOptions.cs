@@ -140,6 +140,11 @@ namespace OpenZ
             Toggle("1996 move", "OFF", "ON", 403, !OzBattleOptions.MoveSpeed1996, off => OzBattleOptions.MoveSpeed1996 = !off);
             Hud.Label(content, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 17, OzUi.Ink).Body(533, 404, 539);
 
+            Hud.Label(content, "Mega howitzer setting", OzBattleOptions.FortMegaMortarLabel, 18, OzForkOptions.Accent)
+                .At(28, 484, OzH.L, false, 304);
+            Toggle("Mega howitzer", "OFF", "ON", 472, !OzBattleOptions.SoloFortMegaMortar, off => OzBattleOptions.SoloFortMegaMortar = !off);
+            Hud.Label(content, "Mega howitzer help", OzBattleOptions.FortMegaMortarHelp, 17, OzUi.Ink).Body(533, 473, 539);
+
             if (choosingCustom && customs.Count > 0)
             {
                 var viewport = Hud.Node("Saved combat profiles", content);
@@ -201,6 +206,12 @@ namespace OpenZ
             Toggle("AI threat anticipation", "ON", "OFF", 393, OzBattleOptions.AiObservedApproaches, value => OzBattleOptions.AiObservedApproaches = value);
             Hud.Label(content, "AI threat anticipation help", "AI 2026 anticipates visible approaches after a reaction delay.", 17, OzUi.Ink)
                 .Body(533, 393, 539);
+            Divider(454);
+            Hud.Label(content, "Zod initial rush setting", OzBattleOptions.AiInitialRushLabel, 17, OzForkOptions.Accent)
+                .At(28, 495, OzH.L, false, 304);
+            Toggle("Zod initial rush", "ON", "OFF", 483, OzBattleOptions.AiInitialRush, value => OzBattleOptions.AiInitialRush = value);
+            Hud.Label(content, "Zod initial rush help", "For two minutes, Zod reads enemy routes to secure neutral flags and equipment.", 17, OzUi.Ink)
+                .Body(533, 483, 539);
         }
 
         void BuildRadar()

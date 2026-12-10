@@ -1,0 +1,261 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenZ.Sim
+{
+    internal sealed partial class ZAi2026
+    {
+        const int CounterattackRangeMargin = 4;
+        readonly struct Counterfire
+        {
+            internal readonly ZObject Unit;
+            internal readonly int X, Y;
+            internal readonly double Hit, Exposure, Burst, Rate, Health;
+
+            internal Counterfire(ZObject unit, int x, int y, double hit, double exposure, double burst, double rate, double health)
+            {
+                Unit = unit;
+                X = x;
+                Y = y;
+                Hit = hit;
+                Exposure = exposure;
+                Burst = burst;
+                Rate = rate;
+                Health = health;
+            }
+        }
+
+        readonly List<(ZObject Target, ZObject[] Members)> localCounterattacks = new(2);
+        readonly List<Counterfire> counterfire = new(6);
+        readonly List<ZObject> counterattackOrders = new(3);
+        double nextCounterattackSearch;
+
+        double CounterattackHorizon => level switch
+        {
+            ZBotDifficulty.Noob => 5, ZBotDifficulty.Alright => 5.5, ZBotDifficulty.Skilled => 6, _ => 6.5
+        };
+
+        void ReviewLocalCounterattacks()
+        {
+            for (int i = localCounterattacks.Count - 1; i >= 0; i--)
+            {
+                var (target, members) = localCounterattacks[i];
+                if (!EmergencyAtHome && Alive(target) && enemies.Contains(target))
+                {
+                    counterfire.Clear();
+                    foreach (var unit in members)
+                        if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
+                    if (TryCommitLocalCounterattack(target, out var refreshed, members))
+                    {
+                        localCounterattacks[i] = (target, refreshed);
+                        foreach (var unit in members)
+                            if (!planned.Contains(unit.Id)) ReleaseLocalAttack(unit, target);
+                        continue;
+                    }
+                }
+                foreach (var unit in members) ReleaseLocalAttack(unit, target);
+                localCounterattacks.RemoveAt(i);
+            }
+            if (EmergencyAtHome || localCounterattacks.Count >= tuning.FrontCapacity || units.Count < 2 || world.Time < nextCounterattackSearch) return;
+            nextCounterattackSearch = world.Time + Math.Max(.5, tuning.Tactics);
+
+            foreach (var target in enemies)
+            {
+                if (!target.IsUnit || target.IsMinion || !target.IsMobile || target.Stunned || !target.CanAttack() ||
+                    CounterattackInProgress(target)) continue;
+                counterfire.Clear();
+                foreach (var unit in units)
+                    if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
+                if (!TryCommitLocalCounterattack(target, out var members)) continue;
+                localCounterattacks.Add((target, members));
+                return;
+            }
+        }
+
+        bool CounterattackInProgress(ZObject target)
+        {
+            foreach (var plan in localCounterattacks)
+                if (plan.Target == target) return true;
+            return false;
+        }
+
+        bool LocalCounterfire(ZObject unit, ZObject target, out Counterfire fire)
+        {
+            fire = default;
+            double horizon = CounterattackHorizon;
+            double range = target.RangeTo(unit);
+            double radius = range + 16 + Math.Min(75, unit.AiTravelSpeed * horizon);
+            long distanceSquared = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
+            if (distanceSquared > radius * radius) return false;
+            if (!Alive(unit) || unit.Owner != team || unit.Stunned || unit.BehaviorDodging || unit == fortReserve ||
+                unit == sortieCrew || unit == diversionUnit || unit == bridgeShooter || siegeCrew.Contains(unit) ||
+                planned.Contains(unit.Id) || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                ClosingOnProductionFlag(unit) || HoldingSalvageOrder(unit) ||
+                unit.AttackObject != null && unit.AttackObject != target ||
+                !unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
+            if (!target.WithinAttackRadius(unit) && (IsFrontCover(unit) || HoldingFront(unit) ||
+                unit.PathMode == WpMode.Move && world.Get(unit.Waypoints[0].refId) is { Type: "flag" } flag &&
+                ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 34L * 34)) return false;
+            double distance = Math.Sqrt(distanceSquared);
+            if (distance > range + 20 && contacts.TryGetValue(target.Id, out var motion) &&
+                (target.CenterX - unit.CenterX) * motion.Vx + (target.CenterY - unit.CenterY) * motion.Vy >=
+                    distance * unit.AiTravelSpeed * .75) return false;
+
+            var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) :
+                FiringApproach(unit, target, CounterattackRangeMargin);
+            if (!TryShot(unit, horizon, out double shot, out double rate) ||
+                ExposedCrateOnLeg(unit, x, y, shot + .5) != null ||
+                RouteDamage(unit, x, y, shot) >= unit.Health * .90) return false;
+
+            double burst = rate * unit.AttackSpeed, health = unit.Health;
+            foreach (var member in unit.Minions)
+            {
+                if (!Alive(member) || member.Stunned || member.BehaviorDodging ||
+                    ZAiGeometry.DistanceSquared(member, unit.CenterX, unit.CenterY) > 60L * 60 ||
+                    !TryShot(member, Math.Min(horizon, shot + 1), out _, out double memberRate)) continue;
+                rate += memberRate;
+                burst += memberRate * member.AttackSpeed;
+                health += member.Health;
+            }
+            double exposure = Math.Max(0, distance - range) / Math.Max(1, unit.AiTravelSpeed + Math.Max(0, target.AiTravelSpeed) * .5);
+            fire = new Counterfire(unit, x, y, shot, exposure, burst, rate, health);
+            return true;
+
+            bool TryShot(ZObject shooter, double before, out double hit, out double firepower)
+            {
+                hit = double.PositiveInfinity;
+                firepower = 0;
+                if (!shooter.CanAttackObject(target) || !SafeShot(shooter, target)) return false;
+                double launch = TimeToFire(shooter, target, before, allowFinishingApproach: true, rangeMargin: CounterattackRangeMargin);
+                if (!shooter.WithinAttackRadius(target))
+                    launch += Math.Min(.8, RetreatTurnTime(shooter, target.CenterX, target.CenterY));
+                hit = launch + (shooter.DamageIsMissile ?
+                    Math.Min(shooter.RangeTo(target), ZAiGeometry.Distance(shooter, target)) / Math.Max(1, shooter.MissileSpeed) : 0);
+                firepower = ExpectedCombatFirepower(shooter, target);
+                return hit < before && firepower > 0;
+            }
+        }
+
+        bool TryCommitLocalCounterattack(ZObject target, out ZObject[] members, ZObject[] previous = null)
+        {
+            members = null;
+            if (counterfire.Count < 2) return false;
+            if (previous == null && !counterfire.Exists(fire => UnsupportedRobotChase(fire.Unit, target) ||
+                Engagement(fire.Unit, target, assessDuel: false) < tuning.EngageRatio)) return false;
+            counterfire.Sort((a, b) =>
+            {
+                int order = (b.Burst / (1 + b.Hit)).CompareTo(a.Burst / (1 + a.Hit));
+                return order != 0 ? order : a.Unit.Id.CompareTo(b.Unit.Id);
+            });
+            int limit = Math.Min(6, counterfire.Count);
+            for (int i = 0; i < limit; i++)
+                for (int j = i + 1; j < limit; j++)
+                {
+                    var first = counterfire[i];
+                    var second = counterfire[j];
+                    if (CounterfireCanWin(target, first, second) && Commit(first, second, default, out members)) return true;
+                }
+            if (level < ZBotDifficulty.Skilled) return false;
+            for (int i = 0; i < limit; i++)
+                for (int j = i + 1; j < limit; j++)
+                    for (int k = j + 1; k < limit; k++)
+                    {
+                        var first = counterfire[i];
+                        var second = counterfire[j];
+                        var third = counterfire[k];
+                        if (CounterfireCanWin(target, first, second, third) && Commit(first, second, third, out members)) return true;
+                    }
+            return false;
+
+            bool Commit(Counterfire first, Counterfire second, Counterfire third, out ZObject[] committed)
+            {
+                committed = null;
+                var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX, y = target.CenterY, attackTo = true };
+                bool pair = third.Unit == null;
+                var chosen = previous != null && previous.Length == (pair ? 2 : 3) &&
+                    Array.IndexOf(previous, first.Unit) >= 0 && Array.IndexOf(previous, second.Unit) >= 0 &&
+                    (pair || Array.IndexOf(previous, third.Unit) >= 0) ? previous :
+                    pair ? new[] { first.Unit, second.Unit } : new[] { first.Unit, second.Unit, third.Unit };
+                counterattackOrders.Clear();
+                foreach (var unit in chosen)
+                {
+                    var waypoint = order;
+                    if (!world.ValidateAiWaypoint(unit, ref waypoint)) return false;
+                }
+                foreach (var unit in chosen)
+                {
+                    if (SalvageOrder(unit, target, WpMode.Attack)) continue;
+                    if (orders.Send(unit, order, planned, urgent: true, reason: "Counterattack with nearby allies in a shared firing window"))
+                        counterattackOrders.Add(unit);
+                    else
+                    {
+                        foreach (var issued in counterattackOrders)
+                        {
+                            orders.Stop(issued, target);
+                            planned.Remove(issued.Id);
+                        }
+                        return false;
+                    }
+                }
+                foreach (var unit in chosen)
+                {
+                    planned.Add(unit.Id);
+                    withdrawals.Remove(unit.Id);
+                    approachRepositions.Remove(unit);
+                    coveredRegroups.Remove(unit);
+                    advanceRallies.Remove(unit);
+                }
+                committed = chosen;
+                return true;
+            }
+        }
+
+        bool CounterfireCanWin(ZObject target, Counterfire first, Counterfire second, Counterfire third = default)
+        {
+            bool pair = third.Unit == null;
+            double earliest = Math.Min(first.Hit, second.Hit), latest = Math.Max(first.Hit, second.Hit);
+            double exposure = Math.Min(first.Exposure, second.Exposure);
+            double outgoing = first.Rate + second.Rate + third.Rate;
+            double volley = first.Burst + second.Burst + third.Burst;
+            double health = first.Health + second.Health + third.Health;
+            double incoming = Math.Max(ExpectedCombatFirepower(target, first.Unit), ExpectedCombatFirepower(target, second.Unit));
+            if (!pair)
+            {
+                earliest = Math.Min(earliest, third.Hit);
+                latest = Math.Max(latest, third.Hit);
+                exposure = Math.Min(exposure, third.Exposure);
+                incoming = Math.Max(incoming, ExpectedCombatFirepower(target, third.Unit));
+            }
+            if (latest - earliest > (level <= ZBotDifficulty.Alright ? 2 : 3)) return false;
+
+            double finish = latest + Math.Max(0, target.Health * SupportDamageMargin - volley) / outgoing;
+            if (finish > CounterattackHorizon + 2.5) return false;
+            double shellDiameter = target.DamageRadius * 2;
+            if ((double)(first.X - second.X) * (first.X - second.X) + (double)(first.Y - second.Y) * (first.Y - second.Y) <
+                shellDiameter * shellDiameter) incoming *= 1.5;
+            double losses = incoming * Math.Max(0, finish - Math.Max(exposure, target.AiWeaponWait) + .4);
+            foreach (var enemy in enemies)
+            {
+                if (enemy == target || !enemy.IsUnit || enemy.Stunned || !enemy.CanAttack() || enemy.AiWeaponWait >= finish) continue;
+                double support = SupportingFire(enemy, first);
+                support = Math.Max(support, SupportingFire(enemy, second));
+                if (!pair) support = Math.Max(support, SupportingFire(enemy, third));
+                losses += support * Math.Max(0, finish - enemy.AiWeaponWait);
+            }
+            double reference = pair ? CalibrateForecast(first.Unit, target, 1, expectedPartner: second.Unit) : 1;
+            return losses <= health * (level <= ZBotDifficulty.Alright ? .63 : .72) * reference;
+
+            double SupportingFire(ZObject enemy, Counterfire post) =>
+                CanInterveneInDuel(enemy, post.Unit, post.X, post.Y, Math.Min(2, finish), 0)
+                    ? ExpectedCombatFirepower(enemy, post.Unit) : 0;
+        }
+
+        void ReleaseLocalAttack(ZObject unit, ZObject target)
+        {
+            if (Alive(unit) && unit.Owner == team && !planned.Contains(unit.Id) && unit.CanOverwriteWP() &&
+                !unit.BehaviorDodging && SalvageOrder(unit, target, WpMode.Attack) &&
+                (!Alive(target) || !enemies.Contains(target) || UnsupportedRobotChase(unit, target) || ShouldWithdraw(unit, target)))
+                orders.Stop(unit, target);
+        }
+    }
+}

@@ -530,18 +530,21 @@ namespace OpenZ.Multiplayer
                 }
                 if (!rules.FreeForAll)
                 {
-                    Label(panel, "FRIENDLY FIRE", 30, 330, 740, 20, OzUi.Amber);
-                    Label(panel, "On: explosions can damage your units and your allies.", 30, 366, 740, 16, OzUi.Muted);
-                    Button(panel, "OFF", 851, 329, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
-                    Button(panel, "ON", 959, 329, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
+                    Label(panel, "FRIENDLY FIRE", 30, 321, 740, 20, OzUi.Amber);
+                    Label(panel, "On: explosions can damage your units and your allies.", 30, 352, 740, 16, OzUi.Muted);
+                    Button(panel, "OFF", 851, 320, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
+                    Button(panel, "ON", 959, 320, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
 
-                    Label(panel, "ALL FOR ONE", 30, 407, 740, 20, OzUi.Amber);
-                    Label(panel, AllForOneDescription, 30, 439, 740, 16, OzUi.Muted);
-                    Button(panel, "OFF", 851, 406, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
-                    Button(panel, "ON", 959, 406, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
+                    Label(panel, "ALL FOR ONE", 30, 382, 740, 20, OzUi.Amber);
+                    Label(panel, AllForOneDescription, 30, 413, 740, 16, OzUi.Muted);
+                    Button(panel, "OFF", 851, 381, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
+                    Button(panel, "ON", 959, 381, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
                 }
-                BuildMoveSpeed1996(panel, 30, rules.FreeForAll ? 330 : 483, 851, !rules.DisableMoveSpeed1996, editable,
+                BuildMoveSpeed1996(panel, 30, rules.FreeForAll ? 330 : 444, 851, !rules.DisableMoveSpeed1996, editable,
                     enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
+                BuildBattleSwitch(panel, OzBattleOptions.FortMegaMortarLabel, OzBattleOptions.FortMegaMortarHelp,
+                    30, rules.FreeForAll ? 409 : 515, 851, !rules.DisableFortMegaMortar, editable,
+                    enabled => { rules.DisableFortMegaMortar = !enabled; save(rules); });
                 profileChoices?.SetAsLastSibling();
                 return;
 
@@ -758,13 +761,13 @@ namespace OpenZ.Multiplayer
 
         void SaveLocalRules(SkirmishRules rules)
         {
-            bool moveRuleChanged = localSkirmish.Rules.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
+            var previous = localSkirmish.Rules;
+            bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
+            bool mortarRuleChanged = previous.DisableFortMegaMortar != rules.DisableFortMegaMortar;
             localSkirmish.SetRules(LocalSkirmishHost, rules);
-            if (moveRuleChanged)
-            {
-                PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
-                PlayerPrefs.Save();
-            }
+            if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
+            if (mortarRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishFortMegaMortarKey, rules.DisableFortMegaMortar ? 0 : 1);
+            if (moveRuleChanged || mortarRuleChanged) PlayerPrefs.Save();
             dirty = true;
         }
 
@@ -1315,7 +1318,9 @@ namespace OpenZ.Multiplayer
             Button(units, "CUSTOM", 24, 278, 630, () => { lobbyDialog = LobbyDialog.Units; dirty = true; },
                 rules.UnitPreset == DuelUnitPreset.Custom, true, 58).name = "CUSTOM ALLOWED UNITS";
 
-            var battle = Panel("BATTLE RULES", 778, 250, 1042, 588);
+            if (R.IsHost) Button(units, "SWAP RED / BLUE", 24, 431, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null);
+
+            var battle = Panel("BATTLE RULES", 778, 250, 1042, 522);
             string tanks = ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
             string robots = ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
             var profileChoices = BuildCombatProfileChoices(battle, 24, 62, 990, tanks, robots, editable, (profile, kind) =>
@@ -1325,7 +1330,7 @@ namespace OpenZ.Multiplayer
                 EditLobbyRules(rules);
             });
             Label(battle, "WHEN YOUR LAST RADAR IS LOST", 24, 304, 991, 18, OzUi.Ink);
-            var tip = Label(battle, "", 24, 394, 990, 16, OzUi.Muted);
+            var tip = Label(battle, "", 24, 382, 990, 16, OzUi.Muted);
             for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
             {
                 var option = (RadarLossRule)i;
@@ -1333,16 +1338,22 @@ namespace OpenZ.Multiplayer
                     () => { rules.RadarLoss = option; EditLobbyRules(rules); }, rules.RadarLoss == option, editable);
                 AddLobbyTip(choice, tip, OzBattleOptions.RadarTip(option));
             }
-            BuildMoveSpeed1996(battle, 24, 431, 811, !rules.DisableMoveSpeed1996, editable,
+            BuildMoveSpeed1996(battle, 24, 403, 811, !rules.DisableMoveSpeed1996, editable,
                 enabled => { rules.DisableMoveSpeed1996 = !enabled; EditLobbyRules(rules); });
-            if (R.IsHost) Button(battle, "SWAP RED / BLUE", 705, 527, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null);
+            BuildBattleSwitch(battle, OzBattleOptions.FortMegaMortarLabel, OzBattleOptions.FortMegaMortarHelp,
+                24, 473, 811, !rules.DisableFortMegaMortar, editable,
+                enabled => { rules.DisableFortMegaMortar = !enabled; EditLobbyRules(rules); });
             profileChoices?.SetAsLastSibling();
         }
 
         void BuildMoveSpeed1996(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
+            => BuildBattleSwitch(panel, OzBattleOptions.MoveSpeed1996Label, OzBattleOptions.MoveSpeed1996Help,
+                x, y, switchX, enabled, editable, save);
+
+        void BuildBattleSwitch(Transform panel, string label, string help, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
         {
-            Label(panel, OzBattleOptions.MoveSpeed1996Label, x, y, switchX - x - 25, 20, OzUi.Amber);
-            Hud.Label(panel, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 16, OzUi.Muted)
+            Label(panel, label, x, y, switchX - x - 25, 20, OzUi.Amber);
+            Hud.Label(panel, label + " help", help, 16, OzUi.Muted)
                 .Body(x, y + 31, switchX - x - 25);
             Button(panel, "OFF", switchX, y - 1, 97, () => save(false), !enabled, editable, showSelection: true);
             Button(panel, "ON", switchX + 108, y - 1, 97, () => save(true), enabled, editable, showSelection: true);

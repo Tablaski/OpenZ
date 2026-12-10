@@ -49,13 +49,14 @@ namespace OpenZ
         {
             Official("L02", "Desert", "desert", "L02_Desert", 2),
             Official("L07", "Pyro Technics", "volcanic", "L07_Volcanic", 7),
+            Official("L10", "The Wall", "arctic", "L10_TheWall", 10, duel: false),
             Official("L16", "The Jungle", "jungle", "L16_Jungle", 16),
             Official("L17", "The Car Park", "city", "L17_CarPark", 17),
             Official("L18", "Bridge Game", "city", "L18_BridgeGame", 18)
         };
 
-        static OzAiMap Official(string id, string name, string world, string scene, int number) =>
-            new OzAiMap(id, name, world, $"p02_bb_orig{number:00}.map", number, true, true, false, false, officialScene: scene);
+        static OzAiMap Official(string id, string name, string world, string scene, int number, bool duel = true) =>
+            new OzAiMap(id, name, world, $"p02_bb_orig{number:00}.map", number, true, duel, false, false, officialScene: scene);
 
         public static OzAiMap Find(string id) => Playable.FirstOrDefault(map => map.Id == id) ?? Array.Find(MultiplayerMaps, map => map.Id == id);
         internal static OzAiMap FindOfficialMap(string id)

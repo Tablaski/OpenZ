@@ -206,7 +206,7 @@ namespace OpenZ.Multiplayer
         internal static IEnumerable<OzAiMap> RoomMaps => OzAiMapCatalog.OfficialSkirmishMaps
             .Concat(OzAiMapCatalog.Playable.Where(map => map.Duel)).Concat(OzAiMapCatalog.MultiplayerMaps).Where(IsRoomMap);
 
-        internal static bool IsRoomMap(OzAiMap map) => map != null && (map.IsOfficial || map.Duel || map.Starts >= 3) &&
+        internal static bool IsRoomMap(OzAiMap map) => map != null && (map.Duel || map.Starts >= 3) &&
             SceneUtility.GetBuildIndexByScenePath(map.ScenePath) >= 0 && Resources.Load<TextAsset>("OpenZ/Maps/" + map.Id + "_grid");
 
         internal void SetRoomBot(int seat, ZBotDifficulty? difficulty)

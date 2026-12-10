@@ -22,6 +22,7 @@ namespace OpenZ.Sim
             skirmishRules = rules;
             MoveSpeed1996 = !rules.DisableMoveSpeed1996;
             DisableFortMegaMortar = rules.DisableFortMegaMortar;
+            ReplaceFortTurrets = rules.ReplaceFortTurrets;
             if (officialMap)
             {
                 for (int seat = 0; seat < rules.BuildPercent.Length; seat++) rules.BuildPercent[seat] = 100;

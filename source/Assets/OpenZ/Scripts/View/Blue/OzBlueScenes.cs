@@ -54,13 +54,13 @@ namespace OpenZ
             if (scenes.Count == 0) Debug.LogWarning("[EvilZod] blue scenes not readable (" + Problem + ")");
         }
 
-        public OzBlueScene Scene(string id) => id != null && scenes.TryGetValue(id, out var s) ? s : null;
+        public OzBlueScene Scene(string id) => OzL10EvilWin16.SceneFor(id) ?? (id != null && scenes.TryGetValue(id, out var s) ? s : OzL10Briefing.BlueSceneFor(id));   // 1.6 kit voice16_l10_evil_win: level 10's nuke scene with the Christmas line (View/Blue/OzL10EvilWin16.cs)   // 1.6 kit l10_briefings: level 10's blue scene
 
         public AudioClip Clip(OzBlueScene s)
         {
             if (s == null || string.IsNullOrEmpty(s.voice)) return null;
             if (clips.TryGetValue(s.voice, out var c) && c) return c;
-            c = Resources.Load<AudioClip>(VoicePath + s.voice);
+            c = Resources.Load<AudioClip>(s.voice.StartsWith("OpenZ/") ? s.voice : VoicePath + s.voice);   // 1.6 kit l10_briefings: a full Resources path (level 10's scene)
             if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
             clips[s.voice] = c;
             return c;

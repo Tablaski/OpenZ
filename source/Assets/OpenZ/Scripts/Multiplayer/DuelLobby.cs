@@ -31,6 +31,7 @@ namespace OpenZ.Multiplayer
         public string Map = "L02";
         public int PlanningSeconds;
         public bool DisableMoveSpeed1996, DisableFortMegaMortar;
+        public bool ReplaceFortTurrets;
         public double TerritoryBonus = .5;
         public double MinimumBuildSeconds = 1;
         public double FortLoserMaximum;
@@ -170,6 +171,7 @@ namespace OpenZ.Multiplayer
         public DuelRules Copy() => new DuelRules
         {
             Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, DisableFortMegaMortar = DisableFortMegaMortar, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
+            ReplaceFortTurrets = ReplaceFortTurrets,
             FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
             NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
             RadarLoss = RadarLoss,

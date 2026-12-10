@@ -895,7 +895,7 @@ namespace OpenZ.Sim
                         if (!coversPerimeter) score += (long)stats.attack_radius * stats.attack_radius;
                     }
                 }
-                if (!rankCoverage && score >= best || !world.CannonPlacable(home, x, y)) continue;
+                if (!rankCoverage && score >= best || !world.CannonPlacable(home, x, y, allowReplacement: false)) continue;
                 long coverage = rankCoverage ? CannonCoverage(stats, position) : 0;
                 if (rankCoverage && coversPerimeter) coverage += 2L * stats.attack_radius * stats.attack_radius;
                 if (coverage < bestCoverage || coverage == bestCoverage && score >= best) continue;

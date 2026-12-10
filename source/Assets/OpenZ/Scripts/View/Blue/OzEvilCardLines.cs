@@ -82,6 +82,12 @@ namespace OpenZ
                 new OzEvilCue("A bridge too far?", 0f, 1.66f), new OzEvilCue("I blew up three! On purpose!", 1.66f, 4.337f)),
             new OzEvilCardLine("evil_card_L18_2", "L18", "Wrong button? There is no wrong button!", 3.217f, 1.87f,
                 new OzEvilCue("Wrong button?", 0f, 1.26f), new OzEvilCue("There is no wrong button!", 1.26f, 3.217f)),
+            // the cue times (0.12 s before each sentence's first measured word) and the jolt (0.05 s before the stressed word) from the takes'
+            // measured words, as the lines above (evil_card_L10_2 stays on him: every level's second line).
+            new OzEvilCardLine("evil_card_L10_1", "L10", "Tonight, hell freezes over!", 2.817f, 1.35f,
+                new OzEvilCue("Tonight, hell freezes over!", 0f, 2.817f)),
+            new OzEvilCardLine("evil_card_L10_2", "L10", "Winter is coming... Freeze well!", 3.617f, 2.43f,
+                new OzEvilCue("Winter is coming...", 0f, 2.36f), new OzEvilCue("Freeze well!", 2.36f, 3.617f)),
         };
 
         /// <summary>

@@ -224,6 +224,7 @@ namespace OpenZ.Sim
             duelRules = rules.Copy(); DuelIsReplica = replica;
             MoveSpeed1996 = !rules.DisableMoveSpeed1996;
             DisableFortMegaMortar = rules.DisableFortMegaMortar;
+            ReplaceFortTurrets = rules.ReplaceFortTurrets;
             UseHeavy1996 = rules.UseHeavy1996 && rules.Allows(DuelUnitRoster.Heavy);
             ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);
             Bots.Clear(); Array.Clear(TechBonus, 0, TechBonus.Length);

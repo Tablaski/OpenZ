@@ -465,6 +465,7 @@ namespace OpenZ.Replay
                 classicMissileLauncher = world.ClassicMissileLauncher, heavy1996 = world.UseHeavy1996,
                 nerfedHowitzers = world.DuelNerfedHowitzers, friendlyFire = world.SkirmishFriendlyFire,
                 allForOne = world.SkirmishAllForOne, tankDamageEffects = OzBattleOptions.Damage(world), disableFortMegaMortar = world.DisableFortMegaMortar,
+                replaceFortTurrets = world.ReplaceFortTurrets,
                 playerBalancingAvailable = balancingAvailable,
                 playerBalancingEnabled = duel?.AppliesPlayerBalancing ?? (skirmish != null &&
                     (skirmish.BuildPercent.Any(percent => percent != 100) || skirmish.Extras.Any(unit => !string.IsNullOrEmpty(unit)) ||
@@ -527,7 +528,7 @@ namespace OpenZ.Replay
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
                 DuelReplica.ReplaySchema(game.level), OzForkVersion.Number,
                 world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player,
-                world.DisableFortMegaMortar);
+                world.DisableFortMegaMortar, world.ReplaceFortTurrets);
             var skirmish = world.DebugSkirmishRules;
             var duel = world.DuelConfiguration;
             string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :

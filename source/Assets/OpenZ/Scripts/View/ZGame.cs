@@ -99,6 +99,7 @@ namespace OpenZ
                     OzLevelStatics.NewWorld();
                     World = ZWorld.Create(st.text, mapJson, seed, false);
                     World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
+                    World.ReplaceFortTurrets = playback.Header.ReplaceFortTurrets;
                     World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
                     Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
                     Replay.Initialize(this, playback);
@@ -319,6 +320,7 @@ namespace OpenZ
             {
                 World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
                 World.DisableFortMegaMortar = !OzBattleOptions.SoloFortMegaMortar;
+                World.ReplaceFortTurrets = OzBattleOptions.SoloReplaceFortTurrets;
                 SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
                 soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
                 SoloAi2026 = OzAiSoloChoice.Level;

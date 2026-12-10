@@ -76,6 +76,7 @@ namespace OpenZ
         // crews_v1: a cannon on one of Zod's 4 fort turret spots (bfort.cpp:534-548) is drawn exactly on its tower pad, on the ring
         // mount (TowerMounts), never on the terrain under its sim centre (that was 3.7 m off the pad and inside the fort)
         int towerState, towerPad = -1, towerTries; Transform towerFort; Vector3 towerAxis;
+        int towerLocX, towerLocY;
         /// <summary>crews_v1: this cannon stands on a fort tower pad (BoardingView, SelectionOverlay, CombatView read it).</summary>
         public bool OnTower => towerState > 0 && towerFort;
         public Transform TowerFort => towerFort;
@@ -342,7 +343,7 @@ namespace OpenZ
             OzRockSolid.TurretLanding(Obj.Id, turret, tossFrom, ref tossTo, ref tossApex);                      // items 331 + 332: it lands on free ground (no rock), its arc clear of rocks
             tossed = turret; turret = null; tossed.SetParent(null, true);
             foreach (var r in tossed.GetComponentsInChildren<Renderer>()) r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-            tossAxis = Random.onUnitSphere; tossSpin = Random.Range(300f, 620f); tossT = 0; tossLanded = false; tossEasing = false;
+            tossAxis = Random.onUnitSphere; tossSpin = Random.Range(300f, 620f); tossT = 0; SetTossLanded(false); tossEasing = false;
             TossAimRest();                                                                           // open_fixes_2nov wreck_toss_landing: the pose it lands in now, the arc's end at its ground (UnitView.TossAim.cs)
             TossWholePlan();                                                                         // open_fixes_2nov update 1: the whole flight turns into that pose, the spin still slows into it (UnitView.TossWhole.cs)
             GunSpinNote(m, tossDur);                                                                 // 1.3 item 17: the check's record (View/UnitView.GunSpin.cs)
@@ -357,7 +358,7 @@ namespace OpenZ
             float k = Mathf.Clamp01(tossT / tossDur);
             var p = Vector3.Lerp(tossFrom, tossTo, k); p.y += 4f * tossApex * k * (1 - k);
             tossed.position = p;
-            if (k >= HeadOfferAt && tossHeadOffered != tossed) { tossHeadOffered = tossed; if (OzExpInGame.HeadApex(Obj, tossed, p)) { tossLanded = true; return; } }
+            if (k >= HeadOfferAt && tossHeadOffered != tossed) { tossHeadOffered = tossed; if (OzExpInGame.HeadApex(Obj, tossed, p)) { SetTossLanded(true); return; } }
             float easeLeft = tossDur - tossT;
             if (TossWholeStep(k)) { }                                                                    // open_fixes_2nov update 1: planned at the throw (UnitView.TossWhole.cs); else row 25's ease as before
             else if (!tossEasing && easeLeft > Mathf.Min(TossEaseSeconds, tossDur * TossEaseShare))
@@ -381,17 +382,50 @@ namespace OpenZ
             }
             if (k >= 1)
             {
-                tossLanded = true;
+                SetTossLanded(true);
                 OzTreeCrush.TurretFell(tossed, p, tossEaseRest, Obj);                                       // the trees it comes down on fall as it lands
                 tossed.rotation = tossEaseRest;
-                tossed.rotation = OzHeavyLanding.TurretRest(tossed, p, tossEaseRest, new Vector3((tossTo.x - tossFrom.x) / Mathf.Max(0.1f, tossDur), (tossTo.y - tossFrom.y - 4f * tossApex) / Mathf.Max(0.1f, tossDur), (tossTo.z - tossFrom.z) / Mathf.Max(0.1f, tossDur)));   // item 172: no snap: it tips onto its side, bounces a little, lies on the ground
-                if (!OzWaterLanding.Enter(tossed, "turret", new Vector3((tossTo.x - tossFrom.x) / Mathf.Max(0.1f, tossDur), -4f * tossApex / Mathf.Max(0.1f, tossDur), (tossTo.z - tossFrom.z) / Mathf.Max(0.1f, tossDur)), false, false))   // b27: into water = the shared rule (splash, rings, one sound, it rests partly under the surface)
-                    TossLanded(TossDustAt(p));                                                          // deaths_mech_v1: clang + dust + kick, only on screen; open_fixes_2nov: at the old landing height (UnitView.TossAim.cs)
+                float duration = Mathf.Max(0.1f, tossDur);
+                var velocity = (tossTo - tossFrom) / duration;
+                velocity.y -= 4f * tossApex / duration;
+                if (!HeadSolidLanding(p))
+                    tossed.rotation = OzHeavyLanding.TurretRest(tossed, p, tossEaseRest, velocity);
+                velocity.y = -4f * tossApex / duration;
+                if (!HeadSolidWet() && (HeadSolidDry() || !OzWaterLanding.Enter(tossed, "turret", velocity, false, false)))
+                    TossLanded(TossDustAt(p));
             }
         }
 
-        public void Hide() { AnticCancel("removed", true); death = Death.Gone; Live.Remove(this); if (tossed && !OzLavaMelt.PopWaits(tossed, null, true)) Destroy(tossed.gameObject); gameObject.SetActive(false); }   // level 7, kit LV5: a melting turret is destroyed when it is under
-        void OnDestroy() { AnticCancel("destroyed", true); Live.Remove(this); if (tossed) Destroy(tossed.gameObject); StopWreckFire(0.5f); }
+        public void Hide()
+        {
+            AnticCancel("removed", true);
+            death = Death.Gone;
+            Live.Remove(this);
+            if (tossed && !OzLavaMelt.PopWaits(tossed, null, true))
+            {
+                HeadRemoved(fading ? "wreck sank" : "view hidden");
+                Destroy(tossed.gameObject);
+            }
+            gameObject.SetActive(false);
+        }
+        void SetTossLanded(bool landed)
+        {
+            tossLanded = landed;
+            OzWreckTurretRest.Track(this, landed);
+        }
+
+        void OnDestroy()
+        {
+            AnticCancel("destroyed", true);
+            Live.Remove(this);
+            if (tossLanded) OzWreckTurretRest.Track(this, false);
+            if (tossed)
+            {
+                HeadRemoved("view destroyed");
+                Destroy(tossed.gameObject);
+            }
+            StopWreckFire(0.5f);
+        }
         /// <summary>v1.3: bumped whenever a unit view is shown, hidden or destroyed (OnEnable / OnDisable): ZGame.LiveViews rebuilds
         /// its list of shown views on the next read after a change, and never otherwise.</summary>
         public static int LiveVersion;
@@ -464,6 +498,9 @@ namespace OpenZ
         /// Deaths / removals keep their LateUpdate handling after CombatView (a unit removed this frame is skipped here).</summary>
         public static bool SyncInUpdate = true;
         int syncedFrame = -1;
+        int poseAttemptFrame = -1;
+        float deferredPoseTime;
+        float outsideSince = -1f;
         void Update()
         {
             if (!SyncInUpdate || Obj == null || death != Death.None || Obj.Destroyed) return;
@@ -487,15 +524,44 @@ namespace OpenZ
 
         void Sync(float dt)
         {
+            int frame = Time.frameCount;
+            if (poseAttemptFrame == frame) return;
+            poseAttemptFrame = frame;
+            if (!OzBattleViewCulling.Baseline && CanDeferPose())
+            {
+                if (outsideSince < 0f) outsideSince = Time.time;
+                if (Time.time - outsideSince >= 0.5f && ((frame + Obj.Id) & 1) != 0)
+                {
+                    deferredPoseTime += dt;
+                    if (OzPerfNumbers.DetailedCapture) OzBattleViewCulling.DeferredPoses++;
+                    return;
+                }
+            }
+            else outsideSince = -1f;
             long started = OzPerfNumbers.Now();
-            SyncPose(dt);
+            SyncPose(dt + deferredPoseTime);
+            deferredPoseTime = 0f;
             OzPerfNumbers.UnitViewDone(started);
+        }
+
+        bool CanDeferPose()
+        {
+            if (Obj.Kind != ZKind.Robot && Obj.Kind != ZKind.Vehicle || Obj.IsShuttle || Obj.Type == "crane" ||
+                Obj.Destroyed || Obj.KillAt >= 0 || Obj.AttackObject != null || Obj.DragonAiming ||
+                Time.time - LastFireAt < 2f || ReactingAny || Antic != null || exitGrowing || deathHoldUntil > Time.time ||
+                game.World.UnitTesting != null || Multiplayer.DuelRuntime.Active ||
+                !OzBattleViewCulling.CanCullPose(game, gameObject.layer)) return false;
+            var drawn = transform.position;
+            var simulation = game.CenterWorld(Obj, false);
+            simulation.y = drawn.y;
+            return OzBattleViewCulling.UnitOutside(drawn, simulation);
         }
 
         void SyncPose(float dt)
         {
             if (Obj.Destroyed) return;
-            if (towerState == 0 && Obj.Kind == ZKind.Cannon) ResolveTower();                          // crews_v1
+            if (towerState == 0 && Obj.Kind == ZKind.Cannon ||
+                towerState > 0 && (towerLocX != Obj.LocX || towerLocY != Obj.LocY)) ResolveTower();
             SetOwner(CaptureHold.Shown(Obj));                                                          // boarding_nb_v1 NB17: grey until the robot sits inside
             bool networkInterpolated = Multiplayer.DuelRuntime.TryVisualPosition(game, Obj, out var p);
             if (!networkInterpolated) p = game.CenterWorldSmooth(Obj);
@@ -716,6 +782,8 @@ namespace OpenZ
             if (s == 0 && ++towerTries < 120) return;
             towerState = s > 0 && towerFort ? 1 : -1;
             if (towerState < 0) { towerFort = null; return; }
+            towerLocX = Obj.LocX;
+            towerLocY = Obj.LocY;
             radius = 0f; weight = 0f; sepOffset = Vector3.zero;
             if (TryGetComponent<TeamPaint>(out var tp)) tp.FortPalette = true;                        // TG2: the fort's palette, not the field khaki
             if (transform.localScale.x > 0.9f) transform.localScale *= TowerMounts.CannonScaleFor(Obj.Type);   // a missile cannon smaller: its launcher inside the rim

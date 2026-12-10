@@ -72,7 +72,9 @@ namespace OpenZ.Multiplayer
                 var initialRules = localSkirmish.Rules;
                 initialRules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, 1) == 0;
                 initialRules.DisableFortMegaMortar = PlayerPrefs.GetInt(OzBattleOptions.SkirmishFortMegaMortarKey, 1) == 0;
-                if (initialRules.DisableMoveSpeed1996 || initialRules.DisableFortMegaMortar) localSkirmish.SetRules(LocalSkirmishHost, initialRules);
+                initialRules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, 0) != 0;
+                if (initialRules.DisableMoveSpeed1996 || initialRules.DisableFortMegaMortar || initialRules.ReplaceFortTurrets)
+                    localSkirmish.SetRules(LocalSkirmishHost, initialRules);
                 SelectSkirmishMap(initial, initial.Starts);
             }
             if (pendingPortfolioSelection != null)

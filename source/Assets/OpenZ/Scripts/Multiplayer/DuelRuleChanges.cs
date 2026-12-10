@@ -18,6 +18,7 @@ namespace OpenZ.Multiplayer
             add("Map", current.Map, next.Map);
             add("Opening orders (seconds)", current.PlanningSeconds, next.PlanningSeconds);
             add("Mega Howitzer", !current.DisableFortMegaMortar, !next.DisableFortMegaMortar);
+            add("Fort turret replacement", current.ReplaceFortTurrets, next.ReplaceFortTurrets);
             add(DuelRules.MoveSpeed1996Label, !current.DisableMoveSpeed1996, !next.DisableMoveSpeed1996);
             add("Territory bonus", current.TerritoryBonus, next.TerritoryBonus);
             add("Minimum build seconds", current.MinimumBuildSeconds, next.MinimumBuildSeconds);

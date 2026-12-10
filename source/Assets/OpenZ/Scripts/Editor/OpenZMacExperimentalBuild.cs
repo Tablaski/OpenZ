@@ -26,7 +26,7 @@ namespace OpenZ.EditorTools
     ///    1.2 and older: Intel 64-bit only (AskForIntel64); the Apple-chip Macs ran it through Rosetta 2;
     ///  * the Mac build module is used without a compile-time reference (its architecture setting is found by name), so this file
     ///    also compiles in an editor that has no Mac module installed;
-    ///  * output: release\OpenZ_&lt;tag&gt;_mac_EXPERIMENTAL\OpenZ.app (Apple chip only: _mac_applechip_EXPERIMENTAL), and NEXT to that
+    ///  * output: builds\experimental\OpenZ_&lt;tag&gt;_mac_EXPERIMENTAL\OpenZ.app (Apple chip only: _mac_applechip_EXPERIMENTAL), and NEXT to that
     ///    folder the build record OpenZ_&lt;tag&gt;_mac_EXPERIMENTAL_BUILD_INFO.txt. The header of EVERY program file in the app (the
     ///    executable, Frameworks, PlugIns) is read back: the record names each one's processor types and whether each slice carries a
     ///    signature, and the build counts as not usable when one of them lacks a processor type the build asked for or a signature;
@@ -50,9 +50,9 @@ namespace OpenZ.EditorTools
         static string ArchWant(MacArch a) => a == MacArch.Universal ? "arm64+x86_64" : a == MacArch.AppleChip ? "arm64" : "x86_64";
         static string ArchWords(MacArch a) => a == MacArch.Universal ? "Universal (Intel 64-bit + Apple chip)" : a == MacArch.AppleChip ? "Apple chip only (arm64)" : "Intel 64-bit only";
         static string Suffix(MacArch a) => a == MacArch.AppleChip ? "_mac_applechip_EXPERIMENTAL" : FolderSuffix;
-        static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L07_Volcanic", "L16_Jungle", "L17_CarPark", "L18_BridgeGame" };
+        static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L02_Desert", "L07_Volcanic", "L10_TheWall", "L16_Jungle", "L17_CarPark", "L18_BridgeGame" };
 
-        static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../../../.."));
+        static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
         static bool ModuleSeen => BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneOSX);
 
         [MenuItem("OpenZ/Mac experimental/1 Switch the editor to macOS", false, 60)]
@@ -137,7 +137,7 @@ namespace OpenZ.EditorTools
             UnityEditor.SceneManagement.EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
             DateTime now = DateTime.Now;
             string tag = OzVersion.Tag(now);
-            string relRoot = Path.Combine(JobRoot, "release");
+            string relRoot = Path.Combine(JobRoot, "builds", "experimental");
             string dir = Path.Combine(relRoot, "OpenZ_" + tag + Suffix(want));
             string record = dir + "_BUILD_INFO.txt";
             Directory.CreateDirectory(relRoot);
@@ -176,7 +176,7 @@ namespace OpenZ.EditorTools
             try
             {
                 PlayerSettings.companyName = OpenZReleaseBuild.ReleaseCompany;
-                PlayerSettings.bundleVersion = tag;
+                PlayerSettings.bundleVersion = OzForkVersion.Number;
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, MacBundleId);
                 OpenZReleaseBuild.Building = true;
                 rep = BuildPipeline.BuildPlayer(opts);
@@ -217,7 +217,7 @@ namespace OpenZ.EditorTools
             info.AppendLine("usable: " + (usable ? "yes" : "NO"));
             info.AppendLine($"time: {now:yyyy-MM-dd HH:mm}  duration: {s.totalTime}");
             info.AppendLine($"errors: {s.totalErrors}, warnings: {s.totalWarnings}");
-            info.AppendLine($"options: {s.options} (non-development), define {OpenZReleaseBuild.Define}, company {OpenZReleaseBuild.ReleaseCompany}, bundle id {MacBundleId}, bundleVersion {tag} (restored to '{oldCompany}' / '{oldId}' / '{oldVersion}')");
+            info.AppendLine($"options: {s.options} (non-development), define {OpenZReleaseBuild.Define}, company {OpenZReleaseBuild.ReleaseCompany}, bundle id {MacBundleId}, bundleVersion {OzForkVersion.Number} (restored to '{oldCompany}' / '{oldId}' / '{oldVersion}')");
             info.AppendLine("scenes: " + string.Join(", ", scenes.Select(Path.GetFileNameWithoutExtension)));
             info.AppendLine($"target: {s.platform}, asked for {ArchWords(want)} ({archNote})");
             info.AppendLine("executable header: " + arch);

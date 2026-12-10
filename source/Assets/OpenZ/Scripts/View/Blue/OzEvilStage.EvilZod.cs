@@ -197,7 +197,7 @@ namespace OpenZ
                         break;
                     }
                 case "pump_gun": PumpStart(); ezLook = LookMode.Gun; break;                              // one small pump (its sound on the slide's two stops)
-                default: if (!L18EvilZodBeat(b)) Debug.LogWarning("[EvilZod] unknown EvilZod beat " + b.beat); break;
+                default: if (!L18EvilZodBeat(b) && !L10EvilZodBeat(b)) Debug.LogWarning("[EvilZod] unknown EvilZod beat " + b.beat); break;
             }
         }
         void SetHand(bool right, HandMode m) { if (right) { ezR = m; ezRAt = clock; } else { ezL = m; ezLAt = clock; } }
@@ -222,7 +222,7 @@ namespace OpenZ
                 ezBreath += dt;
             }
             ApplyYaw(ez, ezYaw);
-            if (!TickLavaWalkTake(rig, dt)) rig.ResetToRest();                                           // level 7: he walks; everywhere else the rest pose
+            if (!TickLavaWalkTake(rig, dt) && !TickL10StormTake(rig, dt)) rig.ResetToRest();                                           // level 7: he walks; everywhere else the rest pose
             float breath = Mathf.Sin(ezBreath * 1.15f);
             rig.Crouch(ezCrouch, ezBack, ezBow);
             rig.Lean(ezLean + 0.6f * breath + GunLean(), 0f, ezTwist);
@@ -345,7 +345,7 @@ namespace OpenZ
                 case HandMode.PointSk:
                     {
                         Vector3 sh = (right ? rig.ArmR : rig.ArmL).position; Vector3 skHead = SkHeadWorld;
-                        pole = up * 0.3f + rgt * s * 0.7f; smooth = 0.16f; palm = Vector3.down; return sh + (skHead - sh).normalized * (reach * 0.86f);
+                        pole = up * 0.3f + rgt * s * 0.7f; smooth = 0.16f; palm = Vector3.down; if (L10PointSk(right, sh, skHead, reach, ref pole, ref palm, out var p10)) return p10; return sh + (skHead - sh).normalized * (reach * 0.86f);   // 1.6 kit l10_briefings polish28: level 10's point in front of him
                     }
                 case HandMode.Shoo:
                     {   // the right hand flicks from the chest out toward the sidekick (his right, +x: the sidekick stands screen left of him) and

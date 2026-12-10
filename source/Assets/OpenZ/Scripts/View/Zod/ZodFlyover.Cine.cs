@@ -142,7 +142,7 @@ namespace OpenZ
             }
         };
 
-        public static ZodShotList For(string level) { EnsureFile(); if (BlueSide) return ForBlue(level); return OzCity.IsBridgeGame(level) ? BridgeGame(false) : level == "L17" ? L17 : level == "L16" ? L16 : OzVolcanic.Is(level) ? L07 : L02; }   // a level played as blue: its blue list (ZodFlyover.Blue.cs)
+        public static ZodShotList For(string level) { EnsureFile(); if (BlueSide) return ForBlue(level); return OzCity.IsBridgeGame(level) ? BridgeGame(false) : level == "L17" ? L17 : level == "L16" ? L16 : OzVolcanic.Is(level) ? L07 : L10For(level) ?? L02; }   // a level played as blue: its blue list (ZodFlyover.Blue.cs)
 
         // ---------------------------------------------------------------------------------------- the tuned data file
         public const string JsonPath = "OpenZ/Zod/briefing_shots";
@@ -463,7 +463,7 @@ namespace OpenZ
                 }
             var s = cine[i];
             float u = Mathf.Clamp01((t - s.start) / Mathf.Max(0.05f, s.dur));
-            if (!L18DronePut(s.name, u, s.dur, s.home)) Put(Eval(s, u), s.home && u >= 0.9999f, s.floor);   // 1.5 level18_briefings: a shot with a drone path is flown along it (ZodFlyover.L18Drone.cs)
+            if (!L10Put(s.name, u, s.dur, s.home) && !L18DronePut(s.name, u, s.dur, s.home)) Put(Eval(s, u), s.home && u >= 0.9999f, s.floor);   // 1.5 level18_briefings: a shot with a drone path is flown along it (ZodFlyover.L18Drone.cs)
             L16Danger(s.name, t - s.start, s.dur, hold);
             BriefGrade(i == cine.Count - 1 ? 1f - CineEase(ZodCineEase.InOut, u) : 1f);
             float a = 0f;

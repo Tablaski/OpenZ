@@ -6,8 +6,7 @@ using UnityEngine;
 namespace OpenZ
 {
     /// <summary>
-    /// The battlefield screen's DIFFICULTY row and the OPTIONS row have four buttons,
-    /// EASY | MEDIUM | HARD | MAYHEM (UI/OpenZMainMenu.DeployBar.cs, UI/OpenZMainMenu.cs); the C key steps EASY, MEDIUM, HARD, MAYHEM, EASY.
+    /// The battlefield screen offers EASY, MEDIUM, HARD and MAYHEM for the 1996 AI. The C key cycles the visible choices.
     /// The choice is saved at once (OpenZDifficulty.Choice: oz_difficulty, plus oz_mayhem for MAYHEM). The rules and the computer play MAYHEM
     /// as HARD; the fog of war is on in a MAYHEM match only (View/OzFogOfWar.cs WhyOff). Checks: Editor/OzV14MayhemCheck.cs.
     /// </summary>
@@ -28,8 +27,7 @@ namespace OpenZ
         public void ProofDifficultyKey() => DifficultyKey();
         /// <summary>The battlefield screen's lit DIFFICULTY button(s) by name ("CpuMayhem"; "" none; " + " between two).</summary>
         public string ProofDifficultyLit => Lit(("CpuEasy", cpuEasy), ("CpuMedium", cpuMedium), ("CpuHard", cpuNormal), ("CpuMayhem", cpuMayhem));
-        /// <summary>The OPTIONS row's lit button(s) by name.</summary>
-        public string ProofOptDifficultyLit => Lit(("OptEasy", optEasy), ("OptMedium", optMedium), ("OptHard", optNormal), ("OptMayhem", optMayhem));
+        public bool ProofMainOptionsHasNoDifficulty => optMainPage && !optMainPage.Find("CpuLabel") && !optMainPage.Find("OptMayhem");
         /// <summary>The DIFFICULTY block's hint as shown.</summary>
         public string ProofDifficultyHint => cpuHint != null ? cpuHint.text : "";
         /// <summary>DIFFICULTY button i of the battlefield screen (0 EASY, 1 MEDIUM, 2 HARD, 3 MAYHEM); null when it is not built.</summary>

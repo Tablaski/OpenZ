@@ -27,7 +27,6 @@ namespace OpenZ
         // side panels next to the list: options / controls (the pause menu's 460 x 560 plates) and credits
         public const float SideX = 620, SideY = 260, SideW = 460, SideH = 560;
         public const float CreditsX = 620, CreditsY = 150, CreditsW = 1000, CreditsH = 780, CreditsHeader = 44, CreditsPad = 28, CreditsBody = 13;
-        public const float CpuRowLabelY = 64, CpuRowY = 82, CpuRowH = 44, CpuRowHintY = 136;
 
         // ---- level select (guide 9.15)
         public const float SelEyebrowX = 120, SelEyebrowY = 92, SelTitleX = 118, SelTitleY = 116, SelTitleSize = 44;

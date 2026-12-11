@@ -195,12 +195,15 @@ namespace OpenZ.Sim
                 enemy.IsFortDefender || enemy.IsMinion || enemy.Stunned || !world.CanCaptureFlag(enemy.Owner, flag))
                 return double.PositiveInfinity;
             double dx = flag.CenterX - enemy.CenterX, dy = flag.CenterY - enemy.CenterY;
+            if (AfterOpening && ApproachingCapture(enemy, flag))
+                return SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
             double observed = ObservedApproachArrival(enemy, flag, out double confidence, capture: true);
             if (double.IsFinite(observed) && confidence >= .72) return observed;
-            if (!world.UseAi2026ObservedApproaches && !sight.HasLimitedInformation && (ApproachingCapture(enemy, flag) ||
-                enemy.Waypoints.Count != 0 && enemy.Waypoints[0] is { mode: WpMode.Move or WpMode.ForceMove } move &&
-                Math.Abs(move.x - flag.CenterX) * 2 < enemy.WidthPix + flag.WidthPix &&
-                Math.Abs(move.y - flag.CenterY) * 2 < enemy.HeightPix + flag.HeightPix))
+            if (!AfterOpening && !world.UseAi2026ObservedApproaches && !sight.HasLimitedInformation &&
+                (ApproachingCapture(enemy, flag) ||
+                 enemy.Waypoints.Count != 0 && enemy.Waypoints[0] is { mode: WpMode.Move or WpMode.ForceMove } move &&
+                 Math.Abs(move.x - flag.CenterX) * 2 < enemy.WidthPix + flag.WidthPix &&
+                 Math.Abs(move.y - flag.CenterY) * 2 < enemy.HeightPix + flag.HeightPix))
                 return SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
             if (!contacts.TryGetValue(enemy.Id, out var motion)) return double.PositiveInfinity;
             double speed = Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy);
@@ -218,7 +221,9 @@ namespace OpenZ.Sim
         {
             order = default;
             eta = TimeToFire(unit, enemy, double.PositiveInfinity);
-            if (double.IsFinite(eta) && (unit.WithinAttackRadius(enemy) && !ShouldWithdraw(unit, enemy) ||
+            if (double.IsFinite(eta) &&
+                (unit.WithinAttackRadius(enemy) && !ShouldWithdraw(unit, enemy) &&
+                    (!AfterOpening || CanCommitAttack(unit, enemy)) ||
                 eta <= arrival && !enemy.IsMoving && CanCommitAttack(unit, enemy)) &&
                 TimeBeforeNeutralized(unit, enemy) > eta + unit.AttackSpeed)
             {
@@ -284,11 +289,31 @@ namespace OpenZ.Sim
 
         bool CanMeetFlagAttacker(ZObject unit, ZObject enemy, ZObject flag, int x, int y, double travel, double arrival)
         {
-            if (!world.UseAi2026TacticalGroups || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) return true;
+            if (!AfterOpening)
+            {
+                if (!world.UseAi2026TacticalGroups || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) return true;
+                int rushReach = enemy.RangeTo(unit) + Math.Min(18, enemy.DamageRadius / 3);
+                if (ZAiGeometry.DistanceSquared(flag, x, y) > (long)rushReach * rushReach ||
+                    CalibrateForecast(unit, enemy, Engagement(unit, enemy, assessDuel: false)) >= tuning.HoldRatio) return true;
+                return HasTimelyFireCover(unit, enemy, Math.Min(8, Math.Max(travel, arrival) + TimeBeforeNeutralized(unit, enemy)));
+            }
+            if (!unit.CanAttackObject(enemy)) return false;
+            if (!CanFireAtFlagInTime(unit, enemy, flag, x, y, travel, arrival)) return false;
+            if (!enemy.CanAttackObject(unit)) return true;
             int reach = enemy.RangeTo(unit) + Math.Min(18, enemy.DamageRadius / 3);
-            if (ZAiGeometry.DistanceSquared(flag, x, y) > (long)reach * reach ||
-                CalibrateForecast(unit, enemy, Engagement(unit, enemy, assessDuel: false)) >= tuning.HoldRatio) return true;
-            return HasTimelyFireCover(unit, enemy, Math.Min(8, Math.Max(travel, arrival) + TimeBeforeNeutralized(unit, enemy)));
+            if (ZAiGeometry.DistanceSquared(flag, x, y) > (long)reach * reach) return true;
+            if (ZAiCombat.Exchange(unit, enemy, level >= ZBotDifficulty.Skilled) >= tuning.HoldRatio)
+                return true;
+            return HasTimelyFireCover(unit, enemy, arrival, flag, x, y, travel);
+        }
+
+        bool CanFireAtFlagInTime(ZObject unit, ZObject enemy, ZObject flag, int x, int y, double travel, double arrival)
+        {
+            int range = unit.RangeTo(enemy);
+            return Math.Max(travel, unit.AiWeaponWait) <= arrival + ZConst.TICK &&
+                ZAiGeometry.DistanceSquared(flag, x, y) <= (long)range * range &&
+                !world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) &&
+                (!unit.LosActive || world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), flag.CenterX, flag.CenterY, 0));
         }
 
         bool CanHoldTerritory(ZObject unit, ZObject flag, int x, int y, double travel)
@@ -325,10 +350,25 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool HasTimelyFireCover(ZObject unit, ZObject enemy, double usefulBy)
+        bool HasTimelyFireCover(ZObject unit, ZObject enemy, double usefulBy, ZObject flag = null,
+            int postX = 0, int postY = 0, double travel = 0)
         {
             double damagePerSecond = ExpectedCombatFirepower(unit, enemy);
             double required = ExpectedCombatFirepower(enemy, unit) * 1.25;
+            if (flag != null)
+            {
+                required = Math.Max(required, ExpectedCombatFirepower(enemy, unit) *
+                    enemy.Health / Math.Max(1, unit.Health));
+                foreach (var member in unit.Minions)
+                {
+                    if (!Alive(member) || member.Stunned || !member.CanAttackObject(enemy)) continue;
+                    double eta = travel + Math.Max(0, ZAiGeometry.Distance(member, unit) - 24) /
+                        Math.Max(1, member.AiTravelSpeed);
+                    if (!CanFireAtFlagInTime(member, enemy, flag, postX, postY, eta, usefulBy)) continue;
+                    damagePerSecond += ExpectedCombatFirepower(member, enemy);
+                }
+                if (damagePerSecond >= required) return true;
+            }
             foreach (var ally in allies)
             {
                 if (ally.IsMinion || !ProvidesFireSupport(ally, unit, enemy) ||
@@ -511,12 +551,15 @@ namespace OpenZ.Sim
                 int limit = Math.Min(mainEffort ? 5 : 3, budget - nextFrontScreen.Count - (axes - i - 1));
                 bool armor = axis.Contact?.Kind == ZKind.Vehicle && axis.Contact.DamageIsMissile;
                 int minimum = armor || axis.Threat != null && axis.Threat.attack_damage_radius >= 45 ? 2 : 1;
+                int first = nextFrontScreen.Count;
                 double cover = 0;
                 for (int slot = 0; slot < limit && (slot < minimum || cover < axis.Pressure * 1.15); slot++)
                 {
                     if (!AddScreenUnit(axis.Flag, axis.Contact, axis.Threat, slot, out double power)) break;
                     cover += power;
                 }
+                if (AfterOpening && flagThreats.ContainsKey(axis.Flag) && cover < axis.Pressure * 1.15)
+                    nextFrontScreen.RemoveRange(first, nextFrontScreen.Count - first);
             }
             ReplaceScreen();
         }
@@ -554,6 +597,9 @@ namespace OpenZ.Sim
                 if (!double.IsFinite(travel) || !CanShiftTerritorialCover(unit, flag, x, y, travel) ||
                     EvaluateRouteDamage(unit, x, y, travel + unit.AttackSpeed, false, out _, out _, arrival: travel) >=
                         unit.Health * .35) continue;
+                if (AfterOpening && flagThreats.TryGetValue(flag, out var interception) &&
+                    (!unit.CanAttackObject(interception.Enemy) ||
+                        !CanFireAtFlagInTime(unit, interception.Enemy, flag, x, y, travel, interception.Arrival))) continue;
                 double strength = ZAiCombat.Power(unit) * ScreenMatchup(unit.AttackRadius, unit.MoveSpeed, threat);
                 if (contact != null)
                 {

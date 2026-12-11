@@ -78,24 +78,37 @@ namespace OpenZ.Sim
         /// <summary>DV206: how long the crane works at its stop: Zod's drive from here straight to the bridge's centre and back out (the
         /// same tile speeds as ProcessMove: road 1.689, water 0.7, ground 1, never 0), at least ZWorld.CraneFixSeconds, at most
         /// ZWorld.CraneLandEndMaxSeconds.</summary>
-        internal double CraneLandEndHold(ZObject t)
+        internal double CraneLandEndHold(ZObject t) =>
+            Math.Max(ZWorld.CraneFixSeconds, Math.Min(ZWorld.CraneLandEndMaxSeconds, CraneBridgeRoundTrip(t, CenterX, CenterY)));
+
+        internal double CraneBridgeRoundTrip(ZObject t, int x, int y)
         {
             if (!t.GetCraneCenter(out int cx, out int cy)) return ZWorld.CraneFixSeconds;
             double sp = MoveSpeed * DamagedSpeed();
-            int dx = cx - CenterX, dy = cy - CenterY, n = Math.Max(Math.Abs(dx), Math.Abs(dy));
+            int dx = cx - x, dy = cy - y, n = Math.Max(Math.Abs(dx), Math.Abs(dy));
             if (sp <= 0 || n == 0) return ZWorld.CraneFixSeconds;
             double len = Math.Sqrt((double)dx * dx + (double)dy * dy), step = len / n, sum = 0;
             var pa = World.Pathing;
             for (int i = 0; i < n; i++)
             {
-                int px = CenterX + (int)Math.Floor(dx * (i + 0.5) / n), py = CenterY + (int)Math.Floor(dy * (i + 0.5) / n);
+                int px = x + (int)Math.Floor(dx * (i + 0.5) / n), py = y + (int)Math.Floor(dy * (i + 0.5) / n);
                 double tile = World.Map.TileWalkSpeed(px, py);
                 if (pa != null && pa.Enabled) tile = pa.SafeTileSpeed(this, tile);
                 if (tile <= 0) tile = ZConst.WATER_SPEED;
                 sum += step / (sp * tile);
             }
-            sum *= 2;                                                                                // in to the centre and back out
-            return Math.Max(ZWorld.CraneFixSeconds, Math.Min(ZWorld.CraneLandEndMaxSeconds, sum));
+            return sum * 2;
+        }
+
+        internal bool TryGetCraneWorkEntrance(ZObject target, out int x, out int y)
+        {
+            if (!target.GetCraneEntrance(out x, out y, out int otherX, out int otherY)) return false;
+            if (CraneLandEndOn(target) && CraneLandEndPick(target, out int dryX, out int dryY))
+                (x, y) = (dryX, dryY);
+            else if ((long)(LocX - x) * (LocX - x) + (long)(LocY - y) * (LocY - y) >=
+                (long)(LocX - otherX) * (LocX - otherX) + (long)(LocY - otherY) * (LocY - otherY))
+                (x, y) = (otherX, otherY);
+            return true;
         }
 
         /// <summary>DV206, ProcessCraneRepairWP at the stop (stage GotoEntrance reached, bridge t destroyed): the work starts here; true = done.</summary>

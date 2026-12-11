@@ -39,8 +39,11 @@ namespace OpenZ.Sim
         ZAiTeamPlay.Threat homeThreat;
         ZObject respondingTo;
         double respondAt;
+        double fortResponseDeadline = double.PositiveInfinity;
         (ZObject Front, Team Owner, ZObject Secondary, ZObject Threat) lastProductionContext;
+        bool AfterOpening => world.Time + 1e-6 >= InitialRushEnd;
         bool EmergencyAtHome => homeThreatened &&
+            (!AfterOpening || ZAiTeamPlay.OrderThreatensFort(homeThreat.Enemy, home)) &&
             (level < ZBotDifficulty.Skilled || homeThreat.Deadline <= 16);
 
         internal ZAi2026(ZWorld world, Team team, int seed, ZBotDifficulty level)
@@ -52,7 +55,7 @@ namespace OpenZ.Sim
             tuning = ZAiTuning.For(level);
             if (CanUseCombatTables) ZAi2026CombatTables.Warm();
             sight = new ZAiSight(world, team);
-            orders = new ZAiOrders(world, team, tuning);
+            orders = new ZAiOrders(world, team, tuning, CanSwitchFromCombatToCapture);
             teamPlay = new ZAiTeamPlay(world, team);
             double openingSpread = level switch
             {
@@ -87,25 +90,8 @@ namespace OpenZ.Sim
             StopWithdrawalsUnderFire();
             BeginIsolationCycle();
 
-            // Priority is execution order. Accepted orders and deliberate holds reserve units for this cycle.
-            PlanDefenseAndOpening();
-            PlanCoordinatedCombat();
-            ReviewAdvancesAndCaptures();
-            PlanStrategicMissions();
-            PlanHitAndRun();
-            PlanRemainingUnits();
+            PlanUnitOrders();
             ReviewProduction();
-        }
-
-        void PlanDefenseAndOpening()
-        {
-            if (level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
-            ChooseDefense();
-            TakeImmediateFortOpening();
-            CoverRetreatingVehicle();
-            if (EmergencyAtHome || defenseFort != home) RespondToDefense();
-            ReviewActiveHitAndRun();
-            if (InitialRush) PlanInitialRush();
         }
 
         void PlanCoordinatedCombat()
@@ -131,7 +117,7 @@ namespace OpenZ.Sim
         void ReviewAdvancesAndCaptures()
         {
             DefendThreatenedFlag();
-            if (!EmergencyAtHome && defenseFort == home) RespondToDefense();
+            if (!AfterOpening && !EmergencyAtHome && defenseFort == home) RespondToDefense();
             foreach (var unit in units)
             {
                 if (!CanPlanUnit(unit)) continue;
@@ -153,41 +139,15 @@ namespace OpenZ.Sim
                 nextStrategy = world.Time + tuning.Strategy;
                 EvaluateStrategy();
             }
-            PlanFortMissions();
+            if (!AfterOpening) ReviewCommittedAssaults();
+            if (!WinningEndgame) PlanFortRush();
+            PlanEndgamePriorities();
             PlanMapObjectives();
             if (EmergencyAtHome) return;
             // In an emergency, Zod already reviewed security before the map objectives.
             if (level == ZBotDifficulty.Zod) PlanFortSecurity();
             if (world.UseAi2026TacticalGroups && level >= ZBotDifficulty.Alright)
                 RedeploySurplusFortDefense();
-        }
-
-        void PlanFortMissions()
-        {
-            ReviewCommittedAssaults();
-            PlanFortRush();
-            bool expert = level == ZBotDifficulty.Zod;
-            bool immediateFinish = expert && PlanEndgame(6);
-            if (!expert)
-            {
-                PlanFortSecurity();
-                TryTakeOpenFort();
-            }
-            // These orders can consume actors before the extended victory search.
-            if (tuning.AdvancedTacticChance > 0)
-            {
-                ManageCrewSortie();
-                TryDiversion();
-            }
-            if (tuning.SalvageChance > 0) PlanSalvage();
-            if (!expert) return;
-            if (!immediateFinish)
-            {
-                PlanGrenadeClaims();
-                if (!PlanEndgame(18)) TryTakeOpenFort();
-            }
-            PlanRangedFinish();
-            if (EmergencyAtHome) PlanFortSecurity();
         }
 
         void PlanMapObjectives()
@@ -245,7 +205,9 @@ namespace OpenZ.Sim
                 }
                 if (!sight.CanSee(o.CenterX, o.CenterY, o.IsMobile)) continue;
                 if (world.UseAi2026GrenadeTactics && o.Type == "grenades" && o.Grenades > 0) observedCrates.Add(o);
-                if (o.Type == "flag" || o.Type == "grenades" || o.Type == "repair" || o.IsBridge || o.CanBeEntered() || o.IsProducer)
+                if (o.Type == "flag" || o.Type == "grenades" || o.IsBridge || o.CanBeEntered() || o.IsFort ||
+                    o.IsProducer || o.Type == "repair" || AfterOpening && IsTerritorialBuilding(o) &&
+                    (o.Type != "radar" || world.EffectiveRadarLoss != OpenZ.Multiplayer.RadarLossRule.Off))
                     objectives.Add(o);
                 if (o.Owner == Team.Neutral || (!o.IsUnit && o.Kind != ZKind.Building)) continue;
                 if (o.IsUnit || o.IsFort) enemies.Add(o);
@@ -279,6 +241,9 @@ namespace OpenZ.Sim
                     own = forecast;
             }
             if (level == ZBotDifficulty.Zod) own = WarnOfFortApproach(own);
+            var confirmed = AfterOpening ? ZAiTeamPlay.FortThreat(home, enemies, requireOrder: true) : default;
+            if (confirmed.Enemy != null) own = confirmed;
+            fortResponseDeadline = confirmed.Enemy == null ? double.PositiveInfinity : Math.Max(0, confirmed.Deadline - 1);
             homeThreat = own;
             var help = teamPlay.Relief(forts, enemies, tuning, Occasion);
             homeThreatened = own.Enemy != null;
@@ -286,11 +251,16 @@ namespace OpenZ.Sim
             defenseFort = home;
             defenseThreat = own.Enemy;
             double defenseUrgency = own.Urgency;
-            if (help.Enemy != null && (own.Enemy == null || world.SkirmishAllForOne && help.Urgency > own.Urgency * 1.2))
+            bool ownDefenseRequired = AfterOpening ? confirmed.Enemy != null : own.Enemy != null;
+            if (help.Enemy != null && (!AfterOpening || ZAiTeamPlay.OrderThreatensFort(help.Enemy, help.Fort)) &&
+                (!ownDefenseRequired || world.SkirmishAllForOne && help.Urgency > own.Urgency * 1.2))
             {
                 defenseFort = help.Fort;
                 defenseThreat = help.Enemy;
                 defenseUrgency = help.Urgency;
+                var confirmedRelief = AfterOpening ? ZAiTeamPlay.FortThreat(help.Fort, enemies, requireOrder: true) : default;
+                if (confirmedRelief.Enemy != null)
+                    fortResponseDeadline = Math.Min(fortResponseDeadline, Math.Max(0, confirmedRelief.Deadline - 1));
             }
             int maxDefenders = level >= ZBotDifficulty.Skilled ? 4 : level == ZBotDifficulty.Alright ? 3 : 2;
             defenseCommitment = Math.Min(maxDefenders, 1 + (int)defenseUrgency);
@@ -438,6 +408,8 @@ namespace OpenZ.Sim
                 (!CanOrderFortEntry(unit, target) || !target.GetCreationMovePoint(out x, out y))) return false;
             if (mode == WpMode.Move && !CanMoveToObjective(unit, target, x, y, urgent)) return false;
             if (mode == WpMode.Attack && !CanAttackObjective(unit, target, x, y, urgent)) return false;
+            if (AfterOpening && mode == WpMode.CraneRepair && target.IsBridge && !CanSafelyReopenBridge(unit, target, out _))
+                return false;
             var wp = new ZWaypoint { mode = mode, refId = target.Id, x = x, y = y,
                 attackTo = mode == WpMode.Attack };
             if (urgent || !mayGroup || level == ZBotDifficulty.Noob ||
@@ -484,7 +456,8 @@ namespace OpenZ.Sim
             if (UnsupportedRobotChase(unit, target)) return false;
             bool approaching = !urgent && !unit.WithinAttackRadius(target);
             if (approaching && RepeatsStoppedApproach(unit, target.Id, x, y)) return false;
-            if (target.IsProducer && !target.IsFort && !CanBombardFactory(unit, target)) return false;
+            if ((AfterOpening ? IsTerritorialBuilding(target) : target.IsProducer && !target.IsFort) &&
+                !CanBombardSafely(unit, target)) return false;
             if (!approaching || !target.IsMobile || target.WithinAttackRadius(unit)) return true;
             var (fireX, fireY) = FiringApproach(unit, target);
             return ThreatAlongMove(unit, fireX, fireY, includeFixed: false) == null;

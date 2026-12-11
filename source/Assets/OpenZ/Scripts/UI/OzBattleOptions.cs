@@ -18,7 +18,7 @@ namespace OpenZ
         internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
         internal const string SkirmishMoveSpeed1996Key = "oz_vk_skirmish_move_speed_1996";
         internal const string HostedMoveSpeed1996Key = "oz_vk_hosted_move_speed_1996";
-        internal const string MoveSpeed1996Help = "After an enemy shot targets a unit, even if it misses, a new move order boosts speed and pauses automatic fire. Both effects end when the boost expires or enough time passes without another enemy shot.";
+        internal const string MoveSpeed1996Help = "A new move after enemy fire briefly boosts speed and pauses automatic fire. A robot leaving its squad also speeds up toward the nearby flag or empty gun.";
         internal const string AutoDebugHelp = "Begin recording gameplay as soon as the match starts and capture the opening for Debug reports.";
 
         internal const string SoloHowitzerKey = "oz_vk_solo_howitzer_unprecision";

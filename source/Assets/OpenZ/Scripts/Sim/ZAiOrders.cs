@@ -10,9 +10,10 @@ namespace OpenZ.Sim
         readonly ZWorld world;
         readonly Team team;
         readonly ZAiTuning tuning;
+        readonly Func<ZObject, ZObject, bool> canSwitchToCapture;
         readonly Dictionary<int, int> assigned = new();
         readonly HashSet<int> reserved = new();
-        readonly Dictionary<int, double> lastWaypoint = new Dictionary<int, double>();
+        readonly Dictionary<int, (double At, int AttackTarget)> lastWaypoint = new();
         readonly List<int> expired = new List<int>();
         readonly ZWaypoint[] command = new ZWaypoint[1];
         readonly List<ZWaypoint> detourOrders = new();
@@ -22,9 +23,10 @@ namespace OpenZ.Sim
         internal int Actions { get; private set; }
         internal double FirstActionAt { get; private set; } = -1;
         internal IReadOnlyDictionary<int, int> Assigned => assigned;
-        internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning)
+        internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning, Func<ZObject, ZObject, bool> canSwitchToCapture = null)
         {
             this.world = world; this.team = team; this.tuning = tuning;
+            this.canSwitchToCapture = canSwitchToCapture;
         }
 
         int ObjectiveClaim(ZObject unit)
@@ -80,8 +82,16 @@ namespace OpenZ.Sim
             nextCleanup = world.Time + 10;
             expired.Clear();
             foreach (var entry in lastWaypoint)
-                if (world.Time - entry.Value >= tuning.OrderCooldown) expired.Add(entry.Key);
+                if (world.Time - entry.Value.At >= tuning.OrderCooldown) expired.Add(entry.Key);
             foreach (int id in expired) lastWaypoint.Remove(id);
+        }
+
+        internal ZObject RecentAttackTarget(ZObject unit)
+        {
+            if (world.Time - unit.LastUnitAttackAt < tuning.OrderCooldown)
+                return world.GetAny(unit.LastUnitAttackId);
+            return lastWaypoint.TryGetValue(unit.Id, out var previous) && world.Time - previous.At < tuning.OrderCooldown
+                ? world.GetAny(previous.AttackTarget) : null;
         }
 
         void Record()
@@ -161,10 +171,16 @@ namespace OpenZ.Sim
         {
             if (!CanReplaceWaypoint(unit))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
+            if (wp.mode == WpMode.Attack && world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off &&
+                world.Get(wp.refId)?.Type == "radar")
+                return TraceOrder(unit, wp, reason, "Radar loss has no effect in this mode");
+            if (wp.mode == WpMode.Move && world.Get(wp.refId) is { Type: "flag" } flag &&
+                canSwitchToCapture != null && !canSwitchToCapture(unit, flag))
+                return TraceOrder(unit, wp, reason, "Keep the active engagement instead of a contested capture");
             if (unit.Waypoints.Count > 0)
             {
-                if (!urgent && lastWaypoint.TryGetValue(unit.Id, out double last) &&
-                    world.Time - last < tuning.OrderCooldown) return TraceOrder(unit, wp, reason, "Order cooldown");
+                if (!urgent && lastWaypoint.TryGetValue(unit.Id, out var last) &&
+                    world.Time - last.At < tuning.OrderCooldown) return TraceOrder(unit, wp, reason, "Order cooldown");
                 var next = unit.Waypoints[0];
                 if (next.mode == wp.mode && next.refId == wp.refId &&
                     (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16))
@@ -184,7 +200,7 @@ namespace OpenZ.Sim
 
         bool MarkWaypointApplied(ZObject unit, ZWaypoint wp, string reason)
         {
-            lastWaypoint[unit.Id] = world.Time;
+            lastWaypoint[unit.Id] = (world.Time, wp.mode is WpMode.Attack or WpMode.Agro ? wp.refId : -1);
             Reserve(unit.Id);
             world.DebugAiOrder?.Invoke(unit, reason);
             return TraceOrder(unit, wp, reason, "Order applied", true);
@@ -214,6 +230,15 @@ namespace OpenZ.Sim
             return true;
         }
 
+        internal bool DenyProduction(ZObject factory)
+        {
+            if (!world.StopBuilding(team, factory)) return false;
+            factory.ProductionDeniedOnCapture = true;
+            Record();
+            world.DebugDecision?.Invoke(factory, "AI 2026", "Cancel production and queue before flag loss");
+            return true;
+        }
+
         internal bool PlaceCannon(ZObject factory, int x, int y, int index)
         {
             if (world.PlaceCannon(team, factory, x, y, index) == null) return false;
@@ -234,7 +259,6 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal bool CancelLast(ZObject factory) => Cancel(factory, factory.Queue.Count - 1);
     }
 
     public sealed partial class ZWorld

@@ -92,6 +92,18 @@ namespace OpenZ.Sim
 
         readonly List<ZObject> parked = new List<ZObject>();
 
+        // A parked empty hull can sit on the shoulder of a crossing. Keep the vehicle footprints apart
+        // without letting the extra circular clearance close the whole crossing at the last grid cell.
+        int ParkedVehicleSpacing(ZObject mover, ZObject obstacle, int spacing)
+        {
+            if (!ZWorld.ParkedPathDeviation || !BridgeQueueEnabled || mover.Kind != ZKind.Vehicle ||
+                obstacle.Kind != ZKind.Vehicle || obstacle.Owner != Team.Neutral || obstacle.IsShuttle ||
+                !InAnyApproachBand(CX(obstacle), CY(obstacle), BayLateral)) return spacing;
+            int footprint = (Math.Max(mover.WidthPix, mover.HeightPix) +
+                Math.Max(obstacle.WidthPix, obstacle.HeightPix)) / 2 + 1;
+            return Math.Min(spacing, Math.Max(footprint, spacing - 2));
+        }
+
         /// <summary>Units that never move out of the way (cannons, empty vehicles, units without speed), plus with standingToo the
         /// units standing without an order (the stuck guard's own "standing" set), minus the order's own target.</summary>
         void CollectParked(ZObject o, int skipId, bool standingToo)
@@ -114,7 +126,8 @@ namespace OpenZ.Sim
             int steps = (int)(len / 4) + 1;
             foreach (var u in parked)
             {
-                double min = MinSpacing(o, u) + (RobotParkedPaths(o) ? 1 + RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: a robot path keeps the gate's spacing + clearance
+            double min = ParkedVehicleSpacing(o, u, MinSpacing(o, u) + 1) +
+                (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: a robot path keeps the gate's spacing + clearance
                 double d0 = (x0 - ux) * (x0 - ux) + (y0 - uy) * (y0 - uy);
                 // quick reject: the segment's bounding box grown by the spacing
                 if (Math.Max(x0, x1) + min < ux || Math.Min(x0, x1) - min > ux || Math.Max(y0, y1) + min < uy || Math.Min(y0, y1) - min > uy) continue;
@@ -253,7 +266,8 @@ namespace OpenZ.Sim
             double ocx = CX(o), ocy = CY(o);
             foreach (var u in parked)
             {                                                                                     // footprints whose centre comes too close to u
-                double min = MinSpacing(o, u) + 1 + (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: robots keep a clearance
+                double min = ParkedVehicleSpacing(o, u, MinSpacing(o, u) + 1) +
+                    (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: robots keep a clearance
                 double lim2 = Math.Min(min * min, (ocx - ux) * (ocx - ux) + (ocy - uy) * (ocy - uy));   // already that close: only closer is closed (the gate's rule)
                 int r = (int)Math.Ceiling(min / 16.0) + 1;
                 var (utx, uty) = ZReach.FootTileAt((int)ux, (int)uy, robot);

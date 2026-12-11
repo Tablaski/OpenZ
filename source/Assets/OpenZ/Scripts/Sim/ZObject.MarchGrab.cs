@@ -69,6 +69,25 @@ namespace OpenZ.Sim
     public partial class ZObject
     {
         List<int> mgSent; ZWaypoint mgOrder = ZWaypoint.Cleared;
+        ZObject marchGrabBoostTarget;
+        bool marchGrabPaceApplied;
+
+        // WINZ.EXE 0x458988/0x4589d9 adds three movement steps per frame, capped at twelve (0x48b26f).
+        const double MarchGrabBoostPxPerSecond = 3 * 18, MarchGrabMaxPxPerSecond = 12 * 18;
+
+        bool MarchGrabBoostNow
+        {
+            get
+            {
+                var target = marchGrabBoostTarget;
+                if (!World.MoveSpeed1996 || target == null || target.Id != grabId || IsMinion ||
+                    target.Destroyed || target.KillAt >= 0 || Waypoints.Count == 0) return false;
+                var wp = Waypoints[0];
+                if (wp.playerGiven || wp.refId != target.Id) return false;
+                return target.Type == "flag" ? wp.mode == WpMode.Move && !World.AreAllied(Owner, target.Owner) :
+                    wp.mode == WpMode.Enter && target.CanBeEntered() && !target.AutoEnterLocked;
+            }
+        }
 
         /// <summary>DV203 applies to this unit's look (a robot, the switch on): DV84's own flag look is then left out (this one replaces it).</summary>
         bool MarchGrabOwnsFlags => ZWorld.MarchGrabDeviation && IsRobot;
@@ -145,12 +164,18 @@ namespace OpenZ.Sim
                 foreach (var m in team)
                     if (m != this && m.Leader == null) { m.PathReissue(); m.UpdatedWaypoints = true; break; }   // the new leader plans its own path (as on a leader's death)
                 Waypoints.Insert(0, grab); GrabNote(bt); UpdatedWaypoints = true;
+                if (World.MoveSpeed1996)
+                {
+                    marchGrabBoostTarget = bt;
+                    StopMove();
+                }
                 return 2;
             }
             World.MarchSplit(this, br, wp.x, wp.y);                                                            // a member leaves; this leader walks on
             br.Waypoints.Clear(); br.Waypoints.Add(grab);
             if (!enter) br.Waypoints.AddRange(order);                                              // after the flag: the squad's order, to the same place
             br.StopMove(); br.PathReissue(); br.GrabNote(bt); br.UpdatedWaypoints = true;
+            if (World.MoveSpeed1996) br.marchGrabBoostTarget = bt;
             return 1;
         }
 

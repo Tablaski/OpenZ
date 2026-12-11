@@ -113,7 +113,8 @@ namespace OpenZ.Sim
                 if (b.Leader == a && b.InFormation) continue;                                 // DV24: the leader walks on, its minions in the V make room
                 if (MatesPass(a, b) && (MateStepOk(a, b, ncx, ncy) || MateWaitsFor(a, b, ncx, ncy))) continue;   // DV44: the squad's follow keeps its members apart (ZCommit.Follow.cs); A/B fix 8: not a mate that waits for it (ZPathV3.Owner.cs)
                 if (b.Leader == a && a.HumanDirectOrder) continue;                            // DV16: a squad on a direct order: the leader never queues behind its own minion
-                double min = GateSpacing(a, b) * CloseShare(a, b), bx = CX(b), by = CY(b);     // b49: two units of one team on an order, in a tight place or after pressing each other: closer (ZCalm.cs)
+                double min = ParkedVehicleSpacing(a, b, GateSpacing(a, b)) * CloseShare(a, b),
+                    bx = CX(b), by = CY(b);     // b49: two units of one team on an order, in a tight place or after pressing each other: closer (ZCalm.cs)
                 double dnx = ncx - bx, dny = ncy - by, dn2 = dnx * dnx + dny * dny;
                 if (dn2 >= min * min) continue;
                 double dox = ocx - bx, doy = ocy - by, do2 = dox * dox + doy * doy;

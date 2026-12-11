@@ -81,7 +81,7 @@ namespace OpenZ
             public Texture2D aiOverview; public float x, y, w, imgH; public int index;
         }
         Card[] cards;
-        HudButton backBtn, deployBtn, cpuNormal, cpuEasy, cpuMedium, cpuMayhem, optNormal, optEasy, optMedium, optMayhem, headRow; Image deployFocus, headKnob; OzText headState, headText, headHint, cpuHint, optCpuHint, objLine, errorLine;   // K347: the HEAD START chip "L02 ONLY" (headChipText) went with the old deploy bar
+        HudButton backBtn, deployBtn, cpuNormal, cpuEasy, cpuMedium, cpuMayhem, headRow; Image deployFocus, headKnob; OzText headState, headText, headHint, cpuHint, objLine, errorLine;   // K347: the HEAD START chip "L02 ONLY" (headChipText) went with the old deploy bar
         float errorUntil;
 
         // options (same keys and look as OpenZPauseMenu)
@@ -334,13 +334,6 @@ namespace OpenZ
             Hud.Label(p, "Title", "OPTIONS", 16, OzUi.Ink, 0.16f).At(x, 15);
             Hud.Label(p, "Saved", "SAVED FOR EVERY MATCH", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OptW - x, 18, OzH.R, false, 240);
             var mp = OptMainPage(p);                                                                         // options tabs: MAIN's fixed controls sit on their own page under the tab strip
-            Hud.Label(mp, "CpuLabel", "DIFFICULTY", 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, OzMenuLayout.CpuRowLabelY);
-            float bw = (w - 12) / 4f;
-            optEasy = SmallButton(mp, "OptEasy", "EASY", new OzRect(x, OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Easy), OzLayout.OptRowText);
-            optMedium = SmallButton(mp, "OptMedium", "MEDIUM", new OzRect(x + bw + 4, OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Medium), OzLayout.OptRowText);
-            optNormal = SmallButton(mp, "OptHard", "HARD", new OzRect(x + 2 * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Hard), OzLayout.OptRowText);
-            optMayhem = SmallButton(mp, "OptMayhem", "MAYHEM", new OzRect(x + 3 * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Mayhem), OzLayout.OptRowText);   // 1.4 MAYHEM: HARD + the fog of war
-            optCpuHint = Hud.Label(mp, "CpuHint", "", 9, OzUi.Muted, 0.16f, OzStyle.Plain).At(x, OzMenuLayout.CpuRowHintY, OzH.L, false, w);
             AddSlider(mp, 0, 0, "MUSIC", "oz_vol_music", "Music");
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX");
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer");
@@ -408,7 +401,6 @@ namespace OpenZ
             AddCycle(p, toggles.Count, OzShuttleOrdersOption.Label, () => OzShuttleOrdersOption.Name, OzShuttleOrdersOption.Step);   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY (default) / ANYWHERE, oz_shuttle_orders, live (OzShuttleOrdersOption.cs); ADVANCED, under SHUTTLE
             toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);   // its longest value is wider than the 170 u of a cycle row
             ExeOptions(p);                                                                                   // menu_exe_v1: MUSIC + FULLSCREEN rows, the centred modal
-            foreach (var b in new[] { optEasy, optMedium, optNormal, optMayhem }) if (b != null) optTips[b.Rt] = OzSettingTips.Difficulty;
             BuildOptTip();
         }
 
@@ -434,7 +426,7 @@ namespace OpenZ
         void AddSlider(RectTransform p, int row, int col, string label, string key, string bus)
         {
             float full = OptW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
-            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);
+            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row) - MainOptionsVolumeOffset;
             int j = row * 2 + col;
             var s = new Slider { key = key, bus = bus, v = PlayerPrefs.GetFloat(key, 1f), w = w };                // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
@@ -511,12 +503,6 @@ namespace OpenZ
 
         void RefreshOptions()
         {
-            var difficulty = OpenZDifficulty.Choice;
-            SetSelected(optEasy, difficulty == GameDifficulty.Easy);
-            SetSelected(optMedium, difficulty == GameDifficulty.Medium);
-            SetSelected(optNormal, difficulty == GameDifficulty.Hard);
-            SetSelected(optMayhem, difficulty == GameDifficulty.Mayhem);
-            optCpuHint.Set(OpenZDifficulty.Hint(difficulty));
             foreach (var t in toggles)
             {
                 if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzTerritoryBorders.Label) continue;

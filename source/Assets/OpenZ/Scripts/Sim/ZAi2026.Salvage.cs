@@ -31,11 +31,14 @@ namespace OpenZ.Sim
             unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
             SalvageTarget(world.Get(unit.Waypoints[0].refId));
 
-        void PlanSalvage()
+        void PlanSalvage(bool contestedOnly = false)
         {
-            contestedSalvage.Clear();
-            ReleaseSalvageGuards();
-            if (InitialRush) return;
+            if (contestedOnly || !AfterOpening)
+            {
+                contestedSalvage.Clear();
+                ReleaseSalvageGuards();
+            }
+            if (!contestedOnly && InitialRush) return;
             ZObject bestUnit = null, bestTarget = null;
             WpMode bestMode = WpMode.None;
             double bestScore = 0, guardArrival = 0;
@@ -43,11 +46,12 @@ namespace OpenZ.Sim
 
             foreach (var target in objectives)
             {
-                if (target == sortieCannon || !PlansSalvage(target)) continue;
+                if (target == sortieCannon || !SalvageTarget(target) || !contestedOnly && !PlansSalvage(target)) continue;
 
                 double quality = Math.Clamp(Value(target.U) / 1500, .35, 5) *
                     Math.Sqrt((double)target.Health / Math.Max(1, target.MaxHealth));
                 var hostileCrew = FastestHostileBoarder(target, out double hostileEta);
+                if (contestedOnly && hostileCrew == null || !contestedOnly && contestedSalvage.Contains(target.Id)) continue;
                 ZObject capturer = null;
                 double friendlyEta = double.PositiveInfinity, ownEta = double.PositiveInfinity, claimEta = double.PositiveInfinity;
                 foreach (var ally in allies)
@@ -64,8 +68,9 @@ namespace OpenZ.Sim
                             continue;
                         }
                         claimEta = Math.Min(claimEta, eta);
+                        if (AfterOpening && ally.Owner == team && eta + SalvageMargin < hostileEta) orders.Reserve(ally.Id);
                     }
-                    bool available = ally.Owner == team && SalvageAvailable(ally);
+                    bool available = ally.Owner == team && SalvageAvailable(ally, contestedOnly);
                     if (claiming || available || !PreciseSalvage) friendlyEta = Math.Min(friendlyEta, eta);
                     if (!available || eta >= ownEta) continue;
                     if (PreciseSalvage && hostileCrew == null &&
@@ -86,6 +91,8 @@ namespace OpenZ.Sim
                     if (ally.Owner == team && (hostileCrew == null || friendlyWins ||
                         !CanDenySalvage(ally, target, hostileEta, quality, out _, out _)))
                         StopSalvage(ally, target);
+                    if (AfterOpening && ally.Owner == team && hostileCrew != null && SalvageOrder(ally, target, WpMode.Attack))
+                        orders.Reserve(ally.Id);
                     denying |= SalvageOrder(ally, target, WpMode.Attack);
                 }
 
@@ -102,7 +109,7 @@ namespace OpenZ.Sim
                 {
                     if (unit.Kind != ZKind.Vehicle || !unit.CanAttack() ||
                         ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > SalvageRadius * SalvageRadius ||
-                        !SalvageAvailable(unit)) continue;
+                        !SalvageAvailable(unit, contestedOnly)) continue;
                     bool canGuard = false;
                     if (double.IsPositiveInfinity(friendlyEta) && TrySalvageGuard(unit, target, hostileCrew, hostileEta,
                         out int x, out int y, out double arrive, out double stopBoarding))
@@ -124,10 +131,10 @@ namespace OpenZ.Sim
             {
                 var move = ZWaypoint.Move(guardX, guardY);
                 move.refId = bestTarget.Id;
-                if (orders.Send(bestUnit, move))
+                if (orders.Send(bestUnit, move, urgent: contestedOnly))
                     salvageGuards[bestUnit.Id] = (bestTarget, world.Time + guardArrival + 8);
             }
-            else Issue(bestUnit, bestTarget, bestMode);
+            else Issue(bestUnit, bestTarget, bestMode, urgent: contestedOnly);
 
             void Consider(ZObject unit, ZObject target, WpMode mode, double score, int x = 0, int y = 0, double arrive = 0)
             {
@@ -164,10 +171,10 @@ namespace OpenZ.Sim
             if (unit.CanOverwriteWP() && orders.Stop(unit, target)) orders.Reserve(unit.Id);
         }
 
-        bool SalvageAvailable(ZObject unit) => unit != sortieCrew && unit != diversionUnit &&
+        bool SalvageAvailable(ZObject unit, bool contested = false) => unit != sortieCrew && unit != diversionUnit &&
             !orders.IsReserved(unit.Id) && !salvageGuards.ContainsKey(unit.Id) && !unit.Stunned &&
             !unit.BehaviorDodging && unit.CanOverwriteWP() && InMicroFocus(unit) && !OpeningIdle(unit) &&
-            (!homeThreatened || ZAiGeometry.DistanceSquared(unit, home.CenterX, home.CenterY) > 300L * 300) &&
+            (contested || !homeThreatened || ZAiGeometry.DistanceSquared(unit, home.CenterX, home.CenterY) > 300L * 300) &&
             (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Move ||
                 unit.Waypoints[0].mode == WpMode.Agro ||
                 unit.Waypoints[0].mode == WpMode.Attack && !HoldingSalvageOrder(unit));

@@ -44,14 +44,22 @@ namespace OpenZ.Sim
         {
             if (!fort.CanEnterFort(team) || !fort.GetCreationMovePoint(out int x, out int y) ||
                 !fort.GetCreationPoint(out int insideX, out int insideY) || !sight.CanSee(x, y)) return false;
-            if (WinningEndgame)
-                return !HasOperationalFortGun(fort) && !HasMountedFortTurret(fort) && !GateIsDefended(fort, x, y);
-            if (fort == fortRushTarget && world.Time < fortRushUntil && approvedFortRush.Contains(unit.Id)) return true;
-            double arrival = SalvageTravel(unit, x, y, boarding: true, before: 24);
+            bool uncovered = !HasOperationalFortGun(fort) && !HasMountedFortTurret(fort);
+            bool approvedColumn = fort == fortRushTarget && world.Time < fortRushUntil && approvedFortRush.Contains(unit.Id);
+            if (!AfterOpening)
+            {
+                if (WinningEndgame) return uncovered && !GateIsDefended(fort, x, y);
+                if (approvedColumn) return true;
+            }
+            double arrival = SalvageTravel(unit, x, y, boarding: true, before: Math.Min(24, fortResponseDeadline));
             double inside = Math.Sqrt((double)(insideX - x) * (insideX - x) + (double)(insideY - y) * (insideY - y));
             double untilEntry = arrival + inside / Math.Max(1, unit.AiTravelSpeed);
+            if (untilEntry >= fortResponseDeadline) return false;
+            if (WinningEndgame)
+                return uncovered && !GateIsDefended(fort, x, y);
+            if (approvedColumn) return true;
             bool adjacent = ZAiGeometry.DistanceSquared(unit, x, y) <= 64L * 64;
-            if (!double.IsFinite(untilEntry) || !adjacent && (HasOperationalFortGun(fort) || HasMountedFortTurret(fort)))
+            if (!double.IsFinite(untilEntry) || !adjacent && !uncovered)
                 return false;
             if (sight.HasLimitedInformation && !sight.CanSee(x, y, mobile: true)) return false;
             return EarliestFortIntervention(unit, fort, x, y, insideX, insideY, untilEntry) > untilEntry;
@@ -95,15 +103,30 @@ namespace OpenZ.Sim
 
         void TakeImmediateFortOpening()
         {
-            if (level != ZBotDifficulty.Zod) return;
+            if (!AfterOpening && level != ZBotDifficulty.Zod) return;
             foreach (var fort in enemies)
             {
                 if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y)) continue;
+                ZObject entrant = null;
+                double quickest = Math.Min(tuning.CaptureHorizon, fortResponseDeadline);
+                if (AfterOpening && units.Exists(unit => SalvageOrder(unit, fort, WpMode.EnterFort))) continue;
                 foreach (var unit in units)
-                    if (CanPlanUnit(unit) && unit.CanMove && unit != sortieCrew &&
-                        ZAiGeometry.DistanceSquared(unit, x, y) <= 64L * 64 &&
-                        !SalvageOrder(unit, fort, WpMode.EnterFort) && CanOrderFortEntry(unit, fort) &&
-                        Issue(unit, fort, WpMode.EnterFort, urgent: true, reason: "Enter the uncovered fort immediately")) return;
+                {
+                    if (!CanPlanUnit(unit) || !unit.CanMove || unit == sortieCrew) continue;
+                    if (!AfterOpening)
+                    {
+                        if (ZAiGeometry.DistanceSquared(unit, x, y) <= 64L * 64 &&
+                            !SalvageOrder(unit, fort, WpMode.EnterFort) && CanOrderFortEntry(unit, fort) &&
+                            Issue(unit, fort, WpMode.EnterFort, urgent: true, reason: "Enter the uncovered fort immediately")) return;
+                        continue;
+                    }
+                    double eta = SalvageTravel(unit, x, y, boarding: true, before: quickest);
+                    if (eta >= quickest || !CanOrderFortEntry(unit, fort)) continue;
+                    entrant = unit;
+                    quickest = eta;
+                }
+                if (entrant != null)
+                    Issue(entrant, fort, WpMode.EnterFort, urgent: true, reason: "Enter the uncovered fort immediately");
             }
         }
 
@@ -316,18 +339,21 @@ namespace OpenZ.Sim
                 if (fort == null || !sight.CanSee(fort.CenterX, fort.CenterY, false)) continue;
                 if (!CanOrderFortEntry(unit, fort))
                 {
+                    if (orders.Stop(unit, fort) && !AfterOpening) orders.Reserve(unit.Id);
+                    continue;
+                }
+                if (!AfterOpening)
+                {
+                    if (!EmergencyAtHome && fort == fortRushTarget && world.Time < fortRushUntil && stagedFortRush.Contains(unit.Id))
+                        continue;
+                    double arrival = SalvageTravel(unit, order.x, order.y);
+                    if ((arrival <= homeThreat.Deadline - 2 || !homeThreatened) &&
+                        (level != ZBotDifficulty.Zod && arrival <= 2 ||
+                        CanSurviveFortApproach(unit, fort, order.x, order.y, arrival, .9))) continue;
                     if (orders.Stop(unit, fort)) orders.Reserve(unit.Id);
                     continue;
                 }
-                if (!EmergencyAtHome && fort == fortRushTarget && world.Time < fortRushUntil && stagedFortRush.Contains(unit.Id))
-                    continue;
-                double arrival = SalvageTravel(unit, order.x, order.y);
-                if (arrival <= homeThreat.Deadline - 2 || !homeThreatened)
-                {
-                    if (level != ZBotDifficulty.Zod && arrival <= 2 ||
-                        CanSurviveFortApproach(unit, fort, order.x, order.y, arrival, .9)) continue;
-                }
-                if (orders.Stop(unit, fort)) orders.Reserve(unit.Id);
+                orders.Reserve(unit.Id);
             }
         }
 

@@ -166,6 +166,7 @@ namespace OpenZ
             cpuMedium = SmallButton(p, "CpuMedium", "MEDIUM", new OzRect(cx + OzDeployBar.CpuCellX(bw, 1), ry, OzDeployBar.CpuCellW(bw, 1), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Medium), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuMedium.Rt);
             cpuNormal = SmallButton(p, "CpuHard", "HARD", new OzRect(cx + OzDeployBar.CpuCellX(bw, 2), ry, OzDeployBar.CpuCellW(bw, 2), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Hard), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuNormal.Rt);
             cpuMayhem = SmallButton(p, "CpuMayhem", "MAYHEM", new OzRect(cx + OzDeployBar.CpuCellX(bw, 3), ry, OzDeployBar.CpuCellW(bw, 3), rh), View.Select, Side.Any, () => SetDifficulty(GameDifficulty.Mayhem), OzDeployBar.CpuText, OzDeployBar.CpuTrack); SlidePart(cpuMayhem.Rt);
+            foreach (var button in new[] { cpuEasy, cpuMedium, cpuNormal, cpuMayhem }) optTips[button.Rt] = OzSettingTips.Difficulty;
             cpuHint = Hud.Label(p, "CpuHint", "", 9, OzUi.Muted, 0, OzStyle.Plain).At(cx, OzDeployBar.HintY, OzH.L, false, bw); SlidePart(cpuHint.rectTransform);
             BuildModernCpuRow(p, new OzRect(cx, ry, bw, rh));
 

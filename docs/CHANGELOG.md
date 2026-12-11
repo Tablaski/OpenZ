@@ -4,7 +4,16 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Customize production, fort defenses and player balancing. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
 
-Try optional AI 2026 tactical groups, grenade crate tactics and threat anticipation in Gaming Options. Set an opening-orders timer in Solo Gaming Options, try the optional 1996 movement boost, or mute in-match hover sounds. Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+AI 2026 supports tactical groups, grenade pickups and anticipation of enemy approaches. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. The original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.12 (11 Dec 2026)
+
+- Solo + Multiplayer — After the opening, AI 2026 looks for flags it can take and leave safely, keeps viable fights, and compares nearby captures, threatened factories and opportunities to finish the game. It considers whether an enemy can respond before it commits to a building attack.
+- Solo + Multiplayer — AI 2026 distinguishes a confirmed move on a flag from an enemy merely passing nearby. When Zod expects to lose the flag, it can cancel the current build and queue just before capture. Bots are also more selective about reopening bridges and sending units to intercept stronger forces.
+- Solo + Multiplayer — With line of sight enabled, bots can shoot through a destructible obstruction by first clearing it, or wait if the enemy's incoming shot will open the line first.
+- Solo + Multiplayer — With 1996 movement speed enabled, a robot leaving its squad to claim a nearby flag or empty gun can reach it faster.
+- Solo — Choose the computer difficulty on the battlefield selection screen.
+- Multiplayer — Find Players is unavailable in this development preview. Online Games invitation links and TCP/IP remain available.
 
 ## OpenZ-VK 1.6.11 (11 Dec 2026)
 

@@ -24,7 +24,6 @@ namespace OpenZ.Sim
         {
             if (!SprintNow) return;
             if (!MoveBoost1996) RealMoveSpeed = RealMoveSpeed * ZWorld.SprintPct / 100;
-            World.SprintTicks++;
         }
     }
 

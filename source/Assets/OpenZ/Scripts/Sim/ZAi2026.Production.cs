@@ -17,6 +17,7 @@ namespace OpenZ.Sim
             if (level >= ZBotDifficulty.Alright) CountProductionForce();
             foreach (var factory in producers)
             {
+                if (AfterOpening && suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) continue;
                 bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
                 ZObject enemy = null, capturer = null;
                 long closest = 240L * 240;
@@ -34,7 +35,7 @@ namespace OpenZ.Sim
                             closest = distance;
                             enemy = o;
                         }
-                        if (level != ZBotDifficulty.Zod && !factory.IsFort &&
+                        if ((AfterOpening || level != ZBotDifficulty.Zod) && !factory.IsFort &&
                             CaptureImminent(factory, o, out double arrival) && arrival < captureAt)
                         {
                             capturer = o;
@@ -42,12 +43,16 @@ namespace OpenZ.Sim
                         }
                     }
                 }
-                if (capturer != null && Occasion(factory.Id, capturer.Id, 9) < tuning.CancelChance &&
-                    (!factory.Building || factory.ProductionTimeLeft > Math.Max(4, captureAt)))
+                if (capturer != null)
                 {
-                    if (factory.Queue.Count > 0 && advanced) orders.CancelLast(factory);
-                    if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
-                    continue;
+                    if (AfterOpening) continue;
+                    if (Occasion(factory.Id, capturer.Id, 9) < tuning.RushCancelChance &&
+                        (!factory.Building || factory.ProductionTimeLeft > Math.Max(4, captureAt)))
+                    {
+                        if (factory.Queue.Count > 0 && advanced) orders.Cancel(factory, factory.Queue.Count - 1);
+                        if (factory.Building && (!advanced || factory.Queue.Count == 0)) orders.Production(factory, null);
+                        continue;
+                    }
                 }
                 if (factory == home && fortCannonOrder != null) continue;
                 if (level == ZBotDifficulty.Zod)
@@ -154,7 +159,8 @@ namespace OpenZ.Sim
             time = double.PositiveInfinity;
             if (!enemy.CanMove || enemy.IsShuttle || factory.ZoneIndex < 0 || factory.ZoneIndex >= world.Zones.Count) return false;
             var flag = world.Zones[factory.ZoneIndex].Flag;
-            if (flag == null || !world.CanCaptureFlag(enemy.Owner, flag)) return false;
+            if (flag == null || !world.CanCaptureFlag(enemy.Owner, flag) || AfterOpening && !ApproachingCapture(enemy, flag))
+                return false;
             time = ZAiGeometry.Distance(flag, enemy) / Math.Max(1, enemy.MoveSpeed);
             if (time > 7) return false;
             foreach (var ally in allies)
@@ -166,13 +172,15 @@ namespace OpenZ.Sim
 
         void StopProductionBeforeCapture()
         {
-            const double warning = 1;
+            // Cancel on the last planning cycle that still leaves a one-second safety margin.
+            double warning = AfterOpening ? 1 + tuning.Tactics : 1;
             foreach (var flag in world.Flags)
             {
                 if (flag.Owner != team) continue;
                 bool producing = false;
                 foreach (var factory in flag.LinkedObjects)
-                    if (factory.IsProducer && !factory.IsFort && factory.Owner == team && factory.Building)
+                    if (factory.IsProducer && !factory.IsFort && factory.Owner == team &&
+                        (factory.Building || AfterOpening && (factory.Queue.Count > 0 || suspendedProduction.ContainsKey(factory))))
                     {
                         producing = true;
                         break;
@@ -188,15 +196,24 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(enemy, flag.CenterX, flag.CenterY) > 160L * 160) continue;
                     double time = FlagContactTime(enemy, flag, hold, warning);
                     if (time > warning || time >= arrival || !world.CanCaptureFlag(enemy.Owner, flag)) continue;
-                    if (time > tuning.Tactics && (sight.HasLimitedInformation || !ApproachingCapture(enemy, flag))) continue;
-                    if (time > 0 && CanStopFlagRunner(enemy, time)) continue;
+                    if (AfterOpening ? !ApproachingCapture(enemy, flag) :
+                        time > tuning.Tactics && (sight.HasLimitedInformation || !ApproachingCapture(enemy, flag))) continue;
+                    if ((!AfterOpening || level != ZBotDifficulty.Zod) && time > 0 && CanStopFlagRunner(enemy, time)) continue;
                     arrival = time;
                 }
                 if (double.IsInfinity(arrival)) continue;
                 foreach (var factory in flag.LinkedObjects)
-                    if (factory.IsProducer && !factory.IsFort && factory.Owner == team && factory.Building &&
-                        factory.ProductionTimeLeft > arrival && orders.Production(factory, null))
-                        suspendedProduction[factory] = world.Time + 4;
+                {
+                    if (!factory.IsProducer || factory.IsFort || factory.Owner != team) continue;
+                    if (!AfterOpening)
+                    {
+                        if (factory.Building && factory.ProductionTimeLeft > arrival && orders.Production(factory, null))
+                            suspendedProduction[factory] = world.Time + 4;
+                        continue;
+                    }
+                    if (factory.Building || factory.Queue.Count > 0) orders.DenyProduction(factory);
+                    if (factory.ProductionDeniedOnCapture) suspendedProduction[factory] = world.Time + 4;
+                }
             }
         }
 
@@ -258,7 +275,7 @@ namespace OpenZ.Sim
         void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced)
         {
             if (!factory.IsFort && factory.StoredCannons.Count != 0) DeployFactoryCannon(factory, enemy);
-            if (suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) return;
+            if (!AfterOpening && suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) return;
             // In legacy mode the current unit also occupies a slot as the implicit repeat order.
             bool repeatOnly = !ZWorld.FifoQueueDeviation && factory.Queue.Count == 1 &&
                 factory.Queue[0] == factory.CurUnit;

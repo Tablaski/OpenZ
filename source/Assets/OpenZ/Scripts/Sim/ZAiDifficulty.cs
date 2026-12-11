@@ -28,7 +28,8 @@ namespace OpenZ.Sim
     {
         internal readonly double OrderCooldown, FortReaction, FortRankingError, FortHorizon, FortBuildDelay;
         internal readonly double Opening, Tactics, Strategy, Memory, Attention, Help, AllForOne;
-        internal readonly double MissProduction, MissVehicle, MissGrenades, IdleChance, BadFight, CancelChance, SalvageChance;
+        internal readonly double MissProduction, MissVehicle, MissGrenades, IdleChance, BadFight, SalvageChance;
+        internal readonly double RushCancelChance;
         internal readonly double EngageRatio, HoldRatio, ReengageRatio, WithdrawalChance, DefenseCheckChance, FlagCheckChance, ApproachSupportWeight;
         internal readonly double RetreatSafetyChance;
         internal readonly double DuelJudgmentChance;
@@ -57,7 +58,7 @@ namespace OpenZ.Sim
 
         ZAiTuning(double orderCooldown, double fortReaction, double fortRankingError, double fortHorizon, double fortBuildDelay, double opening, double tactics, double strategy, double memory,
             double attention, double help, double allForOne, double missProduction, double missVehicle,
-            double missGrenades, double idleChance, double badFight, double cancelChance, double salvageChance,
+            double missGrenades, double idleChance, double badFight, double rushCancelChance, double salvageChance,
             double engageRatio, double holdRatio, double reengageRatio, double withdrawalChance, double defenseCheckChance,
             double flagCheckChance, double approachSupportWeight, double retreatSafetyChance,
             double advancedTacticChance, double earlyAssaultChance, double earlyAssaultStart, double craneAssaultChance,
@@ -69,7 +70,7 @@ namespace OpenZ.Sim
             Opening = opening; Tactics = tactics; Strategy = strategy; Memory = memory; Attention = attention;
             Help = help; AllForOne = allForOne;
             MissProduction = missProduction; MissVehicle = missVehicle; MissGrenades = missGrenades;
-            IdleChance = idleChance; BadFight = badFight; CancelChance = cancelChance; SalvageChance = salvageChance;
+            IdleChance = idleChance; BadFight = badFight; RushCancelChance = rushCancelChance; SalvageChance = salvageChance;
             EngageRatio = engageRatio; HoldRatio = holdRatio; ReengageRatio = reengageRatio; WithdrawalChance = withdrawalChance;
             DefenseCheckChance = defenseCheckChance; FlagCheckChance = flagCheckChance; ApproachSupportWeight = approachSupportWeight;
             RetreatSafetyChance = retreatSafetyChance;

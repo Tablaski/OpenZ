@@ -466,16 +466,16 @@ namespace OpenZ.EditorTools
                 PlayerPrefs.SetInt("oz_zod_exact", 0); PlayerPrefs.SetInt("oz_botmatch", 0); PlayerPrefs.SetInt("oz_testmode", 0); OzPlayBlue.Box = false;
                 OpenZDifficulty.Choice = GameDifficulty.Mayhem;
 
-                // ---- P1 OPTIONS (main menu): MAIN has four buttons, ADVANCED no FOG row
+                // ---- P1 OPTIONS has no campaign difficulty controls or fog rows.
                 menu.ProofMain(); yield return Seconds(0.8f);
                 menu.ProofOpen("options"); yield return Seconds(0.5f);
                 menu.ProofOptTab(OzSettingTips.TabMain); yield return Seconds(0.4f);
-                string optLit = menu.ProofOptDifficultyLit;
-                yield return Shot("01_main_options_difficulty_mayhem");
+                bool noDifficulty = menu.ProofMainOptionsHasNoDifficulty;
+                yield return Shot("01_main_options_without_difficulty");
                 menu.ProofOptTab(OzSettingTips.TabAdvanced); yield return Seconds(0.4f);
                 var rows = menu.ProofOptTabRows.Split(new[] { " | " }, StringSplitOptions.None).ToList();
-                Row("P1", optLit == "OptMayhem" && rows.Count > 0 && !rows.Contains(OzFogOfWarOption.Label) && !rows.Contains(OzFogLookOption.Label),
-                    $"OPTIONS (main menu): MAIN lights \"{optLit}\" (MAYHEM chosen); ADVANCED has no FOG OF WAR or FOG LOOK row (rows: {string.Join(" | ", rows)})");
+                Row("P1", noDifficulty && rows.Count > 0 && !rows.Contains(OzFogOfWarOption.Label) && !rows.Contains(OzFogLookOption.Label),
+                    $"OPTIONS (main menu): MAIN has no difficulty controls: {noDifficulty}; ADVANCED has no FOG OF WAR or FOG LOOK row (rows: {string.Join(" | ", rows)})");
                 yield return Shot("02_main_options_advanced_no_fog_rows");
                 menu.ProofOpen(""); yield return Seconds(0.4f);
 

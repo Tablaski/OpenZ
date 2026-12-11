@@ -28,7 +28,19 @@ namespace OpenZ.Sim
             }
         }
 
-        internal static Threat FortThreat(ZObject fort, List<ZObject> visibleEnemies)
+        internal static bool OrderThreatensFort(ZObject enemy, ZObject fort)
+        {
+            if (fort == null) return false;
+            if (enemy.Waypoints.Count == 0) return false;
+            var order = enemy.Waypoints[0];
+            if (order.refId == fort.Id && order.mode is WpMode.Attack or WpMode.Agro or WpMode.EnterFort)
+                return true;
+            return order.mode is WpMode.Move or WpMode.ForceMove && fort.CanEnterFort(enemy.Owner) &&
+                fort.GetCreationMovePoint(out int x, out int y) &&
+                Math.Abs(order.x - x) <= 16 && Math.Abs(order.y - y) <= 16;
+        }
+
+        internal static Threat FortThreat(ZObject fort, List<ZObject> visibleEnemies, bool requireOrder = false)
         {
             if (fort == null) return default;
             ZObject first = null;
@@ -37,9 +49,12 @@ namespace OpenZ.Sim
             foreach (var enemy in visibleEnemies)
             {
                 if (!enemy.IsUnit || !enemy.CanAttack() && !enemy.CanMove) continue;
+                bool intended = requireOrder && OrderThreatensFort(enemy, fort);
+                if (requireOrder && !intended) continue;
                 double distance = ZAiGeometry.Distance(fort, enemy);
-                bool attacking = enemy.AttackObject == fort;
-                if (!attacking)
+                bool attacking = enemy.AttackObject == fort || intended && enemy.Waypoints.Count > 0 &&
+                    enemy.Waypoints[0].mode is WpMode.Attack or WpMode.Agro;
+                if (!attacking && !intended)
                 {
                     if (distance > TeamFortRadius) continue;
                     double closing = enemy.Dx * (fort.CenterX - enemy.CenterX) + enemy.Dy * (fort.CenterY - enemy.CenterY);
@@ -57,14 +72,17 @@ namespace OpenZ.Sim
                 {
                     double toGate = Math.Sqrt(ZAiGeometry.DistanceSquared(enemy, gateX, gateY));
                     double approach = enemy.Dx * (gateX - enemy.CenterX) + enemy.Dy * (gateY - enemy.CenterY);
-                    if (approach > 0 || toGate <= 64)
+                    if (intended || approach > 0 || toGate <= 64)
                         eta = Math.Max(0, toGate - 20) / Math.Max(1, Math.Max(enemy.AiTravelSpeed, enemy.RealMoveSpeed));
                 }
                 if (fort.IsFort && enemy.CanAttackObject(fort) && (attacking || enemy.WithinAttackRadius(fort)))
                 {
                     // This lower bound assumes all these guns can fire immediately and keep firing.
-                    bombardmentPower += firepower;
-                    eta = Math.Min(eta, Math.Max(1, fort.Health) / Math.Max(1, firepower));
+                    bool inRange = enemy.WithinAttackRadius(fort);
+                    if (!requireOrder || inRange) bombardmentPower += firepower;
+                    double firstShot = !requireOrder ? 0 : Math.Max(enemy.AiWeaponWait, inRange ? 0 :
+                        Math.Max(0, distance - enemy.RangeTo(fort)) / Math.Max(1, enemy.AiTravelSpeed));
+                    eta = Math.Min(eta, firstShot + Math.Max(1, fort.Health) / Math.Max(1, firepower));
                 }
                 if (eta > deadline || eta == deadline && value <= priority) continue;
                 deadline = eta;

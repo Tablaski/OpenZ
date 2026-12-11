@@ -7,7 +7,7 @@ namespace OpenZ
     // OPTIONS tabs (main menu). The modal had every setting in one tall column. Now a tab strip sits under the title
     // (OzSettingTips.TabNames: MAIN / GAME / GRAPHICS / ADVANCED) and every row carries the tab of its label (OzSettingTips.TabOf,
     // one table for this menu and the pause menu). Only the open tab's rows are active and they are placed from the top. MAIN
-    // also holds the difficulty row and the four volume sliders (the TabMain page). The modal is OptW wide (was OzLayout.PauseW)
+    // also holds the volume sliders (the TabMain page). The modal is OptW wide (was OzLayout.PauseW)
     // and as tall as its tallest tab.
     // Hooks in the other parts: BuildOptions -> OptMainPage, ExeOptions -> BuildOptTabs, Keys -> StepOptTab, DragSliders (MAIN
     // only), AddToggle / AddCycle (Toggle.tab).
@@ -17,12 +17,13 @@ namespace OpenZ
         /// <summary>v1.3: the most rows a tab shows at the roomy spacing (OzLayout.OptToggleStep); a longer tab is spaced closer.</summary>
         const int RoomyRows = 9;
         const float OptW = 600f;                                                                              // panel units; x optionsScale on the canvas
+        const float MainOptionsVolumeOffset = OzLayout.OptSliderY0 + OzLayout.OptTabShift - OzLayout.OptTabRowY0;
         int optTab; RectTransform optMainPage;
         OzGraphicsQualityButtons graphicsQuality;
         OzHoverSounds hoverSounds;
         readonly List<HudButton> optTabBtns = new List<HudButton>();
 
-        /// <summary>BuildOptions: the page for MAIN's fixed controls (difficulty, volume sliders), moved down to clear the tab strip.</summary>
+        /// <summary>BuildOptions: the page for MAIN's volume sliders.</summary>
         RectTransform OptMainPage(RectTransform p)
         {
             optMainPage = Hud.Node("TabMain", p); optMainPage.Fill(0f, -OzLayout.OptTabShift, 0f, OzLayout.OptTabShift);
@@ -51,7 +52,7 @@ namespace OpenZ
             {
                 var rows = toggles.FindAll(t => t.tab == tab);
                 rows.Sort((r1, r2) => { int o = OzForkOptions.Compare(r1.label, r2.label); return o != 0 ? o : toggles.IndexOf(r1).CompareTo(toggles.IndexOf(r2)); });
-                float top = tab == OzSettingTips.TabMain ? OzLayout.OptToggleY0 + OzLayout.OptTabShift : OzLayout.OptTabRowY0;
+                float top = tab == OzSettingTips.TabMain ? OzLayout.OptToggleY0 + OzLayout.OptTabShift - MainOptionsVolumeOffset : OzLayout.OptTabRowY0;
                 float step = OzLayout.OptToggleStep, rowH = OzLayout.OptToggleH;
                 if (rows.Count > RoomyRows) { step = OzLayout.OptToggleStep * (RoomyRows - 1) / (rows.Count - 1); rowH = Mathf.Min(rowH, step - 4f); }   // v1.3: more rows than fit: the tab keeps a 9-row tab's height
                 for (int k = 0; k < rows.Count; k++) rows[k].row.Rt.Place(new OzRect(x, top + step * k, w, rowH));
@@ -61,7 +62,7 @@ namespace OpenZ
             return tallest;
         }
 
-        /// <summary>Open one tab: its rows and (MAIN) the difficulty + volume page on, the rest off; the tab's button lights.</summary>
+        /// <summary>Show the selected tab's rows and the volume sliders on MAIN.</summary>
         void ShowOptTab(int tab)
         {
             optTab = tab; dragging = null;

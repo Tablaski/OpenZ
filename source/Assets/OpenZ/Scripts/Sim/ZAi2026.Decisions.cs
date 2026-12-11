@@ -67,7 +67,7 @@ namespace OpenZ.Sim
 
         void PlanTankRally()
         {
-            if (EmergencyAtHome)
+            if (!AfterOpening && EmergencyAtHome)
             {
                 tankRally = default;
                 tankApproach = default;
@@ -721,7 +721,7 @@ namespace OpenZ.Sim
                 {
                     if (!site.IsProducer || site.IsFort || !HostileSite(site) ||
                         !TryFactoryShot(unit, site, out double delay) || world.UnitLimitReached(site.Owner) ||
-                        !CanBombardFactory(unit, site)) continue;
+                        !CanBombardSafely(unit, site)) continue;
                     if (delay < 2.5 && site.Health > unit.Damage) continue;
                     double score = Math.Min(3.2, 1 + delay / 3);
                     localChoices.Add(new LocalChoice(site, WpMode.Attack, score, "Delay production before capture"));
@@ -863,11 +863,13 @@ namespace OpenZ.Sim
             return eta < horizon && CanCompleteFlagRun(unit, flag, eta);
         }
 
-        bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel, bool routeChecked = false)
+        bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel, bool routeChecked = false,
+            bool requireClearWin = false)
         {
             if (!double.IsFinite(travel) || !CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, travel) ||
                 !world.AreAllied(team, flag.Owner) && threatenedTerritory.Contains(flag) &&
                     !CanHoldTerritory(unit, flag, flag.CenterX, flag.CenterY, travel)) return false;
+            if (AfterOpening && CanTakeFlagAndExit(unit, flag, travel, out _)) return true;
             if (ObservedCaptureContested(unit, flag, travel, out _)) return false;
             if (!routeChecked)
             {
@@ -891,26 +893,10 @@ namespace OpenZ.Sim
             {
                 if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
                 if (DepartureOpening(guard, unit, flag, travel) > 0) continue;
-                int range = guard.RangeTo(unit);
-                double dx = flag.CenterX - guard.CenterX, dy = flag.CenterY - guard.CenterY;
-                double distance = Math.Sqrt(dx * dx + dy * dy);
-                double gap = Math.Max(0, distance - range + 4);
-                if (!guard.IsMobile && distance > range || gap > Math.Max(1, guard.AiTravelSpeed) * horizon) continue;
-                if (gap > 24)
-                {
-                    contacts.TryGetValue(guard.Id, out var motion);
-                    if (Math.Max(dx * motion.Vx + dy * motion.Vy, dx * guard.Dx + dy * guard.Dy) <= 0) continue;
-                }
-                double fraction = guard.IsMobile ? Math.Min(1, gap / Math.Max(1, distance)) : 0;
-                int x = guard.CenterX + (int)(dx * fraction), y = guard.CenterY + (int)(dy * fraction);
-                if (world.EngageBarrierBetween(x, y, flag.CenterX, flag.CenterY) ||
-                    guard.LosActive && !world.Sight.Clear(x, y, world.Sight.ExemptOf(guard), flag.CenterX, flag.CenterY, 0))
-                    continue;
-                double approach = fraction > 0 ? SalvageTravel(guard, x, y, before: horizon) : 0;
-                double impact = Math.Max(approach, guard.AiWeaponWait) + (guard.DamageIsMissile ?
-                    Math.Min(distance, range) / Math.Max(1, guard.MissileSpeed) : 0);
+                double impact = TimeToThreatenPosition(guard, unit, flag.CenterX, flag.CenterY, horizon, requireApproach: !AfterOpening);
                 if (impact >= horizon) continue;
                 flagInterceptors.Add((impact, ZAiCombat.Power(guard),
+                    requireClearWin && Engagement(unit, guard, openingAttack: true) < 1.25 ||
                     ShouldWithdraw(unit, guard, ZAiCombat.Exchange(unit, guard, true))));
             }
 
@@ -941,14 +927,78 @@ namespace OpenZ.Sim
                 break;
             }
             if (!double.IsFinite(earliest)) return true;
-            if (earliest <= travel + .5) return false;
+            if (AfterOpening || earliest <= travel + .5) return false;
             foreach (var site in flag.LinkedObjects)
                 if (site.IsProducer && !site.IsFort && !site.Destroyed && HostileSite(site) &&
                     world.CanInheritProduction(site, team) && site.ProductionTimeLeft > travel + .5) return true;
             return false;
         }
 
-        bool CanBombardFactory(ZObject unit, ZObject site)
+        double TimeToThreatenPosition(ZObject threat, ZObject unit, int x, int y, double horizon, bool requireApproach = false)
+        {
+            int range = threat.RangeTo(unit);
+            double dx = x - threat.CenterX, dy = y - threat.CenterY;
+            double distance = Math.Sqrt(dx * dx + dy * dy);
+            double gap = Math.Max(0, distance - range + 4);
+            if (!threat.IsMobile && distance > range || gap > Math.Max(1, threat.AiTravelSpeed) * horizon)
+                return double.PositiveInfinity;
+            if (requireApproach && gap > 24)
+            {
+                contacts.TryGetValue(threat.Id, out var motion);
+                if (Math.Max(dx * motion.Vx + dy * motion.Vy, dx * threat.Dx + dy * threat.Dy) <= 0)
+                    return double.PositiveInfinity;
+            }
+            double fraction = threat.IsMobile ? Math.Min(1, gap / Math.Max(1, distance)) : 0;
+            int ex = threat.CenterX + (int)(dx * fraction), ey = threat.CenterY + (int)(dy * fraction);
+            if (world.EngageBarrierBetween(ex, ey, x, y) ||
+                threat.LosActive && !world.Sight.Clear(ex, ey, world.Sight.ExemptOf(threat), x, y, 0))
+                return double.PositiveInfinity;
+            double travel = fraction > 0 ? SalvageTravel(threat, ex, ey, before: horizon) : 0;
+            return Math.Max(travel, threat.AiWeaponWait) + (threat.DamageIsMissile ?
+                Math.Min(distance, range) / Math.Max(1, threat.MissileSpeed) : 0);
+        }
+
+        static bool IsTerritorialBuilding(ZObject site) => site.Kind == ZKind.Building && !site.IsFort;
+
+        bool CanBombardSafely(ZObject unit, ZObject site)
+        {
+            if (!AfterOpening) return CanDelayFactoryDuringRush(unit, site);
+            if (site.Type == "radar" && (world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off ||
+                !site.ProvidesRadarTo(site.Owner))) return false;
+            var flag = world.ZoneOf(site)?.Flag;
+            if (flag != null && (world.AreAllied(team, flag.Owner) ||
+                world.CanCaptureFlag(team, flag) &&
+                CanCompleteFlagRun(unit, flag, SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true)))) return false;
+
+            double firstShot = TimeToFire(unit, site, fortResponseDeadline);
+            if (!double.IsFinite(firstShot)) return false;
+            if (unit.DamageIsMissile)
+                firstShot += Math.Min(unit.RangeTo(site), ZAiGeometry.Distance(unit, site)) / Math.Max(1, unit.MissileSpeed);
+            double volley = unit.DamageIsMissile ? unit.Damage : unit.Damage * unit.DamageChance;
+            foreach (var member in unit.Minions)
+                if (Alive(member) && !member.Stunned && member.CanAttackObject(site) &&
+                    ZAiGeometry.DistanceSquared(unit, member.CenterX, member.CenterY) <= 48L * 48 &&
+                    member.RangeTo(site) >= unit.RangeTo(site))
+                    volley += ZAiCombat.Firepower(member) * unit.AttackSpeed;
+            double shots = Math.Ceiling(site.Health / Math.Max(1, volley));
+            double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
+            if (window >= fortResponseDeadline) return false;
+            var (fireX, fireY) = unit.WithinAttackRadius(site) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, site);
+            if (RouteDamage(unit, fireX, fireY, firstShot) > 0) return false;
+            foreach (var guard in enemies)
+            {
+                if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
+                if (TimeToThreatenPosition(guard, unit, fireX, fireY, window) <= window) return false;
+            }
+
+            if (flag != null)
+                foreach (var runner in units)
+                    if (GoingToFlag(runner, flag) && CanSecureProductionFlag(runner, flag, out double eta) && eta < window)
+                        return false;
+            return true;
+        }
+
+        bool CanDelayFactoryDuringRush(ZObject unit, ZObject site)
         {
             var flag = world.ZoneOf(site)?.Flag;
             if (flag == null) return true;

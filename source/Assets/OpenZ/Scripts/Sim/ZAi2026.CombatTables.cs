@@ -117,16 +117,23 @@ namespace OpenZ.Sim
 
         double JudgeReferenceGroup(ZObject own, ZObject enemy, ZObject ally, ZObject hostile, int firingX, int firingY, double exchange)
         {
+            int result = GroupReference(own, enemy, ally, hostile, firingX, firingY, out bool inverted);
+            return CalibrateEngagement(exchange, result, inverted, group: true);
+        }
+
+        int GroupReference(ZObject own, ZObject enemy, ZObject ally, ZObject hostile, int firingX, int firingY, out bool inverted)
+        {
+            inverted = false;
             if (world.SkirmishFriendlyFire || !MatchesFreshReference(own) || !MatchesFreshReference(enemy) ||
-                ally != null && !MatchesFreshReference(ally) || hostile != null && !MatchesFreshReference(hostile)) return exchange;
+                ally != null && !MatchesFreshReference(ally) || hostile != null && !MatchesFreshReference(hostile))
+                return ZAi2026CombatTables.Missing;
             int terrain = ReferenceTerrain(own, enemy, firingX, firingY);
             if (terrain < 0 || terrain == 1 || ally != null && ReferenceTerrain(ally, enemy, firingX, firingY) != terrain ||
-                hostile != null && ReferenceTerrain(hostile, own, firingX, firingY) != terrain) return exchange;
+                hostile != null && ReferenceTerrain(hostile, own, firingX, firingY) != terrain) return ZAi2026CombatTables.Missing;
             int a = DuelUnitIndex(own), b = DuelUnitIndex(enemy);
             int c = ally == null ? -1 : DuelUnitIndex(ally), d = hostile == null ? -1 : DuelUnitIndex(hostile);
-            if (Math.Max(Math.Max(a, b), Math.Max(c, d)) >= ZAi2026CombatTables.GroupRoster) return exchange;
+            if (Math.Max(Math.Max(a, b), Math.Max(c, d)) >= ZAi2026CombatTables.GroupRoster) return ZAi2026CombatTables.Missing;
 
-            bool inverted;
             ZObject variableFirst, variableSecond, opposite;
             int reference, opponent;
             if (ally == null || hostile == null)
@@ -142,7 +149,7 @@ namespace OpenZ.Sim
             {
                 int allied = ZAi2026CombatTables.PairIndex(a, c, ZAi2026CombatTables.GroupRoster);
                 int opposing = ZAi2026CombatTables.PairIndex(b, d, ZAi2026CombatTables.GroupRoster);
-                if (allied == opposing) return exchange; // Fixed and varied formations have different measurements in mirrors.
+                if (allied == opposing) return ZAi2026CombatTables.Missing;
                 inverted = allied > opposing;
                 reference = Math.Min(allied, opposing);
                 opponent = Math.Max(allied, opposing);
@@ -152,11 +159,12 @@ namespace OpenZ.Sim
                 var fixedSupport = inverted ? hostile : ally;
                 long fixedSpacing = ZAiGeometry.DistanceSquared(opposite, fixedSupport.CenterX, fixedSupport.CenterY);
                 int fixedPlacement = FormationPlacement(opposite, fixedSupport, variableFirst);
-                if (fixedSpacing < 32 * 32 || fixedSpacing > 64 * 64 || fixedPlacement is not (0 or 2)) return exchange;
+                if (fixedSpacing < 32 * 32 || fixedSpacing > 64 * 64 || fixedPlacement is not (0 or 2))
+                    return ZAi2026CombatTables.Missing;
             }
             int placement = FormationPlacement(variableFirst, variableSecond, opposite);
-            return placement < 0 ? exchange : CalibrateEngagement(exchange,
-                ZAi2026CombatTables.Group(terrain, reference, opponent, ally == null || hostile == null, placement), inverted, group: true);
+            return placement < 0 ? ZAi2026CombatTables.Missing :
+                ZAi2026CombatTables.Group(terrain, reference, opponent, ally == null || hostile == null, placement);
         }
 
         static int FormationPlacement(ZObject first, ZObject second, ZObject opposite)

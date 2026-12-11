@@ -763,17 +763,22 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryFinishOpposition(ZObject unit, bool immediateFortOnly = false, double immediateFortHorizon = 8)
+        enum VictoryTarget { Any, Fort, LastEnemy }
+
+        bool TryFinishOpposition(ZObject unit, VictoryTarget objective = VictoryTarget.Any, double fortHorizon = 8)
         {
             bool skilled = level >= ZBotDifficulty.Skilled;
+            bool fortOnly = objective == VictoryTarget.Fort;
+            bool urgent = AfterOpening && objective != VictoryTarget.Any;
             ZObject best = null;
-            double quickest = immediateFortOnly ? immediateFortHorizon : 60;
+            double quickest = fortOnly ? fortHorizon : 60;
+            if (objective != VictoryTarget.Any) quickest = Math.Min(quickest, fortResponseDeadline);
             double firepower = Math.Max(1, ZAiCombat.Firepower(unit));
 
             // Only units seen at this observation are candidates. The world still decides who has been eliminated.
             int finishThreshold = skilled ? 3 : level == ZBotDifficulty.Alright ? 2 : 1;
             if (level == ZBotDifficulty.Skilled && strategicRatio >= 1.75 && !EmergencyAtHome) finishThreshold = 6;
-            if (!immediateFortOnly && observedOpposition > 0 && observedOpposition <= finishThreshold)
+            if (!fortOnly && observedOpposition > 0 && observedOpposition <= finishThreshold)
             {
                 foreach (var target in enemies)
                 {
@@ -802,11 +807,12 @@ namespace OpenZ.Sim
                 }
             }
 
-            if (tuning.AdvancedTacticChance > 0 && unit.HasExplosives())
+            bool prioritizeFort = AfterOpening && fortOnly;
+            if (objective != VictoryTarget.LastEnemy && (prioritizeFort || tuning.AdvancedTacticChance > 0) && unit.HasExplosives())
             {
                 foreach (var fort in enemies)
                 {
-                    if (!fort.IsFort || !AllowsTactic(Tactic.FortBombardment, unit.Id, fort.Id) ||
+                    if (!fort.IsFort || !prioritizeFort && !AllowsTactic(Tactic.FortBombardment, unit.Id, fort.Id) ||
                         !unit.CanAttackObject(fort) || !fort.GetCreationMovePoint(out int x, out int y) ||
                         ZAiGeometry.DistanceSquared(unit, fort.CenterX, fort.CenterY) > 360L * 360) continue;
 
@@ -817,7 +823,7 @@ namespace OpenZ.Sim
                         if (!world.AreAllied(guard.Owner, fort.Owner) || !GuardsGate(guard, fort, x, y)) continue;
                         bool returnsFire = guard.CanAttackObject(unit) && guard.WithinAttackRadius(unit);
                         if (returnsFire) incoming += ZAiCombat.Firepower(guard);
-                        if (immediateFortOnly || !unit.CanAttackObject(guard) ||
+                        if (fortOnly || !unit.CanAttackObject(guard) ||
                             !SafeShot(unit, guard) || !unit.WithinAttackRadius(guard)) continue;
                         double suppression = Math.Max(unit.AttackSpeed, guard.Health / firepower);
                         double exchange = Engagement(unit, guard);
@@ -837,9 +843,14 @@ namespace OpenZ.Sim
             }
 
             if (best == null) return false;
+            if (prioritizeFort && HasEarlierTerritoryCapture(unit, quickest)) return false;
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
-                unit.Waypoints[0].refId == best.Id) return true;
-            return Issue(unit, best, WpMode.Attack);
+                unit.Waypoints[0].refId == best.Id)
+            {
+                if (urgent) orders.Reserve(unit.Id);
+                return true;
+            }
+            return Issue(unit, best, WpMode.Attack, urgent: urgent);
         }
 
         bool HasTimelyCoveringFire(ZObject unit, ZObject target, double firstShot)

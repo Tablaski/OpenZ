@@ -40,7 +40,7 @@ namespace OpenZ.Sim
             (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Move && unit.Waypoints[0].refId >= 0 &&
                 world.Get(unit.Waypoints[0].refId)?.Type == "flag");
 
-        void PlanInitialRush()
+        void PlanRushPriorities()
         {
             rushObjectives.Clear();
             rushRivals.Clear();

@@ -43,7 +43,7 @@ namespace OpenZ.Sim
 
         void RespondToDefense()
         {
-            if (defenseThreat == null)
+            if (defenseThreat == null || AfterOpening && defenseFort.IsFort && !ZAiTeamPlay.OrderThreatensFort(defenseThreat, defenseFort))
             {
                 respondingTo = null;
                 defenseCommitments.Clear();

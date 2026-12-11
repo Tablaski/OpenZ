@@ -153,7 +153,7 @@ namespace OpenZ.Sim
         void ReviewTacticalGroups()
         {
             groupMembers.Clear();
-            if (EmergencyAtHome || level == ZBotDifficulty.Noob)
+            if (!AfterOpening && EmergencyAtHome || level == ZBotDifficulty.Noob)
             {
                 foreach (var group in tacticalGroups) ReleaseGroupRally(group);
                 tacticalGroups.Clear();

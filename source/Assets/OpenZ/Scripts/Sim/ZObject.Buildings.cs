@@ -159,6 +159,7 @@ namespace OpenZ.Sim
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10): no production after the win
             if (unit == CurUnit) return false;
             if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
+            ProductionDeniedOnCapture = false;
             CurUnit = unit; Building = true; BInit = World.Time;
             RecalcBuildTime();
             if (Queue.Count == 0 && !ZWorld.FifoQueueDeviation) Queue.Add(unit);                           // the repeat copy (Zod; DV21 repeats by flag)
@@ -184,10 +185,12 @@ namespace OpenZ.Sim
             Building = false; CurUnit = null;
             if (clearQueue) Queue.Clear();
         }
+        internal bool ProductionDeniedOnCapture { get; set; }
+
         /// <summary>zbuilding.cpp:100-113: an idle building starts build-list entry 0.</summary>
         public bool SetBuildingDefaultProduction()
         {
-            if (!IsProducer || Building || CurUnit != null) return false;
+            if (!IsProducer || Building || CurUnit != null || ProductionDeniedOnCapture) return false;
             var list = World.ProductionUnits(this);
             return list.Count > 0 && SetBuildingProduction(list[0]);
         }
@@ -297,14 +300,8 @@ namespace OpenZ.Sim
             if (isNew)
             {
                 cur.stage = Stage.GotoEntrance; craneFixUntil = -1;
-                if (!t.GetCraneEntrance(out int ex, out int ey, out int ex2, out int ey2)) { KillWP(); return; }
-                if (CraneLandEndOn(t) && CraneLandEndPick(t, out int lx, out int ly)) SetTarget(lx, ly);   // 1.5 DV206 (kit crane_deck_sound_r3): a bridge is repaired from its nearest reachable dry end (Sim/ZObject.CraneLandEnd.cs)
-                else if (ex == ex2 && ey == ey2) SetTarget(ex, ey);
-                else
-                {
-                    double d1 = Math.Sqrt(Math.Pow(LocX - ex, 2) + Math.Pow(LocY - ey, 2)), d2 = Math.Sqrt(Math.Pow(LocX - ex2, 2) + Math.Pow(LocY - ey2, 2));
-                    if (d1 < d2) SetTarget(ex, ey); else SetTarget(ex2, ey2);                               // Zod measures from loc (top-left)
-                }
+                if (!TryGetCraneWorkEntrance(t, out int ex, out int ey)) { KillWP(); return; }
+                SetTarget(ex, ey);
                 cur.exitX = cur.x; cur.exitY = cur.y;
                 StartPath();
             }

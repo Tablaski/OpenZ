@@ -49,6 +49,7 @@ namespace OpenZ.Sim
         /// <summary>DV84: this unit has just given itself the auto-capture waypoint on t.</summary>
         void GrabNote(ZObject t)
         {
+            marchGrabBoostTarget = null;
             if (!ZWorld.GrabCertainDeviation || t == null) return;
             grabId = t.Id; grabBest = double.MaxValue; grabIdle = 0; grabSeen = World.Time;
         }

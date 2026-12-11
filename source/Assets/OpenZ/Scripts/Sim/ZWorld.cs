@@ -698,6 +698,67 @@ namespace OpenZ.Sim
             return false;
         }
 
+        internal ZObject AttackCoverBetween(ZObject attacker, ZObject target)
+        {
+            int sx = attacker.CenterX >> 4, sy = attacker.CenterY >> 4;
+            int tx = target.CenterX >> 4, ty = target.CenterY >> 4;
+            ZObject cover = null;
+            if (!FindCover(sx, sy, tx, ty) || !FindCover(tx, ty, sx, sy)) return null;
+            return cover;
+
+            bool FindCover(int x1, int y1, int x2, int y2)
+            {
+                foreach (var (x, y) in ZPathFinder.WalkTiles(x1, y1, x2, y2, Map.width, Map.height))
+                {
+                    if (!Path.HasDestroyableBarrier(x, y)) continue;
+                    if (cover != null && cover.CausesImpassAtCoord(x << 4, y << 4)) continue;
+                    if (cover != null) return false;
+                    foreach (var obstacle in Objects)
+                    {
+                        if (!obstacle.IsDestroyableImpass || obstacle.Destroyed ||
+                            !obstacle.CausesImpassAtCoord(x << 4, y << 4)) continue;
+                        cover = obstacle;
+                        break;
+                    }
+                    if (cover == null) return false;
+                }
+                return true;
+            }
+        }
+
+        internal bool AttackCoverOpening(ZObject unit, ZObject cover)
+        {
+            foreach (var shot in PendingMissiles)
+            {
+                if (shot.targetId != cover.Id || shot.team == Team.Neutral) continue;
+                if (shot.attackerId == unit.Id) return true;
+                if (!AreAllied(unit.Owner, shot.team) && Get(shot.attackerId) is ZObject enemy &&
+                    !HiddenFromOrders(unit.Owner, enemy) &&
+                    (shot.damage >= cover.Health || enemy.AttackObject == cover)) return true;
+            }
+            foreach (var enemy in UnitObjects)
+            {
+                if (enemy.LastCoverShot != cover || enemy.AttackObject != cover || enemy.AiWeaponWait <= 0 ||
+                    enemy.Stunned || enemy.Owner == Team.Neutral || AreAllied(unit.Owner, enemy.Owner) ||
+                    HiddenFromOrders(unit.Owner, enemy) || !enemy.WithinAttackRadius(cover)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        internal bool SafeAttackCoverShot(ZObject attacker, ZObject cover)
+        {
+            if (!SkirmishFriendlyFire) return true;
+            int radius = attacker.DamageRadius + HowitzerScatterRadius(attacker.Type) + 12;
+            foreach (var unit in UnitObjects)
+            {
+                if (unit.Destroyed || !AreAllied(attacker.Owner, unit.Owner)) continue;
+                long x = unit.CenterX - cover.CenterX, y = unit.CenterY - cover.CenterY;
+                if (x * x + y * y <= (long)radius * radius) return false;
+            }
+            return true;
+        }
+
         // ------------------------------------------------------------------ health, death (zserver.cpp:1731-1907)
         /// <summary>SetHealth crossed to 0: destroyed impassables + ProcessKillObject (zobject.cpp:2215-2231).</summary>
         internal void OnKilled(ZObject o)

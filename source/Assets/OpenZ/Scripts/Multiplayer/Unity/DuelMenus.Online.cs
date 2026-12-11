@@ -132,7 +132,7 @@ namespace OpenZ.Multiplayer
 
             onlinePlayerAnchor = null; onlineMenuPerson = null;
             DrawOnlineRoster(map.Starts, people, bots, closed, rules.FreeForAll, editable, map.IsOfficial);
-            DrawOnlineChat();
+            DrawOnlineChat(roomTab == 4 && !rules.FreeForAll ? 53 : 0);
             Button(root, "LEAVE LOBBY", 60, 998, 216, Leave);
             int active = people.Count(person => person.Seat >= 0);
             int ready = people.Count(person => person.Ready && person.Seat >= 0);
@@ -999,13 +999,13 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        void DrawOnlineChat()
+        void DrawOnlineChat(int offset)
         {
-            var panel = Panel("LOBBY CHAT", 60, 766, 1800, 228);
-            var content = Scroll(panel, 24, 57, 1732, 110, false, 110);
+            var panel = Panel("LOBBY CHAT", 60, 766 + offset, 1800, 228 - offset);
+            var content = Scroll(panel, 24, 57, 1732, 110 - offset, false, 110 - offset);
             lobbyChatScroll = content.parent.GetComponent<ScrollRect>();
             var track = Hud.Img(panel, "Chat scrollbar", OzUi.GM850);
-            track.rectTransform.TL(1760, 57, 16, 110);
+            track.rectTransform.TL(1760, 57, 16, 110 - offset);
             var handle = Hud.Img(track.transform, "Thumb", OzUi.Muted);
             handle.rectTransform.Fill(3, 0, 3, 0);
             var bar = track.gameObject.AddComponent<Scrollbar>();
@@ -1028,14 +1028,14 @@ namespace OpenZ.Multiplayer
                 chatField = retainedLobbyChatInput;
                 retainedLobbyChatInput = null;
                 chatField.transform.SetParent(panel, false);
-                ((RectTransform)chatField.transform).TL(24, 177, 1599, 46);
+                ((RectTransform)chatField.transform).TL(24, 177 - offset, 1599, 46);
             }
             else
             {
-                chatField = Input(panel, "", 24, 177, 1599, chat, value => chat = value, 240);
+                chatField = Input(panel, "", 24, 177 - offset, 1599, chat, value => chat = value, 240);
                 chatField.onSubmit.AddListener(_ => SendChat());
             }
-            Button(panel, "SEND", 1634, 177, 142, SendChat);
+            Button(panel, "SEND", 1634, 177 - offset, 142, SendChat);
             Button(panel, "SETTINGS CHANGES", 1568, 12, 208, () =>
             {
                 onlineShowSettings = !onlineShowSettings;

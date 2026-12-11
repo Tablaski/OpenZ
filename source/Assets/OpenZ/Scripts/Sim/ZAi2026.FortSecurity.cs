@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenZ.Sim
 {
@@ -20,6 +21,33 @@ namespace OpenZ.Sim
         readonly Dictionary<int, int> forecastGrenades = new();
         ZAiTeamPlay.Threat forecastHomeThreat;
         double nextHomeForecast;
+        const double FortGuardBuildBudget = 15 * 60;
+
+        static double MobileBuildValue(ZObject unit) => Math.Max(1, unit.U?.build_time ?? FortGuardBuildBudget);
+
+        double StandingGuardBudget(int gateX, int gateY)
+        {
+            int missiles = CountEntranceMissiles(home);
+            return FortGuardBuildBudget * (missiles >= 2 ? .25 : missiles == 1 && EntranceTurretCount(home) >= 2
+                ? .55 : CannonCovers(gateX, gateY) ? .75 : 1);
+        }
+
+        static bool IsEntranceMount(ZObject fort, int x, int y) =>
+            (x - fort.LocX is 16 or 112) && y - fort.LocY == (fort.Type == "fort_front" ? 48 : 0);
+
+        int CountEntranceMissiles(ZObject fort) => CountEntranceTurrets(fort, missilesOnly: true);
+
+        int EntranceTurretCount(ZObject fort) => CountEntranceTurrets(fort, missilesOnly: false);
+
+        int CountEntranceTurrets(ZObject fort, bool missilesOnly)
+        {
+            int count = 0;
+            foreach (var gun in world.UnitObjects)
+                if (gun.IsTowerGun && Alive(gun) && gun.Owner == fort.Owner && IsEntranceMount(fort, gun.LocX, gun.LocY) &&
+                    (world.AreAllied(team, gun.Owner) || enemies.Contains(gun)) &&
+                    (!missilesOnly || gun.Type == "missile_cannon")) count++;
+            return count;
+        }
 
         ZAiTeamPlay.Threat ForecastHomeThreat()
         {
@@ -31,6 +59,8 @@ namespace OpenZ.Sim
             forecastGrenades.Clear();
             bool hasGate = home.GetCreationMovePoint(out int gateX, out int gateY);
             const int horizon = 28, step = 2;
+            double committedBuildValue = 0;
+            var homeZone = world.ZoneOf(home);
             foreach (var attacker in enemies)
             {
                 if (!attacker.IsUnit || attacker.Stunned || !attacker.CanAttack() && !attacker.CanMove ||
@@ -41,7 +71,18 @@ namespace OpenZ.Sim
                 bool explicitEntry = observe ? ObservedOrderTarget(attacker, WpMode.EnterFort) == home :
                     !sight.HasLimitedInformation && attacker.Waypoints.Count > intent &&
                         attacker.Waypoints[intent].mode == WpMode.EnterFort && attacker.Waypoints[intent].refId == home.Id;
-                bool aiming = observe ? ObservedOrderTarget(attacker, WpMode.Attack) == home ||
+                var attackTarget = observe ? ObservedOrderTarget(attacker, WpMode.Attack) :
+                    !sight.HasLimitedInformation && attacker.Waypoints.Count > intent &&
+                    attacker.Waypoints[intent].mode == WpMode.Attack ? world.Get(attacker.Waypoints[intent].refId) : null;
+                attackTarget ??= attacker.AttackObject;
+                bool aimsAtTurret = attackTarget is { IsTowerGun: true } && attackTarget.Owner == home.Owner &&
+                    (homeZone?.Contains(attackTarget.CenterX, attackTarget.CenterY) ??
+                    ZAiGeometry.Distance(home, attackTarget) < 120);
+                bool aimedMove = confirmedApproaches.TryGetValue(attacker, out var advance) &&
+                    advance.Mode is WpMode.Move or WpMode.ForceMove &&
+                    (homeZone?.Contains(advance.X, advance.Y) ??
+                    ZAiGeometry.DistanceSquared(home, advance.X, advance.Y) < 160L * 160);
+                bool aiming = observe ? attackTarget == home ||
                     attacker.AttackObject == home && attacker.WithinAttackRadius(home) :
                     attacker.AttackObject == home || !sight.HasLimitedInformation && SalvageOrder(attacker, home, WpMode.Attack);
                 bool canEnter = hasGate && attacker.CanMove && home.CanEnterFort(attacker.Owner);
@@ -51,6 +92,9 @@ namespace OpenZ.Sim
                 if (attacker.CanMove)
                 {
                     if (explicitEntry && canEnter) (x, y) = (gateX, gateY);
+                    else if (aimsAtTurret && attacker.CanAttackObject(attackTarget))
+                        (x, y) = FiringApproach(attacker, attackTarget);
+                    else if (aimedMove) (x, y) = (advance.X, advance.Y);
                     else if (aiming && canBombard && !attacker.WithinAttackRadius(home))
                         (x, y) = FiringApproach(attacker, home);
                     else if (contacts.TryGetValue(attacker.Id, out var motion) && world.Time - motion.HeadingSince >= 1.5 &&
@@ -68,15 +112,17 @@ namespace OpenZ.Sim
                     ZAiGeometry.DistanceSquared(home, x, y) < ZAiGeometry.DistanceSquared(attacker, home.CenterX, home.CenterY) &&
                     (long)(x - gateX) * (x - gateX) + (long)(y - gateY) * (y - gateY) < 120L * 120);
                 bool bombards = canBombard && (aiming || advances && !explicitEntry);
-                if (!alongGate && !bombards) continue;
+                if (!alongGate && !bombards && !aimsAtTurret && !aimedMove) continue;
                 double travel = Math.Sqrt(ZAiGeometry.DistanceSquared(attacker, x, y)) /
                     Math.Max(1, attacker.AiTravelSpeed);
-                if (travel > 0 && (explicitEntry || aiming))
+                if (travel > 0 && (explicitEntry || aiming || aimsAtTurret || aimedMove))
                 {
                     travel = SalvageTravel(attacker, x, y, boarding: explicitEntry && canEnter, before: horizon + step);
                     if (!double.IsFinite(travel)) (x, y) = (attacker.CenterX, attacker.CenterY);
                 }
                 fortForecast.Add((attacker, x, y, travel, attacker.Health, alongGate, bombards));
+                if (explicitEntry || aiming || aimsAtTurret || aimedMove)
+                    committedBuildValue += MobileBuildValue(attacker) / (1 + travel / 8);
             }
             if (fortForecast.Count == 0)
                 return forecastHomeThreat = new ZAiTeamPlay.Threat(home, null, 0);
@@ -180,6 +226,17 @@ namespace OpenZ.Sim
                 damage += incoming;
                 time += interval;
             }
+            if (committedBuildValue > 0)
+            {
+                if (primary == null)
+                    foreach (var forecast in fortForecast)
+                        if (forecast.Travel < deadline)
+                        {
+                            primary = forecast.Unit;
+                            deadline = forecast.Travel;
+                        }
+                urgency += committedBuildValue / 180;
+            }
             forecastHomeThreat = new ZAiTeamPlay.Threat(home, primary, urgency, deadline, bombardment);
             return forecastHomeThreat;
         }
@@ -240,9 +297,9 @@ namespace OpenZ.Sim
                 var previous = fortReserve;
                 var previousPost = ZWaypoint.Move(reserveX, reserveY);
                 ReviewFortExposure(gateX, gateY);
-                if (world.UseAi2026TacticalGroups && !EmergencyAtHome && previous != null &&
+                if (!EmergencyAtHome && previous != null &&
                     previous != fortReserve && Alive(previous) && previous.AttackObject == null &&
-                    !planned.Contains(previous.Id) && previous.CanOverwriteWP() && MaintainsDefense(previous, previousPost))
+                    !orders.IsReserved(previous.Id) && previous.CanOverwriteWP() && MaintainsDefense(previous, previousPost))
                     orders.Stop(previous, null);
                 PlanFortCannon(gateX, gateY);
             }
@@ -252,13 +309,17 @@ namespace OpenZ.Sim
                 fortReserve.Stunned || fortReserve.BehaviorDodging || fortReserve.AttackObject != null ||
                 !fortReserve.CanOverwriteWP()) return;
             if (fortReserve.Waypoints.Count != 0 && HasMissionOtherThanCombat(fortReserve)) return;
-            if (planned.Contains(fortReserve.Id)) return;
+            if (orders.IsReserved(fortReserve.Id)) return;
             // An immediate defense is handled separately. Let a viable driver flank take priority over a preventive post.
             if (tuning.AdvancedTacticChance > 0 && InMicroFocus(fortReserve) &&
                 (driverFlanks.ContainsKey(fortReserve.Id) || TryStartDriverCrossfire(fortReserve))) return;
+            if (!homeThreatened && !gateReservePriority && !reserveAtPerimeter &&
+                MaintainsDefense(fortReserve, ZWaypoint.Move(reserveX, reserveY)) && fortReserve.Waypoints.Count == 0 &&
+                TryReservePoint(fortReserve, gateX, gateY, out int patrolX, out int patrolY, otherSide: true))
+                (reserveX, reserveY) = (patrolX, patrolY);
             if (MaintainsDefense(fortReserve, ZWaypoint.Move(reserveX, reserveY)) ||
                 IssueMove(fortReserve, reserveX, reserveY))
-                planned.Add(fortReserve.Id);
+                orders.Reserve(fortReserve.Id);
         }
 
         double nextCoveredFortRedeployment;
@@ -277,13 +338,13 @@ namespace OpenZ.Sim
                     completedFortRedeployments.Add(unit);
                     continue;
                 }
-                if (unit.BehaviorDodging || planned.Contains(unit.Id)) continue;
+                if (unit.BehaviorDodging || orders.IsReserved(unit.Id)) continue;
                 if (!MaintainsDefense(unit, mission.Order) || WithdrawalInProgress(unit)) completedFortRedeployments.Add(unit);
                 else if (mission.Order.refId < 0 && level >= ZBotDifficulty.Skilled &&
                     ZAiGeometry.DistanceSquared(unit, mission.Order.x, mission.Order.y) <= 20L * 20 &&
                     TryClaimFromFieldPost(unit)) completedFortRedeployments.Add(unit);
                 else if (ThreatAlongMove(unit, mission.Order.x, mission.Order.y, considerLethalRisk: true) == null)
-                    planned.Add(unit.Id);
+                    orders.Reserve(unit.Id);
             }
             foreach (var unit in completedFortRedeployments) fortRedeployments.Remove(unit);
         }
@@ -408,7 +469,7 @@ namespace OpenZ.Sim
                 return false;
             }
 
-            bool AvailableSurplus(ZObject unit) => unit != fortReserve && unit.CanAttack() && !planned.Contains(unit.Id) &&
+            bool AvailableSurplus(ZObject unit) => unit != fortReserve && unit.CanAttack() && !orders.IsReserved(unit.Id) &&
                 unit.CanOverwriteWP() && !unit.Stunned && !unit.BehaviorDodging && unit.AttackObject == null && !LeavingFort(unit) &&
                 !IsFrontCover(unit) && !HoldingFront(unit) && !HoldingExit(unit) && !WithdrawalInProgress(unit) &&
                 !HasMissionOtherThanCombat(unit) && !HoldingSalvageOrder(unit) &&
@@ -497,13 +558,14 @@ namespace OpenZ.Sim
 
             // Leave small opening armies free unless danger is already close.
             if (units.Count < 3 && !homeThreatened && pressure < 28 && cornerRisk < 28) return;
+            double budget = StandingGuardBudget(gateX, gateY);
             double score = 0;
             foreach (var unit in units)
             {
                 if (unit == sortieCrew || unit == diversionUnit || unit == bridgeShooter ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanAttack() || !unit.CanOverwriteWP() ||
-                    planned.Contains(unit.Id) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
-                    unit.AttackObject != null) continue;
+                    orders.IsReserved(unit.Id) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
+                    unit.AttackObject != null || MobileBuildValue(unit) > budget) continue;
                 int x, y, frontX = 0, frontY = 0;
                 bool intercept = perimeterOpen && !imminentEntry && !guardCorner &&
                     CanCommitAttack(unit, perimeterThreat) &&
@@ -666,7 +728,7 @@ namespace OpenZ.Sim
                 foreach (var unit in units)
                 {
                     if (unit == fortReserve || unit == sortieCrew || IsFrontCover(unit) ||
-                        planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                        orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                         HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) || unit.AttackObject != null ||
                         !unit.CanAttackObject(attacker) || !SafeShot(unit, attacker) ||
                         ZAiGeometry.DistanceSquared(unit, attacker.CenterX, attacker.CenterY) > 400L * 400) continue;
@@ -747,11 +809,12 @@ namespace OpenZ.Sim
             return Reachable(unit, x, y);
         }
 
-        bool TryReservePoint(ZObject unit, int gateX, int gateY, out int x, out int y)
+        bool TryReservePoint(ZObject unit, int gateX, int gateY, out int x, out int y, bool otherSide = false)
         {
             double dx = gateX - home.CenterX, dy = gateY - home.CenterY;
             double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
             int side = (unit.CenterX - gateX) * -dy + (unit.CenterY - gateY) * dx < 0 ? -1 : 1;
+            if (otherSide) side = -side;
             for (int i = 0; i < 2; i++)
             {
                 int offset = (i == 0 ? side : -side) * 64;
@@ -783,18 +846,21 @@ namespace OpenZ.Sim
                 !home.Queue.Contains(fortCannonOrder) && !home.StoredCannons.Contains(fortCannonOrder))
                 fortCannonOrder = null;
             bool opening = level == ZBotDifficulty.Zod && CanOpenWithFortCannon(gateX, gateY);
-            if (!opening && (exposureSince < 0 || world.Time - exposureSince < tuning.FortBuildDelay) || units.Count < 3 ||
+            bool improveEntrance = world.ReplaceFortTurrets && CountEntranceMissiles(home) < 2 &&
+                world.ProductionUnits(home).Contains("missile_cannon") &&
+                TryEntranceCannonSpot("missile_cannon", out _, out _);
+            if (!opening && !improveEntrance && (exposureSince < 0 || world.Time - exposureSince < tuning.FortBuildDelay) || units.Count < 3 ||
                 fortCannonOrder != null || home.StoredCannons.Count > 0 || world.UnitLimitReached(team) ||
-                world.CannonsInZone(home) >= ZObject.MAX_STORED_CANNONS) return;
+                !improveEntrance && world.CannonsInZone(home) >= ZObject.MAX_STORED_CANNONS) return;
             bool perimeterGap = level == ZBotDifficulty.Zod && perimeterThreat != null &&
                 ZAiGeometry.DistanceSquared(home, perimeterX, perimeterY) < 400L * 400 && !CannonCovers(perimeterX, perimeterY);
             if (level == ZBotDifficulty.Zod)
             {
-                if (!perimeterGap && CannonCovers(gateX, gateY)) return;
+                if (!improveEntrance && !perimeterGap && CannonCovers(gateX, gateY)) return;
             }
             else
                 foreach (var ally in allies)
-                    if (ally.Kind == ZKind.Cannon && ally.CanAttack() &&
+                    if (!improveEntrance && ally.Kind == ZKind.Cannon && ally.CanAttack() &&
                         ZAiGeometry.DistanceSquared(ally, gateX, gateY) <= (long)ally.AttackRadius * ally.AttackRadius) return;
             bool betterThanGatling = false;
             if (level == ZBotDifficulty.Zod)
@@ -807,6 +873,7 @@ namespace OpenZ.Sim
             foreach (string type in world.ProductionUnits(home))
             {
                 if (!ZBuildLists.IsCannon(type)) continue;
+                if (improveEntrance && type != "missile_cannon") continue;
                 if (type == "gatling" && betterThanGatling) continue;
                 if (type == home.CurUnit || home.Queue.Contains(type)) return;
                 var stats = world.S.Unit(type);
@@ -862,6 +929,7 @@ namespace OpenZ.Sim
 
         bool FindFortCannonSpot(string type, int gateX, int gateY, out int bestX, out int bestY, bool rankCoverage = false)
         {
+            if (TryEntranceCannonSpot(type, out bestX, out bestY)) return true;
             bestX = bestY = 0;
             var stats = world.S.Unit(type);
             if (stats == null || stats.attack_radius <= 0 || world.ZoneOf(home) == null) return false;
@@ -905,6 +973,29 @@ namespace OpenZ.Sim
                 bestY = y;
             }
             return best < double.PositiveInfinity;
+        }
+
+        bool TryEntranceCannonSpot(string type, out int bestX, out int bestY)
+        {
+            bestX = bestY = 0;
+            int strength = Array.IndexOf(ZBuildLists.Cannons, type);
+            int weakest = strength;
+            int y = home.LocY + (home.Type == "fort_front" ? 48 : 0);
+            for (int offset = 16; offset <= 112; offset += 96)
+            {
+                int x = home.LocX + offset;
+                int existing = -1;
+                foreach (var cannon in allies)
+                    if (cannon.IsTowerGun && Alive(cannon) && cannon.LocX == x && cannon.LocY == y)
+                    {
+                        existing = Array.IndexOf(ZBuildLists.Cannons, cannon.Type);
+                        break;
+                    }
+                if (existing >= weakest || !world.CannonPlacable(home, x / 16, y / 16)) continue;
+                weakest = existing;
+                (bestX, bestY) = (x / 16, y / 16);
+            }
+            return weakest < strength;
         }
 
         static readonly (int X, int Y)[] cannonDirections = {

@@ -141,7 +141,7 @@ namespace OpenZ.Sim
                 supportArrival + SupportSafetyMargin(supportArrival) > runnerArrival)
             {
                 if (GoingToFlag(runner, flag)) orders.Stop(runner, flag);
-                planned.Add(runner.Id);
+                orders.Reserve(runner.Id);
                 if (!coverInPosition) IssueMove(cover, coverX, coverY, "Stage support before contesting flag");
                 SetFront(front, flag, runner, cover, coverX, coverY);
                 return;
@@ -240,7 +240,7 @@ namespace OpenZ.Sim
             foreach (var unit in units)
             {
                 if (EmergencyAtHome || unit.AttackObject != null || unit.Stunned || unit.BehaviorDodging ||
-                    !unit.CanOverwriteWP() || planned.Contains(unit.Id) || unit == fortReserve ||
+                    !unit.CanOverwriteWP() || orders.IsReserved(unit.Id) || unit == fortReserve ||
                     unit == frontRunner || unit == secondaryFront.Runner || IsFrontCover(unit) ||
                     unit.Waypoints.Count == 0) continue;
                 var order = unit.Waypoints[0];
@@ -338,7 +338,7 @@ namespace OpenZ.Sim
                         opposition = Math.Min(opposition, BoardEta(contender, box, hostile: true));
                 foreach (var unit in units)
                 {
-                    if (!unit.CanPickupGrenades() || unit.PathUnreachable(box) || planned.Contains(unit.Id) || IsFrontCover(unit) ||
+                    if (!unit.CanPickupGrenades() || unit.PathUnreachable(box) || orders.IsReserved(unit.Id) || IsFrontCover(unit) ||
                         unit == fortReserve || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
                         unit.AttackObject != null || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) continue;
                     if (unit.Waypoints.Count != 0 && unit.Waypoints[0].refId >= 0 &&
@@ -483,7 +483,7 @@ namespace OpenZ.Sim
             if (!CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) return false;
             var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
             order.refId = flag.Id;
-            return orders.Send(unit, order, planned, reason: "Take the flag from the flank");
+            return orders.Send(unit, order, reason: "Take the flag from the flank");
         }
 
         ZObject FortLaneTurret(ZObject unit)
@@ -638,7 +638,7 @@ namespace OpenZ.Sim
 
         bool CanAssignFront(ZObject unit, ZObject flag, FrontAssignment front = null)
         {
-            if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+            if (orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                 unit.AttackObject != null || unit == fortReserve || unit == sortieCrew || unit == diversionUnit ||
                 HoldingSalvageOrder(unit) || ScreenCovers(unit) ||
                 OpeningIdle(unit)) return false;
@@ -676,7 +676,7 @@ namespace OpenZ.Sim
 
             bool CanRelease(ZObject unit) => unit != null && unit != keepRunner && unit != keepCover &&
                 unit.Owner == team && Alive(unit) && unit.CanOverwriteWP() &&
-                !planned.Contains(unit.Id) && unit.AttackObject == null;
+                !orders.IsReserved(unit.Id) && unit.AttackObject == null;
         }
     }
 }

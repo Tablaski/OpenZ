@@ -20,7 +20,7 @@ namespace OpenZ.Sim
             }
             foreach (var unit in units)
             {
-                if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
+                if (orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP()) continue;
                 var order = unit.Waypoints.Count == 0 ? ZWaypoint.Cleared : unit.Waypoints[0];
                 if (crateDetours.TryGetValue(unit.Id, out var detour))
                 {
@@ -28,7 +28,7 @@ namespace OpenZ.Sim
                         order.x == detour.Post.x && order.y == detour.Post.y &&
                         ThreatAlongMove(unit, order.x, order.y, considerLethalRisk: true) == null)
                     {
-                        planned.Add(unit.Id);
+                        orders.Reserve(unit.Id);
                         continue;
                     }
                     crateDetours.Remove(unit.Id);
@@ -118,7 +118,7 @@ namespace OpenZ.Sim
             }
             if (!double.IsFinite(best)) return false;
             var post = ZWaypoint.Move(bestX, bestY);
-            if (!orders.SendDetour(unit, post, continueOrder, planned, "Avoid an exposed grenade crate")) return false;
+            if (!orders.SendDetour(unit, post, continueOrder, "Avoid an exposed grenade crate")) return false;
             double detourTime = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, bestX, bestY)) / Math.Max(1, unit.AiTravelSpeed);
             crateDetours[unit.Id] = (post, world.Time + Math.Clamp(detourTime + .75, 1, 8));
             return true;
@@ -140,7 +140,7 @@ namespace OpenZ.Sim
                 if (assigned.ContainsKey(box.Id) || CrateAlreadyTargeted(box)) continue;
                 foreach (var unit in units)
                 {
-                    if (planned.Contains(unit.Id) || unit == fortReserve || IsFrontCover(unit) || unit.Stunned ||
+                    if (orders.IsReserved(unit.Id) || unit == fortReserve || IsFrontCover(unit) || unit.Stunned ||
                         unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                         ClosingOnProductionFlag(unit) || !unit.CanAttackObject(box) || !unit.WithinAttackRadius(box) ||
                         !SafeShot(unit, box) || world.EngageBarrierBetween(unit.CenterX, unit.CenterY, box.CenterX, box.CenterY) ||
@@ -206,6 +206,6 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        public bool UseAi2026GrenadeTactics { get; set; }
+        public bool UseAi2026GrenadeTactics { get; set; } = true;
     }
 }

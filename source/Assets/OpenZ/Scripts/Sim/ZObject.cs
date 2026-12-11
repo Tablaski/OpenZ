@@ -43,6 +43,8 @@ namespace OpenZ.Sim
         public bool LidOpen; bool doCloseLid; double nextCloseLidTime;
         public int Grenades;
         public double LastFireHit = -100, LastMissileHit = -100;
+        internal int LastEnemyDamageSource = -1;
+        internal double LastEnemyDamageAt = -100;
 
         // ---- drivers (zobject.h:209-213)
         public string DriverType = "grunt";
@@ -596,6 +598,7 @@ namespace OpenZ.Sim
                 World.Emit(ZEventType.Hitscan, this, null, x, y);
                 return true;
             }
+            if (World.UsesHowitzerSpread(Type)) World.ScatterHowitzerShot(ref x, ref y);
             var shell = new ZMissile { team = Owner, attackerId = Id, x = x, y = y, damage = Damage,
                 radius = DamageRadius, playerGiven = playerGiven };
             shell.CalcExplodeTime(CenterX, CenterY, MissileSpeed, time);
@@ -1023,9 +1026,13 @@ namespace OpenZ.Sim
                 }
                 else
                 {
-                    int scatter = World.ShellScatter(Type);
-                    tx += BehaviorScatter(AimScatter(World.Rng.Next(scatter * 2) - scatter));
-                    ty += BehaviorScatter(AimScatter(World.Rng.Next(scatter * 2) - scatter));
+                    if (World.UsesHowitzerSpread(Type)) World.ScatterHowitzerShot(ref tx, ref ty);
+                    else
+                    {
+                        int scatter = World.ShellScatter(Type);
+                        tx += BehaviorScatter(AimScatter(World.Rng.Next(scatter * 2) - scatter));
+                        ty += BehaviorScatter(AimScatter(World.Rng.Next(scatter * 2) - scatter));
+                    }
                     ChargeRocketAim(t, ref tx, ref ty);                                                  // DV121: a Tough's rocket at a vehicle that drives at him aims true (Sim/ZObject.JeepCharge.cs)
                     HeavyRockAim(t, ref tx, ref ty);                                                     // DV164: at the rock's drawn foot (Sim/ZObject.HeavyRock.cs)
                     ShellOverCover(t, ref tx, ref ty); ShuttleKickAimPast(t, m, ref tx, ref ty);   // DV129: at a flipping shuttle some are aimed past its hull (Sim/ZWorld.ShuttleKick.cs)                                  // DV122: a flat shell at a kneeling / lying sniper may skim over him (Sim/ZObject.ProneTarget.cs)
@@ -1093,11 +1100,16 @@ namespace OpenZ.Sim
             bool was = Destroyed;
             int previous = Health;
             Health = Math.Max(0, Math.Min(MaxHealth, h));
-            if (Health < previous && (World.MoveSpeed1996 || UnderFireUnit))
+            if (Health < previous && (World.MoveSpeed1996 || UnderFireUnit || IsUnit))
             {
                 var attacker = attackerTeam ?? World.GetAny(attackerId)?.Owner ?? Team.Neutral;
+                if (IsUnit && attacker != Team.Neutral && !World.AreAllied(Owner, attacker))
+                {
+                    LastEnemyDamageSource = attackerId;
+                    LastEnemyDamageAt = World.Time;
+                }
                 if (World.MoveSpeed1996) World.NoteEnemyFire1996(this, attacker);
-                else UnderFireDamage(attacker);
+                else if (UnderFireUnit) UnderFireDamage(attacker);
             }
             if (previous != Health)
                 World.DebugDecision?.Invoke(this, "Health", $"{previous} -> {Health}, attacker {attackerId}");

@@ -166,7 +166,43 @@ namespace OpenZ.Sim
         // Zod Engine rolls (rand() % 32) - 16 per axis. The lobby rule widens
         // that spread to 125% of the Zod howitzer's 40 px blast radius.
         internal const int StandardShellScatter = 16;
+        internal HowitzerSpread? HowitzerUnprecision { get; set; }
         internal int ShellScatter(string type) => type == "howitzer" && DuelNerfedHowitzers ? 50 : StandardShellScatter;
+
+        internal bool UsesHowitzerSpread(string type) => type == "howitzer" && HowitzerUnprecision.HasValue &&
+            (HowitzerUnprecision != HowitzerSpread.Off || !DuelNerfedHowitzers);
+
+        internal int HowitzerScatterRadius(string type) => UsesHowitzerSpread(type) ? HowitzerUnprecision switch
+        {
+            HowitzerSpread.Medium => 14,
+            HowitzerSpread.High => 22,
+            HowitzerSpread.VeryHigh => 32,
+            _ => 0
+        } : 0;
+
+        internal void ScatterHowitzerShot(ref int x, ref int y)
+        {
+            int radius = HowitzerScatterRadius("howitzer");
+            if (radius == 0) return;
+            int exact = HowitzerUnprecision switch
+            {
+                HowitzerSpread.Medium => 35,
+                HowitzerSpread.High => 8,
+                _ => 2
+            };
+            if (Rng.Next(100) < exact) return;
+
+            // Subtract independent uniform draws on each axis for a symmetric, centre-weighted spread.
+            int dx, dy, limit = radius * radius;
+            do
+            {
+                dx = Rng.Next(radius + 1) - Rng.Next(radius + 1);
+                dy = Rng.Next(radius + 1) - Rng.Next(radius + 1);
+            }
+            while (dx * dx + dy * dy > limit || (dx == 0 && dy == 0));
+            x += dx;
+            y += dy;
+        }
 
         public RadarLossRule DuelRadarLoss => duelRules?.RadarLoss ?? skirmishRules?.RadarLoss ?? RadarLossRule.Off;
         public bool DuelAiIdleHelp => duelRules?.AppliesPlayerBalancing == true && duelRules.AiIdleSeconds > 0 ||
@@ -223,7 +259,8 @@ namespace OpenZ.Sim
             SetBehavior(tanks); SetBehavior(robots);
             duelRules = rules.Copy(); DuelIsReplica = replica;
             MoveSpeed1996 = !rules.DisableMoveSpeed1996;
-            DisableFortMegaMortar = rules.DisableFortMegaMortar;
+            ApplyFortDefense(rules.OpenZFortDefense);
+            HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
             UseHeavy1996 = rules.UseHeavy1996 && rules.Allows(DuelUnitRoster.Heavy);
             ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);

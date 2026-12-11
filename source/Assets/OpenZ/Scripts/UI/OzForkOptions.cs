@@ -46,23 +46,23 @@ namespace OpenZ
             return false;
         }
         public static bool IsFork(string label) => IsDynamics(label) || label == OzMapReadabilityOptions.FlagLabel ||
-            label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel ||
+            label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel || label == OzTerritoryBorders.Label ||
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
             label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
-            label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AiGroupsLabel ||
-            label == OzBattleOptions.AiGrenadeTacticsLabel || label == OzBattleOptions.AiObservedApproachesLabel ||
-            label == OzBattleOptions.AiInitialRushLabel ||
+            label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AiInitialRushLabel ||
             label == OzBattleOptions.AutoDebugLabel ||
-            label == OzBattleOptions.FortMegaMortarLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
+            label == OzBattleOptions.DebugReplayLabel ||
+            label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
             label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
             label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||
-            label == DuelBinaryEventsLabel || label == DuelCompressionLabel || OzSettingTips.IsCustomGraphics(label);
+            label == DuelBinaryEventsLabel || label == DuelCompressionLabel || label == HeatGuardRuntime.LimitLabel ||
+            OzSettingTips.IsCustomGraphics(label);
         public static int Compare(string a, string b)
         {
             int group = IsFork(a).CompareTo(IsFork(b));

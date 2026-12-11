@@ -65,15 +65,18 @@ namespace OpenZ.Multiplayer
         {
             if (localSkirmish == null)
             {
-                skirmishOfficialMaps = OzAiMapCatalog.OfficialSkirmishMaps.Where(HasSkirmishScene).ToArray();
+                skirmishOfficialMaps = OzAiMapCatalog.OfficialSkirmishMaps
+                    .Where(map => OzAiMapCatalog.IsPreferredOfficialSelection(map.Id) && HasSkirmishScene(map)).ToArray();
                 skirmishAiMaps = OzAiMapCatalog.SkirmishMaps.Where(HasSkirmishScene).ToArray();
                 var initial = OzAiMapCatalog.ThreePlayerSkirmish;
                 localSkirmish = new MultiplayerRoom(LocalSkirmishHost, "Commander", initial.Id, allowSoloConversions: true);
                 var initialRules = localSkirmish.Rules;
                 initialRules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, 1) == 0;
-                initialRules.DisableFortMegaMortar = PlayerPrefs.GetInt(OzBattleOptions.SkirmishFortMegaMortarKey, 1) == 0;
+                initialRules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey);
                 initialRules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, 0) != 0;
-                if (initialRules.DisableMoveSpeed1996 || initialRules.DisableFortMegaMortar || initialRules.ReplaceFortTurrets)
+                initialRules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
+                if (initialRules.DisableMoveSpeed1996 || initialRules.OpenZFortDefense || initialRules.ReplaceFortTurrets ||
+                    initialRules.HowitzerUnprecision != HowitzerSpread.Off)
                     localSkirmish.SetRules(LocalSkirmishHost, initialRules);
                 SelectSkirmishMap(initial, initial.Starts);
             }

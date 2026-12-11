@@ -222,7 +222,7 @@ namespace OpenZ.Multiplayer
                 Label(row, report.id, 20, 30, 322, 14, OzUi.Ink2);
                 Button(row, "COPY ID", 342, 25, 100, () => CopyReplayId(report.id), height: 24);
                 ClipReplayText(Label(row, report.map ?? "", 751, 17, 380, 17, OzUi.Ink));
-                Label(row, item.HasReplay ? "Incident replay" : "Screenshot", 1156, 17, 300, 16, OzUi.Ink);
+                Label(row, item.HasDashcam ? "Debug dashcam" : item.HasReplay ? "Incident replay" : "Screenshot", 1156, 17, 300, 16, OzUi.Ink);
             }
 
             for (int i = 0; i < debugRecordings.Length; i++)
@@ -241,7 +241,7 @@ namespace OpenZ.Multiplayer
                 Label(row, id, 20, 30, 322, 14, OzUi.Ink2);
                 Button(row, "COPY ID", 342, 25, 100, () => CopyReplayId(id), height: 24);
                 ClipReplayText(Label(row, entry.Header.MapName, 751, 17, 380, 17, OzUi.Ink));
-                Label(row, "Incident replay", 1156, 17, 300, 16, OzUi.Ink);
+                Label(row, entry.Duration > 0 ? "Debug dashcam" : "Incident replay", 1156, 17, 300, 16, OzUi.Ink);
                 if (entry.Details.viewed) ReplayViewedCheck(list, (i + pendingReports.Length) * 58);
             }
 
@@ -254,7 +254,7 @@ namespace OpenZ.Multiplayer
                 int buttonX = 32;
                 if (selected.HasReplay)
                 {
-                    Button(library, "OPEN INCIDENT", buttonX, 727, 245, () => OpenPendingReplay(selected),
+                    Button(library, selected.HasDashcam ? "OPEN DASHCAM" : "OPEN INCIDENT", buttonX, 727, 245, () => OpenPendingReplay(selected),
                         primary: true, enabled: replayImport == null);
                     buttonX += 258;
                 }
@@ -267,10 +267,12 @@ namespace OpenZ.Multiplayer
                 var entry = debugSelected;
                 var resolved = ReplayLibrary.Resolve(entry.Header);
                 ClipReplayText(Label(library, entry.Title, 32, 588, 875, 27, OzUi.Ink));
-                Label(library, $"Incident snapshot  |  OpenZ-VK {entry.Header.Build}  |  {PerspectiveSummary(entry)}",
+                string kind = entry.Duration > 0 ? $"Debug dashcam ({ReplayPlayback.Clock(entry.Duration)})" : "Incident snapshot";
+                Label(library, $"{kind}  |  OpenZ-VK {entry.Header.Build}  |  {PerspectiveSummary(entry)}",
                     32, 630, 975, 17, OzUi.Muted);
                 if (resolved.Error != null) Label(library, resolved.Error, 32, 667, 980, 17, OzUi.AlertText);
-                Button(library, "OPEN INCIDENT", 32, 727, 245, () => PlayPendingReplay(entry), primary: true, enabled: resolved.Error == null);
+                Button(library, entry.Duration > 0 ? "OPEN DASHCAM" : "OPEN INCIDENT", 32, 727, 245, () => PlayPendingReplay(entry),
+                    primary: true, enabled: resolved.Error == null);
                 Button(library, "RENAME", 290, 727, 175, () => OpenReplayDialog(ReplayDialog.Rename, entry.Title));
                 Button(library, "EXPORT", 666, 727, 175, () => PickReplayExportPath(entry), enabled: entry.Complete);
             }

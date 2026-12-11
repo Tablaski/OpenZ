@@ -15,6 +15,7 @@ namespace OpenZ.Multiplayer
             public float X, Y, Z, FocusX, FocusZ, Height, Pitch, Yaw, Roll, Fov, MouseX, MouseY, OrderX, OrderY, OrderZ;
             public float BoxX, BoxY, OrderAge, ProductionX, ProductionY;
             public bool HasMouse, Box, PointerOverUi, ShowRoute, Queueing, AnchorProduction, FactoryList, ProductionRight, TilePressed;
+            public bool ShareReplay;
             public string Cursor, OrderMark, ProductionTile;
             public int[] Selected;
             public GhostRoute[] Routes;
@@ -46,6 +47,8 @@ namespace OpenZ.Multiplayer
         Camera ghostLens;
         PlayerInput ghostPlayerInput;
         double ghostNextFrame, ghostNextSubscribe, ghostFrameAt;
+        double ghostReplayNextNotice;
+        bool ghostReplayHost, ghostReplayAnnounced;
         float ghostSavedFov;
         bool ghostWasFollowing;
         internal int GhostTarget { get; private set; } = -1;
@@ -139,6 +142,7 @@ namespace OpenZ.Multiplayer
         void LateUpdate()
         {
             if (!Playing || !Game || RoomTransport == null) return;
+            if (IsHost) AnnounceReplayRecording();
             bool ghost = MatchGhost;
             if (ghost != showingMatchGhost)
             {
@@ -154,14 +158,33 @@ namespace OpenZ.Multiplayer
             bool observers = IsHost
                 ? room.Members.Any(member => member.Seat.Role == MatchSeatRole.Observer || EliminatedMatchSeat(member.Seat.Position))
                 : JoinedRoom?.Humans.Any(member => member.Observer || EliminatedMatchSeat(member.Position)) == true;
-            if (!observers) return;
+            bool guestRecording = Replay.ReplayGuestRecorder.Recording(Game);
+            if (!observers && !guestRecording) return;
             if (!ReadyGhostCamera()) return;
-            if (Now < ghostNextFrame || QueuedSendBytes > 32768) return;
-            ghostNextFrame = Now + .065;
+            if (Now < ghostNextFrame || !guestRecording && QueuedSendBytes > 32768) return;
+            ghostNextFrame = Now + (observers ? .065 : .10);
             var frame = CaptureGhostPose(RoomPosition, LocalTeam);
             if (frame == null) return;
+            frame.ShareReplay = guestRecording;
+            if (guestRecording) Replay.ReplayGuestRecorder.Observe(Game, frame);
+            if (QueuedSendBytes > 32768 || !observers && !ghostReplayHost) return;
             if (IsHost) ForwardGhostFrame(frame);
             else SendGhostPacketToHost(DuelMessage.RoomGhostView, frame);
+        }
+
+        internal bool GuestReplaySeat(ZGame game) => Game == game && Playing && !IsHost && RoomTransport != null &&
+            !MatchGhost && RoomPosition >= 0 && !game.World.SkirmishEliminated(LocalTeam);
+
+        void AnnounceReplayRecording()
+        {
+            bool recording = Replay.ReplayRecorder.Recording(Game);
+            if (recording == ghostReplayAnnounced && (!recording || Now < ghostReplayNextNotice)) return;
+            ghostReplayAnnounced = recording;
+            ghostReplayNextNotice = Now + 3;
+            var notice = new GhostRequest { Seat = -2, Revision = loadedRoomRevision, ReplayRecording = recording };
+            var packet = new DuelPacket(DuelMessage.RoomGhostFollow, System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(notice)));
+            foreach (var link in RoomTransport.Remotes)
+                if (!IsMatchGhost(link.Id)) link.Send(packet);
         }
 
         internal GhostFrame CaptureGhostPose(int seat, Team localTeam)
@@ -309,7 +332,7 @@ namespace OpenZ.Multiplayer
             Menus.TickGhostView();
         }
 
-        [Serializable] sealed class GhostRequest { public int Seat, Revision; }
+        [Serializable] sealed class GhostRequest { public int Seat, Revision; public bool ReplayRecording; }
 
         void SendGhostPacketToHost(DuelMessage kind, object value)
         {
@@ -322,6 +345,13 @@ namespace OpenZ.Multiplayer
             if (!Playing || !Game || packet.Payload.Length == 0 || packet.Payload.Length > GhostMaxPayload) return;
             if (packet.Kind == DuelMessage.RoomGhostFollow)
             {
+                if (!IsHost && sender.Id == 1)
+                {
+                    var notice = ReadJson<GhostRequest>(packet);
+                    if (notice != null && notice.Seat == -2 && notice.Revision == loadedRoomRevision)
+                        ghostReplayHost = notice.ReplayRecording;
+                    return;
+                }
                 if (!IsHost || !IsMatchGhost(sender.Id)) return;
                 var request = ReadJson<GhostRequest>(packet);
                 if (request == null || request.Revision != loadedRoomRevision) return;
@@ -333,7 +363,7 @@ namespace OpenZ.Multiplayer
             }
             if (IsHost)
             {
-                if (IsMatchGhost(sender.Id) || (ghostFollowers.Count == 0 && !(MatchGhost && GhostFollowing)) ||
+                if (IsMatchGhost(sender.Id) || (ghostFollowers.Count == 0 && !(MatchGhost && GhostFollowing) && !Replay.ReplayRecorder.Recording(Game)) ||
                     ghostNextFrameFrom.TryGetValue(sender.Id, out double next) && Now < next) return;
                 ghostNextFrameFrom[sender.Id] = Now + .045;
             }
@@ -344,7 +374,10 @@ namespace OpenZ.Multiplayer
             {
                 var participant = room.Members.FirstOrDefault(member => member.Id == RoomGuest(sender.Id));
                 if (participant.Seat.MayUsePlayerCommands && frame.Seat == participant.Seat.Position)
+                {
+                    if (frame.ShareReplay) Replay.ReplayRecorder.ObserveRemoteView(Game, frame);
                     ForwardGhostFrame(frame);
+                }
             }
             else if (GhostTarget == frame.Seat)
             {
@@ -404,6 +437,8 @@ namespace OpenZ.Multiplayer
             ghostLens = null;
             ghostPlayerInput = null;
             ghostNextFrame = ghostNextSubscribe = ghostFrameAt = 0;
+            ghostReplayNextNotice = 0;
+            ghostReplayHost = ghostReplayAnnounced = false;
             ghostWasFollowing = false;
         }
     }

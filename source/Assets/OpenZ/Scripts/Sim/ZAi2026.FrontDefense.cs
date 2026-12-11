@@ -10,6 +10,8 @@ namespace OpenZ.Sim
         readonly List<(ZObject Flag, ZObject Contact, ZUnitSettings Threat, double Pressure, double Score)> defensiveAxes = new();
         readonly Dictionary<ZObject, (ZObject Enemy, double Arrival)> flagThreats = new();
         readonly HashSet<ZObject> threatenedTerritory = new();
+        readonly Dictionary<ZObject, Team> nearbyFlagOwners = new();
+        readonly Dictionary<ZObject, double> recentlyLostNearFort = new();
         double nextScreenReview;
         (ZObject Unit, ZObject Flag, ZObject Enemy, ZWaypoint Order) flagDefense;
         double nextFlagDefense;
@@ -30,7 +32,7 @@ namespace OpenZ.Sim
                         flagDefense = default;
                         return;
                     }
-                    planned.Add(flagDefense.Unit.Id);
+                    orders.Reserve(flagDefense.Unit.Id);
                 }
                 return;
             }
@@ -77,6 +79,8 @@ namespace OpenZ.Sim
                     double output = canSteal ? ImminentFlagOutput(flag, eta, capture: true) : 0;
                     if (!recover && output <= 0) continue;
                     double value = importance * (recover ? 1 + 2 * output : 2 * output) / (1 + .18 * eta);
+                    if (unit == fortReserve && recentlyLostNearFort.TryGetValue(flag, out double lostAt) &&
+                        world.Time - lostAt <= 25) value *= 1.65;
                     if (unit == flagDefense.Unit && flag == flagDefense.Flag) value *= 1.35;
                     if (value <= best || !CanCompleteFlagRun(unit, flag, eta) ||
                         !recover && !CanHoldTerritory(unit, flag, flag.CenterX, flag.CenterY, eta)) continue;
@@ -93,17 +97,17 @@ namespace OpenZ.Sim
             string reason = intruder != null ? "Intercept a threat to an owned flag" : threatenedTerritory.Contains(threatened)
                 ? "Recover threatened territory" : "Capture a flag before valuable production completes";
             bool redirecting = reservedAdvanceRallies.Contains(defender.Id);
-            if (redirecting) planned.Remove(defender.Id);
+            if (redirecting) orders.ReleaseReservation(defender.Id);
             if (!MaintainsDefense(defender, defense) &&
-                !orders.Send(defender, defense, planned, urgent: true, reason: reason))
+                !orders.Send(defender, defense, urgent: true, reason: reason))
             {
-                if (redirecting) planned.Add(defender.Id);
+                if (redirecting) orders.Reserve(defender.Id);
                 return;
             }
             if (redirecting) advanceRallies.Remove(defender);
             if (defender != flagDefense.Unit) ReleaseFlagDefense();
             flagDefense = (defender, threatened, intruder, defense);
-            planned.Add(defender.Id);
+            orders.Reserve(defender.Id);
 
             void Consider(ZObject unit, ZObject flag, ZObject enemy, ZWaypoint order, double value)
             {
@@ -117,6 +121,14 @@ namespace OpenZ.Sim
             flagThreats.Clear();
             foreach (var flag in world.Flags)
             {
+                if (ZAiGeometry.DistanceSquared(flag, home.CenterX, home.CenterY) <= 360L * 360 &&
+                    (flag.Owner == team || sight.CanSee(flag.CenterX, flag.CenterY, false)))
+                {
+                    if (nearbyFlagOwners.TryGetValue(flag, out var previous) && previous == team &&
+                        !world.AreAllied(team, flag.Owner))
+                        recentlyLostNearFort[flag] = world.Time;
+                    nearbyFlagOwners[flag] = flag.Owner;
+                }
                 if (flag.Owner != team) continue;
                 double first = double.PositiveInfinity;
                 ZObject capturer = null;
@@ -135,7 +147,8 @@ namespace OpenZ.Sim
 
         bool CanConsiderTerritorialCapture(ZObject flag, bool atCapacity, out bool recover, out bool canSteal)
         {
-            recover = threatenedTerritory.Contains(flag);
+            recover = threatenedTerritory.Contains(flag) ||
+                recentlyLostNearFort.TryGetValue(flag, out double lostAt) && world.Time - lostAt <= 25;
             canSteal = level == ZBotDifficulty.Zod && !atCapacity;
             if (world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) || !sight.CanSee(flag.CenterX, flag.CenterY))
                 return false;
@@ -170,7 +183,7 @@ namespace OpenZ.Sim
             (unit.AttackObject == null || unit.AttackObject == enemy) && unit.CanAttackObject(enemy) && SafeShot(unit, enemy);
 
         bool AvailableTerritorialDefender(ZObject unit, bool emergencyRedirect = false) =>
-            (emergencyRedirect || !planned.Contains(unit.Id)) && unit != sortieCrew && unit != diversionUnit &&
+            (emergencyRedirect || !orders.IsReserved(unit.Id)) && unit != sortieCrew && unit != diversionUnit &&
             (unit != fortReserve || !gateReservePriority && !homeThreatened) && !siegeCrew.Contains(unit) &&
             !unit.Stunned && !unit.BehaviorDodging && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
             !HoldingSalvageOrder(unit) && !WithdrawalInProgress(unit) && !ClosingOnProductionFlag(unit) &&
@@ -410,7 +423,7 @@ namespace OpenZ.Sim
         {
             var (unit, _, enemy, order) = flagDefense;
             flagDefense = default;
-            if (unit != null && Alive(unit) && unit.Owner == team && !planned.Contains(unit.Id) && unit.CanOverwriteWP() &&
+            if (unit != null && Alive(unit) && unit.Owner == team && !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() &&
                 unit.Waypoints.Count != 0 && MaintainsDefense(unit, order) &&
                 (unit.AttackObject == null || unit.AttackObject == enemy && !unit.WithinAttackRadius(enemy)))
                 orders.Stop(unit, enemy);
@@ -435,7 +448,7 @@ namespace OpenZ.Sim
             foreach (var (unit, flag, post) in frontScreen)
             {
                 if (flag.Owner != team || flagDefense.Unit == unit && flagDefense.Flag != flag ||
-                    !Alive(unit) || unit.Owner != team || planned.Contains(unit.Id) || unit.Stunned ||
+                    !Alive(unit) || unit.Owner != team || orders.IsReserved(unit.Id) || unit.Stunned ||
                     unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                     unit.AttackObject != null) continue;
                 // Once contact is made, the normal tactics can fire, move or withdraw.
@@ -521,7 +534,7 @@ namespace OpenZ.Sim
             power = 0;
             foreach (var unit in units)
             {
-                if (!unit.CanAttack() || unit.Health < unit.MaxHealth * .40 || planned.Contains(unit.Id) ||
+                if (!unit.CanAttack() || unit.Health < unit.MaxHealth * .40 || orders.IsReserved(unit.Id) ||
                     unit == fortReserve || unit == sortieCrew || unit == diversionUnit || siegeCrew.Contains(unit) ||
                     unit == primaryFront.Runner || unit == secondaryFront.Runner ||
                     unit == primaryFront.Cover || unit == secondaryFront.Cover ||
@@ -564,7 +577,7 @@ namespace OpenZ.Sim
         {
             foreach (var (unit, _, order) in frontScreen)
                 if (!ScreenContains(nextFrontScreen, unit) && Alive(unit) && unit.Owner == team &&
-                    !planned.Contains(unit.Id) && unit.CanOverwriteWP() && unit.AttackObject == null &&
+                    !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() && unit.AttackObject == null &&
                     unit.Waypoints.Count != 0 && MaintainsDefense(unit, order))
                     orders.Stop(unit, null);
             frontScreen.Clear();
@@ -618,7 +631,7 @@ namespace OpenZ.Sim
         {
             foreach (var unit in units)
             {
-                if (planned.Contains(unit.Id) || IsFrontCover(unit) || unit == fortReserve || siegeCrew.Contains(unit) ||
+                if (orders.IsReserved(unit.Id) || IsFrontCover(unit) || unit == fortReserve || siegeCrew.Contains(unit) ||
                     unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() || unit.AttackObject != null ||
                     unit.Waypoints.Count == 0) continue;
                 var order = unit.Waypoints[0];

@@ -109,13 +109,16 @@ namespace OpenZ
             Time.timeScale = 1f;                                                                            // the pause menu may have left it at 0
             OzPlayBlue.Disarm("the main menu");                                                            // 1.2 item 11: back on the menu no level is played as blue (the box stays as it is)
             OzLevelStats.Disarm("the main menu");                                                          // 1.2 item 60: back on the menu no level plays Custom stats, every rule value a Custom level set is back (the choice stays as it is)
-            string last = PlayerPrefs.GetString(PrefLevel, "L02");
+            string savedLevel = PlayerPrefs.GetString(PrefLevel, "L02");
+            string last = OzAiMapCatalog.RestoreSelection(savedLevel);
+            if (last != savedLevel) PlayerPrefs.SetString(PrefLevel, last);
             openedWithSelect = PlayerPrefs.GetInt(PrefOpenSelect, 0) == 1;
             var lastAiMap = openedWithSelect ? OzAiMapCatalog.Find(last) : null;
             if (lastAiMap?.Solo == true) aiGroup = AiGroupOf(lastAiMap);
             SetCampaignLevels(lastAiMap?.Solo == true);
             focusCard = openedWithSelect ? Mathf.Max(0, Array.FindIndex(levels, l => l.Id == last)) : 0;   // a fresh menu opens the battlefield row at the left, on its first card; back from a level it stays on that level
-            if (openedWithSelect) { PlayerPrefs.DeleteKey(PrefOpenSelect); PlayerPrefs.Save(); }
+            if (openedWithSelect) PlayerPrefs.DeleteKey(PrefOpenSelect);
+            if (openedWithSelect || last != savedLevel) PlayerPrefs.Save();
         }
 
         void Start()
@@ -516,7 +519,7 @@ namespace OpenZ
             optCpuHint.Set(OpenZDifficulty.Hint(difficulty));
             foreach (var t in toggles)
             {
-                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzTerritoryBorders.Label) continue;
                 if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }

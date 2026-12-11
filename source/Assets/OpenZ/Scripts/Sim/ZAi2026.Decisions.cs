@@ -60,7 +60,7 @@ namespace OpenZ.Sim
         }
 
         bool AvailableSupportTank(ZObject unit) => IsTankThreat(unit) && unit.Health >= unit.MaxHealth * .45 &&
-            !planned.Contains(unit.Id) && unit != sortieCrew && (unit != fortReserve || !gateReservePriority) &&
+            !orders.IsReserved(unit.Id) && unit != sortieCrew && (unit != fortReserve || !gateReservePriority) &&
             !unit.Stunned && !unit.BehaviorDodging && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
             !ClosingOnProductionFlag(unit) && !WithdrawalInProgress(unit) && !HoldingSalvageOrder(unit) &&
             !HoldingFront(unit) && !ScreenCovers(unit);
@@ -97,8 +97,8 @@ namespace OpenZ.Sim
                     }
                     if (unit.Waypoints.Count != 0 && !target.WithinAttackRadius(unit))
                     {
-                        planned.Add(unit.Id);
-                        planned.Add(partner.Id);
+                        orders.Reserve(unit.Id);
+                        orders.Reserve(partner.Id);
                         return;
                     }
                 }
@@ -135,8 +135,8 @@ namespace OpenZ.Sim
                         ThreatAlongMove(first, firstPost.x, firstPost.y) == null &&
                         ThreatAlongMove(second, secondPost.x, secondPost.y) == null)
                     {
-                        planned.Add(first.Id);
-                        planned.Add(second.Id);
+                        orders.Reserve(first.Id);
+                        orders.Reserve(second.Id);
                         return;
                     }
                 }
@@ -203,7 +203,7 @@ namespace OpenZ.Sim
                     nextTankRally[target.Id] = world.Time + best + 16;
                     if (anchor.Waypoints.Count != 0 && anchor.AttackObject == null)
                         orders.Stop(anchor, null);
-                    planned.Add(anchor.Id);
+                    orders.Reserve(anchor.Id);
                     return;
                 }
             }
@@ -229,7 +229,7 @@ namespace OpenZ.Sim
         }
 
         bool WithdrawIsolatedPartner(ZObject exposed, ZObject helper, ZObject target) =>
-            exposed.Owner == team && !planned.Contains(exposed.Id) && !exposed.BehaviorDodging &&
+            exposed.Owner == team && !orders.IsReserved(exposed.Id) && !exposed.BehaviorDodging &&
             exposed.CanOverwriteWP() && target.WithinAttackRadius(exposed) && !helper.WithinAttackRadius(target) &&
             (target.AttackObject == exposed || ZAiCombat.Exchange(exposed, target, true) < 1) &&
             BackOut(exposed, target, requireEscape: true, anticipate: true);
@@ -297,7 +297,7 @@ namespace OpenZ.Sim
             {
                 if (!MaintainsDefense(unit, post) && !IssueMove(unit, post.x, post.y, "Close on the enemy tank with support"))
                     return false;
-                planned.Add(unit.Id);
+                orders.Reserve(unit.Id);
                 return true;
             }
         }
@@ -350,8 +350,8 @@ namespace OpenZ.Sim
             {
                 CommitCoordinatedFire(unit, partner, target);
                 CommitCoordinatedFire(partner, unit, target);
-                planned.Add(unit.Id);
-                planned.Add(partner.Id);
+                orders.Reserve(unit.Id);
+                orders.Reserve(partner.Id);
                 return true;
             }
             return false;
@@ -382,7 +382,7 @@ namespace OpenZ.Sim
                             Issue(robot, target, WpMode.Attack, urgent: true, reason: "Fire with the allied tank")))
                     {
                         CommitCoordinatedFire(robot, tank, target);
-                        planned.Add(robot.Id);
+                        orders.Reserve(robot.Id);
                         return;
                     }
                     if (level < ZBotDifficulty.Skilled || robot.WithinAttackRadius(target) ||
@@ -517,7 +517,7 @@ namespace OpenZ.Sim
                     expiredCombatOrders.Add(unit);
                     continue;
                 }
-                planned.Add(unit.Id);
+                orders.Reserve(unit.Id);
             }
             foreach (var unit in expiredCombatOrders) coordinatedFire.Remove(unit);
         }
@@ -545,7 +545,7 @@ namespace OpenZ.Sim
             localFlagClaims.Clear();
             foreach (var unit in units)
             {
-                if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                if (orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                     HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) || OpeningIdle(unit)) continue;
                 if (homeThreatened && defenseCommitments.TryGetValue(unit.Id, out var guard) &&
                     world.Time < guard.Until && guard.Order.mode == WpMode.Attack &&
@@ -564,7 +564,7 @@ namespace OpenZ.Sim
                 if (!CanCompleteFlagRun(unit, flag, eta)) continue;
                 if (alreadyGoing)
                 {
-                    planned.Add(unit.Id);
+                    orders.Reserve(unit.Id);
                     continue;
                 }
                 if (!localFlagClaims.TryGetValue(flag, out var current) || eta < current.Arrival)
@@ -575,7 +575,7 @@ namespace OpenZ.Sim
             {
                 var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
                 order.refId = flag.Id;
-                if (!orders.Send(claim.Runner, order, planned, urgent: true, reason: "Capture an available local flag"))
+                if (!orders.Send(claim.Runner, order, urgent: true, reason: "Capture an available local flag"))
                     continue;
                 claim.Runner.Disengage();
                 foreach (var member in claim.Runner.Minions) member.Disengage();
@@ -635,8 +635,7 @@ namespace OpenZ.Sim
             }
         }
 
-        bool AvailableFlagRunner(ZObject unit) => !planned.Contains(unit.Id) && !unit.Stunned &&
-            !unit.BehaviorDodging && unit.CanOverwriteWP() && unit.AttackObject == null &&
+        bool AvailableFlagRunner(ZObject unit) => CanPlanUnit(unit) && unit.AttackObject == null &&
             unit != fortReserve && unit != sortieCrew && unit != diversionUnit && !siegeCrew.Contains(unit) &&
             !IsFrontCover(unit) && unit != primaryFront.Runner && unit != secondaryFront.Runner &&
             !WithdrawalInProgress(unit) && !HoldingSalvageOrder(unit);
@@ -785,12 +784,12 @@ namespace OpenZ.Sim
             if (target == null) return false;
             if (target == current)
             {
-                planned.Add(unit.Id);
+                orders.Reserve(unit.Id);
                 return true;
             }
             var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
                 y = target.CenterY, attackTo = true };
-            return orders.Send(unit, order, planned, reason: "Stop a wounded attacker damaging allied production");
+            return orders.Send(unit, order, reason: "Stop a wounded attacker damaging allied production");
         }
 
         double FinishingImpactUnderFire(ZObject unit, ZObject enemy, double deadline)
@@ -842,7 +841,7 @@ namespace OpenZ.Sim
             foreach (var runner in units)
             {
                 if (runner == unit || runner.Stunned || runner.BehaviorDodging || !runner.CanOverwriteWP() ||
-                    planned.Contains(runner.Id) || runner == fortReserve || IsFrontCover(runner) ||
+                    orders.IsReserved(runner.Id) || runner == fortReserve || IsFrontCover(runner) ||
                     !SalvageOrder(runner, site, WpMode.Attack) ||
                     !CanSecureProductionFlag(runner, flag, out double otherArrival)) continue;
                 if (otherArrival < arrival - .1 || Math.Abs(otherArrival - arrival) <= .1 && runner.Id < unit.Id)
@@ -1124,7 +1123,7 @@ namespace OpenZ.Sim
                 arrival <= Math.Max(2, HalfTurnTime(unit) + TurnSafetyMargin))
                 return TryRetreat(unit, threat, allowCover: true, anticipate: true, reduceExposure: true);
             if (unit.PathMode != WpMode.None && !orders.Stop(unit, unit.AttackObject)) return false;
-            planned.Add(unit.Id);
+            orders.Reserve(unit.Id);
             world.DebugDecision?.Invoke(unit, "AI 2026", "Hold outside a stronger approaching tank's fire");
             return true;
         }
@@ -1162,8 +1161,8 @@ namespace OpenZ.Sim
             stoppedApproaches[unit.Id] =
                 (order, x, y, unit.CenterX, unit.CenterY, threat, threat.CenterX, threat.CenterY);
             if (level != ZBotDifficulty.Zod) return;
-            planned.Remove(unit.Id);
-            if (!TryAlternateFlagRoute(unit)) planned.Add(unit.Id);
+            orders.ReleaseReservation(unit.Id);
+            if (!TryAlternateFlagRoute(unit)) orders.Reserve(unit.Id);
         }
 
         bool RepeatsStoppedApproach(ZObject unit, int target, int x, int y)
@@ -1317,7 +1316,7 @@ namespace OpenZ.Sim
                 foreach (var ally in units)
                 {
                     if (ally == unit || ally == sortieCrew || IsFrontCover(ally) || ally == fortReserve ||
-                        planned.Contains(ally.Id) || ally.Stunned || ally.BehaviorDodging || !ally.CanOverwriteWP() ||
+                        orders.IsReserved(ally.Id) || ally.Stunned || ally.BehaviorDodging || !ally.CanOverwriteWP() ||
                         HasMissionOtherThanCombat(ally) || HoldingSalvageOrder(ally) || ally.AttackObject != null ||
                         !ally.CanAttackObject(threat) || !SafeShot(ally, threat)) continue;
                     var allyOrder = ally.Waypoints.Count == 0 ? ZWaypoint.Cleared : ally.Waypoints[0];
@@ -1419,7 +1418,7 @@ namespace OpenZ.Sim
         ZObject ThreatOnAdvance(ZObject unit, out double arrival)
         {
             arrival = 0;
-            if (planned.Contains(unit.Id) || unit.Stunned || !unit.CanAttack() || !unit.IsMoving ||
+            if (orders.IsReserved(unit.Id) || unit.Stunned || !unit.CanAttack() || !unit.IsMoving ||
                 unit.Waypoints.Count == 0 || unit.Waypoints[0].mode is not (WpMode.Move or WpMode.Attack) ||
                 withdrawals.TryGetValue(unit.Id, out var withdrawal) && world.Time < withdrawal.Since + withdrawal.Delay)
                 return null;

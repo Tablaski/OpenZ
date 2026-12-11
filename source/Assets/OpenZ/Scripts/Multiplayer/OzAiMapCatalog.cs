@@ -44,7 +44,7 @@ namespace OpenZ
         public static IEnumerable<OzAiMap> V2 => LandV2.Concat(VolcanicV2).Append(ChillyWillyV2);
         public static IEnumerable<OzAiMap> Playable => All.Append(ChillyWillyV2);
 
-        public static IEnumerable<OzAiMap> SkirmishMaps => Playable.Concat(V2).Concat(MultiplayerMaps).Distinct();
+        public static IEnumerable<OzAiMap> SkirmishMaps => Playable.Concat(MultiplayerMaps);
         internal static readonly OzAiMap[] OfficialSkirmishMaps =
         {
             Official("L02", "Desert", "desert", "L02_Desert", 2),
@@ -59,6 +59,22 @@ namespace OpenZ
             new OzAiMap(id, name, world, $"p02_bb_orig{number:00}.map", number, true, true, false, false, officialScene: scene);
 
         public static OzAiMap Find(string id) => Playable.FirstOrDefault(map => map.Id == id) ?? Array.Find(MultiplayerMaps, map => map.Id == id);
+        internal static string RestoreSelection(string id) => id switch
+        {
+            "SM02" => "L02",
+            "SM07" => "L07",
+            "SM10" => "L10",
+            "SM16" => "L16",
+            "SM17" => "L17",
+            "L18" => "SM18F",
+            _ when id?.Length == 4 && id.StartsWith("SM", StringComparison.Ordinal) &&
+                int.TryParse(id.Substring(2), out int number) && number >= 18 && number <= 35 => id + "F",
+            _ => id
+        };
+
+        internal static bool IsPreferredOfficialSelection(string id) =>
+            FindOfficialMap(id) is not OzAiMap official || !All.Any(map => map.Balanced && map.Number == official.Number);
+
         internal static OzAiMap FindOfficialMap(string id)
         {
             foreach (var map in OfficialSkirmishMaps)

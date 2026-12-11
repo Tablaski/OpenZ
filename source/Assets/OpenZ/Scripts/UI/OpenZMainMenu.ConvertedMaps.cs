@@ -99,7 +99,8 @@ namespace OpenZ
         {
             aiCampaign = converted;
             levels = converted ? SoloAiGroup(aiGroup)
-                .Select(OzAiMapGallery.Definition).ToArray() : OzLevelDef.All;
+                .Select(OzAiMapGallery.Definition).ToArray() :
+                Array.FindAll(OzLevelDef.All, level => OzAiMapCatalog.IsPreferredOfficialSelection(level.Id));
             int count = levels.Length;
             aiPreviewVisible = converted ? new bool[count] : null;
             cardPeekK = new float[count];

@@ -745,8 +745,18 @@ namespace OpenZ.Sim
 
         internal bool DisableFortMegaMortar { get; set; }
         internal bool ReplaceFortTurrets { get; set; }
-        internal bool FortGunEnabled => !DisableFortMegaMortar && (skirmishRules != null || HasDuelRules || FortGunDeviation);
-        internal bool FortMortarEnabled => FortGunEnabled && (skirmishRules != null || HasDuelRules || FortMortarDeviation);
+        internal bool? OpenZFortDefense { get; private set; }
+        internal bool FortGunEnabled => !DisableFortMegaMortar && (OpenZFortDefense ?? FortGunDeviation);
+        internal bool FortMortarEnabled => FortGunEnabled && (OpenZFortDefense ?? FortMortarDeviation);
+        internal bool FortDefendersEnabled => OpenZFortDefense ?? FortDefenderDeviation;
+        internal bool FortRoofSniperEnabled => OpenZFortDefense ?? FortSniperDeviation;
+        internal bool EvilFortDefenseEnabled => OpenZFortDefense ?? EvilZodDeviation;
+
+        internal void ApplyFortDefense(bool openZ)
+        {
+            OpenZFortDefense = openZ;
+            DisableFortMegaMortar = !openZ;
+        }
         public static readonly Dictionary<string, int> DriverHitFloor = new Dictionary<string, int> { ["jeep"] = 57, ["light"] = 29, ["medium"] = 19, [ZMTank.Type] = 29, ["heavy"] = 15, [ZBigTanks.Mammoth] = 15, [ZBigTanks.Bizon] = 15 };   // 1.5 DV180 / DV181: their drivers as the heavy's   // DV145: the medium tank's driver like the light tank's
         public const int SniperDriverFactor = 3;
 

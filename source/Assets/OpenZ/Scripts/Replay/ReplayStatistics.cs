@@ -11,6 +11,8 @@ namespace OpenZ.Replay
         internal readonly List<Sample> Samples = new List<Sample>();
         internal readonly List<ReplayNote> Results = new List<ReplayNote>();
         internal readonly bool[] Teams = new bool[9];
+        internal byte GuestSeats;
+        internal List<(long Tick, string View)>[] LocalPerspectives;
 
         internal sealed class Sample
         {
@@ -32,6 +34,7 @@ namespace OpenZ.Replay
                 cancellation.ThrowIfCancellationRequested();
                 var block = timeline.Archive.Blocks[i];
                 var frame = timeline.Read(i);
+                result.GuestSeats |= frame.Seats;
                 if (frame.Delta.Full) records.Clear();
                 foreach (var record in frame.Delta.Changed) records[record.Key] = record.Value;
                 foreach (int key in frame.Delta.Removed) records.Remove(key);
@@ -66,6 +69,9 @@ namespace OpenZ.Replay
             if (entry.Outcome is ReplayOutcome.Exit or ReplayOutcome.Surrendered ||
                 entry.Outcome == ReplayOutcome.Lost && !eliminated.Contains(entry.Header.Seat))
                 result.Results.Add(new ReplayNote { tick = timeline.EndTick, text = entry.Outcome == ReplayOutcome.Exit ? "Left the match" : entry.Outcome.ToString() });
+            result.LocalPerspectives = ReplayGuestRecorder.ReadLocalTracks(entry, cancellation);
+            for (int seat = 0; seat < result.LocalPerspectives.Length; seat++)
+                if (result.LocalPerspectives[seat]?.Count > 0) result.GuestSeats |= (byte)(1 << seat);
             return result;
         }
 

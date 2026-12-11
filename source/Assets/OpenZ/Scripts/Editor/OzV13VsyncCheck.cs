@@ -35,6 +35,8 @@ namespace OpenZ.EditorTools
         static string dir;
         static bool kept; static int cap0, capFps0, target0, vsync0;
         static HeatGuardRuntime guard;
+        static readonly FieldInfo ThermalLimitField = typeof(HeatGuardRuntime).GetField("limitEnabled", BindingFlags.NonPublic | BindingFlags.Static);
+        static object previousThermalLimit;
 
         [MenuItem("OpenZ/Checks/V1.3/Frame rate UNLIMITED (VSYNC) (Play mode)")]
         public static void Run()
@@ -72,6 +74,7 @@ namespace OpenZ.EditorTools
 
         static void Keep()
         {
+            previousThermalLimit = ThermalLimitField.GetValue(null);
             cap0 = PlayerPrefs.HasKey(OzFpsCap.CapPref) ? PlayerPrefs.GetInt(OzFpsCap.CapPref, 60) : -1;
             capFps0 = GameBoot.CapFps; target0 = Application.targetFrameRate; vsync0 = QualitySettings.vSyncCount; kept = true;
         }
@@ -81,6 +84,7 @@ namespace OpenZ.EditorTools
             if (guard) { SetTemp(-1); Object.Destroy(guard.gameObject); guard = null; HeatGuardRuntime.HeldFps = 0; }
             if (!kept) return;
             kept = false;
+            ThermalLimitField.SetValue(null, previousThermalLimit);
             if (cap0 < 0) PlayerPrefs.DeleteKey(OzFpsCap.CapPref); else PlayerPrefs.SetInt(OzFpsCap.CapPref, cap0);
             PlayerPrefs.Save();
             GameBoot.CapFps = capFps0; Application.targetFrameRate = target0; QualitySettings.vSyncCount = vsync0; HeatGuardRuntime.HeldFps = 0;
@@ -138,6 +142,10 @@ namespace OpenZ.EditorTools
             // ---- V4 the heat guard on UNLIMITED (VSYNC)
             OzFpsCap.Set(OzFpsCap.VsyncValue); yield return 2;
             guard = new GameObject("OzV13VsyncHeatGuard").AddComponent<HeatGuardRuntime>();
+            ThermalLimitField.SetValue(null, false);
+            SetTemp(92); yield return 4;
+            Check(HeatGuardRuntime.HeldFps == 0 && QualitySettings.vSyncCount == 1, "Thermal limit off leaves the selected VSync mode at 92 C");
+            ThermalLimitField.SetValue(null, true);
             SetTemp(92); yield return 4;
             int hotT = Application.targetFrameRate, hotV = QualitySettings.vSyncCount, hotH = HeatGuardRuntime.HeldFps;
             OzFpsCap.Step(1); OzFpsCap.Step(-1); yield return 2;                                            // the row moved away and back while hot

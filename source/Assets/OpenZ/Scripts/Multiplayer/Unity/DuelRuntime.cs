@@ -32,8 +32,9 @@ namespace OpenZ.Multiplayer
         public string Map, HostName, GuestName;
         public string HostRelease, GuestRelease;
         public int Revision, Phase, HandicapSlot, PlanningSeconds;
-        public bool HostReady, GuestReady, HandicapEnabled, TeamsSwapped, DisableMoveSpeed1996, DisableFortMegaMortar;
+        public bool HostReady, GuestReady, HandicapEnabled, TeamsSwapped, DisableMoveSpeed1996, OpenZFortDefense;
         public bool ReplaceFortTurrets;
+        public HowitzerSpread HowitzerUnprecision;
         public double TerritoryBonus, MinimumBuildSeconds, FortLoserMaximum, TerritoryReductionCap;
         public double FortSpeedup;
         public bool ProgressiveTerritoryCap, ProgressiveFortSpeedup, NerfedHowitzers;
@@ -56,8 +57,8 @@ namespace OpenZ.Multiplayer
         public static DuelLobbyData From(DuelLobby l)
         {
             var r = l.Rules;
-            return new DuelLobbyData { Map = r.Map, PlanningSeconds = r.PlanningSeconds, DisableMoveSpeed1996 = r.DisableMoveSpeed1996, DisableFortMegaMortar = r.DisableFortMegaMortar, HostName = l.Name(0), GuestName = l.Name(1), Revision = l.Revision,
-                ReplaceFortTurrets = r.ReplaceFortTurrets,
+            return new DuelLobbyData { Map = r.Map, PlanningSeconds = r.PlanningSeconds, DisableMoveSpeed1996 = r.DisableMoveSpeed1996, OpenZFortDefense = r.OpenZFortDefense, HostName = l.Name(0), GuestName = l.Name(1), Revision = l.Revision,
+                ReplaceFortTurrets = r.ReplaceFortTurrets, HowitzerUnprecision = r.HowitzerUnprecision,
                 Phase = (int)l.Phase, HostReady = l.Ready(0), GuestReady = l.Ready(1), HandicapEnabled = r.HandicapEnabled, TeamsSwapped = l.TeamsSwapped,
                 HandicapSlot = r.HandicapSlot, TerritoryBonus = r.TerritoryBonus, MinimumBuildSeconds = r.MinimumBuildSeconds, FortLoserMaximum = r.FortLoserMaximum, TerritoryReductionCap = r.TerritoryReductionCap,
                 FortSpeedup = r.FortSpeedup, ProgressiveTerritoryCap = r.ProgressiveTerritoryCap, ProgressiveFortSpeedup = r.ProgressiveFortSpeedup,
@@ -71,8 +72,8 @@ namespace OpenZ.Multiplayer
         }
         public DuelRules ReadRules()
         {
-            var rules = new DuelRules { Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, DisableFortMegaMortar = DisableFortMegaMortar, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
-                ReplaceFortTurrets = ReplaceFortTurrets,
+            var rules = new DuelRules { Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, OpenZFortDefense = OpenZFortDefense, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
+                ReplaceFortTurrets = ReplaceFortTurrets, HowitzerUnprecision = HowitzerUnprecision,
                 FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
                 NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
                 Common = Common.Read(), Handicap = Handicap.Read(), HandicapEnabled = HandicapEnabled, HandicapSlot = HandicapSlot,
@@ -301,7 +302,12 @@ namespace OpenZ.Multiplayer
                 try
                 {
                     var stored = JsonUtility.FromJson<DuelLobbyData>(last);
+                    stored.HowitzerUnprecision = DuelRules.RestoreHowitzerSpread((int)stored.HowitzerUnprecision);
+                    stored.Map = OzAiMapCatalog.RestoreSelection(stored.Map);
                     var saved = stored.ReadRules();
+                    // Versions with the two-state cannon rule persisted it with the opposite polarity.
+                    if (!last.Contains("\"OpenZFortDefense\":") && last.Contains("\"DisableFortMegaMortar\":false"))
+                        saved.OpenZFortDefense = true;
                     if (Resources.Load<TextAsset>("OpenZ/Maps/" + saved.Map + "_grid"))
                     {
                         ValidateArmies(saved);

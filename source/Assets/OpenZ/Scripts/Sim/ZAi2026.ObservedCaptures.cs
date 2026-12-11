@@ -12,7 +12,7 @@ namespace OpenZ.Sim
             nextObservedCaptureReview = world.Time + Math.Max(1, tuning.Tactics);
             foreach (var unit in units)
             {
-                if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || unit.AttackObject != null ||
+                if (orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || unit.AttackObject != null ||
                     unit == fortReserve || IsFrontCover(unit) || HoldingSalvageOrder(unit) || !unit.CanOverwriteWP() ||
                     unit.PathMode != WpMode.Move || world.Get(unit.Waypoints[0].refId) is not { Type: "flag" } current ||
                     world.AreAllied(team, current.Owner)) continue;
@@ -25,7 +25,7 @@ namespace OpenZ.Sim
                 if (!contested || alternate != null) continue;
                 if (!TryRegroupUnderThreat(unit, threat) && orders.Stop(unit, null))
                 {
-                    planned.Add(unit.Id);
+                    orders.Reserve(unit.Id);
                     world.DebugDecision?.Invoke(unit, "AI 2026", "Stop a flag advance before an unsupported fight");
                 }
                 return;

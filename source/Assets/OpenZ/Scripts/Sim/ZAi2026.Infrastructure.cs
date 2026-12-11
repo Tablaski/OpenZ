@@ -40,12 +40,12 @@ namespace OpenZ.Sim
             if (winner == null) return;
             if (GoingToFlag(winner, flag) || Issue(winner, flag, WpMode.Move, urgent: true, reason: "Capture occupied repair station"))
             {
-                planned.Add(winner.Id);
+                orders.Reserve(winner.Id);
                 repairCaptureSite = station;
                 foreach (var unit in units)
-                    if (!planned.Contains(unit.Id) && unit.CanOverwriteWP() && unit.Waypoints.Count > 0 &&
+                    if (!orders.IsReserved(unit.Id) && unit.CanOverwriteWP() && unit.Waypoints.Count > 0 &&
                         unit.Waypoints[0].mode == WpMode.Attack && unit.Waypoints[0].refId == prize.Id &&
-                        orders.Stop(unit, prize)) planned.Add(unit.Id);
+                        orders.Stop(unit, prize)) orders.Reserve(unit.Id);
             }
         }
 
@@ -158,7 +158,7 @@ namespace OpenZ.Sim
                 aimY = y;
                 fireAtExit = true;
             }
-            if (fireAtExit) return orders.FireAtExit(unit, aimX, aimY, planned);
+            if (fireAtExit) return orders.FireAtExit(unit, aimX, aimY);
             if (target == null)
             {
                 if (watch == null || (ZAiGeometry.DistanceSquared(unit, watchX, watchY) > 24L * 24 &&

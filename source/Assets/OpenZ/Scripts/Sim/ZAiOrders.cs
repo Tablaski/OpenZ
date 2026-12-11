@@ -11,6 +11,7 @@ namespace OpenZ.Sim
         readonly Team team;
         readonly ZAiTuning tuning;
         readonly Dictionary<int, int> assigned = new();
+        readonly HashSet<int> reserved = new();
         readonly Dictionary<int, double> lastWaypoint = new Dictionary<int, double>();
         readonly List<int> expired = new List<int>();
         readonly ZWaypoint[] command = new ZWaypoint[1];
@@ -46,7 +47,16 @@ namespace OpenZ.Sim
             };
         }
 
-        internal void ResetClaims() => assigned.Clear();
+        // Reservations last for one planning cycle. Claims describe the current engine waypoints.
+        internal bool IsReserved(int unitId) => reserved.Contains(unitId);
+        internal void Reserve(int unitId) => reserved.Add(unitId);
+        internal void ReleaseReservation(int unitId) => reserved.Remove(unitId);
+
+        internal void ResetAssignments()
+        {
+            reserved.Clear();
+            assigned.Clear();
+        }
         internal void ObserveClaim(ZObject unit) => UpdateClaim(-1, ObjectiveClaim(unit));
 
         void UpdateClaim(int before, int after)
@@ -64,7 +74,7 @@ namespace OpenZ.Sim
             }
         }
 
-        internal void BeginCycle()
+        internal void ExpireOrderCooldowns()
         {
             if (world.Time < nextCleanup) return;
             nextCleanup = world.Time + 10;
@@ -82,6 +92,7 @@ namespace OpenZ.Sim
 
         internal bool Stop(ZObject unit, ZObject previousTarget)
         {
+            if (unit.IsMinion) return false;
             int before = ObjectiveClaim(unit);
             if (!world.SendStop(team, unit)) return false;
             UpdateClaim(before, ObjectiveClaim(unit));
@@ -90,10 +101,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal bool FireAtExit(ZObject unit, int x, int y, HashSet<int> planned)
+        internal bool FireAtExit(ZObject unit, int x, int y)
         {
-            if (unit.Owner != team || planned.Contains(unit.Id) || !unit.TryFireAtExit(x, y)) return false;
-            planned.Add(unit.Id);
+            if (unit.Owner != team || IsReserved(unit.Id) || !unit.TryFireAtExit(x, y)) return false;
+            Reserve(unit.Id);
             Record();
             world.DebugDecision?.Invoke(unit, "AI 2026", $"Timed exit shot: ({x},{y})");
             return true;
@@ -113,17 +124,16 @@ namespace OpenZ.Sim
             return null;
         }
 
-        internal bool Send(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent = false, [CallerMemberName] string reason = "")
+        internal bool Send(ZObject unit, ZWaypoint wp, bool urgent = false, [CallerMemberName] string reason = "")
         {
-            if (!Apply(unit, wp, planned, urgent, reason)) return false;
+            if (!Apply(unit, wp, urgent, reason)) return false;
             Record();
             return true;
         }
 
-        internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, HashSet<int> planned, string reason)
+        internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, string reason)
         {
-            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id) ||
-                !world.ValidateAiWaypoint(unit, ref post)) return false;
+            if (!CanReplaceWaypoint(unit) || !world.ValidateAiWaypoint(unit, ref post)) return false;
             int before = ObjectiveClaim(unit);
             detourOrders.Clear();
             detourOrders.Add(post);
@@ -131,25 +141,25 @@ namespace OpenZ.Sim
             if (!world.SendWaypoints(team, unit, detourOrders) || unit.Waypoints.Count == 0) return false;
             if (resume && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
             UpdateClaim(before, ObjectiveClaim(unit));
-            lastWaypoint[unit.Id] = world.Time;
-            planned.Add(unit.Id);
             Record();
-            world.DebugAiOrder?.Invoke(unit, reason);
-            return TraceOrder(unit, post, reason, "Order applied", true);
+            return MarkWaypointApplied(unit, post, reason);
         }
 
-        internal int Send(List<ZObject> units, ZWaypoint wp, HashSet<int> planned, [CallerMemberName] string reason = "")
+        internal int Send(List<ZObject> units, ZWaypoint wp, [CallerMemberName] string reason = "")
         {
             int accepted = 0;
             foreach (var unit in units)
-                if (Apply(unit, wp, planned, false, reason)) accepted++;
+                if (Apply(unit, wp, false, reason)) accepted++;
             if (accepted > 0) Record();
             return accepted;
         }
 
-        bool Apply(ZObject unit, ZWaypoint wp, HashSet<int> planned, bool urgent, string reason)
+        bool CanReplaceWaypoint(ZObject unit) =>
+            unit.Owner == team && !unit.IsMinion && unit.CanOverwriteWP() && !IsReserved(unit.Id);
+
+        bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason)
         {
-            if (unit.Owner != team || !unit.CanOverwriteWP() || planned.Contains(unit.Id))
+            if (!CanReplaceWaypoint(unit))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
             if (unit.Waypoints.Count > 0)
             {
@@ -169,8 +179,13 @@ namespace OpenZ.Sim
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.Waypoints.Count == 0)
                 return TraceOrder(unit, wp, reason, "Order not applied");
+            return MarkWaypointApplied(unit, wp, reason);
+        }
+
+        bool MarkWaypointApplied(ZObject unit, ZWaypoint wp, string reason)
+        {
             lastWaypoint[unit.Id] = world.Time;
-            planned.Add(unit.Id);
+            Reserve(unit.Id);
             world.DebugAiOrder?.Invoke(unit, reason);
             return TraceOrder(unit, wp, reason, "Order applied", true);
         }

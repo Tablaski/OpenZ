@@ -500,7 +500,7 @@ namespace OpenZ.Multiplayer
         {
             string title = roomTab == 1 ? "STARTING ARMIES" : roomTab == 2 ? "BALANCING OPTIONS" : roomTab == 3 ? "PLAYER BALANCING" : "BATTLE RULES";
             if (roomTab == 2) { DrawRoomBalance(rules, editable, save); return; }
-            var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, roomTab == 4 ? 580 : 568);
+            var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, roomTab == 4 ? (rules.FreeForAll ? 580 : 630) : 568);
             if (roomTab == 4)
             {
                 Label(panel, "ALLOWED UNITS", 30, 81, 480, 20, OzUi.Amber);
@@ -543,12 +543,13 @@ namespace OpenZ.Multiplayer
                 int y = rules.FreeForAll ? 330 : 430;
                 BuildMoveSpeed1996(panel, 30, y, 851, !rules.DisableMoveSpeed1996, editable,
                     enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
-                BuildBattleSwitch(panel, OzBattleOptions.FortMegaMortarLabel, OzBattleOptions.FortMegaMortarHelp,
-                    30, y + 61, 851, !rules.DisableFortMegaMortar, editable,
-                    enabled => { rules.DisableFortMegaMortar = !enabled; save(rules); });
+                BuildFortDefense(panel, 30, y + 61, 851, rules.OpenZFortDefense, editable,
+                    openZ => { rules.OpenZFortDefense = openZ; save(rules); });
                 BuildBattleSwitch(panel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
                     30, y + 105, 851, rules.ReplaceFortTurrets, editable,
                     enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
+                BuildHowitzerUnprecision(panel, 30, y + 149, 628, rules.HowitzerUnprecision, editable,
+                    value => { rules.HowitzerUnprecision = value; save(rules); });
                 profileChoices?.SetAsLastSibling();
                 return;
 
@@ -767,13 +768,15 @@ namespace OpenZ.Multiplayer
         {
             var previous = localSkirmish.Rules;
             bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
-            bool mortarRuleChanged = previous.DisableFortMegaMortar != rules.DisableFortMegaMortar;
+            bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
+            bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool turretRuleChanged = previous.ReplaceFortTurrets != rules.ReplaceFortTurrets;
             localSkirmish.SetRules(LocalSkirmishHost, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
-            if (mortarRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishFortMegaMortarKey, rules.DisableFortMegaMortar ? 0 : 1);
+            if (fortDefenseChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishOpenZFortDefenseKey, rules.OpenZFortDefense ? 1 : 0);
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
-            if (moveRuleChanged || mortarRuleChanged || turretRuleChanged) PlayerPrefs.Save();
+            if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey, rules.HowitzerUnprecision);
+            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged) PlayerPrefs.Save();
             dirty = true;
         }
 
@@ -924,16 +927,18 @@ namespace OpenZ.Multiplayer
             var debug = Hud.Img(panel, "Debug Mode at Match Start", OzUi.GM950).rectTransform;
             debug.TL(x, y + 145, width, 80);
             bool autoDebug = OzBattleOptions.AutoDebug;
-            Label(debug, OzBattleOptions.AutoDebugLabel, 16, 8, width - 32, 15, OzUi.Amber);
-            Button(debug, "YES", 16, 33, 48, () => SetAutoDebug(true), autoDebug, height: 32, showSelection: true);
-            Button(debug, "NO", 70, 33, 48, () => SetAutoDebug(false), !autoDebug, height: 32, showSelection: true);
-            Hud.Label(debug, "Debug automatic start help", "Record from match start for Debug reports.", 14, OzUi.Muted)
-                .Body(130, 32, width - 146);
+            bool debugReplay = OzBattleOptions.DebugReplayRecording;
+            Label(debug, "AUTO DEBUG", 12, 8, 111, 15, OzUi.Amber);
+            Label(debug, "DEBUG REPLAY", 133, 8, 111, 15, OzUi.Amber);
+            Button(debug, "YES", 12, 33, 48, () => SetDebug(true, true), autoDebug, height: 32, showSelection: true);
+            Button(debug, "NO", 66, 33, 48, () => SetDebug(true, false), !autoDebug, height: 32, showSelection: true);
+            Button(debug, "ON", 133, 33, 48, () => SetDebug(false, true), debugReplay, height: 32, showSelection: true);
+            Button(debug, "OFF", 187, 33, 48, () => SetDebug(false, false), !debugReplay, height: 32, showSelection: true);
 
-            void SetAutoDebug(bool enabled)
+            void SetDebug(bool automatic, bool enabled)
             {
-                if (OzBattleOptions.AutoDebug == enabled) return;
-                OzBattleOptions.AutoDebug = enabled;
+                if (automatic) OzBattleOptions.AutoDebug = enabled;
+                else OzBattleOptions.DebugReplayRecording = enabled;
                 dirty = true;
             }
         }
@@ -1324,7 +1329,9 @@ namespace OpenZ.Multiplayer
             Button(units, "CUSTOM", 24, 278, 630, () => { lobbyDialog = LobbyDialog.Units; dirty = true; },
                 rules.UnitPreset == DuelUnitPreset.Custom, true, 58).name = "CUSTOM ALLOWED UNITS";
 
-            if (R.IsHost) Button(units, "SWAP RED / BLUE", 24, 431, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null);
+            BuildHowitzerUnprecision(units, 24, 352, 24, rules.HowitzerUnprecision, editable,
+                value => { rules.HowitzerUnprecision = value; EditLobbyRules(rules); });
+            if (R.IsHost) Button(units, "SWAP RED / BLUE", 24, 450, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null);
 
             var battle = Panel("BATTLE RULES", 778, 250, 1042, 544);
             string tanks = ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
@@ -1346,9 +1353,8 @@ namespace OpenZ.Multiplayer
             }
             BuildMoveSpeed1996(battle, 24, 391, 811, !rules.DisableMoveSpeed1996, editable,
                 enabled => { rules.DisableMoveSpeed1996 = !enabled; EditLobbyRules(rules); });
-            BuildBattleSwitch(battle, OzBattleOptions.FortMegaMortarLabel, OzBattleOptions.FortMegaMortarHelp,
-                24, 452, 811, !rules.DisableFortMegaMortar, editable,
-                enabled => { rules.DisableFortMegaMortar = !enabled; EditLobbyRules(rules); });
+            BuildFortDefense(battle, 24, 452, 811, rules.OpenZFortDefense, editable,
+                openZ => { rules.OpenZFortDefense = openZ; EditLobbyRules(rules); });
             BuildBattleSwitch(battle, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
                 24, 496, 811, rules.ReplaceFortTurrets, editable,
                 enabled => { rules.ReplaceFortTurrets = enabled; EditLobbyRules(rules); });
@@ -1359,13 +1365,32 @@ namespace OpenZ.Multiplayer
             => BuildBattleSwitch(panel, OzBattleOptions.MoveSpeed1996Label, OzBattleOptions.MoveSpeed1996Help,
                 x, y, switchX, enabled, editable, save);
 
-        void BuildBattleSwitch(Transform panel, string label, string help, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
+        void BuildFortDefense(Transform panel, int x, int y, int switchX, bool openZ, bool editable, Action<bool> save)
+            => BuildBattleSwitch(panel, DuelRules.FortDefenseLabel, OzBattleOptions.FortDefenseHelp,
+                x, y, switchX, openZ, editable, save, DuelRules.FortDefenseName(false), DuelRules.FortDefenseName(true));
+
+        void BuildHowitzerUnprecision(Transform panel, int x, int y, int switchX, HowitzerSpread selected, bool editable, Action<HowitzerSpread> save)
+        {
+            bool stacked = switchX == x;
+            Label(panel, DuelRules.HowitzerUnprecisionLabel, x, y, 560, 20, OzUi.Amber);
+            Hud.Label(panel, "Howitzer unprecision help", OzBattleOptions.HowitzerUnprecisionHelp, 16, OzUi.Muted)
+                .Body(x, y + 23, stacked ? 630 : switchX - x - 25);
+            for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
+            {
+                var value = OzBattleOptions.HowitzerLevels[i];
+                Button(panel, DuelRules.HowitzerSpreadName(value).ToUpperInvariant(), switchX + 108 * i, y + (stacked ? 48 : -1), 97,
+                    () => save(value), selected == value, editable, 38, showSelection: true);
+            }
+        }
+
+        void BuildBattleSwitch(Transform panel, string label, string help, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save,
+            string offLabel = "OFF", string onLabel = "ON")
         {
             Label(panel, label, x, y, switchX - x - 25, 20, OzUi.Amber);
             Hud.Label(panel, label + " help", help, 16, OzUi.Muted)
                 .Body(x, y + 23, switchX - x - 25);
-            Button(panel, "OFF", switchX, y - 1, 97, () => save(false), !enabled, editable, 38, showSelection: true);
-            Button(panel, "ON", switchX + 108, y - 1, 97, () => save(true), enabled, editable, 38, showSelection: true);
+            Button(panel, offLabel, switchX, y - 1, 97, () => save(false), !enabled, editable, 38, showSelection: true);
+            Button(panel, onLabel, switchX + 108, y - 1, 97, () => save(true), enabled, editable, 38, showSelection: true);
         }
 
         void BuildMapPreview(Transform parent, DuelRules rules)

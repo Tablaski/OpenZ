@@ -15,10 +15,12 @@ namespace OpenZ.Sim
     {
         /// <summary>DV150: sim time of the last enemy shell aimed at this unit, and of the last one from beyond its own range.</summary>
         public double IncomingAt = -100, IncomingFarAt = -100;
+        internal int IncomingShooterId = -1;
 
         internal void NoteIncoming(ZObject a, double time)
         {
             IncomingAt = time;
+            IncomingShooterId = a.Id;
             if (Dist(CenterX, CenterY, a.CenterX, a.CenterY) > RangeTo(a)) IncomingFarAt = time;
         }
 

@@ -290,7 +290,7 @@ namespace OpenZ
             AddGraphicsCycle(p, OzQuality.HardwareAaLabel, () => OzQuality.HardwareAaName, OzQuality.StepHardwareAa);
             AddGraphicsCycle(p, OzQuality.PostAaLabel, () => OzQuality.PostAaName, OzQuality.StepPostAa);
             AddGraphicsCycle(p, OzQuality.FogLabel, () => OzQuality.FogName, OzQuality.StepFog);
-            AddToggle(p, toggles.Count, HeatGuardRuntime.LimitLabel, () => !HeatGuardRuntime.LimitEnabled, v => HeatGuardRuntime.LimitEnabled = !v);
+            AddToggle(p, toggles.Count, HeatGuardRuntime.LimitLabel, () => HeatGuardRuntime.LimitEnabled, v => HeatGuardRuntime.LimitEnabled = v);
             AddBehaviorOptions(p);
             foreach (var t in toggles) if (string.IsNullOrEmpty(t.row.Tooltip)) t.row.Tooltip = OzSettingTips.For(t.label);
             BuildOptTabs(p);                                                                                 // options tabs: the strip, every tab's rows from the top (no row squeezing any more)
@@ -704,7 +704,7 @@ namespace OpenZ
                 if (t.label == OzTouch.Label) { t.value.Set(OzText.Tab($"◀  {OzTouch.ModeName}  ▶")); continue; }
                 if (t.label == OzTrackpadScroll.Label) { t.value.Set(OzText.Tab($"◀  {OzTrackpadScroll.Name}  ▶")); continue; }   // TRACKPAD SCROLL: ZOOM / MOVE MAP
                 if (t.label == OzShuttleOrdersOption.Label) { t.value.Set(OzText.Tab($"◀  {OzShuttleOrdersOption.Name}  ▶")); continue; }   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY / ANYWHERE
-                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzTerritoryBorders.Label) continue;
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.label == OzFogLookOption.Label) { t.value.Set(OzText.Tab($"◀  {OzFogLookOption.Name}  ▶")); continue; }   // 1.4 FOG LOOK
                 if (t.label == OzFpsCap.Label) { t.value.Set(OzText.Tab($"◀  {OzFpsCap.Name}  ▶")); continue; }

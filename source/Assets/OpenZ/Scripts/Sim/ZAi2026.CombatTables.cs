@@ -194,7 +194,8 @@ namespace OpenZ.Sim
             double dx = unit.CenterX - threat.CenterX, dy = unit.CenterY - threat.CenterY;
             double length = Math.Sqrt(dx * dx + dy * dy);
             if (own < 0 || own >= 17 || enemy < 0 || enemy >= ZAi2026CombatTables.GroupRoster || unit.IsMinion ||
-                threat.IsMinion || !MatchesFreshReference(threat) || !threat.CanAttackObject(unit) ||
+                threat.IsMinion || !MatchesFreshReference(threat) || !MatchesEscapeLoadout(unit) ||
+                !MatchesEscapeLoadout(threat) || !threat.CanAttackObject(unit) ||
                 length <= threat.RangeTo(unit) || length > threat.RangeTo(unit) + 32)
                 return ZAi2026CombatTables.Missing;
             int x = unit.CenterX + (int)(dx * 92 / length), y = unit.CenterY + (int)(dy * 92 / length);
@@ -214,5 +215,9 @@ namespace OpenZ.Sim
             if ((long)unit.Health * 100 < unit.MaxHealth * sampledPercent) return ZAi2026CombatTables.Missing;
             return ZAi2026CombatTables.Escape(terrain, band, crippled || unit.IsRobot, own, enemy);
         }
+
+        static bool MatchesEscapeLoadout(ZObject unit) => unit.U is ZUnitSettings stats &&
+            unit.MoveSpeed == stats.move_speed && unit.AttackRadius == stats.attack_radius && unit.Damage == stats.Damage &&
+            Math.Abs(unit.AttackSpeed - stats.attack_speed) < .001;
     }
 }

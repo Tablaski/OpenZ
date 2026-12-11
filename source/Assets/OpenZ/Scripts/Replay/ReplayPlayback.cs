@@ -18,6 +18,14 @@ namespace OpenZ.Replay
         Camera lens;
         float originalFov;
         DuelRuntime.GhostFrame perspective;
+        readonly DuelRuntime.GhostFrame[] guestViews = new DuelRuntime.GhostFrame[8];
+        readonly List<ReplayShot> recordedShots = new();
+        readonly ReplayShotView shotView = new();
+        readonly Dictionary<int, (Transform Root, Dictionary<int, Transform> Nodes)> rigs = new();
+        readonly Dictionary<int, ReplayUnitPose> followingUnits = new();
+        ReplayPoseFrame poseBefore, poseAfter;
+        ReplayPresentationBatch currentPresentation, nextPresentation;
+        int visualBlock = -1;
         int current = -1;
         double position;
         readonly HashSet<int> unavailableViews = new HashSet<int>();
@@ -36,12 +44,52 @@ namespace OpenZ.Replay
         internal float Speed { get; set; } = 1f;
         internal ReplayNote SelectedNote { get; private set; }
         internal bool Following { get; private set; }
-        internal DuelRuntime.GhostFrame Perspective => Following && !InGap ? perspective : null;
+        internal int FollowedSeat { get; private set; }
+        internal byte GuestSeats { get; set; }
+        internal List<(long Tick, string View)>[] LocalPerspectives { get; set; }
+        string localViewJson;
+        DuelRuntime.GhostFrame localView;
+        internal bool HasPerspective => Entry.HasPerspective || GuestSeats != 0;
+        internal bool HasRecordedShots => currentPresentation != null;
+        internal DuelRuntime.GhostFrame Perspective => Following && !InGap
+            ? FollowedSeat == Entry.Header.Seat ? perspective : LocalView(FollowedSeat - 1) ?? guestViews[FollowedSeat - 1] : null;
 
         internal void SetFollow(bool follow)
         {
-            Following = follow && Entry.HasPerspective;
+            if (follow)
+            {
+                int seat = HasSeat(FollowedSeat) ? FollowedSeat : Enumerable.Range(1, 8).FirstOrDefault(HasSeat);
+                FollowSeat(seat);
+                return;
+            }
+            Following = false;
             if (!follow && lens) lens.fieldOfView = originalFov;
+        }
+
+        internal bool HasSeat(int seat) => seat is >= 1 and <= 8 &&
+            (seat == Entry.Header.Seat && Entry.HasPerspective || (GuestSeats & (1 << (seat - 1))) != 0);
+
+        internal void FollowSeat(int seat)
+        {
+            if (!HasSeat(seat)) return;
+            FollowedSeat = seat;
+            Following = true;
+        }
+
+        DuelRuntime.GhostFrame LocalView(int seat)
+        {
+            var track = LocalPerspectives?[seat];
+            if (track == null || track.Count == 0) return null;
+            int low = 0, high = track.Count;
+            while (low < high)
+            {
+                int mid = low + (high - low) / 2;
+                if (track[mid].Tick <= Tick) low = mid + 1; else high = mid;
+            }
+            if (low == 0 || Tick - track[low - 1].Tick > 100) return null;
+            string json = track[low - 1].View;
+            if (!ReferenceEquals(json, localViewJson)) { localViewJson = json; localView = DecodePerspective(json); }
+            return localView?.Seat == seat ? localView : null;
         }
         internal string Status { get; private set; }
 
@@ -65,6 +113,7 @@ namespace OpenZ.Replay
         internal void Initialize(ZGame owner, ReplayEntry entry)
         {
             game = owner;
+            ReplayPresentation.Attach(game);
             Entry = entry;
             Timeline = new ReplayTimeline(entry.Path, !entry.Complete, entry.BrotliDirectory);
             position = Timeline.FirstTick;
@@ -92,11 +141,15 @@ namespace OpenZ.Replay
         {
             if (Timeline == null || Status?.StartsWith("Playback failed:", StringComparison.Ordinal) == true) return;
             if (!Playing && Tick >= Timeline.LastTick) Seek(Timeline.FirstTick);
-            Playing = !Playing;
-            if (Playing) SelectedNote = null;
+            if (Playing) Pause();
+            else { Playing = true; SelectedNote = null; }
         }
 
-        internal void Pause() => Playing = false;
+        internal void Pause()
+        {
+            if (Playing && currentPresentation != null) ResetTransientViews();
+            Playing = false;
+        }
         internal void ResumeAfterPvP() => Playing = true;
 
         internal void Step(float seconds)
@@ -151,9 +204,10 @@ namespace OpenZ.Replay
             position = Math.Max(0, Math.Min(Timeline.EndTick, tick));
             if (seek)
             {
-                game.World.Events.Clear();
-                if (FxManager.I) FxManager.I.ClearReplayEffects();
-                if (CombatAudio.I) CombatAudio.I.ClearReplaySounds();
+                ResetTransientViews();
+                poseBefore = poseAfter = null;
+                visualBlock = -1;
+                recordedShots.Clear();
             }
             Status = null;
             InGap = !Timeline.Archive.Locate(Tick, out int checkpoint, out int target);
@@ -173,6 +227,7 @@ namespace OpenZ.Replay
                 {
                     Apply(checkpoint, target, false);
                     SyncViews(true);
+                    if (currentPresentation != null) RestoreShots(target);
                 }
                 else if (target > current)
                 {
@@ -188,13 +243,118 @@ namespace OpenZ.Replay
             }
         }
 
-        void LateUpdate()
+        void ResetTransientViews()
         {
+            game.World.Events.Clear();
+            if (FxManager.I) FxManager.I.ClearReplayEffects();
+            if (OpenZFxPlayer.I) OpenZFxPlayer.I.ClearReplayEffects();
+            if (CombatAudio.I) CombatAudio.I.ClearReplaySounds();
+            game.GetComponent<CombatView>()?.ResetReplayCombat();
+            if (lens && lens.TryGetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(out var data))
+                data.resetHistory = true;
+        }
+
+        internal void Present()
+        {
+            try { PresentFrame(); }
+            catch (Exception ex) when (ReplayLibrary.IsFileError(ex))
+            {
+                Pause();
+                InGap = true;
+                Status = "Playback failed: " + ex.Message;
+                Debug.LogWarning(Status);
+            }
+        }
+
+        void PresentFrame()
+        {
+            if (InGap)
+            {
+                shotView.Draw(Array.Empty<ReplayShot>(), position);
+                return;
+            }
+            PresentPoses();
+            // Native effects and audio run during forward playback. On a seek or a paused
+            // frame, draw the effects that still occupy the recorded instant.
+            shotView.Draw(!Playing || jumped ? recordedShots : Array.Empty<ReplayShot>(), position,
+                !Playing || jumped ? nextPresentation?.Shots : null);
             var pose = Perspective;
-            if (pose == null || !cameraView || !lens) return;
-            cameraView.FocusGhostView(new Vector3(pose.FocusX, 0, pose.FocusZ), pose.Height);
-            lens.fieldOfView = pose.Fov;
-            cameraView.transform.SetPositionAndRotation(new Vector3(pose.X, pose.Y, pose.Z), Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll));
+            if (!Following || !cameraView || !lens) return;
+            if (pose != null && (FollowedSeat != Entry.Header.Seat || poseBefore?.Camera == null))
+            {
+                cameraView.FocusGhostView(new Vector3(pose.FocusX, 0, pose.FocusZ), pose.Height);
+                lens.fieldOfView = pose.Fov;
+                cameraView.transform.SetPositionAndRotation(new Vector3(pose.X, pose.Y, pose.Z), Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll));
+            }
+            else if (FollowedSeat == Entry.Header.Seat && poseBefore?.Camera is ReplayCameraPose before)
+            {
+                var after = poseAfter?.Camera ?? before;
+                float t = Blend();
+                Vector3 where = Vector3.Lerp(before.Position, after.Position, t);
+                Vector3 focus = Vector3.Lerp(before.Focus, after.Focus, t);
+                cameraView.FocusGhostView(focus, Mathf.Max(1f, where.y - focus.y));
+                lens.fieldOfView = Mathf.Lerp(before.Fov, after.Fov, t);
+                cameraView.transform.SetPositionAndRotation(where, Quaternion.Slerp(before.Rotation, after.Rotation, t));
+            }
+        }
+
+        void PresentPoses()
+        {
+            if (current < 0 || Timeline == null) return;
+            if (visualBlock != current)
+            {
+                visualBlock = current;
+                nextPresentation = current + 1 < Timeline.Archive.Blocks.Count &&
+                    Timeline.Archive.Blocks[current + 1].Kind != ReplayBlockKind.Start
+                    ? ReplayPresentationBatch.Read(Timeline.ReadPresentation(current + 1)) : null;
+            }
+            var before = poseBefore;
+            ReplayPoseFrame after = null;
+            Find(currentPresentation);
+            Find(nextPresentation);
+            if (before == null) return;
+            if (after != poseAfter)
+            {
+                followingUnits.Clear();
+                if (after != null) foreach (var unit in after.Units) followingUnits[unit.Id] = unit;
+            }
+            poseBefore = before;
+            poseAfter = after;
+            float blend = Blend();
+            foreach (var unit in before.Units)
+            {
+                if (!game.Views.TryGetValue(unit.Id, out var view) || !view || !view.gameObject.activeSelf || view.Dying) continue;
+                if (!rigs.TryGetValue(unit.Id, out var rig) || rig.Root != view.transform)
+                    rigs[unit.Id] = rig = (view.transform, ReplayRig.Bind(view.transform));
+                followingUnits.TryGetValue(unit.Id, out var to);
+                ReplayRig.Place(view.transform, rig.Nodes, unit, to, blend);
+            }
+
+            void Find(ReplayPresentationBatch batch)
+            {
+                if (batch == null) return;
+                foreach (var frame in batch.Frames)
+                {
+                    if (frame.Tick <= position && (before == null || frame.Tick > before.Tick)) before = frame;
+                    if (frame.Tick > position && (after == null || frame.Tick < after.Tick)) after = frame;
+                }
+            }
+        }
+
+        float Blend() => poseBefore == null || poseAfter == null ? 0f :
+            Mathf.Clamp01((float)((position - poseBefore.Tick) / (poseAfter.Tick - poseBefore.Tick)));
+
+        void RestoreShots(int target)
+        {
+            recordedShots.Clear();
+            long earliest = Tick - (long)Math.Ceiling(ReplayShot.MaxSeconds / ZConst.TICK);
+            var blocks = Timeline.Archive.Blocks;
+            for (int i = target; i >= 0 && blocks[i].Tick >= earliest; i--)
+            {
+                var shots = i == target ? currentPresentation.Shots : ReplayPresentationBatch.ReadShots(Timeline.ReadPresentation(i));
+                recordedShots.AddRange(shots);
+                if (blocks[i].Kind == ReplayBlockKind.Start) break;
+            }
         }
 
         static DuelRuntime.GhostFrame DecodePerspective(string frame)
@@ -215,11 +375,25 @@ namespace OpenZ.Replay
             {
                 var frame = Timeline.Read(i);
                 DuelReplica.ApplyDelta(game.World, frame.Delta);
-                if (i == to) perspective = DecodePerspective(frame.Perspective);
+                var batch = i == to ? ReplayPresentationBatch.Read(frame.Presentation) : null;
+                if (sound && i != to) recordedShots.AddRange(ReplayPresentationBatch.ReadShots(frame.Presentation));
+                if (sound && batch != null) recordedShots.AddRange(batch.Shots);
+                if (i == to)
+                {
+                    currentPresentation = batch;
+                    perspective = DecodePerspective(frame.Perspective);
+                    Array.Clear(guestViews, 0, guestViews.Length);
+                    if (batch?.Perspectives != null)
+                        for (int seat = 0; seat < guestViews.Length; seat++)
+                            guestViews[seat] = DecodePerspective(batch.Perspectives[seat]);
+                }
                 if (sound && frame.Events.Length != 0) game.World.Events.AddRange(frame.Events);
             }
             current = to;
+            jumped = !sound;
+            recordedShots.RemoveAll(shot => (position - shot.Tick) * ZConst.TICK >= shot.Duration);
         }
+        bool jumped;
 
         internal void SyncViews(bool restore = false)
         {
@@ -231,6 +405,7 @@ namespace OpenZ.Replay
                     {
                         if (pair.Value) { pair.Value.gameObject.SetActive(false); Destroy(pair.Value.gameObject); }
                         game.Views.Remove(pair.Key);
+                        rigs.Remove(pair.Key);
                     }
                 }
             foreach (var unit in game.World.Objects)
@@ -261,6 +436,7 @@ namespace OpenZ.Replay
         void OnDestroy()
         {
             Timeline?.Dispose();
+            shotView.Dispose();
             if (lens) lens.fieldOfView = originalFov;
         }
     }

@@ -10,11 +10,10 @@ namespace OpenZ
         internal const string ClassicMissileLabel = "MISSILE LAUNCHER", ClassicMissileKey = "oz_vk_solo_classic_missile_launcher";
         internal const string AiCombatTablesLabel = "AI 2026 COMBAT REFERENCES", AiCombatTablesKey = "oz_vk_ai2026_combat_tables";
         internal const string AiIsolationLabel = "AI 2026 ISOLATION MANEUVERS", AiIsolationKey = "oz_vk_ai2026_isolation_maneuvers";
-        internal const string AiGroupsLabel = "AI 2026 TACTICAL GROUPS", AiGroupsKey = "oz_vk_ai2026_tactical_groups";
-        internal const string AiGrenadeTacticsLabel = "AI 2026 GRENADE CRATES", AiGrenadeTacticsKey = "oz_vk_ai2026_grenade_crates";
-        internal const string AiObservedApproachesLabel = "AI 2026 THREAT ANTICIPATION", AiObservedApproachesKey = "oz_vk_ai2026_observed_approaches";
         internal const string AiInitialRushLabel = "ZOD INITIAL RUSH", AiInitialRushKey = "oz_vk_ai2026_initial_rush";
         internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
+        internal const string DebugReplayLabel = "DEBUG REPLAY RECORDING", DebugReplayKey = "oz_vk_debug_record_replay";
+        internal const string DebugReplayHelp = "Keep a rewindable clip for Debug reports. Diagnostic logs and the incident screenshot are still saved when off.";
         internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;
         internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
         internal const string SkirmishMoveSpeed1996Key = "oz_vk_skirmish_move_speed_1996";
@@ -22,11 +21,23 @@ namespace OpenZ
         internal const string MoveSpeed1996Help = "After an enemy shot targets a unit, even if it misses, a new move order boosts speed and pauses automatic fire. Both effects end when the boost expires or enough time passes without another enemy shot.";
         internal const string AutoDebugHelp = "Begin recording gameplay as soon as the match starts and capture the opening for Debug reports.";
 
-        internal const string FortMegaMortarLabel = "MEGA HOWITZER";
-        internal const string FortMegaMortarHelp = "Give each fort a central mega howitzer. Side turrets use their own rules.";
-        internal const string SoloFortMegaMortarKey = "oz_vk_solo_fort_mega_mortar";
-        internal const string SkirmishFortMegaMortarKey = "oz_vk_skirmish_fort_mega_mortar";
-        internal const string HostedFortMegaMortarKey = "oz_vk_hosted_fort_mega_mortar";
+        internal const string SoloHowitzerKey = "oz_vk_solo_howitzer_unprecision";
+        internal const string SkirmishHowitzerKey = "oz_vk_skirmish_howitzer_unprecision";
+        internal const string HostedHowitzerKey = "oz_vk_hosted_howitzer_unprecision";
+        internal const string HowitzerUnprecisionHelp = "Vary Howitzer impacts around the aim point. Higher settings make exact hits rarer.";
+
+        internal static readonly HowitzerSpread[] HowitzerLevels =
+            { HowitzerSpread.Off, HowitzerSpread.Medium, HowitzerSpread.High, HowitzerSpread.VeryHigh };
+
+        internal static HowitzerSpread ReadHowitzerUnprecision(string key) =>
+            DuelRules.RestoreHowitzerSpread(PlayerPrefs.GetInt(key));
+        internal static void SaveHowitzerUnprecision(string key, HowitzerSpread value) =>
+            PlayerPrefs.SetInt(key, (int)value);
+
+        internal const string FortDefenseHelp = "1996: fort and turrets only. OpenZ: Mega Howitzer, roof sniper and campaign reinforcements.";
+        internal const string SoloOpenZFortDefenseKey = "oz_vk_solo_fort_mega_mortar";
+        internal const string SkirmishOpenZFortDefenseKey = "oz_vk_skirmish_fort_mega_mortar";
+        internal const string HostedOpenZFortDefenseKey = "oz_vk_hosted_fort_mega_mortar";
         internal const string ReplaceFortTurretsLabel = "FORT TURRET REPLACEMENT";
         internal const string ReplaceFortTurretsHelp = "The old turret moves to the nearest free mount or is lost if the fort is full.";
         internal const string SoloReplaceFortTurretsKey = "oz_vk_solo_replace_fort_turrets";
@@ -39,11 +50,14 @@ namespace OpenZ
             set { PlayerPrefs.SetInt(SoloReplaceFortTurretsKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
-        internal static bool SoloFortMegaMortar
+        internal static bool SoloOpenZFortDefense
         {
-            get => PlayerPrefs.GetInt(SoloFortMegaMortarKey, 1) != 0;
-            set { PlayerPrefs.SetInt(SoloFortMegaMortarKey, value ? 1 : 0); PlayerPrefs.Save(); }
+            get => ReadFortDefense(SoloOpenZFortDefenseKey);
+            set { PlayerPrefs.SetInt(SoloOpenZFortDefenseKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
+
+        // Keep the existing preference IDs and explicit choices. An unset preference uses 1996.
+        internal static bool ReadFortDefense(string key) => PlayerPrefs.GetInt(key, 0) != 0;
 
         internal static bool MoveSpeed1996
         {
@@ -63,6 +77,12 @@ namespace OpenZ
             set { PlayerPrefs.SetInt(AutoDebugKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
+        internal static bool DebugReplayRecording
+        {
+            get => PlayerPrefs.GetInt(DebugReplayKey, 1) != 0;
+            set { PlayerPrefs.SetInt(DebugReplayKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
         internal static bool AiIsolationManeuvers
         {
             get => PlayerPrefs.GetInt(AiIsolationKey, 1) != 0;
@@ -72,21 +92,6 @@ namespace OpenZ
         {
             get => PlayerPrefs.GetInt(AiCombatTablesKey, 1) != 0;
             set { PlayerPrefs.SetInt(AiCombatTablesKey, value ? 1 : 0); PlayerPrefs.Save(); }
-        }
-        internal static bool AiTacticalGroups
-        {
-            get => PlayerPrefs.GetInt(AiGroupsKey, 0) != 0;
-            set { PlayerPrefs.SetInt(AiGroupsKey, value ? 1 : 0); PlayerPrefs.Save(); }
-        }
-        internal static bool AiGrenadeTactics
-        {
-            get => PlayerPrefs.GetInt(AiGrenadeTacticsKey, 0) != 0;
-            set { PlayerPrefs.SetInt(AiGrenadeTacticsKey, value ? 1 : 0); PlayerPrefs.Save(); }
-        }
-        internal static bool AiObservedApproaches
-        {
-            get => PlayerPrefs.GetInt(AiObservedApproachesKey, 0) != 0;
-            set { PlayerPrefs.SetInt(AiObservedApproachesKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
         internal static bool AiInitialRush
         {

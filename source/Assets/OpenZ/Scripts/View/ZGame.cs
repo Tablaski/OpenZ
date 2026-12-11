@@ -98,7 +98,8 @@ namespace OpenZ
                 {
                     OzLevelStatics.NewWorld();
                     World = ZWorld.Create(st.text, mapJson, seed, false);
-                    World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
+                    if (playback.Header.OpenZFortDefense is bool openZ) World.ApplyFortDefense(openZ);
+                    else World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
                     World.ReplaceFortTurrets = playback.Header.ReplaceFortTurrets;
                     World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
                     Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
@@ -311,15 +312,13 @@ namespace OpenZ
             World.UseAi2026IsolationManeuvers = OzBattleOptions.AiIsolationManeuvers &&
                 (!OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost);
             bool authoritativeAi = !OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost;
-            World.UseAi2026TacticalGroups = authoritativeAi && OzBattleOptions.AiTacticalGroups;
-            World.UseAi2026GrenadeTactics = authoritativeAi && OzBattleOptions.AiGrenadeTactics;
-            World.UseAi2026ObservedApproaches = authoritativeAi && OzBattleOptions.AiObservedApproaches;
             World.UseAi2026InitialRush = authoritativeAi && OzBattleOptions.AiInitialRush;
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
                 World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
-                World.DisableFortMegaMortar = !OzBattleOptions.SoloFortMegaMortar;
+                World.ApplyFortDefense(OzBattleOptions.SoloOpenZFortDefense);
+                World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
                 World.ReplaceFortTurrets = OzBattleOptions.SoloReplaceFortTurrets;
                 SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
                 soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
@@ -345,6 +344,8 @@ namespace OpenZ
             }
             else if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active)
             {
+                World.ApplyFortDefense(OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey));
+                World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
                 World.ConfigureSkirmishBots(Enumerable.Range(1, skirmishMap.Starts - 1)
                     .Select(position => ((Team)(position + 1), ZBotDifficulty.Normal)), seed);
             }
@@ -409,17 +410,18 @@ namespace OpenZ
                     Debug.Log($"[ZGame] {level} head start for {player}: {string.Join(", ", extra.Select(unit => unit.Type))}");
                 }
             }
-            // 1.3 rows 58-59 DV165 (Sim/ZEvilZod.Appear.cs): EvilZod in the four campaign levels, a human against the computer, with DV161 (off in 'Zod exact').
+            // OpenZ 1.6 DV165: Evil Zod can reinforce the blue fort in eligible campaign missions.
             // Row 58: a blue player's start right after a DEFEAT (the lose screen's REPLAY / RETRY, UI/OzUi.cs OzScenes) has him at the blue fort, the player's own unit.
             bool ezRetry = OzScenes.TakeRetryAfterLoss();
-            bool ezLevel = level == "L02" || level == "L16" || OzCity.Is(level) || OzVolcanic.Is(level), ezHuman = blueBot != redBot;
-            if (ZWorld.EvilZodDeviation && ezLevel && ezHuman && ezRetry && player == Team.Blue && World.DuelAllowsUnit("evilzod"))
+            bool ezLevel = level == "L02" || level == "L16" || OzCity.Is(level) || OzVolcanic.Is(level) || OzWinter.Is(level);
+            bool ezHuman = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && !OzUeHooks.Active && blueBot != redBot;
+            if (World.EvilFortDefenseEnabled && ezLevel && ezHuman && ezRetry && player == Team.Blue)
             {
                 var ez = World.AddEvilRetryHelp(Team.Blue);
                 if (ez != null) SpawnUnitView(ez);
                 Debug.Log($"[OpenZ] EvilZod retry help (DV165): {(ez != null ? $"at the blue fort ({ez.CenterX}, {ez.CenterY}) px, yours" : "no free spot at the blue fort")}");
             }
-            World.EvilLastDefenseTeam = ZWorld.EvilZodDeviation && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
+            World.EvilLastDefenseTeam = World.EvilFortDefenseEnabled && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
             Debug.Log($"[OpenZ] EvilZod (DV165): retry after a defeat {(ezRetry ? "yes" : "no")}, blue's last defense {(World.EvilLastDefenseTeam == Team.Blue ? "watched from 10:00" : "off")}");
             if (!OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
                 (skirmish || skirmishMap?.Solo == true || ZAiDifficulty.IsModern(SoloAi2026)))

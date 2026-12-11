@@ -53,6 +53,7 @@ namespace OpenZ.Sim
     {
         internal bool ModernBotFog, ModernBotLineOfSight;
         internal RadarLossRule ModernBotSoloRadar;
+        internal RadarLossRule EffectiveRadarLoss => Map.skirmish || HasDuelRules ? DuelRadarLoss : ModernBotSoloRadar;
         internal Team CampaignFogTeam;
         readonly Dictionary<Team, OrderSight> orderSight = new Dictionary<Team, OrderSight>();
         bool? fogMapHasRadar;
@@ -71,8 +72,7 @@ namespace OpenZ.Sim
 
         void ObservePlayerOrders()
         {
-            var rule = Map.skirmish || HasDuelRules ? DuelRadarLoss : ModernBotSoloRadar;
-            bool radarFog = ZBattleSight.RadarFog(rule) &&
+            bool radarFog = ZBattleSight.RadarFog(EffectiveRadarLoss) &&
                 (fogMapHasRadar ??= ZBattleSight.MapHasRadar(Map));
             if (!radarFog && CampaignFogTeam == Team.Neutral) return;
             if (orderSight.Count == 0)
@@ -188,9 +188,10 @@ namespace OpenZ.Sim
 
         internal void Observe(bool? knownRadarOnline = null)
         {
-            var rule = world.Map.skirmish || world.HasDuelRules ? world.DuelRadarLoss : world.ModernBotSoloRadar;
-            bool radarOnline = knownRadarOnline ?? false;
-            if (!knownRadarOnline.HasValue && mapHasRadar && (CampaignFog || rule != RadarLossRule.Off))
+            var rule = world.EffectiveRadarLoss;
+            bool ignoreRadar = !playerOrders && rule == RadarLossRule.Off;
+            bool radarOnline = !ignoreRadar && knownRadarOnline == true;
+            if (!ignoreRadar && !knownRadarOnline.HasValue && mapHasRadar && (CampaignFog || rule != RadarLossRule.Off))
                 foreach (var o in world.Objects)
                     if (o.ProvidesRadarTo(team)) { radarOnline = true; break; }
             bool jammed = mapHasRadar && !radarOnline;
@@ -214,6 +215,7 @@ namespace OpenZ.Sim
             foreach (var o in world.Objects)
             {
                 if (!world.AreAllied(team, o.Owner) || o.Owner == Team.Neutral || !ZAi2026.Alive(o)) continue;
+                if (ignoreRadar && o.Type == "radar") continue;
                 int radius = ZBattleSight.Radius(o, world.S.agro_distance);
                 if (o.ProvidesRadarTo(team)) radius = Math.Max(radius, ZBattleSight.RadarSightPx);
                 if (radius == 0) continue;

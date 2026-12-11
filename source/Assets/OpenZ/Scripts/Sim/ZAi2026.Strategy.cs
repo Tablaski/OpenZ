@@ -1,4 +1,5 @@
 using System;
+using OpenZ.Multiplayer;
 
 namespace OpenZ.Sim
 {
@@ -47,6 +48,7 @@ namespace OpenZ.Sim
 
             double force = Ratio(military), build = Ratio(production), land = Ratio(territory), fortsRatio = Ratio(security);
             strategicRatio = .4 * force + .25 * build + .20 * land + .15 * fortsRatio;
+            AssessWinningEndgame();
             for (int i = 0; i < forecasts.Length; i++)
             {
                 double span = level >= ZBotDifficulty.Skilled ? ForecastWindows[i] / 90d : (i + 1) / 3d;
@@ -73,10 +75,10 @@ namespace OpenZ.Sim
             bool desperate = behindSince >= 0 && world.Time - behindSince >= 30 ||
                 falling && forecasts[1] < .85 || homeThreat.Urgency > 2 && forecasts[0] < .85;
 
-            if (assaultFort != null && world.Time < assaultUntil && assaultFort.CanEnterFort(team) &&
+            if (WinningEndgame && assaultFort != null && world.Time < assaultUntil && assaultFort.CanEnterFort(team) &&
                 sight.CanSee(assaultFort.CenterX, assaultFort.CenterY, false)) return;
             assaultFort = null;
-            if (world.Time < nextAssault) return;
+            if (!WinningEndgame || world.Time < nextAssault) return;
 
             bool restrictedOpening = level != ZBotDifficulty.Zod && world.Time < 300;
             if (restrictedOpening && !desperate && (earlyAssaultUsed || world.Time < tuning.EarlyAssaultStart)) return;
@@ -173,7 +175,7 @@ namespace OpenZ.Sim
                 {
                     if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.EnterFort &&
                         unit.Waypoints[0].refId == fort.Id) { entrant = null; break; }
-                    if (unit == sortieCrew || planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                    if (unit == sortieCrew || orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                         HasMissionOtherThanCombat(unit) || unit.Health <= roofDamage ||
                         (unit.Type == "crane" && !CanAssaultWithCrane(unit))) continue;
                     long distanceSquared = ZAiGeometry.DistanceSquared(unit, x, y);
@@ -182,6 +184,7 @@ namespace OpenZ.Sim
                     double arrival = level == ZBotDifficulty.Zod ? SalvageTravel(unit, x, y) :
                         distance / AssaultSpeed(unit, distance);
                     if (arrival >= quickest || !Reachable(unit, x, y, 2)) continue;
+                    if (!CanOrderFortEntry(unit, fort)) continue;
                     bool survivable = level == ZBotDifficulty.Noob
                         ? FortWeaponExposure(unit, fort, x, y, arrival) <= unit.Health * .7
                         : CanSurviveFortApproach(unit, fort, x, y, arrival);
@@ -252,10 +255,11 @@ namespace OpenZ.Sim
         double FlagImportance(ZObject flag)
         {
             double value = 10;
+            bool radarMatters = world.EffectiveRadarLoss != RadarLossRule.Off;
             foreach (var o in flag.LinkedObjects)
             {
                 if (o.IsProducer && !o.IsFort) value += 13 + 2 * o.BuildLevel;
-                else if (o.Type == "repair" || o.Type == "radar") value += 6;
+                else if (o.Type == "repair" || (radarMatters && o.Type == "radar")) value += 6;
                 else if (o.IsBridge) value += 5;
             }
             return value;

@@ -43,7 +43,7 @@ namespace OpenZ.Multiplayer
             logo.raycastTarget = false;
             if (!logo.sprite) Label(panel, "OpenZ-VK", 630, 22, 210, 26, OzForkOptions.Brand);
             Button(panel, "CLOSE", 1325, 12, 210, () => { lobbyDialog = LobbyDialog.None; dirty = true; });
-            var maps = Array.FindAll(OzLevelDef.All, level => DuelRules.IsMapAllowed(level.Id));
+            var maps = Array.FindAll(OzLevelDef.All, level => DuelRules.IsMapAllowed(level.Id) && OzAiMapCatalog.IsPreferredOfficialSelection(level.Id));
             for (int i = 0; i < maps.Length; i++)
             {
                 var level = maps[i];

@@ -278,7 +278,7 @@ namespace OpenZ.Sim
                     enemies.Contains(order.Threat) && double.IsFinite(VisibleArmorArrival(order.Threat, unit)))
                     order.EvidenceUntil = world.Time + ApproachEvidenceGrace;
                 else if (world.Time >= order.EvidenceUntil &&
-                    (!enemies.Contains(order.Threat) || !order.Threat.WithinAttackRadius(unit)) && !planned.Contains(unit.Id) &&
+                    (!enemies.Contains(order.Threat) || !order.Threat.WithinAttackRadius(unit)) && !orders.IsReserved(unit.Id) &&
                     !unit.BehaviorDodging && unit.CanOverwriteWP() && orders.Stop(unit, null))
                 {
                     withdrawals.Remove(unit.Id);
@@ -289,7 +289,7 @@ namespace OpenZ.Sim
             if (tuning.WithdrawalChance <= 0) return;
             foreach (var unit in units)
             {
-                if (planned.Contains(unit.Id) || unit.Stunned || unit.BehaviorDodging ||
+                if (orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging ||
                     !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
                     ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit) || approachRepositions.ContainsKey(unit)) continue;
                 var threat = ObservedUnitThreat(unit, out double arrival, threshold: .62);
@@ -303,6 +303,7 @@ namespace OpenZ.Sim
                 }
                 if (threat == null || threat.WithinAttackRadius(unit) ||
                     CalibrateForecast(unit, threat, Engagement(unit, threat, assessDuel: false)) >= tuning.HoldRatio) continue;
+                if (TryStartOrderedDuel(unit, minimumPursuers: 2)) continue;
                 var (fireX, fireY) = confirmedApproaches.TryGetValue(threat, out var intent) &&
                     (intent.Mode != WpMode.Attack || intent.Target != unit.Id)
                     ? (intent.X, intent.Y) : FiringApproach(threat, unit);
@@ -312,6 +313,8 @@ namespace OpenZ.Sim
 
         bool ReviewApproachFallback(ZObject unit, ZObject threat, int enemyFireX, int enemyFireY, double arrival)
         {
+            if (UnderActiveFire(unit)) return false;
+            if (LastResortWithdrawal(unit, threat)) return BackOut(unit, threat, requireEscape: true, anticipate: true);
             double dx = unit.CenterX - threat.CenterX, dy = unit.CenterY - threat.CenterY;
             double length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
             double best = double.NegativeInfinity;
@@ -340,10 +343,11 @@ namespace OpenZ.Sim
             }
 
             // Until this window, keep the current mission and only weigh the need for optional support.
-            double margin = tuning.Tactics + (level == ZBotDifficulty.Zod ? 2.5 : level == ZBotDifficulty.Skilled ? 2 : 1.5);
+            double margin = tuning.Tactics + (level == ZBotDifficulty.Zod ? 8 : level == ZBotDifficulty.Skilled ? 4 : 1.5);
             world.DebugDecision?.Invoke(unit, "AI 2026", $"Observed approach window: contact {arrival:F1}s, safe movement {timeToSafety:F1}s, margin {margin:F1}s; rejected {blocked}/{late}/{exposed}/{tooClose}");
             if (!double.IsFinite(best) || arrival > timeToSafety + margin ||
-                !orders.Send(unit, fallback, planned, reason: "Withdraw before the observed approach closes the safe route")) return false;
+                !orders.Send(unit, fallback, reason: "Withdraw before the observed approach closes the safe route")) return false;
+            activeWithdrawalMoves[unit] = (threat, fallback);
             approachRepositions[unit] = new ApproachReposition
             {
                 Threat = threat, Post = fallback, ReceivingGroup = receiving, EvidenceUntil = world.Time + ApproachEvidenceGrace
@@ -357,7 +361,8 @@ namespace OpenZ.Sim
                 bool cover = world.EngageBarrierBetween(enemyFireX, enemyFireY, x, y) ||
                     threat.LosActive && !world.Sight.Clear(enemyFireX, enemyFireY, world.Sight.ExemptOf(threat), x, y, 0);
                 if (requireCover && !cover) return;
-                if (InWithdrawalArea(unit, x, y) || ThreatAlongMove(unit, x, y, considerLethalRisk: true) != null ||
+                if (!HasRetreatExit(unit, threat, x, y) || InWithdrawalArea(unit, x, y) ||
+                    ThreatAlongMove(unit, x, y, considerLethalRisk: true) != null ||
                     ExposedCrateOnLeg(unit, x, y, arrival) != null) { blocked++; return; }
                 double turn = RetreatTurnTime(unit, x, y);
                 double eta = SalvageTravel(unit, x, y, before: arrival - turn) + turn;
@@ -380,6 +385,6 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        public bool UseAi2026ObservedApproaches { get; set; }
+        public bool UseAi2026ObservedApproaches { get; set; } = true;
     }
 }

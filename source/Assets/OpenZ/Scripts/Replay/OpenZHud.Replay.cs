@@ -17,7 +17,8 @@ namespace OpenZ
             replayRecordButton = MakeCommandButton("RecordReplay", null, 0, RecordButtonWidth);
             replayRecordButton.OnClick = _ =>
             {
-                ReplayRecorder.Toggle(game);
+                if (ReplayGuestRecorder.Available(game)) ReplayGuestRecorder.Toggle(game);
+                else ReplayRecorder.Toggle(game);
                 RefreshReplayRecordButton();
             };
             replayRecordButton.OnRightClick = _ =>
@@ -34,11 +35,14 @@ namespace OpenZ
         void RefreshReplayRecordButton()
         {
             if (replayRecordButton == null) return;
-            replayRecordButton.Rt.gameObject.SetActiveFast(ReplayRecorder.CanRecord(game));
-            bool recording = ReplayRecorder.Recording(game);
+            bool guest = ReplayGuestRecorder.Available(game);
+            replayRecordButton.Rt.gameObject.SetActiveFast(guest || ReplayRecorder.CanRecord(game));
+            bool recording = guest ? ReplayGuestRecorder.Recording(game) : ReplayRecorder.Recording(game);
             if (recording == replayRecordActive && replayRecordButton.Tooltip != null) return;
             replayRecordActive = recording;
-            replayRecordButton.Tooltip = recording ? "STOP RECORDING REPLAY|Right click to add a bookmark or comment." : "START RECORDING REPLAY";
+            replayRecordButton.Tooltip = guest
+                ? (recording ? "STOP RECORDING YOUR POV" : "RECORD YOUR POV|Save your camera and controls locally and share them with the recording host.")
+                : (recording ? "STOP RECORDING REPLAY|Right click to add a bookmark or comment." : "START RECORDING REPLAY");
             replayRecordDot.color = recording ? new Color32(245, 65, 65, 255) : new Color32(153, 62, 62, 255);
             if (recording && !replayRecordCircle) replayRecordCircle = BuildReplayRecordDot(false);
             if (!recording && !replayRecordRing) replayRecordRing = BuildReplayRecordDot(true);

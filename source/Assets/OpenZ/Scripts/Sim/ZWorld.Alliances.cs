@@ -21,7 +21,8 @@ namespace OpenZ.Sim
             rules = rules.Copy();
             skirmishRules = rules;
             MoveSpeed1996 = !rules.DisableMoveSpeed1996;
-            DisableFortMegaMortar = rules.DisableFortMegaMortar;
+            ApplyFortDefense(rules.OpenZFortDefense);
+            HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
             if (officialMap)
             {

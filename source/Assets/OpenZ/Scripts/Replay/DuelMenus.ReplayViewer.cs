@@ -236,11 +236,13 @@ namespace OpenZ.Multiplayer
             bool multiplayer = replayViewer.Entry.Header.Mode == ReplayMode.Multiplayer;
             for (int seat = 1; seat <= 8; seat++)
             {
-                bool recorded = seat == recorder && replayViewer.Entry.HasPerspective;
+                int target = seat;
+                bool recorded = replayViewer.HasSeat(target);
                 bool participant = multiplayer && replayStatistics?.Teams[seat] == true;
                 if (!recorded && !participant) continue;
-                var button = GhostButton(seat.ToString(), recorded ? "Follow recorder" : TeamColors.Name((Team)seat),
-                    OzUi.Mark((Team)seat), recorded && replayViewer.Following, () => SetReplayFollow(true), true);
+                var button = GhostButton(seat.ToString(), recorded ? $"Follow {TeamColors.Name((Team)seat)}" : TeamColors.Name((Team)seat),
+                    OzUi.Mark((Team)seat), recorded && replayViewer.Following && replayViewer.FollowedSeat == seat,
+                    () => { replayViewer.FollowSeat(target); ResetReplayFollowInput(); }, true);
                 button.GetComponent<Button>().interactable = recorded;
                 ghostSeatButtons.Add(button);
             }
@@ -252,6 +254,11 @@ namespace OpenZ.Multiplayer
         void SetReplayFollow(bool follow)
         {
             replayViewer.SetFollow(follow);
+            ResetReplayFollowInput();
+        }
+
+        void ResetReplayFollowInput()
+        {
             var input = OpenZHud.I ? OpenZHud.I.input : null;
             if (input) input.ResetReplayInspection();
             dirty = true;
@@ -350,7 +357,7 @@ namespace OpenZ.Multiplayer
         void TickReplayViewer()
         {
             if (!replayViewer) return;
-            if (replayDialog == ReplayDialog.None && replayViewer.Entry.HasPerspective && Keyboard.current is { } keyboard)
+            if (replayDialog == ReplayDialog.None && replayViewer.HasPerspective && Keyboard.current is { } keyboard)
             {
                 bool panning = OzBindings.Pressed(OzAction.ScrollLeft) || OzBindings.Pressed(OzAction.ScrollRight) ||
                     OzBindings.Pressed(OzAction.ScrollUp) || OzBindings.Pressed(OzAction.ScrollDown);
@@ -366,6 +373,8 @@ namespace OpenZ.Multiplayer
                 if (replayStatsTask.IsCompletedSuccessfully)
                 {
                     replayStatistics = replayStatsTask.Result;
+                    replayViewer.GuestSeats = replayStatistics.GuestSeats;
+                    replayViewer.LocalPerspectives = replayStatistics.LocalPerspectives;
                     var entry = replayViewer.Entry;
                     if (!entry.Details.resultsAdded)
                     {
@@ -417,7 +426,8 @@ namespace OpenZ.Multiplayer
             if (ghostBand && hud && hud.GhostScorePanel)
             {
                 ghostBand.gameObject.SetActiveFast(hud.hudVisible);
-                if (replayViewer.Following) ghostStatus.Set("FOLLOWING RECORDER");
+                if (replayViewer.Following) ghostStatus.Set(replayViewer.FollowedSeat == replayViewer.Entry.Header.Seat ? "FOLLOWING RECORDER" :
+                    replayViewer.Perspective == null ? "POV UNAVAILABLE AT THIS TIME" : $"FOLLOWING {TeamColors.Name((Team)replayViewer.FollowedSeat).ToUpperInvariant()}");
                 else if (replayViewer.Entry.Header.Mode != ReplayMode.Multiplayer)
                     ghostStatus.Set(replayViewer.Entry.HasPerspective ? "FREE CAM / BOTS HAVE NO POV" : "FREE CAM ONLY / BOTS HAVE NO POV");
                 else ghostStatus.Set(replayViewer.Entry.HasPerspective ? "FREE CAMERA" : "FREE CAM ONLY / NO RECORDED POV");

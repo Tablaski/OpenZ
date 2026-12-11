@@ -207,7 +207,8 @@ namespace OpenZ.Sim
                 fdMan = null; SetFdPhase(FortDefenderPhase.Down, time);
                 if (killed) { fdNextSpawn = time + ZWorld.FortDefenderRespawn; fdHealth = -1; fdNadesKeep = -1; FortDefenderDeaths++; }
             }
-            bool on = ZWorld.FortDefenderDeviation && Owner != Team.Neutral && World.DuelAllowsUnit(ZWorld.FortSniperDeviation ? "sniper" : "grunt");
+            bool on = World.FortDefendersEnabled && Owner != Team.Neutral &&
+                (World.OpenZFortDefense == true || World.DuelAllowsUnit(World.FortRoofSniperEnabled ? "sniper" : "grunt"));
             bool frozen = World.GameOver && ZWorld.EndFreezeDeviation;                               // DV10: nothing new after the game over
             if (on && !frozen) FortDefenderThreatScan(time);
             double lastThreat = Math.Max(LastEnemyHit, fdThreatAt);
@@ -272,12 +273,12 @@ namespace OpenZ.Sim
         void FortDefenderSpawn(double time, int ring)
         {
             FortDefenderRingCentre(ring, out int x, out int y);
-            var m = World.CreateObject("robot", ZWorld.FortSniperDeviation ? "sniper" : "grunt", x - 8, y - 8, Owner);   // DV111: a sniper of the fort's team (ZWorld.Kc5Rules.cs); off = the grunt
+            var m = World.CreateObject("robot", World.FortRoofSniperEnabled ? "sniper" : "grunt", x - 8, y - 8, Owner);   // DV111: a sniper of the fort's team (ZWorld.Kc5Rules.cs); off = the grunt
             m.DefenderFortId = Id;
             m.fdWalkMps = m.MoveSpeed / 8.0;
             m.MoveSpeed = 0; m.RealMoveSpeed = 0;                                                  // no Zod movement: no pathing, no dodging
             m.CanSnipe = ZWorld.FortDefenderSnipes;
-            if (!ZWorld.FortSniperDeviation) m.Damage *= ZWorld.CrewRifleMul;
+            if (!World.FortRoofSniperEnabled) m.Damage *= ZWorld.CrewRifleMul;
             if (fdHealth > 0) m.Health = Math.Min(m.MaxHealth, fdHealth);
             m.fdScan = time;
             m.fdFrom = m.fdTo = m.fdGoal = ring; m.fdEdgeS = 0; m.fdLastT = time;                  // deck node `ring` = the ring's nest centre
@@ -298,7 +299,7 @@ namespace OpenZ.Sim
             var f = World.Get(DefenderFortId);
             if (f == null || f.Destroyed || f.fdMan != this) { Disengage(); KillAt = time; return; }   // orphan: gone
             if (Waypoints.Count > 0) { Waypoints.Clear(); StopMove(); }
-            bool up = f.fdPhase == FortDefenderPhase.Up && ZWorld.FortDefenderDeviation && !(World.GameOver && ZWorld.EndFreezeDeviation);
+            bool up = f.fdPhase == FortDefenderPhase.Up && World.FortDefendersEnabled && !(World.GameOver && ZWorld.EndFreezeDeviation);
             double dt = fdLastT >= 0 ? Math.Max(0, time - fdLastT) : 0; fdLastT = time;
             fdPrevLx = fdLx; fdPrevLz = fdLz;
             if (!up) { Disengage(); fdLobTarget = null; Dx = Dy = 0; return; }

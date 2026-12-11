@@ -65,7 +65,7 @@ namespace OpenZ
             AddCycle(p, toggles.Count, OzQuality.HardwareAaLabel, () => OzQuality.HardwareAaName, OzQuality.StepHardwareAa);
             AddCycle(p, toggles.Count, OzQuality.PostAaLabel, () => OzQuality.PostAaName, OzQuality.StepPostAa);
             AddCycle(p, toggles.Count, OzQuality.FogLabel, () => OzQuality.FogName, OzQuality.StepFog);
-            AddToggle(p, toggles.Count, HeatGuardRuntime.LimitLabel, () => !HeatGuardRuntime.LimitEnabled, v => HeatGuardRuntime.LimitEnabled = !v);
+            AddToggle(p, toggles.Count, HeatGuardRuntime.LimitLabel, () => HeatGuardRuntime.LimitEnabled, v => HeatGuardRuntime.LimitEnabled = v);
             AddBehaviorOptions(p);
             float h = BuildOptTabs(p);                                                                        // options tabs: the strip, every tab's rows from the top; the plate is as tall as the tallest tab
             foreach (var t in toggles) OzSettingTips.CentreRow(t.row);                                       // 1.3 item 40 (review): a tab packed below its rows' own layout (GRAPHICS, 17 rows) shows each row's contents in the plate's middle

@@ -104,7 +104,8 @@ namespace OpenZ
             }
             var maps = entries != null ? OzAiMapCatalog.Sort(entries.Where(map => map.Starts == starts && (world == "all" || map.World == world)), sort)
                 .Select(map => map.IsOfficial ? Definition(map.Id) : Definition(map)).ToArray()
-                : group == "OPENZ" && starts == 2 ? OzLevelDef.All.Where(d => world == "all" || World(d.Id) == world).ToArray()
+                : group == "OPENZ" && starts == 2 ? OzLevelDef.All.Where(d => OzAiMapCatalog.IsPreferredOfficialSelection(d.Id) &&
+                    (world == "all" || World(d.Id) == world)).ToArray()
                     : (solo ? OzAiMapCatalog.Select(true, group, world, sort) : OzAiMapCatalog.SelectMultiplayer(starts, group, world, sort)).Select(Definition).ToArray();
             Label(panel,maps.Length+" MAPS",24,278,800,15,OzUi.Muted);
             var viewport=Hud.Node("Map viewport",panel); viewport.TL(24,310,1120,ViewportHeight); viewport.gameObject.AddComponent<RectMask2D>();

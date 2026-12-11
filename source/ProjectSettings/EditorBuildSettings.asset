@@ -36,9 +36,6 @@ EditorBuildSettings:
     path: Packages/org.openz.aimaps/Scenes/SM01_Converted.unity
     guid: 6c8093bfd4326dc45b6eff960a972490
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM02_Converted.unity
-    guid: bfa5d7fd4c4f97aa8712c986d8dde496
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM03_Converted.unity
     guid: 4dbef34ebc2b0ec4cb42607778ba20ff
   - enabled: 1
@@ -51,17 +48,11 @@ EditorBuildSettings:
     path: Packages/org.openz.aimaps/Scenes/SM06_Converted.unity
     guid: 3a0affd83c1d3c240b0b47c49b5217af
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM07_Converted.unity
-    guid: 3a116f52754903ac933e45b6ddec9931
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM08_Converted.unity
     guid: d6b196da6bf9d6749aef0a7e68f9786b
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM09_Converted.unity
     guid: 92f3073d850aa7f43bc026036e27985b
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM10_Converted.unity
-    guid: 3e3e4355dcd90c54cad5c53ceaa55687
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM11_Converted.unity
     guid: 9acf749b9d468ce4690cfae26f460816
@@ -78,26 +69,11 @@ EditorBuildSettings:
     path: Packages/org.openz.aimaps/Scenes/SM15_Converted.unity
     guid: 2505b79310aae8a40820485baf235874
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM16_Converted.unity
-    guid: 57f4eed49b375f70ad78bae1c03248c7
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM17_Converted.unity
-    guid: 233a15418bc09dc1eb8d272f7fd004e1
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM18_Converted.unity
-    guid: 1ef4dc7e3dfdbc941b78da6e49d73eb2
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM18F_Converted.unity
     guid: 3f594e81ac309c64cb6c5158850b6b50
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM19_Converted.unity
-    guid: c3d1cf2eed93a9446983dcbf8eee8e74
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM19F_Converted.unity
     guid: 5fcdf55623983904db072af609a8a891
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM20_Converted.unity
-    guid: 4457428e4a7c0ad45806fb4cd10a8e76
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM20F_Converted.unity
     guid: e84936ad8b45cb54aaee555fd16aa475
@@ -105,32 +81,17 @@ EditorBuildSettings:
     path: Packages/org.openz.aimaps/Scenes/SM21F_Converted.unity
     guid: 04143fc058479df46a9cf66941d07890
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM22_Converted.unity
-    guid: 54e7316be6d59434296a12aa44087817
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM22F_Converted.unity
     guid: 790072db4d28fba43865487c35a78e6e
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM23_Converted.unity
-    guid: b6d6786198954334196a0c48f7667dab
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM23F_Converted.unity
     guid: 9011d18daeeb79443a7b5afabcff614a
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM24_Converted.unity
-    guid: dd669a461b1bee84dbbfcc11ff5aebcb
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM24F_Converted.unity
     guid: accdf3f42b4b04d41963974f00f58229
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM25_Converted.unity
-    guid: 8b6ed3ab5de9e624c8555a7d31e2c102
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM25F_Converted.unity
     guid: c27cab59fb3afcc458a05cb177b4cc19
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM26_Converted.unity
-    guid: 98463d080945e4d4da11d647d8c1d2ca
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM26F_Converted.unity
     guid: b8c71e51fdd7a7849981be4fc2521f84
@@ -138,50 +99,26 @@ EditorBuildSettings:
     path: Packages/org.openz.aimaps/Scenes/SM27F_Converted.unity
     guid: d79b1d5695899054e8794fd3021002b3
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM28_Converted.unity
-    guid: fc41d73f0df31bf4e82bd98d8d8328ba
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM28F_Converted.unity
     guid: 6d8f00f3dd47ab244862eb203284917f
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM29_Converted.unity
-    guid: 9024c312907bc1f4c80883644725ee54
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM29F_Converted.unity
     guid: 16532fe4f742f6d4383b1346244ec75b
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM30_Converted.unity
-    guid: 0257338c4b3687c439168a8df1cf6b09
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM30F_Converted.unity
     guid: c731f69ee32e78e46beb65c0bcef83e1
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM31_Converted.unity
-    guid: ec8fcc5b344619344a12e709298366de
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM31F_Converted.unity
     guid: a73ed8d64fe652b429851eaa9cda4e1a
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM32_Converted.unity
-    guid: 3d94391796679314d96c0f1b197e71d8
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM32F_Converted.unity
     guid: e1e794a13028d2f468fd20e547a3edae
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM33_Converted.unity
-    guid: a8caa6e34d4b02141863e94039efe710
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM33F_Converted.unity
     guid: 082c490e6c13dec4ab51e8e913439465
   - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM34_Converted.unity
-    guid: a9bedc5679c07b749953cbcde1107f1d
-  - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM34F_Converted.unity
     guid: 38f6cba93732abb45a3d63f75dd5f57b
-  - enabled: 1
-    path: Packages/org.openz.aimaps/Scenes/SM35_Converted.unity
-    guid: a7e3d07bdb43e08408c2b4645eb04ced
   - enabled: 1
     path: Packages/org.openz.aimaps/Scenes/SM35F_Converted.unity
     guid: baa39ad0bddb9904aab993e70aa5152b

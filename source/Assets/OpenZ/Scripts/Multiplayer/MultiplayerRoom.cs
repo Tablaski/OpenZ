@@ -10,8 +10,9 @@ namespace OpenZ.Multiplayer
     {
         public int TerritoryCap = 50, FortSpeedup, VehicleTech, RobotTech, PlanningSeconds;
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
-        public bool FreeForAll, AllForOne, DisableMoveSpeed1996, DisableFortMegaMortar;
+        public bool FreeForAll, AllForOne, DisableMoveSpeed1996, OpenZFortDefense;
         public bool ReplaceFortTurrets;
+        public HowitzerSpread HowitzerUnprecision;
         public RadarLossRule RadarLoss;
         public bool CustomRoster, CustomClassicMissileLauncher, SwapPresetMissileLauncher, UseHeavy1996;
         public string[] CustomUnits = Array.Empty<string>();
@@ -27,6 +28,7 @@ namespace OpenZ.Multiplayer
         internal bool Valid => TerritoryCap >= 10 && TerritoryCap <= 50 && FortSpeedup >= 0 && FortSpeedup <= 500 &&
             VehicleTech >= 0 && VehicleTech <= 6 && RobotTech >= 0 && RobotTech <= 6 &&
             PlanningSeconds >= 0 && PlanningSeconds <= DuelRules.MaxPlanningSeconds &&
+            DuelRules.ValidHowitzerSpread(HowitzerUnprecision) &&
             RadarLoss >= RadarLossRule.Off && RadarLoss <= RadarLossRule.FogAndZoom &&
             ValidDynamics(TankDynamics, ZBehaviorFamily.Tanks) && ValidDynamics(RobotDynamics, ZBehaviorFamily.Robots) &&
             (!OverrideFortTurrets || FortTurrets?.Length == 4 && FortTurrets.All(type => string.IsNullOrEmpty(type) ||

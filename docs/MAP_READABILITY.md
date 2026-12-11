@@ -9,9 +9,11 @@ player chooses their own presentation; no simulation or network rules change.
   flags. Capture distances and ownership do not change. Flag motion, capture
   animations and night effects remain attached; ground capture rings keep their
   original size.
-- **TERRITORY BORDERS** offers three display modes from OpenZ 1.6.
-  **NONE** hides the borders and is the default for new players.
-  **DOTTED LINES** shows a row of owner-coloured dots inside each zone.
+- **TERRITORY BORDERS** offers four display modes.
+  **OFF** hides the borders and is the default for new players.
+  **OPENZ DOTS** shows the OpenZ 1.6 row of owner-coloured dots inside each zone.
+  **VK DOTS** uses the fork's pre-rebase x2 dots. Shared edges have one row of
+  outlined dots in the colour of the first zone in map order.
   **STROKE** shows a fading band where territories with different owners meet.
   Colours follow captures and team-colour changes. Marks follow ground and
   shallow water and skip impassable tiles.
@@ -23,6 +25,7 @@ player chooses their own presentation; no simulation or network rules change.
 - **MINIMAP RADAR SWEEP INTERVAL**: Choose 1.5, 3, 5 or 10 seconds between sweeps
   from your active radars. The default is 3 seconds.
 
-Switching territory borders to **NONE** still shows the capture animation when
-an owner changes. Saved active dot sizes from older OpenZ-VK builds select
-**DOTTED LINES** on upgrade. A saved **OFF** choice selects **NONE**.
+Switching territory borders to **OFF** still shows the capture animation when
+an owner changes. Saved OpenZ 1.6 **DOTTED LINES** settings select **OPENZ DOTS**
+on upgrade. When upgrading directly from the pre-rebase size selector, any
+active dot size selects **VK DOTS** at x2. A saved **OFF** choice stays **OFF**.

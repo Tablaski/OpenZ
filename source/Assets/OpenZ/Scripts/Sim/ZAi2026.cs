@@ -96,10 +96,10 @@ namespace OpenZ.Sim
 
         void PlanCoordinatedCombat()
         {
-            ReviewLocalCounterattacks();
             if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) PrepareForHostileApproaches();
             if (world.UseAi2026GrenadeTactics) ReviewGrenadeCrates();
             ReviewSynchronizedAttacks();
+            ReviewLocalCounterattacks();
             if (world.UseAi2026TacticalGroups)
             {
                 MaintainCoveredRegroups();

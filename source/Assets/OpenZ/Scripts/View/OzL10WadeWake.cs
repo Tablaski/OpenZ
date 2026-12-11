@@ -74,6 +74,12 @@ namespace OpenZ
             SceneManager.sceneLoaded -= Loaded; SceneManager.sceneLoaded += Loaded;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void FirstScene()
+        {
+            if (!Level10) Loaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        }
+
         static void Loaded(Scene scene, LoadSceneMode mode)
         {
             if (mode != LoadSceneMode.Single) return;                                       // an additive part keeps the level's state

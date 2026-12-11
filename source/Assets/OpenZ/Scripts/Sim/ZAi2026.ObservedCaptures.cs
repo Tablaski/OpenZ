@@ -99,6 +99,7 @@ namespace OpenZ.Sim
             const int exitLength = 72;
             double exitDuration = exitLength / Math.Max(1, unit.AiTravelSpeed);
             double deadline = leaveAt + exitDuration;
+            if (!ForecastAllowsAdvance(unit, flag, deadline)) return false;
             ZObject firstThreat = null;
             double firstContact = deadline;
             foreach (var enemy in enemies)

@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.6.12** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.6, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.6.13** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.6, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 
@@ -27,7 +27,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.6.12** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.6.12-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.6.13** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.6.13-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** are ready to play. For manual installation, extract all Windows ZIP parts from the same release into one folder and run **openz-vk.exe**.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

@@ -6,11 +6,12 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try T
 
 AI 2026 supports tactical groups, grenade pickups and anticipation of enemy approaches. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. The original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
-## OpenZ-VK 1.6.12 (11 Dec 2026)
+## OpenZ-VK 1.6.13 (11 Dec 2026)
 
 - Solo + Multiplayer — Player Balancing starts off. Enable it to balance starting equipment and eligible AI starting forces, and to apply configured player adjustments in supported lobbies. Switch it off to keep the map's original neutral equipment and suspend those adjustments.
 - Solo — Match Start groups the opening settings. The Debug tab contains automatic recording and the Debug replay setting.
 - Multiplayer — Production rules and Player Balancing have separate lobby tabs. Skirmish and online rooms group match and combat settings separately within Battle Rules.
+- Solo + Multiplayer — Howitzer imprecision uses the labels Off, Low, Medium and High. Existing choices keep their corresponding spread.
 - AI Maps — The experimental Arctic V6 preview adds ice coverage and winter scenery to converted Arctic maps.
 - Solo + Multiplayer — After the opening, AI 2026 looks for flags it can take and leave safely, keeps viable fights, and compares nearby captures, threatened factories and opportunities to finish the game. It considers whether an enemy can respond before it commits to a building attack.
 - Solo + Multiplayer — AI 2026 distinguishes a confirmed move on a flag from an enemy merely passing nearby. When Zod expects to lose the flag, it can cancel the current build and queue just before capture. Bots are also more selective about reopening bridges and sending units to intercept stronger forces.

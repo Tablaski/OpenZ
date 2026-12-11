@@ -218,9 +218,13 @@ namespace OpenZ.Experimental
 
             void Join(int a, int b) => parent[Root(b)] = Root(a);
         }
+        static readonly (int dx, int dy)[] CityOutfallDirections = { (0, 1), (-1, 0), (1, 0), (0, -1) };
+
         void BuildCityOutfalls(ZMapData map)
         {
-            if (map.tiles?.Length != map.classes.Length) return;
+            bool nativeTiles = map.tiles?.Length == map.classes.Length;
+            bool generatedOutfalls = RuntimeGrid != null && OzAiTerrainV5.PortfolioOutfalls;
+            if (!nativeTiles && !generatedOutfalls) return;
             var pipeVertices = new List<Vector3>();
             var pipeIndices = new List<int>();
             var flowVertices = new List<Vector3>();
@@ -230,10 +234,12 @@ namespace OpenZ.Experimental
             var collectors = new Dictionary<int, List<Vector3>>();
             var bridgeClearance = OzAiTerrainV4.Bridges(map);
             bool IsWater(int x, int y) => map.ClassAt(x, y) is ZClass.Water or ZClass.DeepWater;
+            var generatedSites = nativeTiles ? null : SelectGeneratedOutfalls();
             for (int y = 1; y < map.height - 1; y++)
             for (int x = 1; x < map.width - 1; x++)
             {
-                var (dx, dy) = OzAiTerrainV5.CityOutfallDirection(map.tiles[y * map.width + x]);
+                var (dx, dy) = nativeTiles ? OzAiTerrainV5.CityOutfallDirection(map.tiles[y * map.width + x])
+                    : generatedSites.TryGetValue(new Vector2Int(x, y), out var direction) ? direction : (0, 0);
                 if ((dx == 0 && dy == 0) || !IsWater(x, y) || IsWater(x - dx, y - dy)) continue;
                 float tileX = x * 2 + 1, tileZ = y * 2 + 1;
                 if (System.Array.Exists(bridgeClearance, bridge => bridge.Clearance(tileX, tileZ) > 0)) continue;
@@ -241,7 +247,7 @@ namespace OpenZ.Experimental
                 var side = Vector3.Cross(Vector3.up, intoCanal);
                 var mouth = new Vector3(tileX, .18f, -tileZ) - intoCanal * .48f;
                 AddTube(mouth, side, intoCanal);
-                if (dy > 0 && y > 1 && map.tiles[(y - 2) * map.width + x] == 326)
+                if (nativeTiles && dy > 0 && y > 1 && map.tiles[(y - 2) * map.width + x] == 326)
                 {
                     var tee = new Vector3(tileX, .72f, -tileZ + 4);
                     var elbow = new Vector3(tileX, .62f, mouth.z + 1.4f);
@@ -290,6 +296,55 @@ namespace OpenZ.Experimental
             flow.SetFloat("_EdgeBright", .13f);
             flow.SetFloat("_FlowScroll", 1.1f);
             AddV5SceneryMesh("Sewer runoff", flowVertices, flowIndices, flow, flowUv, flowColors);
+
+            Dictionary<Vector2Int, (int dx, int dy)> SelectGeneratedOutfalls()
+            {
+                var candidates = new List<(Vector2Int tile, int dx, int dy)>();
+                for (int y = 1; y < map.height - 1; y++)
+                for (int x = 1; x < map.width - 1; x++)
+                {
+                    if (!IsWater(x, y)) continue;
+                    foreach (var (dx, dy) in CityOutfallDirections)
+                    {
+                        if (map.ClassAt(x - dx, y - dy) != ZClass.Ground || !IsWater(x + dx, y + dy))
+                            continue;
+                        if (!IsWater(x + dy, y - dx) || !IsWater(x - dy, y + dx)) continue;
+                        if (System.Array.Exists(bridgeClearance, bridge => bridge.DistanceOutsideApproaches(
+                            (x - dx) * 2 + 1, (y - dy) * 2 + 1) < 3f || bridge.Clearance(x * 2 + 1, y * 2 + 1) > 0f))
+                            continue;
+                        candidates.Add((new Vector2Int(x, y), dx, dy));
+                        break;
+                    }
+                }
+
+                // Start near the centre and spread across the available banks.
+                var centre = new Vector2Int(map.width / 2, map.height / 2);
+                var selected = new Dictionary<Vector2Int, (int dx, int dy)>(6);
+                while (selected.Count < 6)
+                {
+                    int best = -1, bestScore = int.MinValue;
+                    for (int i = 0; i < candidates.Count; i++)
+                    {
+                        var tile = candidates[i].tile;
+                        int score = -(tile - centre).sqrMagnitude;
+                        if (selected.Count > 0)
+                        {
+                            score = int.MaxValue;
+                            foreach (var other in selected.Keys)
+                                score = Mathf.Min(score, (tile - other).sqrMagnitude);
+                            if (score < 12 * 12) continue;
+                        }
+                        if (score <= bestScore) continue;
+                        bestScore = score;
+                        best = i;
+                    }
+                    if (best < 0) break;
+                    var (chosen, dx, dy) = candidates[best];
+                    selected.Add(chosen, (dx, dy));
+                    candidates.RemoveAt(best);
+                }
+                return selected;
+            }
 
             void AddStraightPipe(Vector3 a, Vector3 b, float radius)
             {

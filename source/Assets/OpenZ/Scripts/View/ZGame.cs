@@ -15,6 +15,8 @@ namespace OpenZ
     {
         public static ZGame I { get; private set; }
 
+        internal string ConvertedV5Biome { get; private set; }
+
         [Tooltip("L02 or L17")] public string level = "L02";
         public Team player = Team.Red;
         [Range(0.25f, 4f)] public float gameSpeed = 1f;
@@ -360,6 +362,9 @@ namespace OpenZ
             foreach (var b in World.Bots) Debug.Log($"[OpenZ] CPU {b.Team}: {b.Difficulty}{(ZAiDifficulty.IsModern(b.Difficulty) ? " (2026)" : b.Difficulty == ZBotDifficulty.Easy ? " (1996 Easy)" : " (1996)")}");
             var col = GameObject.Find("COL_Terrain");
             ground = col ? col.GetComponent<Collider>() : null;
+            var conversion = ground ? ground.GetComponentInParent<Experimental.OzConversionTerrainV2>() : null;
+            if (conversion && conversion.IsPaletteV5 && World.Map.aiMap)
+                ConvertedV5Biome = World.Map.planet;
             BindViews();
             if (localSkirmish != null)
             {
@@ -452,7 +457,9 @@ namespace OpenZ
             if (!FindFirstObjectByType<VeteranMarks>()) new GameObject("VeteranMarks").AddComponent<VeteranMarks>();   // veterancy_v1 DV12
             if (level == "L16" && !FindFirstObjectByType<OzBridgeWobble>()) new GameObject("OzBridgeWobble").AddComponent<OzBridgeWobble>();   // level 16: the plank bridge gives a little under a vehicle (view only)
             if (level == "L16" && !FindFirstObjectByType<OzTreeFall>()) new GameObject("OzTreeFall").AddComponent<OzTreeFall>();   // DV88: the trees that close a tile get their props here (before the first DetailPropHub.Update binds them) and fall when the rules destroy them (view only)
-            if (OzCity.Is(level) && !FindFirstObjectByType<OzWeather>()) new GameObject("OzWeather").AddComponent<OzWeather>();   // weather_l17_v1: night rain showers + thunder (view only, no sim change)
+            if ((OzCity.Is(level) || ConvertedV5Biome == "city" && Experimental.OzAiTerrainV5.CityStorms)
+                && !FindFirstObjectByType<OzWeather>())
+                new GameObject("OzWeather").AddComponent<OzWeather>();
             if ((level == "L16" || World.Map.aiMap && World.Map.planet == "jungle") && !FindFirstObjectByType<OzJungleWeather>())
                 new GameObject("OzJungleWeather").AddComponent<OzJungleWeather>();
             if (World.Map.aiMap && World.Map.planet == "arctic" && ground)

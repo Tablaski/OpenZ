@@ -8,6 +8,14 @@ namespace OpenZ.Experimental
     {
         public static readonly bool Active = Array.IndexOf(Environment.GetCommandLineArgs(), "-oz-ai-maps-v4") < 0;
 
+        public static readonly bool BiomeAmbience = Enabled("-oz-ai-maps-no-biome-ambience");
+        public static readonly bool CityStorms = Enabled("-oz-ai-maps-no-city-storms");
+        public static readonly bool FlyingBirds = Enabled("-oz-ai-maps-no-flying-birds");
+        public static readonly bool PortfolioOutfalls = Enabled("-oz-ai-maps-no-portfolio-outfalls");
+        public static readonly bool RopeSway = Enabled("-oz-ai-maps-no-rope-sway");
+
+        static bool Enabled(string disableFlag) => Array.IndexOf(Environment.GetCommandLineArgs(), disableFlag) < 0;
+
         // Fractured-ice artwork in the Arctic atlas. These identifiers carry no movement rule.
         public static bool ArcticIceArt(int tile) => tile is >= 246 and <= 248 or >= 264 and <= 268 or 284 or 285 or 288 or 289
             or >= 449 and <= 453 or 459 or >= 468 and <= 477;

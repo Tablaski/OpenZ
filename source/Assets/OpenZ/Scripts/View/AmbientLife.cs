@@ -241,6 +241,14 @@ namespace OpenZ
             bool ternsHere = OzL10Life.TernPlaces(game, level, ref L17Perches, ref L17GullCircles, ref L17GullHome, ref L17GullStartPerched);   // 1.6 kit l10_u7u8: level 17's arrays back on every other level
             if (level == "L02") { if (eagles) SpawnEagles(); if (worms) SpawnWorms(); }
             else if (OzCity.Is(level)) { if (gulls) SpawnGulls(); }
+            else if (Experimental.OzAiTerrainV5.FlyingBirds && game.ConvertedV5Biome == "desert")
+            {
+                if (eagles) SpawnEagles(converted: true);
+            }
+            else if (Experimental.OzAiTerrainV5.FlyingBirds && game.ConvertedV5Biome == "city")
+            {
+                if (gulls) SpawnGulls(converted: true);
+            }
             else if (ternsHere) { if (gulls) SpawnGulls(); }   // 1.6 kit l10_u7u8: white terns over level 10's open water
             else if (level == "L07") { if (dragons) SpawnDragons(); }                                       // level 7: lava dragons in the place of Z's volcanic pterodactyls (AmbientLife.Dragons.cs)
             FxManager.Exploded += OnExplosion; subscribed = true;
@@ -484,13 +492,41 @@ namespace OpenZ
             return b;
         }
 
-        void SpawnEagles()
+        Vector3 FitFlightCircle(Vector3 circle, float referenceWidth, float referenceHeight)
+        {
+            float scale = Mathf.Min(mapW / referenceWidth, mapH / referenceHeight);
+            float radius = Mathf.Clamp(circle.z * scale, 6f, Mathf.Min(32f, Mathf.Min(mapW, mapH) * .22f));
+            return new Vector3(Mathf.Clamp(circle.x * mapW / referenceWidth, radius, mapW - radius),
+                Mathf.Clamp(circle.y * mapH / referenceHeight, -mapH + radius, -radius), radius);
+        }
+
+        Vector3 GullCircleOverWater(Vector3 circle)
+        {
+            var map = game.World.Map;
+            float best = float.PositiveInfinity;
+            var home = circle;
+            for (int y = 0; y < map.height; y++)
+            for (int x = 0; x < map.width; x++)
+            {
+                if (map.ClassAt(x, y) is not (ZClass.Water or ZClass.DeepWater)) continue;
+                float px = Mathf.Clamp(x * 2 + 1, circle.z, mapW - circle.z);
+                float pz = Mathf.Clamp(-y * 2 - 1, -mapH + circle.z, -circle.z);
+                float distance = (px - circle.x) * (px - circle.x) + (pz - circle.y) * (pz - circle.y);
+                if (distance >= best) continue;
+                best = distance;
+                home = new Vector3(px, pz, circle.z);
+            }
+            return home;
+        }
+
+        void SpawnEagles(bool converted = false)
         {
             for (int i = 0; i < L02EagleRoutes.Length; i++)
             {
                 var b = NewBird(true, i, "OpenZ/Critters/Eagle", paletteMat, eagleScale);
                 if (b == null) return;
-                b.route = L02EagleRoutes[i]; b.alt = L02EagleAlt[i]; b.clear = 9f; b.transitAlt = b.alt;
+                b.route = converted ? Array.ConvertAll(L02EagleRoutes[i], c => FitFlightCircle(c, 144f, 180f)) : L02EagleRoutes[i];
+                b.alt = L02EagleAlt[i]; b.clear = 9f; b.transitAlt = b.alt;
                 b.span = 2.4f * eagleScale; b.hitR = 1.0f * eagleScale; b.flapRate = 1.3f;
                 b.cruise = 7.2f + R(b.rng, -0.6f, 0.6f); b.speed = b.cruise; b.dir = i % 2 == 0 ? 1f : -1f;
                 var w = b.route[0]; b.centre = new Vector2(w.x, w.y); b.radius = w.z; b.hold = R(b.rng, 25f, 60f);
@@ -525,9 +561,11 @@ namespace OpenZ
             }
         }
 
-        void SpawnGulls()
+        void SpawnGulls(bool converted = false)
         {
-            int n = L17Perches.Length;
+            var circles = converted ? Array.ConvertAll(L17GullCircles,
+                c => GullCircleOverWater(FitFlightCircle(c, 220f, 256f))) : L17GullCircles;
+            int n = converted ? 0 : L17Perches.Length;
             perchPos = new Vector3[n]; perchFace = new Vector3[n]; perchOk = new bool[n]; perchTaken = new int[n]; perchCool = new float[n];
             for (int i = 0; i < n; i++)
             {
@@ -541,7 +579,7 @@ namespace OpenZ
             {
                 var b = NewBird(false, i, "OpenZ/Critters/Seagull", paletteMat, gullScale);
                 if (b == null) return;
-                b.home = L17GullHome[i]; var c = L17GullCircles[b.home];
+                b.home = L17GullHome[i]; var c = circles[b.home];
                 b.route = new[] { c, new Vector3(c.x + R(b.rng, -7f, 7f), c.y + R(b.rng, -6f, 6f), c.z * 0.85f), new Vector3(c.x + R(b.rng, -7f, 7f), c.y + R(b.rng, -6f, 6f), c.z * 1.1f) };
                 b.alt = waterY + 10.5f + R(b.rng, -1.5f, 1.5f); b.clear = 6f; b.transitAlt = 15f;
                 b.span = 1.4f * gullScale; b.hitR = 0.6f * gullScale; b.flapRate = 2.1f;
@@ -553,7 +591,7 @@ namespace OpenZ
                 b.yaw = Mathf.Atan2(-Mathf.Sin(a) * b.dir, Mathf.Cos(a) * b.dir) * Mathf.Rad2Deg;
                 b.st = BS.Soar;
                 birds.Add(b);
-                if (L17GullStartPerched[i])
+                if (!converted && L17GullStartPerched[i])
                 {
                     int p = PickPerch(b, false);
                     if (p >= 0)
@@ -809,6 +847,7 @@ namespace OpenZ
 
         void TryStartSwoop(Bird b)
         {
+            if (game.ConvertedV5Biome == "desert") return;
             // prey first: a worm that is out within 70 m (it will dive in time), else open low desert under the circle
             Worm prey = null; float best = 70f * 70f;
             for (int i = 0; i < wormList.Count; i++)
@@ -1061,7 +1100,7 @@ namespace OpenZ
                 }
                 p.y = b.alt + 4f;
             }
-            else { var c = L17GullCircles[b.home]; p = new Vector3(c.x + R(b.rng, -25f, 25f), b.transitAlt, -mapH - 20f); }
+            else { var c = b.route[0]; p = new Vector3(c.x + R(b.rng, -25f, 25f), b.transitAlt, -mapH - 20f); }
             b.wp = 0; var w = b.route[0]; b.centre = new Vector2(w.x, w.y); b.radius = w.z;
             b.pos = p; b.yaw = Mathf.Atan2(b.centre.x - p.x, b.centre.y - p.z) * Mathf.Rad2Deg;
             b.speed = b.cruise; b.vy = 0f; b.roll = b.pitch = b.pitchExtra = 0f; b.flapW = 1f; b.popScale = 1f; b.groundT = 0f;

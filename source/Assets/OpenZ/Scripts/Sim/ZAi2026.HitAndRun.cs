@@ -553,6 +553,8 @@ namespace OpenZ.Sim
 
         readonly Dictionary<int, (int Target, int Matchup, bool Withdrawing)> hitAndRunAssignments = new();
         readonly Dictionary<int, (int Target, ZWaypoint Move)> standoffReloads = new();
+        readonly Dictionary<ZObject, (ZObject Target, ZWaypoint Move)> boostedEngagements = new();
+        readonly List<ZObject> completedBoostedEngagements = new();
         readonly List<int> expiredHitAndRun = new();
         readonly List<(ZObject Unit, double Arrival)> orderedDuelPursuers = new();
 
@@ -568,19 +570,78 @@ namespace OpenZ.Sim
         void ReactToStandoffShots(int firstEvent)
         {
             if (home == null || EmergencyAtHome || level < ZBotDifficulty.Skilled) return;
+            if (world.MoveSpeed1996 && level == ZBotDifficulty.Zod) ContinueBoostedEngagements();
             int end = world.Events.Count;
             for (int i = firstEvent; i < end; i++)
             {
                 var shot = world.Events[i];
-                if (shot.type is not (ZEventType.MissileFired or ZEventType.Hitscan or ZEventType.ElectroBolt) ||
-                    shot.type == ZEventType.MissileFired && shot.flag2) continue; // An already queued second barrel.
+                if (shot.type is not (ZEventType.MissileFired or ZEventType.Hitscan or ZEventType.ElectroBolt)) continue;
                 var shooter = world.Get(shot.objId);
-                if (shooter == null || shooter.Owner != team || !HitAndRunEligible(shooter)) continue;
+                if (shooter == null) continue;
                 var target = world.Get(shot.otherId);
+                if (target == null) continue;
+                if (shooter.Owner != team)
+                {
+                    if (world.MoveSpeed1996 && level == ZBotDifficulty.Zod && target.Owner == team)
+                        TryBoostedEngagement(target.Leader ?? target, shooter);
+                    continue;
+                }
+                // A Heavy's already queued second barrel does not restart its withdrawal.
+                if (!HitAndRunEligible(shooter) || shot.type == ZEventType.MissileFired && shot.flag2) continue;
                 double reload = HitAndRunReload(shooter);
-                if (target != null && reload > ZConst.TICK)
+                if (reload > ZConst.TICK)
                     TryStandoffReload(shooter, target, reload, justFired: true);
             }
+        }
+
+        void TryBoostedEngagement(ZObject unit, ZObject attacker)
+        {
+            // The shell can insert an automatic dodge before the bot sees its firing event.
+            int commitment = unit.BehaviorDodging ? 1 : 0;
+            bool pursuing = boostedEngagements.TryGetValue(unit, out var pursuit);
+            if (!Alive(unit) || unit.Stunned || !unit.CanMove ||
+                unit.IsMinion || unit.IsShuttle || !unit.CanOverwriteWP() || !enemies.Contains(attacker) ||
+                !Alive(attacker) || !unit.CanAttackObject(attacker) || WithdrawalInProgress(unit) ||
+                unit.Waypoints.Count <= commitment || unit.WithinAttackRadius(attacker) ||
+                unit.RangeTo(attacker) >= attacker.RangeTo(unit) || unit.AiMoveBoostWindow1996(startMove: true) <= ZConst.TICK)
+                return;
+            var previous = unit.Waypoints[commitment];
+            if (pursuing ? commitment == 0 || pursuit.Target != attacker || !pursuit.Move.Equals(previous)
+                : previous.mode != WpMode.Attack || previous.refId != attacker.Id) return;
+
+            var (x, y) = FiringApproach(unit, attacker);
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            if (!world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, unit.IsRobot, false)) return;
+            if (orders.SendCombatReaction(unit, ZWaypoint.Move(x, y), "Close on the longer-range attacker under 1996 boost"))
+                boostedEngagements[unit] = (attacker, unit.Waypoints[0]);
+        }
+
+        void ContinueBoostedEngagements()
+        {
+            if (boostedEngagements.Count == 0) return;
+            completedBoostedEngagements.Clear();
+            foreach (var (unit, pursuit) in boostedEngagements)
+            {
+                var (target, move) = pursuit;
+                if (!Alive(unit) || unit.Owner != team || !Alive(target) || !enemies.Contains(target))
+                {
+                    completedBoostedEngagements.Add(unit);
+                    continue;
+                }
+                if (unit.BehaviorDodging && unit.Waypoints.Count > 1 && unit.Waypoints[1].Equals(move)) continue;
+                if (unit.Waypoints.Count != 0 && !unit.Waypoints[0].Equals(move))
+                {
+                    completedBoostedEngagements.Add(unit);
+                    continue;
+                }
+                if (unit.AiMoveBoostWindow1996() > ZConst.TICK &&
+                    (!unit.WithinAttackRadius(target) || HitAndRunReload(unit) > ZConst.TICK || !SafeShot(unit, target))) continue;
+                if (!unit.CanOverwriteWP() || unit.Stunned) continue;
+                if (orders.SendCombatReaction(unit, new ZWaypoint
+                    { mode = WpMode.Attack, refId = target.Id, x = target.CenterX, y = target.CenterY },
+                    "Resume the attack after the boosted approach")) completedBoostedEngagements.Add(unit);
+            }
+            foreach (var unit in completedBoostedEngagements) boostedEngagements.Remove(unit);
         }
 
         void ReviewStandoffReloads()
@@ -589,6 +650,11 @@ namespace OpenZ.Sim
             foreach (var unit in units)
             {
                 if (!CanPlanUnit(unit) || !HitAndRunEligible(unit)) continue;
+                if (boostedEngagements.ContainsKey(unit))
+                {
+                    orders.Reserve(unit.Id);
+                    continue;
+                }
                 var target = unit.AttackObject;
                 if (standoffReloads.TryGetValue(unit.Id, out var leg))
                 {

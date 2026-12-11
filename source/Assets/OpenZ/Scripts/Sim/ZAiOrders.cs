@@ -141,9 +141,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal bool SendCombatReaction(ZObject unit, ZWaypoint move, string reason)
+        internal bool SendCombatReaction(ZObject unit, ZWaypoint waypoint, string reason)
         {
-            if (!Apply(unit, move, urgent: true, reason: reason, replaceReservation: true)) return false;
+            if (!Apply(unit, waypoint, urgent: true, reason: reason, replaceReservation: true)) return false;
             Record();
             return true;
         }

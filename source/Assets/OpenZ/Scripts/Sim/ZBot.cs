@@ -156,13 +156,15 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ loop (called by ZWorld.Tick every server tick)
-        public void Tick()
+        public void Tick() => Tick(W.Events.Count);
+
+        internal void Tick(int firstEvent)
         {
             if (ZAiDifficulty.IsModern(Difficulty))
             {
                 if (!Ignored && !W.SkirmishEliminated(Team) && !W.DuelDefersOrders && !W.GameOver)
                 {
-                    GetModernController().Tick();
+                    GetModernController().Tick(firstEvent);
                 }
                 return;
             }

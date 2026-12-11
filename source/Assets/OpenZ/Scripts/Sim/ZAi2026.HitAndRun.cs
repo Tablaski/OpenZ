@@ -552,16 +552,228 @@ namespace OpenZ.Sim
         }
 
         readonly Dictionary<int, (int Target, int Matchup, bool Withdrawing)> hitAndRunAssignments = new();
+        readonly Dictionary<int, (int Target, ZWaypoint Move)> standoffReloads = new();
         readonly List<int> expiredHitAndRun = new();
         readonly List<(ZObject Unit, double Arrival)> orderedDuelPursuers = new();
 
         void ReviewActiveHitAndRun()
         {
+            if (!AfterOpening) ReviewStandoffReloads();
             if (EmergencyAtHome || level < ZBotDifficulty.Skilled || hitAndRunAssignments.Count == 0) return;
             foreach (var unit in units)
                 if (hitAndRunAssignments.ContainsKey(unit.Id) && CanPlanUnit(unit) && TryHitAndRun(unit))
                     orders.Reserve(unit.Id);
         }
+
+        void ReactToStandoffShots(int firstEvent)
+        {
+            if (home == null || EmergencyAtHome || level < ZBotDifficulty.Skilled) return;
+            int end = world.Events.Count;
+            for (int i = firstEvent; i < end; i++)
+            {
+                var shot = world.Events[i];
+                if (shot.type is not (ZEventType.MissileFired or ZEventType.Hitscan or ZEventType.ElectroBolt) ||
+                    shot.type == ZEventType.MissileFired && shot.flag2) continue; // An already queued second barrel.
+                var shooter = world.Get(shot.objId);
+                if (shooter == null || shooter.Owner != team || !HitAndRunEligible(shooter)) continue;
+                var target = world.Get(shot.otherId);
+                double reload = HitAndRunReload(shooter);
+                if (target != null && reload > ZConst.TICK)
+                    TryStandoffReload(shooter, target, reload, justFired: true);
+            }
+        }
+
+        void ReviewStandoffReloads()
+        {
+            if (EmergencyAtHome || level < ZBotDifficulty.Skilled) return;
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || !HitAndRunEligible(unit)) continue;
+                var target = unit.AttackObject;
+                if (standoffReloads.TryGetValue(unit.Id, out var leg))
+                {
+                    if (unit.Waypoints.Count != 0 && unit.Waypoints[0].Equals(leg.Move))
+                        target = world.Get(leg.Target);
+                    else standoffReloads.Remove(unit.Id);
+                }
+                double reload = HitAndRunReload(unit);
+                if (TrySplitStandoff(unit, reload) ||
+                    target != null && TryStandoffReload(unit, target, reload)) orders.Reserve(unit.Id);
+            }
+        }
+
+        bool TrySplitStandoff(ZObject unit, double reload)
+        {
+            if (level != ZBotDifficulty.Zod || !world.UseAi2026IsolationManeuvers || !unit.CanOverwriteWP()) return false;
+            ObserveDuelPursuers(unit);
+            if (orderedDuelPursuers.Count < 2) return false;
+            var (first, arrival) = orderedDuelPursuers[0];
+            var (second, otherArrival) = orderedDuelPursuers[1];
+            if (arrival > 10 || otherArrival - arrival > 3 ||
+                unit.RangeTo(first) <= first.RangeTo(unit) + 4 || unit.RangeTo(second) <= second.RangeTo(unit) + 4)
+                return false;
+
+            double dx = unit.CenterX - first.CenterX, dy = unit.CenterY - first.CenterY;
+            double ox = unit.CenterX - second.CenterX, oy = unit.CenterY - second.CenterY;
+            double gap = Math.Sqrt(dx * dx + dy * dy), otherGap = Math.Sqrt(ox * ox + oy * oy);
+            if (gap < 1 || otherGap < 1 || dx * ox + dy * oy > .96 * gap * otherGap) return false;
+
+            double horizon = Math.Clamp(arrival + tuning.Tactics, 2.5, 5);
+            double boost = unit.AiMoveBoostWindow1996(startMove: true);
+            double step = unit.AiTravelSpeed * horizon;
+            double bearing = Math.Atan2(dy, dx);
+            double best = SplitStandoffValue(unit.CenterX, unit.CenterY, out _) + 3;
+            int bestX = 0, bestY = 0;
+            ZObject focus = null;
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            if (standoffReloads.TryGetValue(unit.Id, out var existing) && unit.Waypoints.Count != 0 &&
+                unit.Waypoints[0].Equals(existing.Move) && !unit.PathHeld &&
+                SplitStandoffValue(existing.Move.x, existing.Move.y, out var existingFocus) > best)
+            {
+                if (unit.AiMoveBoostWindow1996() <= 0) KeepWithdrawalTarget(unit, existingFocus);
+                return true;
+            }
+            for (int direction = 0; direction < 12; direction++)
+            {
+                double angle = bearing + direction * Math.PI / 6;
+                int x = unit.CenterX + (int)(Math.Cos(angle) * step);
+                int y = unit.CenterY + (int)(Math.Sin(angle) * step);
+                if (!IsolationPointOnMap(x, y) ||
+                    !world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, unit.IsRobot, false)) continue;
+                double score = SplitStandoffValue(x, y, out var target);
+                if (score <= best || RouteDamage(unit, x, y, horizon) > unit.Health * .25) continue;
+                (best, bestX, bestY, focus) = (score, x, y, target);
+            }
+            if (focus == null) return false;
+            var move = ZWaypoint.Move(bestX, bestY);
+            move.fightOnWay = boost > reload && CanFireWhileWithdrawing(unit);
+            if (!orders.Send(unit, move, urgent: true, reason: "Move across the attack to separate converging pursuers")) return false;
+            standoffReloads[unit.Id] = (focus.Id, unit.Waypoints[0]);
+            if (unit.AiMoveBoostWindow1996() <= 0) KeepWithdrawalTarget(unit, focus);
+            return true;
+
+            double SplitStandoffValue(int x, int y, out ZObject target)
+            {
+                double nearest = double.PositiveInfinity, next = double.PositiveInfinity;
+                target = first;
+                foreach (var (enemy, _) in orderedDuelPursuers)
+                {
+                    double gapAtPost = Math.Sqrt(ZAiGeometry.DistanceSquared(enemy, x, y)) - enemy.RangeTo(unit);
+                    double clearance = gapAtPost - StandoffTravel(enemy, enemy.AiTravelSpeed, horizon);
+                    if (clearance < nearest)
+                    {
+                        (next, nearest) = (nearest, clearance);
+                        target = enemy;
+                    }
+                    else if (clearance < next) next = clearance;
+                }
+                // Preserve a shot at the leading pursuer while opening a gap to its support.
+                double firingGap = Math.Sqrt(ZAiGeometry.DistanceSquared(target, x, y)) - unit.RangeTo(target) -
+                    StandoffTravel(target, target.AiTravelSpeed, horizon);
+                return nearest + Math.Clamp(next - nearest, 0, 60) * .65 - Math.Max(0, firingGap) * .75;
+            }
+        }
+
+        bool TryStandoffReload(ZObject unit, ZObject target, double reload, bool justFired = false)
+        {
+            int returnRange = target.RangeTo(unit);
+            if (!Alive(target) || !enemies.Contains(target) || !target.CanAttackObject(unit) ||
+                unit.RangeTo(target) <= returnRange + 4 || !unit.CanAttackObject(target)) return false;
+
+            double dx = unit.CenterX - target.CenterX, dy = unit.CenterY - target.CenterY;
+            double gap = Math.Sqrt(dx * dx + dy * dy);
+            if (gap <= returnRange) return false;
+            bool pursuing = FiringAtGroup(target, unit) ||
+                confirmedApproaches.TryGetValue(target, out var approach) && approach.Mode == WpMode.Attack &&
+                (world.Get(approach.Target) is ZObject victim && (victim.Leader ?? victim) == unit);
+            if (!pursuing && contacts.TryGetValue(target.Id, out var contact))
+                pursuing = dx * contact.Vx + dy * contact.Vy > 2 * gap;
+            if ((!pursuing && !justFired) || !target.CanMove || target.Stunned) return false;
+
+            double speed = target.AiTravelSpeed;
+            double horizon = Math.Max(reload, unit.AiMoveBoostWindow1996()) + tuning.Tactics;
+            const double buffer = 3;
+            if (standoffReloads.TryGetValue(unit.Id, out var existing) && existing.Target == target.Id &&
+                unit.Waypoints.Count != 0 && unit.Waypoints[0].Equals(existing.Move) && !unit.PathHeld &&
+                (reload > ZConst.TICK || unit.WithinAttackRadius(target) && CanFireWhileWithdrawing(unit)) &&
+                StandoffClearance(unit, target, existing.Move.x, existing.Move.y, speed, horizon, returnRange) >= buffer)
+            {
+                if (unit.AiMoveBoostWindow1996() <= 0) KeepWithdrawalTarget(unit, target);
+                return true;
+            }
+
+            if (!justFired && gap - StandoffTravel(target, speed, horizon) > returnRange + buffer) return false;
+            // Fire first if the gun is ready and the target cannot reach us on this tick.
+            if (reload <= ZConst.TICK && gap > returnRange + buffer) return false;
+
+            int bestX = 0, bestY = 0;
+            double best = buffer;
+            bool bestBoost = false;
+            double moveBoost = unit.AiMoveBoostWindow1996(startMove: true);
+            double travel = Math.Clamp(unit.AiTravelSpeed * (horizon + tuning.Tactics), 20, 72);
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            int lanes = level == ZBotDifficulty.Zod ? 2 : 1;
+            for (int side = -lanes; side <= lanes; side++)
+            {
+                int x = unit.CenterX + (int)((dx - dy * side * .45) * travel / gap);
+                int y = unit.CenterY + (int)((dy + dx * side * .45) * travel / gap);
+                if (!IsolationPointOnMap(x, y) ||
+                    !world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, unit.IsRobot, false)) continue;
+                double clearance = StandoffClearance(unit, target, x, y, speed, horizon, returnRange, plannedBoost: 0);
+                bool boost = moveBoost > 0 && (reload >= moveBoost || clearance < buffer);
+                if (boost)
+                    clearance = StandoffClearance(unit, target, x, y, speed,
+                        Math.Max(horizon, moveBoost + tuning.Tactics), returnRange, moveBoost);
+                if (clearance <= best || RouteDamage(unit, x, y, horizon) >= unit.Health * .15) continue;
+                best = clearance;
+                bestX = x;
+                bestY = y;
+                bestBoost = boost;
+            }
+
+            if (best <= buffer) return false;
+            var move = ZWaypoint.Move(bestX, bestY);
+            move.fightOnWay = moveBoost > 0 && !bestBoost;
+            const string reason = "Back out during reload before the pursuer can return fire";
+            if (!(justFired ? orders.SendCombatReaction(unit, move, reason) : orders.Send(unit, move, urgent: true, reason: reason)))
+                return false;
+            activeWithdrawalMoves.Remove(unit);
+            standoffReloads[unit.Id] = (target.Id, unit.Waypoints[0]);
+            if (!bestBoost) KeepWithdrawalTarget(unit, target);
+            return true;
+        }
+
+        double StandoffClearance(ZObject unit, ZObject target, int x, int y, double pursuitSpeed, double horizon,
+            int returnRange, double? plannedBoost = null)
+        {
+            double travel = SalvageTravel(unit, x, y);
+            if (!double.IsFinite(travel)) return double.NegativeInfinity;
+            double activeBoost = unit.AiMoveBoostWindow1996();
+            // The travel estimate can already use the current boosted speed. Price the bonus once.
+            if (activeBoost > 0)
+                travel = Math.Max(travel, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) / Math.Max(1, unit.AiTravelSpeed));
+            double boost = plannedBoost ?? activeBoost;
+            double turn = unit.Behavior?.On(ZBehaviorKey.Enabled) == true ? RetreatTurnTime(unit, x, y) : ZConst.TICK;
+            double clearance = double.PositiveInfinity;
+            // Check the turn, the reload and any stop at the move destination.
+            for (int sample = 0; sample <= 4; sample++)
+            {
+                double time = sample * horizon / 4;
+                double timeMoving = Math.Max(0, time - turn);
+                double fraction = Math.Clamp((timeMoving + StandoffBoostTime(timeMoving, boost - turn)) /
+                    Math.Max(ZConst.TICK, travel), 0, 1);
+                double dx = unit.CenterX + (x - unit.CenterX) * fraction - target.CenterX;
+                double dy = unit.CenterY + (y - unit.CenterY) * fraction - target.CenterY;
+                clearance = Math.Min(clearance, Math.Sqrt(dx * dx + dy * dy) - StandoffTravel(target, pursuitSpeed, time) - returnRange);
+            }
+            return clearance;
+        }
+
+        static double StandoffBoostTime(double time, double window) =>
+            Math.Min(time, Math.Max(0, window)) * (ZWorld.SprintPct / 100.0 - 1);
+
+        static double StandoffTravel(ZObject unit, double speed, double time) =>
+            speed * (time + StandoffBoostTime(time, unit.AiMoveBoostWindow1996()));
 
         void PlanHitAndRun()
         {
@@ -573,6 +785,13 @@ namespace OpenZ.Sim
                 if (unit == null || !Alive(unit) || unit.Owner != team) expiredHitAndRun.Add(assignment.Key);
             }
             foreach (int id in expiredHitAndRun) hitAndRunAssignments.Remove(id);
+            expiredHitAndRun.Clear();
+            foreach (var leg in standoffReloads)
+            {
+                var unit = world.Get(leg.Key);
+                if (unit == null || !Alive(unit) || unit.Owner != team) expiredHitAndRun.Add(leg.Key);
+            }
+            foreach (int id in expiredHitAndRun) standoffReloads.Remove(id);
 
             if (level != ZBotDifficulty.Skilled || hitAndRunAssignments.Count != 0) return;
             ZObject attacker = null, target = null;

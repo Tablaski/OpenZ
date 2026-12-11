@@ -77,10 +77,13 @@ namespace OpenZ.Sim
         internal double FirstActionAt => orders.FirstActionAt;
         internal double StrategicRatio => strategicRatio;
 
-        internal void Tick()
+        internal void Tick() => Tick(world.Events.Count);
+
+        internal void Tick(int firstEvent)
         {
             MaintainBridgeTrap();
             RefreshFortRushBoost();
+            ReactToStandoffShots(firstEvent);
             if (world.Time + 1e-6 < nextTactics) return;
             nextTactics = world.Time + tuning.Tactics;
             Observe();

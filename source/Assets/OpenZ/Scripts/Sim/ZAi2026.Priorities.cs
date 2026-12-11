@@ -36,6 +36,7 @@ namespace OpenZ.Sim
 
         void PlanMiddleGamePriorities()
         {
+            ReviewStandoffReloads();
             if (!sight.HasLimitedInformation && observedOpposition == 1)
                 foreach (var unit in units)
                     if (CanPlanUnit(unit) && unit.CanAttack() && !HasMissionOtherThanCombat(unit) &&

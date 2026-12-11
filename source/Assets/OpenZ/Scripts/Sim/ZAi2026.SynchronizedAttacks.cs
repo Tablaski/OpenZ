@@ -7,11 +7,12 @@ namespace OpenZ.Sim
     {
         const double GroupAttackHorizon = 8;
         const double GroupForecastStep = .2;
+        const int MaxGroupAttackLanes = 4;
 
         sealed class SynchronizedAttack
         {
             internal ZObject Target;
-            internal readonly List<AttackLane> Lanes = new(3);
+            internal readonly List<AttackLane> Lanes = new(MaxGroupAttackLanes);
             internal double StartedAt;
             internal int TargetX, TargetY;
         }
@@ -132,15 +133,26 @@ namespace OpenZ.Sim
 
             var attack = new SynchronizedAttack { Target = target, StartedAt = world.Time, TargetX = tx, TargetY = ty };
             // Pick the armor's position first, so that screening units approach on a separate lane.
-            for (int i = 0; i < Math.Min(5, attackCandidates.Count) && attack.Lanes.Count < 3; i++)
+            int limit = level == ZBotDifficulty.Zod ? MaxGroupAttackLanes : 3;
+            for (int i = 0; i < Math.Min(5, attackCandidates.Count) && attack.Lanes.Count < limit; i++)
             {
                 var unit = attackCandidates[i].Unit;
+                if (attack.Lanes.Count == 3 && (!unit.IsRobot || !attack.Lanes.Exists(lane => lane.Unit.IsRobot))) continue;
                 var lane = FindAttackLane(attack, unit, ref previews);
                 if (lane != null) attack.Lanes.Add(lane);
             }
             if (attack.Lanes.Count < 2 || !attack.Lanes.Exists(lane => lane.Post.x != lane.Unit.CenterX ||
-                lane.Post.y != lane.Unit.CenterY || !EngagingGroupTarget(lane.Unit, target)) ||
-                !ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack)) return false;
+                lane.Post.y != lane.Unit.CenterY || !EngagingGroupTarget(lane.Unit, target))) return false;
+            if (attack.Lanes.Count == MaxGroupAttackLanes)
+            {
+                var extraScreen = attack.Lanes[MaxGroupAttackLanes - 1];
+                if (!ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack))
+                {
+                    attack.Lanes.Remove(extraScreen);
+                    if (!ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack)) return false;
+                }
+            }
+            else if (!ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack)) return false;
             if (!ContinueSynchronizedAttack(attack))
             {
                 CancelSynchronizedAttack(attack);
@@ -292,15 +304,15 @@ namespace OpenZ.Sim
         }
 
         static bool EntersGroupDanger(AttackLane lane, ZObject target) =>
-            double.IsFinite(lane.Entry) && lane.Unit.RangeTo(target) < target.RangeTo(lane.Unit);
+            double.IsFinite(lane.Entry) && lane.Unit.RangeTo(target) <= target.RangeTo(lane.Unit);
 
         bool ForecastSynchronizedAttack(SynchronizedAttack attack)
         {
             const int steps = 75;
-            const int stride = 4;
+            const int stride = MaxGroupAttackLanes + 1;
             Span<double> impacts = stackalloc double[steps * stride];
-            Span<double> health = stackalloc double[3];
-            Span<double> reload = stackalloc double[3];
+            Span<double> health = stackalloc double[MaxGroupAttackLanes];
+            Span<double> reload = stackalloc double[MaxGroupAttackLanes];
             impacts.Clear();
             var target = attack.Target;
             int count = attack.Lanes.Count;
@@ -323,7 +335,7 @@ namespace OpenZ.Sim
             for (int step = 0; step < steps; step++)
             {
                 double time = step * GroupForecastStep;
-                targetHealth -= impacts[step * stride + 3];
+                targetHealth -= impacts[step * stride + MaxGroupAttackLanes];
                 for (int i = 0; i < count; i++) health[i] -= impacts[step * stride + i];
                 if (targetHealth <= 0)
                 {
@@ -367,7 +379,7 @@ namespace OpenZ.Sim
                     var pos = lane.Position(time);
                     int impact = HitStep(step, lane.Unit, pos);
                     if (impact < steps)
-                        impacts[impact * stride + 3] += ExpectedCombatFirepower(lane.Unit, target) *
+                        impacts[impact * stride + MaxGroupAttackLanes] += ExpectedCombatFirepower(lane.Unit, target) *
                             Math.Max(.2, lane.Unit.AttackSpeed) * 1.10;
                     reload[i] = lane.Independent ? double.PositiveInfinity : time + Math.Max(GroupForecastStep, lane.Unit.AttackSpeed);
                 }

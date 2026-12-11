@@ -8,13 +8,12 @@ namespace OpenZ.Experimental
 {
     internal static class OzArcticV6
     {
-        static readonly bool requested = Array.IndexOf(Environment.GetCommandLineArgs(), "-oz-ai-maps-v6") >= 0;
         static OzArcticV6Assets assets;
         static bool tried;
 
         public static OzArcticV6Assets For(ZMapData map)
         {
-            if (!requested || !OzAiTerrainV5.Active || !OzAiTerrainV4.Active("arctic") ||
+            if (!OzAiTerrainV5.ArcticV6 || !OzAiTerrainV5.Active || !OzAiTerrainV4.Active("arctic") ||
                 map == null || !map.aiMap || map.planet != "arctic") return null;
             if (!tried)
             {

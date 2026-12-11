@@ -7,6 +7,7 @@ namespace OpenZ.Experimental
     internal static class OzAiTerrainV5
     {
         public static readonly bool Active = Array.IndexOf(Environment.GetCommandLineArgs(), "-oz-ai-maps-v4") < 0;
+        public static readonly bool ArcticV6 = Enabled("-oz-ai-arctic-v5");
 
         public static readonly bool BiomeAmbience = Enabled("-oz-ai-maps-no-biome-ambience");
         public static readonly bool CityStorms = Enabled("-oz-ai-maps-no-city-storms");

@@ -498,6 +498,7 @@ namespace OpenZ.Sim
         {
             // OpenZ duel hook: a replica never runs gameplay rules.
             if (DuelIsReplica) return;
+            int firstEvent = Events.Count;
             DuelUpdateFortBonus();
             ZRuleProf.TickBegin(); TickIndex++;                                                            // electrobot_v1 DV45: the stun / tesla clock (ZObject.Electro.cs)
             Time += dt;
@@ -559,7 +560,7 @@ namespace OpenZ.Sim
             if (!GameOver || !EndFreezeDeviation)                                   // endgame_ui_v1 (DV10): the CPU stops at the game over
             {
                 rp = ZRuleProf.Enter(ZRuleProf.Bot); IdleSweepTick();                                                    // DV70: forgotten CPU squads by its factories (every 7 min)
-                foreach (var bot in Bots) bot.Tick();                               // bot clients act on the state after the server loop
+                foreach (var bot in Bots) bot.Tick(firstEvent);                     // bot clients act on the state after the server loop
                 ZRuleProf.Exit(rp);
             }
             ZRuleProf.TickEnd();   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)

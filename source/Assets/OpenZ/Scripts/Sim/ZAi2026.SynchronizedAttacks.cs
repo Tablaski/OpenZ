@@ -422,6 +422,13 @@ namespace OpenZ.Sim
                     continue;
                 }
                 if (!Alive(unit) || unit.Owner != team) return false;
+                if (lane.Started && unit.BehaviorDodging)
+                {
+                    // A projectile aimed at a screen does not invalidate the other firing lanes.
+                    orders.Reserve(unit.Id);
+                    pending = true;
+                    continue;
+                }
                 if (IndependentGroupFire(unit, target))
                 {
                     lane.Independent = true;
@@ -450,7 +457,11 @@ namespace OpenZ.Sim
                     if (arrived || !orders.Send(unit, post, urgent: true, reason: "Take a separated firing lane")) return false;
                     lane.Started = true;
                 }
-                else if (!MaintainsDefense(unit, post) || arrived) return false;
+                else if (!MaintainsDefense(unit, post))
+                {
+                    if (!unit.IsRobot) return false;
+                    lane.Released = true;
+                }
                 else orders.Reserve(unit.Id);
                 pending = true;
             }

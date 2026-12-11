@@ -81,7 +81,7 @@ namespace OpenZ
         }
         public static void TryAttach()
         {
-            if (!On || !ZGame.I || !OzWinter.Is(ZGame.I.level) || FindFirstObjectByType<OzL10Life>()) return;
+            if (!On || !OzWinter.View(ZGame.I) || FindFirstObjectByType<OzL10Life>()) return;
             new GameObject("OzL10Life").AddComponent<OzL10Life>();
         }
 
@@ -103,7 +103,7 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || !OzWinter.Is(game.level)) { enabled = false; return; }
+            if (!OzWinter.View(game) || game.World == null) { enabled = false; return; }
             cam = Camera.main;
             BoundPines = BoundIgloos = Puffs = Falls = Landed = Sunk = IglooBreaks = DentsMade = IceCalls = 0;
             snow = new DetailKit.Bits(new[] { new Color(0.93f, 0.95f, 0.98f), new Color(0.82f, 0.87f, 0.94f) });
@@ -113,7 +113,9 @@ namespace OpenZ
                 if (o.Kind != ZKind.MapItem || o.Destroyed || o.Type == null || !game.StaticViews.TryGetValue(o.Id, out var go) || !go) continue;
                 if (Pines && (o.Type == "map_object2" || o.Type == "map_object3"))
                 {
-                    var t = go.transform; var r = go.GetComponentInChildren<Renderer>();
+                    var t = game.ConvertedArcticIce != null ? go.transform.Find("Pine") : go.transform;
+                    if (!t) continue;
+                    var r = t.GetComponentInChildren<Renderer>();
                     var p = new Pine { id = o.Id, t = t, foot = t.position, rot0 = t.rotation, h = r ? Mathf.Max(2f, r.bounds.max.y - t.position.y) : 6f, rng = new System.Random(o.Id * 977 + 5) };
                     pines.Add(p); pineById[o.Id] = p; BoundPines++;
                 }
@@ -190,7 +192,10 @@ namespace OpenZ
             if (Dents && OzL10Trails.I && OzL10Trails.Live)
             {
                 int tx = Mathf.FloorToInt(at.x / 2f), ty = Mathf.FloorToInt(-at.z / 2f); var map = game.World.Map;
-                if (tx >= 0 && ty >= 0 && tx < map.width && ty < map.height && map.ClassAt(tx, ty) != ZClass.Water && at.y < game.GroundY(at.x, at.z) + 1.5f)
+                if (tx >= 0 && ty >= 0 && tx < map.width && ty < map.height &&
+                    map.ClassAt(tx, ty) != ZClass.Water &&
+                    (game.ConvertedArcticIce == null || map.ClassAt(tx, ty) != ZClass.DeepWater) &&
+                    at.y < game.GroundY(at.x, at.z) + 1.5f)
                 {
                     float dr = Mathf.Clamp(0.8f + 1.5f * strength, 0.8f, 3.4f);
                     if (OzSnowDents16.Natural) OzL10Trails.I.DentNatural(at, dr); else OzL10Trails.I.Dent(at, dr);
@@ -384,7 +389,7 @@ namespace OpenZ
         {
             if (!saved) { saved = true; tPerch = perches; tCircle = circles; tHome = home; tStart = startPerched; }
             perches = tPerch; circles = tCircle; home = tHome; startPerched = tStart;
-            if (!Terns || !On || !Experimental.OzArcticV6.WinterLife(g) || g.World == null) return false;
+            if (!Terns || !On || !OzWinter.View(g) || g.World == null) return false;
             var map = g.World.Map;
             var aims = new[] { new Vector2(90f, -50f), new Vector2(150f, -160f), new Vector2(30f, -150f) };
             if (g.ConvertedArcticIce != null)

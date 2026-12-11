@@ -16,6 +16,7 @@ namespace OpenZ
         public static bool Is(string level) => level == Level;
         /// <summary>The level running now is level 10.</summary>
         public static bool Here => ZGame.I && ZGame.I.level == Level;
+        public static bool View(ZGame game) => game && (Is(game.level) || game.ConvertedArcticIce != null);
 
         /// <summary>Winter rules on (1.6 kit l10_u2): snow powder for the dust of blasts, shells and landings, basalt for flying stone,
         /// snow for the track dust fallback. Level 10 only; off = the desert colours as before.</summary>
@@ -23,7 +24,7 @@ namespace OpenZ
         public static readonly Color DustSnow = new Color(0.86f, 0.89f, 0.93f);                  // snow powder (effects kit: powder white-blue)
         public static readonly Color StoneBasalt = new Color(0.37f, 0.36f, 0.41f);               // the wall's basalt (rock kits: sRGB 94 93 104)
         public static readonly Color32 FallbackDust = new Color32(214, 220, 228, 255);
-        public static bool RulesHere => Rules && (Here || OzUeArctic.Snow);
+        public static bool RulesHere => Rules && (View(ZGame.I) || OzUeArctic.Snow);
 
         // ---- the small maps (OpenZMinimap.Palette, OzLevelPreview.Bake)
         public static readonly Color32 MiniGround = new Color32(200, 205, 212, 255), MiniRoad = new Color32(150, 150, 146, 255),

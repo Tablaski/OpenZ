@@ -29,8 +29,6 @@ namespace OpenZ.Experimental
             return assets;
         }
 
-        public static bool WinterLife(ZGame game) => game && (OzWinter.Is(game.level) || game.ConvertedArcticIce != null);
-
         public static bool Reference(ZMapData map) =>
             map.file == "p02_bb_orig10.map" && map.width == 90 && map.height == 110;
 
@@ -57,7 +55,7 @@ namespace OpenZ.Experimental
                 if (!model) continue;
                 var oldRenderers = view.GetComponentsInChildren<Renderer>(true);
                 var art = UnityEngine.Object.Instantiate(model, view.transform);
-                art.name = obj.Type == "hut" ? "Igloo" : model.name;
+                art.name = obj.Type == "hut" ? "Igloo" : "Pine";
                 art.transform.SetPositionAndRotation(
                     new Vector3(view.transform.position.x, game.GroundY(view.transform.position.x, view.transform.position.z),
                         view.transform.position.z),
@@ -70,7 +68,7 @@ namespace OpenZ.Experimental
                 foreach (var renderer in art.GetComponentsInChildren<Renderer>(true)) renderer.sharedMaterial = material;
                 foreach (var collider in art.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
                 foreach (var renderer in oldRenderers) renderer.enabled = false;
-                if (obj.Type == "hut") { OzL10LifeR3.DressIgloo(art.transform); igloos++; }
+                if (obj.Type == "hut") igloos++;
                 else pines++;
             }
             Debug.Log($"[AI map Arctic V6] {game.level}: {pines} native pines, {igloos} igloos");

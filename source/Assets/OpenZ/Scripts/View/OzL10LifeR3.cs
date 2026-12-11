@@ -132,7 +132,7 @@ namespace OpenZ
         public static bool DentDecal(Vector3 at, float radius)
         {
             if (DentMarks && OzL10Life.On && OzUeArctic.Snow) return OzUeArctic.ScorchOnSnow(at, radius);   // 1.6 kit ue16_arctic_backdrop: the Unit editor's Arctic floor (never true in a level)
-            if (!DentMarks || !OzL10Life.On || !OzWinter.Here) return false;
+            if (!DentMarks || !OzL10Life.On || !OzWinter.View(ZGame.I)) return false;
             var g = ZGame.I;
             if (g && OzL10IceBlast.On && OzL10IceBlast.HoldingIce(at)) return true;   // 1.6 kit l10_owner28: ice cracks there (OzL10IceBlast), no burn decal
             if (g && (OzL10Life.IceTile(g, at.x, at.z) || OzL10Life.OpenWater(g, at.x, at.z))) return false;

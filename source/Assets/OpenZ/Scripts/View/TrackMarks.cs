@@ -774,7 +774,8 @@ namespace OpenZ
             var col = GameObject.Find("COL_Terrain");                                                       // ZGame.cs:46
             s.terrain = col ? col.GetComponent<Collider>() : null;
             s.walkMask = ZGame.WalkLayer >= 0 ? 1 << ZGame.WalkLayer : 0;
-            s.fallbackDust = s.City ? new Color32(118, 100, 88, 255) : s.map.planet == OzVolcanic.Planet ? OzVolcanic.FallbackDust : new Color32(205, 160, 104, 255);
+            s.fallbackDust = g.ConvertedArcticIce != null ? OzWinter.FallbackDust
+                : s.City ? new Color32(118, 100, 88, 255) : s.map.planet == OzVolcanic.Planet ? OzVolcanic.FallbackDust : new Color32(205, 160, 104, 255);
             s.fallbackSoft = (byte)(s.City ? 80 : 255);
             float windDeg = 28f;
             if (!OzUeDust.Here) try { s.ReadPaint(ref windDeg); }                                   // 1.5 ue_dust_night: no terrain paint in the Unit editor (OzUeDust answers)

@@ -1057,7 +1057,7 @@ namespace OpenZ
         bool Wet(Vector3 p) { var c = ClassAt(p); return c == ZClass.Water || c == ZClass.DeepWater; }
         bool City => game && OzCity.Is(game.level);
         bool Jungle => game && game.level == "L16";
-        bool Winter => game && (OzWinter.Is(game.level) || OzUeArctic.Snow) && OzL10Life.SnowSteps;
+        bool Winter => game && (OzWinter.View(game) || OzUeArctic.Snow) && OzL10Life.SnowSteps;
         bool Volcanic => game && OzVolcanic.Is(game.level);
         /// <summary>Level 7: lava under this point, once the lava sounds are in (the sim's own tile data, read only).</summary>
         bool LavaUnder(Vector3 p) { if (!Volcanic || !HasClips("rob_step_lava")) return false; var px = ZGame.WorldToPx(p); return W != null && W.LavaAtPx(px.x, px.y); }

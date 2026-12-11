@@ -81,6 +81,7 @@ namespace OpenZ.Sim
 
         internal void Tick(int firstEvent)
         {
+            firstCombatEvent = firstEvent;
             MaintainBridgeTrap();
             RefreshFortRushBoost();
             ReactToStandoffShots(firstEvent);
@@ -89,6 +90,8 @@ namespace OpenZ.Sim
             Observe();
             ObserveHostileApproaches();
             if (home == null) return;
+            // Capture and defense planning both need the same current production forecast.
+            if (level >= ZBotDifficulty.Skilled && world.Time >= nextStrategy) RefreshEnemyProduction();
             orders.ExpireOrderCooldowns();
             StopWithdrawalsUnderFire();
             BeginIsolationCycle();

@@ -33,8 +33,6 @@ namespace OpenZ.Sim
                 var expected = world.S.Unit(item.Type == "robot_factory" ? "tough" : "light");
                 if (expected != null) production[1] += confidence * 90 / Math.Max(1, expected.build_time) * Value(expected);
             }
-            if (level >= ZBotDifficulty.Skilled) RefreshEnemyProduction();
-
             foreach (var flag in world.Flags)
             {
                 bool ours = flag.Owner != Team.Neutral && world.AreAllied(team, flag.Owner);

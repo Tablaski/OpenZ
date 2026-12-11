@@ -10,6 +10,7 @@ namespace OpenZ.Sim
             double Gap, double ReviewedAt)> withdrawals = new();
         readonly Dictionary<ZObject, (ZObject Threat, ZWaypoint Order)> activeWithdrawalMoves = new();
         readonly List<ZObject> finishedWithdrawalMoves = new();
+        int firstCombatEvent;
 
         bool UnderActiveFire(ZObject unit)
         {
@@ -17,10 +18,13 @@ namespace OpenZ.Sim
             if (HitRecently(unit)) return true;
             foreach (var member in unit.Minions)
                 if (Alive(member) && HitRecently(member)) return true;
-            foreach (var shot in world.Events)
+            for (int i = firstCombatEvent; i < world.Events.Count; i++)
+            {
+                var shot = world.Events[i];
                 if (shot.type is ZEventType.Hitscan or ZEventType.DriverShot or ZEventType.MechHandGun &&
                     world.Get(shot.otherId) is ZObject target && (target.Leader ?? target) == unit &&
                     world.Get(shot.objId) is ZObject shooter && !world.AreAllied(unit.Owner, shooter.Owner)) return true;
+            }
             foreach (var shot in world.PendingMissiles)
                 if (AimedAtSquad(shot)) return true;
             foreach (var shot in world.QueuedMissiles)
@@ -69,6 +73,22 @@ namespace OpenZ.Sim
             if (!orders.Stop(unit, null)) return false;
             orders.Reserve(unit.Id);
             return true;
+        }
+
+        void ReviewSupportedWithdrawals()
+        {
+            if (EmergencyAtHome || level < ZBotDifficulty.Skilled || activeWithdrawalMoves.Count == 0) return;
+            finishedWithdrawalMoves.Clear();
+            foreach (var (unit, retreat) in activeWithdrawalMoves)
+            {
+                var threat = retreat.Threat;
+                if (!Alive(unit) || unit.Owner != team || !CanPlanUnit(unit) || !MaintainsDefense(unit, retreat.Order) ||
+                    threat == null || !Alive(threat) || !enemies.Contains(threat) || !unit.CanAttackObject(threat) ||
+                    !unit.WithinAttackRadius(threat) || !SafeShot(unit, threat) || !HasFireSupport(unit, threat) ||
+                    Engagement(unit, threat) < tuning.ReengageRatio) continue;
+                if (StandAndFight(unit, threat, urgent: true)) finishedWithdrawalMoves.Add(unit);
+            }
+            foreach (var unit in finishedWithdrawalMoves) activeWithdrawalMoves.Remove(unit);
         }
 
         bool HandleTactics(ZObject unit)

@@ -8,6 +8,7 @@ AI 2026 supports spread-out group attacks, grenade pickups and anticipation of e
 
 ## OpenZ-VK 1.6.14 (11 Dec 2026)
 
+- Solo + Multiplayer — Zod considers incoming reinforcements before continuing an unsupported flag advance. Skilled and Zod can resume combat during a withdrawal when nearby support makes the exchange favorable.
 - Solo + Multiplayer — AI 2026 can use the 1996 movement boost to close on a longer-range attacker, then resume its attack. Coordinated groups can maintain their firing lanes when a unit dodges incoming fire.
 - Solo + Multiplayer — AI 2026 can approach a target along separate firing lanes to avoid sharing a shell impact. Short-range units try to enter hostile range together, with robots and cheaper vehicles taking the lead. Units already using hit-and-run keep their maneuvers.
 - Solo + Multiplayer — When enemies approach together, bots consider the value and firing threat of a target as well as whether they can finish it. A damaged Heavy Tank can take priority over a healthy Medium Tank.

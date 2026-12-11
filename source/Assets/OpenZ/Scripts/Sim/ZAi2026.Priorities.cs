@@ -7,6 +7,7 @@ namespace OpenZ.Sim
             bool afterOpening = AfterOpening;
             if (afterOpening || level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
+            ReviewSupportedWithdrawals();
             if (afterOpening) ReviewCommittedAssaults();
             TakeImmediateFortOpening();
 

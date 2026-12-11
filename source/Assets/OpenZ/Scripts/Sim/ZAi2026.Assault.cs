@@ -55,6 +55,8 @@ namespace OpenZ.Sim
             double inside = Math.Sqrt((double)(insideX - x) * (insideX - x) + (double)(insideY - y) * (insideY - y));
             double untilEntry = arrival + inside / Math.Max(1, unit.AiTravelSpeed);
             if (untilEntry >= fortResponseDeadline) return false;
+            if (fort == assaultFort && world.Time < assaultUntil && AssaultReady && EligibleAssault(unit))
+                return double.IsFinite(untilEntry) && CanSurviveFortApproach(unit, fort, insideX, insideY, untilEntry);
             if (WinningEndgame)
                 return uncovered && !GateIsDefended(fort, x, y);
             if (approvedColumn) return true;
@@ -107,19 +109,13 @@ namespace OpenZ.Sim
             foreach (var fort in enemies)
             {
                 if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y)) continue;
+                if (HasOperationalFortGun(fort) || HasMountedFortTurret(fort) || GateIsDefended(fort, x, y)) continue;
                 ZObject entrant = null;
                 double quickest = Math.Min(tuning.CaptureHorizon, fortResponseDeadline);
-                if (AfterOpening && units.Exists(unit => SalvageOrder(unit, fort, WpMode.EnterFort))) continue;
+                if (units.Exists(unit => SalvageOrder(unit, fort, WpMode.EnterFort))) continue;
                 foreach (var unit in units)
                 {
                     if (!CanPlanUnit(unit) || !unit.CanMove || unit == sortieCrew) continue;
-                    if (!AfterOpening)
-                    {
-                        if (ZAiGeometry.DistanceSquared(unit, x, y) <= 64L * 64 &&
-                            !SalvageOrder(unit, fort, WpMode.EnterFort) && CanOrderFortEntry(unit, fort) &&
-                            Issue(unit, fort, WpMode.EnterFort, urgent: true, reason: "Enter the uncovered fort immediately")) return;
-                        continue;
-                    }
                     double eta = SalvageTravel(unit, x, y, boarding: true, before: quickest);
                     if (eta >= quickest || !CanOrderFortEntry(unit, fort)) continue;
                     entrant = unit;

@@ -43,8 +43,13 @@ namespace OpenZ.Multiplayer
         internal static HowitzerSpread RestoreHowitzerSpread(int stored) =>
             stored == 1 ? HowitzerSpread.Medium : ValidHowitzerSpread((HowitzerSpread)stored) ? (HowitzerSpread)stored : HowitzerSpread.Off;
 
-        internal static string HowitzerSpreadName(HowitzerSpread spread) =>
-            spread == HowitzerSpread.VeryHigh ? "Very High" : spread.ToString();
+        internal static string HowitzerSpreadName(HowitzerSpread spread) => spread switch
+        {
+            HowitzerSpread.Medium => "Low",
+            HowitzerSpread.High => "Medium",
+            HowitzerSpread.VeryHigh => "High",
+            _ => spread.ToString()
+        };
         public double TerritoryBonus = .5;
         public double MinimumBuildSeconds = 1;
         public double FortLoserMaximum;

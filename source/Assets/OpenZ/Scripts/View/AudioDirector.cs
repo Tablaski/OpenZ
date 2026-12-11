@@ -3078,10 +3078,14 @@ namespace OpenZ
             float wDay = 1f - Ramp(t, 0.26f, 0.32f) + Ramp(t, 0.86f, 0.94f);
             float wNight = Ramp(t, 0.42f, 0.50f) - Ramp(t, 0.86f, 0.94f);
             float wDusk = Mathf.Clamp01(1f - wDay - wNight);
-            bool jungleBeds = Jungle && HasClips("amb_l16_day") && HasClips("amb_l16_swamp") && HasClips("amb_l16_night");
-            if (City) { Bed("amb_l17_day", wDay + wDusk); Bed("amb_l17_night_fog", wNight); }
+            string convertedBiome = Experimental.OzAiTerrainV5.BiomeAmbience ? game.ConvertedV5Biome : null;
+            bool cityAmbience = City || convertedBiome == "city";
+            bool jungleAmbience = Jungle || convertedBiome == "jungle";
+            bool volcanicAmbience = Volcanic || convertedBiome == "volcanic";
+            bool jungleBeds = jungleAmbience && HasClips("amb_l16_day") && HasClips("amb_l16_swamp") && HasClips("amb_l16_night");
+            if (cityAmbience) { Bed("amb_l17_day", wDay + wDusk); Bed("amb_l17_night_fog", wNight); }
             else if (jungleBeds) { Bed("amb_l16_day", wDay * OzJungleLife.DayBedShare); Bed("amb_l16_swamp", wDusk); Bed("amb_l16_night", wNight); }   // level 16: the jungle by day, the swamp at dusk, the jungle night
-            else if (Volcanic)
+            else if (volcanicAmbience)
             {   // level 7: its own beds; until they are in, only the plain wind of the desert dusk (no insects, no night crickets)
                 if (HasClips("amb_l07_day") && HasClips("amb_l07_night")) { Bed("amb_l07_day", wDay + wDusk); Bed("amb_l07_night", wNight); }
                 else Bed("amb_l02_dusk", 1f);
@@ -3091,7 +3095,7 @@ namespace OpenZ
             if (now > nextAmbSort)
             {
                 nextAmbSort = now + 1f;
-                string riverEv = City ? "amb_l17_harbour" : "amb_l02_river";
+                string riverEv = cityAmbience ? "amb_l17_harbour" : "amb_l02_river";
                 var near = waterEmitters.Select((p, i) => (p, i)).OrderBy(x => (x.p - lp).sqrMagnitude).Take(maxRiverEmitters).Select(x => x.i).ToHashSet();
                 for (int i = 0; i < waterEmitters.Count; i++) { string k = "water:" + i; if (near.Contains(i)) { if (!LoopActive(k)) StartLoop(k, riverEv, waterEmitters[i]); } else StopLoop(k, 2f); }
                 if (Jungle && HasClips("amb_l16_stream"))
@@ -3110,24 +3114,24 @@ namespace OpenZ
             Vector3 Around(float r0, float r1) { var a = UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(r0, r1); var p = lp + new Vector3(a.x, 0, a.y); p.y = game.GroundY(p.x, p.z) + 2f; return p; }
             bool night = wNight > 0.5f, day = wDay > 0.5f;
             bool critters = AmbientLife.I;                                                             // the critters package calls its own eagles / gulls
-            if (Jungle && HasClips("amb_l16_bird_call"))
+            if (jungleAmbience && HasClips("amb_l16_bird_call"))
             {   // level 16: bird calls from the trees by day, an insect swell now and then (no sand gust, no desert crow)
                 if (now > nextCrow) { nextCrow = now + UnityEngine.Random.Range(12f, 26f); if (!night && !OzJungleLife.BirdsAway) Play("amb_l16_bird_call", Around(15f, 45f) + Vector3.up * 6f, -1); }
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(30f, 60f); Play("amb_l16_insect_swell", lp, -1); }
             }
-            else if (Volcanic)
+            else if (volcanicAmbience)
             {   // level 7: a far rumble now and then (the lava bed itself is OzLava's); no sand gust, no crow, no owl, no hare
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(35f, 75f); if (HasClips("amb_l07_rumble")) Play("amb_l07_rumble", lp, -1); }
                 if (now > nextCritter) { nextCritter = now + UnityEngine.Random.Range(20f, 40f); if (HasClips("amb_l07_hut_critters") && L07HutAnimals.LiveHutNear(lp, 40f * 40f + 900f, out var hutAt)) Play("amb_l07_hut_critters", hutAt, -1); }   // the animals of the nearest standing hut, as the desert's branch below
             }
-            else if (!City)
+            else if (!cityAmbience && convertedBiome != "jungle")
             {
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(12f, 30f); if (!night) Play("amb_l02_sand_gust", lp, -1, 1f, 1f); }
                 if (now > nextCrow) { nextCrow = now + UnityEngine.Random.Range(15f, 20f); if (!critters && day && UnityEngine.Random.value < 0.34f) Play("amb_l02_crow", Around(15f, 40f), -1); }
                 if (now > nextOwl) { nextOwl = now + UnityEngine.Random.Range(40f, 90f); if (night) Play("amb_l02_owl", Around(25f, 60f), -1); }
                 if (now > nextCritter) { nextCritter = now + UnityEngine.Random.Range(20f, 40f); var h = huts.OrderBy(p => (p - lp).sqrMagnitude).FirstOrDefault(); if (huts.Count > 0 && (h - lp).sqrMagnitude < 40f * 40f + 900f) Play("amb_l02_hut_critters", h, -1); }
             }
-            else
+            else if (cityAmbience)
             {
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(15f, 35f); Play("amb_l17_wind_gust", lp, -1, 1f, 0.84f); }
                 if (now > nextGull) { nextGull = now + UnityEngine.Random.Range(20f, 45f); if (!critters && day && waterEmitters.Count > 0) Play("amb_l17_gulls", waterEmitters.OrderBy(p => (p - lp).sqrMagnitude).First() + Vector3.up * 8f, -1); }

@@ -8,10 +8,15 @@ AI 2026 supports tactical groups, grenade pickups and anticipation of enemy appr
 
 ## OpenZ-VK 1.6.13 (11 Dec 2026)
 
+- Solo + Multiplayer — Howitzer imprecision uses the labels Off, Low, Medium and High. Existing choices keep their corresponding spread.
+- AI Maps — Desert eagles and City gulls fly over converted maps. Jungle, City and Volcanic maps have their own ambient sounds, and City maps get nighttime storms when weather is enabled.
+- AI Maps — Rope bridges in Jungle maps sway under vehicles. City maps in Maps Portfolio gain animated drains along suitable banks when opened.
+
+## OpenZ-VK 1.6.12 (11 Dec 2026)
+
 - Solo + Multiplayer — Player Balancing starts off. Enable it to balance starting equipment and eligible AI starting forces, and to apply configured player adjustments in supported lobbies. Switch it off to keep the map's original neutral equipment and suspend those adjustments.
 - Solo — Match Start groups the opening settings. The Debug tab contains automatic recording and the Debug replay setting.
 - Multiplayer — Production rules and Player Balancing have separate lobby tabs. Skirmish and online rooms group match and combat settings separately within Battle Rules.
-- Solo + Multiplayer — Howitzer imprecision uses the labels Off, Low, Medium and High. Existing choices keep their corresponding spread.
 - AI Maps — The experimental Arctic V6 preview adds ice coverage and winter scenery to converted Arctic maps.
 - Solo + Multiplayer — After the opening, AI 2026 looks for flags it can take and leave safely, keeps viable fights, and compares nearby captures, threatened factories and opportunities to finish the game. It considers whether an enemy can respond before it commits to a building attack.
 - Solo + Multiplayer — AI 2026 distinguishes a confirmed move on a flag from an enemy merely passing nearby. When Zod expects to lose the flag, it can cancel the current build and queue just before capture. Bots are also more selective about reopening bridges and sending units to intercept stronger forces.

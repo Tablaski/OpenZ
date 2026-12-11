@@ -150,33 +150,40 @@ namespace OpenZ.Sim
             }
 
             /// <summary>Capture and diff together for the room's ordered stream. Use a fresh buffer for each match.</summary>
-            internal DuelDelta CaptureDelta(ZWorld world, bool full)
+            internal DuelDelta CaptureDelta(ZWorld world, bool full) => CaptureDelta(world, full, false, null);
+
+            // A local diagnostic clip can record the visible replica instead of exporting the host's unseen state.
+            internal DuelDelta CaptureDashcam(ZWorld world, bool full, Func<ZObject, bool> visible) => CaptureDelta(world, full, true, visible);
+
+            DuelDelta CaptureDelta(ZWorld world, bool full, bool dashcam, Func<ZObject, bool> visible)
             {
                 var delta = new DuelDelta { Baseline = deltaSequence, Sequence = deltaSequence + 1,
                     Full = full || !ReferenceEquals(authority, world) || deltaSequence == 0 };
                 pendingDelta = delta;
                 try
                 {
-                    Capture(world);
-                    CompactRockDelta(world, delta);
+                    Capture(world, visible);
+                    if (!dashcam) CompactRockDelta(world, delta);
                     deltaSequence = delta.Sequence;
                     return delta;
                 }
                 finally { pendingDelta = null; }
             }
             /// <summary>Borrowed dictionary, valid until the next capture. Published arrays must remain immutable.</summary>
-            public Dictionary<int, byte[]> Capture(ZWorld world)
+            public Dictionary<int, byte[]> Capture(ZWorld world) => Capture(world, null);
+
+            Dictionary<int, byte[]> Capture(ZWorld world, Func<ZObject, bool> visible)
             {
-                try { return CaptureCore(world); }
+                try { return CaptureCore(world, visible); }
                 catch
                 {
                     // A rejected capture must not publish partially updated value histories.
                     authority = null; previous.Clear(); next.Clear(); objects.Clear(); nextObjects.Clear(); throw;
                 }
             }
-            Dictionary<int, byte[]> CaptureCore(ZWorld world)
+            Dictionary<int, byte[]> CaptureCore(ZWorld world, Func<ZObject, bool> visible)
             {
-                if (world.DuelIsReplica) throw new InvalidOperationException("A replica is not an authority.");
+                if (world.DuelIsReplica && visible == null) throw new InvalidOperationException("A replica is not an authority.");
                 // A restarted match can reuse entity IDs. Never reuse another world's field history.
                 if (!ReferenceEquals(authority, world))
                 {
@@ -187,11 +194,13 @@ namespace OpenZ.Sim
                 next.Clear(); Begin();
                 writer.Write(world.Time); writer.Write(world.GameOver); writer.Write((int)world.Winner); writer.Write(world.TickIndex);
                 writer.Write(world.Zones.Count); foreach (var zone in world.Zones) writer.Write((int)zone.Owner);
-                End(0); Begin(); world.DuelWriteAuxiliary(writer); End(1);
-                bool winter = world.ColdWaterMap;
+                End(0);
+                if (visible == null) { Begin(); world.DuelWriteAuxiliary(writer); End(1); }
+                bool winter = world.ColdWaterMap && visible == null;
                 if (winter) CaptureWinter(world);
                 foreach (var o in world.DuelPresentationObjects())
                 {
+                    if (visible != null && !visible(o)) continue;
                     int key = checked(o.Id * Stride);
                     var indices = o.Kind == ZKind.MapItem ? MapSlots : AllSlots;
                     ObjectState state = null;

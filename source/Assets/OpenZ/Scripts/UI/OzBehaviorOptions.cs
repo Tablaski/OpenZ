@@ -87,12 +87,12 @@ namespace OpenZ
             content = Hud.Node("Gaming options", panel);
             content.Fill();
             bool combat = tab == GamingTab.Combat;
-            panel.TL(410, combat ? 197 : 218, 1100, combat ? 653 : 611);
+            panel.TL(410, combat ? 170 : 218, 1100, combat ? 713 : 611);
             Tab(GamingTab.Combat, "COMBAT", 28);
             Tab(GamingTab.Radar, "RADAR", 290);
             Tab(GamingTab.MatchStart, "MATCH START", 552);
             Tab(GamingTab.Ai, "AI 2026", 814);
-            MakeButton(content, "CLOSE", "CLOSE", 28, combat ? 584 : 542, 1044, 46, Dismiss);
+            MakeButton(content, "CLOSE", "CLOSE", 28, combat ? 644 : 542, 1044, 46, Dismiss);
 
             switch (tab)
             {
@@ -142,16 +142,34 @@ namespace OpenZ
             Toggle("1996 move", "OFF", "ON", 403, !OzBattleOptions.MoveSpeed1996, off => OzBattleOptions.MoveSpeed1996 = !off);
             Hud.Label(content, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 17, OzUi.Ink).Body(533, 404, 539);
 
-            Hud.Label(content, "Mega howitzer setting", OzBattleOptions.FortMegaMortarLabel, 18, OzForkOptions.Accent)
+            Hud.Label(content, "Fort defense setting", DuelRules.FortDefenseLabel, 18, OzForkOptions.Accent)
                 .At(28, 484, OzH.L, false, 304);
-            Toggle("Mega howitzer", "OFF", "ON", 472, !OzBattleOptions.SoloFortMegaMortar, off => OzBattleOptions.SoloFortMegaMortar = !off);
-            Hud.Label(content, "Mega howitzer help", OzBattleOptions.FortMegaMortarHelp, 17, OzUi.Ink).Body(533, 473, 539);
+            Toggle("Fort defense", DuelRules.FortDefenseName(false), DuelRules.FortDefenseName(true),
+                472, !OzBattleOptions.SoloOpenZFortDefense, classic => OzBattleOptions.SoloOpenZFortDefense = !classic);
+            Hud.Label(content, "Fort defense help", OzBattleOptions.FortDefenseHelp, 17, OzUi.Ink).Body(533, 473, 539);
 
             Hud.Label(content, "Fort turret replacement setting", OzBattleOptions.ReplaceFortTurretsLabel, 18, OzForkOptions.Accent)
                 .At(28, 538, OzH.L, false, 304);
             Toggle("Fort turret replacement", "OFF", "ON", 526, !OzBattleOptions.SoloReplaceFortTurrets,
                 off => OzBattleOptions.SoloReplaceFortTurrets = !off);
             Hud.Label(content, "Fort turret replacement help", OzBattleOptions.ReplaceFortTurretsHelp, 17, OzUi.Ink).Body(533, 527, 539);
+
+            Hud.Label(content, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, 18, OzForkOptions.Accent)
+                .At(28, 594, OzH.L, false, 304);
+            var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
+            for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
+            {
+                var value = OzBattleOptions.HowitzerLevels[i];
+                MakeButton(content, "Howitzer unprecision " + value, DuelRules.HowitzerSpreadName(value).ToUpperInvariant(),
+                    347 + 89 * i, 582, 83, 40, () =>
+                    {
+                        OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey, value);
+                        PlayerPrefs.Save();
+                        BuildGamingTab();
+                    }, selected: value == spread);
+            }
+            Hud.Label(content, "Howitzer unprecision help", OzBattleOptions.HowitzerUnprecisionHelp, 17, OzUi.Ink)
+                .Body(705, 583, 367);
 
             if (choosingCustom && customs.Count > 0)
             {
@@ -197,29 +215,11 @@ namespace OpenZ
 
         void BuildAi()
         {
-            Hud.Label(content, "AI tactical groups setting", OzBattleOptions.AiGroupsLabel, 17, OzForkOptions.Accent)
-                .At(28, 225, OzH.L, false, 304);
-            Toggle("AI tactical groups", "ON", "OFF", 213, OzBattleOptions.AiTacticalGroups, value => OzBattleOptions.AiTacticalGroups = value);
-            Hud.Label(content, "AI tactical groups help", "Enable preview coordination, rallies, and relief for AI 2026 units.", 17, OzUi.Ink)
-                .Body(533, 213, 539);
-            Divider(274);
-            Hud.Label(content, "AI grenade crates setting", OzBattleOptions.AiGrenadeTacticsLabel, 17, OzForkOptions.Accent)
-                .At(28, 315, OzH.L, false, 304);
-            Toggle("AI grenade crates", "ON", "OFF", 303, OzBattleOptions.AiGrenadeTactics, value => OzBattleOptions.AiGrenadeTactics = value);
-            Hud.Label(content, "AI grenade crates help", "Enable preview tactics for avoiding or shooting exposed grenade crates.", 17, OzUi.Ink)
-                .Body(533, 303, 539);
-            Divider(364);
-            Hud.Label(content, "AI threat anticipation setting", OzBattleOptions.AiObservedApproachesLabel, 17, OzForkOptions.Accent)
-                .At(28, 405, OzH.L, false, 304);
-            Toggle("AI threat anticipation", "ON", "OFF", 393, OzBattleOptions.AiObservedApproaches, value => OzBattleOptions.AiObservedApproaches = value);
-            Hud.Label(content, "AI threat anticipation help", "AI 2026 anticipates visible approaches after a reaction delay.", 17, OzUi.Ink)
-                .Body(533, 393, 539);
-            Divider(454);
             Hud.Label(content, "Zod initial rush setting", OzBattleOptions.AiInitialRushLabel, 17, OzForkOptions.Accent)
-                .At(28, 495, OzH.L, false, 304);
-            Toggle("Zod initial rush", "ON", "OFF", 483, OzBattleOptions.AiInitialRush, value => OzBattleOptions.AiInitialRush = value);
+                .At(28, 225, OzH.L, false, 304);
+            Toggle("Zod initial rush", "ON", "OFF", 213, OzBattleOptions.AiInitialRush, value => OzBattleOptions.AiInitialRush = value);
             Hud.Label(content, "Zod initial rush help", "For two minutes, Zod reads enemy routes to secure neutral flags and equipment.", 17, OzUi.Ink)
-                .Body(533, 483, 539);
+                .Body(533, 213, 539);
         }
 
         void BuildRadar()
@@ -253,6 +253,10 @@ namespace OpenZ
                 .At(28, 408, OzH.L, false, 304);
             Toggle("Auto debug", "YES", "NO", 396, OzBattleOptions.AutoDebug, value => OzBattleOptions.AutoDebug = value);
             Hud.Label(content, "Debug automatic start help", OzBattleOptions.AutoDebugHelp, 17, OzUi.Ink).Body(533, 398, 539);
+            Hud.Label(content, "Debug replay recording", OzBattleOptions.DebugReplayLabel, 18, OzForkOptions.Accent)
+                .At(28, 469, OzH.L, false, 304);
+            Toggle("Debug replay", "ON", "OFF", 457, OzBattleOptions.DebugReplayRecording, value => OzBattleOptions.DebugReplayRecording = value);
+            Hud.Label(content, "Debug replay recording help", OzBattleOptions.DebugReplayHelp, 17, OzUi.Ink).Body(533, 459, 539);
         }
 
         void Divider(int y)

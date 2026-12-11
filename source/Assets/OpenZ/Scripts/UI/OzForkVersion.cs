@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>The fork version is independent of upstream OpenZ's version and build counter.</summary>
     public static class OzForkVersion
     {
-        public const string Number = "1.6.1";
+        public const string Number = "1.6.11";
         internal static string BuildOutputDirectory => Path.Combine(Application.dataPath,
             Application.platform == RuntimePlatform.OSXPlayer ? "../.." : "..");
         [Serializable] public sealed class BuildIdentity { public string version, commit, builtUtc; public bool dirty; }

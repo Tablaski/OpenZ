@@ -1,0 +1,17 @@
+SM10 | p02_bb_orig10.map | arctic | 90x110 | 346 source objects | 362 views | 255 raised rocks | PASS
+SM18 | p02_bb_orig18.map | city | 128x120 | 612 source objects | 632 views | 519 raised rocks | PASS
+SM19 | p02_bb_orig19.map | city | 128x116 | 466 source objects | 483 views | 307 raised rocks | PASS
+SM20 | p02_bb_orig20.map | city | 128x128 | 674 source objects | 687 views | 543 raised rocks | PASS
+SM22 | p02_bb_orig22.map | desert | 128x128 | 542 source objects | 563 views | 329 raised rocks | PASS
+SM23 | p02_bb_orig23.map | desert | 128x128 | 173 source objects | 193 views | 60 raised rocks | PASS
+SM24 | p02_bb_orig24.map | volcanic | 128x128 | 365 source objects | 380 views | 275 raised rocks | PASS
+SM25 | p02_bb_orig25.map | volcanic | 128x128 | 512 source objects | 531 views | 397 raised rocks | PASS
+SM26 | p02_bb_orig26.map | volcanic | 128x128 | 248 source objects | 274 views | 139 raised rocks | PASS
+SM28 | p02_bb_orig28.map | arctic | 128x128 | 415 source objects | 436 views | 291 raised rocks | PASS
+SM29 | p02_bb_orig29.map | arctic | 128x128 | 209 source objects | 230 views | 71 raised rocks | PASS
+SM30 | p02_bb_orig30.map | jungle | 128x128 | 230 source objects | 250 views | 106 raised rocks | PASS
+SM31 | p02_bb_orig31.map | jungle | 104x128 | 205 source objects | 220 views | 93 raised rocks | PASS
+SM32 | p02_bb_orig32.map | jungle | 128x128 | 322 source objects | 350 views | 152 raised rocks | PASS
+SM33 | p02_bb_orig33.map | city | 128x112 | 132 source objects | 154 views | 24 raised rocks | PASS
+SM34 | p02_bb_orig34.map | city | 128x128 | 401 source objects | 427 views | 292 raised rocks | PASS
+SM35 | p02_bb_orig35.map | city | 128x128 | 438 source objects | 466 views | 315 raised rocks | PASS

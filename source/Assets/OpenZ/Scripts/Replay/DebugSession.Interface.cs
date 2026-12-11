@@ -606,7 +606,7 @@ namespace OpenZ.Replay
 
         void DrawPlayback()
         {
-            if (clip == null || PlaybackBounds.width == 0) return;
+            if (!CanReviewHistory || PlaybackBounds.width == 0) return;
             GUI.enabled = saving == null;
             if (ReplayButton(ControlsToggle, showControls ? "HIDE CONTROLS" : "SHOW CONTROLS",
                 showControls ? "Hide the playback bar for a clearer view of the battlefield." : "Show the playback bar."))
@@ -652,7 +652,7 @@ namespace OpenZ.Replay
                     GUI.DrawTexture(new Rect(play.center.x - 9, play.center.y - 9, 18, 18), playIcon);
                     GUI.color = color;
                 }
-                if (ReplayButton(start, "FIRST FRAME", "Jump to the earliest captured moment.")) Seek(firstTick);
+                if (ReplayButton(start, "FIRST FRAME", "Jump to the earliest captured moment.")) Seek(FirstReplayTick);
                 if (ReplayButton(trigger, "TO INCIDENT", "Return to the incident and restore the camera position from that moment."))
                     BackToTrigger();
 
@@ -688,7 +688,7 @@ namespace OpenZ.Replay
         void DrawSeekTrack(Rect track)
         {
             DrawPlayhead(track);
-            if (TrackInput(track, report.triggerTick - firstTick) is long offset) Seek(firstTick + offset);
+            if (TrackInput(track, report.triggerTick - FirstReplayTick) is long offset) Seek(FirstReplayTick + offset);
         }
 
         long? TrackInput(Rect track, long maximum)
@@ -720,7 +720,7 @@ namespace OpenZ.Replay
         }
 
         float TickX(Rect track, long tick) => Mathf.Lerp(track.x + 1, track.xMax - 1,
-            (float)((tick - firstTick) / (double)Math.Max(1L, report.triggerTick - firstTick)));
+            (float)((tick - FirstReplayTick) / (double)Math.Max(1L, report.triggerTick - FirstReplayTick)));
 
         void DrawPlayhead(Rect track) =>
             Fill(new Rect(TickX(track, selectedTick) - 1, track.y + 1, 2, track.height - 2), OzUi.Ink);

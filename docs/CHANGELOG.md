@@ -2,9 +2,40 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Open **Multiplayer → Online Games** to find compatible players and public matches, invite a private group, or share an invitation link. Use TCP/IP for direct play with up to eight players or choose local Skirmish to play with bots. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Try optional production rules and per-player balancing. Teammates share vision and radar information. Ghost spectators can use a free camera or follow a human player. Open Replay Games from the main menu to watch recorded matches, share recordings and review key moments. A local review inbox can also group pending Debug reports separately for follow-up.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Customize production, fort defenses and player balancing. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
 
 Try optional AI 2026 tactical groups, grenade crate tactics and threat anticipation in Gaming Options. Set an opening-orders timer in Solo Gaming Options, try the optional 1996 movement boost, or mute in-match hover sounds. Choose the Pyro Tank, MSLR 1996 or Heavy 1996 in Allowed Units, try optional tank combat profiles, or create and share your own in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. Use the optional Debug Mode to replay up to a minute of battlefield activity, highlight the units and areas involved, and export a report. Original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.11 (11 Dec 2026)
+
+- Solo — Play The Wall in the campaign and local Skirmish. Units leave trails in the snow and must deal with ice and cold water. The OpenZ 1.6 update also brings repair bay and night presentation improvements.
+- Replay Games — Ordinary recordings capture camera movement and unit poses at up to 30 FPS. Seeking restores unit poses and shows shots, projectiles and impacts around the selected moment. Some effects use a simplified display while paused or seeking.
+- Multiplayer — In Replay Games, follow the camera, cursor and selection of guests who record and share their perspective with the host. The host records one battlefield. Guest REC saves the player's own perspective.
+- Debug Mode — Review the last minute at up to 15 FPS with fewer poses per unit for smaller reports. Open the recorded dashcam from the new Debug ZIP in Replay Games. Reports continue to include the incident screenshot, highlights and diagnostic logs.
+- Debug Mode — Turn off Debug Replay Recording next to the automatic Debug setting to submit reports with diagnostic logs and the incident screenshot. Replay recording starts enabled.
+- Solo + Multiplayer — Choose 1996 or OpenZ fort defenses and set Howitzer scatter from Off to Very High. The thermal FPS cap is optional.
+
+## OpenZ-VK 1.6.10 (11 Dec 2026)
+
+- Map selection — Solo, Skirmish and Multiplayer offer one version of each campaign map. Rebalanced AI Maps take priority where available. Player Balancing remains available in the lobby.
+
+## OpenZ-VK 1.6.9 (10 Dec 2026)
+
+- Map Generator — Changing Map Size shows an example of that size in the selected biome.
+
+## OpenZ-VK 1.6.8 (10 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 keeps its hit-and-run target during repositioning. Zod can isolate the leading pursuer, finish the duel, and reassess the enemies still approaching. Damaged units can use hit and run when the exchange is survivable.
+
+## OpenZ-VK 1.6.7 (10 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 looks for safer withdrawal routes, avoids dead ends, and can regroup with nearby allies before counterattacking. Units that come under fire switch from withdrawal to combat and can still use tactical hit-and-run movement.
+- Solo + Multiplayer — AI 2026 limits permanent fort guards, reallocates them to recover nearby territory, and prioritizes stronger entrance turrets when replacements are allowed.
+- Solo + Multiplayer — Zod uses a two-minute opening plan for contested captures and neutral equipment, and coordinates later fort attacks when its alliance has a decisive lead.
+
+## OpenZ-VK 1.6.5 (10 Dec 2026)
+
+- Solo + Multiplayer — In Options → Game → Territory Borders, choose Off, the OpenZ 1.6 dots, the fork's outlined x2 dots, or Stroke.
 
 ## OpenZ-VK 1.5.306 (8 Dec 2026)
 

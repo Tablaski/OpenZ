@@ -42,7 +42,7 @@ namespace OpenZ.Sim
                     completedRallies.Add(unit);
                     continue;
                 }
-                if (planned.Contains(unit.Id) || unit.BehaviorDodging || unit.Stunned) continue;
+                if (orders.IsReserved(unit.Id) || unit.BehaviorDodging || unit.Stunned) continue;
                 double gap = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, rally.Post.x, rally.Post.y));
                 if (gap <= 24)
                 {
@@ -58,7 +58,7 @@ namespace OpenZ.Sim
                     completedRallies.Add(unit);
                 else
                 {
-                    planned.Add(unit.Id);
+                    orders.Reserve(unit.Id);
                     reservedAdvanceRallies.Add(unit.Id);
                 }
             }
@@ -92,7 +92,7 @@ namespace OpenZ.Sim
                     completedRallies.Add(unit);
                     continue;
                 }
-                if (planned.Contains(unit.Id) || unit.BehaviorDodging || unit.Stunned) continue;
+                if (orders.IsReserved(unit.Id) || unit.BehaviorDodging || unit.Stunned) continue;
                 if (!MaintainsDefense(unit, rally.Post) || !Alive(rally.Threat) || !enemies.Contains(rally.Threat))
                 {
                     completedRallies.Add(unit);
@@ -102,15 +102,22 @@ namespace OpenZ.Sim
                 if (gap <= 20)
                 {
                     JoinCoveringGroup(unit, rally.Anchor, rally.Threat);
+                    if (rally.Anchor.Owner == team && world.AreAllied(unit.Owner, rally.Anchor.Owner) &&
+                        !orders.IsReserved(rally.Anchor.Id) && AvailableGroupShooter(rally.Anchor, rally.Threat) &&
+                        AvailableGroupShooter(unit, rally.Threat) &&
+                        GroupCanFight(unit, GroupShot(unit, rally.Threat), rally.Anchor, GroupShot(rally.Anchor, rally.Threat),
+                            rally.Threat) && ApplyGroupAttack(rally.Anchor, rally.Threat))
+                        ApplyGroupAttack(unit, rally.Threat);
                     completedRallies.Add(unit);
                     continue;
                 }
                 double eta = gap / Math.Max(1, unit.AiTravelSpeed);
-                if (ZAiGeometry.DistanceSquared(rally.Anchor, rally.Post.x, rally.Post.y) > 160L * 160 ||
+                if (!HasRetreatExit(unit, rally.Threat, rally.Post.x, rally.Post.y) ||
+                    ZAiGeometry.DistanceSquared(rally.Anchor, rally.Post.x, rally.Post.y) > 160L * 160 ||
                     ThreatAlongMove(unit, rally.Post.x, rally.Post.y, considerLethalRisk: true) != null ||
                     RouteDamage(unit, rally.Post.x, rally.Post.y, eta + .35) >= unit.Health * .65)
                     completedRallies.Add(unit);
-                else planned.Add(unit.Id);
+                else orders.Reserve(unit.Id);
             }
             foreach (var unit in completedRallies) coveredRegroups.Remove(unit);
         }
@@ -260,11 +267,11 @@ namespace OpenZ.Sim
                 if (cover == damaged || !AvailableGroupShooter(cover, target) ||
                     !cover.WithinAttackRadius(target) || GroupShot(cover, target) >= Math.Min(3, TimeBeforeNeutralized(damaged, target))) continue;
                 if (!WithdrawalInProgress(damaged) &&
-                    (planned.Contains(damaged.Id) || !TryRetreat(damaged, target, allowCover: true, requireEscape: true))) return false;
+                    (orders.IsReserved(damaged.Id) || !TryRetreat(damaged, target, allowCover: true, requireEscape: true))) return false;
                 if (!ApplyGroupAttack(cover, target)) return false;
                 group.Withdrawing = damaged;
                 group.Members.Remove(damaged);
-                planned.Add(damaged.Id);
+                orders.Reserve(damaged.Id);
                 return true;
             }
             return false;
@@ -401,9 +408,9 @@ namespace OpenZ.Sim
             bool reachable = Alive(unit) && unit.Owner == team && !unit.Stunned &&
                 world.Time < group.JoinBy && !WithdrawalInProgress(unit) &&
                 unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit);
-            if (reachable && planned.Contains(unit.Id) && unit.Waypoints.Count > 1 &&
+            if (reachable && orders.IsReserved(unit.Id) && unit.Waypoints.Count > 1 &&
                 unit.Waypoints[1].mode == WpMode.Move && unit.Waypoints[1].x == post.x && unit.Waypoints[1].y == post.y) return;
-            reachable &= !planned.Contains(unit.Id);
+            reachable &= !orders.IsReserved(unit.Id);
             if (reachable && distance <= 24)
             {
                 group.Members.Add(unit);
@@ -421,7 +428,7 @@ namespace OpenZ.Sim
                     !TakeFlagOnRallyRoute(unit, post, eta))
                 {
                     if (TryTransferRally(group, unit, eta)) return;
-                    planned.Add(unit.Id);
+                    orders.Reserve(unit.Id);
                     return;
                 }
             }
@@ -442,7 +449,7 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(unit, anchor.CenterX, anchor.CenterY) > 250L * 250 ||
                         !TryStagingPost(unit, group.Target, Math.Min(originalArrival - 1, TimeBeforeNeutralized(anchor, group.Target)),
                             out var post, out double eta) || ExposedCrateOnLeg(unit, post.x, post.y, eta + 3) != null ||
-                        !orders.Send(unit, post, planned, urgent: true, reason: "Redirect a rally to a more urgent group")) continue;
+                        !orders.Send(unit, post, urgent: true, reason: "Redirect a rally to a more urgent group")) continue;
                     source.Joining = null;
                     group.Joining = unit;
                     group.Rendezvous = post;
@@ -468,7 +475,7 @@ namespace OpenZ.Sim
             group.Joining = null;
             groupMembers.Remove(unit.Id);
             if (Alive(unit) && unit.Owner == team && unit.CanOverwriteWP() && !unit.BehaviorDodging &&
-                !planned.Contains(unit.Id) && MaintainsDefense(unit, group.Rendezvous)) orders.Stop(unit, null);
+                !orders.IsReserved(unit.Id) && MaintainsDefense(unit, group.Rendezvous)) orders.Stop(unit, null);
             world.DebugDecision?.Invoke(unit, "AI 2026", "Release a tactical rally after an objective or route change");
         }
 
@@ -569,8 +576,8 @@ namespace OpenZ.Sim
             if ((!paired && !ApplyGroupAttack(groupShots[2].Unit, target)) || !ApplyGroupAttack(lead.Unit, target))
             {
                 // Give an incomplete maneuver back to individual tactics in this review.
-                planned.Remove(second.Unit.Id);
-                if (!paired) planned.Remove(groupShots[2].Unit.Id);
+                orders.ReleaseReservation(second.Unit.Id);
+                if (!paired) orders.ReleaseReservation(groupShots[2].Unit.Id);
                 return false;
             }
 
@@ -588,7 +595,7 @@ namespace OpenZ.Sim
                 }
             if (third == null && group.LastJoined != lead.Unit && group.LastJoined != second.Unit &&
                 group.LastJoined != null && Alive(group.LastJoined) && group.LastJoined.Owner == team &&
-                world.Time < group.JoinedAt + 2 && !planned.Contains(group.LastJoined.Id) &&
+                world.Time < group.JoinedAt + 2 && !orders.IsReserved(group.LastJoined.Id) &&
                 !WithdrawalInProgress(group.LastJoined)) third = group.LastJoined;
 
             bool changed = group.Members.Count != (third == null ? 2 : 3) || !group.Members.Contains(lead.Unit) ||
@@ -665,7 +672,7 @@ namespace OpenZ.Sim
         bool AvailableGroupShooter(ZObject unit, ZObject target) =>
             Alive(unit) && unit.Owner == team && !unit.Stunned && !unit.BehaviorDodging &&
             unit != fortReserve && unit != sortieCrew && unit != diversionUnit && unit != bridgeShooter &&
-            !planned.Contains(unit.Id) && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
+            !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
             !ClosingOnProductionFlag(unit) && !WithdrawalInProgress(unit) &&
             (!IsFrontCover(unit) || unit.AttackObject == target && unit.WithinAttackRadius(target)) &&
             !HoldingSalvageOrder(unit) && (unit.AttackObject == null || unit.AttackObject == target) &&
@@ -716,7 +723,7 @@ namespace OpenZ.Sim
             if (!SalvageOrder(unit, target, WpMode.Attack) &&
                 !Issue(unit, target, WpMode.Attack, urgent: true, reason: "Engage within the tactical group's firing window"))
                 return false;
-            planned.Add(unit.Id);
+            orders.Reserve(unit.Id);
             coordinatedFire.Remove(unit);
             return true;
         }
@@ -724,6 +731,6 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        public bool UseAi2026TacticalGroups { get; set; }
+        public bool UseAi2026TacticalGroups { get; set; } = true;
     }
 }

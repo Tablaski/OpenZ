@@ -32,6 +32,13 @@ namespace OpenZ
 
         UnitView ViewOf(int id) => id >= 0 && game.Views.TryGetValue(id, out var v) ? v : null;
 
+        internal void ResetReplayCombat()
+        {
+            clocks.Clear();
+            expired.Clear();
+            due.Clear();
+        }
+
         /// <summary>combatview: UnitAim replays a held Hitscan / MissileFired event once the gun is on target.</summary>
         public void Replay(ZEvent e)
         {
@@ -142,6 +149,7 @@ namespace OpenZ
                             var src = a != null ? (ViewOf(a.Id) ? ViewOf(a.Id).transform.position : game.CenterWorld(a)) + Vector3.up * 1.2f : at + Vector3.up * 8f;
                             at = OnSurface(b, src, at + Vector3.up * 1f);                             // IM1: on the drawn wall
                         }
+                        OpenZ.Replay.ReplayShot.Record(game, OpenZ.Replay.ReplayShotKind.Impact, at, at, .5f);
                         OzShuttleAim.NoteBlast(e, a, b, at);                                            // DV118: the gallery's counts, the last hit on the ship
                         if (!OzUeBlasts.Take(e) /* 1.5 ue_explosions_6 */ && !ShotLine.Take(e, fx, au)) LegacyMatch.MissileBlast(e, a, b, at, fx, au);  // legacy_match: size + sound per source (LEGACY_MATCH.md 1); bullets_straight: a round cut on a wall burst there when it arrived
                         NoteBlast(at, e.radius);                                                      // deaths_mech_v1: ragdolls fly from this blast's centre

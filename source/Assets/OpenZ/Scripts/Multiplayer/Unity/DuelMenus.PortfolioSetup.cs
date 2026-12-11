@@ -186,7 +186,9 @@ namespace OpenZ.Multiplayer
             }
             else
             {
-                string key = $"{topic}-{choice}";
+                string key = topic == PortfolioGuide.Size && settings.Planet > 0
+                    ? $"Size-{(choice == 0 ? 2 : choice)}-{Planets[settings.Planet]}"
+                    : $"{topic}-{choice}";
                 if (portfolioGuideImageKey != key)
                 {
                     portfolioGuideImageKey = key;
@@ -233,7 +235,7 @@ namespace OpenZ.Multiplayer
 
         OzAiMap[] PortfolioReferenceCatalog => portfolioReferenceCatalog ??=
             OzAiMapCatalog.OfficialSkirmishMaps.Concat(OzAiMapCatalog.SkirmishMaps)
-                .Where(map => map.Starts == 2 && HasSkirmishScene(map))
+                .Where(map => map.Starts == 2 && (!map.IsOfficial || OzAiMapCatalog.IsPreferredOfficialSelection(map.Id)) && HasSkirmishScene(map))
                 .OrderBy(map => map.Id, StringComparer.Ordinal).ToArray();
 
         void OpenPortfolioReferenceGallery()

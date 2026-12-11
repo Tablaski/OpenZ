@@ -110,19 +110,6 @@ namespace OpenZ.Replay
         }
     }
 
-    internal readonly struct DebugPose
-    {
-        internal readonly Vector3 position, scale;
-        internal readonly Quaternion rotation;
-
-        internal DebugPose(Vector3 position, Quaternion rotation, Vector3 scale)
-        {
-            this.position = position;
-            this.rotation = rotation;
-            this.scale = scale;
-        }
-    }
-
     [Serializable]
     internal sealed class DebugFrame
     {
@@ -130,8 +117,6 @@ namespace OpenZ.Replay
         public double gameTime;
         public DebugUnit[] objects;
         public int[] territoryOwners;
-        // Local review only, in object order. Keep the simulation data in exported reports.
-        internal (int index, DebugPose pose)[] poses;
     }
 
     [Serializable]
@@ -199,6 +184,7 @@ namespace OpenZ.Replay
         public bool nativeMapTech, mayhem, startingShuttle, headStartSelected, headStartRefusedMayhem, retryEvilZod;
         public bool radarFogActive, radarZoomLocked, radarJammed, campaignFog;
         public bool classicMissileLauncher, heavy1996, nerfedHowitzers, friendlyFire, allForOne, tankDamageEffects, disableFortMegaMortar;
+        public string fortDefense, howitzerUnprecision;
         public bool replaceFortTurrets;
         public bool playerBalancingAvailable, playerBalancingEnabled;
         public bool smootherPathing, friendlyUnitsOverlap, fastUnitsOvertake, enemyStrikeGroups, highGroundRange;
@@ -266,7 +252,13 @@ namespace OpenZ.Replay
         Dictionary<int, DebugUnit> nextObjects = new Dictionary<int, DebugUnit>();
         readonly ZGame game;
         readonly ZWorld world;
-        readonly List<(int index, DebugPose pose)> sampledPoses;
+        ReplayPoseSampler dashcam;
+        readonly Queue<ReplayPoseFrame> visualFrames = new();
+        readonly Queue<ReplayShot> visualShots = new();
+        readonly LinkedList<(long Tick, DuelDelta Delta)> replayStates = new();
+        readonly Func<ZObject, bool> replayVisibility;
+        DuelReplica.CaptureBuffer replayCapture;
+        long replayCheckpoint = -1;
         int[] territoryOwners = Array.Empty<int>();
         long lastTick = -1;
         int eventCursor, dropped;
@@ -275,14 +267,36 @@ namespace OpenZ.Replay
         internal DebugCapture(ZGame game, bool capturePoses = false)
         {
             this.game = game;
-            if (capturePoses) sampledPoses = new();
             world = game.World;
+            if (world.DuelIsReplica) replayVisibility = unit => !OzFogOfWar.Covers(unit);
+            SetReplayRecording(capturePoses && OzBattleOptions.DebugReplayRecording);
             eventCursor = world.Events.Count;
             world.DebugTick += AtTick;
             world.DebugDecision += Decision;
             world.DebugAiOrder += AcceptedAiOrder;
             Application.logMessageReceived += SystemMessage;
             Sample(true);
+        }
+
+        internal bool SetReplayRecording(bool enabled)
+        {
+            if ((dashcam != null) == enabled) return false;
+            if (enabled)
+            {
+                dashcam = new ReplayPoseSampler(ReplayPresentation.DashcamFps);
+                ReplayPresentation.Attach(game);
+                replayCapture = new DuelReplica.CaptureBuffer();
+            }
+            else
+            {
+                dashcam = null;
+                replayCapture = null;
+                replayCheckpoint = -1;
+                visualFrames.Clear(); visualFrames.TrimExcess();
+                visualShots.Clear(); visualShots.TrimExcess();
+                replayStates.Clear();
+            }
+            return true;
         }
 
         internal bool HasModernAi => world.Bots.Any(bot => ZAiDifficulty.IsModern(bot.Difficulty));
@@ -315,6 +329,53 @@ namespace OpenZ.Replay
             eventCursor = 0;
         }
 
+        internal void ObservePresentation()
+        {
+            if (dashcam == null) return;
+            long tick = world.TickIndex;
+            if (dashcam?.Sample(game, tick, world.DuelIsReplica) is ReplayPoseFrame pose)
+            {
+                visualFrames.Enqueue(pose);
+                while (visualFrames.Count > 1 && visualFrames.Peek().Tick < tick - WindowTicks - SampleTicks) visualFrames.Dequeue();
+            }
+            while (visualShots.Count > 0 && visualShots.Peek().Tick < tick - WindowTicks - 1200) visualShots.Dequeue();
+            ObserveReplayState(tick, 20);
+        }
+
+        void ObserveReplayState(long tick, int interval)
+        {
+            if (replayCapture == null || replayStates.Last != null && tick - replayStates.Last.Value.Tick < interval) return;
+            try
+            {
+                bool full = replayCheckpoint < 0 || tick - replayCheckpoint >= 700;
+                replayStates.AddLast((tick, replayCapture.CaptureDashcam(world, full, replayVisibility)));
+                if (!full) return;
+                replayCheckpoint = tick;
+                var baseline = replayStates.First;
+                for (var node = baseline.Next; node != null && node.Value.Tick <= tick - WindowTicks; node = node.Next)
+                    if (node.Value.Delta.Full) baseline = node;
+                while (replayStates.First != baseline) replayStates.RemoveFirst();
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
+            {
+                UnityEngine.Debug.LogWarning("Debug replay state unavailable: " + ex.Message);
+                replayCapture = null;
+                replayStates.Clear();
+            }
+        }
+
+        internal void ObserveShot(ReplayShot shot)
+        {
+            if (dashcam == null) return;
+            if (world.DuelIsReplica)
+            {
+                var from = ZGame.WorldToPx(shot.From); var to = ZGame.WorldToPx(shot.To);
+                if (!OzFogOfWar.ContactVisible(from.x, from.y) || !OzFogOfWar.ContactVisible(to.x, to.y)) return;
+            }
+            if (visualShots.Count >= EntryLimit) visualShots.Dequeue();
+            visualShots.Enqueue(shot);
+        }
+
         internal void AddRemote(long tick, DebugUnit[] units)
         {
             if (tick < remoteTick) return;
@@ -338,7 +399,6 @@ namespace OpenZ.Replay
             var units = new DebugUnit[world.Objects.Count];
             int count = 0;
             nextObjects.Clear();
-            sampledPoses?.Clear();
             foreach (var unit in world.Objects)
             {
                 if (world.DuelIsReplica && OzFogOfWar.Covers(unit)) continue;
@@ -349,13 +409,6 @@ namespace OpenZ.Replay
                 var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote, ActiveAiIntent(unit));
                 if (!world.DuelIsReplica && unit.BehaviorDodging)
                     Decision(unit, "Dodging", unit.DebugDodgeMotion());
-                if (sampledPoses != null && record.mobile && !record.destroyed &&
-                    game.Views.TryGetValue(unit.Id, out var view) && view && view.Obj == unit &&
-                    !view.Dying && view.gameObject.activeInHierarchy)
-                {
-                    var root = view.transform;
-                    sampledPoses.Add((count, new DebugPose(root.position, root.rotation, root.lossyScale)));
-                }
                 nextObjects.Add(unit.Id, record);
                 units[count++] = record;
             }
@@ -363,7 +416,7 @@ namespace OpenZ.Replay
             if (units.Length != count) Array.Resize(ref units, count);
             frames.Enqueue(new DebugFrame {
                 tick = tick, gameTime = world.Time, objects = units,
-                territoryOwners = CaptureTerritoryOwners(), poses = sampledPoses?.ToArray()
+                territoryOwners = CaptureTerritoryOwners()
             });
             lastTick = tick;
             while (frames.Count > 1 && (frames.Count > FrameLimit || frames.Peek().tick < tick - WindowTicks - SampleTicks))
@@ -467,8 +520,12 @@ namespace OpenZ.Replay
         {
             Events();
             if (world.TickIndex == trigger && lastTick != trigger) Sample(true);
+            if (world.TickIndex == trigger) ObserveReplayState(trigger, 1);
             var copy = frames.Where(frame => frame.tick <= trigger).ToArray();
-            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped);
+            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped,
+                dashcam == null ? null : new ReplayPresentationBatch(visualFrames.Where(frame => frame.Tick <= trigger).ToArray(),
+                    visualShots.Where(shot => shot.Tick <= trigger).ToArray()),
+                dashcam == null ? null : replayStates.Where(state => state.Tick <= trigger).ToArray(), OzBattleOptions.DebugReplayRecording);
         }
 
         public void Dispose()
@@ -488,18 +545,25 @@ namespace OpenZ.Replay
         internal readonly DebugFrame[] FramesInMemory;
         internal readonly DebugEntry[] Trace;
         internal readonly int Dropped;
+        internal readonly ReplayPresentationBatch Visuals;
+        readonly (long Tick, DuelDelta Delta)[] replayStates;
+        readonly bool replayEnabled;
         DuelDelta incident;
 
-        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped)
+        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped, ReplayPresentationBatch visuals = null,
+            (long Tick, DuelDelta Delta)[] states = null, bool replayEnabled = false)
         {
             FramesInMemory = frames;
             Trace = trace;
             Dropped = dropped;
+            Visuals = visuals;
+            replayStates = states;
+            this.replayEnabled = replayEnabled;
         }
 
         internal void CaptureIncident(ZWorld world, long tick)
         {
-            if (incident != null || world.DuelIsReplica || world.TickIndex != tick) return;
+            if (!replayEnabled || incident != null || world.DuelIsReplica || world.TickIndex != tick) return;
             try { incident = new DuelReplica.CaptureBuffer(false).CaptureDelta(world, true); }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
             { UnityEngine.Debug.LogWarning("Native debug incident state unavailable: " + ex.GetType().Name); }
@@ -529,9 +593,17 @@ namespace OpenZ.Replay
                 string path = Path.Combine(directory, $"debug-{report.utc}-{report.id}.zip");
                 string partial = path + ".partial";
                 string replay = path + ".ozreplay";
+                string dashcam = path + ".dashcam";
                 try
                 {
                     if (header != null) await WriteReplay(replay, header, report);
+                    if (header != null && replayStates?.Length > 1 && Visuals?.Frames.Length > 0)
+                        try { await WriteDashcam(dashcam, header, report, brotliDirectory); }
+                        catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
+                        {
+                            DeleteTemporary(dashcam);
+                            UnityEngine.Debug.LogWarning("Debug dashcam could not be exported: " + ex.Message);
+                        }
                     using (var stream = new FileStream(partial, FileMode.CreateNew))
                     using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
@@ -557,6 +629,12 @@ namespace OpenZ.Replay
                             using var source = File.OpenRead(replay);
                             await source.CopyToAsync(entry);
                         }
+                        if (File.Exists(dashcam))
+                        {
+                            using var entry = zip.CreateEntry("dashcam.ozreplay", CompressionLevel.NoCompression).Open();
+                            using var source = File.OpenRead(dashcam);
+                            await source.CopyToAsync(entry);
+                        }
                     }
                     File.Move(partial, path);
                     return path;
@@ -566,6 +644,8 @@ namespace OpenZ.Replay
                     DeleteTemporary(partial);
                     DeleteTemporary(replay);
                     DeleteTemporary(replay + ".partial");
+                    DeleteTemporary(dashcam);
+                    DeleteTemporary(dashcam + ".partial");
                 }
             });
         }
@@ -611,6 +691,61 @@ namespace OpenZ.Replay
                     throw new IOException("Unable to queue the incident state.");
             }
             finally { writer.Finish(report.triggerTick, ReplayOutcome.Unknown); await writer.Completion; }
+        }
+
+        async Task WriteDashcam(string path, ReplayHeader header, DebugReport report, string brotliDirectory)
+        {
+            var baseline = new Dictionary<int, byte[]>();
+            var combatTrace = Trace.Where(item => item.events != null).OrderBy(item => item.tick).ToArray();
+            int pose = 0, shot = 0, entry = 0;
+            long sequence = 0;
+            var writer = new ReplayWriter(path, header, compact: true, brotliDirectory: brotliDirectory);
+            try
+            {
+                foreach (var (tick, delta) in replayStates)
+                {
+                    if (sequence == 0)
+                    {
+                        if (delta.Full) baseline.Clear();
+                        foreach (var pair in delta.Changed) baseline[pair.Key] = pair.Value;
+                        foreach (int id in delta.Removed) baseline.Remove(id);
+                        if (tick < report.firstTick) continue;
+                    }
+                    bool start = sequence == 0;
+                    bool full = start || delta.Full;
+                    var records = start ? baseline : delta.Changed;
+                    var frames = new List<ReplayPoseFrame>();
+                    var shots = new List<ReplayShot>();
+                    var events = new List<ZEvent>();
+                    while (pose < Visuals.Frames.Length && Visuals.Frames[pose].Tick <= tick)
+                    {
+                        var frame = Visuals.Frames[pose++];
+                        if (frame.Tick >= report.firstTick) frames.Add(frame);
+                    }
+                    while (shot < Visuals.Shots.Length && Visuals.Shots[shot].Tick <= tick)
+                    {
+                        var effect = Visuals.Shots[shot++];
+                        if (effect.Tick + effect.Duration / ZConst.TICK >= report.firstTick) shots.Add(effect);
+                    }
+                    while (entry < combatTrace.Length && combatTrace[entry].tick <= tick)
+                    {
+                        var item = combatTrace[entry++];
+                        if (item.tick >= report.firstTick)
+                            foreach (var combat in item.events)
+                                if (events.Count < DuelEventCodec.MaxEvents) events.Add(combat);
+                    }
+                    var batch = new ReplayPresentationBatch(frames.ToArray(), shots.Take(DuelEventCodec.MaxEvents).ToArray());
+                    long currentSequence = ++sequence;
+                    var kind = start ? ReplayBlockKind.Start : full ? ReplayBlockKind.Checkpoint : ReplayBlockKind.Delta;
+                    while (!writer.TryAppend(tick, kind, () => ReplayRecorder.Encode(currentSequence, full, records,
+                        full ? null : delta.Removed, events.ToArray(), null, batch)))
+                    {
+                        if (writer.Completion.IsCompleted) { await writer.Completion; throw new IOException("Debug replay writer closed."); }
+                        await Task.Delay(10);
+                    }
+                }
+            }
+            finally { writer.Finish(replayStates[replayStates.Length - 1].Tick, ReplayOutcome.Unknown); await writer.Completion; }
         }
 
         static void DeleteTemporary(string path)

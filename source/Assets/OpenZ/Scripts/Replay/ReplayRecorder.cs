@@ -18,6 +18,10 @@ namespace OpenZ.Replay
         static ReplayRecorder active;
 
         readonly List<ZEvent> pendingEvents = new List<ZEvent>();
+        readonly List<ReplayPoseFrame> pendingPoses = new();
+        readonly List<ReplayShot> pendingShots = new();
+        readonly ReplayPoseSampler sampler = new ReplayPoseSampler(ReplayPresentation.RecordingFps);
+        readonly (string Json, long Tick)[] remoteViews = new (string, long)[8];
         ZGame game;
         ZWorld world;
         ReplayWriter writer;
@@ -48,11 +52,16 @@ namespace OpenZ.Replay
                 active = game.gameObject.AddComponent<ReplayRecorder>();
                 active.game = game;
                 active.world = game.World;
+                ReplayPresentation.Attach(game);
             }
             if (active.wantsRecording)
             {
+                if (!active.newSegment && (active.pendingPoses.Count > 0 || active.pendingShots.Count > 0)) active.SampleLocal(true);
                 active.wantsRecording = false;
                 active.pendingEvents.Clear();
+                active.pendingPoses.Clear();
+                active.pendingShots.Clear();
+                active.sampler.Reset();
                 return;
             }
             if (active.writer?.Completion.IsFaulted == true)
@@ -68,6 +77,36 @@ namespace OpenZ.Replay
             active.wantsRecording = true;
         }
 
+        internal static void ObservePresentation(ZGame game)
+        {
+            if (!Recording(game) || active.world != game.World) return;
+            if (active.sampler.Sample(game, active.TimelineTick, false) is ReplayPoseFrame pose)
+            {
+                if (active.pendingPoses.Count == 30)
+                {
+                    active.pendingPoses.Clear();
+                    active.pendingShots.Clear();
+                    active.newSegment = true;
+                }
+                active.pendingPoses.Add(pose);
+            }
+            if (!DuelRuntime.Active || game.World.GameOver) active.SampleLocal(game.World.GameOver);
+            if (game.World.GameOver && active.lastTick >= active.TimelineTick) active.FinalizeRecording();
+        }
+
+        internal static void ObserveShot(ZGame game, ReplayShot shot)
+        {
+            if (!Recording(game) || active.pendingShots.Count == DuelEventCodec.MaxEvents) return;
+            active.pendingShots.Add(new ReplayShot(active.TimelineTick, shot.Kind, shot.From, shot.To, shot.Duration, shot.ArcHeight));
+        }
+
+        internal static void ObserveRemoteView(ZGame game, DuelRuntime.GhostFrame frame)
+        {
+            if (!Recording(game)) return;
+            string json = JsonUtility.ToJson(frame);
+            if (Encoding.UTF8.GetByteCount(json) <= 40 * 1024) active.remoteViews[frame.Seat] = (json, game.World.TickIndex);
+        }
+
         void BeginArchive()
         {
             var map = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
@@ -79,9 +118,13 @@ namespace OpenZ.Replay
             var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
                 DuelReplica.ReplaySchema(game.level), OzForkVersion.Number, mode, (byte)game.player,
-                world.DisableFortMegaMortar, world.ReplaceFortTurrets);
-            notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"), Details = new ReplayDetails() };
+                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense);
+            notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"),
+                Details = new ReplayDetails { session = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null } };
             writer = new ReplayWriter(notes.Path, header, compact: true, brotliDirectory: BrotliDirectory);
+            if (notes.Details.session != null)
+                try { ReplayLibrary.Save(notes); }
+                catch (Exception ex) when (ReplayLibrary.IsFileError(ex)) { Debug.LogWarning("Replay metadata could not be saved: " + ex.Message); }
             soloCapture = null;
             lastTick = lastCheckpoint = -1;
             recordedSequence = 0;
@@ -97,6 +140,8 @@ namespace OpenZ.Replay
                 active.wantsRecording = false;
                 active.writer = null;
                 active.pendingEvents.Clear();
+                active.pendingPoses.Clear();
+                active.pendingShots.Clear();
                 return;
             }
             if (active.wantsRecording)
@@ -108,9 +153,8 @@ namespace OpenZ.Replay
                     active.pendingEvents.Clear();
                 }
                 else active.pendingEvents.AddRange(events);
-                if (!DuelRuntime.Active || game.World.GameOver) active.SampleLocal(game.World.GameOver);
             }
-            if (game.World.GameOver && (!active.wantsRecording || active.lastTick >= active.TimelineTick))
+            if (game.World.GameOver && !active.wantsRecording)
                 active.FinalizeRecording();
         }
 
@@ -174,6 +218,8 @@ namespace OpenZ.Replay
             if (writer.CanAccept) return true;
             newSegment = true;
             pendingEvents.Clear();
+            pendingPoses.Clear();
+            pendingShots.Clear();
             return false;
         }
 
@@ -184,7 +230,21 @@ namespace OpenZ.Replay
             pendingEvents.Clear();
             long sequence = recordedSequence + 1;
             var perspective = DuelRuntime.I?.CaptureGhostPose((int)game.player - 1, game.player);
-            if (writer.TryAppend(tick, kind, () => Encode(sequence, checkpoint, changed, removed, events, perspective)))
+            var poses = pendingPoses.ToArray();
+            var shots = pendingShots.ToArray();
+            pendingPoses.Clear();
+            pendingShots.Clear();
+            string[] guestViews = null;
+            byte seats = 0;
+            for (int seat = 0; seat < remoteViews.Length; seat++)
+            {
+                var (json, at) = remoteViews[seat];
+                if (json == null || tick - at > 100) continue;
+                (guestViews ??= new string[8])[seat] = json;
+                seats |= (byte)(1 << seat);
+            }
+            var batch = new ReplayPresentationBatch(poses, shots, guestViews, seats);
+            if (writer.TryAppend(tick, kind, () => Encode(sequence, checkpoint, changed, removed, events, perspective, batch)))
             {
                 lastTick = tick;
                 if (checkpoint) lastCheckpoint = tick;
@@ -194,7 +254,8 @@ namespace OpenZ.Replay
             else newSegment = true;
         }
 
-        internal static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed, ZEvent[] events, DuelRuntime.GhostFrame perspective)
+        internal static byte[] Encode(long sequence, bool checkpoint, Dictionary<int, byte[]> records, List<int> removed,
+            ZEvent[] events, DuelRuntime.GhostFrame perspective, ReplayPresentationBatch batch = null)
         {
             // The replay container owns its version. The adapter identifies its world schema in the metadata.
             IReadOnlyList<int> removals = removed != null ? removed : (IReadOnlyList<int>)Array.Empty<int>();
@@ -210,7 +271,9 @@ namespace OpenZ.Replay
             output.Write((int)stateLength);
             DuelDeltaCodec.Write(output, sequence, sequence - 1, checkpoint, records, removals);
             DuelEventCodec.Write(output, events);
-            if (ghost != null) output.Write(ghost);
+            if (ghost != null || batch != null) output.Write(ghost ?? "");
+            batch?.Write(output);
+            if (stream.Length > ReplayArchive.MaxPayload) throw new InvalidDataException("Replay picture data is too large.");
             return stream.ToArray();
         }
 
@@ -248,6 +311,10 @@ namespace OpenZ.Replay
             writer = null;
             wantsRecording = false;
             pendingEvents.Clear();
+            pendingPoses.Clear();
+            pendingShots.Clear();
+            sampler.Reset();
+            Array.Clear(remoteViews, 0, remoteViews.Length);
         }
 
         void ReportWriteError() => Debug.LogWarning("Replay could not be saved: " + writer.Completion.Exception.GetBaseException().Message);

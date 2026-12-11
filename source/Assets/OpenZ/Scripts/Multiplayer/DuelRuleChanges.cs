@@ -17,7 +17,9 @@ namespace OpenZ.Multiplayer
             };
             add("Map", current.Map, next.Map);
             add("Opening orders (seconds)", current.PlanningSeconds, next.PlanningSeconds);
-            add("Mega Howitzer", !current.DisableFortMegaMortar, !next.DisableFortMegaMortar);
+            add(DuelRules.HowitzerUnprecisionLabel, DuelRules.HowitzerSpreadName(current.HowitzerUnprecision),
+                DuelRules.HowitzerSpreadName(next.HowitzerUnprecision));
+            add(DuelRules.FortDefenseLabel, DuelRules.FortDefenseName(current.OpenZFortDefense), DuelRules.FortDefenseName(next.OpenZFortDefense));
             add("Fort turret replacement", current.ReplaceFortTurrets, next.ReplaceFortTurrets);
             add(DuelRules.MoveSpeed1996Label, !current.DisableMoveSpeed1996, !next.DisableMoveSpeed1996);
             add("Territory bonus", current.TerritoryBonus, next.TerritoryBonus);

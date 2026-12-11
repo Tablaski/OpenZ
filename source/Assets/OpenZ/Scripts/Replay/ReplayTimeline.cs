@@ -30,7 +30,7 @@ namespace OpenZ.Replay
             Segments.Add((start, Archive.Blocks.Count - 1));
         }
 
-        internal (DuelDelta Delta, ZEvent[] Events, string Perspective) Read(int index)
+        internal (DuelDelta Delta, ZEvent[] Events, string Perspective, ArraySegment<byte> Presentation, byte Seats) Read(int index)
         {
             byte[] data = Archive.ReadPayload(index);
             using var stream = new MemoryStream(data, false);
@@ -51,10 +51,39 @@ namespace OpenZ.Replay
             using var eventReader = new BinaryReader(new MemoryStream(data, eventStart, eventLength, false));
             var events = DuelEventCodec.Read(eventReader);
             stream.Position = eventStart + eventLength;
-            if (stream.Length - stream.Position > 40 * 1024 + 5) throw new InvalidDataException("Invalid replay perspective.");
+            var (ghost, presentation, seats) = ReadTail(reader, data);
+            return (delta, events, ghost, presentation, seats);
+        }
+
+        internal ArraySegment<byte> ReadPresentation(int index)
+        {
+            byte[] data = Archive.ReadPayload(index);
+            using var stream = new MemoryStream(data, false);
+            using var reader = new BinaryReader(stream);
+            int length = reader.ReadInt32();
+            if (length < 25 || length > data.Length - sizeof(int) - sizeof(ushort))
+                throw new InvalidDataException("Invalid replay state length.");
+            stream.Position += length;
+            int events = reader.ReadUInt16();
+            stream.Position += events * DuelEventCodec.RecordBytes;
+            if (events > DuelEventCodec.MaxEvents || stream.Position > stream.Length) throw new InvalidDataException("Invalid replay events.");
+            return ReadTail(reader, data).Presentation;
+        }
+
+        static (string Perspective, ArraySegment<byte> Presentation, byte Seats) ReadTail(BinaryReader reader, byte[] data)
+        {
+            var stream = reader.BaseStream;
+            long start = stream.Position;
             string ghost = stream.Position == stream.Length ? null : reader.ReadString();
-            if (stream.Position != stream.Length) throw new InvalidDataException("Trailing replay data.");
-            return (delta, events, ghost);
+            if (ghost != null && stream.Position - start > 40 * 1024 + 5)
+                throw new InvalidDataException("Invalid replay perspective.");
+            if (stream.Position == stream.Length) return (ghost, default, 0);
+            int presentation = (int)stream.Position;
+            if (stream.Length - presentation < 13 || reader.ReadInt32() != ReplayArchive.PresentationSignature)
+                throw new InvalidDataException("Invalid replay presentation.");
+            byte seats = reader.ReadByte();
+            return (string.IsNullOrEmpty(ghost) ? null : ghost,
+                new ArraySegment<byte>(data, presentation, data.Length - presentation), seats);
         }
 
         internal void Validate()

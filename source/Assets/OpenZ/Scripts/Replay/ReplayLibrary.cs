@@ -27,6 +27,7 @@ namespace OpenZ.Replay
         public List<ReplayNote> notes = new List<ReplayNote>();
         public ReplayImportKind importKind;
         public string importFile;
+        public string session;
         public bool viewed;
     }
 
@@ -62,7 +63,7 @@ namespace OpenZ.Replay
         {
             internal string Path;
             internal DebugReport Report;
-            internal bool HasReplay, HasImage;
+            internal bool HasReplay, HasImage, HasDashcam;
 
             internal bool Matches(ReplayEntry entry) => entry.Details.importKind == ReplayImportKind.DebugZip &&
                 (string.Equals(Report.id, entry.Header.MatchId.ToString("N"), StringComparison.OrdinalIgnoreCase) ||
@@ -89,12 +90,14 @@ namespace OpenZ.Replay
                         using (var stream = metadata.Open()) CopyBounded(stream, buffer, MaxDetails);
                         var report = JsonUtility.FromJson<DebugReport>(Encoding.UTF8.GetString(buffer.ToArray()));
                         if (report == null || !Guid.TryParseExact(report.id, "N", out var id)) continue;
-                        var replay = UniqueEntry(zip, "incident.ozreplay");
+                        var dashcam = UniqueEntry(zip, "dashcam.ozreplay");
+                        var replay = dashcam ?? UniqueEntry(zip, "incident.ozreplay");
                         var image = UniqueEntry(zip, "incident.jpg");
                         bool hasReplay = replay != null && replay.Length > 0 && replay.Length <= ReplayArchive.MaxArchiveSize;
                         bool hasImage = image != null && image.Length > 0 && image.Length <= MaxIncidentImage;
                         if (hasReplay || hasImage)
-                            reports.TryAdd(id, new PendingReport { Path = path, Report = report, HasReplay = hasReplay, HasImage = hasImage });
+                            reports.TryAdd(id, new PendingReport { Path = path, Report = report, HasReplay = hasReplay,
+                                HasImage = hasImage, HasDashcam = dashcam != null && hasReplay });
                     }
                     catch (Exception ex) when (IsFileError(ex)) { }
                 }
@@ -132,10 +135,7 @@ namespace OpenZ.Replay
                 return (path, portfolio, null);
             }
 
-            // Keep the converted map addressable by old recordings when the official level replaces it in the gallery.
-            string scene = id == "SM10"
-                ? "Packages/org.openz.aimaps/Scenes/SM10_Converted.unity"
-                : OzAiMapGallery.Definition(id)?.Scene;
+            string scene = OzAiMapGallery.Definition(id)?.Scene;
             if (scene == null || !Application.CanStreamedLevelBeLoaded(scene))
                 return (null, null, "The recorded map is unavailable.");
             var grid = Resources.Load<TextAsset>($"OpenZ/Maps/{id}_grid");
@@ -211,6 +211,7 @@ namespace OpenZ.Replay
             string brotliDirectory = ReplayRecorder.BrotliDirectory;
             using var timeline = new ReplayTimeline(path, path.EndsWith(".partial", StringComparison.OrdinalIgnoreCase),
                 brotliDirectory);
+            var opening = timeline.Read(0);
             string details = path + ".json";
             using var metadata = File.Exists(details) ? File.OpenRead(details) : null;
             return new ReplayEntry
@@ -218,7 +219,8 @@ namespace OpenZ.Replay
                 Path = path, BrotliDirectory = brotliDirectory,
                 Header = timeline.Archive.Header, Outcome = timeline.Archive.Outcome,
                 Complete = timeline.Archive.Complete, End = timeline.EndTick, First = timeline.FirstTick,
-                HasPerspective = timeline.Read(0).Perspective != null,
+                HasPerspective = (opening.Perspective != null || opening.Presentation.Count > 0) &&
+                    timeline.Archive.Header.Seat > 0,
                 Segments = timeline.Segments.Count, Details = metadata == null ? new ReplayDetails() : ReadDetails(metadata)
             };
         }
@@ -262,7 +264,7 @@ namespace OpenZ.Replay
                     using (var output = zip.CreateEntry("recording.ozreplay", System.IO.Compression.CompressionLevel.NoCompression).Open())
                         archive.CopyTo(output);
                     using var writer = new StreamWriter(zip.CreateEntry("details.json").Open(), new UTF8Encoding(false));
-                    writer.Write(JsonUtility.ToJson(new ReplayDetails { title = entry.Details.title,
+                    writer.Write(JsonUtility.ToJson(new ReplayDetails { title = entry.Details.title, session = entry.Details.session,
                         resultsAdded = entry.Details.resultsAdded, notes = entry.Details.notes }));
                 }
                 File.Move(temporary, destination);
@@ -289,9 +291,9 @@ namespace OpenZ.Replay
                         var report = UniqueEntry(zip, "report.json");
                         if (report != null)
                         {
-                            var incident = UniqueEntry(zip, "incident.ozreplay");
-                            if (incident == null) throw new InvalidDataException("This debug ZIP has no embedded replay. Use the host's report.");
-                            CopyReplay(incident, output);
+                            var replay = UniqueEntry(zip, "dashcam.ozreplay") ?? UniqueEntry(zip, "incident.ozreplay");
+                            if (replay == null) throw new InvalidDataException("This debug ZIP has no embedded replay. Use the host's report.");
+                            CopyReplay(replay, output);
                             details.importKind = ReplayImportKind.DebugZip;
                         }
                         else

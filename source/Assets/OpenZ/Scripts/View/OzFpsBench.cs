@@ -14,8 +14,8 @@
 //    as always, the computer player with it;
 //  - waits LevelSettleS of real time and, on level 16 with the land on, until that land is built (LandWaitS at most);
 //  - takes the frame rate limit off (no cap, no vertical sync) until the end; a smoke test in the editor keeps the editor's limit (no
-//    heat reading reaches this code there, and its numbers mean nothing). Heat (the rule of OzPerfProbe): at 83 C the bench holds
-//    30 frames a second until 76 C and the run is NOT VALID; the game's own heat guard is never overridden;
+//    the editor's frame times are not representative). With the thermal FPS limit enabled, the bench holds 30 FPS
+//    at 83 C until 76 C and marks the run invalid. It respects any active cap from the game's thermal limiter;
 //  - holds the RTS camera at the level's widest zoom (or -oz-fpsbench-height) over five views: middle, north edge, south edge, the
 //    north-west and the south-east corner (the camera's own map limits apply). First a WarmS s look at each (not counted: the first
 //    sight of a place), then each view in turn: SettleS s after the move (not counted), then secs / 5 s counted;
@@ -354,8 +354,8 @@ namespace OpenZ
             if (!uncapped) return;
             int t = OzPerfProbe.TempSource != null ? OzPerfProbe.TempSource() : HeatGuardRuntime.GpuTempC;
             bool guard = HeatGuardRuntime.HeldFps > 0;                                                   // the game's own heat guard holds a cap: never overridden
-            if (!hot && t >= OzPerfProbe.HotC) { hot = true; Debug.Log($"{Tag} GPU {t} C: holding {OzPerfProbe.HeatFps} frames a second until {OzPerfProbe.CoolC} C (this run is NOT VALID)"); }
-            else if (hot && t >= 0 && t < OzPerfProbe.CoolC) { hot = false; if (!guard) Application.targetFrameRate = Application.isEditor ? targetBefore : -1; Debug.Log($"{Tag} GPU {t} C: no frame rate limit again"); }
+            if (!hot && HeatGuardRuntime.LimitEnabled && t >= OzPerfProbe.HotC) { hot = true; Debug.Log($"{Tag} GPU {t} C: holding {OzPerfProbe.HeatFps} frames a second until {OzPerfProbe.CoolC} C (this run is NOT VALID)"); }
+            else if (hot && (!HeatGuardRuntime.LimitEnabled || (t >= 0 && t < OzPerfProbe.CoolC))) { hot = false; if (!guard) Application.targetFrameRate = Application.isEditor ? targetBefore : -1; Debug.Log($"{Tag} GPU {t} C: heat hold released"); }
             bool capNow = false;
             if (hot) { if (!guard && Application.targetFrameRate != OzPerfProbe.HeatFps) Application.targetFrameRate = OzPerfProbe.HeatFps; }
             else if (!guard && !Application.isEditor && (Application.targetFrameRate > 0 || QualitySettings.vSyncCount > 0))

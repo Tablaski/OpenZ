@@ -80,6 +80,21 @@ namespace OpenZ
         readonly List<Pending> pending = new List<Pending>(512);
         struct PendingImpact { public float at; public Vector3 pos; public FxSurface surface; public bool bolt, anchored; public HitSurface.Anchor anc; }   // IM1: anchored on the body
         readonly List<PendingImpact> pendingImpacts = new List<PendingImpact>(256);
+        bool historyHidden;
+        readonly Dictionary<Renderer, bool> historyVisibility = new Dictionary<Renderer, bool>();
+
+        internal void ClearReplayEffects()
+        {
+            pending.Clear(); pendingImpacts.Clear();
+            foreach (var c in channels.Values) if (c.ps) c.ps.Clear(false);
+            foreach (var projectile in projs) projectile.active = false;
+            foreach (var light in lights) if (light.l) { light.age = light.life; light.l.enabled = false; }
+            foreach (var decal in rings) decal.active = false;
+            foreach (var decal in flashes) decal.active = false;
+            foreach (var decal in scorches) decal.active = false;
+            trackLast.Clear(); mechFeet.Clear();
+            Shake?.Reset();
+        }
 
         // ------------------------------------------------------------------------------------------------ lifecycle
         void Awake()
@@ -1234,6 +1249,7 @@ namespace OpenZ
         public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false,
             bool straight = false, float classicMlrsLift = 0f, float bodyScaleMultiplier = 1f)
         {
+            float simulationDuration = duration;
             var spec = OpenZFxCatalog.ProjectileOf(w);
             spec.bodyScale *= bodyScaleMultiplier;
             if (straight && w == FxWeapon.Mlrs) spec.legTrail = false;
@@ -1245,6 +1261,7 @@ namespace OpenZ
             bool over = !arc && w != FxWeapon.Grenade && w != FxWeapon.Mlrs && ShotLine.FlightOver(from, to, g * duration * duration * 0.5f);   // shots_over_walls: its own arc, no lift, drawn over the wall
             if (arc || (!over && ShotLine.RaisesArc(w, from, g, lifted, duration))) g = lifted;       // arcing fire only (bullets_straight: a direct shell or rocket ends on what it meets, View/ShotLine.cs)
             if (classicMlrsLift > 0f) g = 8f * classicMlrsLift / (duration * duration);
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Projectile, from, to, simulationDuration, g * duration * duration / 8f);
             var dir = to - from; var heading = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward;
             if (w != FxWeapon.Grenade)
             {
@@ -1454,6 +1471,7 @@ namespace OpenZ
             OzK394RoofShots.Note(from, to, false, default);                                              // K394: the roof rounds' check (one null test when it is off)
             var dd = to - from; float dist = dd.magnitude; if (dist < 1e-3f) return headLife;
             var sd = dd / dist; var p0 = from + sd * start; bool over = ShotLine.LastOver;              // shots_over_walls: the Stop that decided this line ran just before
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Projectile, p0, to, headLife * (ZGame.I ? ZGame.I.gameSpeed : 1f));
             EmitP(On(channel, over), p0, sd * speed, headLife, size, color, alpha);
             if (channel2 != null) EmitP(On(channel2, over), p0, sd * speed, headLife, size2, color2, alpha2);
             return headLife;
@@ -2147,6 +2165,23 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ per frame
         void LateUpdate()
         {
+            bool hide = Replay.DebugSession.HidesLiveEffects(ZGame.I);
+            if (hide != historyHidden)
+            {
+                historyHidden = hide;
+                if (hide)
+                {
+                    foreach (var c in channels.Values)
+                        if (c.r && historyVisibility.TryAdd(c.r, c.r.forceRenderingOff)) c.r.forceRenderingOff = true;
+                }
+                else
+                {
+                    foreach (var pair in historyVisibility) if (pair.Key) pair.Key.forceRenderingOff = pair.Value;
+                    historyVisibility.Clear();
+                }
+                foreach (var light in lights) if (light.l) light.l.enabled = !hide && light.age < light.life;
+            }
+            if (hide) return;
             float dt = Time.deltaTime;
             if (!cam) cam = Camera.main;
             if (Shake != null) Shake.scale = shakeScale;

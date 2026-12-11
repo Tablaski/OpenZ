@@ -6,6 +6,7 @@ namespace OpenZ.Multiplayer
 {
     // Pure C#: no scene, PlayerPrefs, renderer or transport dependencies.
     public enum DuelPhase { Lobby, Loading, Playing, Closed }
+    public enum HowitzerSpread { Off = 0, Medium = 2, High = 3, VeryHigh = 4 }
     public enum RadarLossRule { Off, Fog, Zoom, FogAndZoom }
 
     [Serializable]
@@ -30,8 +31,20 @@ namespace OpenZ.Multiplayer
         internal const string MoveSpeed1996Label = "1996 Move and Speed boost setting";
         public string Map = "L02";
         public int PlanningSeconds;
-        public bool DisableMoveSpeed1996, DisableFortMegaMortar;
+        public bool DisableMoveSpeed1996, OpenZFortDefense;
+        public const string FortDefenseLabel = "FORT DEFENSE";
+        public static string FortDefenseName(bool openZ) => openZ ? "OpenZ" : "1996";
         public bool ReplaceFortTurrets;
+        public HowitzerSpread HowitzerUnprecision;
+        public const string HowitzerUnprecisionLabel = "HOWITZER UNPRECISION";
+        internal static bool ValidHowitzerSpread(HowitzerSpread spread) => spread is
+            HowitzerSpread.Off or HowitzerSpread.Medium or HowitzerSpread.High or HowitzerSpread.VeryHigh;
+
+        internal static HowitzerSpread RestoreHowitzerSpread(int stored) =>
+            stored == 1 ? HowitzerSpread.Medium : ValidHowitzerSpread((HowitzerSpread)stored) ? (HowitzerSpread)stored : HowitzerSpread.Off;
+
+        internal static string HowitzerSpreadName(HowitzerSpread spread) =>
+            spread == HowitzerSpread.VeryHigh ? "Very High" : spread.ToString();
         public double TerritoryBonus = .5;
         public double MinimumBuildSeconds = 1;
         public double FortLoserMaximum;
@@ -170,8 +183,8 @@ namespace OpenZ.Multiplayer
 
         public DuelRules Copy() => new DuelRules
         {
-            Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, DisableFortMegaMortar = DisableFortMegaMortar, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
-            ReplaceFortTurrets = ReplaceFortTurrets,
+            Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, OpenZFortDefense = OpenZFortDefense, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
+            ReplaceFortTurrets = ReplaceFortTurrets, HowitzerUnprecision = HowitzerUnprecision,
             FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
             NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
             RadarLoss = RadarLoss,
@@ -185,6 +198,8 @@ namespace OpenZ.Multiplayer
 
         public void Validate()
         {
+            if (!ValidHowitzerSpread(HowitzerUnprecision))
+                throw new ArgumentException("Invalid howitzer unprecision.");
             if (PlanningSeconds < 0 || PlanningSeconds > MaxPlanningSeconds) throw new ArgumentException("Invalid opening order time.");
             if (!IsMapAllowed(Map))
                 throw new ArgumentException("Unknown duel map.");

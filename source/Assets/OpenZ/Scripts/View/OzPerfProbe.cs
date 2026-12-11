@@ -83,8 +83,9 @@ namespace OpenZ
             }
             catch (System.Exception e) { csv = null; Debug.LogWarning("[OpenZ Perf] no CSV (" + e.Message + "); the log lines still come"); }
             windowStart = Time.unscaledTime;
+            string heat = HeatGuardRuntime.LimitEnabled ? $"heat hold {HeatFps} fps at {HotC} C until {CoolC} C" : "thermal FPS limit off";
             Debug.Log($"[OpenZ Perf] probe ON ({why}): uncapped (target fps -1, vSync 0; was cap {capBefore}, target {targetBefore}, vSync {vsyncBefore}), " +
-                      $"{WindowS:0} s windows, heat hold {HeatFps} fps at {HotC} C until {CoolC} C, GC counter {(gcRec.Valid ? "on" : "n/a (release player)")}, " +
+                      $"{WindowS:0} s windows, {heat}, GC counter {(gcRec.Valid ? "on" : "n/a (release player)")}, " +
                       $"CSV {CsvPath ?? "none"}");
         }
 
@@ -92,8 +93,8 @@ namespace OpenZ
         {
             int t = TempSource != null ? TempSource() : HeatGuardRuntime.GpuTempC;
             if (t > maxTemp) maxTemp = t;
-            if (!hot && t >= HotC) { hot = true; Debug.Log($"[OpenZ Perf] GPU {t} C: holding {HeatFps} fps until {CoolC} C (windows flagged HEAT)"); }
-            else if (hot && t >= 0 && t < CoolC) { hot = false; Application.targetFrameRate = -1; Debug.Log($"[OpenZ Perf] GPU {t} C: uncapped again"); }
+            if (!hot && HeatGuardRuntime.LimitEnabled && t >= HotC) { hot = true; Debug.Log($"[OpenZ Perf] GPU {t} C: holding {HeatFps} fps until {CoolC} C (windows flagged HEAT)"); }
+            else if (hot && (!HeatGuardRuntime.LimitEnabled || (t >= 0 && t < CoolC))) { hot = false; if (HeatGuardRuntime.HeldFps == 0) Application.targetFrameRate = -1; Debug.Log($"[OpenZ Perf] GPU {t} C: heat hold released"); }
             if (hot && Application.targetFrameRate != HeatFps) Application.targetFrameRate = HeatFps;
             if (hot || Application.targetFrameRate > 0 || QualitySettings.vSyncCount > 0) capped = true;
             int sh = SceneManager.GetActiveScene().handle;

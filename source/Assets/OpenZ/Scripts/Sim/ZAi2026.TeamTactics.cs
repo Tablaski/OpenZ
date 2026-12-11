@@ -20,14 +20,13 @@ namespace OpenZ.Sim
 
         void ChooseInfrastructureDefense()
         {
-            var radarRule = world.Map.skirmish || world.HasDuelRules ? world.DuelRadarLoss : world.ModernBotSoloRadar;
             int activeRadars = 0;
-            foreach (var o in infrastructure) if (o.ProvidesRadarTo(team)) activeRadars++;
+            if (world.EffectiveRadarLoss != RadarLossRule.Off)
+                foreach (var o in infrastructure) if (o.ProvidesRadarTo(team)) activeRadars++;
             double priority = 0;
             foreach (var site in infrastructure)
             {
-                bool radarWorthDefending = site.Type == "radar" && activeRadars == 1 &&
-                    (radarRule != RadarLossRule.Off || world.ModernBotFog && world.ModernBotLineOfSight);
+                bool radarWorthDefending = activeRadars == 1 && site.ProvidesRadarTo(team);
                 bool repairWorthDefending = site.Type == "repair" && site.CanRepairUnit(team) && site.RepairingUnit &&
                     AllowsTactic(Tactic.DefendRepair, site.Id);
                 if (!radarWorthDefending && !repairWorthDefending) continue;
@@ -57,7 +56,8 @@ namespace OpenZ.Sim
             if (respondingTo != defenseFort)
             {
                 respondingTo = defenseFort;
-                respondAt = world.Time + (fort ? tuning.FortReaction : 0);
+                respondAt = world.Time + (fort ? tuning.FortReaction /
+                    (1 + (defenseFort == home ? homeThreat.Urgency : 0) * .5) : 0);
                 defenseCommitments.Clear();
             }
             if (world.Time + 1e-6 < respondAt) return;
@@ -73,8 +73,7 @@ namespace OpenZ.Sim
             defenseCandidates.Clear();
             foreach (var unit in units)
             {
-                if (planned.Contains(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
-                    !unit.CanAttackObject(defenseThreat) || ZAiGeometry.DistanceSquared(unit, gateX, gateY) > 600L * 600 ||
+                if (unit == sortieCrew || !CanPlanUnit(unit) || !unit.CanAttackObject(defenseThreat) || ZAiGeometry.DistanceSquared(unit, gateX, gateY) > 600L * 600 ||
                     defenseFort != home && !teamPlay.CanRelease(unit, home, defenseFort, homeThreatened) ||
                     HasMissionOtherThanCombat(unit) &&
                         (defenseFort != home || unit.Waypoints[0].mode != WpMode.EnterFort)) continue;
@@ -105,23 +104,30 @@ namespace OpenZ.Sim
             int committed = 0;
             int standbyBudget = fort && level == ZBotDifficulty.Zod && !emergency
                 ? FortStandbyBudget(gateX, gateY) : 0;
+            double standbyValue = fort && defenseFort == home
+                ? Math.Max(0, StandingGuardBudget(gateX, gateY) - (fortReserve == null ? 0 : MobileBuildValue(fortReserve))) : 0;
             occupiedDefensePosts.Clear();
             foreach (var candidate in defenseCandidates)
             {
                 var unit = candidate.Unit;
                 var order = candidate.Order;
                 bool standby = fort && level == ZBotDifficulty.Zod && !emergency && order.mode == WpMode.Move;
-                if (standby && (occupiedDefensePosts.Count >= standbyBudget || OverlapsDefensePost(order))) continue;
+                if (standby && (occupiedDefensePosts.Count >= standbyBudget || OverlapsDefensePost(order) ||
+                    defenseFort == home && MobileBuildValue(unit) > standbyValue)) continue;
                 if (!MaintainsDefense(unit, order))
                 {
-                    if (!orders.Send(unit, order, planned, urgent: fort,
+                    if (!orders.Send(unit, order, urgent: fort,
                         reason: fort ? "Defend fort approach" : nameof(RespondToDefense))) continue;
                     if (level == ZBotDifficulty.Zod && fort)
                         defenseCommitments[unit.Id] = (order, world.Time + 1.5);
                 }
-                planned.Add(unit.Id);
+                orders.Reserve(unit.Id);
                 withdrawals.Remove(unit.Id);
-                if (standby) occupiedDefensePosts.Add(order);
+                if (standby)
+                {
+                    occupiedDefensePosts.Add(order);
+                    standbyValue -= MobileBuildValue(unit);
+                }
                 if (++committed >= defenseCommitment) break;
             }
         }
@@ -434,7 +440,7 @@ namespace OpenZ.Sim
             }
             driverFlanks.Remove(unit.Id);
             if (!moving || !orders.Stop(unit, unit.AttackObject)) return false;
-            planned.Add(unit.Id);
+            orders.Reserve(unit.Id);
             return true;
         }
 
@@ -617,7 +623,7 @@ namespace OpenZ.Sim
             {
                 bool crane = unit.Type == "crane";
                 if (!crane && unit.Type != "jeep" && unit.Type != "grunt") continue;
-                if (unit == sortieCrew || planned.Contains(unit.Id) || !InMicroFocus(unit) || unit.Health < unit.MaxHealth * .66 ||
+                if (unit == sortieCrew || orders.IsReserved(unit.Id) || !InMicroFocus(unit) || unit.Health < unit.MaxHealth * .66 ||
                     !AllowsTactic(Tactic.Diversion, unit.Id, assaultFort.Id) ||
                     HasMissionOtherThanCombat(unit) || !crane && strategicRatio < .8 ||
                     ZAiGeometry.DistanceSquared(unit, defender.CenterX, defender.CenterY) > 320L * 320) continue;

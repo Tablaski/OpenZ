@@ -91,7 +91,7 @@ namespace OpenZ
             bool fogOff = PlayerPrefs.GetInt(DisableFogPref, 0) != 0;
             bool fogLight = PlayerPrefs.GetInt(LighterFogPref, 0) != 0;
             bool migrate = legacyAa != LegacyAa.Preset || fogOff || fogLight ||
-                PlayerPrefs.GetInt(OzWaterPlayCalm.ReflectionPref, 1) == 0 || PlayerPrefs.GetInt(HeatGuardRuntime.LimitPref, 1) == 0;
+                PlayerPrefs.GetInt(OzWaterPlayCalm.ReflectionPref, 1) == 0;
             if (migrate)
             {
                 int preset = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, 2);

@@ -30,6 +30,8 @@ namespace OpenZ.EditorTools
         static string dir;
         static Mouse mouse, sysMouse;
         static bool kept; static int tip0, cap0, fpsOn0, capFps0, target0, vsync0;
+        static readonly FieldInfo ThermalLimitField = typeof(HeatGuardRuntime).GetField("limitEnabled", BindingFlags.NonPublic | BindingFlags.Static);
+        static object previousThermalLimit;
 
         [MenuItem("OpenZ/Checks/Slow computer helpers (Play mode)")]
         public static void Run()
@@ -73,6 +75,7 @@ namespace OpenZ.EditorTools
 
         static void Keep()
         {
+            previousThermalLimit = ThermalLimitField.GetValue(null);
             tip0 = PlayerPrefs.GetInt(OpenZHud.SlowTipPref, 0); cap0 = PlayerPrefs.GetInt(OzFpsCap.Pref, -1); fpsOn0 = PlayerPrefs.GetInt(OzQuality.FpsPref, 0);
             capFps0 = GameBoot.CapFps; target0 = Application.targetFrameRate; vsync0 = QualitySettings.vSyncCount; kept = true;   // 1.3 item 5: the vsync of UNLIMITED (VSYNC) is put back too
         }
@@ -83,6 +86,7 @@ namespace OpenZ.EditorTools
             if (mouse != null) { if (sysMouse != null) { InputSystem.EnableDevice(sysMouse); sysMouse.MakeCurrent(); } if (mouse.added) InputSystem.RemoveDevice(mouse); mouse = null; sysMouse = null; }
             if (!kept) return;
             kept = false;
+            ThermalLimitField.SetValue(null, previousThermalLimit);
             PlayerPrefs.SetInt(OpenZHud.SlowTipPref, tip0);
             if (cap0 < 0) PlayerPrefs.DeleteKey(OzFpsCap.Pref); else PlayerPrefs.SetInt(OzFpsCap.Pref, cap0);
             PlayerPrefs.SetInt(OzQuality.FpsPref, fpsOn0); PlayerPrefs.Save();
@@ -141,6 +145,7 @@ namespace OpenZ.EditorTools
                 $"L2 the limit set to 30: {mFps:0.0} frames a second after 2 s, the game clock runs {mClock:0.000} game seconds a second, saved value {PlayerPrefs.GetInt(OzFpsCap.Pref, 0)}, the game's cap {GameBoot.CapFps}");
             // the heat guard's cap comes and goes over the player's 30
             var guard = new GameObject("OzF44HeatGuard").AddComponent<HeatGuardRuntime>();
+            ThermalLimitField.SetValue(null, true);
             var temp = typeof(HeatGuardRuntime).GetField("temp", BindingFlags.NonPublic | BindingFlags.Static);
             temp.SetValue(null, 92); yield return 4; int hot30 = Application.targetFrameRate, held30 = HeatGuardRuntime.HeldFps;
             OzFpsCap.Set(60); int hotStep = Application.targetFrameRate;                                    // the player moves the row while the guard holds 30

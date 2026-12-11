@@ -38,6 +38,7 @@ namespace OpenZ
         const int MaxLights = 28;
         Mesh scorchMesh; Material scorchMat; readonly List<(Vector3 p, float age, float size, float rot)> scorches = new List<(Vector3, float, float, float)>();
         public int Emitted { get; private set; }
+        bool historyHidden;
 
         internal void ClearReplayEffects()
         {
@@ -376,6 +377,7 @@ namespace OpenZ
 
         public void Bullet(Vector3 from, Vector3 to)
         {
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Tracer, from, to, .15f);
             if (OpenZFxPlayer.I && OpenZFxPlayer.I.isActiveAndEnabled) { OpenZFxPlayer.I.Shot(from, to); return; }
             var d = to - from; float dist = d.magnitude;
             MuzzleFlash(from, d, false);
@@ -388,6 +390,7 @@ namespace OpenZ
         /// an instant HDR green core line, a wider glow that lingers a little longer, a green muzzle and impact flash.</summary>
         public void Laser(Vector3 from, Vector3 to)
         {
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Tracer, from, to, .15f);
             if (ShotLine.Stop(from, to, null, out var wall)) to = wall;                                // bullets_straight: it ends on what its line meets (View/ShotLine.cs)
             bool over = ShotLine.LastOver;                                                             // shots_over_walls: the line's own material draws over a wall
             var d = to - from; float dist = d.magnitude; if (dist < 0.01f) return;
@@ -402,6 +405,7 @@ namespace OpenZ
         /// burning ground where it lands.</summary>
         public void Flame(Vector3 from, Vector3 to)
         {
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Tracer, from, to, .15f);
             if (ShotLine.StopPlain(from, to, null, out var wall)) to = wall;                           // bullets_straight: it ends on what its line meets (View/ShotLine.cs)
             var d = to - from; float dist = Mathf.Max(0.1f, d.magnitude); var dir = d / dist;
             // critic L02 #7 ("pyro flame = yellow pills"): the fireballs flew at stream speed and the streak stretched them into
@@ -535,6 +539,14 @@ namespace OpenZ
         // ------------------------------------------------------------------ step + draw
         void LateUpdate()
         {
+            bool hide = Replay.DebugSession.HidesLiveEffects(ZGame.I);
+            if (hide != historyHidden)
+            {
+                historyHidden = hide;
+                foreach (var light in lights) if (light.l) light.l.enabled = !hide && light.age < light.life;
+                foreach (var beam in beams) if (beam.lr) beam.lr.enabled = !hide && beam.age < beam.life;
+            }
+            if (hide) return;
             float dt = Time.deltaTime;
             if (BreakAtTime > 0 && Time.time >= BreakAtTime) { BreakAtTime = -1; Debug.Break(); }
             StepLights(dt);

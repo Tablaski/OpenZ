@@ -49,7 +49,7 @@ namespace OpenZ.Sim
                     {
                         localCounterattacks[i] = (target, refreshed);
                         foreach (var unit in members)
-                            if (!planned.Contains(unit.Id)) ReleaseLocalAttack(unit, target);
+                            if (!orders.IsReserved(unit.Id)) ReleaseLocalAttack(unit, target);
                         continue;
                     }
                 }
@@ -89,7 +89,7 @@ namespace OpenZ.Sim
             if (distanceSquared > radius * radius) return false;
             if (!Alive(unit) || unit.Owner != team || unit.Stunned || unit.BehaviorDodging || unit == fortReserve ||
                 unit == sortieCrew || unit == diversionUnit || unit == bridgeShooter || siegeCrew.Contains(unit) ||
-                planned.Contains(unit.Id) || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                orders.IsReserved(unit.Id) || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                 ClosingOnProductionFlag(unit) || HoldingSalvageOrder(unit) ||
                 unit.AttackObject != null && unit.AttackObject != target ||
                 !unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
@@ -185,21 +185,21 @@ namespace OpenZ.Sim
                 foreach (var unit in chosen)
                 {
                     if (SalvageOrder(unit, target, WpMode.Attack)) continue;
-                    if (orders.Send(unit, order, planned, urgent: true, reason: "Counterattack with nearby allies in a shared firing window"))
+                    if (orders.Send(unit, order, urgent: true, reason: "Counterattack with nearby allies in a shared firing window"))
                         counterattackOrders.Add(unit);
                     else
                     {
                         foreach (var issued in counterattackOrders)
                         {
                             orders.Stop(issued, target);
-                            planned.Remove(issued.Id);
+                            orders.ReleaseReservation(issued.Id);
                         }
                         return false;
                     }
                 }
                 foreach (var unit in chosen)
                 {
-                    planned.Add(unit.Id);
+                    orders.Reserve(unit.Id);
                     withdrawals.Remove(unit.Id);
                     approachRepositions.Remove(unit);
                     coveredRegroups.Remove(unit);
@@ -252,7 +252,9 @@ namespace OpenZ.Sim
 
         void ReleaseLocalAttack(ZObject unit, ZObject target)
         {
-            if (Alive(unit) && unit.Owner == team && !planned.Contains(unit.Id) && unit.CanOverwriteWP() &&
+            if (Alive(target) && enemies.Contains(target) && unit.CanAttackObject(target) &&
+                unit.WithinAttackRadius(target) && SafeShot(unit, target) && UnderActiveFire(unit)) return;
+            if (Alive(unit) && unit.Owner == team && !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() &&
                 !unit.BehaviorDodging && SalvageOrder(unit, target, WpMode.Attack) &&
                 (!Alive(target) || !enemies.Contains(target) || UnsupportedRobotChase(unit, target) || ShouldWithdraw(unit, target)))
                 orders.Stop(unit, target);

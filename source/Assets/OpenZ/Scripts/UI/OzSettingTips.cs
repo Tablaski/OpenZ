@@ -135,7 +135,7 @@ namespace OpenZ
         };
         internal static bool IsCustomGraphics(string label) =>
             label == OzWaterPlayCalm.ReflectionLabel || label == OzQuality.HardwareAaLabel ||
-            label == OzQuality.PostAaLabel || label == OzQuality.FogLabel || label == HeatGuardRuntime.LimitLabel;
+            label == OzQuality.PostAaLabel || label == OzQuality.FogLabel;
 
         internal static bool Visible(string label) => !IsCustomGraphics(label) || OzQuality.IsCustom;
 

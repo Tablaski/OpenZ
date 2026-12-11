@@ -1,1 +1,1 @@
-PASS 60 AI maps; 1560 source starting-unit records; original types, ownership and positions; duel rule validation, starting-army application, scenes, preview videos and fallback stills.
+PASS 43 active catalog maps, including 18 preferred rebalanced variants. Verified active scenes, grids, native layouts, minimaps, preview videos and fallback stills. Verified archive checksums for 23 superseded layouts.

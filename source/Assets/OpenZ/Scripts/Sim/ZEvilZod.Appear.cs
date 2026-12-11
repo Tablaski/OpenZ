@@ -93,7 +93,7 @@ namespace OpenZ.Sim
         /// <summary></summary>
         void EvilLastDefenseTick()
         {
-            if (EvilLastDefenseTeam == Team.Neutral || EvilGuardUsed || GameOver || !EvilZodDeviation) return;
+            if (EvilLastDefenseTeam == Team.Neutral || EvilGuardUsed || GameOver || !EvilFortDefenseEnabled) return;
             if (TickIndex < ZEvilAppear.LastDefenseTicks || TickIndex % ZEvilAppear.CheckTicks != 0) return;
             if (!EvilLastDefenseDue(EvilLastDefenseTeam, out var fort)) return;
             if (EvilGuardComesOut(fort) == null) EvilGuardSpotWaits++;
@@ -103,13 +103,14 @@ namespace OpenZ.Sim
         /// Created + UnitBuilt as for any unit the fort sends out (the door, the roll-out), and EvilGuardOut (his line). No build list, no unit cap, no computer's note.</summary>
         ZObject EvilGuardComesOut(ZObject fort)
         {
-            if (!DuelAllowsUnit(ZEvilZod.Type)) return null;
+            if (OpenZFortDefense != true && !DuelAllowsUnit(ZEvilZod.Type)) return null;
             if (!fort.GetCreationPoint(out int cx, out int cy) || !fort.GetCreationMovePoint(out int ex, out int ey)) return null;
             if (!EvilGuardSpot(fort, null, out int gx, out int gy)) return null;
             EvilDoorAxis(fort, out double ux, out double uy, out _);
             var u = CreateRobotGroup(ZEvilZod.Type, cx, cy, fort.Owner, 1);
             u.SetCords(cx - (u.WidthPix >> 1), cy - (u.HeightPix >> 1));
             AddExitWaypoints(fort, u, cx, cy, ex, ey);                                               // Zod's exit move; DV66: a taken exit -> the nearest free exit cell (ZWorld.ExitLanes.cs)
+            u.IsEvilZod = true;
             u.EvilGuardBegin(gx, gy, (int)Math.Round(gx - ux * ZEvilAppear.ApproachPx), (int)Math.Round(gy - uy * ZEvilAppear.ApproachPx));
             EvilGuardUsed = true; EvilGuardOutTick = TickIndex; EvilGuardId = u.Id;
             Emit(ZEventType.Created, u, fort);
@@ -122,10 +123,12 @@ namespace OpenZ.Sim
         /// Null = DV161 off, no fort, no free spot.</summary>
         public ZObject AddEvilRetryHelp(Team team)
         {
-            if (!EvilZodDeviation || team == Team.Neutral || EvilRetryId >= 0 || !DuelAllowsUnit(ZEvilZod.Type)) return null;
+            if (!EvilFortDefenseEnabled || team == Team.Neutral || EvilRetryId >= 0 ||
+                OpenZFortDefense != true && !DuelAllowsUnit(ZEvilZod.Type)) return null;
             var fort = EvilFort(team);
             if (fort == null || !EvilGuardSpot(fort, null, out int gx, out int gy)) return null;
             var u = CreateRobotGroup(ZEvilZod.Type, gx - 8, gy - 8, team, 1);
+            u.IsEvilZod = true;
             EvilRetryId = u.Id;
             return u;
         }

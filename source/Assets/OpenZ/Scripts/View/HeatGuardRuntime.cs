@@ -4,22 +4,20 @@ using UnityEngine;
 namespace OpenZ
 {
     /// <summary>
-    /// the build reads the NVIDIA GPU temperature every 2 s (nvidia-smi, background thread, silently off when it is
-    /// missing) and backs off: at 78 C 45 fps + render scale 0.8, at 82 C 30 fps + render scale 0.65, back to normal
-    /// below 74 C. Editor: inactive (GpuGuard does the job there).
+    /// Reads the NVIDIA GPU temperature in the background. The optional in-game FPS cap is off by default.
     /// </summary>
     public class HeatGuardRuntime : MonoBehaviour
     {
         /// <summary></summary>
         public static bool TakeMode;
         public const string LimitPref = "oz_vk_thermal_fps_limit";
-        public const string LimitLabel = "DISABLE THERMAL FPS LIMIT";
-        public const string LimitTip = "DISABLE THERMAL FPS LIMIT|OpenZ caps the game at 30 FPS when the NVIDIA GPU reaches 90 °C and restores your selected limit below 85 °C. On skips this cap. NVIDIA GPUs still reduce their clock speed when they get too hot. On is recommended if you want to stay above 30 FPS when possible. Your GPU, your call, bro.|";
+        public const string LimitLabel = "THERMAL FPS LIMIT";
+        public const string LimitTip = "THERMAL FPS LIMIT|Off by default. When enabled, OpenZ caps the game at 30 FPS when the NVIDIA GPU reaches 90 °C and restores your selected limit below 85 °C. The GPU manages its own temperature separately.|";
         static bool? limitEnabled;
 
         public static bool LimitEnabled
         {
-            get => limitEnabled ??= PlayerPrefs.GetInt(LimitPref, 1) != 0;
+            get => limitEnabled ??= PlayerPrefs.GetInt(LimitPref, 0) != 0;
             set
             {
                 limitEnabled = value;
@@ -93,7 +91,7 @@ namespace OpenZ
             if (TakeMode)
             {   // log every 5 C step; only a real emergency (88 C) costs frames
                 if (t / 5 != lastLogged / 5) { lastLogged = t; Debug.Log($"[OpenZ] heat guard (take, log only): GPU {t} C"); }
-                int w2 = t >= 88 ? 1 : t < 84 ? 0 : level;
+                int w2 = !LimitEnabled || t < 84 ? 0 : t >= 88 ? 1 : level;
                 if (w2 == level) return;
                 level = w2; HeldFps = level == 1 ? 45 : 0; OzFpsCap.ApplyLimit(HeldFps);
                 Debug.Log($"[OpenZ] heat guard (take): GPU {t} C -> {(level == 1 ? "45 fps" : "60 fps")}");
@@ -101,8 +99,7 @@ namespace OpenZ
             }
             // Keep tracking the temperature band while bypassed so the original guard resumes correctly.
             level = t >= 90 ? 2 : t < 85 ? 0 : level;
-            bool bypass = OzQuality.IsCustom && !LimitEnabled;
-            int held = level == 2 && !bypass ? 30 : 0;
+            int held = level == 2 && LimitEnabled ? 30 : 0;
             if (HeldFps == held) return;
             HeldFps = held;
             OzFpsCap.ApplyLimit(HeldFps);                                                      // 1.3 item 5: the same 30 on UNLIMITED (VSYNC) (vsync off while it holds), the player's own limit (or vsync) back below 85 C

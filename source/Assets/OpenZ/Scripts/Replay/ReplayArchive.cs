@@ -26,9 +26,11 @@ namespace OpenZ.Replay
         public byte Seat { get; }
         public bool DisableFortMegaMortar { get; }
         public bool ReplaceFortTurrets { get; }
+        public bool? OpenZFortDefense { get; }
 
         public ReplayHeader(Guid matchId, DateTime createdUtc, string mapId, string mapName, string mapHash,
-            string stateSchema, string build, ReplayMode mode, byte seat, bool disableFortMegaMortar = false, bool replaceFortTurrets = false)
+            string stateSchema, string build, ReplayMode mode, byte seat, bool disableFortMegaMortar = false, bool replaceFortTurrets = false,
+            bool? openZFortDefense = null)
         {
             MatchId = matchId;
             CreatedUtc = createdUtc;
@@ -41,6 +43,7 @@ namespace OpenZ.Replay
             Seat = seat;
             DisableFortMegaMortar = disableFortMegaMortar;
             ReplaceFortTurrets = replaceFortTurrets;
+            OpenZFortDefense = openZFortDefense;
         }
     }
 
@@ -68,6 +71,7 @@ namespace OpenZ.Replay
     internal sealed class ReplayArchive : IDisposable
     {
         internal const int MaxPayload = 8 * 1024 * 1024;
+        internal const int PresentationSignature = 0x32565A4F; // OZV2
         internal const int HashLength = 32;
         internal const long MaxArchiveSize = 1024L * 1024 * 1024;
         internal const int MaxBlocks = 500000;
@@ -235,8 +239,10 @@ namespace OpenZ.Replay
                 fields.Write(header.Build);
                 fields.Write((byte)header.Mode);
                 fields.Write(header.Seat);
-                if (header.DisableFortMegaMortar || header.ReplaceFortTurrets) fields.Write(header.DisableFortMegaMortar);
-                if (header.ReplaceFortTurrets) fields.Write(true);
+                if (header.DisableFortMegaMortar || header.ReplaceFortTurrets || header.OpenZFortDefense.HasValue)
+                    fields.Write(header.DisableFortMegaMortar);
+                if (header.ReplaceFortTurrets || header.OpenZFortDefense.HasValue) fields.Write(header.ReplaceFortTurrets);
+                if (header.OpenZFortDefense.HasValue) fields.Write(header.OpenZFortDefense.Value);
             }
             if (bytes.Length > MaxHeader) throw new InvalidDataException("Replay metadata is too large.");
             writer.Write(Magic);
@@ -261,7 +267,8 @@ namespace OpenZ.Replay
             var header = new ReplayHeader(id, new DateTime(ticks, DateTimeKind.Utc), fields.ReadString(), fields.ReadString(),
                 fields.ReadString(), fields.ReadString(), fields.ReadString(), (ReplayMode)fields.ReadByte(), fields.ReadByte(),
                 fields.BaseStream.Position < size && fields.ReadBoolean(),
-                fields.BaseStream.Position < size && fields.ReadBoolean());
+                fields.BaseStream.Position < size && fields.ReadBoolean(),
+                fields.BaseStream.Position < size ? fields.ReadBoolean() : (bool?)null);
             if (id == Guid.Empty || header.MapId.Length == 0 || header.Mode > ReplayMode.Skirmish ||
                 header.Seat > 8 || fields.BaseStream.Position != size)
                 throw new InvalidDataException("Invalid replay metadata.");

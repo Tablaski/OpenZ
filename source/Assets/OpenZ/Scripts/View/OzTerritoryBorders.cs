@@ -5,35 +5,36 @@ using UnityEngine;
 namespace OpenZ
 {
     /// <summary>
-    /// 1.6 kit borders16_territory: OPTIONS > GAME > TERRITORY BORDERS, a cycle row NONE (default) / DOTTED LINES / STROKE, saved in
+    /// OPTIONS > GAME > TERRITORY BORDERS: OFF (default), OPENZ DOTS, VK DOTS or STROKE, saved in
     /// oz_vk_territory_border_mode, live in both menus. VIEW ONLY: no Sim file reads it, the rules never see it.
-    ///  * NONE (default, 0): nothing is built and nothing is drawn: the game as before.
-    ///  * DOTTED LINES (1): the classic Z zone dots. Z puts one small marker on every passable border tile of every zone (zmap.cpp
+    ///  * OFF (default, 0): nothing is built or drawn.
+    ///  * OPENZ DOTS (1): the OpenZ 1.6 zone dots. Z puts one small marker on every passable border tile of every zone (zmap.cpp
     ///    SetupAllZoneInfo / DoZoneEffects), so two neighbouring zones show two dotted rows side by side, each inside its own zone, in its
     ///    owner's colour (grey: nobody's). Round dots sit DotInset metres inside each zone edge, spaced DotStep metres apart.
     ///  * STROKE (2): a soft see-through band of the owner's colour inside each territory along its frontier, strongest at the frontier and
     ///    fading inward over BandWidth metres. Frontier = an edge between two zones of DIFFERENT owners (or the outer rim of the play area):
     ///    zones of one owner merge into one territory, so two colours sit side by side where two owners meet. No dots.
-    /// How it is drawn: ONE mesh (one draw call) draped over the ground of every tile that touches a zone edge, sampled every 0.5 m from
+    ///  * VK DOTS (3): the fork's pre-rebase x2 dots, with a single outlined row along each shared edge.
+    /// The OpenZ 1.6 modes use one mesh draped over every tile that touches a zone edge, sampled every 0.5 m from
     /// the same ground height the capture wash uses (min(GroundY, TerrainY + 0.3), so never on a bridge deck or a cliff overhang). Vertices
     /// fade to nothing over impassable tiles (cliffs, rock walls), deep water and anything above the play floor (FloorMax) or on a steep
     /// step (StepMax); on shallow water the mesh lies on the water surface, a little fainter (WaterK). Rocks, buildings and bridges hide it
     /// by the depth test (it writes no depth and never draws through them). The shader (Shaders/OzTerritoryBorders.shader) finds the
     /// borders itself from a tiny zone-index texture (one texel per tile) and per-zone colour and owner weights, and is lit like
     /// the ground (sun or moon, sky light, lamps, shadows, cloud shadows, fog), so it never glows at night.
-    /// Cost: the mesh is built once, the first time a mode other than NONE is in force, spread over frames (BuildMsPerFrame); a capture
+    /// Cost: the selected renderer builds its meshes once on demand, spread over frames (BuildMsPerFrame). In the OpenZ 1.6 modes a capture
     /// changes the colours and owner weights during a FadeTime fade.
-    /// Test (never in the release exe): -ozborders none|dotted|stroke (session only, nothing saved),
+    /// Test (never in the release exe): -ozborders off|dotted|vkdots|stroke (session only, nothing saved),
     /// -ozbordersold (the kit off: no row, nothing drawn). Checks: TestMode, TestOwners, Report().
     /// </summary>
-    public sealed class OzTerritoryBorders : MonoBehaviour
+    public sealed partial class OzTerritoryBorders : MonoBehaviour
     {
         // ------------------------------------------------------------------ the OPTIONS row
         public const string Label = "TERRITORY BORDERS", Pref = "oz_vk_territory_border_mode";
-        const string LegacyPref = "oz_territory_borders";
-        public const string Tip = "TERRITORY BORDERS|How the edges of the territories show on the ground. NONE (default): nothing, as before. DOTTED LINES: the classic dotted lines in the owner's colour, grey for ground nobody holds. STROKE: a soft see-through band of the owner's colour along each frontier. Only the look changes, never the rules.|";
-        public const string NoneName = "NONE", DottedName = "DOTTED LINES", StrokeName = "STROKE";
-        public const int None = 0, Dotted = 1, Stroke = 2;
+        internal const string LegacyPref = "oz_territory_borders";
+        public const string Tip = "TERRITORY BORDERS|OFF hides borders (default). OPENZ DOTS uses the OpenZ 1.6 dots inside each zone. VK DOTS uses the fork's outlined x2 dots along each edge. STROKE shows a fading band where territories with different owners meet.|";
+        public const string NoneName = "OFF", DottedName = "OPENZ DOTS", VkDotsName = "VK DOTS", StrokeName = "STROKE";
+        public const int None = 0, Dotted = 1, Stroke = 2, VkDots = 3;
 
         /// <summary>Kit switch: false = no row, no host, nothing drawn (the 1.5 game exactly).</summary>
         public static bool Row = true;
@@ -41,7 +42,7 @@ namespace OpenZ
         public static bool RowShown => Row && !ArgOld;
 
         static int cached = -1;
-        /// <summary>The saved choice: 0 NONE (default, also any unknown value), 1 DOTTED LINES, 2 STROKE.</summary>
+        /// <summary>The saved choice: 0 OFF (default), 1 OPENZ DOTS, 2 STROKE, 3 VK DOTS.</summary>
         public static int Saved
         {
             get
@@ -52,7 +53,7 @@ namespace OpenZ
                     else
                     {
                         int legacy = PlayerPrefs.GetInt(LegacyPref, 0);
-                        cached = legacy is 1 or 2 or 4 ? Dotted : None;
+                        cached = legacy is 1 or 2 or 4 ? VkDots : None;
                         if (PlayerPrefs.HasKey(LegacyPref))
                         {
                             PlayerPrefs.SetInt(Pref, cached);
@@ -68,16 +69,18 @@ namespace OpenZ
                 Debug.Log($"[OpenZ Options] territory borders: {NameOf(cached)} ({Pref} {cached}, saved, live)");
             }
         }
-        static int Normalize(int mode) => mode is Dotted or Stroke ? mode : None;
+        static int Normalize(int mode) => mode is Dotted or Stroke or VkDots ? mode : None;
         /// <summary>Session-only override for checks and the test argument (-1 = none; never saved).</summary>
         public static int TestMode = -1;
         /// <summary>The mode in force now.</summary>
         public static int Mode => !RowShown ? None : TestMode >= 0 ? TestMode : ArgMode >= 0 ? ArgMode : Saved;
-        public static string NameOf(int m) => m == Dotted ? DottedName : m == Stroke ? StrokeName : NoneName;
-        /// <summary>The row's value.</summary>
-        public static string Name => NameOf(Saved);
-        /// <summary>The cycle row's step: NONE > DOTTED LINES > STROKE > NONE (left / right click turn the other way).</summary>
-        public static void Step(int dir) => Saved = (Saved + (dir < 0 ? 2 : 1)) % 3;
+        public static string NameOf(int mode) => mode switch
+        {
+            Dotted => DottedName,
+            VkDots => VkDotsName,
+            Stroke => StrokeName,
+            _ => NoneName,
+        };
         /// <summary>The checks' hook: forget the cached value.</summary>
         public static void Reload() => cached = -1;
 
@@ -147,7 +150,14 @@ namespace OpenZ
                 if (a[i].Equals("-ozborders", System.StringComparison.OrdinalIgnoreCase) && i + 1 < a.Length)
                 {
                     var v = a[i + 1].ToLowerInvariant();
-                    argMode = v == "dotted" ? Dotted : v == "stroke" ? Stroke : v == "none" ? None : -1;
+                    argMode = v switch
+                    {
+                        "dotted" => Dotted,
+                        "vkdots" => VkDots,
+                        "stroke" => Stroke,
+                        "off" or "none" => None,
+                        _ => -1,
+                    };
                 }
             }
         }
@@ -197,23 +207,28 @@ namespace OpenZ
             world = game.World; map = world.Map;
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy) waterY = Mathf.Max(waterY, r.bounds.min.y + 0.02f);   // as ZoneMarkers: the flat water surface
-            Debug.Log($"[OpenZ Borders] level {game.level}: {world.Zones.Count} zones, mode {NameOf(Mode)}, rim edges {(RimEdges ? "on" : "off")}; nothing is built while NONE");
+            Debug.Log($"[OpenZ Borders] level {game.level}: {world.Zones.Count} zones, mode {NameOf(Mode)}, rim edges {(RimEdges ? "on" : "off")}");
         }
 
         void OnDestroy()
         {
             if (I == this) I = null;
             if (mesh) Destroy(mesh); if (mat) Destroy(mat); if (tex) Destroy(tex);
+            DestroyVkDots();
         }
 
         void Update()
         {
             int m = Mode;
-            if (m == None)
+            if (m == None || m == VkDots)
             {
-                if (mr && mr.enabled) { mr.enabled = false; Debug.Log("[OpenZ Borders] hidden (NONE)"); }
-                shownMode = None; return;
+                if (mr && mr.enabled) mr.enabled = false;
+                shownMode = None;
+                if (m == VkDots) UpdateVkDots();
+                else HideVkDots();
+                return;
             }
+            HideVkDots();
             if (!built) { if (!failed) BuildStep(); return; }
             float now = Time.unscaledTime;
             if (m != shownMode)

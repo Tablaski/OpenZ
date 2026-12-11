@@ -47,6 +47,8 @@ namespace OpenZ.Replay
         internal bool Armed => armed;
         internal bool HasHelpOverlay => introducing || showingReportGuide;
         internal bool Reviewing => clip != null;
+        bool CanReviewHistory => clip?.Visuals?.Frames.Length > 1 && FirstReplayTick < report.triggerTick;
+        long FirstReplayTick => clip?.Visuals?.Frames.Length > 0 ? Math.Max(firstTick, clip.Visuals.Frames[0].Tick) : firstTick;
         internal bool CanScrollReviewCamera => clip != null && !pending && !capturingIncidentImage;
         internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage &&
             selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
@@ -80,6 +82,11 @@ namespace OpenZ.Replay
                 pressedAt = double.NegativeInfinity;
                 capture = armed ? new DebugCapture(game, capturePoses: true) : null;
                 DuelRuntime.I?.DebugArmChanged();
+            }
+            if (clip == null && capture != null)
+            {
+                bool recordReplay = OzBattleOptions.DebugReplayRecording;
+                if (capture.SetReplayRecording(recordReplay) && !recordReplay) ClearModels();
             }
             if (!cameraView)
             {
@@ -115,7 +122,7 @@ namespace OpenZ.Replay
             }
             if (clip != null && DoubleTabPressed(kb, !pending && !capturingIncidentImage && Application.isFocused))
                 Close(true);
-            if (reading && clip != null && !pending)
+            if (reading && CanReviewHistory && !pending)
             {
                 playTick = Math.Min(report.triggerTick,
                     playTick + Time.unscaledDeltaTime * ReplayPlayback.Speeds[speedIndex] / ZConst.TICK);
@@ -146,6 +153,17 @@ namespace OpenZ.Replay
         {
             if (capture == null || (clip != null || introducing) && !pending || DuelRuntime.Active && DuelRuntime.I.DebugPaused) return;
             capture.ObserveFrame();
+        }
+
+        internal void ObservePresentation()
+        {
+            if (capture != null && clip == null && !introducing && !(DuelRuntime.Active && DuelRuntime.I.DebugPaused))
+                capture.ObservePresentation();
+        }
+
+        internal void ObserveShot(ReplayShot shot)
+        {
+            if (clip == null && !introducing) capture?.ObserveShot(shot);
         }
 
         internal void ToggleArmed()
@@ -465,6 +483,8 @@ namespace OpenZ.Replay
                 classicMissileLauncher = world.ClassicMissileLauncher, heavy1996 = world.UseHeavy1996,
                 nerfedHowitzers = world.DuelNerfedHowitzers, friendlyFire = world.SkirmishFriendlyFire,
                 allForOne = world.SkirmishAllForOne, tankDamageEffects = OzBattleOptions.Damage(world), disableFortMegaMortar = world.DisableFortMegaMortar,
+                howitzerUnprecision = world.HowitzerUnprecision is HowitzerSpread spread ? DuelRules.HowitzerSpreadName(spread) : null,
+                fortDefense = world.OpenZFortDefense is bool openZ ? DuelRules.FortDefenseName(openZ) : null,
                 replaceFortTurrets = world.ReplaceFortTurrets,
                 playerBalancingAvailable = balancingAvailable,
                 playerBalancingEnabled = duel?.AppliesPlayerBalancing ?? (skirmish != null &&
@@ -524,11 +544,11 @@ namespace OpenZ.Replay
             report.generatorFortTurrets = custom?.fortTurrets;
             report.generatorFortTurretTypes = custom?.fortTurretSlots;
             report.generatorStartingVehicleTypes = custom?.startingVehicleSlots;
-            var header = world.DuelIsReplica ? null : new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
+            var header = new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
                 game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
                 DuelReplica.ReplaySchema(game.level), OzForkVersion.Number,
                 world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player,
-                world.DisableFortMegaMortar, world.ReplaceFortTurrets);
+                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense);
             var skirmish = world.DebugSkirmishRules;
             var duel = world.DuelConfiguration;
             string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
@@ -565,7 +585,8 @@ namespace OpenZ.Replay
         void Seek(long tick)
         {
             reading = false;
-            long target = Math.Max(firstTick, Math.Min(report.triggerTick, tick));
+            if (!CanReviewHistory) return;
+            long target = Math.Max(FirstReplayTick, Math.Min(report.triggerTick, tick));
             if (target != playTick) ResetReviewRenderHistory();
             selectedTick = target;
             playTick = target;
@@ -574,8 +595,8 @@ namespace OpenZ.Replay
 
         void TogglePlayback()
         {
-            if (!reading && selectedTick >= report.triggerTick) Seek(firstTick);
-            if (firstTick == report.triggerTick) return;
+            if (!CanReviewHistory) return;
+            if (!reading && selectedTick >= report.triggerTick) Seek(FirstReplayTick);
             reading = !reading;
         }
 

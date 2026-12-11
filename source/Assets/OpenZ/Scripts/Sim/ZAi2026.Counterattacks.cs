@@ -25,7 +25,7 @@ namespace OpenZ.Sim
             }
         }
 
-        readonly List<(ZObject Target, ZObject[] Members)> localCounterattacks = new(2);
+        readonly List<(ZObject Target, ZObject[] Members, double FinishBy)> localCounterattacks = new(2);
         readonly List<Counterfire> counterfire = new(6);
         readonly List<ZObject> counterattackOrders = new(3);
         double nextCounterattackSearch;
@@ -39,7 +39,7 @@ namespace OpenZ.Sim
         {
             for (int i = localCounterattacks.Count - 1; i >= 0; i--)
             {
-                var (target, members) = localCounterattacks[i];
+                var (target, members, finishBy) = localCounterattacks[i];
                 if (!EmergencyAtHome && Alive(target) && enemies.Contains(target))
                 {
                     counterfire.Clear();
@@ -47,11 +47,13 @@ namespace OpenZ.Sim
                         if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
                     if (TryCommitLocalCounterattack(target, out var refreshed, members))
                     {
-                        localCounterattacks[i] = (target, refreshed);
+                        localCounterattacks[i] = (target, refreshed, finishBy);
                         foreach (var unit in members)
                             if (!orders.IsReserved(unit.Id)) ReleaseLocalAttack(unit, target);
                         continue;
                     }
+                    if (world.Time < finishBy && KeepCommittedCounterfire(target, members, finishBy - world.Time))
+                        continue;
                 }
                 foreach (var unit in members) ReleaseLocalAttack(unit, target);
                 localCounterattacks.RemoveAt(i);
@@ -67,9 +69,51 @@ namespace OpenZ.Sim
                 foreach (var unit in units)
                     if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
                 if (!TryCommitLocalCounterattack(target, out var members)) continue;
-                localCounterattacks.Add((target, members));
+                localCounterattacks.Add((target, members, world.Time + CounterattackHorizon + 2.5));
                 return;
             }
+        }
+
+        bool KeepCommittedCounterfire(ZObject target, ZObject[] members, double remaining)
+        {
+            double damage = 0;
+            int supportedApproaches = 0;
+            counterattackOrders.Clear();
+            foreach (var unit in members)
+            {
+                if (!Alive(unit) || unit.Owner != team || !CanPlanUnit(unit) || unit.PathHeld ||
+                    !SalvageOrder(unit, target, WpMode.Attack) || !unit.CanAttackObject(target) ||
+                    !SafeShot(unit, target)) continue;
+                double launch = TimeToFire(unit, target, remaining, allowFinishingApproach: true,
+                    rangeMargin: CounterattackRangeMargin);
+                var (x, y) = FiringApproach(unit, target, CounterattackRangeMargin);
+                if (launch >= remaining) continue;
+                counterattackOrders.Add(unit);
+                bool newCrossfire = false;
+                foreach (var enemy in enemies)
+                {
+                    if (enemy == target || !enemy.IsUnit || enemy.Stunned ||
+                        !CanInterveneInDuel(enemy, unit, x, y, Math.Min(launch + .5, 2), 0)) continue;
+                    newCrossfire = true;
+                    break;
+                }
+                if (!newCrossfire) supportedApproaches++;
+                if (RouteDamage(unit, x, y, launch) >= unit.Health) continue;
+                double impact = launch + (unit.DamageIsMissile ?
+                    Math.Min(unit.RangeTo(target), ZAiGeometry.Distance(unit, target)) / Math.Max(1, unit.MissileSpeed) : 0);
+                if (impact >= remaining) continue;
+                damage += ExpectedCombatFirepower(unit, target) *
+                    Math.Min(remaining - impact + unit.AttackSpeed, TimeBeforeNeutralized(unit, target) + unit.AttackSpeed);
+                foreach (var follower in unit.Minions)
+                    if (Alive(follower) && !follower.Stunned && follower.CanAttackObject(target) &&
+                        follower.WithinAttackRadius(target) && SafeShot(follower, target))
+                        damage += ExpectedCombatFirepower(follower, target) * Math.Max(follower.AttackSpeed, remaining - impact);
+            }
+            // The committed pair already passed a joint risk check. Keep its approach
+            // through contact while it is still reachable and no other enemy can intervene.
+            if (supportedApproaches < 2 && damage < target.Health) return false;
+            foreach (var unit in counterattackOrders) orders.Reserve(unit.Id);
+            return true;
         }
 
         bool CounterattackInProgress(ZObject target)

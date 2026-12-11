@@ -14,6 +14,14 @@ namespace OpenZ
         internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
         internal const string DebugReplayLabel = "DEBUG REPLAY RECORDING", DebugReplayKey = "oz_vk_debug_record_replay";
         internal const string DebugReplayHelp = "Keep a rewindable clip for Debug reports. Diagnostic logs and the incident screenshot are still saved when off.";
+        internal const string PlayerBalancingLabel = "PLAYER BALANCING", SoloPlayerBalancingKey = "oz_vk_solo_player_balancing";
+        internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
+        internal const string PlayerBalancingHelp = "Balance the starting battlefield and apply any player adjustments.";
+        internal static bool SoloPlayerBalancing
+        {
+            get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, 0) != 0;
+            set { PlayerPrefs.SetInt(SoloPlayerBalancingKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
         internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;
         internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
         internal const string SkirmishMoveSpeed1996Key = "oz_vk_skirmish_move_speed_1996";

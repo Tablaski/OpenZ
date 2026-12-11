@@ -26,6 +26,7 @@ namespace OpenZ
         internal ZBotDifficulty SoloAi2026 { get; private set; }
         internal Multiplayer.DuelUnitPreset SoloUnitPreset { get; set; }
         internal bool SoloHeadStartSelected { get; private set; }
+        internal bool SoloPlayerBalancingApplied { get; private set; }
         [Tooltip("Easy / Medium / Hard: CPU handicap, the player's unit unlocks and the L02 head start. Hard = the Zod CPU and build lists, plus a missile cannon on each fort")]
         public GameDifficulty gameDifficulty = GameDifficulty.Hard;
         /// <summary>
@@ -64,6 +65,7 @@ namespace OpenZ
             liveKv = kv; liveV = vs; liveVersion = UnitView.LiveVersion; liveCount = Views.Count; LiveRebuilds++;
         }
         Collider ground;
+        internal Experimental.OzArcticV6.Ice ConvertedArcticIce { get; private set; }
         // share one layer; GroundY takes the topmost walkable surface, so units, rings and effects sit on the deck.
         public static int WalkLayer { get; private set; } = -1;
         int walkMask;
@@ -423,8 +425,10 @@ namespace OpenZ
             }
             World.EvilLastDefenseTeam = World.EvilFortDefenseEnabled && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
             Debug.Log($"[OpenZ] EvilZod (DV165): retry after a defeat {(ezRetry ? "yes" : "no")}, blue's last defense {(World.EvilLastDefenseTeam == Team.Blue ? "watched from 10:00" : "off")}");
-            if (!OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
-                (skirmish || skirmishMap?.Solo == true || ZAiDifficulty.IsModern(SoloAi2026)))
+            SoloPlayerBalancingApplied = OzBattleOptions.SoloPlayerBalancing &&
+                !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
+                (skirmish || skirmishMap?.Solo == true || ZAiDifficulty.IsModern(SoloAi2026));
+            if (SoloPlayerBalancingApplied)
             {
                 World.LimitModernBotStartingUnits();
                 World.BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: skirmish);
@@ -451,7 +455,18 @@ namespace OpenZ
             if (OzCity.Is(level) && !FindFirstObjectByType<OzWeather>()) new GameObject("OzWeather").AddComponent<OzWeather>();   // weather_l17_v1: night rain showers + thunder (view only, no sim change)
             if ((level == "L16" || World.Map.aiMap && World.Map.planet == "jungle") && !FindFirstObjectByType<OzJungleWeather>())
                 new GameObject("OzJungleWeather").AddComponent<OzJungleWeather>();
-            if (OzWinter.Is(level) && OzL10Weather.On && !FindFirstObjectByType<OzL10Weather>())
+            if (World.Map.aiMap && World.Map.planet == "arctic" && ground)
+            {
+                var terrain = ground.GetComponentInParent<Experimental.OzConversionTerrainV2>();
+                ConvertedArcticIce = terrain ? terrain.ArcticIce : null;
+                if (ConvertedArcticIce != null)
+                {
+                    Experimental.OzArcticV6.Dress(this);
+                    L07HutAnimals.TryAttach();
+                    DesertCritters.TryAttach();
+                }
+            }
+            if ((OzWinter.Is(level) || ConvertedArcticIce != null) && OzL10Weather.On && !FindFirstObjectByType<OzL10Weather>())
                 new GameObject("OzL10Weather").AddComponent<OzL10Weather>();
             if (World.IceLive && OzL10IceView.On && !FindFirstObjectByType<OzL10IceView>())
                 new GameObject("OzL10IceView").AddComponent<OzL10IceView>();

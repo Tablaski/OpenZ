@@ -24,7 +24,8 @@ namespace OpenZ.Sim
             ApplyFortDefense(rules.OpenZFortDefense);
             HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
-            if (officialMap)
+            bool applyPerPlayer = rules.PlayerBalancingEnabled && !officialMap;
+            if (!applyPerPlayer)
             {
                 for (int seat = 0; seat < rules.BuildPercent.Length; seat++) rules.BuildPercent[seat] = 100;
                 Array.Clear(rules.Extras, 0, rules.Extras.Length);
@@ -64,7 +65,8 @@ namespace OpenZ.Sim
                     else SetOwnerZod(unit, Team.Neutral, false);
                 }
             }
-            BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
+            if (rules.PlayerBalancingEnabled)
+                BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
             var mapVehicles = portfolioStartingVehicles?.Length == 4 ? portfolioStartingVehicles
                 .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)).ToArray() : Array.Empty<string>();
             for (int seat = 0; seat < skirmishAlliances.Length; seat++)
@@ -77,10 +79,11 @@ namespace OpenZ.Sim
                 if (mapVehicles.Length != 0 && fort != null) PlaceSkirmishStartingUnits(team, mapVehicles);
                 PlaceSkirmishStartingUnits(team, rules.Common);
             }
-            LimitModernBotStartingUnits();
-            for (int seat = 0; seat < skirmishAlliances.Length; seat++)
-                if (!closed.Contains(seat))
-                    PlaceSkirmishStartingUnits((Team)(seat + 1), rules.Extras.Skip(seat * 4).Take(4));
+            if (rules.PlayerBalancingEnabled) LimitModernBotStartingUnits();
+            if (applyPerPlayer)
+                for (int seat = 0; seat < skirmishAlliances.Length; seat++)
+                    if (!closed.Contains(seat))
+                        PlaceSkirmishStartingUnits((Team)(seat + 1), rules.Extras.Skip(seat * 4).Take(4));
 
             ResetZoneOwnagePercentages();
             UpdateSkirmishProduction(true);

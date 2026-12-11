@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 399b74c29769cb24587daffb18ca4942, type: 3}
+  m_Name: ArcticV6
+  m_EditorClassIdentifier: Assembly-CSharp::OpenZ.Experimental.OzArcticV6Assets
+  basalt: {fileID: 2100000, guid: 53644b6aa4cb15e46b37c51160f8d60b, type: 2}
+  iceWater: {fileID: 2100000, guid: ac05e4d429157e64c811b2fb2a9ba58a, type: 2}
+  tallMaterial: {fileID: 2100000, guid: aa827883726dccb438eed60b68d149fd, type: 2}
+  tallBMaterial: {fileID: 2100000, guid: 13f9cf6cfb6af0944addd32a26a8f1ad, type: 2}
+  smallMaterial: {fileID: 2100000, guid: 52c285ebbe3b44a42a57b0bdbf2f1341, type: 2}
+  iglooMaterial: {fileID: 2100000, guid: 284810e35c1600c4bb23423a979ec84d, type: 2}
+  boulderMaterial: {fileID: 2100000, guid: 8ab114b3b3e64c642b25bff0c345bdb1, type: 2}
+  snowDetail: {fileID: 2800000, guid: 251896445e2d853459bf1c791b336709, type: 3}
+  pineTall: {fileID: 919132149155446097, guid: 38660f573a2604648adc99d66e8b8b14, type: 3}
+  pineTallB: {fileID: 919132149155446097, guid: 473d486718743224d8dfca2d2cbc531b, type: 3}
+  pineSmall: {fileID: 919132149155446097, guid: 320a41a0dad61f34d9f690d3f27f1145, type: 3}
+  igloo: {fileID: 919132149155446097, guid: cc3ee03e394f7d14d92ca8bb8918811f, type: 3}
+  rimTall: {fileID: -3188870306428107232, guid: 53e1996d6ae9874448358b6cfeff99a5, type: 3}
+  rimSmall: {fileID: -5934592811197205280, guid: 074b5c0ad53947942962cd6d846fa745, type: 3}
+  rimBoulder: {fileID: 1673040522679422439, guid: 142150eb92e577f46939472775f6b878, type: 3}

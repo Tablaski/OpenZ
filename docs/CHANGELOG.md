@@ -8,6 +8,10 @@ AI 2026 supports tactical groups, grenade pickups and anticipation of enemy appr
 
 ## OpenZ-VK 1.6.12 (11 Dec 2026)
 
+- Solo + Multiplayer — Player Balancing starts off. Enable it to balance starting equipment and eligible AI starting forces, and to apply configured player adjustments in supported lobbies. Switch it off to keep the map's original neutral equipment and suspend those adjustments.
+- Solo — Match Start groups the opening settings. The Debug tab contains automatic recording and the Debug replay setting.
+- Multiplayer — Production rules and Player Balancing have separate tabs in the lobby.
+- AI Maps — The experimental Arctic V6 preview adds ice coverage and winter scenery to converted Arctic maps.
 - Solo + Multiplayer — After the opening, AI 2026 looks for flags it can take and leave safely, keeps viable fights, and compares nearby captures, threatened factories and opportunities to finish the game. It considers whether an enemy can respond before it commits to a building attack.
 - Solo + Multiplayer — AI 2026 distinguishes a confirmed move on a flag from an enemy merely passing nearby. When Zod expects to lose the flag, it can cancel the current build and queue just before capture. Bots are also more selective about reopening bridges and sending units to intercept stronger forces.
 - Solo + Multiplayer — With line of sight enabled, bots can shoot through a destructible obstruction by first clearing it, or wait if the enemy's incoming shot will open the line first.

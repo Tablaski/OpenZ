@@ -55,14 +55,19 @@ namespace OpenZ
         {
             if (!g || g.World == null) return false;
             int tx = Mathf.FloorToInt(x / 2f), ty = Mathf.FloorToInt(-z / 2f); var map = g.World.Map;
-            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height || map.ClassAt(tx, ty) != ZClass.Water) return false;
+            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+            if (g.ConvertedArcticIce != null)
+                return (map.ClassAt(tx, ty) is ZClass.Water or ZClass.DeepWater) && g.ConvertedArcticIce.At(tx, ty) < .15f;
+            if (map.ClassAt(tx, ty) != ZClass.Water) return false;
             float r = IceAt(x, z); return r >= 0f && r < 0.15f;
         }
         public static bool IceTile(ZGame g, float x, float z)
         {
             if (!g || g.World == null) return false;
             int tx = Mathf.FloorToInt(x / 2f), ty = Mathf.FloorToInt(-z / 2f); var map = g.World.Map;
-            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height || map.ClassAt(tx, ty) != ZClass.Water) return false;
+            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+            if (g.ConvertedArcticIce != null) return g.ConvertedArcticIce.At(tx, ty) >= .3f;
+            if (map.ClassAt(tx, ty) != ZClass.Water) return false;
             return IceAt(x, z) >= 0.3f;
         }
 
@@ -341,7 +346,8 @@ namespace OpenZ
             var picked = new List<Vector2>();
             var aims = new List<Vector2>();
             foreach (var o in g.World.Objects) if (o.Kind == ZKind.MapItem && (o.Type == "map_object2" || o.Type == "map_object3")) aims.Add(new Vector2((o.LocX >> 4) * 2 + 1, -((o.LocY >> 4) * 2 + 1)));
-            if (aims.Count == 0) aims.Add(new Vector2(90f, -110f));
+            if (aims.Count == 0) aims.Add(g.ConvertedArcticIce == null
+                ? new Vector2(90f, -110f) : new Vector2(w * .5f, -h * .5f));
             bool Free(int cx, int cz, int r) { for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { int x = cx + i, z = cz + j; if (x < 0 || z < 0 || x >= w || z >= h || !mask[z * w + x]) return false; } return true; }
             foreach (var a in aims)
             {
@@ -378,9 +384,12 @@ namespace OpenZ
         {
             if (!saved) { saved = true; tPerch = perches; tCircle = circles; tHome = home; tStart = startPerched; }
             perches = tPerch; circles = tCircle; home = tHome; startPerched = tStart;
-            if (!Terns || !On || !OzWinter.Is(level) || !g || g.World == null) return false;
+            if (!Terns || !On || !Experimental.OzArcticV6.WinterLife(g) || g.World == null) return false;
             var map = g.World.Map;
             var aims = new[] { new Vector2(90f, -50f), new Vector2(150f, -160f), new Vector2(30f, -150f) };
+            if (g.ConvertedArcticIce != null)
+                for (int i = 0; i < aims.Length; i++)
+                    aims[i] = Vector2.Scale(aims[i], new Vector2(map.width / 90f, map.height / 110f));
             var cs = new List<Vector3>(); var ps = new List<Vector4>();
             foreach (var a in aims)
             {
@@ -391,7 +400,9 @@ namespace OpenZ
                         var c = new Vector2(tx * 2 + 1, -(ty * 2 + 1)); float d = (c - a).sqrMagnitude;
                         if (d < bd && OpenWater(g, c.x, c.y)) { bd = d; best = c; }
                     }
-                if (bd < 60f * 60f) cs.Add(new Vector3(best.x, best.y, 12f));
+                if (bd < 60f * 60f && (g.ConvertedArcticIce == null ||
+                    !cs.Exists(c => (new Vector2(c.x, c.y) - best).sqrMagnitude < 24f * 24f)))
+                    cs.Add(new Vector3(best.x, best.y, 12f));
             }
             if (cs.Count == 0) return false;
             var dirs = new[] { new Vector2Int(0, 1), new Vector2Int(0, -1), new Vector2Int(1, 0), new Vector2Int(-1, 0) };

@@ -82,6 +82,7 @@ namespace OpenZ
         /// <summary>Reads the map ground's shore picture back once (the same texture and decode the snow shader draws the shore line from).</summary>
         bool PenShoreLoad()
         {
+            if (game.ConvertedArcticIce != null) return false;
             if (shoreTried) return shoreD != null; shoreTried = true;
             Material m = null;
             foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))

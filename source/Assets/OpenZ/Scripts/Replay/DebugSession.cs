@@ -446,8 +446,7 @@ namespace OpenZ.Replay
             var duel = world.DuelConfiguration;
             var skirmish = world.DebugSkirmishRules;
             bool solo = duel == null && !world.Map.skirmish;
-            bool balancingAvailable = duel?.SupportsPlayerBalancing ??
-                (skirmish != null && OzAiMapCatalog.FindOfficialMap(game.level) == null);
+            bool balancingAvailable = duel != null || skirmish != null || solo;
             var tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks);
             var robots = world.BehaviorProfile(ZBehaviorFamily.Robots);
             var customStats = world.CustomStatsInUse;
@@ -487,9 +486,7 @@ namespace OpenZ.Replay
                 fortDefense = world.OpenZFortDefense is bool openZ ? DuelRules.FortDefenseName(openZ) : null,
                 replaceFortTurrets = world.ReplaceFortTurrets,
                 playerBalancingAvailable = balancingAvailable,
-                playerBalancingEnabled = duel?.AppliesPlayerBalancing ?? (skirmish != null &&
-                    (skirmish.BuildPercent.Any(percent => percent != 100) || skirmish.Extras.Any(unit => !string.IsNullOrEmpty(unit)) ||
-                    skirmish.AiIdleSeconds.Any(seconds => seconds > 0) || skirmish.AiFactoryCapture.Any(mode => mode > 0))),
+                playerBalancingEnabled = duel?.PlayerBalancingEnabled ?? skirmish?.PlayerBalancingEnabled ?? game.SoloPlayerBalancingApplied,
                 smootherPathing = ZWorld.PathV3Deviation, friendlyUnitsOverlap = ZWorld.FriendsOverlap,
                 fastUnitsOvertake = ZWorld.OvertakeDeviation, enemyStrikeGroups = ZWorld.StrikeGroupDeviation,
                 highGroundRange = ZWorld.HighGroundDeviation, lavaBurnsRobots = ZWorld.LavaDeviation,

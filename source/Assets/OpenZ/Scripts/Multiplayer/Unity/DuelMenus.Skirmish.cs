@@ -75,8 +75,9 @@ namespace OpenZ.Multiplayer
                 initialRules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey);
                 initialRules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, 0) != 0;
                 initialRules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
+                initialRules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.SkirmishPlayerBalancingKey, 0) != 0;
                 if (initialRules.DisableMoveSpeed1996 || initialRules.OpenZFortDefense || initialRules.ReplaceFortTurrets ||
-                    initialRules.HowitzerUnprecision != HowitzerSpread.Off)
+                    initialRules.HowitzerUnprecision != HowitzerSpread.Off || initialRules.PlayerBalancingEnabled)
                     localSkirmish.SetRules(LocalSkirmishHost, initialRules);
                 SelectSkirmishMap(initial, initial.Starts);
             }
@@ -90,7 +91,7 @@ namespace OpenZ.Multiplayer
             skirmishTeamViewport = null;
             var map = OzAiMapCatalog.FindSkirmishMap(localSkirmish.Map);
             var rules = localSkirmish.Rules;
-            string[] tabs = { "MAP & TEAMS", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER BALANCING", "BATTLE RULES" };
+            string[] tabs = { "MAP & TEAMS", "STARTING ARMIES", "PRODUCTION", "PLAYER BALANCING", "BATTLE RULES" };
             for (int i = 0; i < tabs.Length; i++)
             {
                 int tab = i;

@@ -34,7 +34,8 @@ namespace OpenZ.Multiplayer
             add("Robot factory maximum tech", Tech(current.RobotTech), Tech(next.RobotTech));
             add("Radar loss", current.RadarLoss, next.RadarLoss);
             add("Shared build duration", current.Common.BuildDuration, next.Common.BuildDuration);
-            add("Player balancing", current.HandicapEnabled, next.HandicapEnabled);
+            add("Player balancing", current.PlayerBalancingEnabled, next.PlayerBalancingEnabled);
+            add("Use individual adjustments", current.HandicapEnabled, next.HandicapEnabled);
             add("Player balancing team", current.HandicapSlot == 0 ? "RED" : "BLUE", next.HandicapSlot == 0 ? "RED" : "BLUE");
             add("Player balancing build duration", current.Handicap.BuildDuration, next.Handicap.BuildDuration);
             add("AI Help idle delay (seconds, 0 = off)", current.AiIdleSeconds, next.AiIdleSeconds);

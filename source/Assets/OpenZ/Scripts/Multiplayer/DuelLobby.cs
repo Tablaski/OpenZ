@@ -69,9 +69,10 @@ namespace OpenZ.Multiplayer
             var turrets = FortTurretsFor(seat); turrets[mount] = type;
             if (seat == 0) RedFortTurrets = turrets; else BlueFortTurrets = turrets;
         }
+        public bool PlayerBalancingEnabled;
         public bool HandicapEnabled;
         internal bool SupportsPlayerBalancing => OzAiMapCatalog.FindOfficialMap(Map) == null;
-        internal bool AppliesPlayerBalancing => HandicapEnabled && SupportsPlayerBalancing;
+        internal bool AppliesPlayerBalancing => PlayerBalancingEnabled && HandicapEnabled && SupportsPlayerBalancing;
         public int HandicapSlot;
         public int AiIdleSeconds;
         public bool AiManageProduction, AiCancelProduction;
@@ -165,7 +166,7 @@ namespace OpenZ.Multiplayer
         {
             if (slot != 0 && slot != 1) throw new ArgumentOutOfRangeException(nameof(slot));
             if (!HandicapEnabled) Handicap = new DuelArmySettings { BuildDuration = Common.BuildDuration };
-            HandicapSlot = slot; HandicapEnabled = true;
+            HandicapSlot = slot; HandicapEnabled = true; PlayerBalancingEnabled = true;
         }
         public DuelArmySettings EffectiveFor(int slot)
         {
@@ -189,7 +190,8 @@ namespace OpenZ.Multiplayer
             NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
             RadarLoss = RadarLoss,
             AiIdleSeconds = AiIdleSeconds, AiManageProduction = AiManageProduction, AiCancelProduction = AiCancelProduction,
-            Common = Common.Copy(), Handicap = Handicap.Copy(), HandicapEnabled = HandicapEnabled, HandicapSlot = HandicapSlot,
+            Common = Common.Copy(), Handicap = Handicap.Copy(), PlayerBalancingEnabled = PlayerBalancingEnabled,
+            HandicapEnabled = HandicapEnabled, HandicapSlot = HandicapSlot,
             RedFortTurrets = RedFortTurrets == null ? null : (string[])RedFortTurrets.Clone(),
             BlueFortTurrets = BlueFortTurrets == null ? null : (string[])BlueFortTurrets.Clone(),
             TankDynamics = TankDynamics, RobotDynamics = RobotDynamics, UnitPreset = UnitPreset, AllowedUnits = new List<string>(AllowedUnits),

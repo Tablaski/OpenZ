@@ -219,6 +219,7 @@ namespace OpenZ.Experimental
                     frost = Mathf.Lerp(wetSnow * .53f, frost, Mathf.Clamp01(lakeIce * 3));
                 }
                 if (IsPaletteV5) gravel = Color.Lerp(new Color(.27f, .28f, .29f), new Color(.41f, .43f, .45f), grain);
+                if (IsPaletteV6) gravel = Color.Lerp(new Color(.40f, .40f, .40f), new Color(.59f, .60f, .62f), grain);
                 var color = Color.Lerp(Color.Lerp(snow, ice, frost * .85f), gravel,
                     roadWeight * (IsPaletteV5 ? .98f : .83f + stones * .17f));
                 albedo[row * w + col] = color;
@@ -291,6 +292,19 @@ namespace OpenZ.Experimental
             water.SetFloat("_GlintThreshold",.28f);
             water.SetFloat("_GlintSparsity",.40f);
             water.SetFloat("_Refraction",.055f);
+        }
+
+        static void ArcticOpenWaterV6(Material water)
+        {
+            // The converted bed is shallower than the authored lake bed. Use the same
+            // blue colour stops with less refraction and bottom light in the open pool.
+            water.SetFloat("_Clarity", .10f);
+            water.SetFloat("_Refraction", .016f);
+            water.SetFloat("_RippleStrengthA", .19f);
+            water.SetFloat("_RippleStrengthB", .10f);
+            water.SetFloat("_CausticsStrength", .035f);
+            water.SetFloat("_FoamWidth", .04f);
+            water.SetColor("_FoamColor", new Color(.77f, .85f, .91f, .18f));
         }
 
     }

@@ -77,6 +77,7 @@ Shader "OpenZ/WaterV4"
         _Refraction ("Refraction (m of bed shift at full ripple slope)", Range(0, 0.5)) = 0.12
         [Header(Level 10 ice kit l10_u3)] [Toggle(_WATER_L10_ICE)] _L10Ice ("Level 10 ice (mask R over 0.15 = ice)", Float) = 0
         [NoScaleOffset] _L10IceMask ("Ice mask (L10_ice_mask: R thickness, G crack density, B dust), environment frame", 2D) = "black" {}
+        [HideInInspector] _OzAiIceRect ("Converted ice frame", Vector) = (0,0,0,0)
         [NoScaleOffset] _L10IceNormal ("Ice normal (T_Ice_Normal, 2 m tile)", 2D) = "bump" {}
         [NoScaleOffset] _L10IceWide ("Wide cracks (T_IceCracks_Wide, 24 m tile)", 2D) = "black" {}
         [NoScaleOffset] _L10IceFine ("Fine cracks (T_IceCracks_Fine, 16 m tile)", 2D) = "black" {}
@@ -223,6 +224,7 @@ Shader "OpenZ/WaterV4"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
+            float4 _OzAiIceRect;
             half4 _ShallowColor; half4 _MidColor; half4 _DeepColor; half _DeepPatch; half4 _DeepPatchColor; float _DeepPatchScale;
             float _ShelfWidth; float _ShelfScale; float _MidDepth; float _DeepDepth; float _Clarity; half _OpacityMax;
             half4 _BedTintShallow; half4 _BedTint; half _BedTintGain; half _BedTintMaxLum; float _BedTintDepth; float4 _Absorption;

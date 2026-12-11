@@ -128,8 +128,15 @@ namespace OpenZ.Multiplayer.Editor
             var rules = DuelRuntime.Defaults("L02"); rules.EnableHandicap(1); rules.Handicap.StartingUnits.Add("heavy");
             lobby.ChangeRules(0, rules);
             var read = JsonUtility.FromJson<DuelLobbyData>(JsonUtility.ToJson(DuelLobbyData.From(lobby))).ReadRules();
-            if (!read.HandicapEnabled || read.HandicapSlot != 1 || read.Handicap.StartingUnits.Count != rules.Handicap.StartingUnits.Count)
+            if (!read.PlayerBalancingEnabled || !read.HandicapEnabled || read.HandicapSlot != 1 ||
+                read.Handicap.StartingUnits.Count != rules.Handicap.StartingUnits.Count)
                 throw new Exception("Unity lobby serialization loses the optional handicap.");
+            read.PlayerBalancingEnabled = false;
+            lobby.ChangeRules(0, read);
+            var disabled = JsonUtility.FromJson<DuelLobbyData>(JsonUtility.ToJson(DuelLobbyData.From(lobby))).ReadRules();
+            if (disabled.PlayerBalancingEnabled || !disabled.HandicapEnabled ||
+                !disabled.EffectiveFor(1).StartingUnits.SequenceEqual(disabled.EffectiveFor(0).StartingUnits))
+                throw new Exception("Unity lobby serialization applies a disabled player adjustment.");
             rules.SetUnitAllowed(ZBigTanks.Bizon, false);
             lobby.ChangeRules(0, rules);
             read = JsonUtility.FromJson<DuelLobbyData>(JsonUtility.ToJson(DuelLobbyData.From(lobby))).ReadRules();

@@ -299,7 +299,15 @@ half3 OzL10SlabCracksFx(float2 xz, half3 ice, half3 lit, float2 off)
     ice = lerp(ice, min(kL10OpenWater * lit * 1.6, ice), wetK * 0.7);
     return ice;
 }
-half4 OzL10IceMask(float2 xz) { half4 m = SAMPLE_TEXTURE2D(_L10IceMask, sampler_L10IceMask, (xz - kL10IceEnv.xy) * kL10IceEnv.zw); OzL10SlabMask(xz, m); return m; }   // 1.6 kit l10_ice: + the broken / refreezing slabs
+half4 OzL10IceMask(float2 xz)
+{
+    bool converted = _OzAiIceRect.z > 0;
+    float4 rect = converted ? _OzAiIceRect : kL10IceEnv;
+    float2 uv = (xz - rect.xy) * rect.zw;
+    half4 m = SAMPLE_TEXTURE2D(_L10IceMask, sampler_L10IceMask, converted ? clamp(uv, 0.001, 0.999) : uv);
+    if (!converted) OzL10SlabMask(xz, m);
+    return m;
+}
 // the mask edge is angular (0.05 m softening in the picture): ice where R > 0.15
 half OzL10IceCover(half4 m) { return (half)smoothstep(0.12, 0.17, m.r); }
 // 1.6 kit l10_u2 round 4 (critic round 3: dark tile-stepped patches on the ice at the crossings): where the map ground mesh has holes the

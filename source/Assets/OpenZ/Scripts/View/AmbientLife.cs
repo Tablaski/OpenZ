@@ -1509,7 +1509,7 @@ namespace OpenZ
         void Sound(string id, Vector3 p, float vol, int emitter)
         {
             if (!playSounds) return;
-            if (id == SndGullCall && OzWinter.Is(level)) id = OzL10Life.TernCall;   // 1.6 kit l10_u7u8: the tern's cry
+            if (id == SndGullCall && Experimental.OzArcticV6.WinterLife(game)) id = OzL10Life.TernCall;   // 1.6 kit l10_u7u8: the tern's cry
             if (AudioEvent != null) { AudioEvent(id, p, vol); return; }
             var au = CombatAudio.I; if (!au) return;
             string[] names;

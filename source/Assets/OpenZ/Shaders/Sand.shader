@@ -46,6 +46,8 @@ Shader "OpenZ/Sand"
         [NoScaleOffset][Normal] _ArcticSnowNormal ("Arctic snow normal", 2D) = "bump" {}
         [NoScaleOffset] _ArcticSnowMask ("Arctic snow mask (G occlusion, A smoothness)", 2D) = "white" {}
         [HideInInspector] _ArcticSnowParams ("Arctic snow enabled, tiles per metre, normal strength", Vector) = (0,.125,.55,0)
+        [NoScaleOffset] _OzArcticDetail ("OpenZ 1.6 Arctic snow detail", 2D) = "gray" {}
+        [HideInInspector] _OzArcticV6 ("Arctic V6", Float) = 0
         [HideInInspector] _OzCraterRole ("Deformable terrain: 0 none, 1 ground cut under craters (MPB on TER_Ground), 2 crater patch", Float) = 0
         [HideInInspector][NoScaleOffset] _OzCraterDecal ("Deformable terrain: crater decal (UV1)", 2D) = "gray" {}
         [HideInInspector] _OzCraterDecalMul ("Deformable terrain: decal is 2x multiply (linear) instead of straight alpha", Float) = 1
@@ -66,6 +68,7 @@ Shader "OpenZ/Sand"
             float _OzAiTerrainProfile;
             float _OzAiTerrainV5;
             float4 _ArcticSnowParams;
+            float _OzArcticV6;
         CBUFFER_END
         float4 _OzCraters[12]; float _OzCraterCount;
         void OZCraterClip(float3 positionWS)
@@ -114,6 +117,7 @@ Shader "OpenZ/Sand"
             TEXTURE2D(_ArcticSnowColor); SAMPLER(sampler_ArcticSnowColor);
             TEXTURE2D(_ArcticSnowNormal);
             TEXTURE2D(_ArcticSnowMask);
+            TEXTURE2D(_OzArcticDetail);
             TEXTURE2D(_OzCraterDecal); SAMPLER(sampler_OzCraterDecal);
 
             // raw SDF texel (0.5 = edge): x = road, y = dash (mode 1) or plate weight 0..1 (mode 2), z = road markings (mode 3)
@@ -366,6 +370,14 @@ Shader "OpenZ/Sand"
                         float brokenIce = 4 * iceGlaze * (1 - iceGlaze) * smoothstep(.11,.60,field.g);
                         float rimGrain = V5Noise(w * 6.2) * V5Resolved(ozPxm,6.2);
                         albedo = lerp(albedo,half3(.27,.43,.51),brokenIce * (.18 + .25 * rimGrain));
+                        if (_OzArcticV6 > .5)
+                        {
+                            float grit = SAMPLE_TEXTURE2D(_OzArcticDetail, sampler_ArcticSnowColor, w * .25).r;
+                            float resolved = 1 - smoothstep(.10,.42,ozPxm);
+                            float road = smoothstep(.25,.65,field.r);
+                            albedo *= lerp(1, .84 + grit * .36, resolved * (1 - iceGlaze));
+                            albedo = lerp(albedo, albedo * half3(.88,.94,1.02), (1 - road) * (1 - iceGlaze) * .55);
+                        }
                     }
                     else materialHeight = OZAiV5Surface(albedo,w,ozPxm,_OzAiTerrainProfile,field.r,field.a);
                 }

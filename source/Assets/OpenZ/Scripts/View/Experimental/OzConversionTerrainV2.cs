@@ -19,6 +19,8 @@ namespace OpenZ.Experimental
         public bool IsPaletteV3 { get; private set; }
         public bool IsPaletteV4 { get; private set; }
         public bool IsPaletteV5 { get; private set; }
+        public bool IsPaletteV6 { get; private set; }
+        internal OzArcticV6.Ice ArcticIce { get; private set; }
 
         const int Apron = 24;
         const float WaterLevel = -.33f;
@@ -63,9 +65,12 @@ namespace OpenZ.Experimental
             IsPaletteV4 = useV4;
             IsPaletteV5 = useV4 && (RuntimeGrid != null || OzAiTerrainV5.Active);
             bool arcticV5 = IsPaletteV5 && map.planet == "arctic";
+            var arcticKit = arcticV5 && !generatedMap ? OzArcticV6.For(map) : null;
+            IsPaletteV6 = arcticKit != null;
             bool desertV5 = IsPaletteV5 && map.planet == "desert";
             bool clearHardBridgeShoulders = IsPaletteV5 && map.planet is "arctic" or "desert" or "volcanic";
             var waterUnderBridge = render ? BridgeWater(map, desertV5) : null;
+            ArcticIce = IsPaletteV6 ? new OzArcticV6.Ice(map, waterUnderBridge) : null;
             var bridgeClearance = useV4 ? OzAiTerrainV4.Bridges(map) : System.Array.Empty<OzAiTerrainV4.Bridge>();
             var ridges = useV4 ? OzAiTerrainV4.StraightRidges(map) : null;
             var terraces = useV4 && map.planet == "jungle" ? new OzJungleTerracesV4(map) : null;
@@ -123,7 +128,13 @@ namespace OpenZ.Experimental
                 surfaceGround.name = map.planet + " palette V4";
             }
             var rockFace = map.planet == "jungle" ? surfaceGround
-                : map.planet == "volcanic" && !useV4 ? cliff : TiledRock(cliff, useV4);
+                : map.planet == "volcanic" && !useV4 ? cliff : TiledRock(arcticKit ? arcticKit.basalt : cliff, useV4);
+            if (arcticKit)
+            {
+                surfaceGround.SetTexture("_OzArcticDetail", arcticKit.snowDetail);
+                surfaceGround.SetFloat("_OzArcticV6", 1);
+                rockFace.SetFloat("_TriScale", .09f);
+            }
             var floor = map.planet == "jungle" ? surfaceGround
                 : map.planet == "volcanic" ? pit : TiledRock(pit, useV4);
             if (IsPaletteV5)
@@ -151,14 +162,15 @@ namespace OpenZ.Experimental
                 ? new[] { surfaceGround, rockFace, floor, CityBorderConcrete() }
                 : new[] { surfaceGround, rockFace, floor };
             if (incremental) yield return .87f;
-            BuildWater(map, useV4, arcticEdges, waterUnderBridge);
+            BuildWater(map, useV4, arcticEdges, waterUnderBridge, arcticKit);
+            if (arcticKit) OzArcticV6.BuildRim(map, arcticKit, transform, Height);
             if (cityV5) BuildCityBorderRuins(map, Height);
             if (IsPaletteV5 && map.planet == "volcanic")
             {
                 SeatVolcanicLandmarks(map, Height);
                 BuildVolcanicVents(map, Height, bridgeClearance);
             }
-            string profile = IsPaletteV5 ? "V5" : IsPaletteV4 ? "V4" : IsPaletteV3 ? "V3" : "V2";
+            string profile = IsPaletteV6 ? "V6" : IsPaletteV5 ? "V5" : IsPaletteV4 ? "V4" : IsPaletteV3 ? "V3" : "V2";
             float shaderProfile = surfaceGround.HasProperty("_OzAiTerrainProfile") ? surfaceGround.GetFloat("_OzAiTerrainProfile") : 0;
             Debug.Log($"[AI map terrain] {mapId} {profile}, {surfaceGround.shader.name}, shader profile {shaderProfile}");
             if (terraces?.HasTerraces == true) SeatTerraceViews();
@@ -406,7 +418,7 @@ namespace OpenZ.Experimental
             return material;
         }
 
-        void BuildWater(ZMapData map, bool useV4, ArcticEdges arcticEdges, bool[] underDeck)
+        void BuildWater(ZMapData map, bool useV4, ArcticEdges arcticEdges, bool[] underDeck, OzArcticV6Assets arcticKit)
         {
             var vertices = new List<Vector3>();
             var indices = new List<int>();
@@ -434,12 +446,25 @@ namespace OpenZ.Experimental
             var surface = new GameObject("WAT_Converted", typeof(MeshFilter), typeof(MeshRenderer));
             surface.transform.SetParent(transform, false);
             surface.GetComponent<MeshFilter>().sharedMesh = mesh;
-            var look = new Material(water);
+            var look = new Material(arcticKit ? arcticKit.iceWater : water);
             // The original current map is tied to the reference scene's dimensions and river.
             look.DisableKeyword("_WATER_FLOWMAP");
             if (look.HasProperty("_UseFlowMap")) look.SetFloat("_UseFlowMap", 0);
-            if (useV4 && map.planet == "arctic") ArcticWaterLook(look);
-            if (arcticEdges != null) ArcticOpenWaterV5(look);
+            if (arcticKit)
+            {
+                // The authored bed and flow point at The Wall. Keep the tiled ice, water and
+                // bed detail, and use the north-up ice coverage for this map.
+                look.DisableKeyword("_WATER_BEDMAP");
+                ArcticOpenWaterV6(look);
+                ArcticIce.Bind(look, generated);
+                Debug.Log($"[AI map Arctic V6] {mapId}: {ArcticIce.FrozenCount} frozen water tiles, " +
+                    $"mask {(ArcticIce.Authored ? "The Wall 1.6" : "converted")}");
+            }
+            else
+            {
+                if (useV4 && map.planet == "arctic") ArcticWaterLook(look);
+                if (arcticEdges != null) ArcticOpenWaterV5(look);
+            }
             generated.Add(look);
             surface.GetComponent<MeshRenderer>().sharedMaterial = look;
             if (IsPaletteV5 && map.planet == "city") BuildCityOutfalls(map);

@@ -12,6 +12,7 @@ namespace OpenZ.Multiplayer
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne, DisableMoveSpeed1996, OpenZFortDefense;
         public bool ReplaceFortTurrets;
+        public bool PlayerBalancingEnabled;
         public HowitzerSpread HowitzerUnprecision;
         public RadarLossRule RadarLoss;
         public bool CustomRoster, CustomClassicMissileLauncher, SwapPresetMissileLauncher, UseHeavy1996;

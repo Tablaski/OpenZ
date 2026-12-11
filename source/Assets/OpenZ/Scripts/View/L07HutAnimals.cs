@@ -125,7 +125,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || !(OzVolcanic.Is(ZGame.I.level) || Penguins && OzWinter.Is(ZGame.I.level)) || FindFirstObjectByType<L07HutAnimals>()) return;   // 1.6 kit l10_u3
+            if (!AutoBoot || !ZGame.I || !(OzVolcanic.Is(ZGame.I.level) || Penguins && Experimental.OzArcticV6.WinterLife(ZGame.I)) || FindFirstObjectByType<L07HutAnimals>()) return;
             new GameObject("L07HutAnimals").AddComponent<L07HutAnimals>();
         }
 
@@ -134,8 +134,8 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || !(OzVolcanic.Is(game.level) || Penguins && OzWinter.Is(game.level))) { enabled = false; return; }   // 1.6 kit l10_u3
-            bool winter = OzWinter.Is(game.level);
+            if (!game || game.World == null || !(OzVolcanic.Is(game.level) || Penguins && Experimental.OzArcticV6.WinterLife(game))) { enabled = false; return; }
+            bool winter = Experimental.OzArcticV6.WinterLife(game);
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("L07HutAnimals_Root").transform; root.SetParent(transform, false);
             Out = CameOut = WentHome = Ran = Looked = Killed = 0; Missing.Clear();
@@ -198,11 +198,21 @@ namespace OpenZ
                 {
                     if (map.ClassAt(tx, ty) != ZClass.Ground || !game.World.Path.TilePassable(tx, ty, true)) continue;
                     int w = 0;
-                    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) if (map.ClassAt(tx + dx, ty + dy) == ZClass.Water) w++;
+                    for (int dy = -2; dy <= 2; dy++)
+                    for (int dx = -2; dx <= 2; dx++)
+                    {
+                        bool wet = game.ConvertedArcticIce != null
+                            ? OzL10Life.OpenWater(game, (tx + dx) * 2 + 1, -((ty + dy) * 2 + 1))
+                            : map.ClassAt(tx + dx, ty + dy) == ZClass.Water;
+                        if (wet) w++;
+                    }
                     if (w >= 7 && w <= 16) cand.Add(new Vector2Int(tx, ty));
                 }
             var picked = new List<Vector3>();
             var aims = new[] { new Vector3(90f, 0f, -50f), new Vector3(150f, 0f, -60f), new Vector3(30f, 0f, -70f), new Vector3(90f, 0f, -165f), new Vector3(150f, 0f, -160f), new Vector3(30f, 0f, -150f) };
+            if (game.ConvertedArcticIce != null)
+                for (int i = 0; i < aims.Length; i++)
+                    aims[i] = Vector3.Scale(aims[i], new Vector3(map.width / 90f, 1, map.height / 110f));
             foreach (var aim in aims)
             {
                 Vector3 best = Vector3.zero; float bd = float.MaxValue; int bt = -1;

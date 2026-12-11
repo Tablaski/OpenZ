@@ -82,7 +82,7 @@ namespace OpenZ.Multiplayer
             var bots = hosted?.Bots ?? joined.Bots.Select(bot => new RoomBot(bot.Position, bot.Alliance, bot.Difficulty, bot.Name)).ToArray();
             var closed = hosted?.ClosedPositions ?? joined.Closed;
             var local = people.First(person => person.Local);
-            string[] tabs = { "MAP", "STARTING ARMIES", "BALANCING OPTIONS", "PLAYER BALANCING", "BATTLE RULES" };
+            string[] tabs = { "MAP", "STARTING ARMIES", "PRODUCTION", "PLAYER BALANCING", "BATTLE RULES" };
             for (int i = 0; i < tabs.Length; i++)
             {
                 int tab = i;
@@ -132,7 +132,8 @@ namespace OpenZ.Multiplayer
 
             onlinePlayerAnchor = null; onlineMenuPerson = null;
             DrawOnlineRoster(map.Starts, people, bots, closed, rules.FreeForAll, editable, map.IsOfficial);
-            DrawOnlineChat(roomTab == 4 && !rules.FreeForAll ? 53 : 0);
+            bool expandedOptions = roomTab == 4 && !rules.FreeForAll || roomTab == 3 && rules.PlayerBalancingEnabled && !map.IsOfficial;
+            DrawOnlineChat(expandedOptions ? 53 : 0);
             Button(root, "LEAVE LOBBY", 60, 998, 216, Leave);
             int active = people.Count(person => person.Seat >= 0);
             int ready = people.Count(person => person.Ready && person.Seat >= 0);
@@ -494,9 +495,9 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        static bool HasPlayerBalancing(SkirmishRules rules, int seat) => rules.BuildPercent[seat] != 100 ||
-            rules.AiIdleSeconds[seat] != 0 || rules.AiFactoryCapture[seat] != 0 ||
-            rules.Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit));
+        static bool HasPlayerBalancing(SkirmishRules rules, int seat) => rules.PlayerBalancingEnabled &&
+            (rules.BuildPercent[seat] != 100 || rules.AiIdleSeconds[seat] != 0 || rules.AiFactoryCapture[seat] != 0 ||
+                rules.Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit)));
 
         static readonly ZBotDifficulty[] LobbyBotDifficulties = { ZBotDifficulty.Easy, ZBotDifficulty.Normal, ZBotDifficulty.Hard };
 
@@ -1046,7 +1047,7 @@ namespace OpenZ.Multiplayer
 
         void DrawRoomBalance(SkirmishRules rules, bool editable, Action<SkirmishRules> save)
         {
-            var panel = Panel("BALANCING OPTIONS", 60, 185, 1092, 568);
+            var panel = Panel("PRODUCTION", 60, 185, 1092, 568);
             var territory = Section("TERRITORY CONSTRUCTION TIME CAP", 65);
             Label(territory, "Holding flags speeds up production. The cap limits how much time flags can save.", 17, 50, 977, 17, OzUi.Ink);
             var territoryExample = Label(territory, "", 17, 149, 977, 16, OzUi.Muted);
@@ -1095,10 +1096,14 @@ namespace OpenZ.Multiplayer
 
         void DrawOnlinePlayerBalancing(OnlinePerson[] people, RoomBot[] bots, SkirmishRules rules, bool editable, bool officialMap)
         {
-            var panel = Panel("PLAYER BALANCING", 60, 185, 1092, 568);
+            var panel = Panel(OzBattleOptions.PlayerBalancingLabel, 60, 185, 1092,
+                rules.PlayerBalancingEnabled && !officialMap ? 628 : 167);
+            BuildPlayerBalancingSwitch(panel, 30, 65, 851, rules.PlayerBalancingEnabled, editable,
+                enabled => { rules.PlayerBalancingEnabled = enabled; R.SetRoomRules(rules); });
+            if (!rules.PlayerBalancingEnabled) return;
             if (officialMap)
             {
-                Label(panel, PlayerBalancingUnavailable, 30, 81, 1000, 20, OzUi.Muted);
+                Label(panel, PlayerBalancingUnavailable, 30, 128, 1000, 20, OzUi.Muted);
                 return;
             }
             var roster = people.Where(person => person.Seat >= 0).Select(person => (person.Seat, person.Name, person.Team, Bot: false))
@@ -1108,40 +1113,40 @@ namespace OpenZ.Multiplayer
             if (!roster.Any(member => member.Seat == onlinePlayerSeat)) onlinePlayerSeat = roster[0].Seat;
             int selected = onlinePlayerSeat;
             DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Name, member.Bot)).ToArray(),
-                rules, selected, seat => { PauseHostSetup(); onlinePlayerSeat = seat; dirty = true; });
+                rules, selected, seat => { PauseHostSetup(); onlinePlayerSeat = seat; dirty = true; }, 127);
             var chosen = roster.Single(member => member.Seat == selected);
-            Label(panel, $"{chosen.Name} · Fort {selected + 1} · Team {chosen.Team + 1}", 24, 170, 600, 22, OzUi.Ink);
+            Label(panel, $"{chosen.Name} · Fort {selected + 1} · Team {chosen.Team + 1}", 24, 232, 600, 22, OzUi.Ink);
             bool hasHelp = rules.AiIdleSeconds[selected] > 0 || rules.AiFactoryCapture[selected] > 0;
-            Button(panel, hasHelp ? "AI HELP · ON" : "AI HELP · OFF", 600, 156, 224, () =>
+            Button(panel, hasHelp ? "AI HELP · ON" : "AI HELP · OFF", 600, 218, 224, () =>
             {
                 onlineAiIdle = rules.AiIdleSeconds[selected];
                 onlineAiCapture = rules.AiFactoryCapture[selected];
                 onlineRoleRevision = R.HostedRoom?.Revision ?? 0;
                 OpenOnlinePopup(OnlinePopup.AiHelp);
             }, primary: hasHelp, height: 37);
-            Button(panel, "RESET TO STANDARD", 834, 156, 232, () =>
+            Button(panel, "RESET TO STANDARD", 834, 218, 232, () =>
             { rules.BuildPercent[selected] = 100; rules.AiIdleSeconds[selected] = rules.AiFactoryCapture[selected] = 0;
                 Array.Clear(rules.Extras, selected * 4, 4); R.SetRoomRules(rules); }, enabled: editable, height: 37);
 
             var speed = Hud.Img(panel, "Construction time", OzUi.GM950).rectTransform;
-            speed.TL(24, 214, 1044, 169);
+            speed.TL(24, 276, 1044, 169);
             Label(speed, "CONSTRUCTION TIME", 16, 16, 500, 20, OzUi.Amber);
             Label(speed, "Adjust how long the selected player takes to build units.", 16, 55, 1000, 17, OzUi.Muted);
             DrawConstructionTimeSlider(speed, 17, 81, 1000, 925, rules.BuildPercent[selected], editable,
                 duration => { rules.BuildPercent[selected] = duration; R.SetRoomRules(rules); });
-            Label(panel, "EXTRA STARTING UNITS · " + chosen.Name, 24, 393, 1040, 19, OzUi.Amber);
-            DrawOnlineUnitSlots(panel, rules.Extras, selected * 4, rules, editable, 423, R.SetRoomRules);
+            Label(panel, "EXTRA STARTING UNITS · " + chosen.Name, 24, 455, 1040, 19, OzUi.Amber);
+            DrawOnlineUnitSlots(panel, rules.Extras, selected * 4, rules, editable, 485, R.SetRoomRules);
         }
 
         void DrawPlayerBalancingCards(Transform panel, (int Seat, string Name, bool Bot)[] roster,
-            SkirmishRules rules, int selected, Action<int> select)
+            SkirmishRules rules, int selected, Action<int> select, int y)
         {
             for (int i = 0; i < roster.Length; i++)
             {
                 var member = roster[i];
                 bool modified = HasPlayerBalancing(rules, member.Seat);
                 bool activeCard = selected == member.Seat;
-                var card = Button(panel, "", 24 + i % 4 * 263, 65 + i / 4 * 48, 251,
+                var card = Button(panel, "", 24 + i % 4 * 263, y + i / 4 * 48, 251,
                     () => select(member.Seat), activeCard, height: 42);
                 card.name = member.Name + " / Fort " + (member.Seat + 1);
                 var badge = Hud.Img(card, "Fort", OzUi.TeamText((Team)(member.Seat + 1)));
@@ -1210,6 +1215,7 @@ namespace OpenZ.Multiplayer
 
         void DrawOnlineAiHelp(OnlinePerson[] people, SkirmishRules rules, bool editable)
         {
+            if (!rules.PlayerBalancingEnabled) { onlinePopup = OnlinePopup.None; return; }
             if (editable && R.HostedRoom.Revision != onlineRoleRevision) { onlinePopup = OnlinePopup.None; return; }
             int seat = onlinePlayerSeat;
             bool showDraft = editable || FollowingHost && displayedSetup?.Panel == SetupPanel.AiHelp;

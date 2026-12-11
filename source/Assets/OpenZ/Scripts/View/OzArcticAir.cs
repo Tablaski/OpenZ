@@ -24,7 +24,7 @@ namespace OpenZ
         public static float MinTStorm = 0.74f;   // kit l10_u4 round 3: hides at most 26 % (was 0.6 = 40 %: the units vanished)
 
         /// <summary>Level 10 with the switch on: Atmosphere takes this air.</summary>
-        public static bool Live => OzL10Weather.On && OzWinter.Here;
+        public static bool Live => OzL10Weather.On && Experimental.OzArcticV6.WinterLife(ZGame.I);
 
         static readonly int IdColor = Shader.PropertyToID("_FogColor"), IdDensity = Shader.PropertyToID("_FogDensity"),
             IdFalloff = Shader.PropertyToID("_FogHeightFalloff"), IdNoiseScale = Shader.PropertyToID("_FogNoiseScale"),

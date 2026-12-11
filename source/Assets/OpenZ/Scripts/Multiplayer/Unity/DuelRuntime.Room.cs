@@ -73,12 +73,14 @@ namespace OpenZ.Multiplayer
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool turretRuleChanged = previous.ReplaceFortTurrets != rules.ReplaceFortTurrets;
+            bool balancingChanged = previous.PlayerBalancingEnabled != rules.PlayerBalancingEnabled;
             room.SetRules(RoomHostId, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
             if (fortDefenseChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedOpenZFortDefenseKey, rules.OpenZFortDefense ? 1 : 0);
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey, rules.HowitzerUnprecision);
-            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged) PlayerPrefs.Save();
+            if (balancingChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedPlayerBalancingKey, rules.PlayerBalancingEnabled ? 1 : 0);
+            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged || balancingChanged) PlayerPrefs.Save();
             PublishRoom();
         }
 
@@ -180,6 +182,7 @@ namespace OpenZ.Multiplayer
             rules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.HostedOpenZFortDefenseKey);
             rules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.HostedReplaceFortTurretsKey, 0) != 0;
             rules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey);
+            rules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.HostedPlayerBalancingKey, 0) != 0;
             if (rules.DisableMoveSpeed1996 || rules.OpenZFortDefense || rules.ReplaceFortTurrets ||
                 rules.HowitzerUnprecision != HowitzerSpread.Off)
                 room.SetRules(RoomHostId, rules);

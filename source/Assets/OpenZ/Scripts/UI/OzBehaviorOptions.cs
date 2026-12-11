@@ -65,7 +65,7 @@ namespace OpenZ
             return panel;
         }
 
-        enum GamingTab { Combat, Radar, MatchStart, Ai }
+        enum GamingTab { Combat, Radar, MatchStart, Ai, Debug }
 
         GamingTab tab;
         RectTransform panel, content;
@@ -88,10 +88,11 @@ namespace OpenZ
             content.Fill();
             bool combat = tab == GamingTab.Combat;
             panel.TL(410, combat ? 170 : 218, 1100, combat ? 713 : 611);
-            Tab(GamingTab.Combat, "COMBAT", 28);
-            Tab(GamingTab.Radar, "RADAR", 290);
-            Tab(GamingTab.MatchStart, "MATCH START", 552);
-            Tab(GamingTab.Ai, "AI 2026", 814);
+            Tab(GamingTab.Combat, "COMBAT");
+            Tab(GamingTab.Radar, "RADAR");
+            Tab(GamingTab.MatchStart, "MATCH START");
+            Tab(GamingTab.Ai, "AI 2026");
+            Tab(GamingTab.Debug, "DEBUG");
             MakeButton(content, "CLOSE", "CLOSE", 28, combat ? 644 : 542, 1044, 46, Dismiss);
 
             switch (tab)
@@ -100,11 +101,12 @@ namespace OpenZ
                 case GamingTab.Radar: BuildRadar(); break;
                 case GamingTab.MatchStart: BuildMatchStart(); break;
                 case GamingTab.Ai: BuildAi(); break;
+                case GamingTab.Debug: BuildDebug(); break;
             }
 
-            void Tab(GamingTab value, string label, int x)
+            void Tab(GamingTab value, string label)
             {
-                MakeButton(content, label, label, x, 105, 258, 42, () =>
+                MakeButton(content, label, label, 28 + (int)value * 210, 105, 204, 42, () =>
                 {
                     if (tab == value && !choosingCustom) return;
                     tab = value;
@@ -249,14 +251,24 @@ namespace OpenZ
                 value => value == 0 ? "OFF" : value + " s", 625, true, value => OzBattleOptions.SoloOpeningOrders = value);
 
             Divider(369);
-            Hud.Label(content, "Debug automatic start", OzBattleOptions.AutoDebugLabel, 18, OzForkOptions.Accent)
+            Hud.Label(content, "Player balancing setting", OzBattleOptions.PlayerBalancingLabel, 18, OzForkOptions.Accent)
                 .At(28, 408, OzH.L, false, 304);
-            Toggle("Auto debug", "YES", "NO", 396, OzBattleOptions.AutoDebug, value => OzBattleOptions.AutoDebug = value);
-            Hud.Label(content, "Debug automatic start help", OzBattleOptions.AutoDebugHelp, 17, OzUi.Ink).Body(533, 398, 539);
+            Toggle("Player balancing", "OFF", "ON", 396, !OzBattleOptions.SoloPlayerBalancing,
+                off => OzBattleOptions.SoloPlayerBalancing = !off);
+            Hud.Label(content, "Player balancing help",
+                "Adjust neutral equipment and limit larger AI 2026 starting armies.", 17, OzUi.Ink).Body(533, 398, 539);
+        }
+
+        void BuildDebug()
+        {
+            Hud.Label(content, "Debug automatic start", OzBattleOptions.AutoDebugLabel, 18, OzForkOptions.Accent)
+                .At(28, 225, OzH.L, false, 304);
+            Toggle("Auto debug", "YES", "NO", 213, OzBattleOptions.AutoDebug, value => OzBattleOptions.AutoDebug = value);
+            Hud.Label(content, "Debug automatic start help", OzBattleOptions.AutoDebugHelp, 17, OzUi.Ink).Body(533, 215, 539);
             Hud.Label(content, "Debug replay recording", OzBattleOptions.DebugReplayLabel, 18, OzForkOptions.Accent)
-                .At(28, 469, OzH.L, false, 304);
-            Toggle("Debug replay", "ON", "OFF", 457, OzBattleOptions.DebugReplayRecording, value => OzBattleOptions.DebugReplayRecording = value);
-            Hud.Label(content, "Debug replay recording help", OzBattleOptions.DebugReplayHelp, 17, OzUi.Ink).Body(533, 459, 539);
+                .At(28, 300, OzH.L, false, 304);
+            Toggle("Debug replay", "ON", "OFF", 288, OzBattleOptions.DebugReplayRecording, value => OzBattleOptions.DebugReplayRecording = value);
+            Hud.Label(content, "Debug replay recording help", OzBattleOptions.DebugReplayHelp, 17, OzUi.Ink).Body(533, 290, 539);
         }
 
         void Divider(int y)

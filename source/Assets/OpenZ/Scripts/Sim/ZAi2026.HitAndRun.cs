@@ -600,6 +600,21 @@ namespace OpenZ.Sim
             !unit.IsMinion && unit.CanMove && unit.CanAttack() && !unit.Stunned && !unit.BehaviorDodging && !unit.IsShuttle &&
             !HasMissionOtherThanCombat(unit) && InMicroFocus(unit);
 
+        bool TryHitAndRunFromGroupLane(ZObject unit, ZObject target)
+        {
+            if (level < ZBotDifficulty.Skilled || level == ZBotDifficulty.Skilled && hitAndRunAssignments.Count != 0 ||
+                !HitAndRunEligible(unit) || !CanIsolateForHitAndRun(unit, DuelUnitIndex(unit), target,
+                    HitAndRunReload(unit), out var opening)) return false;
+            hitAndRunAssignments.Add(unit.Id, (target.Id, opening.Matchup, false));
+            if (TryHitAndRun(unit))
+            {
+                orders.Reserve(unit.Id);
+                return true;
+            }
+            hitAndRunAssignments.Remove(unit.Id);
+            return false;
+        }
+
         bool TryHitAndRun(ZObject unit)
         {
             bool expert = level == ZBotDifficulty.Zod;
@@ -780,7 +795,10 @@ namespace OpenZ.Sim
             foreach (var enemy in enemies)
             {
                 if (enemy.Leader != null && Alive(enemy.Leader)) continue;
-                if (!CanIsolateForHitAndRun(unit, own, enemy, reload, out var candidate, minimumRank: best)) continue;
+                bool higherValue = selected != null && PreferCoArrivingTarget(unit, enemy, selected);
+                if (selected != null && PreferCoArrivingTarget(unit, selected, enemy) ||
+                    !CanIsolateForHitAndRun(unit, own, enemy, reload, out var candidate,
+                        minimumRank: higherValue ? double.NegativeInfinity : best)) continue;
                 selected = enemy;
                 matchup = candidate.Matchup;
                 best = candidate.Rank;

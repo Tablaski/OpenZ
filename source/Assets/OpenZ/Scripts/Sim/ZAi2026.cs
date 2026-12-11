@@ -99,6 +99,7 @@ namespace OpenZ.Sim
             ReviewLocalCounterattacks();
             if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) PrepareForHostileApproaches();
             if (world.UseAi2026GrenadeTactics) ReviewGrenadeCrates();
+            ReviewSynchronizedAttacks();
             if (world.UseAi2026TacticalGroups)
             {
                 MaintainCoveredRegroups();

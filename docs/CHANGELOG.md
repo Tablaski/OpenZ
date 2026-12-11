@@ -4,7 +4,14 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Customize production, fort defenses and player balancing. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
 
-AI 2026 supports tactical groups, grenade pickups and anticipation of enemy approaches. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. The original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+AI 2026 supports spread-out group attacks, grenade pickups and anticipation of enemy approaches. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. The original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.14 (11 Dec 2026)
+
+- Solo + Multiplayer — AI 2026 can approach a target along separate firing lanes to avoid sharing a shell impact. Short-range units try to enter hostile range together, with robots and cheaper vehicles taking the lead. Units already using hit-and-run keep their maneuvers.
+- Solo + Multiplayer — When enemies approach together, bots consider the value and firing threat of a target as well as whether they can finish it. A damaged Heavy Tank can take priority over a healthy Medium Tank.
+- AI Maps — Refined ice and water rendering on converted Arctic maps.
+- Multiplayer — Find Players is unavailable in this development preview. Online Games invitation links and TCP/IP remain available.
 
 ## OpenZ-VK 1.6.13 (11 Dec 2026)
 

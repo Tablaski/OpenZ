@@ -141,6 +141,13 @@ namespace OpenZ.Sim
             return true;
         }
 
+        internal bool SendCombatReaction(ZObject unit, ZWaypoint move, string reason)
+        {
+            if (!Apply(unit, move, urgent: true, reason: reason, replaceReservation: true)) return false;
+            Record();
+            return true;
+        }
+
         internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, string reason)
         {
             if (!CanReplaceWaypoint(unit) || !world.ValidateAiWaypoint(unit, ref post)) return false;
@@ -164,12 +171,12 @@ namespace OpenZ.Sim
             return accepted;
         }
 
-        bool CanReplaceWaypoint(ZObject unit) =>
-            unit.Owner == team && !unit.IsMinion && unit.CanOverwriteWP() && !IsReserved(unit.Id);
+        bool CanReplaceWaypoint(ZObject unit, bool replaceReservation = false) =>
+            unit.Owner == team && !unit.IsMinion && unit.CanOverwriteWP() && (replaceReservation || !IsReserved(unit.Id));
 
-        bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason)
+        bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason, bool replaceReservation = false)
         {
-            if (!CanReplaceWaypoint(unit))
+            if (!CanReplaceWaypoint(unit, replaceReservation))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
             if (wp.mode == WpMode.Attack && world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off &&
                 world.Get(wp.refId)?.Type == "radar")

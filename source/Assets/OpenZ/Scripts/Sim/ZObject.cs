@@ -1036,6 +1036,13 @@ namespace OpenZ.Sim
             World.TickIndex <= enemyFireUntil1996 && Waypoints.Count > 0 && Waypoints[0].IsPlayerMoveOrder &&
             Waypoints[0].mode == WpMode.Move && !Waypoints[0].fightOnWay;
 
+        internal double AiMoveBoostWindow1996(bool startMove = false)
+        {
+            if (!World.MoveSpeed1996 || !startMove && !MoveBoost1996) return 0;
+            long end = startMove ? World.TickIndex + MoveBoostTicks : moveBoostUntil1996;
+            return Math.Max(0, Math.Min(end, enemyFireUntil1996) - World.TickIndex) * ZConst.TICK;
+        }
+
         // ------------------------------------------------------------------ firing
         /// <summary>zobject.cpp:2102-2213</summary>
         void ProcessAttackDamage(double time, bool playerGiven)

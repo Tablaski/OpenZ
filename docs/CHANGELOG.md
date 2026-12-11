@@ -10,7 +10,9 @@ AI 2026 supports spread-out group attacks, grenade pickups and anticipation of e
 
 - Solo + Multiplayer — AI 2026 can approach a target along separate firing lanes to avoid sharing a shell impact. Short-range units try to enter hostile range together, with robots and cheaper vehicles taking the lead. Units already using hit-and-run keep their maneuvers.
 - Solo + Multiplayer — When enemies approach together, bots consider the value and firing threat of a target as well as whether they can finish it. A damaged Heavy Tank can take priority over a healthy Medium Tank.
+- Solo + Multiplayer — AI 2026 can move away while reloading to keep a range advantage, and Zod can try to separate converging pursuers before engaging them.
 - AI Maps — Refined ice and water rendering on converted Arctic maps.
+- AI Maps — Converted Arctic maps now use the V6 presentation by default, with refreshed map previews.
 - Multiplayer — Find Players is unavailable in this development preview. Online Games invitation links and TCP/IP remain available.
 
 ## OpenZ-VK 1.6.13 (11 Dec 2026)

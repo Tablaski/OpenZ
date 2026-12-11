@@ -20,7 +20,17 @@ namespace OpenZ
         internal bool IsPortfolio => portfolioTemplate != null;
         public string Group => ForkOriginal ? "OPENZ-VK" : Number == 0 ? "MULTIPLAYER" : Number > 20 ? "Z EXPANSION" : "Z ORIGINAL";
         public string Title => (Number > 0 ? Number.ToString("00") + " · " : "") + Name;
-        public string Variant => IsOfficial ? "OPENZ" : OzAiTerrainV4.Active(World) ? (OzAiTerrainV5.Active ? "V5" : "V4") : "V3";
+        public string Variant
+        {
+            get
+            {
+                if (IsOfficial) return "OPENZ";
+                if (IsPortfolio) return "V5";
+                if (!OzAiTerrainV4.Active(World)) return "V3";
+                if (!OzAiTerrainV5.Active) return "V4";
+                return World == "arctic" && OzAiTerrainV5.ArcticV6 ? "V6" : "V5";
+            }
+        }
         public OzAiMap(string id, string name, string world, string file, int number, bool solo, bool duel, bool balanced, bool soloException, bool forkOriginal = false, int starts = 2, string officialScene = null, string portfolioTemplate = null)
         { Id=id; Name=name; World=world; File=file; Number=number; Solo=solo; Duel=duel; Balanced=balanced; SoloException=soloException; ForkOriginal=forkOriginal; Starts=starts; this.officialScene=officialScene; this.portfolioTemplate=portfolioTemplate; }
     }

@@ -669,13 +669,13 @@ namespace OpenZ.Sim
             return best;
         }
 
-        bool AvailableGroupShooter(ZObject unit, ZObject target) =>
+        bool AvailableGroupShooter(ZObject unit, ZObject target, bool retarget = false) =>
             Alive(unit) && unit.Owner == team && !unit.Stunned && !unit.BehaviorDodging &&
             unit != fortReserve && unit != sortieCrew && unit != diversionUnit && unit != bridgeShooter &&
             !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
             !ClosingOnProductionFlag(unit) && !WithdrawalInProgress(unit) &&
             (!IsFrontCover(unit) || unit.AttackObject == target && unit.WithinAttackRadius(target)) &&
-            !HoldingSalvageOrder(unit) && (unit.AttackObject == null || unit.AttackObject == target) &&
+            !HoldingSalvageOrder(unit) && (unit.AttackObject == null || unit.AttackObject == target || retarget) &&
             unit.CanAttackObject(target) && SafeShot(unit, target);
 
         double GroupShot(ZObject unit, ZObject target)

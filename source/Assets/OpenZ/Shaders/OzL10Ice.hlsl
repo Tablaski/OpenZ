@@ -299,10 +299,10 @@ half3 OzL10SlabCracksFx(float2 xz, half3 ice, half3 lit, float2 off)
     ice = lerp(ice, min(kL10OpenWater * lit * 1.6, ice), wetK * 0.7);
     return ice;
 }
-half4 OzL10IceMask(float2 xz)
+half4 OzL10IceMask(float2 xz, float4 convertedRect)
 {
-    bool converted = _OzAiIceRect.z > 0;
-    float4 rect = converted ? _OzAiIceRect : kL10IceEnv;
+    bool converted = convertedRect.z > 0;
+    float4 rect = converted ? convertedRect : kL10IceEnv;
     float2 uv = (xz - rect.xy) * rect.zw;
     half4 m = SAMPLE_TEXTURE2D(_L10IceMask, sampler_L10IceMask, converted ? clamp(uv, 0.001, 0.999) : uv);
     if (!converted) OzL10SlabMask(xz, m);

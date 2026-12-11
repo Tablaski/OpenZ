@@ -166,6 +166,7 @@ namespace OpenZ.Sim
                     var target = world.Get(waypoint.refId);
                     if (target != null && target.IsUnit && enemies.Contains(target))
                     {
+                        if (!EmergencyAtHome && TryPrioritizeIncomingUnit(unit, target)) return true;
                         if (HoldEngagement(unit, target)) return true;
                         if (IsFinishingTarget(unit, target) && double.IsFinite(FinishingShotTime(unit, target)))
                             return true;
@@ -178,9 +179,12 @@ namespace OpenZ.Sim
                     }
                 }
             }
-            else if (unit.AttackObject is { IsUnit: true } engaged &&
-                (!withdrawals.TryGetValue(unit.Id, out var previousRetreat) || world.Time >= previousRetreat.Since + 60) &&
-                HoldEngagement(unit, engaged)) return true;
+            else if (unit.AttackObject is { IsUnit: true } engaged && enemies.Contains(engaged) &&
+                (!withdrawals.TryGetValue(unit.Id, out var previousRetreat) || world.Time >= previousRetreat.Since + 60))
+            {
+                if (!EmergencyAtHome && TryPrioritizeIncomingUnit(unit, engaged)) return true;
+                if (HoldEngagement(unit, engaged)) return true;
+            }
 
             if (micro && TryBridge(unit)) return true;
             if (micro && !homeThreatened && TryAssault(unit)) return true;
@@ -210,6 +214,7 @@ namespace OpenZ.Sim
                 distance = d;
             }
             if (closest == null) return false;
+            if (!EmergencyAtHome && TryPrioritizeIncomingUnit(unit, closest)) return true;
             if (micro && level >= ZBotDifficulty.Skilled && unit.WithinAttackRadius(closest))
             {
                 var priority = SelectFireTarget(unit, closest);
@@ -276,7 +281,10 @@ namespace OpenZ.Sim
                     if (result == ZAi2026CombatTables.Missing || (inverted ? result >> 4 : result & 15) < 8) continue;
 
                     double seconds = eta + enemy.Health / Math.Max(1, ExpectedCombatFirepower(unit, enemy));
-                    if (seconds >= quickest || !CanInterceptLocalTarget(unit, enemy, seconds) ||
+                    bool higherValue = target != null && PreferCoArrivingTarget(unit, enemy, target);
+                    if (seconds >= fortResponseDeadline || (!higherValue && (seconds >= quickest ||
+                        target != null && PreferCoArrivingTarget(unit, target, enemy))) ||
+                        !CanInterceptLocalTarget(unit, enemy, seconds) ||
                         EvaluateRouteDamage(unit, x, y, seconds, false, out _, out _, arrival: eta) > unit.Health * .20)
                         continue;
                     quickest = seconds;
@@ -340,6 +348,7 @@ namespace OpenZ.Sim
                 best = eta;
             }
             if (target == null) return flankTarget != null && TakeSafeFinishingAngle(unit, flankTarget);
+            if (unit.WithinAttackRadius(target)) target = SelectFireTarget(unit, target);
             var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
                 y = target.CenterY, attackTo = true };
             return orders.Send(unit, order, reason: "Finish an exposed unit");
@@ -507,11 +516,46 @@ namespace OpenZ.Sim
                 if (enemy == closest || !enemy.IsUnit || !unit.CanAttackObject(enemy) ||
                     !unit.WithinAttackRadius(enemy) || !SafeShot(unit, enemy) || !CanCommitAttack(unit, enemy)) continue;
                 double score = FirePriority(unit, enemy);
-                if (score <= best) continue;
+                bool higherValue = PreferCoArrivingTarget(unit, enemy, target);
+                if (!higherValue && (score <= best || PreferCoArrivingTarget(unit, target, enemy))) continue;
                 best = score;
                 target = enemy;
             }
             return target;
+        }
+
+        bool TryPrioritizeIncomingUnit(ZObject unit, ZObject current)
+        {
+            double arrival = IncomingTargetEta(current, unit);
+            if (arrival > 5) return false;
+            ZObject preferred = current;
+            foreach (var enemy in enemies)
+            {
+                if (enemy == current || !enemy.IsUnit || enemy.IsMinion ||
+                    !PreferCoArrivingTarget(unit, enemy, preferred) || !unit.CanAttackObject(enemy) ||
+                    !SafeShot(unit, enemy) || TimeToFire(unit, enemy, tuning.FightHorizon) >= tuning.FightHorizon ||
+                    !CanCommitAttack(unit, enemy)) continue;
+                preferred = enemy;
+            }
+            return preferred != current && Issue(unit, preferred, WpMode.Attack, urgent: true,
+                reason: "Prioritize the higher-value enemy in a shared approach");
+        }
+
+        bool PreferCoArrivingTarget(ZObject unit, ZObject candidate, ZObject current)
+        {
+            if (!candidate.IsMobile || !current.IsMobile || EnemyCombatValue(candidate) <= EnemyCombatValue(current) ||
+                CommittedFire(unit, candidate, unit.AiWeaponWait + .5) >= candidate.Health) return false;
+            double first = IncomingTargetEta(candidate, unit);
+            double second = IncomingTargetEta(current, unit);
+            return Math.Abs(first - second) <= 2 && Math.Max(first, second) <= 5;
+        }
+
+        double IncomingTargetEta(ZObject enemy, ZObject unit)
+        {
+            if (!enemy.CanAttackObject(unit)) return double.PositiveInfinity;
+            if (enemy.AttackObject == unit && enemy.WithinAttackRadius(unit)) return 0;
+            double eta = ObservedApproachArrival(enemy, unit, out double confidence);
+            return confidence >= .65 ? eta : double.PositiveInfinity;
         }
 
         double FirePriority(ZObject unit, ZObject enemy)

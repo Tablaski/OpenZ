@@ -619,7 +619,7 @@ Shader "OpenZ/WaterV4"
             #if defined(_WATER_L10_ICE)
                 // 1.6 kit l10_shores16 (shore cure 29 Nov): the map's open water reads the picture that cuts the snow ground (l10: x weight, y metres into the
                 // water, z colour depth, w rim); no channel depth from level 2's bed map. l10.x = 0 under intact ice, on the land side and outside the map: as before
-                half4 iceM = OzL10IceMask(xz); half iceK = OzL10IceCover(iceM);
+                half4 iceM = OzL10IceMask(xz, _OzAiIceRect); half iceK = OzL10IceCover(iceM);
                 half4 l10 = OzL10ShoreRead(xz, iceK);
                 extra *= (float)(1.0 - l10.x);
             #endif

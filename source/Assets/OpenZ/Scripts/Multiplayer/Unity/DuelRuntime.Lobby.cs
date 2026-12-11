@@ -68,7 +68,7 @@ namespace OpenZ.Multiplayer
             public int Tab, Seat, Slot, Scroll, MapPage, MapSize, AiIdle, AiCapture, Click, TeamCount, ActivePlayers, BotGeneration, PositionSeat;
             public int ChoiceCount, ChoiceStart;
             public SetupPanel Panel;
-            public bool Fort, Official, Pointer, AllForOne;
+            public bool Fort, Official, Pointer, AllForOne, CombatRules;
             public int[] Teams;
             public string[] Choices, Formations;
             public string World, Search, Map, Unit;
@@ -76,7 +76,7 @@ namespace OpenZ.Multiplayer
 
             internal bool SameNavigation(RoomSetupView other) => ReferenceEquals(this, other) || other != null &&
                 Tab == other.Tab && Seat == other.Seat && Panel == other.Panel && Slot == other.Slot &&
-                Fort == other.Fort && Official == other.Official &&
+                Fort == other.Fort && Official == other.Official && CombatRules == other.CombatRules &&
                 MapPage == other.MapPage && MapSize == other.MapSize && World == other.World &&
                 Search == other.Search && Map == other.Map && Unit == other.Unit &&
                 AiIdle == other.AiIdle && AiCapture == other.AiCapture &&

@@ -86,6 +86,7 @@ namespace OpenZ.Multiplayer
             }
             if (view.SameNavigation(displayedSetup)) return;
             roomTab = view.Tab;
+            roomCombatRules = view.CombatRules;
             onlinePlayerSeat = view.Seat;
             onlinePopup = view.Panel switch
             {
@@ -221,7 +222,7 @@ namespace OpenZ.Multiplayer
             if (!R.SampleRoomSetup()) return;
             var view = new SetupView
             {
-                Tab = roomTab, Panel = panel, Seat = roomTab == 3 ? onlinePlayerSeat : 0, Pointer = pointer,
+                Tab = roomTab, Panel = panel, Seat = roomTab == 3 ? onlinePlayerSeat : 0, Pointer = pointer, CombatRules = roomTab == 4 && roomCombatRules,
                 X = pointer ? Mathf.Clamp(Mathf.RoundToInt(point.x), 0, 1920) : 0,
                 Y = pointer ? Mathf.Clamp(Mathf.RoundToInt(point.y), 0, 765) : 0,
                 Click = setupClick

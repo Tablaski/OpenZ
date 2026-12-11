@@ -42,7 +42,7 @@ namespace OpenZ
         }
 
         /// <summary>PickupGlow asks this first: true = draw the snow ring (CrateRing) instead of today's HDR amber.</summary>
-        public static bool Crate => CrateAmber && OzWinter.Here;
+        public static bool Crate => CrateAmber && OzWinter.View(ZGame.I);
         /// <summary>The snow crate ring: no HDR, deeper amber, alpha 45..70 % with the same pulse k (0..1) and the crate's fade.</summary>
         public static Color CrateRing(float k, float fade) => new Color(CrateColor.r, CrateColor.g, CrateColor.b, (CrateAlphaLo + (CrateAlphaHi - CrateAlphaLo) * k) * Mathf.Clamp01(fade));
 

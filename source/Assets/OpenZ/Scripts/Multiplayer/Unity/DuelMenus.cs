@@ -490,7 +490,7 @@ namespace OpenZ.Multiplayer
         }
 
         int roomTab, roomSelectedSeat;
-        bool roomArmyTotal;
+        bool roomArmyTotal, roomCombatRules;
         string roomModeration, roomModerationNote = "";
         string roomNameDraft;
 
@@ -500,17 +500,25 @@ namespace OpenZ.Multiplayer
         {
             string title = roomTab == 1 ? "STARTING ARMIES" : roomTab == 3 ? OzBattleOptions.PlayerBalancingLabel : "BATTLE RULES";
             if (roomTab == 2) { DrawRoomBalance(rules, editable, save); return; }
-            var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, roomTab == 4 ? (rules.FreeForAll ? 580 : 630) : 568);
+            var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, 568);
             if (roomTab == 4)
             {
-                Label(panel, "ALLOWED UNITS", 30, 81, 480, 20, OzUi.Amber);
-                Button(panel, "OPENZ", 30, 121, 155, () => SetRoster(false), !rules.ClassicUnits && !rules.CustomRoster, editable, showSelection: true);
-                Button(panel, "Z 1996", 196, 121, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
-                Button(panel, editable ? "CUSTOM" : "VIEW UNIT LIST", 362, 121, 155,
+                Button(panel, "MATCH", 30, 65, 244, () => SelectBattleRules(false), !roomCombatRules, height: 40);
+                Button(panel, "COMBAT", 286, 65, 244, () => SelectBattleRules(true), roomCombatRules, height: 40);
+                if (!roomCombatRules)
+                {
+                    BuildRoomMatchRules(panel, rules, editable, save);
+                    return;
+                }
+
+                Label(panel, "ALLOWED UNITS", 30, 140, 480, 20, OzUi.Amber);
+                Button(panel, "OPENZ", 30, 180, 155, () => SetRoster(false), !rules.ClassicUnits && !rules.CustomRoster, editable, showSelection: true);
+                Button(panel, "Z 1996", 196, 180, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
+                Button(panel, editable ? "CUSTOM" : "VIEW UNIT LIST", 362, 180, 155,
                     () => { PauseHostSetup(); roomCustomUnits = true; dirty = true; }, rules.CustomRoster);
                 string tanks = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
                 string robots = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
-                var profileChoices = BuildCombatProfileChoices(panel, 554, 81, 505, tanks, robots, editable, (profile, kind) =>
+                var profileChoices = BuildCombatProfileChoices(panel, 554, 140, 505, tanks, robots, editable, (profile, kind) =>
                 {
                     if (!TryEncodeCombatProfile(profile, kind, out string tankData, out string robotData)) return;
                     rules.ClassicDynamics = kind == 1;
@@ -518,42 +526,26 @@ namespace OpenZ.Multiplayer
                     rules.RobotDynamics = robotData;
                     save(rules);
                 });
-                Label(panel, "WITHOUT A WORKING RADAR", 30, 191, 960, 20, OzUi.Amber);
-                for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
-                {
-                    var radar = (RadarLossRule)i;
-                    Button(panel, OzBattleOptions.RadarName(radar), 30 + i * 259, 228, 247,
-                        () => { rules.RadarLoss = radar; save(rules); }, rules.RadarLoss == radar, editable, showSelection: true);
-                    string[] help = { "Standard OpenZ behavior.", "Hide enemies outside your\nterritory and units’ sight.",
-                        "Lock the camera in a\nwider overhead view.", "Hide unseen enemies and\nlock the camera wide." };
-                    Label(panel, help[i], 32 + i * 259, 281, 235, 16, OzUi.Muted).Body(32 + i * 259, 281, 235);
-                }
-                if (!rules.FreeForAll)
-                {
-                    Label(panel, "FRIENDLY FIRE", 30, 321, 270, 20, OzUi.Amber);
-                    Label(panel, "Explosions can damage allied units.", 30, 348, 278, 16, OzUi.Muted);
-                    Button(panel, "OFF", 306, 320, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
-                    Button(panel, "ON", 414, 320, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
-
-                    Label(panel, "ALL FOR ONE", 554, 321, 270, 20, OzUi.Amber);
-                    Label(panel, "The team loses when its first fort falls.", 554, 348, 288, 16, OzUi.Muted);
-                    Button(panel, "OFF", 851, 320, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
-                    Button(panel, "ON", 959, 320, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
-                }
-                int y = rules.FreeForAll ? 330 : 380;
-                BuildMoveSpeed1996(panel, 30, y, 851, !rules.DisableMoveSpeed1996, editable,
+                BuildMoveSpeed1996(panel, 30, 270, 851, !rules.DisableMoveSpeed1996, editable,
                     enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
-                BuildFortDefense(panel, 30, y + 61, 851, rules.OpenZFortDefense, editable,
+                BuildFortDefense(panel, 30, 346, 851, rules.OpenZFortDefense, editable,
                     openZ => { rules.OpenZFortDefense = openZ; save(rules); });
                 BuildBattleSwitch(panel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
-                    30, y + 105, 851, rules.ReplaceFortTurrets, editable,
+                    30, 410, 851, rules.ReplaceFortTurrets, editable,
                     enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
-                BuildHowitzerUnprecision(panel, 30, y + 149, 628, rules.HowitzerUnprecision, editable,
+                BuildHowitzerUnprecision(panel, 30, 474, 628, rules.HowitzerUnprecision, editable,
                     value => { rules.HowitzerUnprecision = value; save(rules); });
-                BuildPlayerBalancingSwitch(panel, 30, y + 197, 851, rules.PlayerBalancingEnabled, editable,
-                    enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
                 profileChoices?.SetAsLastSibling();
                 return;
+
+                void SelectBattleRules(bool combat)
+                {
+                    if (roomCombatRules == combat) return;
+                    PauseHostSetup();
+                    roomCombatRules = combat;
+                    combatDropdown = false;
+                    dirty = true;
+                }
 
                 void SetRoster(bool classic)
                 {
@@ -601,6 +593,33 @@ namespace OpenZ.Multiplayer
                 var totals = rules.StartingUnits(seat).GroupBy(unit => unit).Select(group => group.Count() + " × " + group.Key.Replace('_', ' '));
                 Label(panel, "Map army + " + (totals.Any() ? string.Join(", ", totals) : "no additions"), 30, 590, 1000, 18, OzUi.Ink);
             }
+        }
+
+        void BuildRoomMatchRules(Transform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        {
+            Label(panel, "WITHOUT A WORKING RADAR", 30, 140, 960, 20, OzUi.Amber);
+            for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
+            {
+                var radar = (RadarLossRule)i;
+                Button(panel, OzBattleOptions.RadarName(radar), 30 + i * 259, 180, 247,
+                    () => { rules.RadarLoss = radar; save(rules); }, rules.RadarLoss == radar, editable, showSelection: true);
+                Hud.Label(panel, "Radar help " + radar, OzBattleOptions.RadarTip(radar), 16, OzUi.Muted)
+                    .Body(32 + i * 259, 234, 235);
+            }
+            if (!rules.FreeForAll)
+            {
+                Label(panel, "FRIENDLY FIRE", 30, 303, 270, 20, OzUi.Amber);
+                Label(panel, "Explosions can damage allied units.", 30, 330, 278, 16, OzUi.Muted);
+                Button(panel, "OFF", 306, 303, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
+                Button(panel, "ON", 414, 303, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
+
+                Label(panel, "ALL FOR ONE", 554, 303, 270, 20, OzUi.Amber);
+                Label(panel, "The team loses when its first fort falls.", 554, 330, 288, 16, OzUi.Muted);
+                Button(panel, "OFF", 851, 303, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
+                Button(panel, "ON", 959, 303, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
+            }
+            BuildPlayerBalancingSwitch(panel, 30, rules.FreeForAll ? 303 : 392, 851, rules.PlayerBalancingEnabled, editable,
+                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
         }
 
         void SelectRoomModeration(string id) { roomModeration = id; roomModerationNote = ""; dirty = true; }

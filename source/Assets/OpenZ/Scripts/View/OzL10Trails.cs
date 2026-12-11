@@ -70,11 +70,18 @@ namespace OpenZ
 
         static void Attach()
         {
-            bool here = ZGame.I && OzWinter.Is(ZGame.I.level);
+            var game = ZGame.I;
+            bool here = OzWinter.View(game);
             Shader.SetGlobalFloat(IdSnow, here && SnowOnObjects ? SnowAmount : 0f);
             if (here && SnowOnObjects) { var e = Resources.Load<Texture2D>("OpenZ/FX/Winter/Snow/T_SnowCover_EdgeNoise"); if (e) OzL10TexKeeper.Bind(IdEdge, e);   /* 1.6 kit l10_tex_keeper: held (menu start sweep) */ }
             if (!here) { Shader.SetGlobalVector(IdTx, Vector4.zero); Shader.SetGlobalFloat(IdFordOn, 0f); return; }
-            BuildFords(); FrameL10();   // 1.6 kit ue16_arctic_backdrop: level 10's own rectangle, whatever the Unit editor left
+            if (game.ConvertedArcticIce != null)
+            {
+                var map = game.World.Map;
+                Frame(0, -map.height * 2f, map.width * 2f, map.height * 2f);
+                Shader.SetGlobalFloat(IdFordOn, 0f);
+            }
+            else { BuildFords(); FrameL10(); }
             if (!On || FindFirstObjectByType<OzL10Trails>()) return;
             new GameObject("OzL10Trails").AddComponent<OzL10Trails>();
         }
@@ -132,7 +139,9 @@ namespace OpenZ
                 meshes[k] = new Mesh { name = "L10Trail_" + Names[k], hideFlags = HideFlags.DontSave }; meshes[k].MarkDynamic();
             }
             int q = OzQuality.Level;
-            int h = q == 0 ? 4096 : q == 1 ? 2048 : 1024, w = Mathf.RoundToInt(h * W / D);
+            int limit = q == 0 ? 4096 : q == 1 ? 2048 : 1024;
+            float scale = limit / Mathf.Max(W, D);
+            int w = Mathf.Max(1, Mathf.RoundToInt(W * scale)), h = Mathf.Max(1, Mathf.RoundToInt(D * scale));
             rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
                 { name = "OzL10Trail", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, autoGenerateMips = false, hideFlags = HideFlags.DontSave };
             rt.Create();
@@ -244,7 +253,7 @@ namespace OpenZ
                 m.SetVertices(v); m.SetUVs(0, us[k]);
                 idx.Clear(); for (int i = 0; i < v.Count; i += 4) { idx.Add(i); idx.Add(i + 1); idx.Add(i + 2); idx.Add(i); idx.Add(i + 2); idx.Add(i + 3); }
                 m.SetIndices(idx, MeshTopology.Triangles, 0, false);
-                m.bounds = new Bounds(new Vector3(90f, -110f, 0f), new Vector3(400f, 400f, 10f));
+                m.bounds = new Bounds(new Vector3(X0 + W * .5f, Z0 + D * .5f, 0), new Vector3(W + 4f, D + 4f, 10f));
                 mpb.Clear(); mpb.SetTexture(IdH, th[k]); mpb.SetTexture(IdP, tp[k]);
                 cmd.DrawMesh(m, Matrix4x4.identity, mat, 0, 0, mpb);
                 cmd.DrawMesh(m, Matrix4x4.identity, mat, 0, 1, mpb);

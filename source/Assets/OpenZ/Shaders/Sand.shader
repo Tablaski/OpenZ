@@ -118,6 +118,16 @@ Shader "OpenZ/Sand"
             TEXTURE2D(_ArcticSnowNormal);
             TEXTURE2D(_ArcticSnowMask);
             TEXTURE2D(_OzArcticDetail);
+            TEXTURE2D(_OzL10Trail);
+            float4 _OzL10TrailRect, _OzL10TrailTx;
+            #define OZL10_AIR_SAMPLER sampler_ArcticSnowColor
+            #include "OzL10Air.hlsl"
+
+            float ArcticTrailHeight(half4 stamp)
+            {
+                // Official L10 trail atlas: R is the pressed depth, G the packed base, B the raised edge.
+                return (stamp.r - .5) * .8 + stamp.b * .8;
+            }
             TEXTURE2D(_OzCraterDecal); SAMPLER(sampler_OzCraterDecal);
 
             // raw SDF texel (0.5 = edge): x = road, y = dash (mode 1) or plate weight 0..1 (mode 2), z = road markings (mode 3)
@@ -339,6 +349,8 @@ Shader "OpenZ/Sand"
                     OZAiV4Surface(albedo, w, ozPxm, _OzAiTerrainProfile, OZSdf(i.uv).r);
                 float materialHeight = 0;
                 float iceGlaze = 0;
+                float3 trailSlope = 0;
+                half trailShade = 1;
                 half snowSmoothness = _Smoothness;
                 half snowOcclusion = 1;
                 if (_OzAiTerrainV5 > .5)
@@ -377,6 +389,27 @@ Shader "OpenZ/Sand"
                             float road = smoothstep(.25,.65,field.r);
                             albedo *= lerp(1, .84 + grit * .36, resolved * (1 - iceGlaze));
                             albedo = lerp(albedo, albedo * half3(.88,.94,1.02), (1 - road) * (1 - iceGlaze) * .55);
+                            float2 trailUV = (i.positionWS.xz - _OzL10TrailRect.xy) * _OzL10TrailRect.zw;
+                            [branch] if (_OzL10TrailTx.z > .5 && all(trailUV > 0) && all(trailUV < 1) &&
+                                i.positionWS.y > -.28 && iceGlaze < .98)
+                            {
+                                half4 stamp = SAMPLE_TEXTURE2D_LOD(_OzL10Trail, sampler_LinearClamp, trailUV, 0);
+                                // The neutral R value is 128 in the 8-bit atlas. Only sample slopes around a mark.
+                                [branch] if (stamp.r < .497 || stamp.g + stamp.b > .004)
+                                {
+                                    float deep = lerp(1, .15, road) * (1 - iceGlaze);
+                                    float2 texel = _OzL10TrailTx.xy;
+                                    float2 span = texel / _OzL10TrailRect.zw;
+                                    float h = ArcticTrailHeight(stamp);
+                                    float hx = ArcticTrailHeight(SAMPLE_TEXTURE2D_LOD(_OzL10Trail, sampler_LinearClamp, trailUV + float2(texel.x, 0), 0));
+                                    float hz = ArcticTrailHeight(SAMPLE_TEXTURE2D_LOD(_OzL10Trail, sampler_LinearClamp, trailUV + float2(0, texel.y), 0));
+                                    trailSlope = float3((h - hx) / span.x, 0, (h - hz) / span.y) * deep;
+                                    half pressed = saturate(-h * deep / .25);
+                                    albedo = lerp(albedo, half3(.3372,.4342,.6308), pressed * .35);
+                                    albedo = lerp(albedo, half3(.6867,.7305,.7913), stamp.g * .12);
+                                    trailShade -= pressed * .18;
+                                }
+                            }
                         }
                     }
                     else materialHeight = OZAiV5Surface(albedo,w,ozPxm,_OzAiTerrainProfile,field.r,field.a);
@@ -398,6 +431,8 @@ Shader "OpenZ/Sand"
                 inputData.normalWS = OZDetailNormal(inputData.normalWS, ozNrm);                 // textures_v2 detail normal
                 if (_OzAiTerrainV5 > .5)
                     inputData.normalWS = V5Normal(inputData.normalWS, i.positionWS, materialHeight);
+                if (_OzArcticV6 > .5)
+                    inputData.normalWS = normalize(inputData.normalWS + trailSlope);
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 inputData.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 inputData.fogCoord = i.fog; inputData.bakedGI = SampleSH(inputData.normalWS);
@@ -413,6 +448,8 @@ Shader "OpenZ/Sand"
                     c.rgb += half3(.19,.30,.40) * (.12 + .55*horizon) * (.25 + .75*cloud) * iceGlaze;
                 }
                 c.rgb = OZNightEnvFix(c.rgb, inputData, s, 0);                          // night_v2: ground = environment class
+                if (_OzArcticV6 > .5)
+                    c.rgb = c.rgb * (trailShade * OzL10DriftGround(i.positionWS.xz)) + albedo * OzL10AuroraGround(i.positionWS.xz);
                 // soft warm shadows: shadowed sand keeps a warm bounce instead of going grey
                 Light ml = GetMainLight(inputData.shadowCoord);
                 half ndl = saturate(dot(inputData.normalWS, ml.direction));

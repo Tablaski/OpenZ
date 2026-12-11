@@ -125,7 +125,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || !(OzVolcanic.Is(ZGame.I.level) || Penguins && Experimental.OzArcticV6.WinterLife(ZGame.I)) || FindFirstObjectByType<L07HutAnimals>()) return;
+            if (!AutoBoot || !ZGame.I || !(OzVolcanic.Is(ZGame.I.level) || Penguins && OzWinter.View(ZGame.I)) || FindFirstObjectByType<L07HutAnimals>()) return;
             new GameObject("L07HutAnimals").AddComponent<L07HutAnimals>();
         }
 
@@ -134,8 +134,8 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || !(OzVolcanic.Is(game.level) || Penguins && Experimental.OzArcticV6.WinterLife(game))) { enabled = false; return; }
-            bool winter = Experimental.OzArcticV6.WinterLife(game);
+            if (!game || game.World == null || !(OzVolcanic.Is(game.level) || Penguins && OzWinter.View(game))) { enabled = false; return; }
+            bool winter = OzWinter.View(game);
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("L07HutAnimals_Root").transform; root.SetParent(transform, false);
             Out = CameOut = WentHome = Ran = Looked = Killed = 0; Missing.Clear();

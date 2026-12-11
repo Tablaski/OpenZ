@@ -78,7 +78,7 @@ namespace OpenZ
         {
             if (mode != LoadSceneMode.Single) return;                                       // an additive part keeps the level's state
             var g = ZGame.I;
-            Level10 = g && g.gameObject.scene == scene && OzWinter.Is(g.level);             // the menu, a level without a game, any other level: off
+            Level10 = OzWinter.View(g) && g.gameObject.scene == scene;
             Apply();
             if (!Level10) return;
             if (!g.GetComponent<OzL10WadeWakeKeeper>()) g.gameObject.AddComponent<OzL10WadeWakeKeeper>();

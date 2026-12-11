@@ -163,15 +163,15 @@ namespace OpenZ
             {
                 var value = OzBattleOptions.HowitzerLevels[i];
                 MakeButton(content, "Howitzer unprecision " + value, DuelRules.HowitzerSpreadName(value).ToUpperInvariant(),
-                    347 + 89 * i, 582, 83, 40, () =>
+                    347 + 98 * i, 582, 92, 40, () =>
                     {
                         OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey, value);
                         PlayerPrefs.Save();
                         BuildGamingTab();
-                    }, selected: value == spread);
+                    }, selected: value == spread, fontSize: 16);
             }
             Hud.Label(content, "Howitzer unprecision help", OzBattleOptions.HowitzerUnprecisionHelp, 17, OzUi.Ink)
-                .Body(705, 583, 367);
+                .Body(753, 583, 319);
 
             if (choosingCustom && customs.Count > 0)
             {
@@ -292,9 +292,9 @@ namespace OpenZ
         }
 
         static HudButton MakeButton(Transform parent, string name, string label, float x, float y, float width, float height, Action action,
-            bool selected = false, bool enabled = true)
+            bool selected = false, bool enabled = true, float fontSize = 19)
         {
-            var kit = HudButton.Make(parent, name, label, new Vector2(width, height), HudButtonKind.Large, 19, .05f,
+            var kit = HudButton.Make(parent, name, label, new Vector2(width, height), HudButtonKind.Large, fontSize, .05f,
                 selected ? HudButtonStyle.Primary : HudButtonStyle.Normal);
             kit.Rt.TL(x, y, width, height); kit.Bg.raycastTarget = true;
             var button = kit.Rt.gameObject.AddComponent<Button>();

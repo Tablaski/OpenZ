@@ -84,7 +84,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || ZGame.I.level != "L02" && !(OzL10Life.Hares && Experimental.OzArcticV6.WinterLife(ZGame.I)) || FindFirstObjectByType<DesertCritters>()) return;   // 1.6 kit l10_u7u8: white hares on level 10
+            if (!AutoBoot || !ZGame.I || ZGame.I.level != "L02" && !(OzL10Life.Hares && OzWinter.View(ZGame.I)) || FindFirstObjectByType<DesertCritters>()) return;   // 1.6 kit l10_u7u8: white hares on level 10
             new GameObject("DesertCritters").AddComponent<DesertCritters>();
         }
 
@@ -93,8 +93,8 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || game.level != "L02" && !(OzL10Life.Hares && Experimental.OzArcticV6.WinterLife(game))) { enabled = false; return; }   // 1.6 kit l10_u7u8
-            bool winter = Experimental.OzArcticV6.WinterLife(game);
+            if (!game || game.World == null || game.level != "L02" && !(OzL10Life.Hares && OzWinter.View(game))) { enabled = false; return; }   // 1.6 kit l10_u7u8
+            bool winter = OzWinter.View(game);
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("DesertCritters_Root").transform;
             if (winter) OzL10Life.HareMask(game, out mask, out mw, out mh, ref roamCells); else DecodeMask();   // 1.6 kit l10_u7u8: the roam mask from the level's grid
@@ -177,7 +177,7 @@ namespace OpenZ
         void BuildHomes()
         {
             var h = DesertCrittersData.Homes; var cnt = DesertCrittersData.HomeCount; var kind = DesertCrittersData.HomeIsSnake;
-            if (Experimental.OzArcticV6.WinterLife(game)) OzL10Life.HareHomes(game, mask, mw, mh, out h, out cnt, out kind);   // 1.6 kit l10_u7u8: three burrows by the pines
+            if (OzWinter.View(game)) OzL10Life.HareHomes(game, mask, mw, mh, out h, out cnt, out kind);   // 1.6 kit l10_u7u8: three burrows by the pines
             var rng = new System.Random(seed);
             for (int i = 0; i < h.Length; i++)
             {
@@ -218,7 +218,7 @@ namespace OpenZ
             var go = DetailKit.Model("L02C_Rabbit", root);
             if (!go) return null;
             DetailKit.SetMat(go, furMat, true);
-            if (Experimental.OzArcticV6.WinterLife(game)) OzL10LifeR3.HareDress(go);   // 1.6 kit l10_u7u8 round 3: the winter coat with its markings + a contact shadow
+            if (OzWinter.View(game)) OzL10LifeR3.HareDress(go);   // 1.6 kit l10_u7u8 round 3: the winter coat with its markings + a contact shadow
             var r = new Rabbit { home = home, idx = idx, rng = new System.Random(seed * 31 + idx * 7919 + 17), go = go, tr = go.transform };
             r.body = DetailKit.Find(r.tr, "Body"); r.head = DetailKit.Find(r.tr, "Head");
             r.earL = DetailKit.Find(r.tr, "EarL"); r.earR = DetailKit.Find(r.tr, "EarR"); r.tail = DetailKit.Find(r.tr, "Tail");
@@ -226,7 +226,7 @@ namespace OpenZ
             if (r.body) { r.qBody = r.body.localRotation; r.bodyScale0 = r.body.localScale; }
             if (r.head) r.qHead = r.head.localRotation; if (r.earL) r.qEarL = r.earL.localRotation; if (r.earR) r.qEarR = r.earR.localRotation;
             if (r.legBL) r.qBL = r.legBL.localRotation; if (r.legBR) r.qBR = r.legBR.localRotation; if (r.legFL) r.qFL = r.legFL.localRotation; if (r.legFR) r.qFR = r.legFR.localRotation;
-            r.tr.localScale = Vector3.one * rabbitScale * (Experimental.OzArcticV6.WinterLife(game) ? OzL10LifeR3.HareScale : 1f);   // 1.6 kit l10_u7u8 round 3: the winter hare x 1.5 (a speck at 35 m)
+            r.tr.localScale = Vector3.one * rabbitScale * (OzWinter.View(game) ? OzL10LifeR3.HareScale : 1f);   // 1.6 kit l10_u7u8 round 3: the winter hare x 1.5 (a speck at 35 m)
             r.turnRate = Rf(r.rng, rabbitTurnRate.x, rabbitTurnRate.y);
             r.st = RS.Hidden; r.t = 1f + (float)r.rng.NextDouble() * 12f;                                    // stagger the first appearance
             r.pos = homes[home].pos; go.SetActive(false);

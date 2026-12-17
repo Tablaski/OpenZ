@@ -151,7 +151,8 @@ namespace OpenZ
         OzProductionBadge NextBadge()
         {
             if (bUsed >= badges.Count) badges.Add(new OzProductionBadge(badgeRoot));
-            var r = badges[bUsed++]; r.SetActive(true); return r;
+            // Keep off-screen badges asleep until their text needs measuring or they pass Edge.
+            return badges[bUsed++];
         }
 
         OzLevelTag NextLevelTag()
@@ -243,7 +244,7 @@ namespace OpenZ
             }
             if (buildingTimers) DrawBadges(cam, sf);
             if (W.DuelAiIdleHelp)
-                foreach (var unit in W.Objects)
+                foreach (var unit in W.ServerActors())
                 {
                     if (unit.Owner != hud.Player || unit.AiHelpStatus == DuelAiStatus.None || unit.Destroyed || unit.KillAt >= 0) continue;
                     if (unit.AiHelpStatus == DuelAiStatus.CoolingDown && Mathf.Repeat(Time.unscaledTime, .8f) >= .5f) continue;
@@ -252,7 +253,7 @@ namespace OpenZ
                         unit.AiHelpStatus == DuelAiStatus.IdleWarning);
                 }
             if (itemMarkers)
-                foreach (var o in W.Objects)
+                foreach (var o in W.ServerActors())
                 {
                     if (o.Kind != ZKind.MapItem || o.Type != "grenades" || o.Destroyed || o.KillAt >= 0) continue;
                     if (OzFogOfWar.Covers(o)) continue;                                                    // 1.4 FOG OF WAR: no crate marker under the fog (View/OzFogOfWar.cs)
@@ -358,7 +359,7 @@ namespace OpenZ
             foreach (var st in tags.Values) st.Seen = false;
             foreach (var lt in levelStates.Values) lt.seen = false;
             drawn.Clear();
-            foreach (var b in W.Objects)
+            foreach (var b in W.ServerActors())
             {
                 if (!b.IsProducer) continue;
                 if (OzFogOfWar.Covers(b)) continue;                                                        // 1.4 FOG OF WAR: no badge on a building under the fog (View/OzFogOfWar.cs)
@@ -444,6 +445,7 @@ namespace OpenZ
                 var p = d.pos + d.st.Nudge;
                 float ea = Edge(ref p.x, d.pos.x, d.left, d.right, size.x, e) * Edge(ref p.y, d.pos.y + d.st.Nudge.y, d.down, d.up, size.y, e);
                 if (ea <= 0.004f) { d.badge.SetActive(false); continue; }
+                d.badge.SetActive(true);
                 d.st.View.alpha *= ea;
                 d.st.View.alpha *= OzShuttleBadgeFade.Alpha(d.st.Id, new Rect((p.x - d.left) * sf, (p.y - d.down) * sf, (d.left + d.right) * sf, (d.up + d.down) * sf), dt);   // K256e: under a flying shuttle's hull it fades
                 d.badge.Rt.anchoredPosition = SnapU(p, sf);                                                   // whole pixels

@@ -46,13 +46,13 @@ namespace OpenZ.Sim
             if (LaneConflict(a, ox, oy, nx, ny, true, out var laneBy)) { Hold(a, ZPathWait.Lane, laneBy); return false; }
             if (ResumeHold(a)) return false;                                               // pathing v3: a zoned unit held behind a unit walks again once the gap has opened (ZPathV3.cs)
 
-            Near(a.CenterX, a.CenterY, MaxQuery, near);
+            var near = MovementNeighbours(a);
             double hx = sx / len, hy = sy / len;
             if (VehicleFirst && a.Kind == ZKind.Vehicle && a.Waypoints.Count > 0) YieldAhead(a, hx, hy);   // vehicles first: robots of its own team clear the strip ahead (ZYield.cs)
             ZObject b; bool following;
             for (int k = 0; ; k++)
             {
-                b = Blocker(a, ox + hw, oy + hh, nx + hw, ny + hh);
+                b = Blocker(a, ox + hw, oy + hh, nx + hw, ny + hh, near);
                 if (b == null) { s.sideSince = -1; LaneEnter(a, ox, oy, nx, ny); return true; }
                 double bl = Math.Sqrt((float)((float)(b.Dx * b.Dx) + (float)(b.Dy * b.Dy)));
                 following = Moving(b) && !b.PathHeld && bl > 1e-6 && (b.Dx * hx + b.Dy * hy) > 0.5 * bl;
@@ -62,7 +62,7 @@ namespace OpenZ.Sim
                 if (CrowdArrival(a, b)) { s.arrive = true; Hold(a, ZPathWait.Arrived, b); return false; }
                 if (NearGoalBlocked(a, b, out bool arrNear)) { if (arrNear) s.arrive = true; Hold(a, arrNear ? ZPathWait.Arrived : ZPathWait.Held, b); return false; }   // DV44 arrival tolerance
                 if (k >= 3 || !TryDisplace(a, b, nx + hw, ny + hh, hx, hy)) break;          // a standing team-mate gives way: look again
-                Near(a.CenterX, a.CenterY, MaxQuery, near);
+                near = MovementNeighbours(a);
             }
             if (!following) TryShove(a, b, hx, hy);
             // sidestep budget: 1.5 s of sidestepping without getting on = stop weaving for 2 s (hold, so a real deadlock shows)
@@ -78,7 +78,7 @@ namespace OpenZ.Sim
                     double tx = sx * c - sy * sn, ty = sx * sn + sy * c, cx = ox + tx, cy = oy + ty;
                     if (!BoxClear(a, cx, cy)) continue;
                     if (LaneConflict(a, ox, oy, cx, cy, false, out _) || BridgeBlocks(a, ox, oy, cx, cy)) continue;
-                    if (Blocker(a, ox + hw, oy + hh, cx + hw, cy + hh) != null) continue;
+                    if (Blocker(a, ox + hw, oy + hh, cx + hw, cy + hh, near) != null) continue;
                     nx = cx; ny = cy; s.reaim = true; s.wait = ZPathWait.Sidestep; s.heldBy = b;
                     s.sideSign = deg > 0 ? 1 : -1; s.sideUntil = W.Time + 1.0;
                     if (s.sideSince < 0) s.sideSince = W.Time;
@@ -90,7 +90,7 @@ namespace OpenZ.Sim
             for (int i = 0; i < 6; i++)
             {
                 double f = (lo + hi) * 0.5;
-                if (Blocker(a, ox + hw, oy + hh, ox + sx * f + hw, oy + sy * f + hh) == null) lo = f; else hi = f;
+                if (Blocker(a, ox + hw, oy + hh, ox + sx * f + hw, oy + sy * f + hh, near) == null) lo = f; else hi = f;
             }
             if (lo > 0.05) { nx = ox + sx * lo; ny = oy + sy * lo; s.wait = ZPathWait.Queue; s.heldBy = b; LaneEnter(a, ox, oy, nx, ny); return true; }
             Hold(a, ZPathWait.Held, b); HoldNote(a, b);                                   // pathing v3: the resume hysteresis starts (ZPathV3.cs)
@@ -100,7 +100,7 @@ namespace OpenZ.Sim
         static void Hold(ZObject a, ZPathWait why, ZObject by) { a.PS.wait = why; a.PS.heldBy = by; }
 
         /// <summary>Nearest unit this step would approach inside the spacing (null = free). Own minions never block a leader.</summary>
-        ZObject Blocker(ZObject a, double ocx, double ocy, double ncx, double ncy)
+        ZObject Blocker(ZObject a, double ocx, double ocy, double ncx, double ncy, List<ZObject> near)
         {
             ZObject best = null; double bestD = double.MaxValue;
             double sx = ncx - ocx, sy = ncy - ocy, sl = Math.Sqrt(sx * sx + sy * sy);
@@ -442,7 +442,7 @@ namespace OpenZ.Sim
             foreach (var a in units)
             {
                 if (Static(a) || !Separable(a) || a.PathInBuildingStage || a.FortRushOn) continue;   // boarding_nb_v1 DV34
-                Near(a.CenterX, a.CenterY, MaxQuery, near);
+                var near = MovementNeighbours(a);
                 ZObject b = null;
                 double ax = CX(a), ay = CY(a);
                 // Vehicles have priority over their own team's robots.
@@ -490,7 +490,7 @@ namespace OpenZ.Sim
             foreach (var a in units)
             {
                 if (!Separable(a)) continue;
-                Near(a.CenterX, a.CenterY, MaxQuery, near);
+                var near = MovementNeighbours(a);
                 double ax = CX(a), ay = CY(a);
                 int radius = Radius(a);
                 foreach (var b in near)

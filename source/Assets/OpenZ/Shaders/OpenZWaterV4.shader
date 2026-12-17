@@ -77,6 +77,8 @@ Shader "OpenZ/WaterV4"
         _Refraction ("Refraction (m of bed shift at full ripple slope)", Range(0, 0.5)) = 0.12
         [Header(Level 10 ice kit l10_u3)] [Toggle(_WATER_L10_ICE)] _L10Ice ("Level 10 ice (mask R over 0.15 = ice)", Float) = 0
         [NoScaleOffset] _L10IceMask ("Ice mask (L10_ice_mask: R thickness, G crack density, B dust), environment frame", 2D) = "black" {}
+        [HideInInspector] _OzV7Shore ("Converted shoreline", Vector) = (0,0,0,0)
+        [HideInInspector] _OzV7ShoreTint ("Converted shoreline colour", Vector) = (0,0,0,0)
         [HideInInspector] _OzAiIceRect ("Converted ice frame", Vector) = (0,0,0,0)
         [NoScaleOffset] _L10IceNormal ("Ice normal (T_Ice_Normal, 2 m tile)", 2D) = "bump" {}
         [NoScaleOffset] _L10IceWide ("Wide cracks (T_IceCracks_Wide, 24 m tile)", 2D) = "black" {}
@@ -225,6 +227,7 @@ Shader "OpenZ/WaterV4"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _OzAiIceRect;
+            float4 _OzV7Shore, _OzV7ShoreTint;
             half4 _ShallowColor; half4 _MidColor; half4 _DeepColor; half _DeepPatch; half4 _DeepPatchColor; float _DeepPatchScale;
             float _ShelfWidth; float _ShelfScale; float _MidDepth; float _DeepDepth; float _Clarity; half _OpacityMax;
             half4 _BedTintShallow; half4 _BedTint; half _BedTintGain; half _BedTintMaxLum; float _BedTintDepth; float4 _Absorption;
@@ -620,7 +623,22 @@ Shader "OpenZ/WaterV4"
                 // 1.6 kit l10_shores16 (shore cure 29 Nov): the map's open water reads the picture that cuts the snow ground (l10: x weight, y metres into the
                 // water, z colour depth, w rim); no channel depth from level 2's bed map. l10.x = 0 under intact ice, on the land side and outside the map: as before
                 half4 iceM = OzL10IceMask(xz, _OzAiIceRect); half iceK = OzL10IceCover(iceM);
-                half4 l10 = OzL10ShoreRead(xz, iceK);
+                half4 l10;
+                half3 rimAlbedo;
+                if (_OzV7Shore.x > .5)
+                {
+                    float shore = iceM.a * 4.5 - .5;
+                    float openWater = (1.0 - iceK) * smoothstep(-.12, 0, shore);
+                    float depthK = .8 * saturate(shore / max(.1, _OzV7Shore.z));
+                    float shoreK = (1.0 - smoothstep(0, max(.01, _OzV7Shore.y), shore)) * _OzV7Shore.w;
+                    l10 = half4(openWater, shore, depthK, shoreK);
+                    rimAlbedo = (half3)_OzV7ShoreTint.rgb;
+                }
+                else
+                {
+                    l10 = OzL10ShoreRead(xz, iceK);
+                    rimAlbedo = (half3)_OzL10ShoreRimCol.rgb;
+                }
                 extra *= (float)(1.0 - l10.x);
             #endif
                 // water_depth_soft (1.5): over a wreck, a piece or a swimmer (not the terrain bed, inside its waterline outline) the water takes its
@@ -735,7 +753,7 @@ Shader "OpenZ/WaterV4"
                 half tone = (half)(WaterValueNoise(xz / _SurfaceNoiseScale + float2(0.05, 0.03) * t) * 2.0 - 1.0);
                 bodyAlb *= 1.0 + _SurfaceNoise * tone;
             #if defined(_WATER_L10_ICE)
-                bodyAlb = lerp(bodyAlb, (half3)_OzL10ShoreRimCol.rgb, l10.w * l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): the narrow pale rim at the line
+                bodyAlb = lerp(bodyAlb, rimAlbedo, l10.w * l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): the narrow pale rim at the line
             #endif
                 half bodyLum = dot(bodyAlb, kLuma);
                 bodyAlb = lerp(bodyAlb, bodyLum.xxx, _NightDesaturate * night) * (1.0 - _NightDarken * night);

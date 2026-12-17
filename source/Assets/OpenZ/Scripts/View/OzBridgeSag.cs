@@ -84,7 +84,7 @@ namespace OpenZ
         void Scan()
         {
             found.Clear();
-            if (game.level != "L16") OzViewScans.WalkDecks(found);                                       // L16: the plank bridge's own give (OzBridgeWobble)
+            if (game.BridgeLevel != "L16") OzViewScans.WalkDecks(found);                                       // L16: the plank bridge's own give (OzBridgeWobble)
             bool same = found.Count == decks.Count;
             if (same) for (int i = 0; i < found.Count; i++) if (decks[i].walk != found[i]) { same = false; break; }
             if (same) return;
@@ -96,9 +96,9 @@ namespace OpenZ
                 var d = new Deck { walk = w, art = w.parent, alongZ = b.size.z >= b.size.x, deckY = b.max.y };
                 d.c = d.alongZ ? b.center.z : b.center.x; d.mid = d.alongZ ? b.center.x : b.center.z;
                 d.halfFull = d.alongZ ? b.extents.z : b.extents.x; d.halfWidth = d.alongZ ? b.extents.x : b.extents.z;
-                float ramp = d.art && (d.art.name.Contains("desert") || game.level == "L02") ? 1.1f : 2f;          // ZGame.MakeWalkable's ramps
+                float ramp = game.BridgeRamp(d.art);          // ZGame.MakeWalkable's ramps
                 d.flatHalf = Mathf.Max(1f, d.halfFull - ramp);
-                d.spanHalf = d.flatHalf * OzBridgeKit.FreeSpan(game.level, d.flatHalf);                                  // the free span: city piers 3.7 of 6 m, desert abutments 1.83 of 4.45 m
+                d.spanHalf = d.flatHalf * OzBridgeKit.FreeSpan(game.BridgeLevel, d.flatHalf);                                  // the free span: city piers 3.7 of 6 m, desert abutments 1.83 of 4.45 m
                 d.g0 = -d.halfFull; d.gStep = 2f * d.halfFull / (GridN - 1);
                 if (!d.art) continue;
                 var filters = d.art.GetComponentsInChildren<MeshFilter>(false);

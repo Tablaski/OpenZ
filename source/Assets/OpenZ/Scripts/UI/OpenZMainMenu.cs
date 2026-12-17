@@ -348,6 +348,15 @@ namespace OpenZ
             toggles.Add(new Toggle { row = hoverSounds.Row, label = OzHoverSounds.Label, tab = OzSettingTips.TabMain });
             hots.Insert(hoverLabelIndex, new Hot { rt = hoverSounds.Row.Rt, view = View.Main, side = Side.Options, sfx = "" });
             optTips[hoverSounds.Row.Rt] = hoverSounds.Row.Tooltip;
+            int musicLabelIndex = hots.Count;
+            musicMode = new OzMusicMode(p, w, (button, select) =>
+            {
+                AddHot(button.Rt, View.Main, select, null, button, null, Side.Options);
+                optTips[button.Rt] = button.Tooltip;
+            }, Sfx);
+            toggles.Add(new Toggle { row = musicMode.Row, label = OzMusicMode.Label, tab = OzSettingTips.TabMain });
+            hots.Insert(musicLabelIndex, new Hot { rt = musicMode.Row.Rt, view = View.Main, side = Side.Options, sfx = "" });
+            optTips[musicMode.Row.Rt] = musicMode.Row.Tooltip;
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0));
             AddToggle(p, 1, "HEALTH BARS ON EVERY DAMAGED UNIT", () => OpenZUnitOverlay.AlwaysBars, v => OpenZUnitOverlay.AlwaysBars = v);
             AddToggle(p, 2, "CAMERA SHAKE ON EXPLOSIONS", () => PlayerPrefs.GetInt("oz_shake", 1) == 1, v => PlayerPrefs.SetInt("oz_shake", v ? 1 : 0));
@@ -505,7 +514,7 @@ namespace OpenZ
         {
             foreach (var t in toggles)
             {
-                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzTerritoryBorders.Label) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label) continue;
                 if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }
@@ -1403,6 +1412,7 @@ namespace OpenZ
             view = View.Loading; loadLevel = focusCard; viewAt = OzMotion.Now;
             if (hotOver?.btn != null) { hotOver.btn.Hovered = false; hotOver.btn.Refresh(); }
             BuildLoading(d);
+            OzLoadingMusic.PlayOn(loadingRoot.gameObject, throughFirstSceneFrame: true);
             for (int i = 0; i < previews.Length; i++) if (i != focusCard) previews[i].Pause();
             loadStartAt = OzMotion.Now; loadShown = 0f; BeginLoadBar(d.Id);                                // 1.5 loading_bar_real_r8
             OzLevelWarm.Prepare(d.Id);                                                                        // 6 Nov hang fix: the level's warm list is read BEFORE the held scene load (an async read after it never finished in the exe)
@@ -1715,7 +1725,7 @@ namespace OpenZ
                 sfxSrc.PlayOneShot(clip, vol * interfaceGain * OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f)));
         }
 
-        float MusicFallbackVolume => 0.35f * PlayerPrefs.GetFloat("oz_vol_music", 1f);
+        float MusicFallbackVolume => (OzLoadingMusic.ReplacingSoundtrack ? 0f : 0.35f) * PlayerPrefs.GetFloat("oz_vol_music", 1f);
 
         /// <summary>Menu music without the audio director: the M1 menu track from Resources when it is there.</summary>
         void StartMusicFallback()

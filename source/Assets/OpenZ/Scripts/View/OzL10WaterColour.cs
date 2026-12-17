@@ -107,11 +107,16 @@ namespace OpenZ
             TryAttach();
         }
 
-        /// <summary>The winter biome (OzWinter), never a level number here.</summary>
+        // V7 uses the same winter water palette on the converted sheet. Keep
+        // all level-specific ice simulation and the original shore field separate.
+        bool converted;
+
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || !OzWinter.Is(ZGame.I.level) || FindFirstObjectByType<OzL10WaterColour>()) return;
-            new GameObject("OzL10WaterColour").AddComponent<OzL10WaterColour>();
+            if (!AutoBoot || !ZGame.I) return;
+            bool v7 = ZGame.I.ConvertedV7Biome == "arctic" && ZGame.I.ConvertedArcticIce != null;
+            if ((!v7 && !OzWinter.Is(ZGame.I.level)) || FindFirstObjectByType<OzL10WaterColour>()) return;
+            new GameObject("OzL10WaterColour").AddComponent<OzL10WaterColour>().converted = v7;
         }
 
         static void ReadArgs()
@@ -145,6 +150,7 @@ namespace OpenZ
                 foreach (var m in r.sharedMaterials)
                 {
                     if (!m || mats.ContainsKey(m) || !m.shader || !m.shader.name.StartsWith("OpenZ/Water")) continue;
+                    if (converted && (!m.HasProperty("_OzV7Shore") || m.GetVector("_OzV7Shore").x < .5f)) continue;
                     if (!m.HasProperty("_ShallowColor") || !m.HasProperty("_MidColor") || !m.HasProperty("_DeepColor")) continue;
                     var s = new Saved();
                     for (int i = 0; i < ColProps.Length; i++) if (m.HasProperty(ColProps[i])) s.cols[i] = m.GetColor(ColProps[i]);

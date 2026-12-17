@@ -6,20 +6,22 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         bool WinningEndgame { get; set; }
+        bool AllFlagsControlled => world.Flags.TrueForAll(flag => world.AreAllied(team, flag.Owner));
+
+        internal static bool ControlsEndgameShare(int owned, int total) =>
+            total == 0 || 5L * owned >= 4L * total;
         double friendlyFieldPower, hostileFieldPower;
-        readonly List<(ZObject Unit, double Arrival)> fortRushColumn = new();
         readonly HashSet<int> approvedFortRush = new();
-        readonly HashSet<int> stagedFortRush = new();
         ZObject fortRushTarget;
-        double fortRushUntil, nextFortRushLaunch, nextFortRushReview, nextFortRushBoost;
-        int fortRushStageX, fortRushStageY;
+        double fortRushUntil, nextFortRushReview, nextFortRushBoost;
 
         void AssessWinningEndgame()
         {
             double own = 0, enemy = 0;
             int owned = 0, outside = 0;
             foreach (var unit in allies)
-                if (unit.IsMobile && unit.CanAttack()) own += ZAiCombat.Power(unit);
+                if (unit.IsMobile && !unit.Stunned && unit.CanAttack() && !IsFortGuard(unit) &&
+                    (unit.Owner == team || unit.AttackObject?.IsFort == true)) own += ZAiCombat.Power(unit);
             foreach (var unit in enemies)
                 if (unit.IsMobile && unit.CanAttack()) enemy += ZAiCombat.Power(unit);
             double remembered = 0;
@@ -31,13 +33,12 @@ namespace OpenZ.Sim
             foreach (var flag in world.Flags)
                 if (world.AreAllied(team, flag.Owner)) owned++;
                 else outside++;
-            // Fort territories have no capturable flag. An opposing fort alone is a valid territorial end state.
-            bool onlyEnemyForts = outside == 0 && enemies.Exists(unit => unit.IsFort);
-            bool dominant = onlyEnemyForts || outside <= 2 && owned >= 2 && owned >= 2 * outside - 1;
-            bool overwhelming = own >= Math.Max(onlyEnemyForts ? 1 : 30,
+            // The army can be ahead without controlling the map. A direct win is checked independently.
+            bool fullControl = outside == 0 && enemies.Exists(unit => unit.IsFort);
+            bool dominant = ControlsEndgameShare(owned, owned + outside);
+            bool overwhelming = own >= Math.Max(fullControl ? 1 : 30,
                 hostileFieldPower * (sight.HasLimitedInformation ? 3 : 2.25));
-            WinningEndgame = (!InitialRush || onlyEnemyForts) && overwhelming &&
-                (dominant || !sight.HasLimitedInformation && hostileFieldPower == 0 && observedOpposition <= 3);
+            WinningEndgame = (!InitialRush || fullControl) && dominant && overwhelming;
         }
 
         bool CanOrderFortEntry(ZObject unit, ZObject fort)
@@ -46,25 +47,24 @@ namespace OpenZ.Sim
                 !fort.GetCreationPoint(out int insideX, out int insideY) || !sight.CanSee(x, y)) return false;
             bool uncovered = !HasOperationalFortGun(fort) && !HasMountedFortTurret(fort);
             bool approvedColumn = fort == fortRushTarget && world.Time < fortRushUntil && approvedFortRush.Contains(unit.Id);
-            if (!AfterOpening)
-            {
-                if (WinningEndgame) return uncovered && !GateIsDefended(fort, x, y);
-                if (approvedColumn) return true;
-            }
-            double arrival = SalvageTravel(unit, x, y, boarding: true, before: Math.Min(24, fortResponseDeadline));
-            double inside = Math.Sqrt((double)(insideX - x) * (insideX - x) + (double)(insideY - y) * (insideY - y));
-            double untilEntry = arrival + inside / Math.Max(1, unit.AiTravelSpeed);
+            var route = ObjectiveRoute(unit, x, y);
+            if (route == null) return false;
+            route = new List<(int X, int Y, double Time)>(route);
+            AppendFortInterior(unit, route, insideX, insideY);
+            double untilEntry = route[route.Count - 1].Time;
             if (untilEntry >= fortResponseDeadline) return false;
+            if (approvedColumn && !EmergencyAtHome) return ForecastFortRush(unit, fort, route);
+            if (level == ZBotDifficulty.Zod && CountEntranceMissiles(fort) > 0 &&
+                !ForecastFortRush(unit, fort, route)) return false;
             if (fort == assaultFort && world.Time < assaultUntil && AssaultReady && EligibleAssault(unit))
-                return double.IsFinite(untilEntry) && CanSurviveFortApproach(unit, fort, insideX, insideY, untilEntry);
+                return CanSurviveFortApproach(unit, fort, insideX, insideY, untilEntry, route: route);
             if (WinningEndgame)
                 return uncovered && !GateIsDefended(fort, x, y);
-            if (approvedColumn) return true;
             bool adjacent = ZAiGeometry.DistanceSquared(unit, x, y) <= 64L * 64;
             if (!double.IsFinite(untilEntry) || !adjacent && !uncovered)
                 return false;
             if (sight.HasLimitedInformation && !sight.CanSee(x, y, mobile: true)) return false;
-            return EarliestFortIntervention(unit, fort, x, y, insideX, insideY, untilEntry) > untilEntry;
+            return !CanInterceptFortEntry(unit, fort, route, untilEntry);
         }
 
         bool HasOperationalFortGun(ZObject fort) => world.FortGunEnabled && !fort.FortGunDestroyed;
@@ -78,108 +78,296 @@ namespace OpenZ.Sim
             return false;
         }
 
-        double EarliestFortIntervention(ZObject unit, ZObject fort, int x, int y, int insideX, int insideY, double duration)
+        bool CanInterceptFortEntry(ZObject unit, ZObject fort, List<(int X, int Y, double Time)> route,
+            double duration)
         {
-            double earliest = FortWeaponExposure(unit, fort, x, y, duration) > 0 ||
-                HasOperationalFortGun(fort) && fort.FortGunCanReach(insideX, insideY) ? 0 : double.PositiveInfinity;
+            var inside = route[route.Count - 1];
+            if (HasOperationalFortGun(fort) && fort.FortGunCanReach(inside.X, inside.Y) ||
+                FortWeaponExposure(unit, fort, inside.X, inside.Y, duration, route) > 0) return true;
+            // Check every guard at the gate before tracing an entire approach for a distant guard.
+            // The first interception disqualifies the route regardless of its position.
+            foreach (var guard in enemies)
+                if (world.AreAllied(fort.Owner, guard.Owner) && guard.CanAttackObject(unit) &&
+                    TimeToThreatenPosition(guard, unit, inside.X, inside.Y, duration) <= duration) return true;
             foreach (var guard in enemies)
             {
                 if (!world.AreAllied(fort.Owner, guard.Owner) || !guard.CanAttackObject(unit)) continue;
-                double gap = Math.Min(DistanceToLeg(guard, unit.CenterX, unit.CenterY, x, y),
-                    DistanceToLeg(guard, x, y, insideX, insideY)) - guard.RangeTo(unit);
-                double time = gap <= 0 ? 0 : guard.CanMove && !guard.Stunned ? gap / Math.Max(1, guard.AiTravelSpeed) :
-                    double.PositiveInfinity;
-                earliest = Math.Min(earliest, Math.Max(time, guard.AiWeaponWait));
+                for (int i = route.Count - 2; i >= 0; i--)
+                    if (TimeToThreatenPosition(guard, unit, route[i].X, route[i].Y, duration) <= duration) return true;
             }
-            return earliest;
+            return false;
         }
 
-        static double DistanceToLeg(ZObject unit, int x, int y, int endX, int endY)
+        void AppendFortInterior(ZObject unit, List<(int X, int Y, double Time)> route, int x, int y)
         {
-            double dx = endX - x, dy = endY - y;
-            double ox = unit.CenterX - x, oy = unit.CenterY - y;
-            double along = Math.Clamp((ox * dx + oy * dy) / Math.Max(1, dx * dx + dy * dy), 0, 1);
-            double px = ox - along * dx, py = oy - along * dy;
-            return Math.Sqrt(px * px + py * py);
+            // EnterFort switches from pathfinding at the gate to a forced movement inside the building.
+            var gate = route[route.Count - 1];
+            // The engine forces robots to run from the final gate approach through the interior.
+            // Do not assume a random sprint or count an existing boost twice.
+            double speed = NaturalRushSpeed(unit);
+            if (unit.IsRobot && ZWorld.FortRushDeviation && !unit.IsEvilZod)
+            {
+                double terrain = Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY));
+                speed = Math.Max(1, unit.UncoordinatedAiTravelSpeed / terrain) * world.S.run_unit_speed;
+                double time = 0;
+                for (int i = 1; i < route.Count; i++)
+                {
+                    var from = route[i - 1];
+                    var to = route[i];
+                    bool rushing = SquaredDistance(from.X, from.Y, gate.X, gate.Y) <= ZObject.FortRushRadius * ZObject.FortRushRadius &&
+                        SquaredDistance(to.X, to.Y, gate.X, gate.Y) <= ZObject.FortRushRadius * ZObject.FortRushRadius;
+                    time += RushLegTime(from.X, from.Y, to.X, to.Y, rushing ? speed : NaturalRushSpeed(unit), unit.AiFormationSpeedLimit);
+                    route[i] = (to.X, to.Y, time);
+                }
+                gate = route[^1];
+            }
+            route.Add((x, y, gate.Time + RushLegTime(gate.X, gate.Y, x, y, speed, unit.AiFormationSpeedLimit)));
         }
+
+        readonly List<(ZObject Unit, double Arrival)> fortEntrants = new();
 
         void TakeImmediateFortOpening()
         {
             if (!AfterOpening && level != ZBotDifficulty.Zod) return;
             foreach (var fort in enemies)
             {
-                if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y)) continue;
-                if (HasOperationalFortGun(fort) || HasMountedFortTurret(fort) || GateIsDefended(fort, x, y)) continue;
-                ZObject entrant = null;
-                double quickest = Math.Min(tuning.CaptureHorizon, fortResponseDeadline);
-                if (units.Exists(unit => SalvageOrder(unit, fort, WpMode.EnterFort))) continue;
-                foreach (var unit in units)
-                {
-                    if (!CanPlanUnit(unit) || !unit.CanMove || unit == sortieCrew) continue;
-                    double eta = SalvageTravel(unit, x, y, boarding: true, before: quickest);
-                    if (eta >= quickest || !CanOrderFortEntry(unit, fort)) continue;
-                    entrant = unit;
-                    quickest = eta;
-                }
-                if (entrant != null)
-                    Issue(entrant, fort, WpMode.EnterFort, urgent: true, reason: "Enter the uncovered fort immediately");
+                if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y) ||
+                    HasOperationalFortGun(fort) || HasMountedFortTurret(fort) || GateIsDefended(fort, x, y) ||
+                    HasFortEntrant(fort)) continue;
+                CollectEntrants(fort, x, y, fortResponseDeadline, defended: false);
+                foreach (var (entrant, _) in fortEntrants)
+                    if (SendEntrant(entrant, fort, "Enter the uncovered fort immediately")) break;
             }
+        }
+
+        void CollectEntrants(ZObject fort, int x, int y, double deadline, bool defended)
+        {
+            fortEntrants.Clear();
+            if (!fort.GetCreationPoint(out int insideX, out int insideY)) return;
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || !unit.CanMove || unit == sortieCrew || IsFortGuard(unit) ||
+                    defended && (WithdrawalInProgress(unit) || HoldingSalvageOrder(unit) ||
+                    ClosingOnProductionFlag(unit) || HasMissionOtherThanCombat(unit))) continue;
+                if (!defended && !ReviewApproach(unit, fort, x, y)) continue;
+                double cap = unit.AiFormationSpeedLimit;
+                unit.AiFormationSpeedLimit = double.PositiveInfinity;
+                try
+                {
+                    if (!double.IsFinite(SalvageTravel(unit, x, y, boarding: true, before: deadline))) continue;
+                    var route = ObjectiveRoute(unit, x, y);
+                    if (route == null) continue;
+                    var path = new List<(int X, int Y, double Time)>(route);
+                    AppendFortInterior(unit, path, insideX, insideY);
+                    double eta = path[^1].Time;
+                    if (eta >= deadline || !double.IsFinite(eta) ||
+                        (defended ? !ForecastFortRush(unit, fort, path) : !CanOrderFortEntry(unit, fort))) continue;
+                    fortEntrants.Add((unit, eta));
+                }
+                finally { unit.AiFormationSpeedLimit = cap; }
+            }
+            fortEntrants.Sort((a, b) => a.Arrival != b.Arrival
+                ? a.Arrival.CompareTo(b.Arrival) : a.Unit.Id.CompareTo(b.Unit.Id));
+        }
+
+        bool SendEntrant(ZObject entrant, ZObject fort, string reason)
+        {
+            double cap = entrant.AiFormationSpeedLimit;
+            entrant.AiFormationSpeedLimit = double.PositiveInfinity;
+            if (Issue(entrant, fort, WpMode.EnterFort, urgent: true, reason: reason)) return true;
+            entrant.AiFormationSpeedLimit = cap;
+            return false;
         }
 
         void PlanFortRush()
         {
-            if (level != ZBotDifficulty.Zod || WinningEndgame || EmergencyAtHome) return;
-            if (fortRushTarget == null || !Alive(fortRushTarget) || world.Time >= fortRushUntil)
+            if (level != ZBotDifficulty.Zod) return;
+            if (diversionFort != null && !ContinueGateDiversion())
             {
-                approvedFortRush.Clear();
-                stagedFortRush.Clear();
-                fortRushTarget = null;
-                if (world.Time < nextFortRushReview) return;
-                nextFortRushReview = world.Time + 1.5;
-                foreach (var fort in enemies)
+                diversionFort = null;
+                gateRunner = null;
+                gateDiversions.Clear();
+            }
+            if (fortRushTarget != null && !EmergencyAtHome && Alive(fortRushTarget) &&
+                world.Time < fortRushUntil && units.Exists(unit => approvedFortRush.Contains(unit.Id) &&
+                SalvageOrder(unit, fortRushTarget, WpMode.EnterFort))) return;
+            if (diversionFort != null) return;
+            approvedFortRush.Clear();
+            fortRushTarget = null;
+            if (EmergencyAtHome || world.Time < nextFortRushReview) return;
+            nextFortRushReview = world.Time + Math.Max(tuning.Tactics, 1);
+            foreach (var fort in enemies)
+            {
+                if (!fort.IsFort || !fort.CanEnterFort(team) || HasFortEntrant(fort) ||
+                    (!HasMountedFortTurret(fort) && !HasOperationalFortGun(fort)) ||
+                    !fort.GetCreationMovePoint(out int gateX, out int gateY) ||
+                    !sight.CanSee(gateX, gateY, mobile: true)) continue;
+                double deadline = Math.Min(ZAiOrders.CommitmentSeconds, fortResponseDeadline);
+                if (!units.Exists(unit => unit.CanMove && !IsFortGuard(unit) &&
+                    ZAiGeometry.DistanceSquared(unit, gateX, gateY) <=
+                    Math.Pow(deadline * NaturalRushSpeed(unit) * ZConst.ROAD_SPEED + 24, 2))) continue;
+                // Prefer a faster safe finish from existing firing positions.
+                double bombardment = EstimateSiegeFire(fort, fort, deadline);
+                CollectEntrants(fort, gateX, gateY, Math.Min(deadline, bombardment), defended: true);
+                foreach (var (unit, eta) in fortEntrants)
                 {
-                    if (!fort.IsFort || !fort.CanEnterFort(team) || (!HasMountedFortTurret(fort) && !HasOperationalFortGun(fort)) ||
-                        CountEntranceMissiles(fort) >= 2 || !fort.GetCreationMovePoint(out int gateX, out int gateY) ||
-                        !sight.CanSee(gateX, gateY, mobile: true)) continue;
-                    if (!ForecastFortRush(fort, gateX, gateY)) continue;
                     fortRushTarget = fort;
-                    fortRushUntil = world.Time + 16;
-                    nextFortRushLaunch = world.Time;
-                    foreach (var entry in fortRushColumn) approvedFortRush.Add(entry.Unit.Id);
-                    break;
+                    fortRushUntil = world.Time + eta + tuning.Tactics * 2;
+                    approvedFortRush.Add(unit.Id);
+                    if (SendEntrant(unit, fort, "Exploit the verified firing window at the gate"))
+                    {
+                        unit.AttemptStartRun(gateX, gateY);
+                        return;
+                    }
+                    approvedFortRush.Remove(unit.Id);
+                    fortRushTarget = null;
                 }
+                if (!double.IsFinite(bombardment) && world.UseAi2026TacticalGroups &&
+                    !TryGateDiversion(fort, gateX, gateY, deadline))
+                    OpenFortLanes(fort, gateX, gateY, deadline);
             }
-            if (fortRushTarget == null) return;
-            int ready = 0, alreadyEntering = 0;
-            foreach (var entry in fortRushColumn)
+        }
+
+        readonly List<(ZObject Gun, AttackLane Lane)> gateDiversions = new();
+
+        ZObject diversionFort, gateRunner;
+        double gateDiversionDeadline;
+
+        bool ContinueGateDiversion()
+        {
+            if (EmergencyAtHome || world.Time >= gateDiversionDeadline || !Alive(diversionFort) ||
+                !diversionFort.CanEnterFort(team) || !Alive(gateRunner) || gateRunner.Owner != team ||
+                !diversionFort.GetCreationMovePoint(out int x, out int y) ||
+                !diversionFort.GetCreationPoint(out int ix, out int iy)) return false;
+            bool entering = SalvageOrder(gateRunner, diversionFort, WpMode.EnterFort);
+            if (!entering && (!CanPlanUnit(gateRunner) || UnderActiveFire(gateRunner) ||
+                HasMissionOtherThanCombat(gateRunner))) return false;
+            formationOrders.Clear();
+            foreach (var (gun, lane) in gateDiversions)
             {
-                var unit = entry.Unit;
-                if (!Alive(unit) || unit.Owner != team) continue;
-                if (SalvageOrder(unit, fortRushTarget, WpMode.EnterFort)) { alreadyEntering++; continue; }
-                if (ZAiGeometry.DistanceSquared(unit, fortRushStageX, fortRushStageY) <= 68L * 68)
-                {
-                    if (!stagedFortRush.Contains(unit.Id)) ready++;
-                    continue;
-                }
-                if (alreadyEntering == 0 && !stagedFortRush.Contains(unit.Id) && CanPlanUnit(unit) &&
-                    (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode != WpMode.ForceMove))
-                    orders.Send(unit, new ZWaypoint { mode = WpMode.ForceMove, refId = -1,
-                        x = fortRushStageX, y = fortRushStageY }, reason: "Form a column for the fort rush");
+                if (!Alive(gun) || !enemies.Contains(gun)) continue;
+                var screen = lane.Unit;
+                if (!Alive(screen) || screen.Owner != team || IsFortGuard(screen) ||
+                    screen.Stunned || HasMissionOtherThanCombat(screen)) return false;
+                if (screen.BehaviorDodging || !CanPlanUnit(screen)) continue;
+                var post = lane.Post;
+                if (screen.WithinAttackRadius(gun) && SafeShot(screen, gun) &&
+                    Math.Abs(screen.CenterX - x) > GroupBlastClearance(gun, gateRunner, screen))
+                    post = new ZWaypoint { mode = WpMode.Attack, refId = gun.Id, x = gun.CenterX, y = gun.CenterY, attackTo = true };
+                formationOrders.Add((screen, post));
             }
-            if (ready + stagedFortRush.Count < 2 || world.Time < nextFortRushLaunch) return;
-            foreach (var entry in fortRushColumn)
+            if (!SendFormationOrders("Maintain cover for the fort entrant", objective: diversionFort)) return false;
+            if (entering) return true;
+            var approach = ObjectiveRoute(gateRunner, x, y);
+            if (approach == null) return false;
+            var path = new List<(int X, int Y, double Time)>(approach);
+            AppendFortInterior(gateRunner, path, ix, iy);
+            double eta = path[^1].Time;
+            if (world.Time + eta > gateDiversionDeadline || eta >= fortResponseDeadline) return false;
+            if (!ForecastFortRush(gateRunner, diversionFort, path))
             {
-                var unit = entry.Unit;
-                if (!Alive(unit) || unit.Owner != team || !CanPlanUnit(unit) ||
-                    stagedFortRush.Contains(unit.Id) ||
-                    ZAiGeometry.DistanceSquared(unit, fortRushStageX, fortRushStageY) > 68L * 68) continue;
-                if (Issue(unit, fortRushTarget, WpMode.EnterFort, urgent: true, reason: "Enter in the approved fort rush column"))
+                orders.Reserve(gateRunner.Id);
+                return true;
+            }
+            fortRushTarget = diversionFort;
+            fortRushUntil = world.Time + eta + tuning.Tactics * 2;
+            approvedFortRush.Add(gateRunner.Id);
+            if (SendEntrant(gateRunner, diversionFort, "Cross the gate under confirmed covering fire"))
+            {
+                gateRunner.AttemptStartRun(x, y);
+                return true;
+            }
+            approvedFortRush.Remove(gateRunner.Id);
+            fortRushTarget = null;
+            return false;
+        }
+
+        bool TryGateDiversion(ZObject fort, int x, int y, double deadline)
+        {
+            if (!fort.GetCreationPoint(out int ix, out int iy)) return false;
+            // Keep the quickest usable entrant out of the attack on the emplacements.
+            ZObject runner = null;
+            double entryTime = deadline;
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || !unit.CanMove || IsFortGuard(unit) || unit == sortieCrew ||
+                    WithdrawalInProgress(unit) || HasMissionOtherThanCombat(unit) || ClosingOnProductionFlag(unit) ||
+                    HoldingSalvageOrder(unit) || UnderActiveFire(unit) || unit.AttackObject != null) continue;
+                if (!double.IsFinite(SalvageTravel(unit, x, y, before: entryTime))) continue;
+                var route = ObjectiveRoute(unit, x, y);
+                if (route == null) continue;
+                var path = new List<(int X, int Y, double Time)>(route);
+                AppendFortInterior(unit, path, ix, iy);
+                double eta = path[^1].Time;
+                if (eta >= entryTime || FortWeaponExposure(unit, fort, x, y, eta) >= unit.Health ||
+                    ThreatAlongMove(unit, x, y, includeFixed: false) != null) continue;
+                entryTime = eta;
+                runner = unit;
+            }
+            if (runner == null) return false;
+
+            gateDiversions.Clear();
+            double ready = 0;
+            foreach (var gun in enemies)
+            {
+                if (gun.Kind != ZKind.Cannon || !world.AreAllied(gun.Owner, fort.Owner) ||
+                    !GuardsGate(gun, fort, x, y) || !gun.CanAttackObject(runner) ||
+                    gun.AiWeaponWait >= entryTime || synchronizedAttacks.Exists(a => a.Target == gun)) continue;
+                if (gun.AttackObject is ZObject engaged && Alive(engaged) && !engaged.IsMoving &&
+                    world.AreAllied(team, engaged.Owner) && gun.WithinAttackRadius(engaged)) continue;
+                var attack = new SynchronizedAttack { Target = gun, TargetX = gun.CenterX, TargetY = gun.CenterY };
+                AttackLane best = null;
+                double score = double.PositiveInfinity;
+                int previews = int.MaxValue;
+                foreach (var unit in units)
                 {
-                    stagedFortRush.Add(unit.Id);
-                    if (fortRushTarget.GetCreationMovePoint(out int x, out int y)) unit.AttemptStartRun(x, y);
-                    nextFortRushLaunch = world.Time + .8;
+                    if (unit == runner || !CanJoinSynchronizedAttack(unit, gun) || !gun.CanAttackObject(unit) ||
+                        gateDiversions.Exists(pair => pair.Lane.Unit == unit)) continue;
+                    var lane = FindAttackLane(attack, unit, ref previews, runner, x);
+                    if (lane == null || !double.IsFinite(lane.Entry) || lane.Ready + entryTime >= deadline ||
+                        lane.Independent || lane.Unit.AiWeaponWait > lane.Ready + entryTime) continue;
+                    double expense = lane.Ready + MobileBuildValue(unit) * gun.Damage / Math.Max(1, unit.Health);
+                    if (expense >= score) continue;
+                    score = expense;
+                    best = lane;
                 }
-                break;
+                if (best == null) return false;
+                gateDiversions.Add((gun, best));
+                ready = Math.Max(ready, best.Ready);
+            }
+            if (gateDiversions.Count == 0) return false;
+            formationOrders.Clear();
+            foreach (var (gun, lane) in gateDiversions)
+            {
+                var unit = lane.Unit;
+                double cycle = Math.Max(GroupForecastStep, gun.ReloadSeconds);
+                double lockTime = Math.Max(lane.Entry, gun.AiWeaponWait);
+                double shots = Math.Ceiling((ready + entryTime - lockTime) / cycle);
+                double endurance = Math.Ceiling(unit.Health / (double)Math.Max(1, gun.Damage));
+                if (shots > endurance) return false;
+                var order = unit.WithinAttackRadius(gun)
+                    ? new ZWaypoint { mode = WpMode.Attack, refId = gun.Id, x = gun.CenterX, y = gun.CenterY, attackTo = true }
+                    : lane.Post;
+                formationOrders.Add((unit, order));
+            }
+            if (!SendFormationOrders("Draw gate fire on separate flanks for the fort entrant", objective: fort)) return false;
+            diversionFort = fort;
+            gateRunner = runner;
+            gateDiversionDeadline = world.Time + deadline;
+            // Do not assume the guns actually turned. The next review must see the locks before entry.
+            orders.Reserve(runner.Id);
+            return true;
+        }
+
+        void OpenFortLanes(ZObject fort, int x, int y, double deadline)
+        {
+            // Each emplacement is a separate objective. Other guns' overlapping fire is checked on every lane.
+            foreach (var gun in enemies)
+            {
+                if (gun.Kind != ZKind.Cannon || !world.AreAllied(gun.Owner, fort.Owner) ||
+                    !GuardsGate(gun, fort, x, y) || synchronizedAttacks.Exists(a => a.Target == gun)) continue;
+                int previews = int.MaxValue;
+                TrySynchronizedAttack(gun, ref previews, deadline: world.Time + deadline);
             }
         }
 
@@ -188,12 +376,11 @@ namespace OpenZ.Sim
             if (fortRushTarget == null || !Alive(fortRushTarget) || world.Time >= fortRushUntil ||
                 world.Time < nextFortRushBoost || EmergencyAtHome) return;
             nextFortRushBoost = world.Time + .6;
-            foreach (var entry in fortRushColumn)
+            foreach (int id in approvedFortRush)
             {
-                var unit = entry.Unit;
-                if (Alive(unit) && unit.Owner == team && stagedFortRush.Contains(unit.Id) &&
-                    SalvageOrder(unit, fortRushTarget, WpMode.EnterFort) && !unit.IsRunning)
-                    unit.AttemptStartRun();
+                var unit = world.Get(id);
+                if (Alive(unit) && unit.Owner == team && SalvageOrder(unit, fortRushTarget, WpMode.EnterFort) &&
+                    !unit.IsRunning && fortRushTarget.GetCreationMovePoint(out int x, out int y)) unit.AttemptStartRun(x, y);
             }
         }
 
@@ -205,16 +392,14 @@ namespace OpenZ.Sim
             int centralRange = centralGun ? ZObject.FortGunRange(world.S.Unit("howitzer")) + 4 : 0;
             int sx = unit.CenterX, sy = unit.CenterY;
             if (sx == x && sy == y) return FortFireClear(sx, sy, x, y);
-            using var grid = world.Path.Kind(world.GridKindOf(unit));
-            if (world.Path.DirectPathPossible(sx, sy, x, y, unit.IsRobot, false)) return FortFireClear(sx, sy, x, y);
-            var path = world.Path.PreviewDetour(sx, sy, x, y, unit.IsRobot);
-            if (path == null || path.Count == 0) return false;
+            var path = ObjectiveRoute(unit, x, y);
+            if (path == null || path.Count < 2) return false;
             foreach (var point in path)
             {
                 if (!FortFireClear(sx, sy, point.X, point.Y)) return false;
                 (sx, sy) = (point.X, point.Y);
             }
-            return FortFireClear(sx, sy, x, y);
+            return true;
 
             bool FortFireClear(int fromX, int fromY, int toX, int toY)
             {
@@ -243,85 +428,67 @@ namespace OpenZ.Sim
             }
         }
 
-        bool ForecastFortRush(ZObject fort, int x, int y)
+        readonly List<(ZObject Gun, ZObject Screen, double Next)> gateFire = new();
+        readonly Dictionary<ZObject, double> screenHealth = new();
+
+        bool ForecastFortRush(ZObject entrant, ZObject fort, List<(int X, int Y, double Time)> path)
         {
-            fortRushColumn.Clear();
-            if (!fort.GetCreationPoint(out int insideX, out int insideY)) return false;
-            foreach (var unit in units)
+            var finish = path[^1];
+            double damage = FortWeaponExposure(entrant, fort, finish.X, finish.Y, finish.Time, path);
+            if (damage >= entrant.Health) return false;
+            gateFire.Clear();
+            screenHealth.Clear();
+            foreach (var guard in enemies)
             {
-                if (!CanPlanUnit(unit) || !unit.IsRobot || unit.AiTravelSpeed < 16 || unit.Health < unit.MaxHealth * .7 ||
-                    ZAiGeometry.DistanceSquared(unit, x, y) > 220L * 220 ||
-                    ThreatAlongMove(unit, x, y, includeFixed: false) != null) continue;
-                using var grid = world.Path.Kind(world.GridKindOf(unit));
-                if (!world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, true, false)) continue;
-                double eta = SalvageTravel(unit, x, y, boarding: true, before: 8);
-                if (double.IsFinite(eta) && eta < 8) fortRushColumn.Add((unit, eta));
-            }
-            if (fortRushColumn.Count < 2) return false;
-            fortRushColumn.Sort((a, b) => a.Arrival != b.Arrival
-                ? a.Arrival.CompareTo(b.Arrival) : a.Unit.Id.CompareTo(b.Unit.Id));
-            if (fortRushColumn.Count > 4) fortRushColumn.RemoveRange(4, fortRushColumn.Count - 4);
-            if (fortRushColumn[^1].Arrival - fortRushColumn[0].Arrival > 3) return false;
-            var anchor = fortRushColumn[^1].Unit;
-            (fortRushStageX, fortRushStageY) = (anchor.CenterX, anchor.CenterY);
-            foreach (var entry in fortRushColumn)
-                if (SalvageTravel(entry.Unit, fortRushStageX, fortRushStageY, before: 4) >= 4) return false;
-            int successes = 0;
-            Span<double> damage = stackalloc double[4];
-            Span<double> finishes = stackalloc double[4];
-            for (int sample = 0; sample < 10; sample++)
-            {
-                for (int i = 0; i < fortRushColumn.Count; i++)
+                if (!guard.IsUnit || !world.AreAllied(guard.Owner, fort.Owner) ||
+                    !guard.CanAttackObject(entrant) || guard.AiWeaponWait > finish.Time) continue;
+                if (guard.IsMobile && !guard.IsFortDefender)
                 {
-                    var (unit, travel) = fortRushColumn[i];
-                    double formation = Math.Max(0, fortRushColumn[^1].Arrival - travel);
-                    finishes[i] = i * .8 + travel + formation + 80 / Math.Max(1, unit.AiTravelSpeed);
-                    damage[i] = FortWeaponExposure(unit, fort, x, y, finishes[i]);
+                    if (TimeToThreatenPosition(guard, entrant, finish.X, finish.Y, finish.Time) <= finish.Time ||
+                        guard.WithinAttackRadius(entrant)) return false;
+                    continue;
                 }
-                foreach (var gun in enemies)
+
+                // Count only actual locks. A projected approach is not a diversion until it draws fire.
+                var screen = guard.AttackObject;
+                if (screen == entrant || !Alive(screen) || !world.AreAllied(team, screen.Owner) ||
+                    screen.IsMoving || !guard.WithinAttackRadius(screen)) screen = null;
+                if (screen != null) screenHealth[screen] = screen.Health;
+                gateFire.Add((guard, screen, guard.AiWeaponWait));
+            }
+            int segment = 0;
+            for (double t = 0; t < finish.Time + GroupForecastStep; t += GroupForecastStep)
+            {
+                double time = Math.Min(t, finish.Time);
+                var (x, y) = SampleObjectiveRoute(path, time, ref segment);
+                for (int i = 0; i < gateFire.Count; i++)
                 {
-                    if (!world.AreAllied(gun.Owner, fort.Owner) || !gun.CanAttack() || gun.IsMobile) continue;
-                    double reload = Math.Max(.25, gun.ReloadSeconds);
-                    double nextShot = gun.AiWeaponWait + sample * reload / 10;
-                    for (double time = nextShot; time <= 16; time += .2)
+                    var (gun, screen, next) = gateFire[i];
+                    if (next > time) continue;
+                    bool diverted = screen != null && screenHealth[screen] > 0;
+                    if (!diverted)
                     {
-                        if (time < nextShot) continue;
-                        for (int i = 0; i < fortRushColumn.Count; i++)
-                        {
-                            var unit = fortRushColumn[i].Unit;
-                            if (time > finishes[i] || damage[i] >= unit.Health || !gun.CanAttackObject(unit)) continue;
-                            double fraction = Math.Clamp((time - i * .8) / Math.Max(.1, finishes[i] - i * .8), 0, 1);
-                            var (px, py) = Position(fraction);
-                            int range = gun.RangeTo(unit);
-                            if (ZAiGeometry.DistanceSquared(gun, px, py) > (long)range * range ||
-                                gun.LosActive && !world.Sight.Clear(gun.CenterX, gun.CenterY, world.Sight.ExemptOf(gun), px, py, 0)) continue;
-                            damage[i] += gun.Damage;
-                            if (gun.DamageRadius > 0)
-                                for (int j = 0; j < fortRushColumn.Count; j++)
-                                {
-                                    if (j == i || time > finishes[j]) continue;
-                                    var (otherX, otherY) = Position(Math.Clamp((time - j * .8) /
-                                        Math.Max(.1, finishes[j] - j * .8), 0, 1));
-                                    double dx = otherX - px, dy = otherY - py;
-                                    if (dx * dx + dy * dy <= (long)gun.DamageRadius * gun.DamageRadius)
-                                        damage[j] += gun.Damage;
-                                }
-                            nextShot = time + reload;
-                            break;
-                        }
+                        int range = gun.RangeTo(entrant);
+                        if (ZAiGeometry.DistanceSquared(gun, x, y) > (long)range * range ||
+                            gun.LosActive && !world.Sight.Clear(gun.CenterX, gun.CenterY,
+                                world.Sight.ExemptOf(gun), x, y, 0)) continue;
+                        if (gun.Type == "missile_cannon" && entrant.IsRobot) return false;
                     }
+                    int aimX = diverted ? screen.CenterX : x, aimY = diverted ? screen.CenterY : y;
+                    double flight = gun.DamageIsMissile ?
+                        Math.Sqrt(ZAiGeometry.DistanceSquared(gun, aimX, aimY)) / Math.Max(1, gun.MissileSpeed) : 0;
+                    if (diverted) screenHealth[screen] -= gun.Damage;
+                    gateFire[i] = (gun, screen, time + Math.Max(GroupForecastStep, gun.ReloadSeconds));
+                    if (time + flight >= finish.Time) continue;
+                    int impactSegment = segment;
+                    var (px, py) = SampleObjectiveRoute(path, time + flight, ref impactSegment);
+                    int splash = gun.DamageRadius + world.HowitzerScatterRadius(gun.Type) + entrant.WidthPix / 2;
+                    if (!diverted || gun.DamageRadius > 0 && SquaredDistance(px, py, aimX, aimY) <= (double)splash * splash)
+                        damage += gun.Damage;
+                    if (damage >= entrant.Health) return false;
                 }
-                for (int i = 0; i < fortRushColumn.Count; i++)
-                    if (damage[i] < fortRushColumn[i].Unit.Health) { successes++; break; }
             }
-            return successes >= 6;
-
-            (int X, int Y) Position(double fraction) => fraction < .8
-                ? Interpolate(fortRushStageX, fortRushStageY, x, y, fraction / .8)
-                : Interpolate(x, y, insideX, insideY, (fraction - .8) / .2);
-
-            static (int X, int Y) Interpolate(int sx, int sy, int tx, int ty, double fraction) =>
-                (sx + (int)((tx - sx) * fraction), sy + (int)((ty - sy) * fraction));
+            return true;
         }
 
         void ReviewCommittedAssaults()
@@ -335,18 +502,18 @@ namespace OpenZ.Sim
                 if (fort == null || !sight.CanSee(fort.CenterX, fort.CenterY, false)) continue;
                 if (!CanOrderFortEntry(unit, fort))
                 {
-                    if (orders.Stop(unit, fort) && !AfterOpening) orders.Reserve(unit.Id);
+                    if (orders.CancelFortEntry(unit, fort) && !AfterOpening) orders.Reserve(unit.Id);
                     continue;
                 }
                 if (!AfterOpening)
                 {
-                    if (!EmergencyAtHome && fort == fortRushTarget && world.Time < fortRushUntil && stagedFortRush.Contains(unit.Id))
+                    if (!EmergencyAtHome && fort == fortRushTarget && world.Time < fortRushUntil && approvedFortRush.Contains(unit.Id))
                         continue;
                     double arrival = SalvageTravel(unit, order.x, order.y);
                     if ((arrival <= homeThreat.Deadline - 2 || !homeThreatened) &&
                         (level != ZBotDifficulty.Zod && arrival <= 2 ||
                         CanSurviveFortApproach(unit, fort, order.x, order.y, arrival, .9))) continue;
-                    if (orders.Stop(unit, fort)) orders.Reserve(unit.Id);
+                    if (orders.CancelFortEntry(unit, fort)) orders.Reserve(unit.Id);
                     continue;
                 }
                 orders.Reserve(unit.Id);
@@ -354,11 +521,13 @@ namespace OpenZ.Sim
         }
 
         bool CanSurviveFortApproach(ZObject unit, ZObject fort, int x, int y, double arrival, double limit = .7,
-            ZObject suppressed = null)
+            ZObject suppressed = null, List<(int X, int Y, double Time)> route = null)
         {
             if (double.IsInfinity(arrival)) return false;
-            double duration = Math.Max(arrival, Math.Min(arrival * 1.65, SalvageTravel(unit, x, y)));
-            double damage = FortWeaponExposure(unit, fort, x, y, duration);
+            route ??= ObjectiveRoute(unit, x, y, boarding: true);
+            if (route == null || route.Count == 0) return false;
+            double duration = Math.Max(arrival, route[route.Count - 1].Time);
+            double damage = FortWeaponExposure(unit, fort, x, y, duration, route);
             foreach (var guard in enemies)
             {
                 if (guard == suppressed || !guard.IsUnit || !world.AreAllied(guard.Owner, fort.Owner) ||
@@ -373,10 +542,10 @@ namespace OpenZ.Sim
                     double closing = ((x - contact.X) * contact.Vx + (y - contact.Y) * contact.Vy) / gap;
                     intercept = Math.Clamp(closing, 0, guard.MoveSpeed) * Math.Min(duration, 5);
                 }
+                int segment = 0;
                 for (int step = 1; step <= 6; step++)
                 {
-                    int px = unit.CenterX + (x - unit.CenterX) * step / 6;
-                    int py = unit.CenterY + (y - unit.CenterY) * step / 6;
+                    var (px, py) = SampleObjectiveRoute(route, duration * step / 6, ref segment);
                     double reach = range + intercept * step / 6;
                     if (ZAiGeometry.DistanceSquared(guard, px, py) <= reach * reach &&
                         (!guard.LosActive || world.Sight.Clear(guard.CenterX, guard.CenterY, world.Sight.ExemptOf(guard), px, py, 0)))
@@ -392,13 +561,16 @@ namespace OpenZ.Sim
             return damage <= unit.Health * limit;
         }
 
-        double FortWeaponExposure(ZObject unit, ZObject fort, int x, int y, double duration)
+        double FortWeaponExposure(ZObject unit, ZObject fort, int x, int y, double duration,
+            List<(int X, int Y, double Time)> route = null)
         {
             if (!world.FortGunEnabled) return 0;
             bool observed = sight.CanSee(fort.CenterX, fort.CenterY);
             if (observed && fort.FortGunDestroyed) return 0;
             var shell = world.S.Unit("howitzer");
             if (shell == null || shell.Damage <= 0) return 0;
+            route ??= ObjectiveRoute(unit, x, y, boarding: true);
+            if (route == null) return double.PositiveInfinity;
             bool mortar = world.FortMortarEnabled;
             double reload = mortar ? ZObject.FortMortarReload : Math.Max(.1, shell.attack_speed);
             double sinceShot = observed && fort.FortGunLastShot >= 0
@@ -411,19 +583,19 @@ namespace OpenZ.Sim
                 double flight = ZObject.FortMortarFlight(Math.Sqrt(ZAiGeometry.DistanceSquared(fort, fort.FortGunAimX, fort.FortGunAimY)));
                 if (sinceShot < flight)
                 {
-                    double step = Math.Clamp((flight - sinceShot) / Math.Max(.1, duration), 0, 1);
-                    double dx = unit.CenterX + (x - unit.CenterX) * step - fort.FortGunAimX;
-                    double dy = unit.CenterY + (y - unit.CenterY) * step - fort.FortGunAimY;
+                    int impactSegment = 0;
+                    var (px, py) = SampleObjectiveRoute(route, flight - sinceShot, ref impactSegment);
+                    double dx = px - fort.FortGunAimX, dy = py - fort.FortGunAimY;
                     int splash = shell.attack_damage_radius + ZObject.FortGunSplashBonusPx + 16;
                     if (dx * dx + dy * dy < (long)splash * splash) damage += shell.Damage;
                 }
             }
+            int segment = 0;
             for (int step = 0; step <= 8; step++)
             {
                 double time = duration * step / 8;
                 if (time < ready) continue;
-                int px = unit.CenterX + (x - unit.CenterX) * step / 8;
-                int py = unit.CenterY + (y - unit.CenterY) * step / 8;
+                var (px, py) = SampleObjectiveRoute(route, time, ref segment);
                 if (ZAiGeometry.DistanceSquared(fort, px, py) > (long)range * range || !fort.FortGunCanReach(px, py)) continue;
                 damage += shell.Damage * (mortar && duration > 0 && (x != unit.CenterX || y != unit.CenterY) ? .65 : 1);
                 ready = time + reload;

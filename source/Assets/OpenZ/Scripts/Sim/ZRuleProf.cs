@@ -15,9 +15,14 @@ namespace OpenZ.Sim
     /// ZGame turns it on and writes one line a minute of play; the ending profile adds the same split once a second.</summary>
     public static class ZRuleProf
     {
-        public const int Orders = 0, Path = 1, Targets = 2, Bot = 3, Move = 4, Combat = 5, Other = 6, Parts = 9;
+        public const int Orders = 0, Path = 1, Targets = 2, Bot = 3, Move = 4, Combat = 5, Other = 6, Parts = 16;
         internal const int Rocks = 7, Ice = 8;
-        static readonly string[] Names = { "orders", "path", "targets", "bot", "move", "combat", "other", "rocks", "ice" };
+        internal const int AiRoutes = 9, AiDuels = 10, AiGroups = 11, AiProduction = 12, AiReload = 13,
+            AiDefense = 14, AiTerritory = 15;
+        internal static TerrainTiming ProfileAi(int part) =>
+            DetailedPathQueries && inTick && cur != part ? new TerrainTiming(Enter(part)) : default;
+        static readonly string[] Names = { "orders", "path", "targets", "bot", "move", "combat", "other", "rocks", "ice",
+            "ai_routes", "ai_duels", "ai_groups", "ai_production", "ai_hnr", "ai_defense", "ai_territory" };
         internal static string PartName(int part) => Names[part];
 
         /// <summary>On in the game only (ZGame.Awake).</summary>
@@ -101,7 +106,7 @@ namespace OpenZ.Sim
                 for (int i = 0; i < Parts; i++) sum += total[i] - at[i];
                 var sb = new StringBuilder(160);
                 sb.Append("ms per tick ").Append((sum * f).ToString("F2", CultureInfo.InvariantCulture)).Append(" (");
-                for (int i = 0; i < (DetailedTerrain ? Parts : Rocks); i++)
+                for (int i = 0; i < (DetailedPathQueries ? Parts : DetailedTerrain ? AiRoutes : Rocks); i++)
                     sb.Append(i == 0 ? "" : ", ").Append(Names[i]).Append(' ').Append(((total[i] - at[i]) * f).ToString("F2", CultureInfo.InvariantCulture));
                 sb.Append(')');
                 Mark();

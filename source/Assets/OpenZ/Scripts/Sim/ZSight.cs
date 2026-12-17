@@ -68,6 +68,7 @@ namespace OpenZ.Sim
                     for (int ty = (o.LocY >> 4) - BridgeSide; ty < ((o.LocY + o.HeightPix) >> 4) + BridgeSide; ty++)
                         for (int tx = (o.LocX >> 4) - BridgeSide; tx < ((o.LocX + o.WidthPix) >> 4) + BridgeSide; tx++)
                             if (tx >= 0 && ty >= 0 && tx < w && ty < h && tileObj[ty * w + tx] == -1) tileObj[ty * w + tx] = 0;
+                    blockerVersion++;
                     memo.Clear(); return;
                 }
                 if (cl == null) return;
@@ -104,12 +105,16 @@ namespace OpenZ.Sim
         }
 
         /// <summary>Once per sim tick (at the first query): drop the memo when a blocker died or revived.</summary>
+        int blockerVersion;
+        internal int BlockerVersion { get { Refresh(); return blockerVersion; } }
+
         void Refresh()
         {
             if (sigTime == W.Time) return;
             sigTime = W.Time;
             long s = 1469598103934665603L;
             foreach (var b in blockers) s = unchecked((s ^ (Alive(b.Id) ? b.Id : -b.Id)) * 1099511628211L);
+            if (s != signature) blockerVersion++;
             if (s != signature || memo.Count > MemoCap) { signature = s; memo.Clear(); }
         }
 

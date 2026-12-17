@@ -11,9 +11,10 @@ namespace OpenZ
         internal const string AiCombatTablesLabel = "AI 2026 COMBAT REFERENCES", AiCombatTablesKey = "oz_vk_ai2026_combat_tables";
         internal const string AiIsolationLabel = "AI 2026 ISOLATION MANEUVERS", AiIsolationKey = "oz_vk_ai2026_isolation_maneuvers";
         internal const string AiInitialRushLabel = "ZOD INITIAL RUSH", AiInitialRushKey = "oz_vk_ai2026_initial_rush";
+        internal const string AiMissionContinuityLabel = "AI 2026 MISSION CONTINUITY", AiMissionContinuityKey = "oz_vk_ai2026_mission_continuity";
         internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
         internal const string DebugReplayLabel = "DEBUG REPLAY RECORDING", DebugReplayKey = "oz_vk_debug_record_replay";
-        internal const string DebugReplayHelp = "Keep a rewindable clip for Debug reports. Diagnostic logs and the incident screenshot are still saved when off.";
+        internal const string DebugReplayHelp = "Review 30 seconds locally at 1 frame per second. Reports include diagnostics and screenshots.";
         internal const string PlayerBalancingLabel = "PLAYER BALANCING", SoloPlayerBalancingKey = "oz_vk_solo_player_balancing";
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
         internal const string PlayerBalancingHelp = "Balance the starting battlefield and apply any player adjustments.";
@@ -26,8 +27,8 @@ namespace OpenZ
         internal const string MoveSpeed1996Key = "oz_vk_move_speed_1996", SoloOpeningOrdersKey = "oz_vk_solo_opening_orders";
         internal const string SkirmishMoveSpeed1996Key = "oz_vk_skirmish_move_speed_1996";
         internal const string HostedMoveSpeed1996Key = "oz_vk_hosted_move_speed_1996";
-        internal const string MoveSpeed1996Help = "A new move after enemy fire briefly boosts speed and pauses automatic fire. A robot leaving its squad also speeds up toward the nearby flag or empty gun.";
-        internal const string AutoDebugHelp = "Begin recording gameplay as soon as the match starts and capture the opening for Debug reports.";
+        internal const string MoveSpeed1996Help = "A new move, attack-move, or fort entry order after enemy fire briefly boosts speed. A robot leaving its squad also speeds up toward the nearby flag or empty gun.";
+        internal const string AutoDebugHelp = "Record from match start and send the match to ValKognito automatically, even without a report.";
 
         internal const string SoloHowitzerKey = "oz_vk_solo_howitzer_unprecision";
         internal const string SkirmishHowitzerKey = "oz_vk_skirmish_howitzer_unprecision";
@@ -105,6 +106,11 @@ namespace OpenZ
         {
             get => PlayerPrefs.GetInt(AiInitialRushKey, 1) != 0;
             set { PlayerPrefs.SetInt(AiInitialRushKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        internal static bool AiMissionContinuity
+        {
+            get => PlayerPrefs.GetInt(AiMissionContinuityKey, 1) != 0;
+            set { PlayerPrefs.SetInt(AiMissionContinuityKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
         internal static bool ClassicMissileLauncher
         {

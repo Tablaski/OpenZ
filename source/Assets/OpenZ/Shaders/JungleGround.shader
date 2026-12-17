@@ -14,6 +14,10 @@ Shader "OpenZ/JungleGround"
         _BaseColor ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _OzAiTerrainProfile ("AI map terrain V4 profile", Float) = 0
         [HideInInspector] _OzAiTerrainV5 ("AI map terrain V5 detail", Float) = 0
+        [HideInInspector] _OzJungleV7 ("Converted jungle banks", Float) = 0
+        [HideInInspector] _OzV7JungleWall ("Mossy cliff", 2D) = "gray" {}
+        [HideInInspector] _OzV7Forest ("Forest floor", 2D) = "gray" {}
+        [HideInInspector] _OzJungleBands ("Shore moisture and planting", 2D) = "black" {}
         [HideInInspector] _OzAiRockV5Detail ("Generated rock surface detail", Float) = 0
         _Smoothness ("Smoothness", Range(0,1)) = 0.06
         [NoScaleOffset] _Layers ("Layers: grass, verge, mud, rock, wet floor, road, swamp bed, moss top, ruin paving, cliff side (A = height)", 2DArray) = "" {}
@@ -64,6 +68,7 @@ Shader "OpenZ/JungleGround"
             half4 _BaseColor; half _Smoothness;
             float _OzAiTerrainProfile;
             float _OzAiTerrainV5;
+            float _OzJungleV7;
             float _OzAiRockV5Detail;
             float4 _GroundRect; float _LayerTile; float4 _FarPx; half _CraterMud;
             half4 _StudColor; float4 _StudRule; float4 _MapTiles; half _RimCutOn;
@@ -86,6 +91,8 @@ Shader "OpenZ/JungleGround"
             }
         }
         // the rebuilt map sides have their own meshes: the old ground under them is not drawn (every pass, so depth agrees)
+        TEXTURE2D(_OzV7JungleWall);
+        TEXTURE2D(_OzV7Forest);
         TEXTURE2D(_RimCut); SAMPLER(sampler_RimCut);
         void OZJRimClip(float3 positionWS)
         {
@@ -117,6 +124,7 @@ Shader "OpenZ/JungleGround"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D_ARRAY(_Layers); SAMPLER(sampler_Layers);
             TEXTURE2D(_SplatA); SAMPLER(sampler_SplatA);
+            TEXTURE2D(_OzJungleBands);
             TEXTURE2D(_SplatB); TEXTURE2D(_SplatC);
             TEXTURE2D(_GroundNoise); SAMPLER(sampler_GroundNoise);
             #define OZ_CLOUD_SAMPLER sampler_GroundNoise                               // cloud_shadows (1.5): the cloud picture is read with the noise picture's sampler (Repeat, trilinear): no new sampler slot
@@ -487,11 +495,61 @@ Shader "OpenZ/JungleGround"
                 {
                     float road = SAMPLE_TEXTURE2D_LOD(_SplatB, sampler_SplatA, guv, 0).g;
                     materialHeight = OZAiV5Surface(albedo, P.xz, ozPxm, _OzAiTerrainProfile, road, sgr.b);
-                    float cliff = smoothstep(.22,.65,1 - abs(nrm0.y));
+                    [branch] if (_OzJungleV7 > .5)
+                    {
+                        float4 band = SAMPLE_TEXTURE2D_LOD(_OzJungleBands, sampler_SplatA, guv, 0);
+                        float fleck = V5Noise(P.xz * 1.65) - .5;
+                        float grove = smoothstep(.34, .68, band.g + .13 * fleck);
+                        float wet = smoothstep(.27, .99, band.r + .22 * fleck);
+                        float leaf = V5Noise(P.xz * .38 + 7) + .25 * fleck;
+                        half3 turf = albedo * lerp(half3(1.19,1.14,1.02), half3(.76,.91,.85), grove);
+                        turf *= .86 + .34 * leaf;
+                        half3 silt = lerp(half3(.066,.047,.021), half3(.121,.112,.046), leaf);
+                        turf = lerp(turf, silt * (.8 + .5 * fleck), wet * .69);
+                        float grit = V5Noise(P.xz * 8.5);
+                        float drive = smoothstep(.34,.81,band.b + .35 * fleck + .23 * (grit-.5));
+                        half3 gravel = lerp(half3(.079,.067,.051),half3(.155,.154,.146),grit*grit);
+                        turf = lerp(turf,gravel,drive * .89);
+                        float flower = smoothstep(.88,.96,grit) * smoothstep(.70,.86,leaf) * (1-wet) * smoothstep(.8,.96,nrm0.y);
+                        turf = lerp(turf,half3(.94,.63,.39),flower * V5Resolved(ozPxm,6.4));
+                        float contact = 1 - smoothstep(.02,.31,abs(P.y + .33 + fleck*.04));
+                        turf *= 1 - .41 * contact;
+                        albedo = lerp(turf * band.a, albedo * half3(1.12,1.03,.94), saturate(road));
+                        // Outside the grid the clamped last texel stretches rock or
+                        // swamp stripes. Continue the canopy floor on dry ledges.
+                        float2 margin=min(guv,1-guv)*(_MapTiles.xy*2);
+                        float forest=smoothstep(-.4,.9,-min(margin.x,margin.y)+.3*fleck);
+                        forest=max(forest,smoothstep(1.1,3.8,P.y)*(1-road));
+                        forest*=smoothstep(.59,.92,nrm0.y);
+                        if (_OzJungleV7>1.5 && forest>.001)
+                        {
+                            float2 tile=P.xz/26;
+                            half3 floorColor=SAMPLE_TEXTURE2D_GRAD(_OzV7Forest,sampler_Layers,tile,dpx.xz/26,dpy.xz/26).rgb;
+                            albedo=lerp(albedo, floorColor*(.82+.37*leaf+.11*fleck),forest);
+                        }
+                        materialHeight += .016 * fleck * (1-road) * V5Resolved(ozPxm,1.65);
+                    }
+                    float cliff = _OzJungleV7>.5 ? smoothstep(.096,.50,1-abs(nrm0.y)) : smoothstep(.22,.65,1 - abs(nrm0.y));
                     if (cliff > 0)
                     {
                         half3 rock = albedo;
-                        materialHeight += cliff * V5Rock(rock, P, nrm0, _OzAiTerrainProfile, px3, _OzAiRockV5Detail);
+                        if (_OzJungleV7>1.5)
+                        {
+                            // Anchor the moss strip at the waterline. Horizontal
+                            // projection follows the dominant face of each outcrop.
+                            float2 scale=float2(1.0/21,1.0/6.6);
+                            float blend=smoothstep(.35,.65,abs(nrm0.z)/(abs(nrm0.x)+abs(nrm0.z)+.0001));
+                            // Exposed ravine rock can extend below the main waterline.
+                            // Reflect the lower strata instead of stretching one texel.
+                            float v=clamp(abs(P.y+.47)*scale.y,.005,.99);
+                            half3 xFace=SAMPLE_TEXTURE2D_GRAD(_OzV7JungleWall,sampler_Layers,
+                                float2(P.z*scale.x,v),dpx.zy*scale,dpy.zy*scale).rgb;
+                            half3 zFace=SAMPLE_TEXTURE2D_GRAD(_OzV7JungleWall,sampler_Layers,
+                                float2(P.x*scale.x,v),dpx.xy*scale,dpy.xy*scale).rgb;
+                            rock=lerp(xFace,zFace,blend)*lerp(.65,1.1,smoothstep(-.28,1.23,P.y));
+                            materialHeight=lerp(materialHeight,dot(rock,half3(.29,.57,.14))*.055,cliff);
+                        }
+                        else materialHeight += cliff * V5Rock(rock, P, nrm0, _OzAiTerrainProfile, px3, _OzAiRockV5Detail);
                         albedo = lerp(albedo, rock, cliff);
                     }
                 }

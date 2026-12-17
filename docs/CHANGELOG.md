@@ -4,7 +4,17 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Customize production, fort defenses and player balancing. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
 
-AI 2026 supports spread-out group attacks, grenade pickups and anticipation of enemy approaches. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Move orders account for travel time over roads and other terrain, and you can follow the selected unit's route on the map. The original OpenZ gameplay remains available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.42 (18 Dec 2026)
+
+- Solo + Multiplayer — Adaptive music follows the intensity of battle and shifts into distinct fort attack and defense arrangements. This preview includes the eight updated Desert tracks and their fort transitions. The audio settings retain the OpenZ soundtrack option.
+- Solo — The loading track continues through long loads until the battlefield or Unit Editor appears.
+- Solo + Multiplayer — AI 2026 scouts openings under fog, coordinates firing lanes and flag approaches, and reconsiders fights when support arrives or a retreat becomes safer. Fort attackers choose entry lanes and defenders respond to the immediate danger.
+- Solo + Multiplayer — Improved movement and routing around bridges, wrecks and obstacles. Units reconsider crossings as bridges collapse or reopen, and nearby allies have more room to maneuver.
+- AI Maps — Updated terrain, water and bridge presentation across converted planets. Map Generator lays out fronts, ridges, marshes and rocks with access routes in mind.
+- Solo + Multiplayer — Updated Replay Games and Debug recording, including timeline playback and handling of saved reports.
+- Multiplayer — Use the same build when playing online. This preview uses an updated match rules revision.
 
 ## OpenZ-VK 1.6.14 (11 Dec 2026)
 

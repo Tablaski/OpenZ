@@ -122,7 +122,9 @@ namespace OpenZ.Multiplayer
         public DuelRules Rules => View?.ReadRules() ?? Defaults("L02");
         public readonly List<string> Chat = new List<string>();
         public ZGame Game { get; private set; }
-        public string Invitation(string address, int port) => OnlineMode ? DuelOnlineSettings.ValidateService(DuelOnlineSettings.CurrentService) + "/" + OnlineRoom : "openz://join?address=" + Uri.EscapeDataString(address) + "&port=" + port + "&invite=" + secret;
+        public string Invitation(string address, int port) => OnlineMode
+            ? "openz://join?room=" + Uri.EscapeDataString(OnlineRoom ?? "")
+            : "openz://join?address=" + Uri.EscapeDataString(address) + "&port=" + port + "&invite=" + secret;
         IDuelPeer peer;
         DuelOnline online;
         internal long? RelayRemainingBytes => online?.RelayRemainingBytes;

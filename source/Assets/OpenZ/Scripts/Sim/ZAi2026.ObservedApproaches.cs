@@ -109,7 +109,8 @@ namespace OpenZ.Sim
             int currentZone = world.GetZoneIndex(enemy.CenterX, enemy.CenterY);
             int x = enemy.CenterX, y = enemy.CenterY;
             double elapsed = 0;
-            if (!ReadLeg(enemy.PathTargetX, enemy.PathTargetY)) return;
+            var (nextX, nextY) = enemy.CurrentTarget;
+            if (!ReadLeg(nextX, nextY)) return;
             if (enemy.PathPoints is not { } points) return;
             foreach (var point in points)
                 if (!ReadLeg(point.x, point.y)) break;
@@ -119,18 +120,19 @@ namespace OpenZ.Sim
                 double dx = endX - x, dy = endY - y;
                 double length = Math.Sqrt(dx * dx + dy * dy);
                 if (length < 1) return true;
-                double speed = Math.Max(1, enemy.AiTravelSpeed * world.Map.TileWalkSpeed((x + endX) / 2, (y + endY) / 2));
+                double speed = NaturalRushSpeed(enemy), pace = enemy.AiFormationSpeedLimit;
                 int samples = Math.Max(1, (int)Math.Ceiling(length / 32));
                 for (int step = 1; step <= samples; step++)
                 {
                     double fraction = step / (double)samples;
-                    double eta = elapsed + length * fraction / speed;
+                    int px = x + (int)(dx * fraction), py = y + (int)(dy * fraction);
+                    double eta = elapsed + RushLegTime(x, y, px, py, speed, pace);
                     if (eta > ApproachHorizon) return false;
-                    int zone = world.GetZoneIndex(x + (int)(dx * fraction), y + (int)(dy * fraction));
+                    int zone = world.GetZoneIndex(px, py);
                     if (zone >= 0 && zone != currentZone)
                         observedRouteZones.TryAdd((enemy.Id, zone), Math.Max(3, Math.Ceiling(eta / 3) * 3));
                 }
-                elapsed += length / speed;
+                elapsed += RushLegTime(x, y, endX, endY, speed, pace);
                 x = endX;
                 y = endY;
                 return true;
@@ -181,8 +183,8 @@ namespace OpenZ.Sim
                 {
                     // Track the visible approach to the nearer sector. The destination may be a feint.
                     if (capture) return double.PositiveInfinity;
-                    eta = onAxis && ahead / speed <= 16 ? Math.Max(0, ahead - reach * .65) / speed :
-                        subjectZone >= 0 ? ObservedTerritoryArrival(enemy, motion, subjectZone, speed) : double.PositiveInfinity;
+                    var route = ObjectiveRoute(enemy, intent.X, intent.Y);
+                    if (onAxis) eta = RouteTimeWithin(enemy, route, subject.CenterX, subject.CenterY, reach);
                     if (!double.IsFinite(eta) && subjectZone >= 0 && observedRouteZones.TryGetValue((enemy.Id, subjectZone), out double routeBand))
                     {
                         eta = routeBand;
@@ -217,18 +219,6 @@ namespace OpenZ.Sim
             return double.IsFinite(ObservedApproachArrival(enemy, target, out double confidence)) && confidence >= .72 ? target : null;
         }
 
-        double ObservedTerritoryArrival(ZObject enemy, Contact motion, int territory, double speed)
-        {
-            for (double step = 32; step <= Math.Min(240, speed * 16); step += 32)
-            {
-                double eta = step / speed;
-                int x = enemy.CenterX + (int)(motion.Vx * eta), y = enemy.CenterY + (int)(motion.Vy * eta);
-                if (world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, x, y)) break;
-                if (world.GetZoneIndex(x, y) == territory) return eta;
-            }
-            return double.PositiveInfinity;
-        }
-
         ZObject ObservedUnitThreat(ZObject unit, out double arrival, double threshold = .50)
         {
             arrival = double.PositiveInfinity;
@@ -251,12 +241,107 @@ namespace OpenZ.Sim
                 world.Time - motion.HeadingSince < Math.Min(1.6, ApproachObservationDelay)) return double.PositiveInfinity;
             double dx = unit.CenterX - enemy.CenterX, dy = unit.CenterY - enemy.CenterY;
             double distance = Math.Sqrt(dx * dx + dy * dy);
-            double range = enemy.RangeTo(unit) + Math.Min(18, enemy.DamageRadius * .4);
+            double range = ApproachFiringReach(enemy, unit);
             double closing = (dx * motion.Vx + dy * motion.Vy) / Math.Max(1, distance);
             if (closing < 4 || distance > range + 170 ||
                 world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, unit.CenterX, unit.CenterY)) return double.PositiveInfinity;
-            double eta = Math.Max(0, distance - range) / closing;
-            return eta <= 10 ? eta : double.PositiveInfinity;
+            if (confirmedApproaches.TryGetValue(enemy, out var intent) &&
+                intent.Mode is WpMode.Move or WpMode.ForceMove)
+            {
+                var route = ObjectiveRoute(enemy, intent.X, intent.Y);
+                double contact = RouteTimeWithin(enemy, route, unit.CenterX, unit.CenterY, range);
+                return contact <= 10 ? contact : double.PositiveInfinity;
+            }
+            return TimeToThreatenPosition(enemy, unit, unit.CenterX, unit.CenterY, 10, requireApproach: true);
+        }
+
+        static double ApproachFiringReach(ZObject enemy, ZObject unit) =>
+            enemy.RangeTo(unit) + Math.Min(18, enemy.DamageRadius * .4);
+
+        ZObject ObservedRouteInterception(ZObject unit, int x, int y, bool boarding, double limit,
+            out double arrival, out int fireX, out int fireY)
+        {
+            // A confirmed visible order supports a longer projection than motion alone.
+            bool knownOrders = level == ZBotDifficulty.Zod && !sight.HasLimitedInformation;
+            arrival = Math.Min(limit, knownOrders ? ApproachHorizon : ApproachHorizon * .4);
+            fireX = fireY = 0;
+            if (confirmedApproaches.Count == 0 || arrival <= 0) return null;
+
+            List<(int X, int Y, double Time)> route = null;
+            ZObject threat = null;
+            foreach (var (enemy, intent) in confirmedApproaches)
+            {
+                if (!enemy.CanAttackObject(unit) || !InApproachObservationRange(enemy, unit)) continue;
+                double range = ApproachFiringReach(enemy, unit);
+                var motion = contacts[enemy.Id];
+                double speed = Math.Sqrt(motion.Vx * motion.Vx + motion.Vy * motion.Vy);
+                double reach = range + 2 * arrival * (Math.Max(speed, RushSpeed(enemy)) + RushSpeed(unit));
+                if (ZAiGeometry.DistanceSquared(enemy, unit.CenterX, unit.CenterY) > reach * reach) continue;
+                route ??= ObjectiveExposureRoute(unit, x, y, boarding);
+                if (route == null || route.Count < 2) return null;
+                bool knowsOrder = level >= ZBotDifficulty.Skilled && !sight.HasLimitedInformation &&
+                    intent.Mode != WpMode.Attack;
+                double lookAhead = knowsOrder ? arrival : Math.Min(arrival, ApproachHorizon * .4);
+                int goalX = knowsOrder ? intent.X : Math.Clamp(enemy.CenterX + (int)(motion.Vx * lookAhead), 0, world.Map.WidthPix - 1);
+                int goalY = knowsOrder ? intent.Y : Math.Clamp(enemy.CenterY + (int)(motion.Vy * lookAhead), 0, world.Map.HeightPix - 1);
+                var hostileRoute = ObjectiveRoute(enemy, goalX, goalY,
+                    boarding: knowsOrder && intent.Mode is WpMode.Enter or WpMode.EnterFort);
+                int segment = 1, hostileSegment = 1;
+                for (double time = 0; time < lookAhead && time <= route[route.Count - 1].Time; time += .75)
+                {
+                    var (px, py) = SampleObjectiveRoute(route, time, ref segment);
+                    var (ex, ey) = hostileRoute == null ? (enemy.CenterX, enemy.CenterY) :
+                        SampleObjectiveRoute(hostileRoute, time, ref hostileSegment);
+                    if (time < enemy.AiWeaponWait) continue;
+                    double dx = px - ex, dy = py - ey;
+                    bool canFire = dx * dx + dy * dy <= range * range &&
+                        !world.EngageBarrierBetween(ex, ey, px, py) &&
+                        (!enemy.LosActive || world.Sight.Clear(ex, ey, world.Sight.ExemptOf(enemy), px, py, 0));
+                    // A unit already heading toward the corridor can turn off its current route to fire.
+                    if (!canFire && level >= ZBotDifficulty.Skilled &&
+                        (px - enemy.CenterX) * motion.Vx + (py - enemy.CenterY) * motion.Vy > 0)
+                        canFire = TimeToThreatenPosition(enemy, unit, px, py, time + tuning.Tactics,
+                            out ex, out ey, requireApproach: true) <= time + tuning.Tactics;
+                    if (!canFire || !UnfavorableApproach(unit, enemy) && !LosesImminentContact(unit, enemy, time)) continue;
+                    arrival = time;
+                    (fireX, fireY) = (ex, ey);
+                    threat = enemy;
+                    break;
+                }
+            }
+            return threat;
+        }
+
+        static (int X, int Y) SampleObjectiveRoute(List<(int X, int Y, double Time)> route, double time, ref int segment)
+        {
+            if (route.Count == 1) return (route[0].X, route[0].Y);
+            segment = Math.Max(1, segment);
+            while (segment + 1 < route.Count && route[segment].Time < time) segment++;
+            var start = route[segment - 1];
+            var end = route[segment];
+            double progress = Math.Clamp((time - start.Time) / Math.Max(ZConst.TICK, end.Time - start.Time), 0, 1);
+            return (start.X + (int)((end.X - start.X) * progress), start.Y + (int)((end.Y - start.Y) * progress));
+        }
+
+        void ReviewInterceptableObjectiveRoutes()
+        {
+            if (confirmedApproaches.Count == 0 || tuning.WithdrawalChance <= 0 || EmergencyAtHome) return;
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || unit == fortReserve || unit.Waypoints.Count == 0 ||
+                    approachRepositions.ContainsKey(unit) || WithdrawalInProgress(unit)) continue;
+                var order = unit.Waypoints[0];
+                var target = world.Get(order.refId);
+                if (target == null) continue;
+                bool capture = order.mode == WpMode.Move && target.Type == "flag" && !world.AreAllied(team, target.Owner);
+                if ((!capture && order.mode != WpMode.Enter) || orders.IsSuicideMission(unit, target) ||
+                    capture && ClosingOnProductionFlag(unit)) continue;
+                if (ObservedRouteInterception(unit, order.x, order.y, true, double.PositiveInfinity,
+                        out double contact, out int fireX, out int fireY) is not ZObject threat || contact <= 0 ||
+                    threat.WithinAttackRadius(unit) || AlreadyRetreating(unit, threat) || UnderActiveFire(unit)) continue;
+                if (ReviewApproachFallback(unit, threat, fireX, fireY, contact) || orders.Stop(unit, target))
+                    orders.Reserve(unit.Id);
+            }
         }
 
         void PrepareForHostileApproaches()
@@ -272,6 +357,7 @@ namespace OpenZ.Sim
                     if (group != null && tacticalGroups.Contains(group) && Alive(group.Target) && enemies.Contains(group.Target))
                         AttachCoveredUnit(group, unit);
                     withdrawals.Remove(unit.Id);
+                    activeWithdrawalMoves.Remove(unit);
                     finishedApproachRepositions.Add(unit);
                 }
                 else if (double.IsFinite(ObservedApproachArrival(order.Threat, unit, out double confidence)) && confidence >= .5 ||
@@ -282,6 +368,7 @@ namespace OpenZ.Sim
                     !unit.BehaviorDodging && unit.CanOverwriteWP() && orders.Stop(unit, null))
                 {
                     withdrawals.Remove(unit.Id);
+                    activeWithdrawalMoves.Remove(unit);
                     finishedApproachRepositions.Add(unit);
                 }
             }
@@ -346,7 +433,7 @@ namespace OpenZ.Sim
             double margin = tuning.Tactics + (level == ZBotDifficulty.Zod ? 8 : level == ZBotDifficulty.Skilled ? 4 : 1.5);
             world.DebugDecision?.Invoke(unit, "AI 2026", $"Observed approach window: contact {arrival:F1}s, safe movement {timeToSafety:F1}s, margin {margin:F1}s; rejected {blocked}/{late}/{exposed}/{tooClose}");
             if (!double.IsFinite(best) || arrival > timeToSafety + margin ||
-                !orders.Send(unit, fallback, reason: "Withdraw before the observed approach closes the safe route")) return false;
+                !orders.SendWithdrawal(unit, fallback, urgent: false, reason: "Withdraw before the observed approach closes the safe route")) return false;
             activeWithdrawalMoves[unit] = (threat, fallback);
             approachRepositions[unit] = new ApproachReposition
             {

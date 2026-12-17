@@ -289,8 +289,11 @@ namespace OpenZ
         /// <summary>Set the texts (only when they change) and return the plate width their content needs (u, >= TagPlateW).</summary>
         public float Measure(ref OzBadgeView v)
         {
+            bool wordChanged = v.word != wordSet || !Mathf.Approximately(v.wordTrack, wordTrackSet);
+            // Preserve active text layout for both TMP and legacy fonts on cache misses.
+            if (v.digits != digitsSet || wordChanged || v.flag != flagSet) SetActive(true);
             if (v.digits != digitsSet) { digitsSet = v.digits; digits.Set(v.digits ?? ""); digW = string.IsNullOrEmpty(v.digits) ? 0f : NominalWidth(digits); }
-            if (v.word != wordSet || !Mathf.Approximately(v.wordTrack, wordTrackSet))
+            if (wordChanged)
             {
                 wordSet = v.word; wordTrackSet = v.wordTrack; word.Tracking = v.wordTrack; word.Set(v.word ?? "");
                 wordW = string.IsNullOrEmpty(v.word) ? 0f : NominalWidth(word);

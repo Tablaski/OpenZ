@@ -51,6 +51,8 @@ namespace OpenZ.Sim
 
         /// <summary>Hull steering may choose the nearer axis for this move because it was ordered during combat.</summary>
         internal bool combatMove;
+        internal bool IsMoveBoostOrder1996 =>
+            mode == WpMode.Move && IsPlayerMoveOrder || mode == WpMode.EnterFort && playerGiven;
         internal bool IsPlayerMoveOrder => playerGiven && refId > ZPathing.RefStepAside &&
             (mode == WpMode.Move || mode == WpMode.ForceMove);
 

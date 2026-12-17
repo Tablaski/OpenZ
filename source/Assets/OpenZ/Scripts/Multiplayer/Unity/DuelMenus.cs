@@ -256,6 +256,7 @@ namespace OpenZ.Multiplayer
                 requestTime?.Set(Math.Ceiling(R.MapChangeSeconds) + " s");
             else if (page == Page.MatchRequest) requestTime?.Set(Math.Ceiling(R.MatchRequestSeconds) + " s");
             if (BattlefieldLoading) UpdateBattlefieldLoading();
+            else if (battlefieldMusic) battlefieldMusic.Stop();
             if (page == Page.Reconnect) requestTime?.Set(Math.Ceiling(R.ReconnectSeconds).ToString());
             ping?.Set("PING " + R.PingMs.ToString("0") + " MS");
             lobbyConnectionStatus?.Set(R.ConnectionStatus);

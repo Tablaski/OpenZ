@@ -26,7 +26,7 @@ namespace OpenZ.Sim
                 Depot        // A stockpile or concentrated industrial site is an opening prize.
             }
             enum Landform { Basins, Branches, IceIslets, MarshIslets, IslandChain, IslandCrosses, MarshReach, JungleShelf,
-                FlankOases, FlankRiver, OasisIslets,
+                FlankOases, FlankRiver, OasisIslets, Confluence, Switchback, Districts, Causeway,
                 LavaTongues, LavaRiver, InlandLava, Canal, InlandCanal }
             enum Axis { Straight, Offset, Transverse }
             enum Links { Belt, Elbows, Junctions }
@@ -44,11 +44,53 @@ namespace OpenZ.Sim
             bool UsesFlankWater => landform is Landform.FlankOases or Landform.FlankRiver or Landform.OasisIslets;
             ZMapData.Zone centralSector;
             ZMapData.Obj centralFlag;
-            internal string Style => composition.ToString();
-            RockProfile RealizedRockProfile => rockProfile == RockProfile.Fissures && rockFissures.Count == 0
-                ? RockProfile.Masses : rockProfile;
-            internal string Plan => $"{landform}/{axis}/{links}/{rockLayout}/{RealizedRockProfile}";
-            bool RequireRockDensity => settings.advanced && settings.rocks >= 2;
+            internal string Style => RealizedComposition().ToString();
+
+            Composition RealizedComposition()
+            {
+                if (UsesIslandHubs || landform == Landform.IceIslets) return Composition.Lagoon;
+                if (settings.specialty is Specialty.CarParks or Specialty.FactoryComplexes) return Composition.Depot;
+                if (settings.specialty == Specialty.BridgeWorks) return Composition.Repair;
+                if (composition == Composition.Breach && rockCount > 0) return Composition.Breach;
+                if (composition == Composition.Crossroads && HasRoadJunction()) return Composition.Crossroads;
+                if (composition == Composition.Flanks) return Composition.Flanks;
+                if (Bridges.Any(bridge => bridge.health_percent == 0)) return Composition.Repair;
+                if (Bridges.Count() > 2) return Composition.Confluence;
+                if (map.planet == "arctic" && !Bridges.Any()) return Composition.Lagoon;
+                if (map.planet == "jungle" && composition == Composition.Marsh) return Composition.Marsh;
+                return axis == Axis.Offset ? Composition.OffsetBanks : Composition.Spine;
+            }
+
+            // Count arms wide enough to drive along, excluding tiny stubs at a bend.
+            bool HasRoadJunction()
+            {
+                for (int y = 5; y < h - 6; y++)
+                for (int x = 5; x < w - 6; x++)
+                {
+                    int tile = Index(x, y);
+                    if (!Paved(tile)) continue;
+                    int arms = 0;
+                    if (Arm(1)) arms++;
+                    if (Arm(-1)) arms++;
+                    if (Arm(w)) arms++;
+                    if (Arm(-w)) arms++;
+                    if (arms >= 3) return true;
+
+                    bool Arm(int step)
+                    {
+                        for (int i = 1; i <= 5; i++)
+                            if (!Paved(tile + step * i)) return false;
+                        return true;
+                    }
+                }
+                return false;
+
+                bool Paved(int t) => map.classes[t] == (int)ZClass.Road && map.classes[t + 1] == (int)ZClass.Road &&
+                    map.classes[t + w] == (int)ZClass.Road && map.classes[t + w + 1] == (int)ZClass.Road;
+            }
+
+            internal string Plan => $"{landform}/{axis}/{links}/" +
+                (rockCount == 0 ? "NoRocks" : $"{rockLayout}/{rockProfile}");
             int RockDensityFloor => map.planet switch
             {
                 "desert" => 300, "volcanic" => 280, "arctic" => 210, "jungle" => 140, _ => 250
@@ -83,11 +125,11 @@ namespace OpenZ.Sim
                     "volcanic" => bridgeMode == 1 ? Landform.LavaTongues : bridgeMode >= 3 ? Landform.InlandLava : Landform.LavaRiver,
                     "arctic" or "city" or "desert" when randomizedSettings && (!settings.portfolioDraw || settings.forts != 1) &&
                         bridgeMode == 2 && w >= 110 && h >= 104 &&
-                        cols <= 4 && random.Next(map.planet == "arctic" ? 3 : 6) == 0 =>
+                        cols <= 4 && random.Next(map.planet == "arctic" ? 2 : 6) == 0 =>
                             random.Next(3) == 0 ? Landform.IslandCrosses : Landform.IslandChain,
                     "city" when bridgeMode >= 2 => bridgeMode >= 3 ? Landform.InlandCanal : Landform.Canal,
                     "arctic" when settings.advanced && settings.infantry > 0 ||
-                        randomizedSettings && random.Next(3) != 0 => Landform.IceIslets,
+                        randomizedSettings && random.Next(4) == 0 => Landform.IceIslets,
                     "arctic" => Landform.Basins,
                     "desert" when randomizedSettings && bridgeMode == 1 && random.Next(3) != 0 =>
                         random.Next(3) == 0 ? Landform.OasisIslets : Landform.FlankOases,
@@ -123,6 +165,7 @@ namespace OpenZ.Sim
                         landform = map.planet == "city" ? Landform.Canal : Landform.Basins;
                 }
                 rockProfile = (RockProfile)random.Next(3);
+                SelectFront();
             }
 
             void SelectCrossingSites()
@@ -157,11 +200,54 @@ namespace OpenZ.Sim
                 return new Footprint(item.x, item.y, ow, oh);
             }
 
+            // The rear fort has one less art row. Reserve the full twelve-row
+            // envelope used for deployment and path checks on both sides.
+            bool HasBalancedDeployment()
+            {
+                for (int i = 0; i < w * cy; i++)
+                    if (map.classes[i] != map.classes[Mirror(i)] || map.lava[i] != map.lava[Mirror(i)]) return false;
+                var occupied = new bool[w * h];
+                var lookup = new Dictionary<int, ZMapData.Obj>();
+                foreach (var o in map.objects)
+                {
+                    var box = Bounds(o);
+                    for (int y = box.Y; y < box.Bottom + (o.kind == "building:fort_back" ? 1 : 0); y++)
+                    for (int x = box.X; x < box.Right; x++)
+                    {
+                        if ((uint)x >= w || (uint)y >= h || occupied[Index(x, y)]) return false;
+                        occupied[Index(x, y)] = true;
+                    }
+                    lookup.Add(Index(box.X, box.Y), o);
+                }
+                foreach (var o in map.objects)
+                {
+                    if (o == centralFlag) continue;
+                    var box = Bounds(o);
+                    if (o.ot == 2 && o.oid < 6)
+                    {
+                        var apron = box.Inflate(2);
+                        for (int y = apron.Y; y < apron.Bottom; y++)
+                        for (int x = apron.X; x < apron.Right; x++)
+                        {
+                            if (map.ClassAt(x, y) > ZClass.Road) return false;
+                            if (lookup.TryGetValue(Index(x, y), out var item) && item.kind == "map_item:rock") return false;
+                        }
+                    }
+                    int opposite = Index(w - box.Right, h - box.Bottom - (o.kind == "building:fort_back" ? 1 : 0));
+                    int type = o.ot == 2 && o.oid < 2 ? 1 - o.oid : o.oid;
+                    string team = o.owner == "blue" ? "red" : o.owner == "red" ? "blue" : "neutral";
+                    if (!lookup.TryGetValue(opposite, out var other) || other.ot != o.ot || other.oid != type ||
+                        other.owner != team || other.blevel != o.blevel || other.extra_links != o.extra_links ||
+                        other.health_percent != o.health_percent) return false;
+                }
+                return true;
+            }
+
             bool InJunction(Footprint obj) => obj.Intersects(new Footprint(cx - 14, cy - 14, 28, 28));
 
             bool HasBiomeCoverage()
             {
-                int minimum = map.planet switch { "arctic" => 17, "jungle" => 5, "volcanic" => bridgeMode >= 2 ? 9 : 6, _ => 0 };
+                int minimum = map.planet switch { "arctic" => 17, "jungle" => 5, "volcanic" => bridgeMode >= 2 ? 9 : 6, _ => 1 };
                 int area = volcanic ? map.lava.Count(tile => tile > 0) : map.classes.Count(tile =>
                     tile is (int)ZClass.Water or (int)ZClass.DeepWater);
                 return area * 100 >= map.classes.Length * minimum;
@@ -553,11 +639,14 @@ namespace OpenZ.Sim
             bool HasCityCanalOutlets()
             {
                 if (map.planet != "city" || bridgeMode < 2) return true;
+                if (landform == Landform.Confluence)
+                    return Enumerable.Range(0, w).Count(x => WetAt(x, 0)) == 2 &&
+                        Enumerable.Range(0, h).Count(y => WetAt(0, y)) == 2;
                 int size = transverseCrossings ? w : h, length = transverseCrossings ? h : w;
                 for (int i = 0; i < length; i++)
                     if (transverseCrossings ? WetAt(0, i) || WetAt(w - 1, i) : WetAt(i, 0) || WetAt(i, h - 1)) return false;
                 int[] mouth = Enumerable.Range(1, size - 2).Where(i => transverseCrossings ? WetAt(i, 0) : WetAt(0, i)).ToArray();
-                if (landform == Landform.InlandCanal || UsesIslandHubs) return mouth.Length == 0;
+                if (HasLocalFront || landform == Landform.InlandCanal || UsesIslandHubs) return mouth.Length == 0;
                 return mouth.Length is >= 2 and <= 3 && mouth[mouth.Length - 1] - mouth[0] == mouth.Length - 1;
             }
 
@@ -615,7 +704,8 @@ namespace OpenZ.Sim
                         queue.Enqueue(tile);
                     }
                 }
-                return wetRegions.Count > 0 && (!throughRequired || through && wetRegions.Count == 1);
+                return wetRegions.Count > 0 && (!throughRequired || through &&
+                    (landform == Landform.MarshReach || wetRegions.Count == 1));
             }
 
             bool HasMeaningfulWetTerrain()
@@ -644,7 +734,27 @@ namespace OpenZ.Sim
                 return pending.Count == 0;
             }
 
-            internal bool HasServedFlanks()
+            internal bool HasServedFlanks() => UnservedFlank().Count == 0;
+
+            // Wide sectors can leave a whole outside approach without a reason
+            // to visit. Place a mirrored reserve near the middle of the gap,
+            // then run the ordinary reachability and deployment checks.
+            void SupplyOpenFlanks()
+            {
+                for (int pair = 0; pair < 2; pair++)
+                {
+                    var pocket = UnservedFlank();
+                    if (pocket.Count == 0) return;
+                    var north = pocket.Select(i => i / w < cy ? i : Mirror(i)).ToHashSet();
+                    int x = (int)north.Average(i => i % w), y = (int)north.Average(i => i / w);
+                    if (!TryNear(4, 1, x, y, 2, 2, maximumDistance: 10, acceptable: (a, b) =>
+                        north.Contains(Index(a, b)) && HasDryGround(a - 1, b - 1, 4, 4) &&
+                        map.zones.Any(z => Inside(z, a, b) && Inside(z, a + 1, b + 1)) &&
+                        !protectedGunFrontage.Contains(Index(a, b)))) return;
+                }
+            }
+
+            HashSet<int> UnservedFlank()
             {
                 var blocked = OpeningObstacles();
                 var access = Enumerable.Repeat(-1, w * h).ToArray();
@@ -669,10 +779,14 @@ namespace OpenZ.Sim
                     Visit(tile + w, steps);
                 }
                 int limit = Math.Max(72, w * h / 170);
-                return Covered(9, w / 4, 9, h - 9) && Covered(w * 3 / 4, w - 9, 9, h - 9) &&
-                    Covered(9, w - 9, 9, h / 4) && Covered(9, w - 9, h * 3 / 4, h - 9);
+                var pocket = new HashSet<int>();
+                Inspect(9, w / 4, 9, h - 9);
+                Inspect(w * 3 / 4, w - 9, 9, h - 9);
+                Inspect(9, w - 9, 9, h / 4);
+                Inspect(9, w - 9, h * 3 / 4, h - 9);
+                return pocket;
 
-                bool Covered(int left, int right, int top, int bottom)
+                void Inspect(int left, int right, int top, int bottom)
                 {
                     var unserved = new HashSet<int>();
                     for (int y = top; y < bottom; y++)
@@ -681,7 +795,8 @@ namespace OpenZ.Sim
                         int tile = Index(x, y);
                         if (access[tile] < 0 && Dry(tile)) unserved.Add(tile);
                     }
-                    return LargestConnectedPocket(unserved).Count <= limit;
+                    var area = LargestConnectedPocket(unserved);
+                    if (area.Count > limit && area.Count > pocket.Count) pocket = area;
                 }
 
                 bool Dry(int tile) => tile >= 0 && tile < access.Length && !blocked[tile] && CanPaveDry(tile);
@@ -827,6 +942,41 @@ namespace OpenZ.Sim
 
             bool HasParallelRoadClearance() => HasParallelRoadClearance(out _);
 
+            bool PavedAnchor(int t) => t >= 0 && t < w * (h - 1) && t % w < w - 1 &&
+                map.classes[t] == (int)ZClass.Road && map.classes[t + 1] == (int)ZClass.Road &&
+                map.classes[t + w] == (int)ZClass.Road && map.classes[t + w + 1] == (int)ZClass.Road;
+
+            // Inspect the union of lanes. Even straight additions can turn an
+            // existing bend and its rotated copy into a short diagonal jog.
+            const int MinRoadRun = 5;
+
+            bool ShortOffset(int start, int along, int across)
+            {
+                if (PavedAnchor(start - along) || !PavedAnchor(start + along)) return false;
+                int end = start + along;
+                for (int length = 1; length < MinRoadRun; length++, end += along)
+                {
+                    if (PavedAnchor(end + along)) continue;
+                    return PavedAnchor(start - across) && PavedAnchor(end + across) ||
+                        PavedAnchor(start + across) && PavedAnchor(end - across);
+                }
+                return false;
+            }
+
+            bool HasStraightRoads()
+            {
+                for (int t = 0; t < map.classes.Length; t++)
+                {
+                    if (map.classes[t] != (int)ZClass.Road) continue;
+                    if (PavedAnchor(t))
+                    {
+                        if (ShortOffset(t, 1, w) || ShortOffset(t, w, 1)) return false;
+                    }
+                    else if (!PavedAnchor(t - 1) && !PavedAnchor(t - w) && !PavedAnchor(t - w - 1)) return false;
+                }
+                return true;
+            }
+
             bool HasStandardRoadWidth()
             {
                 // A perpendicular two-tile road can widen a cross-section at a junction.
@@ -859,9 +1009,15 @@ namespace OpenZ.Sim
                     (Horizontal, First, Second, Along) = (horizontal, first, second, along);
             }
 
-            bool HasParallelRoadClearance(out ParallelConflict conflict)
+            int[] roadTerritories;
+
+            bool HasParallelRoadClearance(out ParallelConflict conflict, int[] additions = null)
             {
-                var territories = new int[w * h];
+                // During road completion the territory partition is fixed. A new eight-tile
+                // run must touch an edited column, so scan its seven neighbours on either side.
+                bool rebuild = additions == null || roadTerritories == null;
+                var territories = roadTerritories ??= new int[w * h];
+                if (rebuild)
                 for (int id = 0; id < map.zones.Count; id++)
                 {
                     var zone = map.zones[id];
@@ -876,8 +1032,17 @@ namespace OpenZ.Sim
                 bool Scan(bool horizontal, int lanes, int length)
                 {
                     var runs = new Dictionary<(int Left, int Right, bool Territory), (int Position, int Length)>();
+                    var affected = additions == null ? null : new bool[length];
+                    if (affected != null)
+                        foreach (int tile in additions)
+                        {
+                            int at = horizontal ? tile % w : tile / w;
+                            int start = Math.Max(0, at - ParallelLength + 1);
+                            Array.Fill(affected, true, start, Math.Min(length, at + ParallelLength) - start);
+                        }
                     for (int column = 0; column < length; column++)
                     {
+                        if (affected != null && !affected[column]) continue;
                         int last = -1;
                         for (int row = 0; row < lanes; row++)
                         {
@@ -1033,13 +1198,15 @@ namespace OpenZ.Sim
                 }
             }
 
+            ZMapData.Obj[] plannedDecks;
+
             bool FlagKeepsBridgeClearance(int x, int y)
             {
                 var flag = new Footprint(x, y, 1, 1);
-                foreach (var bridge in Bridges)
+                foreach (var bridge in plannedDecks ??= Bridges.ToArray())
                 {
                     var box = Bounds(bridge);
-                    if (flag.Gap(box) < 4) return false;
+                    if (flag.Gap(box) < 5) return false;
                     var (ax, ay, bx, by) = bridge.oid == 6 ? (box.X + 1, box.Y - 1, box.X + 1, box.Bottom) :
                         (box.X - 1, box.Y + 1, box.Right, box.Y + 1);
                     if (Math.Max(Math.Abs(ax - x), Math.Abs(ay - y)) < 8 ||

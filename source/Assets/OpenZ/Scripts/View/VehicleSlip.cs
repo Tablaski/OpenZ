@@ -125,14 +125,15 @@ namespace OpenZ
 
         /// <summary>
         /// false when no K-turn runs (start / end tested here); true = the pose was moved (pure rolling on the Rmin arc).</summary>
-        bool KTurn(float dx, float dz, float dist, bool moving, float simSpeed, float simYaw, float intentYaw, bool reversing, float dt)
+        bool KTurn(float dx, float dz, float dist, bool moving, float simSpeed, float simYaw, float intentYaw,
+            bool reversing, float dt, bool nativeSteering)
         {
-            if (!UTurn || C.pivot || reversing) { uPhase = 0; return false; }
+            if (!UTurn || C.pivot || (reversing && !nativeSteering)) { uPhase = 0; return false; }
             float hd = float.IsNaN(simYaw) ? intentYaw : simYaw;
             float err = Delta(Yaw, hd);
             if (uPhase == 0)
             {
-                if (!moving || MathF.Abs(err) < UTurnDeg) return false;
+                if (!moving || reversing || MathF.Abs(err) < UTurnDeg) return false;
                 float h0 = Rad(Yaw), along0 = dx * MathF.Sin(h0) + dz * MathF.Cos(h0);
                 if (along0 > 0.5f) return false;                                                   // the sim point is still ahead: normal steering
                 float side0 = dx * MathF.Cos(h0) - dz * MathF.Sin(h0);
@@ -167,14 +168,15 @@ namespace OpenZ
 
         /// <summary>simYaw = the direction the sim point really moves (deg, NaN = unknown): when the intended heading is evidently
         /// wrong for this move (the sideways lag keeps growing past half of Lmax), the pursuit blends over to it.</summary>
-        public bool Step(float px, float pz, float intentYaw, float simSpeed, float simYaw, bool reversing, float dt, bool forwardOnly = false)
+        public bool Step(float px, float pz, float intentYaw, float simSpeed, float simYaw, bool reversing, float dt,
+            bool forwardOnly = false, bool nativeSteering = false)
         {
             if (!init) { Reset(px, pz, intentYaw); return true; }
             if (dt <= 0f) return false;
             float dx = px - X, dz = pz - Z, dist = MathF.Sqrt(dx * dx + dz * dz);
             if (dist > SnapM) { Reset(px, pz, intentYaw); Snaps++; Sideslip = 0f; DrawnSpeed = 0f; AlongSpeed = 0f; LagM = 0f; return true; }
             bool moving = simSpeed > 0.05f;
-            if (KTurn(dx, dz, dist, moving, simSpeed, simYaw, intentYaw, reversing, dt)) return false;
+            if (KTurn(dx, dz, dist, moving, simSpeed, simYaw, intentYaw, reversing, dt, nativeSteering)) return false;
 
             // ---- 1. where the hull should point
             float target;
@@ -209,7 +211,8 @@ namespace OpenZ
                 {
                     // Keep the selected axis through small changes and re-aim after a substantial push.
                     float off = MathF.Abs(Delta(reposYaw, to));
-                    float alongAxis = dist * MathF.Cos(Rad(off));
+                    float axis = Rad(reposYaw);
+                    float alongAxis = dx * MathF.Sin(axis) + dz * MathF.Cos(axis);
                     if (dist < StandRelease || (!forwardOnly && MathF.Abs(alongAxis) < StandRelease))
                         repos = false;
                     else if (dist > standDistance && (forwardOnly ? off : MathF.Min(off, 180f - off)) > 40f)

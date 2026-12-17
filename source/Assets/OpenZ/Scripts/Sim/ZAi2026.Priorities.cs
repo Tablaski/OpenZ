@@ -7,28 +7,34 @@ namespace OpenZ.Sim
             bool afterOpening = AfterOpening;
             if (afterOpening || level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
+            AssessWinningEndgame();
+            RefreshNearbyFormations();
             ReviewSupportedWithdrawals();
             if (afterOpening) ReviewCommittedAssaults();
             TakeImmediateFortOpening();
+            PlanFortRush();
+            if (!EmergencyAtHome) ClearBlockedFlagApproaches();
+            ReviewCommittedFormationAttacks();
+            PlanStrategicBridgeCut();
+            if (standingFortReserve) OrderFortReserve();
+            ReviewInterceptableObjectiveRoutes();
 
+            ReviewActiveHitAndRun();
             if (afterOpening) PlanMiddleGamePriorities();
 
             // Continuing local maneuvers and assigning new objectives share the same reservations.
             CoverRetreatingVehicle();
             if (!afterOpening && (EmergencyAtHome || defenseFort != home)) RespondToDefense();
-            ReviewActiveHitAndRun();
             if (afterOpening)
             {
                 if (!EmergencyAtHome) ResumeInterruptedAttacks();
             }
             else if (InitialRush) PlanRushPriorities();
 
+            if (afterOpening) PlanProductionRaids();
             PlanCoordinatedCombat();
-            if (afterOpening)
-            {
-                PlanProductionRaids();
-                RespondToDefense();
-            }
+            if (afterOpening) RespondToDefense();
+            if (world.UseAi2026TacticalGroups) MaintainCoveredRegroups();
             ReviewAdvancesAndCaptures();
             PlanStrategicMissions();
             PlanHitAndRun();
@@ -47,6 +53,7 @@ namespace OpenZ.Sim
                     TryFinishOpposition(unit, VictoryTarget.Fort);
             PlanSalvage(contestedOnly: true);
             ProtectTimelyFlagRuns();
+            CaptureFlagAlongRoutineBoarding();
             PlanFlagOpportunities(FlagOpportunity.SafeExit);
             PlanLowRiskFights();
             PlanFlagOpportunities(FlagOpportunity.Contested);

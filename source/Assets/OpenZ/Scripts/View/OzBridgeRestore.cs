@@ -489,7 +489,7 @@ namespace OpenZ
             if (!r.Start(this, g, o, v, cuts[o.Id], left)) { r.Dispose(); return false; }
             runs[o.Id] = r; soundTaken[o.Id] = Time.time;
             OzBridgeRestore.Runs++; if (left > 0f) OzBridgeRestore.PreRolls++; else OzBridgeRestore.PostRolls++;
-            OzBridgeRestore.Last = $"#{o.Id} {o.Type} {OzBridgeKit.Biome(g.level)}: {(left > 0f ? $"{left:0.00} s before the rules' repair" : "after the repair")} at game time {g.World.Time:F2}";
+            OzBridgeRestore.Last = $"#{o.Id} {o.Type} {OzBridgeKit.Biome(g.BridgeLevel)}: {(left > 0f ? $"{left:0.00} s before the rules' repair" : "after the repair")} at game time {g.World.Time:F2}";
             Debug.Log("[OpenZ] bridge restore: " + OzBridgeRestore.Last);
             return true;
         }
@@ -549,8 +549,8 @@ namespace OpenZ
                 simT0 = postRoll ? g.World.Time : g.World.Time - (span - left);
                 intact = v.Length > 0 ? v[0] : null; wreck = v.Length > 2 ? v[2] : null;
                 if (wreck == intact) wreck = null;
-                jungle = g.level == "L16";
-                var biome = OzBridgeKit.Biome(g.level);
+                jungle = g.BridgeLevel == "L16";
+                var biome = OzBridgeKit.Biome(g.BridgeLevel);
                 dust = biome == "city" ? new Color(0.6f, 0.58f, 0.55f) : biome == "jungle" ? new Color(0.5f, 0.42f, 0.32f) : new Color(0.78f, 0.66f, 0.5f);
                 OzRuinFires.End(o.Id);                                                                   // the deck comes back: no fire under it
                 root = new GameObject("OZ_BridgeRestore_" + o.Id);

@@ -41,6 +41,11 @@ Shader "OpenZ/Sand"
         _DetailNormalStr ("v2 detail normal strength", Range(0,2)) = 1
         _DetailFade ("v2 detail full to (m), min at (m), min amount", Vector) = (110, 260, 0.35, 0)
         [HideInInspector] _OzAiTerrainProfile ("AI map terrain V4 profile", Float) = 0
+        [HideInInspector] _OzBiomeV7 ("Biome detail", Float) = 0
+        [HideInInspector] _OzV7Road ("Road pigment", Color) = (1,1,1,1)
+        [HideInInspector] _OzV7Soil ("Soil pigment", Color) = (1,1,1,1)
+        [HideInInspector] _OzV7Ledge ("City scree", 2D) = "gray" {}
+        [HideInInspector] _OzV7Zones ("Coast, rock, patch and shade", 2D) = "white" {}
         [HideInInspector] _OzAiTerrainV5 ("AI map terrain V5 detail", Float) = 0
         [NoScaleOffset] _ArcticSnowColor ("Arctic snow base color", 2D) = "white" {}
         [NoScaleOffset][Normal] _ArcticSnowNormal ("Arctic snow normal", 2D) = "bump" {}
@@ -67,6 +72,8 @@ Shader "OpenZ/Sand"
             half _OzCraterRole; half _OzCraterDecalMul;
             float _OzAiTerrainProfile;
             float _OzAiTerrainV5;
+            float _OzBiomeV7;
+            float4 _OzV7Road, _OzV7Soil;
             float4 _ArcticSnowParams;
             float _OzArcticV6;
         CBUFFER_END
@@ -111,6 +118,8 @@ Shader "OpenZ/Sand"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             #include "OzAiTerrainV4.hlsl"
             #include "OzAiTerrainV5.hlsl"
+            TEXTURE2D(_OzV7Zones);
+            TEXTURE2D(_OzV7Ledge);
             TEXTURE2D(_GroundSdf); SAMPLER(sampler_GroundSdf);
             TEXTURE2D(_DetailTex); SAMPLER(sampler_DetailTex);
             TEXTURE2D(_DetailNrm); SAMPLER(sampler_DetailNrm);
@@ -267,6 +276,12 @@ Shader "OpenZ/Sand"
                 half gap = max(d1.a, (half)0.6 * d2.a) * roadK * _DetailStr.w * fade;
                 albedo *= max(mod, (half)0) * (1 - gap);
                 float hw = f.b * 0.4;                                                        // half width, m
+                if (_OzBiomeV7 > .5)
+                {
+                    float rind = V5Noise(w * 4.6 + 8.3);
+                    hw *= lerp(.55,1.28,rind);
+                    f.a = saturate(f.a * 1.65 + rind*.44 - .43);
+                }
                 float e = f.g + ((d1.g - 0.5) + 0.7 * (d2.g - 0.5)) * 0.09 - hw;             // m outside the crack's edge; the grit breaks the edge up close
                 float aa = max(pxm * 0.75, 0.004);
                 half cov = (half)(saturate(0.5 - e / aa) * saturate(2.0 * hw / aa + 0.15));  // a crack thinner than a pixel dims, it does not shimmer
@@ -277,6 +292,13 @@ Shader "OpenZ/Sand"
                 float eo = max(e, 0.0);
                 half tail = (half)(exp(-eo / 0.13) * (_PlateBevel.z + _PlateBevel.w * f.a)) * on;
                 half burn = (half)exp(-eo * eo / 0.0676) * on;
+                if (_OzBiomeV7 > .5)
+                {
+                    float lip = exp(-eo*eo/.031)*on;
+                    albedo *= 1-.66*lip;
+                    tail *= .54;
+                    cov *= lerp(.36,1,smoothstep(.15,.64,f.a));
+                }
                 albedo *= (1 - (half)0.20 * burn) * (1 - (half)0.86 * cov) * half3(1, 1 - (half)0.09 * burn, 1 - (half)0.17 * burn);
                 float mood = _OZLavaMood > 0.01 ? _OZLavaMood : 1.0;
                 heat = (OzLavaEmit(shoreT, _OZNight) + OzLavaEmit(Tc, _OZNight) * cov + OzLavaEmit(tail, _OZNight) * (1 - cov)) * (half)(pow(mood, _MarkIO.x) * (1.0 + _MarkIO.y * _OZNight));
@@ -345,7 +367,8 @@ Shader "OpenZ/Sand"
                 half2 ozNrm = OZDetail(i.positionWS, tex.rgb, albedo);                       // textures_v2 detail
 #endif
                 bool arcticV5 = _OzAiTerrainV5 > .5 && _OzAiTerrainProfile > 4.5;
-                if (_OzAiTerrainProfile > .5 && !arcticV5)
+                bool cityV7 = _OzBiomeV7 > .5 && _OzAiTerrainProfile >= 2.5 && _OzAiTerrainProfile < 3.5;
+                if (_OzAiTerrainProfile > .5 && !arcticV5 && !cityV7)
                     OZAiV4Surface(albedo, w, ozPxm, _OzAiTerrainProfile, OZSdf(i.uv).r);
                 float materialHeight = 0;
                 float iceGlaze = 0;
@@ -412,7 +435,132 @@ Shader "OpenZ/Sand"
                             }
                         }
                     }
-                    else materialHeight = OZAiV5Surface(albedo,w,ozPxm,_OzAiTerrainProfile,field.r,field.a);
+                    else if (!cityV7) materialHeight = OZAiV5Surface(albedo,w,ozPxm,_OzAiTerrainProfile,field.r,field.a);
+                    [branch] if (_OzBiomeV7 > .5)
+                    {
+                        float4 zone = SAMPLE_TEXTURE2D_LOD(_OzV7Zones, sampler_GroundSdf, i.uv, 0);
+                        float grit = V5Noise(w * 4.7) - .5;
+                        float wear = V5Noise(w * .47 + 14) + .21 * grit;
+                        float road7 = smoothstep(.24, .81, field.r);
+                        float coast7 = smoothstep(.45, .94, zone.r + .14 * grit);
+                        float rubble = smoothstep(.37,.91,zone.g + .3 * grit);
+                        float detail = V5Resolved(ozPxm,4.7);
+                        float3 pigment = lerp(_OzV7Soil.rgb,_OzV7Road.rgb,road7);
+                        float3 local = albedo;
+                        float relief7 = 0;
+                        if (_OzAiTerrainProfile < 1.5)
+                        {
+                            float drift = w.x*.69 + w.y*.28 + V5Noise(w*.13)*2.1;
+                            float sand = sin(drift*6.28)*.5 + .5;
+                            float dune = (1-road7)*(1-rubble)*smoothstep(.47,.68,zone.b+.15*(wear-.5));
+                            local = lerp(local,pigment,.29);
+                            local *= 1 + dune*(sand-.5)*.07 + (wear-.5)*.11;
+                            local *= lerp(float3(.64,.53,.47),float3(1.11,1.08,1.02),saturate(dune+road7));
+                            local *= lerp(float3(1,1,1),float3(.65,.72,.72),coast7*(1-road7));
+                            float shingle = smoothstep(.81,.95,wear+.46*grit)*(1-road7);
+                            // Warm ochre on dry dunes, darker gravel along stream beds.
+                            float3 ochre = lerp(float3(1.15,1.14,1.04),float3(.97,.64,.50),shingle*detail);
+                            local *= lerp(ochre,float3(.82,.99,1.32),road7);
+                            local *= 1 + .21*dune;
+                            local = lerp(local,float3(.17,.21,.059),smoothstep(.67,.87,wear+grit*.41)*coast7*(1-road7));
+                            local = lerp(local,float3(.73,.68,.59),road7*smoothstep(.22,.74,field.g)*.79);
+                            relief7 = dune*sand*.006 + rubble*grit*.039;
+                        }
+                        else if (_OzAiTerrainProfile < 2.5)
+                        {
+                            float crust = smoothstep(.29,.64,wear + .17*grit);
+                            float scorch = (1-road7)*saturate(coast7+zone.g*.22);
+                            local = lerp(local,pigment,.36);
+                            float cinders = smoothstep(.62,.85,wear+.51*grit)*detail*(1-road7);
+                            local *= lerp(float3(.68,.77,.71),float3(.33,.31,.29),cinders) * (1 - .26*road7);
+                            local += float3(.14,.125,.11)*smoothstep(.84,.97,grit+.5)*detail*(1-road7);
+                            local *= lerp(float3(1.02,1.02,1.07),float3(.64,.51,.48),scorch);
+                            local += float3(.105,.019,.003)*coast7*crust*(1-road7);
+                            relief7 = (crust-.5)*(.035+.045*scorch);
+                        }
+                        else if (_OzAiTerrainProfile < 3.5)
+                        {
+                            // OZCrisp has already resolved the same pavement seams,
+                            // bevels and rivets as the authored City material.
+                            float road = smoothstep(.47,.53,field.r);
+                            float2 paver = float2(w.x,-w.y)*.5;
+                            float2 cell = floor(paver);
+                            float2 q = frac(paver)-.5;
+                            float2 edge = abs(q);
+                            float kind = V5Hash(cell+81.33);
+                            float variation = V5Hash(cell+49.24)-.5;
+                            float clear7 = (1-road)*(1-coast7*.85);
+                            local *= 1 + .28*variation*clear7 + .15*(wear-.5);
+                            // The white side stripe follows the road boundary through
+                            // bends. Only the center line and zebra stripes use lane ink.
+                            float aa = clamp(.39*ozPxm,.006,.064);
+                            float border = 1-smoothstep(.04-aa,.04+aa,abs(field.r-.686));
+                            float paint = max(border,smoothstep(.26,.66,field.b));
+                            local = lerp(local,float3(.46,.45,.43)*(.87+.25*wear),road*paint);
+                            // Utility covers occupy one plate, leaving the four
+                            // corner rivets and every crossing clear.
+                            float service = V5Noise(cell*.21+41);
+                            float metal = step(kind,.033+.085*smoothstep(.35,.8,service))*clear7*V5Resolved(ozPxm,3);
+                            float panelD = max(edge.x-.296,edge.y-.262);
+                            float cover = 1-smoothstep(-.012,.012,panelD);
+                            float trim = 1-smoothstep(.005,.017,abs(panelD+.041));
+                            float grille = step(.057,kind)*(1-smoothstep(.127,.151,edge.y))*
+                                (1-smoothstep(.19,.21,edge.x))*smoothstep(.15,.31,abs(frac(q.x*18)-.5));
+                            float bolt = 1-smoothstep(.009,.022,length(edge-float2(.225,.185)));
+                            float rim7 = 1-smoothstep(.004,.016,abs(panelD));
+                            local *= 1+metal*(-.24*cover+.20*trim+.55*bolt-.54*grille-.43*rim7);
+                            // Material breaks along the slab grid at the cliff foot.
+                            // The earth underneath continues through eroded corners.
+                            float soil = V5Noise(w*.24 + V5Noise(w*.37)*.68);
+                            float chip = V5Noise(w*1.3+47.1);
+                            float pavement = zone.g+.40*(soil-.5)+.37*variation+.10*(chip-.5);
+                            float slopeDust = smoothstep(.47,.54,pavement)*clear7;
+                            float2 dustUV=float2(.78*w.x-.63*w.y,.63*w.x+.78*w.y);
+                            float3 dust = SAMPLE_TEXTURE2D(_OzV7Ledge,sampler_DetailTex,dustUV*.14).rgb;
+                            float2 gravel=dustUV*2.35 + float2(soil,wear)*.62;
+                            float2 pebble=floor(gravel);
+                            float2 seed=float2(V5Hash(pebble),V5Hash(pebble+57));
+                            float2 offset=frac(gravel)-(.29+.42*seed);
+                            float scatter=V5Hash(pebble+21);
+                            float flecks=(1-smoothstep(.04,.18+.13*seed.y,length(offset)))*
+                                smoothstep(.16,.60,scatter+.36*(soil-.5))*detail;
+                            float3 earth=float3(.103,.070,.055)*(.51+.29*wear+.62*flecks+1.91*dust);
+                            earth*=1-.28*smoothstep(.76,.97,zone.g);
+                            local=lerp(local,earth,slopeDust);
+                            ozNrm *= 1-slopeDust;
+                            relief7=.013*flecks*slopeDust+metal*(1-slopeDust)*(.017*cover+.011*bolt-.014*rim7-.020*grille);
+                            float face = smoothstep(.02,.31,-i.positionWS.y);
+                            float damp = smoothstep(.14,.34,-i.positionWS.y+grit*.12);
+                            local *= (1-.32*face) * lerp(float3(1,1,1),float3(.49,.53,.42),damp);
+                        }
+                        else
+                        {
+                            float drift = sin(w.x*2.7 + w.y*.75 + V5Noise(w*.17)*5);
+                            float frost = (1-road7)*(1-iceGlaze)*smoothstep(.19,.7,zone.b);
+                            local = lerp(local,pigment,lerp(.39,.66,road7)*(1-iceGlaze));
+                            // Leave room for direct sunlight on snow. Packed tracks
+                            // expose darker aggregate and remain distinct at midday.
+                            local *= lerp(float3(1.32,1.21,1.08),float3(1,1,1),iceGlaze);
+                            local *= 1 - .19*road7*(1-iceGlaze);
+                            local *= 1 + frost*(drift*.027+grit*.058) - rubble*.045;
+                            relief7 = frost*(drift*.019 + grit*.023);
+
+                            // Wind deposits fine powder in broad patches between firmer crust.
+                            // Use the existing road and shore fields to taper into exposed ground.
+                            float drySnow = (1-smoothstep(.03,.28,field.r)) *
+                                (1-smoothstep(.16,.54,field.g)) * (1-iceGlaze);
+                            float2 windUV = float2(dot(w,float2(.14,.07)),dot(w,float2(-.11,.26)));
+                            float swell = V5Noise(windUV + .38 * zone.b);
+                            float crust = V5Noise(windUV*2.7 + .83*swell);
+                            float powder = smoothstep(.27,.75,.73*swell+.27*crust);
+                            local *= lerp((float3)1, lerp(float3(.82,.88,.94),
+                                float3(1.055,1.04,1.015),powder),drySnow);
+                            materialHeight += drySnow*(.17*swell+.042*crust);
+                            snowSmoothness = lerp(snowSmoothness,lerp(.23,.095,powder),drySnow*.65);
+                        }
+                        albedo = local * lerp(zone.a,1,road7);
+                        materialHeight += relief7*detail;
+                    }
                 }
                 if (_OzCraterRole > 1.5)
                 {
@@ -461,6 +609,15 @@ Shader "OpenZ/Sand"
 #if defined(_OZ_L07_GROUND)
                 c.rgb += ozHeat + albedo * lerp((half)_MarkIO.z, (half)_MarkIO.w, ozRoadK) * _OZNight;   // night floor: roads keep reading in the dark
 #endif
+                [branch] if (_OzBiomeV7 > .5 && arcticV5)
+                {
+                    // Preserve snow texture as the brightest channel approaches
+                    // display white, without shifting hue or lifting the shadows.
+                    float peak = max(c.r,max(c.g,c.b));
+                    float excess = max(0,peak-.72);
+                    float rolloff = excess*excess/(.28+excess);
+                    c.rgb *= 1 - rolloff/max(peak,.72);
+                }
                 c.rgb = MixFog(c.rgb, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(c.rgb, 1);
             }

@@ -96,7 +96,7 @@ namespace OpenZ
                 goal = cand = hull; rate = 0f;
                 return hull;
             }
-            bool combatMove = o.Kind == ZKind.Vehicle && o.Waypoints.Count > 0 && o.Waypoints[0].combatMove;
+            bool combatMove = behavior != null && o.Kind == ZKind.Vehicle && o.Waypoints.Count > 0 && o.Waypoints[0].combatMove;
             bool forwardOrder = DrivesForwardOnOrder(o);
             if (behavior != null && behavior.On(OpenZ.Sim.ZBehaviorKey.DirectView) && moving)
             {
@@ -125,7 +125,7 @@ namespace OpenZ
                 var duelKind = o.DuelKind;
                 bool shortMove = !forwardOrder && !combatMove && (duelKind == ZDuelKind.None ? remain < ShortMovePx || IsMinorMove(o) : duelKind == ZDuelKind.Reverse);
                 float off = Mathf.Abs(Mathf.DeltaAngle(hull, want));
-                reverse = !forwardOrder && (combatMove || ZBehaviorSchema.IsTank(o.Type) ? off > 90f :
+                reverse = !forwardOrder && (behavior != null && (combatMove || ZBehaviorSchema.IsTank(o.Type)) ? off > 90f :
                     (shortMove || duelKind != ZDuelKind.None) && (reverse ? off > ReverseOff : off > ReverseOn));
                 if (reverse) want = Mathf.Repeat(want + 180f, 360f);
                 if (shortMove)
@@ -188,7 +188,7 @@ namespace OpenZ
             {
                 var w = o.Waypoints[0];
                 sig = (((int)w.mode + 3) * 73856093) ^ (w.refId * 19349663) ^ (w.x * 83492791) ^ (w.y * 2654435) | 1;
-                if (w.combatMove) sig ^= 2;
+                if (o.Behavior != null && w.combatMove) sig ^= 2;
                 if (wpInit && sig != wpSig && !IsMinorMove(o)) force = true;
             }
             wpSig = sig; wpInit = true;
@@ -206,7 +206,8 @@ namespace OpenZ
 
         internal static bool DrivesForwardOnOrder(ZObject o)
         {
-            if (!TrackGround.Types.Contains(o.Type) || o.DuelKind != ZDuelKind.None || o.Waypoints.Count == 0)
+            if (o.Behavior == null || !TrackGround.Types.Contains(o.Type) ||
+                o.DuelKind != ZDuelKind.None || o.Waypoints.Count == 0)
                 return false;
             var order = o.Waypoints[0];
             return order.IsPlayerMoveOrder && !order.combatMove;

@@ -11,7 +11,7 @@ namespace OpenZ.Replay
     [DefaultExecutionOrder(11000)]
     internal sealed class ReplayPresentation : MonoBehaviour
     {
-        internal const int RecordingFps = 30, DashcamFps = 15;
+        internal const int RecordingFps = 30, DashcamFps = 1;
         ZGame game;
 
         internal static void Attach(ZGame game)
@@ -39,7 +39,12 @@ namespace OpenZ.Replay
         double next = double.NegativeInfinity;
         long last = -1;
 
-        internal ReplayPoseSampler(int framesPerSecond) => this.framesPerSecond = framesPerSecond;
+        readonly bool compactRig;
+        internal ReplayPoseSampler(int framesPerSecond, bool compactRig = false)
+        {
+            this.framesPerSecond = framesPerSecond;
+            this.compactRig = compactRig;
+        }
 
         internal void Reset()
         {
@@ -61,7 +66,7 @@ namespace OpenZ.Replay
                 if (!view || !view.gameObject.activeInHierarchy || view.Obj == null ||
                     visibleOnly && OzFogOfWar.Covers(view.Obj)) continue;
                 if (!rigs.TryGetValue(pair.Key, out var rig) || rig.Root != view.transform)
-                    rigs[pair.Key] = rig = new ReplayRig(view.transform, framesPerSecond == ReplayPresentation.DashcamFps);
+                    rigs[pair.Key] = rig = new ReplayRig(view.transform, compactRig);
                 units.Add(rig.Capture(pair.Key));
             }
             if (rigs.Count > game.Views.Count + 32)

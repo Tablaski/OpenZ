@@ -1,0 +1,284 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: adf28abc3a91acb418f649f44ddd1986, type: 3}
+  m_Name: BiomesV7
+  m_EditorClassIdentifier: Assembly-CSharp::OpenZ.Experimental.OzBiomeV7Assets
+  streetLamp:
+  - mesh: {fileID: 1691039306790796582, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 4bd822a5d254e9d4a882d3832b9db851, type: 2}
+    position: {x: 0, y: 1.6999999, z: 0.00000022768974}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 2904949791892456175, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 2bf1d638455c327438f1fd148c1f3186, type: 2}
+    position: {x: 0, y: 0.090000026, z: -0.0000000032782559}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 5490706738744025656, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 2bf1d638455c327438f1fd148c1f3186, type: 2}
+    position: {x: 0, y: 3.1999998, z: 0.00000046610833}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 816343263715038232, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 4bd822a5d254e9d4a882d3832b9db851, type: 2}
+    position: {x: 0.58, y: 3.2699997, z: 0.00000046610833}
+    scale: {x: 1, y: 0.9999999, z: 1.0000001}
+    rotation: {x: 0.50000006, y: -0.49999994, z: -0.5, w: 0.49999997}
+  - mesh: {fileID: 4394728711614880770, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 2bf1d638455c327438f1fd148c1f3186, type: 2}
+    position: {x: 1.18, y: 3.0999997, z: 0.00000046610833}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 8170831661912305854, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 4bd822a5d254e9d4a882d3832b9db851, type: 2}
+    position: {x: 1.18, y: 3.2799997, z: 0.00000046610833}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 623496317880388322, guid: 998156109805589429839d6dba00b4c2, type: 3}
+    material: {fileID: 2100000, guid: 870e8eae43f5f394e8535a00a92519c9, type: 2}
+    position: {x: 1.18, y: 3.1799998, z: 0.00000046610833}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  serviceLamp:
+  - mesh: {fileID: -3544695059792692940, guid: ed1af0f530b1446499a63995bf31f079, type: 3}
+    material: {fileID: 2100000, guid: d588f5641728bbc45bba73e6e9e8eced, type: 2}
+    position: {x: -0.00000013947532, y: 0, z: -0.5300006}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.5000002, y: -0.49999976, z: 0.49999985, w: 0.5000001}
+  - mesh: {fileID: 7802571672114372241, guid: ed1af0f530b1446499a63995bf31f079, type: 3}
+    material: {fileID: 2100000, guid: 551d76ae38d0f1b4f998706f26b6a0e5, type: 2}
+    position: {x: -0.00000013947532, y: 0, z: -0.5300006}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+    rotation: {x: 0.5000002, y: -0.49999976, z: 0.49999985, w: 0.5000001}
+  cityLong:
+  - {fileID: 3897099015236110490, guid: 435ded11cab86f94985ac007b6790131, type: 3}
+  - {fileID: 5113847155798624706, guid: 9e9e0e689b2b9a5408a888c1c60d7924, type: 3}
+  - {fileID: 262864494128748617, guid: 66c2e59e029b0e843bb06b40447e7f8f, type: 3}
+  - {fileID: 2191694826929338562, guid: f7f5a964e721c234292f169741cd1fa6, type: 3}
+  desertWater: {fileID: 2100000, guid: a584955c1b2a4edd9dca9ca2a9220aa0, type: 2}
+  snowCap: {fileID: 2100000, guid: e541629999f658f4c8269e0718d87a14, type: 2}
+  quay: {fileID: 2100000, guid: 236ded295ccd50a4d95ae51dced064b3, type: 2}
+  canalWater: {fileID: 2100000, guid: a5b3a1bbbfd24a5e9031cb4b2ef8d5e2, type: 2}
+  cityStone: {fileID: 2800000, guid: 81e49b58b20547fcb1216e9c7b41a9ff, type: 3}
+  cityTop: {fileID: 2800000, guid: 43bd07f79c3a48fc8f6307399b4af305, type: 3}
+  cityPanel: {fileID: 2800000, guid: 300be809f25545a5b535370aa16c3b1a, type: 3}
+  desertStone: {fileID: 2800000, guid: b7cffbd4b025b8344a26aeabfc904b9c, type: 3}
+  desertTop: {fileID: 2800000, guid: 03f21d8be11968843b5df475b1f07a6c, type: 3}
+  jungleWall: {fileID: 2800000, guid: b3b51e46fbfbeab4eac9be5c7792dffe, type: 3}
+  jungleFloor: {fileID: 2800000, guid: c3df0a914378701488e4eee79f579fe9, type: 3}
+  basaltVents:
+  - mesh: {fileID: 4300000, guid: 51ba6251a3cb9dd458000df0d0a21f64, type: 2}
+    material: {fileID: 2100000, guid: 9c205c58d4210d1498fc68e3a4b8de02, type: 2}
+    position: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 4300000, guid: 8cd25f4ade0eaec4ba59b277c04e8530, type: 2}
+    material: {fileID: 2100000, guid: 9c205c58d4210d1498fc68e3a4b8de02, type: 2}
+    position: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - mesh: {fileID: 4300000, guid: 7f9871fcffcaa584bbf0d499cc7f1a07, type: 2}
+    material: {fileID: 2100000, guid: 9c205c58d4210d1498fc68e3a4b8de02, type: 2}
+    position: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  models:
+  - key: SD1_StoneA
+    parts:
+    - mesh: {fileID: 2020038533293835081, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: 0.074299216, y: 0.074498415, z: -0.014255027}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: SD1_StoneB
+    parts:
+    - mesh: {fileID: 1751033451553589538, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: 0.07183571, y: 0.047857106, z: -0.0075105606}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: SD1_Shrub
+    parts:
+    - mesh: {fileID: -2047655830892064899, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: 0.00019323826, y: 0.06324951, z: -0.002508358}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: SD1_CactusA
+    parts:
+    - mesh: {fileID: -3123001405739771340, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: -0.02000004, y: 0.099999905, z: 0.00000013411045}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: -6799465674939714366, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: 0.09999996, y: 0.9999998, z: 0.000000014901161}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 5810843471767390828, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: -0.14000005, y: 1.3999997, z: 0.000000014901161}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: SD1_CactusB
+    parts:
+    - mesh: {fileID: 7730860008760515604, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: 0.17500001, y: 0.100000024, z: 0.00000008940697}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 4341660370300792705, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: 0.055000015, y: 0.7, z: 0.000000029802322}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: SD1_PalmA
+    parts:
+    - mesh: {fileID: -8565951567592753807, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: -0.09882426, y: 0.0035820007, z: -1.1007634}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: -6437917495914620678, guid: 7fecbab2c9d7f4645a45273af911cecc, type: 3}
+      material: {fileID: 2100000, guid: 86022abfb0a0bf648934401f2597ba1d, type: 2}
+      position: {x: -0.09882426, y: 5.1035814, z: -0.20076382}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: V01
+    parts:
+    - mesh: {fileID: 6503436675374319809, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: -0.0010803938, y: 0.14777923, z: 0.0024151206}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 7875537886154615164, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: 0.0002528429, y: 1.3864014, z: 0.0000564456}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 5920616842979688842, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: 0.001491487, y: 2.1822445, z: -0.007382214}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: -6004614114880412109, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: -0.0030845404, y: 2.9636219, z: 0.00875181}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+  - key: V02
+    parts:
+    - mesh: {fileID: -2652131017361543836, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: -0.001495719, y: 0.14775479, z: -0.00007224083}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: -5745066759834093888, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: 0.024139404, y: 1.2875327, z: 0.0030206442}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 6188975030319289456, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: -0.005888313, y: 1.5041732, z: -0.038745284}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 1826377640610673974, guid: 9c023d2513aca6043a89688b3cfd1ff1, type: 3}
+      material: {fileID: 2100000, guid: 6a5c060129b97f647b00d7932aca8b56, type: 2}
+      position: {x: -0.0007785857, y: 2.202569, z: -0.012308598}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.7071069, y: -0, z: -0, w: 0.7071067}
+  - key: L07_BrownCone_1
+    parts:
+    - mesh: {fileID: 2608342095082264207, guid: 03b049d44797ae247b1d765a6fa78026, type: 3}
+      material: {fileID: 2100000, guid: 0c799f7c453da0f4aaf572accc9da7e1, type: 2}
+      position: {x: -0.0003182888, y: 0.44332075, z: 0.0060756966}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: L07_GreyPillars_1
+    parts:
+    - mesh: {fileID: -5068621276690741267, guid: 03b049d44797ae247b1d765a6fa78026, type: 3}
+      material: {fileID: 2100000, guid: 0c799f7c453da0f4aaf572accc9da7e1, type: 2}
+      position: {x: -0.0014135838, y: 0.30446243, z: 0.023379695}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: C04
+    parts:
+    - mesh: {fileID: -7674433249937793842, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: -0.19999999, y: 0.010000467, z: -0.27956867}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: -421012369237043645, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: -0.42, y: 0.46000043, z: -0.27956873}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 7689428862417544467, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: 0.000000014901161, y: 3.8700006, z: 1.4904306}
+      scale: {x: 1, y: 0.99999994, z: 0.99999994}
+      rotation: {x: -0.84339154, y: -0, z: -0, w: 0.5372995}
+    - mesh: {fileID: -2594323427751384113, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: -0.19999999, y: 2.4300003, z: -0.2795689}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: -6686853772384439463, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: -0.19999999, y: 3.1100004, z: 1.4904307}
+      scale: {x: 1, y: 0.99999994, z: 0.99999994}
+      rotation: {x: -0.84339154, y: -0, z: -0, w: 0.5372995}
+  - key: C06
+    parts:
+    - mesh: {fileID: -1998011015454068458, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: 0, y: 0.000000029802322, z: -0.039999947}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 3465786412037000696, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: 0, y: 0.67999995, z: -0.040000007}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+  - key: C09
+    parts:
+    - mesh: {fileID: 6267674797420083698, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: 0, y: 0.245, z: -0.20139271}
+      scale: {x: 1, y: 0.9999999, z: 0.9999999}
+      rotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
+    - mesh: {fileID: 2751568146430646129, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: 0, y: 2.245, z: 0.14274341}
+      scale: {x: 1, y: 0.99999994, z: 0.99999994}
+      rotation: {x: -0.84339154, y: -0, z: -0, w: 0.5372995}
+    - mesh: {fileID: 7667026050364789366, guid: 62f688b4f4705e541a51ee327cb9b0db, type: 3}
+      material: {fileID: 2100000, guid: b87def0d2d1b85f448da789d1816879d, type: 2}
+      position: {x: 0, y: 3.625, z: 0.056106508}
+      scale: {x: 1, y: 0.99999994, z: 0.99999994}
+      rotation: {x: -0.84339154, y: -0, z: -0, w: 0.5372995}
+  - key: L18C_Container_A
+    parts:
+    - mesh: {fileID: -8816837976323361620, guid: b4b1f5cf4b44499e80b60b60c98d68e1, type: 3}
+      material: {fileID: 2100000, guid: 17e81e6e670f3004494a14df31724eda, type: 2}
+      position: {x: 0, y: 0.00000047683716, z: -0.0000004649162}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0.7071069, y: -0, z: -0, w: 0.7071067}
+  - key: L18C_Container_B
+    parts:
+    - mesh: {fileID: 8184436679443942556, guid: 4120567d923f41a385d936cab9c59c04, type: 3}
+      material: {fileID: 2100000, guid: 850668eacdc1ec84796d01c7c5a573a2, type: 2}
+      position: {x: 0.0002039671, y: 0.00000047683716, z: -0.00000046449566}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0.7071069, y: -0, z: -0, w: 0.7071067}

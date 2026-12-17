@@ -18,6 +18,7 @@ namespace OpenZ.Sim
         const int EscapeOffset = 3 * 2 * SoloRoster * SoloRoster;
         const int GroupOffset = EscapeOffset + 2 * 3 * 3 * GroupRoster * GroupRoster;
         static readonly Lazy<byte[]> data = new(Decode);
+        static readonly Lazy<byte[]> hitAndRunLosses = new(() => Convert.FromBase64String(HitAndRunLosses));
 
         internal static void Warm() => _ = data.Value;
 
@@ -39,6 +40,13 @@ namespace OpenZ.Sim
 
         internal static int Solo(int terrain, int own, int enemy, bool hitAndRun) =>
             data.Value[((terrain * 2 + (hitAndRun ? 1 : 0)) * SoloRoster + own) * SoloRoster + enemy];
+
+        internal static bool HitAndRunWinsLess(int terrain, int own, int enemy)
+        {
+            int index = (terrain * SoloRoster + own) * SoloRoster + enemy;
+            var measured = hitAndRunLosses.Value;
+            return (index >> 3) < measured.Length && (measured[index >> 3] & (1 << (index & 7))) != 0;
+        }
 
         internal static int Escape(int terrain, int health, bool crippled, int own, int enemy) =>
             data.Value[EscapeOffset + ((((crippled ? 1 : 0) * 3 + terrain) * 3 + health) * GroupRoster + own) * GroupRoster + enemy];
@@ -167,12 +175,15 @@ namespace OpenZ.Sim
                 ZAi2026CombatTables.Group(terrain, reference, opponent, ally == null || hostile == null, placement);
         }
 
-        static int FormationPlacement(ZObject first, ZObject second, ZObject opposite)
+        static int FormationPlacement(ZObject first, ZObject second, ZObject opposite) =>
+            FormationPlacement(first.CenterX, first.CenterY, second.CenterX, second.CenterY, opposite.CenterX, opposite.CenterY);
+
+        static int FormationPlacement(int firstX, int firstY, int secondX, int secondY, int oppositeX, int oppositeY)
         {
-            double x = second.CenterX - first.CenterX, y = second.CenterY - first.CenterY;
+            double x = secondX - firstX, y = secondY - firstY;
             double spacing = x * x + y * y;
-            double dx = opposite.CenterX - (first.CenterX + second.CenterX) * .5;
-            double dy = opposite.CenterY - (first.CenterY + second.CenterY) * .5;
+            double dx = oppositeX - (firstX + secondX) * .5;
+            double dy = oppositeY - (firstY + secondY) * .5;
             double axis = dx * dx + dy * dy, projection = x * dx + y * dy;
             if (spacing < 20 * 20 || spacing > 132 * 132 || axis < 1 || projection * projection > .75 * spacing * axis) return -1;
             int separation = spacing < 48 * 48 ? 0 : spacing < 88 * 88 ? 2 : 4;

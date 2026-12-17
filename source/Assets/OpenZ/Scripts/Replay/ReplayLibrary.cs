@@ -31,7 +31,7 @@ namespace OpenZ.Replay
         public bool viewed;
     }
 
-    internal enum ReplayImportKind { Recording, ReplayPackage, DebugZip }
+    internal enum ReplayImportKind { Recording, ReplayPackage, LegacyDebugZip = 2 }
 
     internal sealed class ReplayEntry
     {
@@ -48,7 +48,6 @@ namespace OpenZ.Replay
         internal long Duration => Math.Max(0, End - First);
         internal string SourceLabel => Details.importKind switch
         {
-            ReplayImportKind.DebugZip => "Debug ZIP",
             ReplayImportKind.ReplayPackage => "Replay package",
             _ => "OZReplay"
         };
@@ -57,63 +56,6 @@ namespace OpenZ.Replay
     internal static class ReplayLibrary
     {
         const int MaxDetails = 1024 * 1024;
-        const int MaxIncidentImage = 16 * 1024 * 1024;
-
-        internal sealed class PendingReport
-        {
-            internal string Path;
-            internal DebugReport Report;
-            internal bool HasReplay, HasImage, HasDashcam;
-
-            internal bool Matches(ReplayEntry entry) => entry.Details.importKind == ReplayImportKind.DebugZip &&
-                (string.Equals(Report.id, entry.Header.MatchId.ToString("N"), StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(Report.id, ReportKey(entry.Details.importFile ?? ""), StringComparison.OrdinalIgnoreCase));
-        }
-
-        internal static PendingReport[] PendingReports()
-        {
-            string root = DebugSession.DebugDirectory;
-            if (!File.Exists(Path.Combine(root, ".review-inbox"))) return Array.Empty<PendingReport>();
-            var reports = new Dictionary<Guid, PendingReport>();
-            foreach (string folder in Directory.EnumerateDirectories(root).OrderByDescending(path => path, StringComparer.Ordinal))
-            {
-                if (!DateTime.TryParseExact(Path.GetFileName(folder), "yyyy-MM-dd",
-                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)) continue;
-                foreach (string path in Directory.EnumerateFiles(folder, "*.zip").OrderBy(path => path, StringComparer.Ordinal))
-                {
-                    try
-                    {
-                        using var zip = ZipFile.OpenRead(path);
-                        var metadata = UniqueEntry(zip, "report.json");
-                        if (metadata == null || metadata.Length > MaxDetails) continue;
-                        using var buffer = new MemoryStream();
-                        using (var stream = metadata.Open()) CopyBounded(stream, buffer, MaxDetails);
-                        var report = JsonUtility.FromJson<DebugReport>(Encoding.UTF8.GetString(buffer.ToArray()));
-                        if (report == null || !Guid.TryParseExact(report.id, "N", out var id)) continue;
-                        var dashcam = UniqueEntry(zip, "dashcam.ozreplay");
-                        var replay = dashcam ?? UniqueEntry(zip, "incident.ozreplay");
-                        var image = UniqueEntry(zip, "incident.jpg");
-                        bool hasReplay = replay != null && replay.Length > 0 && replay.Length <= ReplayArchive.MaxArchiveSize;
-                        bool hasImage = image != null && image.Length > 0 && image.Length <= MaxIncidentImage;
-                        if (hasReplay || hasImage)
-                            reports.TryAdd(id, new PendingReport { Path = path, Report = report, HasReplay = hasReplay,
-                                HasImage = hasImage, HasDashcam = dashcam != null && hasReplay });
-                    }
-                    catch (Exception ex) when (IsFileError(ex)) { }
-                }
-            }
-            return reports.Values.OrderByDescending(item => item.Report.utc, StringComparer.Ordinal).ToArray();
-        }
-
-        internal static byte[] ReadIncidentImage(string path)
-        {
-            using var zip = ZipFile.OpenRead(path);
-            var image = UniqueEntry(zip, "incident.jpg") ?? throw new InvalidDataException("This report has no incident image.");
-            using var stream = image.Open();
-            using var buffer = new MemoryStream();
-            CopyBounded(stream, buffer, MaxIncidentImage);
-            return buffer.ToArray();
-        }
 
         internal static (string Scene, OzPortfolioMap Map, string Error) Resolve(ReplayHeader header)
         {
@@ -161,16 +103,6 @@ namespace OpenZ.Replay
                 AttributesToSkip = FileAttributes.ReparsePoint,
                 MatchCasing = MatchCasing.CaseInsensitive
             };
-            string debugRoot = DebugSession.DebugDirectory;
-            var archivedReports = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                if (Directory.Exists(debugRoot))
-                    foreach (string zip in Directory.EnumerateFiles(debugRoot, "*.zip", search))
-                        if (InArchivedFolder(debugRoot, zip)) archivedReports.Add(ReportKey(Path.GetFileName(zip)));
-            }
-            catch (Exception ex) when (IsFileError(ex)) { }
-
             foreach (string path in Directory.EnumerateFiles(root, "*", search).Where(path =>
                 path.EndsWith(".ozreplay", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".ozreplay.partial", StringComparison.OrdinalIgnoreCase)))
             {
@@ -178,8 +110,7 @@ namespace OpenZ.Replay
                 ReplayEntry entry;
                 try { entry = ReadEntry(path); }
                 catch (Exception ex) when (IsFileError(ex)) { continue; }
-                if (entry.Details.importKind == ReplayImportKind.DebugZip && !string.IsNullOrEmpty(entry.Details.importFile) &&
-                    archivedReports.Contains(ReportKey(entry.Details.importFile))) continue;
+                if (entry.Details.importKind == ReplayImportKind.LegacyDebugZip) continue;
                 yield return entry;
             }
         }
@@ -195,15 +126,6 @@ namespace OpenZ.Replay
                 directory = Path.GetDirectoryName(directory);
             }
             return false;
-        }
-
-        static string ReportKey(string file)
-        {
-            // The local filename includes a timestamp. Google Drive stores the same report under its ID alone.
-            string stem = Path.GetFileNameWithoutExtension(file);
-            if (stem.StartsWith("debug-", StringComparison.OrdinalIgnoreCase) &&
-                Guid.TryParseExact(stem.Substring(stem.LastIndexOf('-') + 1), "N", out var id)) return id.ToString("N");
-            return file;
         }
 
         static ReplayEntry ReadEntry(string path)
@@ -288,25 +210,14 @@ namespace OpenZ.Replay
                     if (package)
                     {
                         using var zip = new ZipArchive(input, ZipArchiveMode.Read, true);
-                        var report = UniqueEntry(zip, "report.json");
-                        if (report != null)
-                        {
-                            var replay = UniqueEntry(zip, "dashcam.ozreplay") ?? UniqueEntry(zip, "incident.ozreplay");
-                            if (replay == null) throw new InvalidDataException("This debug ZIP has no embedded replay. Use the host's report.");
-                            CopyReplay(replay, output);
-                            details.importKind = ReplayImportKind.DebugZip;
-                        }
-                        else
-                        {
-                            var recording = UniqueEntry(zip, "recording.ozreplay");
-                            var metadata = UniqueEntry(zip, "details.json");
-                            if (recording == null || metadata == null || zip.Entries.Count != 2)
-                                throw new InvalidDataException("Invalid replay package.");
-                            CopyReplay(recording, output);
-                            using Stream notes = metadata.Open();
-                            details = ReadDetails(notes);
-                            details.importKind = ReplayImportKind.ReplayPackage;
-                        }
+                        var recording = UniqueEntry(zip, "recording.ozreplay");
+                        var metadata = UniqueEntry(zip, "details.json");
+                        if (recording == null || metadata == null || zip.Entries.Count != 2)
+                            throw new InvalidDataException("Invalid replay package.");
+                        CopyReplay(recording, output);
+                        using Stream notes = metadata.Open();
+                        details = ReadDetails(notes);
+                        details.importKind = ReplayImportKind.ReplayPackage;
                     }
                     else CopyBounded(input, output, ReplayArchive.MaxArchiveSize);
                 }

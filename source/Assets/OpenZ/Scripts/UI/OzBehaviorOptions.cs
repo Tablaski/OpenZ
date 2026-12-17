@@ -222,6 +222,13 @@ namespace OpenZ
             Toggle("Zod initial rush", "ON", "OFF", 213, OzBattleOptions.AiInitialRush, value => OzBattleOptions.AiInitialRush = value);
             Hud.Label(content, "Zod initial rush help", "For two minutes, Zod reads enemy routes to secure neutral flags and equipment.", 17, OzUi.Ink)
                 .Body(533, 213, 539);
+            Hud.Label(content, "AI 2026 mission continuity setting", OzBattleOptions.AiMissionContinuityLabel, 17, OzForkOptions.Accent)
+                .At(28, 283, OzH.L, false, 304);
+            Toggle("AI 2026 mission continuity", "ON", "OFF", 271, OzBattleOptions.AiMissionContinuity,
+                value => OzBattleOptions.AiMissionContinuity = value);
+            Hud.Label(content, "AI 2026 mission continuity help",
+                "Keep viable missions for at least 20 seconds and review idle units and unneeded guards every five seconds.", 17, OzUi.Ink)
+                .Body(533, 271, 539);
         }
 
         void BuildRadar()

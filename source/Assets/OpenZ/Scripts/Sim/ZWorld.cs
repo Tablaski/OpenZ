@@ -16,6 +16,7 @@ namespace OpenZ.Sim
         public ZMapData Map;
         public readonly ZPathFinder Path = new ZPathFinder();
         public ZRng Rng;
+        internal readonly AdaptiveMusicSimulation AdaptiveMusic = new AdaptiveMusicSimulation();
         public double Time;
         public readonly List<ZObject> Objects = new List<ZObject>();
         public readonly List<ZObject> Flags = new List<ZObject>();
@@ -489,8 +490,17 @@ namespace OpenZ.Sim
         void SetBridgeCentre(ZObject o, bool impassable)
         {
             int tx = o.LocX / 16, ty = o.LocY / 16, w = o.WidthPix / 16, h = o.HeightPix / 16;
-            if (o.Type == "bridge_vert") for (int j = ty; j < ty + h; j++) { Path.SetImpassable(tx + 1, j, impassable); Path.SetImpassable(tx + 2, j, impassable); }
-            if (o.Type == "bridge_horz") for (int i = tx; i < tx + w; i++) { Path.SetImpassable(i, ty + 1, impassable); Path.SetImpassable(i, ty + 2, impassable); }
+            for (int y = ty; y < ty + h; y++)
+                for (int x = tx; x < tx + w; x++)
+                    if (BridgeCentreTile(o, x, y)) Path.SetImpassable(x, y, impassable);
+        }
+
+        internal static bool BridgeCentreTile(ZObject bridge, int x, int y)
+        {
+            int tx = bridge.LocX / 16, ty = bridge.LocY / 16;
+            return bridge.Type == "bridge_vert"
+                ? (x - tx is 1 or 2) && y >= ty && y < ty + bridge.HeightPix / 16
+                : bridge.Type == "bridge_horz" && (y - ty is 1 or 2) && x >= tx && x < tx + bridge.WidthPix / 16;
         }
 
         // ------------------------------------------------------------------ server loop (zserver.cpp:924-1041, 1132-1330)
@@ -498,6 +508,7 @@ namespace OpenZ.Sim
         {
             // OpenZ duel hook: a replica never runs gameplay rules.
             if (DuelIsReplica) return;
+            AdaptiveMusic.BeginTick(Time);
             int firstEvent = Events.Count;
             DuelUpdateFortBonus();
             ZRuleProf.TickBegin(); TickIndex++;                                                            // electrobot_v1 DV45: the stun / tesla clock (ZObject.Electro.cs)
@@ -515,8 +526,9 @@ namespace OpenZ.Sim
             }
             int rp = ZRuleProf.Enter(ZRuleProf.Path); Pathing?.BeginTick(); ZRuleProf.Exit(rp);                                                   // OpenZ pathing: spatial hash, lanes
             BoxPlacesTick();                                                        // 1.5 N29b (kit ue_boxes_range_n29b, DV194): a group ordered onto a box: every unit its own firing place (Sim/ZWorld.UeBoxGroup.cs); returns at once in every level
-            int n = Objects.Count;
-            for (int i = 0; i < n && i < Objects.Count; i++) ProcessServerKind(Objects[i]);   /* 1.5 DV192 / DV193 (kit sim_notes11): inside the unit's grid kind, then the wreck crush (Sim/ZBigTanks.Ground.cs) */
+            var actors = ServerActors();
+            int n = actors.Count;
+            for (int i = 0; i < n && i < actors.Count; i++) ProcessServerKind(actors[i]);
             if (pathResults.Count > 0)                                              // the path thread answers after the objects ran
             {
                 var batch = pathResults;
@@ -525,10 +537,11 @@ namespace OpenZ.Sim
                 try { foreach (var (o, id, pts) in batch) o.PostPathFindingResult(id, pts); }
                 finally { batch.Clear(); }
             }
-            n = Objects.Count;
-            for (int i = 0; i < n && i < Objects.Count; i++)                        // side effects
+            actors = ServerActors();
+            n = actors.Count;
+            for (int i = 0; i < n && i < actors.Count; i++)                           // side effects
             {
-                var o = Objects[i];
+                var o = actors[i];
                 if (o.EnteredTargetId >= 0) RobotEnterObject(o, Get(o.EnteredTargetId));
                 if (o.UpdatedWaypoints) o.CloneMinionWayPoints();
                 if (o.UpdatedAttackObjectHealth && o.AttackObject != null) { UpdateObjectHealth(o.AttackObject, o.Id); HelpCall(o.AttackObject, o); }   // DV53: squad help
@@ -563,6 +576,7 @@ namespace OpenZ.Sim
                 foreach (var bot in Bots) bot.Tick(firstEvent);                     // bot clients act on the state after the server loop
                 ZRuleProf.Exit(rp);
             }
+            AdaptiveMusic.EndTick(this);
             ZRuleProf.TickEnd();   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
             DebugTick?.Invoke(this);
             AfterTickHook?.Invoke(this);                                                // 1.3 item 25: -oz-simprint only (View/OzPerfLine.cs), reads the world
@@ -764,6 +778,7 @@ namespace OpenZ.Sim
         /// <summary>SetHealth crossed to 0: destroyed impassables + ProcessKillObject (zobject.cpp:2215-2231).</summary>
         internal void OnKilled(ZObject o)
         {
+            AdaptiveMusic.Remove(o);
             if (o.Type == "bridge_vert" || o.Type == "bridge_horz") SetBridgeCentre(o, true);
             if (o.IsBridge && Time > 0) Pathing?.BridgeGone(o);                     // boarding_nb_v1 DV36: vehicles bound over it re-plan now
             if (o.IsProducer) o.StopBuildingProduction();                          // production stops, queue cleared (zbuilding.cpp:275-287)
@@ -782,6 +797,7 @@ namespace OpenZ.Sim
 
         internal void OnRevive(ZObject o)
         {
+            AdaptiveMusic.Revive(o);
             if (o.Type == "bridge_vert" || o.Type == "bridge_horz") SetBridgeCentre(o, false);
             if (o.IsBridge) Pathing?.BridgeBack(o);                                 // boarding_nb_v1 DV36: the deck may be the faster way now
             Emit(ZEventType.Revived, o);
@@ -1018,6 +1034,7 @@ namespace OpenZ.Sim
         void DeleteObject(ZObject o)
         {
             RemoveObjectFromGroup(o);
+            AdaptiveMusic.Forget(o);
             if (o.IsDestroyableImpass) { SetMapImpassables(o, false); }
             foreach (var x in Objects) if (x != o) x.ForgetObject(o);
             Objects.Remove(o); byId.Remove(o.Id); objRemoves++;                       // objRemoves: 1.3 item 25 (Sim/ZWorld.PerfRules.cs)
@@ -1028,6 +1045,7 @@ namespace OpenZ.Sim
 
         void RemoveObjectFromGroup(ZObject o)
         {
+            AdaptiveMusic.Remove(o);
             if (o.Leader != null) { o.Leader.Minions.Remove(o); o.Leader = null; return; }
             if (o.Minions.Count == 0) return;
             var nl = o.Minions[0];
@@ -1139,10 +1157,10 @@ namespace OpenZ.Sim
                 w.playerGiven = true;
                 if (IceLive) w.humanOrder = IceObeyMark(team, w);
                 if (!CheckWaypoint(o, ref w)) continue;
-                w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder && VehicleInCombatRange(o);
+                w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder &&
+                    o.Kind == ZKind.Vehicle && o.Behavior != null && VehicleInCombatRange(o);
                 if (MoveSpeed1996 && o.Waypoints.Count == 0)
-                    move1996 = w.mode == WpMode.Move && w.IsPlayerMoveOrder &&
-                        (w0.mode == WpMode.Move || w0.mode == WpMode.ForceMove) && !w.fightOnWay;
+                    move1996 = w.IsMoveBoostOrder1996;
                 o.Waypoints.Add(w);
             }
             BoxOrderNote(o);                                                        // 1.5 N29b (kit ue_boxes_range_n29b, DV194): a new order ends a box order; an order onto a box is noted for its group's firing places (Sim/ZWorld.UeBoxGroup.cs); returns at once in every level

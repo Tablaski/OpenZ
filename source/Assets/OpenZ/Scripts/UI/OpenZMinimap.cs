@@ -39,6 +39,15 @@ namespace OpenZ
         int k, tw, th, mw, mh;
         int k0 = 4, ek = 1;                                                                       // ui_quality_v1: the look's reference density, edge width in texels
         int[] tileZone; Team[] shownOwners;
+        List<int>[] zoneTiles;
+        (Team owner, Color tint, Color edge, float strength)[] zonePaint;
+        readonly List<int> fadingZones = new();
+        bool textureReady;
+        float uploadedBlend;
+        enum StampKind { Bridge, BrokenBridge, Grenades, Rock }
+        readonly List<(StampKind kind, int x, int y, int w, int h)> stamps = new();
+        int stampCount;
+        bool stampsChanged;
         /// <summary>NB41 view rule (DV-view, parity report): enemy unit dots only while the player owns an intact radar.
         /// PlayerPrefs oz_radar_dots 0 = always show them (the old minimap).</summary>
         public static bool RadarRule { get { if (radarRule < 0) radarRule = PlayerPrefs.GetInt("oz_radar_dots", 1); return radarRule == 1; } set => radarRule = value ? 1 : 0; }
@@ -135,7 +144,17 @@ namespace OpenZ
             tileZone = new int[mw * mh];
             for (int ty = 0; ty < mh; ty++) for (int tx = 0; tx < mw; tx++) tileZone[ty * mw + tx] = W.GetZoneIndex(tx * 16 + 8, ty * 16 + 8);
             shownOwners = new Team[W.Zones.Count];
+            zoneTiles = new List<int>[shownOwners.Length];
+            zonePaint = new (Team, Color, Color, float)[shownOwners.Length];
+            for (int z = 0; z < zoneTiles.Length; z++) zoneTiles[z] = new List<int>();
+            for (int tile = 0; tile < tileZone.Length; tile++)
+                if (tileZone[tile] >= 0) zoneTiles[tileZone[tile]].Add(tile);
+            textureReady = false;
+            stamps.Clear();
+            fadingZones.Clear();
+            System.Array.Copy(terrain, baseBuf, terrain.Length);
             RebuildZones();
+            fadingZones.Clear();
             System.Array.Copy(baseBuf, prevBase, baseBuf.Length);
             RefreshObjects();
         }
@@ -206,21 +225,43 @@ namespace OpenZ
         void RebuildZones()
         {
             for (int i = 0; i < W.Zones.Count; i++) shownOwners[i] = OzRadarLoss.ZoneOwner(W.Zones[i]);
-            System.Array.Copy(terrain, baseBuf, terrain.Length);
-            for (int ty = 0; ty < mh; ty++)
-                for (int tx = 0; tx < mw; tx++)
+            for (int z = 0; z < zoneTiles.Length; z++)
+            {
+                var owner = W.Zones[z].Owner;
+                bool neutral = owner == Team.Neutral;
+                Color tc = neutral ? default : TeamColors.Of(owner);
+                Color edge = neutral ? default : OzUi.Mark(owner);
+                var paint = (owner, tc, edge, zoneTint);
+                if (textureReady && zonePaint[z].Equals(paint)) continue;
+                zonePaint[z] = paint;
+                if (!fadingZones.Contains(z)) fadingZones.Add(z);
+                foreach (int tile in zoneTiles[z])
                 {
-                    int z = tileZone[ty * mw + tx]; if (z < 0) continue;
-                    var owner = W.Zones[z].Owner; if (owner == Team.Neutral) continue;
-                    var tc = TeamColors.Of(owner); var edge = OzUi.Mark(owner);
+                    int tx = tile % mw, ty = tile / mw;
                     bool eN = ZoneAt(tx, ty - 1) != z, eS = ZoneAt(tx, ty + 1) != z, eW = ZoneAt(tx - 1, ty) != z, eE = ZoneAt(tx + 1, ty) != z;
                     for (int sy = 0; sy < k; sy++)
                         for (int sx = 0; sx < k; sx++)
                         {
                             int i = Idx(tx * k + sx, ty * k + sy);
                             bool border = (eN && sy < ek) || (eS && sy >= k - ek) || (eW && sx < ek) || (eE && sx >= k - ek);
-                            baseBuf[i] = border ? Mix(baseBuf[i], edge, 0.85f) : Mix(baseBuf[i], tc, zoneTint);
+                            baseBuf[i] = neutral ? terrain[i] : border ? Mix(terrain[i], edge, 0.85f) : Mix(terrain[i], tc, zoneTint);
                         }
+                }
+            }
+        }
+
+        void BlendZones(Color32[] destination, float blend)
+        {
+            foreach (int z in fadingZones)
+                foreach (int tile in zoneTiles[z])
+                {
+                    int x = tile % mw * k, y = tile / mw * k;
+                    for (int sy = 0; sy < k; sy++)
+                    {
+                        int first = Idx(x, y + sy);
+                        for (int i = first; i < first + k; i++)
+                            destination[i] = Color32.Lerp(prevBase[i], baseBuf[i], blend);
+                    }
                 }
         }
         int ZoneAt(int tx, int ty) => tx < 0 || ty < 0 || tx >= mw || ty >= mh ? -1 : tileZone[ty * mw + tx];
@@ -236,27 +277,33 @@ namespace OpenZ
             if (zonesChanged)
             {
                 float kb = Mathf.Clamp01((OzMotion.Now - zoneBlendAt) / 0.3f);                              // freeze the current blend as the start
-                if (kb < 1f) for (int i = 0; i < prevBase.Length; i++) prevBase[i] = Color32.Lerp(prevBase[i], baseBuf[i], kb);
-                else System.Array.Copy(baseBuf, prevBase, baseBuf.Length);
+                // A second capture can interrupt an earlier fade. Keep both zones active.
+                if (kb < 1f) BlendZones(prevBase, kb);
+                else
+                {
+                    System.Array.Copy(baseBuf, prevBase, baseBuf.Length);
+                    fadingZones.Clear();
+                }
                 RebuildZones(); zoneBlendAt = OzMotion.Now;
             }
             float blend = OzMotion.Reduced ? 1f : Mathf.Clamp01((OzMotion.Now - zoneBlendAt) / 0.3f);
-            if (blend >= 1f) System.Array.Copy(baseBuf, buf, buf.Length);
-            else for (int i = 0; i < buf.Length; i++) buf[i] = Color32.Lerp(prevBase[i], baseBuf[i], blend);
+            stampCount = 0;
+            stampsChanged = false;
             var sel = hud.input.DisplaySelection;
             var seat = hud.DisplayPlayer;
             // texture layer: bridges, rocks, grenade crates (buildings, flags and units are crisp markers on top)
             foreach (var o in W.Objects)
             {
-                if (OzFogOfWar.Covers(o)) continue;
                 if (o.Kind == ZKind.Building)
                 {
-                    if (o.IsBridge && !o.Destroyed) Rect(o.LocX, o.LocY, o.WidthPix, o.HeightPix, new Color32(132, 118, 96, 255), 1f, 0);
+                    if (o.IsBridge && !o.Destroyed && !OzFogOfWar.Covers(o))
+                        Stamp(StampKind.Bridge, o.LocX, o.LocY, o.WidthPix, o.HeightPix);
                     continue;
                 }
                 if (o.Kind != ZKind.MapItem || o.Destroyed || o.KillAt >= 0) continue;
-                if (o.Type == "grenades") Rect(o.LocX, o.LocY, o.WidthPix, o.HeightPix, OzUi.AmberHi, 0.7f, 1, OzUi.GM950);
-                else if (o.IsDestroyableImpass) Rect(o.LocX, o.LocY, o.WidthPix, o.HeightPix, Mul(Palette().ground, 0.72f), 0.9f, 0);   // rock cell = ground x 0.72
+                bool grenades = o.Type == "grenades";
+                if ((grenades || o.IsDestroyableImpass) && !OzFogOfWar.Covers(o))
+                    Stamp(grenades ? StampKind.Grenades : StampKind.Rock, o.LocX, o.LocY, o.WidthPix, o.HeightPix);
             }
             var loss = OzRadarLoss.I;
             if (loss && loss.ShowsMemory)
@@ -265,14 +312,32 @@ namespace OpenZ
                     var contact = pair.Value;
                     if (!contact.Fixed || !loss.ShowContact(pair.Key, contact)) continue;
                     if (contact.Type == "bridge_vert" || contact.Type == "bridge_horz")
-                        Rect(contact.Left, contact.Top, contact.Width, contact.Height,
-                            contact.Destroyed ? new Color32(76, 68, 56, 255) : new Color32(132, 118, 96, 255), 1f, 0);
+                        Stamp(contact.Destroyed ? StampKind.BrokenBridge : StampKind.Bridge, contact.Left, contact.Top, contact.Width, contact.Height);
                     else if (!contact.Destroyed && contact.Type == "grenades")
-                        Rect(contact.Left, contact.Top, contact.Width, contact.Height, OzUi.AmberHi, .7f, 1, OzUi.GM950);
+                        Stamp(StampKind.Grenades, contact.Left, contact.Top, contact.Width, contact.Height);
                     else if (!contact.Destroyed && contact.Kind == ZKind.MapItem)
-                        Rect(contact.Left, contact.Top, contact.Width, contact.Height, Mul(Palette().ground, .72f), .9f, 0);
+                        Stamp(StampKind.Rock, contact.Left, contact.Top, contact.Width, contact.Height);
                 }
-            tex.SetPixels32(buf); tex.Apply(false);
+            if (stampCount < stamps.Count)
+            {
+                stamps.RemoveRange(stampCount, stamps.Count - stampCount);
+                stampsChanged = true;
+            }
+            if (!textureReady || stampsChanged || zonesChanged || uploadedBlend != blend)
+            {
+                System.Array.Copy(baseBuf, buf, buf.Length);
+                if (blend < 1f) BlendZones(buf, blend);
+                var rock = Mul(Palette().ground, .72f);
+                foreach (var (kind, x, y, w, h) in stamps)
+                {
+                    if (kind == StampKind.Rock) Rect(x, y, w, h, rock, .9f, 0);
+                    else if (kind == StampKind.Grenades) Rect(x, y, w, h, OzUi.AmberHi, .7f, 1, OzUi.GM950);
+                    else Rect(x, y, w, h, kind == StampKind.BrokenBridge ? new Color32(76, 68, 56, 255) : new Color32(132, 118, 96, 255), 1f, 0);
+                }
+                tex.SetPixels32(buf); tex.Apply(false);
+                uploadedBlend = blend;
+                textureReady = true;
+            }
 
             // marker layer (guide 9.5): buildings in the owner colour, flags, then every unit (Zod draws every object)
             bldUsed = unitUsed = radarUsed = 0;
@@ -446,6 +511,17 @@ namespace OpenZ
             if (bld || rel.EndsWith("mm_flag", System.StringComparison.Ordinal)) r.rectTransform.pivot = bld ? new Vector2(0, 0) : new Vector2(0.5f, 0.5f);
             r.gameObject.SetActiveFast(true);
             return r;
+        }
+
+        // Compare the ordered, visibility-filtered draw list, including remembered contacts.
+        void Stamp(StampKind kind, int x, int y, int w, int h)
+        {
+            var value = (kind, x, y, w, h);
+            int index = stampCount++;
+            if (index == stamps.Count) stamps.Add(value);
+            else if (stamps[index] == value) return;
+            else stamps[index] = value;
+            stampsChanged = true;
         }
 
         /// <summary>Zod px rectangle scaled by `shrink` around its centre (Zod draws 80 %), filled, with an optional outline.</summary>

@@ -26,7 +26,7 @@ namespace OpenZ.Sim
         }
         public double CripplingImpactUntil, CripplingImpactFactor = 1, CripplingActualSpeed;
         public bool CripplingHitActive => Behavior != null && Behavior.On(ZBehaviorKey.Impact) && World.Time < CripplingImpactUntil;
-        public bool BehaviorUsesActualMotion => Behavior != null && (BehaviorSteersHull || CripplingActive || Behavior.On(ZBehaviorKey.Impact));
+        public bool BehaviorUsesActualMotion => BehaviorSteersHull || Behavior != null && (CripplingActive || Behavior.On(ZBehaviorKey.Impact));
         public double CripplingValue(ZBehaviorKey greenKey) => !CripplingActive ? 0 :
             Behavior[(ZBehaviorKey)((int)greenKey + (int)HealthBand * 6)];
         double CripplingAcceleration => CripplingValue(ZBehaviorKey.GreenAcceleration);

@@ -234,8 +234,10 @@ namespace OpenZ
         static readonly string[] BridgeStates = { "intact", "damaged", "destroyed" };
         GameObject BridgePrefab(ZObject bridge, string stage)
         {
-            if (!game.World.Map.aiMap)
+            if (!game.World.Map.aiMap && game.ConvertedV7Biome == null)
                 return OzBridgeKit.Prefab(game, bridge, stage);
+            var longKit = game.LongCityBridge(bridge, stage);
+            if (longKit) return longKit;
             var placed = Static(bridge.Id);
             string kit = game.World.Map.planet switch
             {
@@ -303,7 +305,7 @@ namespace OpenZ
             var set = BridgePrefab(o, "chunks"); if (!set) return;
             var parts = new List<Transform>(); foreach (Transform t in set.transform) parts.Add(t);
             if (parts.Count == 0) return;
-            var c = game.CenterWorld(o); var deck = c.y + (game.level == "L02" ? 1.2f : 0.3f);
+            var c = game.CenterWorld(o); var deck = c.y + (game.BridgeLevel == "L02" ? 1.2f : 0.3f);
             bool vert = o.Type == "bridge_vert";
             for (int i = 0; i < n; i++)
             {
@@ -320,7 +322,7 @@ namespace OpenZ
                 rb.linearVelocity = away * Random.Range(2f, 6.5f) * (small ? 0.5f : 1f) + Vector3.up * Random.Range(6f, 12.5f) * (small ? 0.6f : 1f);
                 rb.angularVelocity = Random.insideUnitSphere * Random.Range(2f, 7f);
                 if (OzCity.Is(game.level)) AudioDirector.AttachImpacts(go, "dst_debris_metal", "dst_debris_splash");   // sound_v3: the city bridge is steel
-                go.AddComponent<RockChunkLife>().floats = game.level == "L16";                          // the jungle bridge is planks: wood floats
+                go.AddComponent<RockChunkLife>().floats = game.BridgeLevel == "L16";                          // the jungle bridge is planks: wood floats
             }
             if (!small) FxManager.I?.DemolitionDust(c + Vector3.up * 0.5f, 5f, 5f, 0.6f);
         }
@@ -395,7 +397,7 @@ namespace OpenZ
             rebuilding.Add(o.Id); if (crane) CraneRebuilds++;
             OzRuinFires.End(o.Id);                                                              // the deck comes back: no fire under it
             var set = BridgePrefab(o, "chunks");
-            var c = game.CenterWorld(o); float deck = c.y + (game.level == "L02" ? 1.2f : 0.3f); bool vert = o.Type == "bridge_vert";
+            var c = game.CenterWorld(o); float deck = c.y + (game.BridgeLevel == "L02" ? 1.2f : 0.3f); bool vert = o.Type == "bridge_vert";
             var pieces = new List<(Transform t, Vector3 from, Vector3 to, Quaternion r0, Quaternion r1, float t0, float t1)>();
             if (set)
             {

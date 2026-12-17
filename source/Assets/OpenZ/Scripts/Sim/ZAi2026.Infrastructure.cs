@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
@@ -6,6 +7,176 @@ namespace OpenZ.Sim
     {
         ZObject repairCaptureSite, exitWatcher, watchedExit;
         double exitWatchUntil, nextExitWatch;
+
+        ZObject bridgeCutUnit, bridgeCutTarget;
+        double nextBridgeCutReview;
+        readonly Dictionary<(int Factory, int Fort), List<(int x, int y)>> supplyRoutes = new();
+
+        void PlanStrategicBridgeCut()
+        {
+            if (level < ZBotDifficulty.Skilled) return;
+            // Share geometry only within this review. Fog, factories and crossings may change by the next one.
+            supplyRoutes.Clear();
+            if (bridgeCutUnit != null)
+            {
+                bool active = Alive(bridgeCutUnit) && bridgeCutUnit.Owner == team &&
+                    bridgeCutUnit.PathMode == WpMode.Attack && bridgeCutUnit.Waypoints[0].refId == bridgeCutTarget.Id;
+                bool validCrossing = true;
+                if (active && world.Time >= nextBridgeCutReview)
+                {
+                    nextBridgeCutReview = world.Time + BridgeCutReviewInterval;
+                    validCrossing = IsVehicleSupplyCrossing(bridgeCutTarget, out _);
+                }
+                if (active && !EmergencyAtHome && CanPlanUnit(bridgeCutUnit) &&
+                    validCrossing && CanCutBridge(bridgeCutUnit, bridgeCutTarget, out _))
+                {
+                    orders.Reserve(bridgeCutUnit.Id);
+                    return;
+                }
+                if (active && (!CanPlanUnit(bridgeCutUnit) || !orders.Stop(bridgeCutUnit, bridgeCutTarget))) return;
+                var released = bridgeCutTarget.Destroyed && Alive(bridgeCutUnit) && bridgeCutUnit.Owner == team ? bridgeCutUnit : null;
+                bridgeCutUnit = bridgeCutTarget = null;
+                if (released != null && TryDecisiveVehicleInterception(enemies, released)) return;
+            }
+            if (EmergencyAtHome || world.Time < nextBridgeCutReview) return;
+            nextBridgeCutReview = world.Time + BridgeCutReviewInterval;
+            ZObject bestUnit = null, bestBridge = null;
+            double bestFinish = double.PositiveInfinity;
+            foreach (var bridge in objectives)
+            {
+                if (!bridge.IsBridge || bridge.Destroyed || !sight.CanSee(bridge.CenterX, bridge.CenterY, false)) continue;
+                // In large matches a factory can have routes to several forts. Only trace them
+                // once a potential attacker exists. Keep the standing guard eligible until
+                // we know whether this crossing leads home.
+                bool checkedSupply = !LargeMatch, homeApproach = false;
+                if (checkedSupply && !IsVehicleSupplyCrossing(bridge, out homeApproach)) continue;
+                foreach (var unit in units)
+                {
+                    bool guard = standingFortReserve && unit == fortReserve;
+                    if (!CanPlanUnit(unit) || unit.AttackObject != null && unit.AttackObject != bridge ||
+                        unit == fortReserve && !guard || !guard && unit.Waypoints.Count != 0 ||
+                        HoldingSalvageOrder(unit)) continue;
+                    if (!checkedSupply)
+                    {
+                        if (!unit.HasExplosives() || !unit.CanAttackObject(bridge)) continue;
+                        if (!IsVehicleSupplyCrossing(bridge, out homeApproach)) break;
+                        checkedSupply = true;
+                    }
+                    if (guard && !homeApproach || ProtectOpeningEquipment(unit) || WithdrawalInProgress(unit) ||
+                        !CanCutBridge(unit, bridge, out double finish) || finish >= bestFinish) continue;
+                    bestUnit = unit;
+                    bestBridge = bridge;
+                    bestFinish = finish;
+                }
+            }
+            if (bestBridge == null) return;
+            bool releaseGuard = standingFortReserve && bestUnit == fortReserve;
+            if (releaseGuard) orders.ReleaseDefense(bestUnit, home);
+            var attack = new ZWaypoint { mode = WpMode.Attack, refId = bestBridge.Id,
+                x = bestBridge.CenterX, y = bestBridge.CenterY, attackTo = true };
+            if (!orders.Send(bestUnit, attack, urgent: true, reason: "Cut a bridge used by hostile vehicle production")) return;
+            if (releaseGuard)
+            {
+                fortReserve = null;
+                standingFortReserve = false;
+            }
+            bridgeCutUnit = bestUnit;
+            bridgeCutTarget = bestBridge;
+        }
+
+        double BridgeCutReviewInterval => level == ZBotDifficulty.Zod ? 2 : 4;
+
+        bool IsVehicleSupplyCrossing(ZObject bridge, out bool homeApproach)
+        {
+            homeApproach = false;
+            bool enemyApproach = false;
+            if (world.S.Unit("light") is not ZUnitSettings light) return false;
+            foreach (var flag in world.Flags)
+            {
+                bool dedicatedToEnemy = rushTerritories.TryGetValue(flag.Id, out var territory) &&
+                    territory == RushTerritory.Hostile;
+                if (world.AreAllied(team, flag.Owner) || flag.Owner == Team.Neutral && !dedicatedToEnemy) continue;
+                foreach (var factory in flag.LinkedObjects)
+                {
+                    if (factory.Type != "vehicle_factory" || factory.Destroyed ||
+                        !sight.CanSee(factory.CenterX, factory.CenterY, false) ||
+                        !factory.GetCreationMovePoint(out int fromX, out int fromY)) continue;
+                    if (EntranceTurretCount(home) < 2 && ConnectsToFort(factory, home, fromX, fromY))
+                    {
+                        homeApproach = true;
+                        return true;
+                    }
+                    foreach (var enemyFort in enemies)
+                        if (enemyFort.IsFort && (flag.Owner == Team.Neutral || world.AreAllied(flag.Owner, enemyFort.Owner)) &&
+                            ConnectsToFort(factory, enemyFort, fromX, fromY)) enemyApproach = true;
+                }
+            }
+            return enemyApproach;
+
+            bool ConnectsToFort(ZObject factory, ZObject fort, int x, int y)
+            {
+                var key = (factory.Id, fort.Id);
+                if (!supplyRoutes.TryGetValue(key, out var route))
+                {
+                    if (!fort.GetCreationMovePoint(out int toX, out int toY)) return false;
+                    var unit = ProducedRouteUnit(factory.Owner, light, x, y);
+                    supplyRoutes[key] = route = PreviewRouteFrom(unit, x, y, toX, toY);
+                }
+                if (route == null) return false;
+                if (CrossesBridgeDeck(bridge, x, y, x, y)) return true;
+                foreach (var point in route)
+                {
+                    if (CrossesBridgeDeck(bridge, x, y, point.x, point.y)) return true;
+                    (x, y) = point;
+                }
+                return false;
+            }
+        }
+
+        static bool CrossesBridgeDeck(ZObject bridge, int fromX, int fromY, int toX, int toY) =>
+            RushIntersection(fromX, fromY, toX, toY, bridge.LocX + 8, bridge.LocY + 8,
+                bridge.LocX + bridge.WidthPix - 8, bridge.LocY + bridge.HeightPix - 8) <= 1;
+
+        bool BridgeHasFriendlyTraffic(ZObject bridge)
+        {
+            foreach (var ally in allies)
+            {
+                if (!ally.IsMobile) continue;
+                if (ally.IntersectsObject(bridge) || world.Pathing?.BridgeQueuedAt(ally) == bridge) return true;
+                if (!ally.IsMoving || ally.PathPending) continue;
+                var (x, y) = ally.CurrentTarget;
+                if (CrossesBridgeDeck(bridge, ally.CenterX, ally.CenterY, x, y)) return true;
+                if (ally.PathPoints == null) continue;
+                foreach (var point in ally.PathPoints)
+                {
+                    if (CrossesBridgeDeck(bridge, x, y, point.x, point.y)) return true;
+                    (x, y) = point;
+                }
+            }
+            return false;
+        }
+
+        bool CanCutBridge(ZObject unit, ZObject bridge, out double finish)
+        {
+            finish = double.PositiveInfinity;
+            if (bridge.Destroyed || !unit.CanAttackObject(bridge) || !unit.HasExplosives() || !SafeShot(unit, bridge) ||
+                !sight.CanSee(bridge.CenterX, bridge.CenterY, false)) return false;
+            if (BridgeHasFriendlyTraffic(bridge)) return false;
+            double first = TimeToFire(unit, bridge, Math.Min(18, fortResponseDeadline));
+            if (!double.IsFinite(first)) return false;
+            double damage = unit.Damage * (unit.DamageIsMissile ? 1 : unit.DamageChance);
+            if (damage <= 0) return false;
+            finish = first + (Math.Ceiling(bridge.Health / damage) - 1) * Math.Max(.2, unit.AttackSpeed) +
+                (unit.DamageIsMissile ? unit.RangeTo(bridge) / Math.Max(1, unit.MissileSpeed) : 0);
+            if (finish >= fortResponseDeadline || finish > 75) return false;
+            var (x, y) = unit.WithinAttackRadius(bridge) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, bridge);
+            if (RouteDamage(unit, x, y, first) > 0) return false;
+            foreach (var enemy in enemies)
+                if (enemy.IsUnit && enemy.CanAttackObject(unit) && !enemy.Stunned &&
+                    TimeToThreatenPosition(enemy, unit, x, y, Math.Min(finish, tuning.FortHorizon), requireApproach: true) <
+                    Math.Min(finish, tuning.FortHorizon)) return false;
+            return true;
+        }
 
         void PlanRepairCapture()
         {

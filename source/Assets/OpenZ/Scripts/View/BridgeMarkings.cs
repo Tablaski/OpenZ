@@ -66,9 +66,37 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            var ta = game ? Resources.Load<TextAsset>(ResourceDir + game.level + "_road_markings") : null;
+            bool converted = game && game.ConvertedV7Biome == "city";
+            var ta = game ? Resources.Load<TextAsset>(ResourceDir + (converted ? OzCity.BridgeGame : game.level) + "_road_markings") : null;
             if (!ta) { enabled = false; return; }                                             // L02: no deck markings (its paint has its own dashes)
             file = JsonUtility.FromJson<RoadMarkingsFile>(ta.text);
+            if (converted && file != null)
+            {
+                // Use the L18 paint, but derive every segment from the playable AI Map.
+                var spans = new List<RoadDeckSpec>();
+                foreach (var o in game.World.Objects)
+                {
+                    if (!o.IsBridge || o.Source == null) continue;
+                    bool horizontal = o.Type == "bridge_horz";
+                    var p = ZGame.PxToWorld(o.CenterX, o.CenterY);
+                    float mid = horizontal ? p.x : p.z;
+                    float half = OzBridgeKit.Tiles(o);
+                    spans.Add(new RoadDeckSpec {
+                        name = $"{o.Type}_{o.Source.x}_{o.Source.y}", axis = horizontal ? "x" : "z",
+                        centre = horizontal ? p.z : p.x, phase = 0, deckFrom = mid-half, deckTo = mid+half
+                    });
+                }
+                foreach (var span in Experimental.OzAiTerrainV5.FixedCrossings(game.World.Map))
+                {
+                    float mid = span.vertical ? -span.CenterZ : span.CenterX;
+                    spans.Add(new RoadDeckSpec {
+                        name = span.Name, axis = span.vertical ? "z" : "x",
+                        centre = span.vertical ? span.CenterX : -span.CenterZ,
+                        phase = 0, deckFrom = mid-span.tiles, deckTo = mid+span.tiles
+                    });
+                }
+                file.decks = spans.ToArray();
+            }
             if (file?.decks == null || file.decks.Length == 0) { enabled = false; return; }
             if (file.colour != null && file.colour.Length >= 3) paint = new Color(file.colour[0], file.colour[1], file.colour[2]);
             foreach (var s in file.decks) decks.Add(new Deck { Spec = s });
@@ -106,6 +134,7 @@ namespace OpenZ
                 foreach (Transform t in root.transform)
                 {
                     if (!t.name.StartsWith(d.Spec.name, StringComparison.Ordinal)) continue;
+                    if (game.ConvertedV7Biome == "city" && t.name != d.Spec.name && t.name != d.Spec.name + "_intact") continue;
                     foreach (var mf in t.GetComponentsInChildren<MeshFilter>(true))
                     {
                         if (!mf.name.Contains("intact_plate")) continue;

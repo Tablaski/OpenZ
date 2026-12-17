@@ -5,7 +5,7 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        readonly Dictionary<ZObject, (double Start, double Review)> productionReviews = new();
+        readonly Dictionary<ZObject, (int Cycle, double Review)> productionReviews = new();
         readonly Dictionary<ZObject, double> factoryCannonReviews = new();
         readonly Dictionary<ZObject, double> suspendedProduction = new();
         string openingFortVehicle;
@@ -14,6 +14,7 @@ namespace OpenZ.Sim
 
         void PlanProduction()
         {
+            using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiProduction);
             if (level >= ZBotDifficulty.Alright) CountProductionForce();
             foreach (var factory in producers)
             {
@@ -106,18 +107,24 @@ namespace OpenZ.Sim
             bool intercept = homeThreatened && (level != ZBotDifficulty.Zod ||
                 !double.IsInfinity(homeThreat.Deadline));
             var objective = frontFlag ?? (homeThreatened ? home : null);
+            if (!factory.GetCreationMovePoint(out int x, out int y)) return score;
+            var unit = ProducedRouteUnit(factory.Owner, stats, x, y);
+            double travel = objective == null ? double.PositiveInfinity : TravelTo(objective);
             if (level == ZBotDifficulty.Zod)
             {
-                if (intercept) objective = home;
-                else if (secondaryFront.Flag != null && (objective == null ||
-                    ZAiGeometry.Distance(factory, secondaryFront.Flag) < ZAiGeometry.Distance(factory, objective)))
-                    objective = secondaryFront.Flag;
+                if (intercept)
+                {
+                    objective = home;
+                    travel = TravelTo(home);
+                }
+                else foreach (var front in activeFronts)
+                {
+                    if (front.Flag is not ZObject second || second == objective) continue;
+                    double secondaryTravel = TravelTo(second);
+                    if (secondaryTravel < travel) (objective, travel) = (second, secondaryTravel);
+                }
             }
-            if (objective == null) return score;
-            double travel = ZAiGeometry.Distance(factory, objective) / Math.Max(1, stats.move_speed);
-            if (level == ZBotDifficulty.Zod && factory.GetCreationMovePoint(out int x, out int y) &&
-                !world.Path.DirectPathPossible(x, y, objective.CenterX, objective.CenterY,
-                    ZBuildLists.IsRobot(stats.name), false)) travel *= 1.65;
+            if (objective == null || !double.IsFinite(travel)) return score;
             double deadline = intercept && (level != ZBotDifficulty.Zod || objective == home)
                 ? Math.Max(level == ZBotDifficulty.Zod ? 0 : 5, homeThreat.Deadline) :
                 FrontPressure(objective, out double arrival) > 0 ? Math.Max(7, arrival + 7) : 20;
@@ -131,6 +138,13 @@ namespace OpenZ.Sim
                     score *= ScreenMatchup(stats.attack_radius, stats.move_speed, forecast.LeadThreat);
             }
             return score;
+
+            double TravelTo(ZObject target)
+            {
+                var (endX, endY) = target.IsFort && target.GetCreationMovePoint(out int gateX, out int gateY)
+                    ? (gateX, gateY) : (target.CenterX, target.CenterY);
+                return RouteTimeFrom(unit, x, y, endX, endY, boarding: true);
+            }
         }
 
         bool SupportProduction(ZObject factory, string type)
@@ -161,7 +175,7 @@ namespace OpenZ.Sim
             var flag = world.Zones[factory.ZoneIndex].Flag;
             if (flag == null || !world.CanCaptureFlag(enemy.Owner, flag) || AfterOpening && !ApproachingCapture(enemy, flag))
                 return false;
-            time = ZAiGeometry.Distance(flag, enemy) / Math.Max(1, enemy.MoveSpeed);
+            time = SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
             if (time > 7) return false;
             foreach (var ally in allies)
                 if (!ally.Stunned && ally.AiWeaponWait <= time &&
@@ -211,6 +225,8 @@ namespace OpenZ.Sim
                             suspendedProduction[factory] = world.Time + 4;
                         continue;
                     }
+                    // Let the current unit leave before contact. Reassess the queue next cycle.
+                    if (factory.Building && factory.ProductionTimeLeft + ZConst.TICK < arrival) continue;
                     if (factory.Building || factory.Queue.Count > 0) orders.DenyProduction(factory);
                     if (factory.ProductionDeniedOnCapture) suspendedProduction[factory] = world.Time + 4;
                 }
@@ -237,23 +253,29 @@ namespace OpenZ.Sim
             return false;
         }
 
-        static double FlagContactTime(ZObject unit, ZObject flag, double hold, double horizon)
+        double FlagContactTime(ZObject unit, ZObject flag, double hold, double horizon)
         {
-            double first = hold, last = horizon;
-            if (!OverlapAxis(unit.LocX, unit.WidthPix, unit.Dx, flag.LocX, flag.WidthPix, ref first, ref last) ||
-                !OverlapAxis(unit.LocY, unit.HeightPix, unit.Dy, flag.LocY, flag.HeightPix, ref first, ref last))
-                return double.PositiveInfinity;
-            return first;
-        }
+            bool moving = unit.IsMoving && unit.Waypoints.Count != 0 && unit.PathPlannedFor(unit.Waypoints[0]);
+            if (!moving) return unit.IntersectsObject(flag) && hold <= horizon ? hold : double.PositiveInfinity;
+            var (goalX, goalY) = unit.PathFinalPoint;
+            var route = ObjectiveRoute(unit, goalX, goalY);
+            if (route == null) return double.PositiveInfinity;
+            for (int i = 1; i < route.Count && route[i - 1].Time <= horizon; i++)
+            {
+                var from = route[i - 1];
+                var to = route[i];
+                double enter = RushFlagIntersection(unit, flag, from.X, from.Y, to.X, to.Y);
+                if (!double.IsFinite(enter)) continue;
+                double exit = 1 - RushFlagIntersection(unit, flag, to.X, to.Y, from.X, from.Y);
+                double first = Math.Max(hold, At(enter));
+                if (first <= horizon && (first <= At(exit) || i == route.Count - 1 && exit == 1)) return first;
 
-        static bool OverlapAxis(int start, int size, double speed, int target, int targetSize, ref double first, ref double last)
-        {
-            double near = target - start - size, far = target + targetSize - start;
-            if (Math.Abs(speed) < .001) return near < 0 && far > 0;
-            double enter = near / speed, exit = far / speed;
-            first = Math.Max(first, Math.Min(enter, exit));
-            last = Math.Min(last, Math.Max(enter, exit));
-            return first < last;
+                double At(double fraction) => from.Time + RushLegTime(from.X, from.Y,
+                    from.X + (int)Math.Round((to.X - from.X) * fraction),
+                    from.Y + (int)Math.Round((to.Y - from.Y) * fraction), NaturalRushSpeed(unit),
+                    unit.AiFormationSpeedLimit);
+            }
+            return double.PositiveInfinity;
         }
 
         void CountProductionForce()
@@ -287,8 +309,8 @@ namespace OpenZ.Sim
                 if (world.Time <= 12 && units.Count >= 4 && PlanOpeningFortVehicle(factory)) return;
             }
             if (remaining > 6 && productionReviews.TryGetValue(factory, out var previous) &&
-                previous.Start == factory.BInit && world.Time < previous.Review) return;
-            productionReviews[factory] = (factory.BInit, world.Time + 2.5);
+                previous.Cycle == factory.ProductionCycle && world.Time < previous.Review) return;
+            productionReviews[factory] = (factory.ProductionCycle, world.Time + 2.5);
 
             var available = world.ProductionUnits(factory);
             bool better = false, mobile = false, gruntAvailable = false, betterCannon = false;
@@ -484,20 +506,15 @@ namespace OpenZ.Sim
         ZObject ProductionFocus(ZObject factory, ZObject enemy)
         {
             if (enemy != null || homeThreatened && homeThreat.Deadline <= 24) return factory;
-            if (secondaryFront.Flag != null && (frontFlag == null ||
-                ZAiGeometry.Distance(factory, secondaryFront.Flag) < ZAiGeometry.Distance(factory, frontFlag)))
-                return secondaryFront.Flag;
-            return frontFlag ?? factory;
+            ZObject nearest = null;
+            foreach (var front in activeFronts)
+                if (front.Flag != null && (nearest == null ||
+                    ZAiGeometry.Distance(factory, front.Flag) < ZAiGeometry.Distance(factory, nearest)))
+                    nearest = front.Flag;
+            return nearest ?? factory;
         }
 
-        double FirstProductionContact(ZObject focus)
-        {
-            double first = double.PositiveInfinity;
-            foreach (var expected in reinforcements)
-                if (ForecastContact(expected, focus, out double eta, out _))
-                    first = Math.Min(first, eta);
-            return first;
-        }
+        double FirstProductionContact(ZObject focus) => ReinforcementsAt(focus).First;
 
         double ProductionMerit(ZObject factory, ZUnitSettings stats, double seconds, ZObject enemy, bool board)
         {
@@ -513,25 +530,28 @@ namespace OpenZ.Sim
         {
             if (EmergencyAtHome || world.Time >= 135 || !factory.GetCreationMovePoint(out int x, out int y) ||
                 world.S.Unit("grunt") is not ZUnitSettings grunt) return false;
-            int need = 0;
             double ready = factory.BuildTimeModified(grunt.build_time);
-            foreach (var prize in objectives)
-            {
-                if (!SalvageTarget(prize) || prize.Kind != ZKind.Vehicle ||
-                    ZAiGeometry.DistanceSquared(prize, x, y) > 400L * 400 ||
-                    !world.Path.InSameRegion(x, y, prize.CenterX, prize.CenterY, true)) continue;
-                double arrive = ready + Math.Sqrt(ZAiGeometry.DistanceSquared(prize, x, y)) / Math.Max(1, grunt.move_speed);
-                FastestHostileBoarder(prize, out double opponentArrival, arrive);
-                if (opponentArrival > arrive) need++;
-            }
-            if (need < 4) return false;
+            int nearby = 0;
             foreach (var unit in units)
                 if (unit.IsRobot && !unit.NoAutoEnter && ZAiGeometry.DistanceSquared(unit, x, y) <= 400L * 400)
-                    need--;
+                    nearby++;
             foreach (var producer in producers)
                 if (producer.Building && producer.ProductionTimeLeft <= ready && (producer.CurUnit is "grunt" or "psycho") &&
-                    ZAiGeometry.DistanceSquared(producer, x, y) <= 400L * 400) need--;
-            return need > 0;
+                    ZAiGeometry.DistanceSquared(producer, x, y) <= 400L * 400) nearby++;
+            int needed = Math.Max(4, nearby + 1);
+            int remaining = 0;
+            foreach (var prize in objectives)
+                if (prize.Kind == ZKind.Vehicle && SalvageTarget(prize)) remaining++;
+            if (remaining < needed) return false;
+            var crew = ProducedRouteUnit(factory.Owner, grunt, x, y);
+            foreach (var prize in objectives)
+            {
+                if (prize.Kind != ZKind.Vehicle || !SalvageTarget(prize)) continue;
+                double arrive = ready + RouteTimeFrom(crew, x, y, prize.CenterX, prize.CenterY, boarding: true);
+                if (double.IsFinite(arrive) && !HostileCanBoardBy(prize, arrive) && --needed == 0) return true;
+                if (--remaining < needed) return false;
+            }
+            return false;
         }
     }
 }

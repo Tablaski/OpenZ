@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
@@ -29,7 +30,81 @@ namespace OpenZ.Sim
         public bool BehaviorDodgeBoostActive => BehaviorDodging && IsRunning && Behavior is ZBehaviorValues p && BehaviorBoostMultiplier(p) > 1;
         public bool BehaviorCurvedBoost => dodgeBend != 0 && BehaviorDodgeBoostActive;
         public int BehaviorDodgeShape => !BehaviorDodging || dodgeBend == 0 ? 0 : dodgeWeave ? 2 : 1;
-        public bool BehaviorSteersHull => Behavior != null && (Behavior.On(ZBehaviorKey.Physical) || BehaviorDodging && Behavior.On(ZBehaviorKey.DodgePhysical));
+        public bool BehaviorSteersHull => NativeHitAndRunDrive != null ||
+            Behavior != null && (Behavior.On(ZBehaviorKey.Physical) || BehaviorDodging && Behavior.On(ZBehaviorKey.DodgePhysical));
+        static readonly Dictionary<string, ZBehaviorValues> nativeHitAndRunDrives = CreateNativeHitAndRunDrives();
+        ZObject nativeHitAndRunTarget;
+        (int x, int y)? nativeHitAndRunMove;
+        ZBehaviorValues NativeHitAndRunDrive
+        {
+            get
+            {
+                if (Behavior != null || BehaviorDodging || nativeHitAndRunTarget == null ||
+                    nativeHitAndRunTarget.Destroyed || nativeHitAndRunTarget.Owner == Owner || Waypoints.Count == 0) return null;
+                var order = Waypoints[0];
+                bool active = order.mode is WpMode.Attack or WpMode.Agro ? order.refId == nativeHitAndRunTarget.Id :
+                    order.mode == WpMode.Move && nativeHitAndRunMove == (order.x, order.y);
+                return active ? nativeHitAndRunDrives[Type] : null;
+            }
+        }
+        internal int HitAndRunGear => behaviorTravelSign;
+        internal bool HasNativeHitAndRunTracks => Behavior == null && nativeHitAndRunDrives.ContainsKey(Type);
+
+        static Dictionary<string, ZBehaviorValues> CreateNativeHitAndRunDrives()
+        {
+            var drives = new Dictionary<string, ZBehaviorValues>();
+            foreach (string type in new[] { "light", ZMTank.Type, "heavy", "missile_launcher", ZFlameTank.Type, ZBigTanks.Mammoth, ZBigTanks.Bizon })
+            {
+                var drive = new ZBehaviorValues();
+                foreach (var setting in ZBehaviorSchema.All)
+                    drive.values[(int)setting.Key] = ZBehaviorSchema.Endpoint(setting.Key, ZBehaviorFamily.Tanks, type, false);
+                drive.values[(int)ZBehaviorKey.Physical] = 1;
+                drive.values[(int)ZBehaviorKey.TurnFirst] = 1;
+                drive.values[(int)ZBehaviorKey.PivotSpeed] = 0;
+                drives.Add(type, drive);
+            }
+            return drives;
+        }
+
+        internal void SetNativeHitAndRunTarget(ZObject target, ZWaypoint? move = null)
+        {
+            if (move.HasValue) nativeHitAndRunMove = (move.Value.x, move.Value.y);
+            if (target == nativeHitAndRunTarget) return;
+            if (target != null && !HasNativeHitAndRunTracks) return;
+            if (nativeHitAndRunTarget == null || target == null)
+            {
+                BehaviorHeadingSet = false;
+                BehaviorActualSpeed = behaviorTurnSpeed = 0;
+                behaviorTravelSign = 1;
+                behaviorReversing = false;
+                behaviorReverseUntil = 0;
+            }
+            nativeHitAndRunTarget = target;
+            if (!move.HasValue) nativeHitAndRunMove = null;
+        }
+
+        internal bool TryHitAndRunWaypoint(ZObject enemy, out ZWaypoint retreat)
+        {
+            retreat = default;
+            double dx = CenterX - enemy.CenterX, dy = CenterY - enemy.CenterY;
+            double distance = Math.Sqrt(dx * dx + dy * dy);
+            if (distance < 1 || World.Pathing == null) return false;
+            int minX = WidthPix / 2, minY = HeightPix / 2;
+            int maxX = World.Map.WidthPix - minX - 1, maxY = World.Map.HeightPix - minY - 1;
+            double scaleX = dx == 0 ? double.PositiveInfinity : ((dx > 0 ? maxX : minX) - CenterX) / dx;
+            double scaleY = dy == 0 ? double.PositiveInfinity : ((dy > 0 ? maxY : minY) - CenterY) / dy;
+            using var grid = World.Path.Kind(World.GridKindOf(this));
+            for (double scale = Math.Min(scaleX, scaleY); scale * distance >= 1; scale /= 2)
+            {
+                int x = CenterX + (int)Math.Round(dx * scale);
+                int y = CenterY + (int)Math.Round(dy * scale);
+                if (World.Pathing.PreviewAiRoute(this, x, y) is not { Count: > 0 } path ||
+                    (path[0].x - CenterX) * dx + (path[0].y - CenterY) * dy <= 0) continue;
+                retreat = ZWaypoint.Move(x, y);
+                return true;
+            }
+            return false;
+        }
         uint dodgeBoostRoll;
 
         double DodgeVariation(double spread, uint salt)
@@ -378,7 +453,6 @@ namespace OpenZ.Sim
 
         bool BehaviorHoldFire()
         {
-            if (MoveBoost1996) return true;
             var p = Behavior; if (p == null) return false;
             if (World.Time < behaviorFireUntil) return true;
             return BehaviorDodging && (!p.On(ZBehaviorKey.FireDodge) || IsRunning && !p.On(ZBehaviorKey.FireBoost));
@@ -512,7 +586,8 @@ namespace OpenZ.Sim
         static double Toward(double a, double b, double step) => a < b ? Math.Min(b, a + step) : Math.Max(b, a - step);
         void BehaviorVelocity(double dt, ref double vx, ref double vy)
         {
-            var p = Behavior;
+            var nativeDrive = NativeHitAndRunDrive;
+            var p = nativeDrive ?? Behavior;
             if (dt <= 0) return;
             CripplingCommand(ref vx, ref vy);
             if (p == null || !BehaviorSteersHull) { CripplingFreeVelocity(dt, ref vx, ref vy); return; }
@@ -559,7 +634,17 @@ namespace OpenZ.Sim
                 return;
             }
             if (p.On(ZBehaviorKey.TurnFirst) || BehaviorDodging && p.On(ZBehaviorKey.DodgePhysical))
-            { BehaviorTurnFirst(dt, desired, angle, ref vx, ref vy); return; }
+            {
+                bool? reverseGear = null;
+                if (nativeDrive != null)
+                {
+                    // Enter the duel nose first and keep that orientation when driving back along the approach.
+                    double towardEnemy = Math.Atan2(nativeHitAndRunTarget.CenterY - CenterY, nativeHitAndRunTarget.CenterX - CenterX);
+                    reverseGear = NearestHullReverse(towardEnemy, angle);
+                }
+                BehaviorTurnFirst(p, dt, desired, angle, reverseGear, ref vx, ref vy);
+                return;
+            }
             bool reverse = (!p.On(ZBehaviorKey.Lateral) || ZBehaviorSchema.IsTank(Type)) &&
                 p.On(ZBehaviorKey.Reverse) && NearestHullReverse(BehaviorHeading, angle);
             if (reverse != behaviorReversing) { behaviorReversing = reverse; behaviorReverseUntil = World.Time + p[ZBehaviorKey.ReverseDelay]; }
@@ -773,10 +858,9 @@ namespace OpenZ.Sim
             (cur.y - PosY - HeightPix * .5) * Math.Sin(bearing);
 
 
-        void BehaviorTurnFirst(double dt, double desired, double angle, ref double vx, ref double vy)
+        void BehaviorTurnFirst(ZBehaviorValues p, double dt, double desired, double angle, bool? reverseGear, ref double vx, ref double vy)
         {
-            var p = Behavior;
-            bool reverse = p.On(ZBehaviorKey.Reverse) && NearestHullReverse(BehaviorHeading, angle);
+            bool reverse = reverseGear ?? (p.On(ZBehaviorKey.Reverse) && NearestHullReverse(BehaviorHeading, angle));
             double aim = WrapRadians(angle + (reverse ? Math.PI : 0));
             int sign = reverse ? -1 : 1;
             if (reverse != behaviorReversing) { behaviorReversing = reverse; behaviorReverseUntil = World.Time + p[ZBehaviorKey.ReverseDelay]; }

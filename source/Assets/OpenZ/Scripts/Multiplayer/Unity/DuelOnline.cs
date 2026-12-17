@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.WebSockets;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,7 +10,7 @@ using UnityEngine;
 
 namespace OpenZ.Multiplayer
 {
-    [Serializable] public sealed class DuelOnlineSettings
+    [Serializable] public sealed partial class DuelOnlineSettings
     {
         public string ServiceUrl = "";
         public static string CurrentService
@@ -53,36 +52,16 @@ namespace OpenZ.Multiplayer
 
         internal static string ReadPlayerData(string name)
         {
-#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            IntPtr module = GetModuleHandleW(null);
-            if (module == IntPtr.Zero) return null;
-            IntPtr resource = FindResourceW(module, name, new IntPtr(10)); // RT_RCDATA
-            if (resource == IntPtr.Zero) return null;
-            uint size = SizeofResource(module, resource);
-            if (size == 0 || size > 4096) return null;
-            IntPtr loaded = LoadResource(module, resource);
-            IntPtr data = loaded == IntPtr.Zero ? IntPtr.Zero : LockResource(loaded);
-            if (data == IntPtr.Zero) return null;
-            var bytes = new byte[(int)size];
-            Marshal.Copy(data, bytes, 0, bytes.Length);
-            return Encoding.UTF8.GetString(bytes);
-#else
-            return null;
-#endif
+            string value = null;
+            try { LoadPlayerData(name, ref value); }
+            catch (InvalidDataException) { return null; }
+            catch (IOException) { return null; }
+            catch (DecoderFallbackException) { return null; }
+            return value;
         }
 
-#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-        static extern IntPtr GetModuleHandleW(string module);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-        static extern IntPtr FindResourceW(IntPtr module, string name, IntPtr type);
-        [DllImport("kernel32.dll")]
-        static extern uint SizeofResource(IntPtr module, IntPtr resource);
-        [DllImport("kernel32.dll")]
-        static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
-        [DllImport("kernel32.dll")]
-        static extern IntPtr LockResource(IntPtr resource);
-#endif
+        // Distributions may supply client settings without committing their values.
+        static partial void LoadPlayerData(string name, ref string value);
     }
     [Serializable] sealed class DuelOnlineRequest { public string name, fingerprint, admissionProof; public bool skirmish, privateAdmission; public int skirmishProtocol; }
     [Serializable] sealed class DuelRoomResponse { public string room, secret, seat, role, error; public bool skirmish, privateAdmission; public int id, skirmishProtocol; }

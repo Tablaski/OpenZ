@@ -43,8 +43,8 @@ namespace OpenZ.Sim
                 for (int y = top; y <= bottom; y++)
                     for (int x = left; x <= right; x++) sight.Target[y * sight.W + x] = 255;
             }
-            foreach (var unit in world.Objects)
-                if (world.AreAllied(unit.Owner, team) && unit.IsUnit && !unit.Destroyed && unit.KillAt < 0)
+            foreach (var unit in world.UnitObjects)
+                if (world.AreAllied(unit.Owner, team) && !unit.Destroyed && unit.KillAt < 0)
                     sight.Stamp(unit.CenterX, unit.CenterY, Radius(unit, world.S.agro_distance));
         }
     }

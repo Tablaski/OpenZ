@@ -26,6 +26,20 @@ namespace OpenZ.Sim
         internal bool IsJungleRavineFloor(int x, int y) => JungleRavineFloor != null && TileOnMap(x, y) && JungleRavineFloor[y * W + x];
         /// <summary>OpenZ pathing layer: bumped on every passability change (ZReach components and lanes are cached by it).</summary>
         public int Version { get; private set; }
+        // Only local passability edits are eligible for cross-revision preview reuse.
+        // Missing history, terrain replacement and resets are always cache misses.
+        readonly (int version, int x, int y)[] edits = new (int, int, int)[128];
+        internal bool UnchangedSince(int version, int left, int top, int right, int bottom)
+        {
+            if (version < 0 || version > Version || Version - version > edits.Length) return false;
+            for (int i = Version; i > version; i--)
+            {
+                var edit = edits[i % edits.Length];
+                if (edit.version != i || edit.x >= left && edit.x <= right &&
+                    edit.y >= top && edit.y <= bottom) return false;
+            }
+            return true;
+        }
         /// <summary>OpenZ pathing layer: the next FindPath skips the straight-line shortcut and runs the A* (set when the unit's
         /// real box would clip a wall on that line: the test below starts at loc + 8, a vehicle's centre is loc + 16).</summary>
         public bool ForceSearch;
@@ -37,6 +51,7 @@ namespace OpenZ.Sim
 
         public void Reset(int w, int h)
         {
+            movementEdges.Clear();
             Version++;
             W = w; H = h; WidthPix = w * 16; HeightPix = h * 16;
             JungleRavineFloor = null;
@@ -95,6 +110,7 @@ namespace OpenZ.Sim
         {
             if (!TileOnMap(x, y) || IsJungleRavineFloor(x, y)) return;
             Version++;
+            edits[Version % edits.Length] = (Version, x, y);
             robot[x, y].passable = !impassable;
             vehicle[x, y].passable = !impassable;
             robotNoRocks[x, y].passable = !impassable || destroyable;
@@ -107,6 +123,7 @@ namespace OpenZ.Sim
         {
             if (!TileOnMap(x, y) || IsJungleRavineFloor(x, y)) return;
             Version++;
+            edits[Version % edits.Length] = (Version, x, y);
             robot[x, y].passable = robotNoRocks[x, y].passable = robots;
             vehicle[x, y].passable = vehicleNoRocks[x, y].passable = vehicles;
         }
@@ -114,9 +131,64 @@ namespace OpenZ.Sim
             TileOnMap(tx, ty) && Passable(isRobot ? robot : VG, tx, ty);   // 1.5 DV192 / DV193 (kit sim_notes11): VG = the vehicle grid of the grid kind now
         /// <summary>OpenZ pathing layer: passability on one of the four grids (with / without destroyable rocks).</summary>
         public bool TilePassableGrid(int tx, int ty, bool isRobot, bool noRocks) => TileOnMap(tx, ty) && Passable(Grid(isRobot, noRocks), tx, ty);
+
+        // Refill caller-owned scratch on every scan, including temporary fog and repair views.
+        internal bool[] ScanPassability(bool isRobot, bool noRocks, ref bool[] scanTiles)
+        {
+            var grid = Grid(isRobot, noRocks);
+            if (scanTiles == null || scanTiles.Length != W * H) scanTiles = new bool[W * H];
+            var tiles = scanTiles;
+            if (HasKnownRockMask || HasRepairedBridgePreview)
+            {
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++) tiles[y * W + x] = Passable(grid, x, y);
+            }
+            else
+            {
+                // The rectangular source grid stores each column contiguously.
+                for (int x = 0; x < W; x++)
+                    for (int y = 0; y < H; y++) tiles[y * W + x] = grid[x, y].passable;
+            }
+            return tiles;
+        }
+        internal bool[] ScanFootprints(bool isRobot, bool noRocks, ref bool[] scanTiles)
+        {
+            var tiles = ScanPassability(isRobot, noRocks, ref scanTiles);
+            if (isRobot) return tiles;
+            // Replace vehicle tiles with valid footprint anchors in forward order.
+            // Every other tile in the 2x2 square is still unmodified when read.
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int k = y * W + x;
+                    tiles[k] = x + 1 < W && y + 1 < H && tiles[k] && tiles[k + 1] &&
+                        tiles[k + W] && tiles[k + W + 1];
+                }
+            return tiles;
+        }
         /// <summary>OpenZ pathing layer: the exact A* move rule (TileOk below); ex, ey == sx, sy tests the footprint alone.</summary>
         public bool StepOk(int sx, int sy, int ex, int ey, bool isRobot, bool noRocks) => TileOk(sx, sy, ex, ey, isRobot, Grid(isRobot, noRocks));
         HashSet<(int X, int Y)> knownRockTiles;
+        internal bool HasKnownRockMask => knownRockTiles != null;
+        ZObject previewRepairedBridge;
+        internal bool HasRepairedBridgePreview => previewRepairedBridge != null;
+
+        internal readonly struct RepairedBridgeScope : IDisposable
+        {
+            readonly ZPathFinder path;
+            readonly ZObject previous;
+
+            internal RepairedBridgeScope(ZPathFinder path, ZObject bridge)
+            {
+                this.path = path;
+                previous = path.previewRepairedBridge;
+                path.previewRepairedBridge = bridge;
+            }
+
+            public void Dispose() => path.previewRepairedBridge = previous;
+        }
+
+        internal RepairedBridgeScope PreviewRepairedBridge(ZObject bridge) => new(this, bridge);
 
         internal readonly struct KnownRockScope : IDisposable
         {
@@ -133,7 +205,9 @@ namespace OpenZ.Sim
 
         internal KnownRockScope UseKnownRocks(HashSet<(int X, int Y)> tiles) => new KnownRockScope(this, tiles);
 
-        bool Passable(Info[,] grid, int x, int y) => grid[x, y].passable &&
+        bool Passable(Info[,] grid, int x, int y) => (grid[x, y].passable ||
+            previewRepairedBridge != null && !IsJungleRavineFloor(x, y) &&
+            ZWorld.BridgeCentreTile(previewRepairedBridge, x, y)) &&
             (knownRockTiles == null || grid == robotNoRocks || grid == VGN || !knownRockTiles.Contains((x, y)));
 
         Info[,] Grid(bool isRobot, bool noRocks) => isRobot ? (noRocks ? robotNoRocks : robot) : (noRocks ? VGN : VG);   // 1.5 DV192 / DV193 (kit sim_notes11)
@@ -257,6 +331,46 @@ namespace OpenZ.Sim
         /// <summary>Returns 0 when no search is needed (direct line possible, or start/end in different regions: the unit
         /// then heads straight for the target like Zod). Otherwise a non-zero id and the path in <paramref name="points"/>.</summary>
         public int FindPath(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives, out List<(int x, int y)> points) { int rp = ZRuleProf.Enter(ZRuleProf.Path); int r = FindPathCore(sx, sy, ex, ey, isRobot, hasExplosives, out points); ZRuleProf.Exit(rp); return r; }   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
+        // A mask contains only TileOk answers. Traffic, costs and temporary views are request-specific.
+        readonly Dictionary<Info[,], ushort[]> movementEdges = new();
+        int edgeVersion = -1;
+
+        void RefreshMovementEdges()
+        {
+            if (edgeVersion >= 0 && Version > edgeVersion && Version - edgeVersion <= edits.Length)
+            {
+                for (int i = Version; i > edgeVersion; i--)
+                {
+                    var edit = edits[i % edits.Length];
+                    if (edit.version != i) break;
+                    // A step from (sx, sy) reads at most [sx-1, sx+2] x [sy-1, sy+2],
+                    // including both corners of a diagonal move with a 2x2 footprint.
+                    int left = Math.Max(0, edit.x - 2), right = Math.Min(W - 1, edit.x + 1);
+                    int top = Math.Max(0, edit.y - 2), bottom = Math.Min(H - 1, edit.y + 1);
+                    foreach (var mask in movementEdges.Values)
+                        for (int y = top; y <= bottom; y++)
+                            Array.Clear(mask, y * W + left, right - left + 1);
+                    if (i == edgeVersion + 1) return;
+                }
+            }
+            // A grid reset, incomplete edit history or untracked change requires a full refresh.
+            foreach (var mask in movementEdges.Values) Array.Clear(mask, 0, mask.Length);
+        }
+
+        internal ushort[] MovementEdges(bool isRobot, bool noRocks)
+        {
+            if (HasKnownRockMask || HasRepairedBridgePreview) return null;
+            if (edgeVersion != Version)
+            {
+                RefreshMovementEdges();
+                edgeVersion = Version;
+            }
+            var grid = Grid(isRobot, noRocks);
+            if (!movementEdges.TryGetValue(grid, out var edges))
+                movementEdges[grid] = edges = new ushort[W * H];
+            return edges;
+        }
+
         int FindPathCore(int sx, int sy, int ex, int ey, bool isRobot, bool hasExplosives, out List<(int x, int y)> points)
         {
             points = null;
@@ -265,23 +379,25 @@ namespace OpenZ.Sim
             if (!InSameRegion(sx, sy, ex, ey, isRobot)) return 0;
             int requestId = NextRequestId();
             AStarRuns++;                                                                   // DV44 path budget (ZCommit.cs): searches per tick
-            points = AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives));
+            points = AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives), MovementEdges(isRobot, hasExplosives));
             return requestId;
         }
 
-        internal List<(int X, int Y)> PreviewDetour(int sx, int sy, int ex, int ey, bool isRobot)
+        internal List<(int X, int Y)> PreviewDetour(int sx, int sy, int ex, int ey, bool isRobot, ushort[] edges = null)
         {
-            if (!ZRuleProf.ProfilePathQuery) return PreviewDetourCore(sx, sy, ex, ey, isRobot);
+            if (!ZRuleProf.ProfilePathQuery) return PreviewDetourCore(sx, sy, ex, ey, isRobot, edges);
             int profile = ZRuleProf.Enter(ZRuleProf.Path);
-            try { return PreviewDetourCore(sx, sy, ex, ey, isRobot); }
+            try { return PreviewDetourCore(sx, sy, ex, ey, isRobot, edges); }
             finally { ZRuleProf.Exit(profile); }
         }
 
-        List<(int X, int Y)> PreviewDetourCore(int sx, int sy, int ex, int ey, bool isRobot)
+        List<(int X, int Y)> PreviewDetourCore(int sx, int sy, int ex, int ey, bool isRobot, ushort[] edges)
         {
-            if (!InSameRegion(sx, sy, ex, ey, isRobot)) return null;
+            if (!HasRepairedBridgePreview && !InSameRegion(sx, sy, ex, ey, isRobot)) return null;
             // A candidate route has no order or deferred path request.
-            return AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives: false));
+            // Preview distances use the same units as terrain costs (vehicles sum four tiles).
+            return AStar(sx, sy, ex, ey, isRobot, TilesFor(isRobot, hasExplosives: false), edges,
+                heuristicWeight: isRobot ? 100 : 400);
         }
 
         Info[,] TilesFor(bool isRobot, bool hasExplosives) =>
@@ -321,18 +437,29 @@ namespace OpenZ.Sim
             while (distLeft > 0)
             {
                 int ctx = (int)(x / 16), cty = (int)(y / 16);
-                // Consecutive samples in one tile test the same neighbours against the same line.
                 if (ctx != previousX || cty != previousY)
                 {
-                    previousX = ctx; previousY = cty;
                     for (int tx = ctx - bc; tx <= ctx + bc; tx++)
-                        for (int ty = cty - bc; ty <= cty + bc; ty++)
+                    {
+                        if (tx < 0 || tx >= W) continue;
+                        int first = cty - bc, last = cty + bc;
+                        // The line and clearance stay fixed. In an overlapping column
+                        // only the rows outside the previous sample need testing.
+                        if (previousX != int.MinValue && tx >= previousX - bc && tx <= previousX + bc)
                         {
-                            if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+                            if (cty == previousY) continue;
+                            if (cty > previousY) first = Math.Max(first, previousY + bc + 1);
+                            else last = Math.Min(last, previousY - bc - 1);
+                        }
+                        for (int ty = first; ty <= last; ty++)
+                        {
+                            if (ty < 0 || ty >= H) continue;
                             if (Passable(tc, tx, ty) && !LavaLine(tx, ty) && (isRobot || !IceLine(tx, ty))) continue;   // 1.5 DV192 amended N12b (kit sim_notes11): for the Bizon a lava tile is no straight line: the A* weighs it
                             int cx = tx * 16 + 8, cy = ty * 16 + 8;
                             if (distCheck >= Math.Abs(A * cx + B * cy + C)) return false;
                         }
+                    }
+                    previousX = ctx; previousY = cty;
                 }
                 x += dx; y += dy; distLeft -= crawl;
             }
@@ -344,76 +471,112 @@ namespace OpenZ.Sim
 
         sealed class PArray
         {
-            public P[] list = new P[1000]; public int size; public readonly int[,] index;
+            public P[] list = new P[1000]; public int size;
+            public readonly int[] index;
+            public readonly int width;
             /// <summary>1.3 item 25 (the open list only, ZWorld.PerfFastRules): a binary min-heap of list places keyed by (f, place), so the
             /// pop takes in O(log n) the very entry Zod's scan takes (the lowest f; among equal f the first in list order). Add and Zod's
             /// swap-remove keep it in step; the list, its order and the index (its stale entries included) are exactly as before.</summary>
             public bool Heaped;
-            int[] heap = new int[1000], hpos = new int[1000]; int hsize;
-            public PArray(int w, int h) { index = new int[w, h]; for (int i = 0; i < w; i++) for (int j = 0; j < h; j++) index[i, j] = -1; }
-            public void Add(P p) { if (size >= list.Length) Array.Resize(ref list, list.Length + 1000); list[size] = p; index[p.x, p.y] = size; size++; if (Heaped) HeapInsert(size - 1); }
-            public void Remove(int x, int y)
+            // A signed score in the high word followed by the nonnegative list position
+            // compares exactly like (f, place), without two random list reads per comparison.
+            long[] heap = new long[1000];
+            int[] hpos = new int[1000];
+            int hsize;
+            long Key(int i) => ((long)list[i].f << 32) | (uint)i;
+            static int Place(long key) => unchecked((int)key);
+            public PArray(int w, int h)
             {
-                int i = index[x, y]; if (i == -1) return;
-                if (Heaped) HeapDelete(hpos[i]);
-                index[x, y] = -1; size--; list[i] = list[size]; index[list[i].x, list[i].y] = i;
+                width = w;
+                index = new int[w * h];
+                Array.Fill(index, -1);
+            }
+            public void Add(P p)
+            {
+                if (size >= list.Length) Array.Resize(ref list, list.Length * 2);
+                list[size] = p;
+                index[p.y * width + p.x] = size++;
+                if (Heaped) HeapInsert(size - 1);
+            }
+            public void RemoveMinimum(int x, int y)
+            {
+                int tile = y * width + x;
+                int i = index[tile]; if (i == -1) return;
+                if (Heaped) PopMinimum();
+                index[tile] = -1; size--; list[i] = list[size]; index[list[i].y * width + list[i].x] = i;
                 if (Heaped && i != size)
                 {
                     // The swapped entry keeps its f score and moves to a lower list index.
                     // Its heap key can only decrease, so only the upwards repair is needed.
                     int heapIndex = hpos[size];
-                    heap[heapIndex] = i;
+                    heap[heapIndex] = Key(i);
                     Up(heapIndex);
                 }
             }
             /// <summary>The place of the entry Zod's lowest_f_cost scan returns (Heaped only, size > 0).</summary>
-            public int MinPos => heap[0];
+            public int MinPos => Place(heap[0]);
             public void LowerCost(int x, int y, int cost)
             {
-                int i = index[x, y];
+                int i = index[y * width + x];
                 list[i].f = cost;
+                heap[hpos[i]] = Key(i);
                 Up(hpos[i]);
             }
-            bool Less(int a, int b) => list[a].f < list[b].f || (list[a].f == list[b].f && a < b);
             void HeapInsert(int pos)
             {
                 if (hsize >= heap.Length) Array.Resize(ref heap, heap.Length * 2);
                 if (pos >= hpos.Length) Array.Resize(ref hpos, Math.Max(hpos.Length * 2, pos + 1));
-                heap[hsize] = pos; hpos[pos] = hsize; hsize++;
+                heap[hsize++] = Key(pos);
                 Up(hsize - 1);
-            }
-            void HeapDelete(int k)
-            {
-                int last = heap[--hsize];
-                if (k == hsize) return;
-                heap[k] = last; hpos[last] = k;
-                Down(k); Up(hpos[last]);
             }
             void Up(int k)
             {
-                int p = heap[k];
-                while (k > 0) { int pk = (k - 1) >> 1, q = heap[pk]; if (!Less(p, q)) break; heap[k] = q; hpos[q] = k; k = pk; }
-                heap[k] = p; hpos[p] = k;
+                long p = heap[k];
+                while (k > 0)
+                {
+                    int parent = (k - 1) >> 1;
+                    long q = heap[parent];
+                    if (p >= q) break;
+                    heap[k] = q;
+                    hpos[Place(q)] = k;
+                    k = parent;
+                }
+                heap[k] = p;
+                hpos[Place(p)] = k;
             }
-            void Down(int k)
+            // Both the distance field and A* always remove MinPos.
+            void PopMinimum()
             {
-                int p = heap[k];
+                long p = heap[--hsize];
+                if (hsize == 0) return;
+                int k = 0;
                 while (true)
                 {
-                    int c = 2 * k + 1; if (c >= hsize) break;
-                    if (c + 1 < hsize && Less(heap[c + 1], heap[c])) c++;
-                    int q = heap[c]; if (!Less(q, p)) break;
-                    heap[k] = q; hpos[q] = k; k = c;
+                    int c = 2 * k + 1;
+                    if (c >= hsize) break;
+                    if (c + 1 < hsize && heap[c + 1] < heap[c]) c++;
+                    long q = heap[c];
+                    if (q >= p) break;
+                    heap[k] = q;
+                    hpos[Place(q)] = k;
+                    k = c;
                 }
-                heap[k] = p; hpos[p] = k;
+                heap[k] = p;
+                hpos[Place(p)] = k;
             }
             /// <summary>Back to an empty list with every index at -1, for the next search. An entry that left the open list is on the
             /// closed list (`moved`), so the two lists name every tile whose index was ever set (Remove leaves the index of the last
             /// entry it takes off set: Zod's swap-remove writes it back).</summary>
             public void Clear(PArray moved)
             {
-                for (int i = 0; i < size; i++) index[list[i].x, list[i].y] = -1;
-                if (moved != null) for (int i = 0; i < moved.size; i++) index[moved.list[i].x, moved.list[i].y] = -1;
+                // Large detours touch much of the map. A sequential reset avoids two
+                // scattered writes per expanded tile. Small searches keep the sparse reset.
+                if (size + (moved?.size ?? 0) > index.Length / 8) Array.Fill(index, -1);
+                else
+                {
+                    for (int i = 0; i < size; i++) index[list[i].y * width + list[i].x] = -1;
+                    if (moved != null) for (int i = 0; i < moved.size; i++) index[moved.list[i].y * width + moved.list[i].x] = -1;
+                }
                 size = 0; hsize = 0;
             }
         }
@@ -435,8 +598,8 @@ namespace OpenZ.Sim
             while (open.size > 0)
             {
                 var current = open.list[open.MinPos];
-                open.Remove(current.x, current.y);
-                open.index[current.x, current.y] = -1;
+                open.RemoveMinimum(current.x, current.y);
+                open.index[current.y * W + current.x] = -1;
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dx = -1; dx <= 1; dx++)
                     {
@@ -446,20 +609,20 @@ namespace OpenZ.Sim
                         int cost = current.f + Gf(current, x, y, robot);
                         if (cost >= costs[x, y]) continue;
                         costs[x, y] = cost;
-                        if (open.index[x, y] < 0) open.Add(new P { x = x, y = y, f = cost });
+                        if (open.index[y * W + x] < 0) open.Add(new P { x = x, y = y, f = cost });
                         else open.LowerCost(x, y, cost);
                     }
             }
             return costs;
         }
 
-        List<(int, int)> AStar(int startPx, int startPy, int endPx, int endPy, bool isRobot, Info[,] t)
+        List<(int, int)> AStar(int startPx, int startPy, int endPx, int endPy, bool isRobot, Info[,] t, ushort[] edges = null, int heuristicWeight = 1)
         {
             int sx = startPx / 16, sy = startPy / 16, ex = endPx / 16, ey = endPy / 16;
             AmphEnds(ref sx, ref sy, ref ex, ref ey, isRobot, t);   // 1.5 DV192 amended N12b (kit sim_notes11): the Bizon's grid on a lava map: a closed end tile moves to an open one, the A* weighs the lava (Sim/ZBigTanks.Ground.cs)
             var result = new List<(int, int)>();
             if (!TileOk(sx, sy, sx, sy, isRobot, t) || !TileOk(ex, ey, ex, ey, isRobot, t)) { result.Add((endPx, endPy)); return result; }
-            if (aOpen == null || aOpen.index.GetLength(0) != W || aOpen.index.GetLength(1) != H) { aOpen = new PArray(W, H); aClosed = new PArray(W, H); }
+            if (aOpen == null || aOpen.width != W || aOpen.index.Length != W * H) { aOpen = new PArray(W, H); aClosed = new PArray(W, H); }
             else { aOpen.Clear(aClosed); aClosed.Clear(null); }                           // (what the last search left; a search that threw is cleared here too)
             var open = aOpen; var closed = aClosed;
             open.Heaped = ZWorld.PerfFastRules;                                           // 1.3 item 25: the same pops from a heap (set before the first Add)
@@ -475,18 +638,37 @@ namespace OpenZ.Sim
                 }
                 Work += open.size + 8;                                         // DV44 path budget (ZCommit.cs): counter only
                 if (cp.x == ex && cp.y == ey) break;
-                open.Remove(cp.x, cp.y); closed.Add(cp);
-                AddOpen(cp, cp.x - 1, cp.y - 1, open, closed, ex, ey, isRobot, t); AddOpen(cp, cp.x - 1, cp.y, open, closed, ex, ey, isRobot, t);
-                AddOpen(cp, cp.x - 1, cp.y + 1, open, closed, ex, ey, isRobot, t); AddOpen(cp, cp.x, cp.y - 1, open, closed, ex, ey, isRobot, t);
-                AddOpen(cp, cp.x, cp.y + 1, open, closed, ex, ey, isRobot, t); AddOpen(cp, cp.x + 1, cp.y - 1, open, closed, ex, ey, isRobot, t);
-                AddOpen(cp, cp.x + 1, cp.y, open, closed, ex, ey, isRobot, t); AddOpen(cp, cp.x + 1, cp.y + 1, open, closed, ex, ey, isRobot, t);
+                open.RemoveMinimum(cp.x, cp.y); closed.Add(cp);
+                // Use the travel preview's StepOk mask, preserving Zod's x-major insertion order.
+                int mask = edges == null ? 0 : edges[cp.y * W + cp.x];
+                if (mask == 0)
+                {
+                    mask = 1 << 9;
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            if ((dx != 0 || dy != 0) && TileOk(cp.x, cp.y, cp.x + dx, cp.y + dy, isRobot, t))
+                            {
+                                mask |= 1 << ((dy + 1) * 3 + dx + 1);
+                                AddOpen(cp, cp.x + dx, cp.y + dy, open, closed, ex, ey, t, heuristicWeight);
+                            }
+                    if (edges != null) edges[cp.y * W + cp.x] = (ushort)mask;
+                    continue;
+                }
+                if ((mask & (1 << 0)) != 0) AddOpen(cp, cp.x - 1, cp.y - 1, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 3)) != 0) AddOpen(cp, cp.x - 1, cp.y, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 6)) != 0) AddOpen(cp, cp.x - 1, cp.y + 1, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 1)) != 0) AddOpen(cp, cp.x, cp.y - 1, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 7)) != 0) AddOpen(cp, cp.x, cp.y + 1, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 2)) != 0) AddOpen(cp, cp.x + 1, cp.y - 1, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 5)) != 0) AddOpen(cp, cp.x + 1, cp.y, open, closed, ex, ey, t, heuristicWeight);
+                if ((mask & (1 << 8)) != 0) AddOpen(cp, cp.x + 1, cp.y + 1, open, closed, ex, ey, t, heuristicWeight);
             }
             var path = new List<P>();
             if (cp.x == ex && cp.y == ey)
                 while (true)
                 {
                     if (open.Heaped) path.Add(cp); else path.Insert(0, cp);       // 1.3 item 25: Add, then one Reverse below (the same list)
-                    int i = closed.index[cp.px, cp.py];                            // (a tile is on the closed list once: its index is where Zod's walk of the list finds it)
+                    int i = closed.index[cp.py * W + cp.px];
                     if (i < 0) i = closed.size; else cp = closed.list[i];
                     Work += i + 1;                                                 // DV44 path budget (ZCommit.cs): counter only (what that walk cost)
                     if (i >= closed.size) { path.Clear(); break; }
@@ -507,22 +689,22 @@ namespace OpenZ.Sim
         static int Hf(int sx, int sy, int fx, int fy) => Math.Abs(sx - fx) + Math.Abs(sy - fy);
         static int Gf(P c, int nx, int ny, Info[,] t) => c.x == nx || c.y == ny ? t[nx, ny].side : t[nx, ny].diag;
 
-        void AddOpen(P cp, int nx, int ny, PArray open, PArray closed, int ex, int ey, bool isRobot, Info[,] t)
+        void AddOpen(P cp, int nx, int ny, PArray open, PArray closed, int ex, int ey, Info[,] t, int heuristicWeight)
         {
-            if (!TileOk(cp.x, cp.y, nx, ny, isRobot, t)) return;
-            if (open.index[nx, ny] != -1) return;
-            if (closed.index[nx, ny] != -1)
+            int tile = ny * W + nx;
+            if (open.index[tile] != -1) return;
+            if (closed.index[tile] != -1)
             {
                 // Zod: `if(int i = point_index[..] != -1)` assigns the comparison (1), so it re-parents closed entry #1
                 if (closed.size > 1)
                 {
                     ref P ip = ref closed.list[1];
                     int g = Gf(cp, nx, ny, t) + cp.g;
-                    if (ip.g > g) { ip.g = g; ip.h = Hf(nx, ny, ex, ey); ip.f = ip.g + ip.h; ip.px = cp.x; ip.py = cp.y; }
+                    if (ip.g > g) { ip.g = g; ip.h = heuristicWeight * Hf(nx, ny, ex, ey); ip.f = ip.g + ip.h; ip.px = cp.x; ip.py = cp.y; }
                 }
                 return;
             }
-            var np = new P { x = nx, y = ny, g = Gf(cp, nx, ny, t) + cp.g, h = Hf(nx, ny, ex, ey), px = cp.x, py = cp.y };
+            var np = new P { x = nx, y = ny, g = Gf(cp, nx, ny, t) + cp.g, h = heuristicWeight * Hf(nx, ny, ex, ey), px = cp.x, py = cp.y };
             np.f = np.g + np.h;
             open.Add(np);
         }

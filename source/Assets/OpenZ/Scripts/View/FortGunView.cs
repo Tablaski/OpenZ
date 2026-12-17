@@ -623,7 +623,7 @@ namespace OpenZ
         void ScanCannons()
         {
             cannons.Clear(); cannonIds.Clear();
-            foreach (var o in game.World.Objects)
+            foreach (var o in game.World.UnitObjects)
             {
                 if (o.Kind != ZKind.Cannon || o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || o.Owner != Fort.Owner) continue;
                 int dx = o.LocX - Fort.LocX, dy = o.LocY - Fort.LocY;
@@ -632,7 +632,7 @@ namespace OpenZ
             // fortgun_v2: every cannon standing on a turret spot (any owner) is an obstacle for the shell arc: the bounds of each of
             // its part renderers (plinth, body, barrel: tighter than one box around a 42 deg howitzer tube), refreshed every 0.5 s
             padCannonBounds.Clear();
-            foreach (var o in game.World.Objects)
+            foreach (var o in game.World.UnitObjects)
             {
                 if (o.Kind != ZKind.Cannon || o.Destroyed) continue;
                 int dx = o.LocX - Fort.LocX, dy = o.LocY - Fort.LocY;
@@ -668,7 +668,7 @@ namespace OpenZ
         ZObject NearestInRange()
         {
             ZObject best = null; double bd = double.MaxValue;
-            foreach (var o in game.World.Objects)
+            foreach (var o in game.World.UnitObjects)
             {
                 if (!IsEnemy(o, Fort.Owner)) continue;
                 bool inRange = false;

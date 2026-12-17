@@ -12,7 +12,7 @@ namespace OpenZ
     public partial class UnitView
     {
         VehicleSlip slip;
-        int behaviorSlipRevision = -1;
+        ZBehaviorValues slipBehavior;
         bool slipFinishingForwardOrder;
         /// <summary>vehicles_nb_v1: the no-sideways-glide follower of this vehicle (null for robots / cannons / before the first frame).</summary>
         public VehicleSlip Slip => slip;
@@ -33,10 +33,10 @@ namespace OpenZ
             if (!VehicleSlip.Enabled || Obj.Kind != ZKind.Vehicle || dt <= 0f) return p;
             var behavior = Obj.Behavior;
             if (behavior != null && (behavior.On(OpenZ.Sim.ZBehaviorKey.DirectView) || behavior.On(OpenZ.Sim.ZBehaviorKey.Physical)))
-            { slip = null; slipFinishingForwardOrder = false; return p; }
-            if (behaviorSlipRevision != Obj.World.BehaviorRevision)
+            { slip = null; slipBehavior = null; slipFinishingForwardOrder = false; return p; }
+            if (slipBehavior != behavior)
             {
-                behaviorSlipRevision = Obj.World.BehaviorRevision;
+                slipBehavior = behavior;
                 var c = VehicleSlip.Of(Obj.Type);
                 if (behavior != null) c = new VehicleSlip.Chassis { type = c.type, pivot = c.pivot, rate = (float)behavior[OpenZ.Sim.ZBehaviorKey.TurnRate],
                     slipMax = (float)behavior[OpenZ.Sim.ZBehaviorKey.SlipAngle], look = c.look, stand = c.stand, lmax = c.lmax, rmin = c.rmin, tau = c.tau,
@@ -64,9 +64,11 @@ namespace OpenZ
             bool rev = hullSteer != null && hullSteer.Reversing;
             float simYaw = moving && moveDir.sqrMagnitude > 1e-6f ? Mathf.Atan2(moveDir.x, moveDir.z) * Mathf.Rad2Deg : float.NaN;
             // The sim may finish a short order while the drawn hull is still turning.
-            if (moving || Obj.Waypoints.Count > 0)
+            if (behavior == null)
+                slipFinishingForwardOrder = false;
+            else if (moving || Obj.Waypoints.Count > 0)
                 slipFinishingForwardOrder = HullSteer.DrivesForwardOnOrder(Obj);
-            bool standing = slip.Step(p.x, p.z, yaw, sim, simYaw, rev, dt, slipFinishingForwardOrder);
+            bool standing = slip.Step(p.x, p.z, yaw, sim, simYaw, rev, dt, slipFinishingForwardOrder, behavior == null);
             if (standing && slip.LagM < VehicleSlip.StandRelease)
                 slipFinishingForwardOrder = false;
             yaw = slip.Yaw;

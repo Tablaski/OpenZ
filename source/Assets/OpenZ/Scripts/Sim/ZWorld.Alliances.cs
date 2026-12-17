@@ -14,6 +14,8 @@ namespace OpenZ.Sim
         internal bool HasIndividualDefeatSequence { get; private set; }
         internal bool SkirmishAllForOne => SkirmishHasTeams && skirmishRules?.AllForOne == true && !skirmishRules.FreeForAll;
         internal bool SkirmishHasTeams { get; private set; }
+        internal int SkirmishPlayerCount { get; private set; }
+        internal int LargeMatchReviewStride { get; set; } = 1;
 
         internal void ConfigureSkirmishRules(SkirmishRules rules, int[] closed, bool replica = false, bool officialMap = false,
             string[] portfolioStartingVehicles = null)
@@ -32,7 +34,11 @@ namespace OpenZ.Sim
                 Array.Clear(rules.AiIdleSeconds, 0, rules.AiIdleSeconds.Length);
                 Array.Clear(rules.AiFactoryCapture, 0, rules.AiFactoryCapture.Length);
             }
-            HasIndividualDefeatSequence = skirmishAlliances.Length - closed.Length >= 3;
+            SkirmishPlayerCount = skirmishAlliances.Length - closed.Length;
+            // Deterministic across machines. Zod applies this only after the opening
+            // and returns to the full tactical cadence during a home emergency.
+            LargeMatchReviewStride = SkirmishPlayerCount >= 7 ? 4 : SkirmishPlayerCount >= 5 ? 2 : 1;
+            HasIndividualDefeatSequence = SkirmishPlayerCount >= 3;
             SkirmishHasTeams = Enumerable.Range(0, skirmishAlliances.Length).Where(seat => !closed.Contains(seat))
                 .GroupBy(seat => skirmishAlliances[seat]).Any(alliance => alliance.Count() > 1);
             ApplyMapFactoryTech(rules.VehicleTech, rules.RobotTech);

@@ -139,7 +139,7 @@ namespace OpenZ.Replay
                 view.root.SetActiveFast(true);
             }
             foreach (var view in historicalViews.Values) view.root.SetActiveFast(view.frame == historicalFrame);
-            if (clip.Visuals != null) historicalShots.Draw(clip.Visuals.Shots, playTick);
+            if (clip.Visuals != null) historicalShots.Draw(clip.Visuals.Shots, selectedTick);
         }
 
         float IndexDashcamPoses()
@@ -150,13 +150,13 @@ namespace OpenZ.Replay
             while (low < high)
             {
                 int mid = low + (high - low) / 2;
-                if (frames[mid].Tick <= playTick) low = mid + 1; else high = mid;
+                if (frames[mid].Tick <= selectedTick) low = mid + 1; else high = mid;
             }
             var before = low > 0 ? frames[low - 1] : null;
             var after = low < frames.Length ? frames[low] : null;
             Index(before, ref lastDashcamBefore, dashcamBefore);
             Index(after, ref lastDashcamAfter, dashcamAfter);
-            return before == null || after == null ? 0f : Mathf.Clamp01((float)((playTick - before.Tick) / (after.Tick - before.Tick)));
+            return before == null || after == null ? 0f : Mathf.Clamp01((float)((selectedTick - before.Tick) / (after.Tick - before.Tick)));
 
             static void Index(ReplayPoseFrame frame, ref ReplayPoseFrame previous, Dictionary<int, ReplayUnitPose> poses)
             {

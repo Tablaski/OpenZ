@@ -22,6 +22,8 @@ namespace OpenZ.Sim
         public bool Building;                                // BUILDING_BUILDING (else BUILDING_SELECT)
         public string CurUnit;                               // (bot, boid); null = none
         public double BInit, BFinal;
+        // AI observations must survive adjustments of build times, including zone bonuses.
+        internal int ProductionCycle { get; private set; }
         /// <summary>Robot squads and vehicles this building has built so far (the CPU's Laser mix reads it; stored cannons and
         /// the Electrobot are not counted).</summary>
         public int BuiltCount;
@@ -160,6 +162,7 @@ namespace OpenZ.Sim
             if (unit == CurUnit) return false;
             if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
             ProductionDeniedOnCapture = false;
+            ProductionCycle++;
             CurUnit = unit; Building = true; BInit = World.Time;
             RecalcBuildTime();
             if (Queue.Count == 0 && !ZWorld.FifoQueueDeviation) Queue.Add(unit);                           // the repeat copy (Zod; DV21 repeats by flag)

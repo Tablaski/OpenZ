@@ -62,8 +62,10 @@ Shader "OpenZ/TeamLit"
         _TopMin ("Plateau blend start (normal.y)", Range(0,1)) = 0.62
         _TopMax ("Plateau blend end (normal.y)", Range(0,1)) = 0.8
         _TriScale ("Triplanar horizontal scale (1/m)", Float) = 0.045
+        [HideInInspector] _OzAiSnowDrift ("Arctic drift surface", Float) = 0
         [HideInInspector] _OzAiRockV5 ("AI map V5 rock profile", Float) = 0
         [HideInInspector] _OzAiRockV5Detail ("Generated rock surface detail", Float) = 0
+        [HideInInspector] _OzV7Ledge ("Rock shelf", 2D) = "white" {}
         [HideInInspector] _OzAiV5GroundPaint ("Adjacent AI map ground", 2D) = "white" {}
         [HideInInspector] _OzAiV5GroundRect ("AI map ground UV bounds", Vector) = (0,0,0,0)
         _TriHeight ("Triplanar strata height (m per texture)", Float) = 18
@@ -152,6 +154,7 @@ Shader "OpenZ/TeamLit"
             half _Triplanar; half _TriVertical; half _TopBlend; half4 _TopColor; half _TopMin; half _TopMax;
             float _TriScale;
             float _OzAiRockV5;
+            float _OzAiSnowDrift;
             float _OzAiRockV5Detail;
             float4 _OzAiV5GroundRect;
             float _TriHeight;
@@ -343,6 +346,7 @@ Shader "OpenZ/TeamLit"
             #include "OpenZWet.hlsl"                                                // weather_l17_v1: rain wetness (globals; 0 = dry = unchanged)
             #include "OzAiTerrainV5.hlsl"
             TEXTURE2D(_OzAiV5GroundPaint);
+            TEXTURE2D(_OzV7Ledge);
             #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
             #include "OpenZRust.hlsl"
             #if defined(OZ_L10_WINTER)
@@ -586,12 +590,39 @@ Shader "OpenZ/TeamLit"
                 {
                     float3 nw = abs(normalize(i.normalWS)); float wx = pow(nw.x, 4) + 1e-3, wz = pow(nw.z, 4) + 1e-3, wy = pow(nw.y, 4);
                     float v = i.positionWS.y / _TriHeight;
+                    if (_OzAiRockV5Detail > 2.5)
+                    {
+                        // Keep the beds continuous across both projections and let
+                        // them follow broad folds in the converted cliffs.
+                        float2 plan = i.positionWS.xz;
+                        float fracture = smoothstep(.40,.63,V5Noise(plan*.116 + 19));
+                        v += .089 * (V5Noise(plan*.19 + 7) - .5)
+                           + .055 * (fracture - .5) + .014 * (V5Noise(plan*.66) - .5);
+                    }
                     float2 uvx = float2(i.positionWS.z * _TriScale, v), uvz = float2(i.positionWS.x * _TriScale, v);
                     if (_TriVertical > 0.5) { uvx = float2(v * 0.35, i.positionWS.z * _TriScale * 3.0); uvz = float2(v * 0.35, i.positionWS.x * _TriScale * 3.0); }   // columns, not layers
                     half4 tx = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvx);
                     half4 tz = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvz);
                     // flat ledges: the stratum's blurred colour at this height (side projections smeared into streaks, critic #11)
                     half4 ty = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, float2(i.positionWS.x * _TriScale, v), 5);
+                    // V7 outer ledges need a two-dimensional projection. Sampling by height alone
+                    // stretches one slice of sandstone across the whole plateau.
+                    if (_OzAiRockV5Detail > 1.5 && wy > .01)
+                    {
+                        float2 plan = i.positionWS.xz * _TriScale;
+                        float bend = V5Noise(plan * .82 + 17) - .5;
+                        float2 ledgeUV = float2(.84 * plan.x + .54 * plan.y, -.54 * plan.x + .84 * plan.y);
+                        if (_OzAiRockV5Detail > 2.5)
+                        {
+                            float2 shelf = ledgeUV * .77 + bend * .12;
+                            ty = SAMPLE_TEXTURE2D(_OzV7Ledge, sampler_BaseMap, shelf);
+                        }
+                        else
+                        {
+                            ty = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, ledgeUV * .39 + bend * .46, 5);
+                            ty = lerp(ty, SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, plan.yx * .26 - bend, 6), .49);
+                        }
+                    }
                     if (_Stylize > 0.5)
                     {
                         half4 bx = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, uvx, _DegrimeLod);
@@ -745,6 +776,14 @@ Shader "OpenZ/TeamLit"
                 }
 
                 float materialHeight = 0;
+                if (_OzAiSnowDrift > .5)
+                {
+                    float2 driftUV = float2(dot(i.positionWS.xz,float2(.19,.08)),dot(i.positionWS.xz,float2(-.12,.39)));
+                    float swell = V5Noise(driftUV);
+                    float crust = V5Noise(driftUV*2.7 + swell);
+                    albedo *= lerp(half3(.76,.84,.96),half3(1.06,1.04,1.0),saturate(1.65*swell-.31));
+                    materialHeight = .30*swell + .065*crust;
+                }
                 if (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5))
                 {
                     float pixel = max(length(ddx(i.positionWS)), length(ddy(i.positionWS)));
@@ -794,7 +833,7 @@ Shader "OpenZ/TeamLit"
                     float3 fn = normalize(cross(ddy(i.positionWS), ddx(i.positionWS)));
                     d.normalWS = dot(fn, d.normalWS) < 0 ? -fn : fn;
                 }
-                if (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5))
+                if (_OzAiSnowDrift > .5 || (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5)))
                     d.normalWS = V5Normal(d.normalWS, i.positionWS, materialHeight);
                 d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 // shadow_fix 01: receiver-side normal offset along the geometric normal (the facet normal when _FlatShade, never the normal map)

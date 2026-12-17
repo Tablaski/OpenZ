@@ -29,6 +29,87 @@ namespace OpenZ.Replay
         [DllImport("kernel32", ExactSpelling = true)]
         static extern bool FreeLibrary(IntPtr module);
 
+        // One stream per match. Feed batches from a single background writer, without a
+        // full-size uncompressed staging file or a separate Brotli dictionary per batch.
+        internal sealed class Encoder : IDisposable
+        {
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+            delegate IntPtr Create(IntPtr alloc, IntPtr free, IntPtr opaque);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+            delegate int Parameter(IntPtr state, int key, uint value);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+            delegate int Process(IntPtr state, int operation, ref UIntPtr available, ref IntPtr input,
+                ref UIntPtr room, ref IntPtr output, IntPtr total);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+            delegate int Finished(IntPtr state);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+            delegate void Destroy(IntPtr state);
+
+            readonly Stream destination;
+            readonly System.IO.Compression.BrotliStream managed;
+            readonly byte[] buffer = new byte[65536];
+            readonly Process process;
+            readonly Finished finished;
+            readonly Destroy destroy;
+            IntPtr library, state;
+
+            internal Encoder(string directory, Stream destination)
+            {
+                this.destination = destination;
+                library = Load(directory, EncoderName);
+                if (library == IntPtr.Zero)
+                {
+                    managed = new System.IO.Compression.BrotliStream(destination, System.IO.Compression.CompressionLevel.Optimal, true);
+                    return;
+                }
+                try
+                {
+                    T Function<T>(string name) where T : Delegate =>
+                        Marshal.GetDelegateForFunctionPointer<T>(GetProcAddress(library, "BrotliEncoder" + name));
+                    process = Function<Process>("CompressStream");
+                    finished = Function<Finished>("IsFinished");
+                    destroy = Function<Destroy>("DestroyInstance");
+                    state = Function<Create>("CreateInstance")(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    if (state == IntPtr.Zero || Function<Parameter>("SetParameter")(state, 1, 6) == 0)
+                        throw new IOException("Unable to initialize the Debug Brotli encoder.");
+                }
+                catch { Dispose(); throw; }
+            }
+
+            internal void Append(MemoryStream block, bool last)
+            {
+                var bytes = block.GetBuffer();
+                if (managed != null)
+                {
+                    managed.Write(bytes, 0, (int)block.Length);
+                    return;
+                }
+                var source = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                var target = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+                try
+                {
+                    var input = source.AddrOfPinnedObject();
+                    var available = (UIntPtr)(uint)block.Length;
+                    do
+                    {
+                        var output = target.AddrOfPinnedObject();
+                        var room = (UIntPtr)(uint)buffer.Length;
+                        if (process(state, last ? 2 : 0, ref available, ref input, ref room, ref output, IntPtr.Zero) == 0)
+                            throw new IOException("Debug match compression failed.");
+                        destination.Write(buffer, 0, buffer.Length - (int)room.ToUInt32());
+                    } while (available != UIntPtr.Zero || last && finished(state) == 0);
+                }
+                finally { target.Free(); source.Free(); }
+            }
+
+            public void Dispose()
+            {
+                managed?.Dispose();
+                if (state != IntPtr.Zero) { destroy(state); state = IntPtr.Zero; }
+                if (library != IntPtr.Zero) { FreeLibrary(library); library = IntPtr.Zero; }
+            }
+        }
+
         internal static bool TryCompress(string directory, byte[] input, int length, out ArraySegment<byte> packed)
         {
             packed = default;

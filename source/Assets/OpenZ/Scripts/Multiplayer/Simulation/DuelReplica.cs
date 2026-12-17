@@ -75,7 +75,7 @@ namespace OpenZ.Sim
                         Slots.Select(s => s.Name + ":" + s.Type.FullName)) + "\nworld-v2-auxiliary-motion"))).Replace("-", "");
             }
         }
-        internal static string NetworkSchema => string.Join("\n", new[] { SchemaHash, "waypoint-flags-1" }
+        internal static string NetworkSchema => string.Join("\n", new[] { SchemaHash, "waypoint-flags-1", "adaptive-music-changes-1" }
             .Concat(WaypointFields.Select(field => field.Name + ":" + field.FieldType.FullName))
             .Concat(MapObjectFields.Select(field => field.Name + ":" + field.FieldType.FullName))
             .Concat(NetworkValues<ZKind>()).Concat(NetworkValues<ZEventType>(value => value < ZEventType.IceStage)).Concat(NetworkValues<WpMode>())
@@ -195,6 +195,7 @@ namespace OpenZ.Sim
                 writer.Write(world.Time); writer.Write(world.GameOver); writer.Write((int)world.Winner); writer.Write(world.TickIndex);
                 writer.Write(world.Zones.Count); foreach (var zone in world.Zones) writer.Write((int)zone.Owner);
                 End(0);
+                Begin(); world.AdaptiveMusic.WritePresentation(writer); End(DuelDeltaCodec.AdaptiveMusicRecord);
                 if (visible == null) { Begin(); world.DuelWriteAuxiliary(writer); End(1); }
                 bool winter = world.ColdWaterMap && visible == null;
                 if (winter) CaptureWinter(world);
@@ -360,6 +361,12 @@ namespace OpenZ.Sim
             }
             if (records.TryGetValue(1, out var auxiliary))
                 using (var r = Reader(auxiliary)) world.DuelReadAuxiliary(r);
+            if (records.TryGetValue(DuelDeltaCodec.AdaptiveMusicRecord, out var music))
+                using (var r = Reader(music))
+                {
+                    world.AdaptiveMusic.ReadPresentation(r);
+                    if (r.BaseStream.Position != r.BaseStream.Length) throw new InvalidDataException("Unexpected music data.");
+                }
             if (!records.TryGetValue(0, out var clock)) return;
             using (var r = Reader(clock))
             {
@@ -369,6 +376,7 @@ namespace OpenZ.Sim
                 int count = r.ReadInt32();
                 if (count != world.Zones.Count) throw new InvalidDataException("Different maps.");
                 foreach (var z in world.Zones) z.Owner = (Team)r.ReadInt32();
+                if (r.BaseStream.Position != r.BaseStream.Length) throw new InvalidDataException("Unexpected world clock data.");
                 world.DuelReplicaClock(time, ended, winner, tick);
                 if (world.IceLive) world.DuelAdvanceIceClock(tick);
             }

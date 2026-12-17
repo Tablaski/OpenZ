@@ -12,68 +12,67 @@ namespace OpenZ.Replay
         readonly Dictionary<string, int> texts = new(StringComparer.Ordinal);
         readonly Dictionary<int[], int> routes = new(new RouteComparer());
 
-        DebugTimelineCodec(Stream stream) => writer = new BinaryWriter(stream, Encoding.UTF8, true);
+        readonly MemoryStream data = new();
+        Dictionary<int, DebugUnit> previous = new(), current = new();
+        readonly List<(DebugUnit Current, DebugUnit Previous, uint Mask)> deltas = new();
+        readonly List<int> removed = new();
+        long lastTick;
+        int[] territories;
+        int count;
 
-        internal static void Write(Stream stream, DebugFrame[] frames)
+        internal DebugTimelineCodec() => writer = new BinaryWriter(data, Encoding.UTF8, true);
+
+        // Deltas and dictionaries span all blocks. Only the encoded bytes are drained.
+        internal void Drain(BinaryWriter block)
         {
-            var codec = new DebugTimelineCodec(stream);
-            using (codec.writer) codec.WriteFrames(frames);
+            block.Write((byte)1);
+            block.Write((int)data.Length);
+            data.WriteTo(block.BaseStream);
+            data.SetLength(0);
         }
 
-        void WriteFrames(DebugFrame[] frames)
+        internal int Count => count;
+
+        internal void Append(DebugFrame frame)
         {
-            writer.Write(0x54445A4Fu); // OZDT
-            writer.Write((byte)3);
-            WriteUnsigned((uint)frames.Length);
-            var previous = new Dictionary<int, DebugUnit>();
-            var current = new Dictionary<int, DebugUnit>();
-            var deltas = new List<(DebugUnit Current, DebugUnit Previous, uint Mask)>();
-            var removed = new List<int>();
-            long lastTick = 0;
-            int[] territories = null;
-            for (int i = 0; i < frames.Length; i++)
+            count++;
+            WriteUnsigned((ulong)(frame.tick - lastTick));
+            lastTick = frame.tick;
+            writer.Write(frame.gameTime);
+            current.Clear();
+            deltas.Clear();
+            foreach (var unit in frame.objects)
             {
-                var frame = frames[i];
-                WriteUnsigned((ulong)(frame.tick - lastTick));
-                lastTick = frame.tick;
-                writer.Write(frame.gameTime);
-
-                current.Clear();
-                deltas.Clear();
-                foreach (var unit in frame.objects)
-                {
-                    current.Add(unit.id, unit);
-                    previous.TryGetValue(unit.id, out var baseline);
-                    if (ReferenceEquals(unit, baseline)) continue;
-                    uint mask = baseline == null ? AllFields : Changes(unit, baseline);
-                    if (mask != 0) deltas.Add((unit, baseline, mask));
-                }
-
-                removed.Clear();
-                foreach (int id in previous.Keys)
-                    if (!current.ContainsKey(id)) removed.Add(id);
-                WriteUnsigned((uint)removed.Count);
-                foreach (int id in removed) WriteSigned(id);
-                WriteUnsigned((uint)deltas.Count);
-                int lastId = 0;
-                foreach (var delta in deltas)
-                {
-                    WriteSigned((long)delta.Current.id - lastId);
-                    lastId = delta.Current.id;
-                    WriteUnsigned(delta.Mask);
-                    WriteUnit(delta.Current, delta.Previous, delta.Mask);
-                }
-                bool changed = territories == null || !ReferenceEquals(territories, frame.territoryOwners) &&
-                    !territories.AsSpan().SequenceEqual(frame.territoryOwners);
-                writer.Write(changed);
-                if (changed)
-                {
-                    territories = frame.territoryOwners;
-                    WriteUnsigned((uint)territories.Length);
-                    foreach (int owner in territories) WriteSigned(owner);
-                }
-                (previous, current) = (current, previous);
+                current.Add(unit.id, unit);
+                previous.TryGetValue(unit.id, out var baseline);
+                if (ReferenceEquals(unit, baseline)) continue;
+                uint mask = baseline == null ? AllFields : Changes(unit, baseline);
+                if (mask != 0) deltas.Add((unit, baseline, mask));
             }
+            removed.Clear();
+            foreach (int id in previous.Keys)
+                if (!current.ContainsKey(id)) removed.Add(id);
+            WriteUnsigned((uint)removed.Count);
+            foreach (int id in removed) WriteSigned(id);
+            WriteUnsigned((uint)deltas.Count);
+            int lastId = 0;
+            foreach (var delta in deltas)
+            {
+                WriteSigned((long)delta.Current.id - lastId);
+                lastId = delta.Current.id;
+                WriteUnsigned(delta.Mask);
+                WriteUnit(delta.Current, delta.Previous, delta.Mask);
+            }
+            bool changed = territories == null || !ReferenceEquals(territories, frame.territoryOwners) &&
+                !territories.AsSpan().SequenceEqual(frame.territoryOwners);
+            writer.Write(changed);
+            if (changed)
+            {
+                territories = frame.territoryOwners;
+                WriteUnsigned((uint)territories.Length);
+                foreach (int owner in territories) WriteSigned(owner);
+            }
+            (previous, current) = (current, previous);
         }
 
         static uint Changes(DebugUnit value, DebugUnit prior)

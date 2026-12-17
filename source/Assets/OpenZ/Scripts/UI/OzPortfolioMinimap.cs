@@ -140,7 +140,15 @@ namespace OpenZ
                 if (site.Kind == Marker.Rock)
                 {
                     var stone = Shift(palette[3], (Noise(site.Item.x, site.Item.y) - 128) / 9);
-                    raster.Glyph(site.Kind, (int)(site.X * scale), (int)(site.Y * scale), scale, stone);
+                    // Small previews have too few pixels for the seven-pixel
+                    // glyph. Keep a dark edge so walls remain visible on sand.
+                    if (scale < 7)
+                    {
+                        int x = site.Item.x * scale, y = (site.Item.y + 2) * scale;
+                        raster.Box(x, y, scale, scale, Ink);
+                        raster.Box(x, y, scale - 1, scale - 1, stone);
+                    }
+                    else raster.Glyph(site.Kind, (int)(site.X * scale), (int)(site.Y * scale), scale, stone);
                 }
             for (int y = 0; y < map.height; y++)
             for (int x = 0; x < map.width; x++)

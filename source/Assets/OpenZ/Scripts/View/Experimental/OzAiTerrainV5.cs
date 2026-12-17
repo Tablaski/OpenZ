@@ -8,6 +8,11 @@ namespace OpenZ.Experimental
     {
         public static readonly bool Active = Array.IndexOf(Environment.GetCommandLineArgs(), "-oz-ai-maps-v4") < 0;
         public static readonly bool ArcticV6 = Enabled("-oz-ai-arctic-v5");
+        public static readonly bool JungleV7 = !Enabled("-oz-ai-jungle-v7");
+        static readonly bool BiomesV7 = Enabled("-oz-ai-maps-no-v7");
+        public static bool ForV7(string world) =>
+            world == "jungle" ? BiomesV7 || JungleV7 :
+            BiomesV7 && (world != "arctic" || ArcticV6) && OzAiTerrainV4.Profile(world) > 0;
 
         public static readonly bool BiomeAmbience = Enabled("-oz-ai-maps-no-biome-ambience");
         public static readonly bool CityStorms = Enabled("-oz-ai-maps-no-city-storms");
@@ -16,6 +21,78 @@ namespace OpenZ.Experimental
         public static readonly bool RopeSway = Enabled("-oz-ai-maps-no-rope-sway");
 
         static bool Enabled(string disableFlag) => Array.IndexOf(Environment.GetCommandLineArgs(), disableFlag) < 0;
+
+        // Some native crossings are baked into the tile art and never appear
+        // in the building list. They carry traffic but cannot take damage.
+        internal readonly struct FixedCrossing
+        {
+            public readonly int x, y, tiles;
+            public readonly bool vertical;
+            public FixedCrossing(int x, int y, int tiles, bool vertical)
+            {
+                this.x = x; this.y = y; this.tiles = tiles; this.vertical = vertical;
+            }
+            public string Name => $"FixedRoad_{x}_{y}";
+            public int CenterX => 2 * x + (vertical ? 4 : tiles);
+            public int CenterZ => 2 * y + (vertical ? tiles : 4);
+            public OzAiTerrainV4.Bridge Envelope => new OzAiTerrainV4.Bridge(2*x, 2*y, 2*tiles, vertical);
+        }
+
+        internal static FixedCrossing[] FixedCrossings(ZMapData map)
+        {
+            bool desert = map.planet == "desert";
+            if ((!desert && map.planet != "city" && map.planet != "arctic") || map.tiles == null || map.tiles.Length != map.width * map.height)
+                return Array.Empty<FixedCrossing>();
+            var uprightEnds = desert ? (365,368,445,448) : map.planet == "city" ? (376,379,474,477) : (260,262,340,342);
+            var horizontalEnds = desert ? (390,450,394,454) : map.planet == "city" ? (400,460,404,464) : (176,195,179,199);
+            var result = new System.Collections.Generic.List<FixedCrossing>();
+            int w = map.width, h = map.height;
+            // The four terminal rail tiles are biome-specific. Repeated middle
+            // plates can vary, but both blocked rails must flank two road lanes.
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int start = y*w+x;
+                bool vertical = map.tiles[start] == uprightEnds.Item1;
+                if (!vertical && map.tiles[start] != horizontalEnds.Item1) continue;
+                if (vertical ? x+3 >= w : y+3 >= h) continue;
+                int across = vertical ? 1 : w, step = vertical ? w : 1;
+                var (_, firstRight, lastLeft, lastRight) = vertical ? uprightEnds : horizontalEnds;
+                if (map.tiles[start+3*across] != firstRight) continue;
+                // Desert art includes a fifth shadow strip. On horizontal spans
+                // the blocked edge moves onto that strip below the middle panels.
+                int farBank = desert ? 5 : 4;
+                bool water = false;
+                for (int j = 0; j < (vertical ? h-y : w-x); j++)
+                {
+                    int i = start+j*step;
+                    bool shadowRail = desert && !vertical && y+4<h && map.tiles[i+3*w] == 452 &&
+                        map.tiles[i+4*w] == 472 && map.classes[i+4*w] == (int)ZClass.Impassable;
+                    if (map.classes[i] != (int)ZClass.Impassable || (!shadowRail && map.classes[i+3*across] != (int)ZClass.Impassable) ||
+                        map.classes[i+across] != (int)ZClass.Road || map.classes[i+2*across] != (int)ZClass.Road) break;
+                    if (map.tiles[i] == lastLeft && map.tiles[i+3*across] == lastRight)
+                    {
+                        if (j < 4 || !water) break;
+                        int right = x+(vertical ? 4 : j+1), bottom = y+(vertical ? j+1 : 4);
+                        bool placed = false;
+                        foreach (var obj in map.objects)
+                        {
+                            bool upright = obj.kind == "building:bridge_vert";
+                            if (!upright && obj.kind != "building:bridge_horz") continue;
+                            int length = 5+(obj.extra_links < 100 ? obj.extra_links : 0);
+                            if (obj.x < right && obj.y < bottom && obj.x+(upright ? 4 : length) > x &&
+                                obj.y+(upright ? length : 4) > y) { placed = true; break; }
+                        }
+                        if (!placed) result.Add(new FixedCrossing(x,y,j+1,vertical));
+                        break;
+                    }
+                    bool Wet(int n) => map.classes[n] == (int)ZClass.Water || map.classes[n] == (int)ZClass.DeepWater;
+                    if (j > 0 && (vertical ? x > 0 && x+farBank < w : y > 0 && y+farBank < h) &&
+                        Wet(i-across) && Wet(i+farBank*across)) water = true;
+                }
+            }
+            return result.ToArray();
+        }
 
         // Fractured-ice artwork in the Arctic atlas. These identifiers carry no movement rule.
         public static bool ArcticIceArt(int tile) => tile is >= 246 and <= 248 or >= 264 and <= 268 or 284 or 285 or 288 or 289

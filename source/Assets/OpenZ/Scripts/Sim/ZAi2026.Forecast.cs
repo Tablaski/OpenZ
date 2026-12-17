@@ -14,6 +14,28 @@ namespace OpenZ.Sim
         readonly Dictionary<int, (Team Owner, string Type, double Time)> observedDepartures = new();
         readonly int[] enemyProductionSlots = new int[(int)Team.Black + 1];
         bool observedOpening;
+        double enemyProductionObservedAt;
+        readonly Dictionary<(int Factory, Team Owner, int StartX, int StartY, ZUnitSettings Stats, int X, int Y), double> forecastTravel = new();
+        bool temporaryForecastGrid;
+        int forecastPathVersion;
+        long forecastTick = -1;
+        bool productionObservationChanged;
+
+        void BeginForecastCycle()
+        {
+            if (world.Path.Version != forecastPathVersion)
+            {
+                forecastTravel.Clear();
+                forecastPathVersion = world.Path.Version;
+                forecastTick = -1;
+            }
+            if (forecastTick == world.TickIndex) return;
+            frontForecasts.Clear();
+            forecastTick = world.TickIndex;
+        }
+
+        double TimeUntilReady(EnemyReinforcement entry) =>
+            entry.Time - (world.Time - enemyProductionObservedAt);
 
         readonly struct EnemyReinforcement
         {
@@ -53,6 +75,13 @@ namespace OpenZ.Sim
 
         void RefreshEnemyProduction()
         {
+            productionObservationChanged = false;
+            // Readiness and composition change more often than travel geometry. Only retain
+            // ordinary grid estimates across observations, never a team's temporary view.
+            temporaryForecastGrid |= world.FogRockTiles(team) != null || world.Path.HasRepairedBridgePreview;
+            if (temporaryForecastGrid || forecastTravel.Count >= 4096) forecastTravel.Clear();
+            temporaryForecastGrid = false;
+            enemyProductionObservedAt = world.Time;
             reinforcements.Clear();
             frontForecasts.Clear();
             Array.Clear(enemyOutputByDeadline, 0, enemyOutputByDeadline.Length);
@@ -61,7 +90,7 @@ namespace OpenZ.Sim
 
             if (level == ZBotDifficulty.Zod)
             {
-                foreach (var factory in world.Objects)
+                foreach (var factory in world.ServerActors())
                 {
                     if (!factory.IsProducer || !Alive(factory) || factory.Owner == Team.Neutral ||
                         world.AreAllied(team, factory.Owner)) continue;
@@ -206,6 +235,8 @@ namespace OpenZ.Sim
 
         internal FrontForecast ReinforcementsAt(ZObject flag)
         {
+            using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiProduction);
+            BeginForecastCycle();
             if (frontForecasts.TryGetValue(flag.Id, out var known)) return known;
             double near = 0, soon = 0, later = 0, first = double.PositiveInfinity;
             double priority = 0, leadAt = double.PositiveInfinity;
@@ -233,13 +264,19 @@ namespace OpenZ.Sim
 
         bool ForecastContact(EnemyReinforcement entry, ZObject front, out double arrival, out double power)
         {
-            long dx = (long)front.CenterX - entry.X, dy = (long)front.CenterY - entry.Y;
-            double travel = Math.Max(0, Math.Sqrt(dx * dx + dy * dy) - entry.Stats.attack_radius * .65) /
-                Math.Max(1, entry.Stats.move_speed);
-            arrival = entry.Time + travel * 1.25;
+            BeginForecastCycle();
+            var key = (entry.Factory, entry.Owner, entry.X, entry.Y, entry.Stats, front.CenterX, front.CenterY);
+            if (!forecastTravel.TryGetValue(key, out double travel))
+            {
+                temporaryForecastGrid |= world.FogRockTiles(team) != null || world.Path.HasRepairedBridgePreview;
+                var unit = ProducedRouteUnit(entry.Owner, entry.Stats, entry.X, entry.Y);
+                var route = TimedRouteFrom(unit, entry.X, entry.Y, front.CenterX, front.CenterY, boarding: true);
+                travel = RouteTimeWithin(unit, route, front.CenterX, front.CenterY, entry.Stats.attack_radius);
+                forecastTravel.Add(key, travel);
+            }
+            arrival = Math.Max(0, TimeUntilReady(entry) + travel);
             power = entry.Power / (1 + travel / 40);
-            return arrival <= ForecastHorizon &&
-                world.Path.InSameRegion(entry.X, entry.Y, front.CenterX, front.CenterY, ZBuildLists.IsRobot(entry.Stats.name));
+            return arrival <= ForecastHorizon;
         }
     }
 }

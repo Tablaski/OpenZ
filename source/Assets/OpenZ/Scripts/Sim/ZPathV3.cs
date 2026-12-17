@@ -389,7 +389,7 @@ namespace OpenZ.Sim
         /// px, no head-on reason) is Zod's path; 131072 a group order with DV44's spots gets no one-way live term; 262144 HandbackTight without
         /// 1-tile squeezes and DV44's own short lanes; 524288 the DV47 live hand-off only at a passage, a zone or a lane (HandbackTight);
         /// 2097152 + 4194304 DV44's one-tile lanes at a <= 2-tile passage (not a squeeze) leave the layer's list while only zoned units
-        /// without a head-on reason are at it (OneWayLiveAt, TestLaneAnyLive); 8388608 a squad goes onto a bridge / water / gate zone as one
+        /// without a head-on reason are at it (GatherLaneTraffic, TestLaneAnyLive); 8388608 a squad goes onto a bridge / water / gate zone as one
         /// (its leader's way within StaticSquadLook px); 16777216 (not adopted) the one-way live term decided at the order (OrderLiveStart);
         /// 33554432 a group order through a passage keeps the live rules in tight places only (not on the whole order); 67108864 (not
         /// adopted) the one-way term spread only to the squad members in a tight place; 134217728 a unit on Zod's factory / repair exit
@@ -603,37 +603,64 @@ namespace OpenZ.Sim
 
         // ------------------------------------------------------------------ review round 2 (issue 3): DV44's short lanes step aside where the live rules run
         List<ZLane> laneMaster = new List<ZLane>(); bool[] laneHidden = new bool[0]; int laneMasterBuild = -1;
-        bool[] laneAtPass = new bool[0]; int laneAtPassBuild = int.MinValue;
+        bool[] laneAtPass = Array.Empty<bool>();
+        int laneAtPassBuild = -1, laneAtPassZone = -1;
+        readonly List<int> shortLaneIndices = new List<int>();
         /// <summary>Review round 3 (R4 2097152): a DV44 one-tile-long lane whose corridor or keep-clear area holds or touches (1 tile) a passage
         /// tile of walkable width <= 2 (robot grid): the live layer has no lane there, and the units going through run the live rules - the lane
         /// is not in the layer's list (for everybody, for good: static, no switching).</summary>
         /// <summary>Review round 3 (R4 4194304): a unit with the one-way live term (zwhy 128) is within 3 tiles of the lane's keep-clear area and
         /// no unit outside the zones (DV44's rules) stands in it + 1 tile: the passage carries one-way live traffic now.</summary>
         internal static bool TestLaneAnyLive = true;
-        readonly List<ZObject> shortLaneTraffic = new List<ZObject>();
-        bool OneWayLiveAt(ZLane L)
+        // Index static lane bounds once. Both traffic rules are order independent:
+        // any veto wins, otherwise one qualifying unit is sufficient.
+        List<int>[] trafficLanes;
+        byte[] laneTraffic;
+        const byte LiveTraffic = 1, VetoTraffic = 2;
+
+        void IndexTrafficLanes()
         {
-            bool live = false;
-            // The hash was built at the start of this tick. No unit positions change before lane synchronization.
-            InTrafficCells(L.KX0 - 48, L.KY0 - 48, L.KX1 + 48, L.KY1 + 48, shortLaneTraffic);
-            foreach (var u in shortLaneTraffic)
+            trafficLanes = new List<int>[cells.Length];
+            laneTraffic = new byte[laneMaster.Count];
+            for (int i = 0; i < laneMaster.Count; i++)
             {
-                if (!u.IsMobile) continue;
-                int x = u.CenterX, y = u.CenterY;
-                if (x >= L.KX0 - 48 && x < L.KX1 + 48 && y >= L.KY0 - 48 && y < L.KY1 + 48)
+                if (!laneAtPass[i]) continue;
+                var lane = laneMaster[i];
+                int first = CellOf(lane.KX0 - 48, lane.KY0 - 48);
+                int last = CellOf(lane.KX1 + 47, lane.KY1 + 47);
+                for (int y = first / gw; y <= last / gw; y++)
+                    for (int x = first % gw; x <= last % gw; x++)
+                        (trafficLanes[y * gw + x] ??= new List<int>()).Add(i);
+            }
+        }
+
+        void GatherLaneTraffic()
+        {
+            Array.Clear(laneTraffic, 0, laneTraffic.Length);
+            foreach (int cell in occupiedCells)
+            {
+                var lanes = trafficLanes[cell];
+                if (lanes == null) continue;
+                foreach (var u in cells[cell])
                 {
-                    bool inK = x >= L.KX0 - 16 && x < L.KX1 + 16 && y >= L.KY0 - 16 && y < L.KY1 + 16;
-                    if (TestLaneAnyLive)
-                    {                                                                    // (A/B: any zoned unit without a head-on reason; one with one keeps the lane)
-                        if (u.PC.zoned && W.Time - u.PC.headLast > ZonedHold + 1e-6) live = true;
-                        else if (u.PC.zoned) return false;
-                        else if (inK) return false;
+                    if (!u.IsMobile) continue;
+                    int x = u.CenterX, y = u.CenterY;
+                    foreach (int i in lanes)
+                    {
+                        if (laneTraffic[i] == VetoTraffic) continue;
+                        var L = laneMaster[i];
+                        if (x < L.KX0 - 48 || x >= L.KX1 + 48 || y < L.KY0 - 48 || y >= L.KY1 + 48) continue;
+                        if (u.PC.zoned)
+                        {
+                            if (TestLaneAnyLive)
+                                laneTraffic[i] = W.Time - u.PC.headLast > ZonedHold + 1e-6 ? LiveTraffic : VetoTraffic;
+                            else if ((u.PC.zwhy & 128) != 0) laneTraffic[i] = LiveTraffic;
+                        }
+                        else if (x >= L.KX0 - 16 && x < L.KX1 + 16 && y >= L.KY0 - 16 && y < L.KY1 + 16)
+                            laneTraffic[i] = VetoTraffic;
                     }
-                    else if (u.PC.zoned && (u.PC.zwhy & 128) != 0) live = true;
-                    else if (inK && !u.PC.zoned) return false;
                 }
             }
-            return live;
         }
         bool ShortLaneAtPassage(ZLane L)
         {
@@ -655,18 +682,26 @@ namespace OpenZ.Sim
             if (laneMasterBuild != lanesBuilds)
             {
                 laneMaster = new List<ZLane>(Lanes); laneHidden = new bool[laneMaster.Count]; laneMasterBuild = lanesBuilds;
+                shortLaneIndices.Clear();
+                for (int i = 0; i < laneMaster.Count; i++)
+                    if (laneMaster[i].Short) shortLaneIndices.Add(i);
             }
             if (!hide || !(R2(256) || R4(2097152))) return;
             bool changed = false;
-            if (R4(2097152) && laneAtPassBuild != laneMasterBuild + zVersion * 7919)
-            {                                                                            // review round 3: which DV44 short lanes lie at a <= 2-tile passage (static per build)
-                laneAtPassBuild = laneMasterBuild + zVersion * 7919; laneAtPass = new bool[laneMaster.Count];
-                for (int i = 0; i < laneMaster.Count; i++) laneAtPass[i] = laneMaster[i].Short && ShortLaneAtPassage(laneMaster[i]);
+            bool passages = R4(2097152), checkTraffic = R4(4194304);
+            if (passages && (laneAtPassBuild != laneMasterBuild || laneAtPassZone != ZoneBuilds))
+            {
+                laneAtPassBuild = laneMasterBuild;
+                laneAtPassZone = ZoneBuilds;
+                laneAtPass = new bool[laneMaster.Count];
+                foreach (int i in shortLaneIndices) laneAtPass[i] = ShortLaneAtPassage(laneMaster[i]);
+                IndexTrafficLanes();
             }
-            for (int i = 0; i < laneMaster.Count; i++)
+            if (passages && checkTraffic) GatherLaneTraffic();
+            foreach (int i in shortLaneIndices)
             {
                 var L = laneMaster[i];
-                bool h = L.Short && ((R2(256) && LaneLive(L)) || (R4(2097152) && laneAtPass[i] && (!R4(4194304) || OneWayLiveAt(L))));   // (review round 3: no DV44 short lane at a passage while one-way live traffic uses it - the live layer has none there)
+                bool h = (R2(256) && LaneLive(L)) || (passages && laneAtPass[i] && (!checkTraffic || laneTraffic[i] == LiveTraffic));
                 if (h == laneHidden[i]) continue;
                 laneHidden[i] = h; changed = true;
                 if (!h) { L.waitSince[0] = L.waitSince[1] = -1; L.waited[0] = L.waited[1] = false; }
@@ -908,8 +943,8 @@ namespace OpenZ.Sim
         void EnsureZoneMap()
         {
             var pf = W.Path;
-            using var gridKindHold = pf.Kind(ZPathFinder.GridZod);   // 1.5 DV192 / DV193 (kit sim_notes11): the zones are shared: Zod's grids
             if (zR != null && zVersion == pf.Version && zLanes == lanesVersion) return;     // (rebuilt with the lanes: EnsureLanes runs first in BeginTick)
+            using var gridKindHold = pf.Kind(ZPathFinder.GridZod);   // 1.5 DV192 / DV193 (kit sim_notes11): the zones are shared: Zod's grids
             zVersion = pf.Version; zLanes = lanesVersion; ZoneBuilds++;
             double[] oldAct = null;
             if (R3(16384) && nComp != null && nActive != null && nComp.Length == pf.W * pf.H)
@@ -927,13 +962,15 @@ namespace OpenZ.Sim
             if (zR == null || zR.Length != n) { zR = new byte[n]; zV = new byte[n]; ztight = new bool[n]; }
             else { Array.Clear(zR, 0, n); Array.Clear(zV, 0, n); Array.Clear(ztight, 0, n); }
             var inR = new bool[n]; var inV = new bool[n];
-            bool TP(int x, int y, bool robot) => x >= 0 && y >= 0 && x < zw && y < zh && pf.TilePassableGrid(x, y, robot, false);
+            var walkable = pf.ScanPassability(true, false, ref zoneRobotTiles);
+            var vehicles = pf.ScanFootprints(false, false, ref zoneVehicleTiles);
             void Mark(bool[] inner, byte[] zm, int x, int y, byte bit) { if (x < 0 || y < 0 || x >= zw || y >= zh) return; int k = y * zw + x; inner[k] = true; zm[k] |= bit; }
             void MarkBoth(int x, int y, byte bit) { Mark(inR, zR, x, y, bit); Mark(inV, zV, x, y, bit); }
             // DV47's tight places (as in round 1): every free run across of at most NarrowRun tiles (robot grid; a soft blocker counts as free:
             // a passage debris closes is still a passage) and one-tile diagonal squeezes, grown; every lane's keep-clear area + 1 (where units queue)
             BuildSoftTiles();
-            bool TPt(int x, int y) => TP(x, y, true) || (x >= 0 && y >= 0 && x < zw && y < zh && softTiles.Contains(y * zw + x));
+            bool TPt(int x, int y) => x >= 0 && y >= 0 && x < zw && y < zh &&
+                (walkable[y * zw + x] || softTiles.Contains(y * zw + x));
             {
                 var narrow = new bool[n];
                 for (int y = 0; y < zh; y++)
@@ -966,7 +1003,7 @@ namespace OpenZ.Sim
             var run1 = new bool[n];
             if ((TestZoneKinds & 4) != 0)
             {
-                var pr = Passages(true, run1); var pv = Passages(false, null);
+                var pr = Passages(true, run1, walkable); var pv = Passages(false, null, vehicles);
                 var pass = new bool[n];
                 for (int y = 0; y < zh; y++)
                     for (int x = 0; x < zw; x++)
@@ -976,9 +1013,9 @@ namespace OpenZ.Sim
                         if (pv[y * zw + x]) for (int j = y - NarrowGrow; j <= y + 1 + NarrowGrow; j++) for (int i = x - NarrowGrow; i <= x + 1 + NarrowGrow; i++)   // (the footprint's 4 tiles: a vehicle's centre tile is its lower-right one)
                         { if (TestNarrowStatic) Mark(inV, zV, i, j, ZNarrowBit); else if (i >= 0 && j >= 0 && i < zw && j < zh) { zV[j * zw + i] |= ZNarrowBit; pass[j * zw + i] = true; } }
                     }
-                BuildPassages(pass);
+                BuildPassages(pass, walkable);
             }
-            else BuildPassages(new bool[n]);
+            else BuildPassages(new bool[n], walkable);
             if (oldAct != null)
             {                                                                            // (old active passage tiles that are no passage now: the ghost)
                 ghostTiles.Clear();
@@ -1013,8 +1050,8 @@ namespace OpenZ.Sim
             var map = W.Map;
             if ((TestZoneKinds & 8) != 0)
             {
-                bool Wat(int x, int y) => x >= 0 && y >= 0 && x < zw && y < zh && map.ClassAt(x, y) == ZClass.Water && pf.TilePassable(x, y, true);
-                bool Dry(int x, int y) => x >= 0 && y >= 0 && x < zw && y < zh && map.ClassAt(x, y) != ZClass.Water && pf.TilePassable(x, y, true);
+                bool Wat(int x, int y) => x >= 0 && y >= 0 && x < zw && y < zh && walkable[y * zw + x] && map.ClassAt(x, y) == ZClass.Water;
+                bool Dry(int x, int y) => x >= 0 && y >= 0 && x < zw && y < zh && walkable[y * zw + x] && map.ClassAt(x, y) != ZClass.Water;
                 var crow = new bool[n]; var ccol = new bool[n]; var cross = new bool[n];
                 for (int y = 0; y < zh; y++)
                     for (int x = 0; x < zw;)
@@ -1070,9 +1107,9 @@ namespace OpenZ.Sim
                 for (int x = 0; x < zw; x++)
                 {
                     int k = y * zw + x;
-                    if (TP(x, y, false) && TP(x + 1, y, false) && TP(x, y + 1, false) && TP(x + 1, y + 1, false))
+                    if (vehicles[k])
                     { walkV++; if ((zV[(y + 1) * zw + x + 1] & ZInner) != 0) inzV++; }        // (a vehicle at this footprint: its centre tile)
-                    if (!pf.TilePassable(x, y, true)) continue;
+                    if (!walkable[k]) continue;
                     walk++; byte b = zR[k];
                     if ((b & ZInner) == 0) { if (nComp[k] >= 0) na++; continue; }
                     if (nComp[k] >= 0) na++;
@@ -1135,9 +1172,9 @@ namespace OpenZ.Sim
 
         /// <summary>The passage tiles (either grid's bottleneck positions) as 8-connected components; every walkable tile within
         /// max(NarrowSense, NarrowReach + ZoneExitGrow) steps of one gets its distance and that passage (multi-source walk on the robot grid).</summary>
-        void BuildPassages(bool[] pass)
+        void BuildPassages(bool[] pass, bool[] walkable)
         {
-            int n = zw * zh; var pf = W.Path;
+            int n = zw * zh;
             if (!OptimizePassageRebuilds || nComp == null || nComp.Length != n)
             {
                 nComp = new int[n]; nDist = new int[n]; nNear = new int[n];
@@ -1172,7 +1209,7 @@ namespace OpenZ.Sim
                 {
                     int nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= zw || ny >= zh) continue;
                     int nk = ny * zw + nx;
-                    if (nDist[nk] <= nDist[k] + 1 || !pf.TilePassableGrid(nx, ny, true, false)) continue;   // (walkable tiles only: across a wall is not near)
+                    if (nDist[nk] <= nDist[k] + 1 || !walkable[nk]) continue;   // (walkable tiles only: across a wall is not near)
                     nDist[nk] = nDist[k] + 1; nNear[nk] = nNear[k]; q.Add(nk);
                 }
             }
@@ -1209,7 +1246,7 @@ namespace OpenZ.Sim
                     {
                         int nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= zw || ny >= zh) continue;
                         int nk = ny * zw + nx;
-                        if (seenAt[nk] == stamp || !pf.TilePassableGrid(nx, ny, true, false)) continue;
+                        if (seenAt[nk] == stamp || !walkable[nk]) continue;
                         seenAt[nk] = stamp; dist[nk] = dist[k] + 1; bq.Add(nk);
                     }
                 }
@@ -1284,20 +1321,24 @@ namespace OpenZ.Sim
 
         void Band(bool[] inner, byte[] zm)
         {
+            // Only inner tiles can contribute a band. Expand from those seeds instead
+            // of scanning the full neighbourhood of every empty tile on the map.
             for (int y = 0; y < zh; y++)
                 for (int x = 0; x < zw; x++)
                 {
                     int k = y * zw + x;
-                    if (inner[k]) { zm[k] |= ZInner; continue; }
-                    bool near = false;
-                    for (int j = Math.Max(0, y - ZoneExitGrow); j <= Math.Min(zh - 1, y + ZoneExitGrow) && !near; j++)
-                        for (int i = Math.Max(0, x - ZoneExitGrow); i <= Math.Min(zw - 1, x + ZoneExitGrow); i++) if (inner[j * zw + i]) { near = true; break; }
-                    if (near) zm[k] |= ZOuter;
+                    if (!inner[k]) continue;
+                    zm[k] |= ZInner;
+                    int left = Math.Max(0, x - ZoneExitGrow), right = Math.Min(zw - 1, x + ZoneExitGrow);
+                    int bottom = Math.Min(zh - 1, y + ZoneExitGrow);
+                    for (int j = Math.Max(0, y - ZoneExitGrow); j <= bottom; j++)
+                        for (int i = j * zw + left, end = j * zw + right; i <= end; i++)
+                            if (!inner[i]) zm[i] |= ZOuter;
                 }
         }
 
         int[] pSeen; int pStamp; readonly List<int> pQueue = new List<int>(); readonly List<int> pNext = new List<int>();
-        bool[] passageFootprint;
+        bool[] zoneRobotTiles, zoneVehicleTiles;
         PassageDetours robotDetours, vehicleDetours;
         // Deterministic reference path for the headless comparison.
         internal bool OptimizePassageRebuilds { get; set; } = true;
@@ -1370,20 +1411,9 @@ namespace OpenZ.Sim
         /// before and right after it in the passage's direction), with no way round it within DetourMax steps (8 directions, no corner
         /// cutting, the run itself closed). A gap between two loose rocks is no bottleneck (a few steps round); a gap between a cliff and a
         /// rock mass, an opening in a rock wall, a 2-3 tile vehicle corridor is.</summary>
-        bool[] Passages(bool robot, bool[] run1)
+        bool[] Passages(bool robot, bool[] run1, bool[] f)
         {
-            var pf = W.Path; int n = zw * zh;
-            bool[] f;
-            if (OptimizePassageRebuilds)
-            {
-                if (passageFootprint == null || passageFootprint.Length != n) passageFootprint = new bool[n];
-                f = passageFootprint;
-            }
-            else f = new bool[n];
-            for (int y = 0; y < zh; y++)
-                for (int x = 0; x < zw; x++)
-                    f[y * zw + x] = robot ? pf.TilePassableGrid(x, y, true, false)
-                                          : x + 1 < zw && y + 1 < zh && pf.TilePassableGrid(x, y, false, false) && pf.TilePassableGrid(x + 1, y, false, false) && pf.TilePassableGrid(x, y + 1, false, false) && pf.TilePassableGrid(x + 1, y + 1, false, false);
+            int n = zw * zh;
             PassageDetours detours = null;
             if (OptimizePassageRebuilds)
             {

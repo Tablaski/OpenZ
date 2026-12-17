@@ -28,7 +28,8 @@ namespace OpenZ.Replay
         DebugCapture capture;
         DebugClip clip;
         byte[] incidentImage;
-        bool capturingIncidentImage;
+        bool capturingIncidentImage, capturingHighlights;
+        readonly Dictionary<DebugMark, (Vector3 focus, float height, Vector3 position, Quaternion rotation, float fov, bool fog)> views = new();
         RtsCamera cameraView;
         Camera lens;
         DebugReport report;
@@ -44,13 +45,14 @@ namespace OpenZ.Replay
         internal static DebugSession For(ZGame game) => active && active.game == game ? active : null;
         internal static bool ControlsInput(ZGame game) => For(game) is DebugSession debug &&
             (debug.clip != null || debug.introducing || debug.pending || debug.releasedFrame == Time.frameCount);
+        internal static bool SuppressAutomaticCapture { get; set; }
         internal bool Armed => armed;
         internal bool HasHelpOverlay => introducing || showingReportGuide;
         internal bool Reviewing => clip != null;
-        bool CanReviewHistory => clip?.Visuals?.Frames.Length > 1 && FirstReplayTick < report.triggerTick;
+        bool CanReviewHistory => clip?.Visuals?.Frames.Length > 0 && FirstReplayTick < report.triggerTick;
         long FirstReplayTick => clip?.Visuals?.Frames.Length > 0 ? Math.Max(firstTick, clip.Visuals.Frames[0].Tick) : firstTick;
-        internal bool CanScrollReviewCamera => clip != null && !pending && !capturingIncidentImage;
-        internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage &&
+        internal bool CanScrollReviewCamera => clip != null && !pending && !capturingIncidentImage && !capturingHighlights;
+        internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage && !capturingHighlights &&
             selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
         internal DebugUnit InspectedUnit(DebugFrame frame, DebugUnit unit) =>
@@ -76,12 +78,19 @@ namespace OpenZ.Replay
             {
                 Close(false);
                 ClearModels();
-                capture?.Dispose();
+                FinishRecording();
                 world = game.World;
-                armed = !DuelRuntime.Active && OzBattleOptions.AutoDebug;
+                armed = !SuppressAutomaticCapture && OzBattleOptions.AutoDebug;
                 pressedAt = double.NegativeInfinity;
-                capture = armed ? new DebugCapture(game, capturePoses: true) : null;
+                capture = armed ? BeginCapture(game) : null;
                 DuelRuntime.I?.DebugArmChanged();
+            }
+            if (capture != null && world.GameOver && clip == null)
+            {
+                FinishRecording();
+                armed = false;
+                DuelRuntime.I?.DebugArmChanged();
+                ClearModels();
             }
             if (clip == null && capture != null)
             {
@@ -120,17 +129,17 @@ namespace OpenZ.Replay
                 var network = DuelRuntime.I;
                 capture.NetworkSample(network.DebugTransport, network.Connected, network.PingMs);
             }
-            if (clip != null && DoubleTabPressed(kb, !pending && !capturingIncidentImage && Application.isFocused))
+            if (clip != null && DoubleTabPressed(kb, !pending && !capturingIncidentImage && !capturingHighlights && Application.isFocused))
                 Close(true);
             if (reading && CanReviewHistory && !pending)
             {
                 playTick = Math.Min(report.triggerTick,
                     playTick + Time.unscaledDeltaTime * ReplayPlayback.Speeds[speedIndex] / ZConst.TICK);
-                selectedTick = (long)playTick;
+                selectedTick = ReviewTick((long)playTick);
                 if (selectedTick >= report.triggerTick) reading = false;
             }
             RequestSelectedUnitDetails();
-            if (clip != null && !pending && !showingReportGuide && !capturingIncidentImage && saving == null && battlefieldControl == 0 &&
+            if (clip != null && !pending && !showingReportGuide && !capturingIncidentImage && !capturingHighlights && saving == null && battlefieldControl == 0 &&
                 Application.isFocused && !EditingText && kb?.spaceKey.wasPressedThisFrame == true)
                 TogglePlayback();
             if (saving?.IsCompleted == true)
@@ -176,8 +185,8 @@ namespace OpenZ.Replay
         {
             armed = value;
             pressedAt = double.NegativeInfinity;
-            if (armed) capture = new DebugCapture(game, capturePoses: true);
-            else { capture?.Dispose(); capture = null; ClearModels(); }
+            if (armed) capture = BeginCapture(game);
+            else { FinishRecording(); ClearModels(); }
             DuelRuntime.I?.DebugArmChanged();
         }
 
@@ -278,6 +287,7 @@ namespace OpenZ.Replay
             ResetBattlefieldClick();
             nextMark = 1;
             marks.Clear();
+            views.Clear();
             highlightHistory.Clear();
             highlightHistoryPosition = 0;
             categories.Clear();
@@ -292,10 +302,10 @@ namespace OpenZ.Replay
                     (DuelRuntime.Active ? " / " + DuelRuntime.I.DebugTransport : ""),
                 role = DuelRuntime.Active ? DuelRuntime.I.IsHost ? "Host" : "Guest" : "Local",
                 match = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null,
-                triggerTick = trigger, pauseTick = trigger, firstTick = firstTick,
+                triggerTick = trigger, pauseTick = trigger, firstTick = clip.FirstTick,
                 cameraFocus = cameraView.focus, cameraHeight = cameraView.height, cameraPosition = lens.transform.position,
                 cameraRotation = lens.transform.eulerAngles, cameraFov = lens.fieldOfView,
-                droppedEntries = clip.Dropped
+                droppedEntries = 0
             };
             if (DuelRuntime.Active)
             {
@@ -342,7 +352,8 @@ namespace OpenZ.Replay
             introducing = false;
             showingReportGuide = false;
             EditingText = false;
-            capturingIncidentImage = false;
+            capturingIncidentImage = capturingHighlights = false;
+            views.Clear();
             incidentImage = null;
             pending = reading = false;
             if (DuelRuntime.Active)
@@ -359,7 +370,81 @@ namespace OpenZ.Replay
 
         void SubmitReport()
         {
-            if (saving != null) return;
+            if (saving != null || capturingHighlights) return;
+            reading = false;
+            var marked = marks.Where(mark => !mark.removed).GroupBy(mark => mark.tick)
+                .OrderBy(group => group.Key).Select(group => group.Last()).ToArray();
+            if (marked.Length == 0) SaveReport();
+            else StartCoroutine(CaptureHighlights(clip, marked));
+        }
+
+        IEnumerator CaptureHighlights(DebugClip target, DebugMark[] marked)
+        {
+            capturingHighlights = true;
+            target.Screenshots.Clear();
+            var focus = cameraView.focus;
+            var height = cameraView.height;
+            var position = lens.transform.position;
+            var rotation = lens.transform.rotation;
+            float fov = lens.fieldOfView;
+            bool fog = reviewFogHidden;
+            long time = selectedTick;
+            foreach (var mark in marked)
+            {
+                var view = views[mark];
+                selectedTick = mark.tick;
+                playTick = selectedTick;
+                reviewFogHidden = view.fog;
+                cameraView.yaw = view.rotation.eulerAngles.y;
+                cameraView.FocusGhostView(view.focus, view.height);
+                lens.fieldOfView = view.fov;
+                lens.transform.SetPositionAndRotation(view.position, view.rotation);
+                ResetReviewRenderHistory();
+                // Wait for historical models and the camera to update before rendering the overlay.
+                yield return null;
+                if (clip != target) yield break;
+                yield return new WaitForEndOfFrame();
+                if (clip != target) yield break;
+                Texture2D image = null;
+                try
+                {
+                    image = ScreenCapture.CaptureScreenshotAsTexture();
+                    if (!image) throw new IOException("Empty screenshot.");
+                    target.Screenshots.Add(new DebugScreenshot {
+                        tick = mark.tick, cameraPosition = lens.transform.position,
+                        cameraRotation = lens.transform.eulerAngles, cameraFov = lens.fieldOfView,
+                        jpeg = image.EncodeToJPG(75)
+                    });
+                }
+                catch (Exception ex)
+                {
+                    RestoreCamera();
+                    status = "Screenshot failed. Please retry submission.";
+                    noticeUntil = Time.unscaledTimeAsDouble + 8;
+                    UnityEngine.Debug.LogWarning(status + " " + ex.GetType().Name);
+                    yield break;
+                }
+                finally { if (image) Destroy(image); }
+            }
+            RestoreCamera();
+            SaveReport();
+
+            void RestoreCamera()
+            {
+                selectedTick = time;
+                playTick = time;
+                capturingHighlights = false;
+                reviewFogHidden = fog;
+                cameraView.yaw = rotation.eulerAngles.y;
+                cameraView.FocusGhostView(focus, height);
+                lens.fieldOfView = fov;
+                lens.transform.SetPositionAndRotation(position, rotation);
+                ResetReviewRenderHistory();
+            }
+        }
+
+        void SaveReport()
+        {
             try
             {
                 report.description = description;
@@ -367,7 +452,7 @@ namespace OpenZ.Replay
                 report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
                 reading = false;
                 status = "Saving report...";
-                saving = QueueSubmission(SaveClip(game, clip, report, DebugDirectory, incidentImage));
+                saving = Track(QueueSubmission(clip.Save(DebugDirectory, report, incidentImage)));
             }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             {
@@ -493,6 +578,7 @@ namespace OpenZ.Replay
                 ai2026TacticalGroups = world.UseAi2026TacticalGroups, ai2026GrenadeTactics = world.UseAi2026GrenadeTactics,
                 ai2026ObservedApproaches = world.UseAi2026ObservedApproaches,
                 ai2026InitialRush = world.UseAi2026InitialRush,
+                ai2026MissionContinuity = world.UseAi2026MissionContinuity,
                 landableShuttleOrders = OzShuttleOrdersOption.LandableOnly, tacticalPause = !DuelRuntime.Active && OzTacticalPause.On,
                 seats = teams.Select(team => CaptureBattleSeat(world, team, teams, duel, skirmish)).ToArray()
             };
@@ -519,15 +605,19 @@ namespace OpenZ.Replay
             };
         }
 
-        internal static Task<string> SaveClip(ZGame game, DebugClip clip, DebugReport report, string directory, byte[] incidentImage = null)
+        internal static DebugCapture BeginCapture(ZGame game, bool companion = false)
         {
             var world = game.World;
-            clip.CaptureIncident(world, report.triggerTick);
+            var report = new DebugReport {
+                id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
+                map = game.level, seat = (int)game.player, firstTick = world.TickIndex,
+                mode = DuelRuntime.Active ? "Multiplayer / " + DuelRuntime.I.DebugTransport : world.Map.skirmish ? "Skirmish" : "Solo",
+                role = companion ? "Host companion" : DuelRuntime.Active ? DuelRuntime.I.IsHost ? "Host" : "Guest" : "Local",
+                match = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null
+            };
+            RecordMatchMetadata(game, report);
             var custom = OzPortfolioLibrary.Find(game.level);
-            var asset = Resources.Load<TextAsset>($"OpenZ/Maps/{game.level}_grid");
             string grid = JsonUtility.ToJson(world.Map);
-            string replayHash = custom != null ? DebugClip.Hash(custom.RecordingFingerprintInput()) :
-                asset ? DebugClip.Hash(asset.bytes) : DebugClip.Hash(grid);
             report.mapHash = DebugClip.Hash(grid);
             report.seed = custom?.seed;
             report.generatorVersion = custom?.builtWith ?? 0;
@@ -541,11 +631,6 @@ namespace OpenZ.Replay
             report.generatorFortTurrets = custom?.fortTurrets;
             report.generatorFortTurretTypes = custom?.fortTurretSlots;
             report.generatorStartingVehicleTypes = custom?.startingVehicleSlots;
-            var header = new ReplayHeader(Guid.ParseExact(report.id, "N"), DateTime.UtcNow,
-                game.level, custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level, replayHash,
-                DuelReplica.ReplaySchema(game.level), OzForkVersion.Number,
-                world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo, (byte)game.player,
-                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense);
             var skirmish = world.DebugSkirmishRules;
             var duel = world.DuelConfiguration;
             string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
@@ -560,7 +645,49 @@ namespace OpenZ.Replay
                 nativeRunMultiplier = world.S.run_unit_speed
             };
             string brotli = Path.Combine(Application.streamingAssetsPath, DebugBrotli.FolderName);
-            return clip.Save(directory, report, grid, configuration, header, JsonUtility.ToJson(dynamics), incidentImage, brotli);
+            var recording = new DebugMatch(report, grid, configuration, JsonUtility.ToJson(dynamics), brotli);
+            return new DebugCapture(game, !companion, recording);
+        }
+
+        // Match finalization may outlive the scene. The menu notices the queue signal
+        // even if the player returned there before the worker finished.
+        static readonly List<Task> writes = new();
+        internal static Task<T> Track<T>(Task<T> task)
+        {
+            writes.RemoveAll(item => item.IsCompleted);
+            writes.Add(task);
+            _ = task.ContinueWith(failed => UnityEngine.Debug.LogWarning(
+                "Debug archive failed: " + failed.Exception.GetBaseException().Message),
+                TaskContinuationOptions.OnlyOnFaulted);
+            return task;
+        }
+
+        void FinishRecording()
+        {
+            if (capture == null) return;
+            var previous = capture;
+            capture = null;
+            Track(QueueSubmission(previous.Finish(DebugDirectory)));
+        }
+
+        void OnApplicationQuit()
+        {
+            FinishRecording();
+            WaitForArchives();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void RegisterShutdown()
+        {
+            Application.quitting -= WaitForArchives;
+            Application.quitting += WaitForArchives;
+        }
+
+        static void WaitForArchives()
+        {
+            try { Task.WaitAll(writes.ToArray()); }
+            catch (AggregateException ex) { UnityEngine.Debug.LogWarning(ex.GetBaseException().Message); }
+            writes.Clear();
         }
 
         [Serializable] sealed class CombatDynamics
@@ -579,14 +706,28 @@ namespace OpenZ.Replay
 
         [Serializable] sealed class SoloRules { public string Difficulty; public int[] Tech; }
 
+        long ReviewTick(long tick)
+        {
+            if (tick >= report.triggerTick) return report.triggerTick;
+            var frames = clip.Visuals.Frames;
+            for (int i = frames.Length - 1; i >= 0; i--)
+                if (frames[i].Tick <= tick) return frames[i].Tick;
+            return FirstReplayTick;
+        }
+
         void Seek(long tick)
         {
             reading = false;
             if (!CanReviewHistory) return;
             long target = Math.Max(FirstReplayTick, Math.Min(report.triggerTick, tick));
             if (target != playTick) ResetReviewRenderHistory();
-            selectedTick = target;
-            playTick = target;
+            // Scrubbing selects the nearest recorded frame, including the incident.
+            long before = ReviewTick(target);
+            long after = report.triggerTick;
+            foreach (var frame in clip.Visuals.Frames)
+                if (frame.Tick > target) { after = frame.Tick; break; }
+            selectedTick = target - before <= after - target ? before : after;
+            playTick = selectedTick;
             ResetBattlefieldClick();
         }
 
@@ -617,7 +758,7 @@ namespace OpenZ.Replay
         void OnDestroy()
         {
             Close(true);
-            capture?.Dispose();
+            FinishRecording();
             ClearModels();
             if (active == this) active = null;
         }

@@ -50,6 +50,8 @@ namespace OpenZ.Multiplayer.Editor
             EditorUserBuildSettings.buildWithDeepProfilingSupport = false;
             string previousVersion = PlayerSettings.bundleVersion;
             var defines = new[] { OpenZ.EditorTools.OpenZReleaseBuild.Define };
+            if (args.Contains("-oz-network-checks"))
+                defines = defines.Concat(new[] { "OPENZ_NETWORK_CHECKS" }).ToArray();
             const string eosFolder = "Assets/Plugins/OpenZFindPlayers/";
             if (File.Exists(Path.Combine(Application.dataPath, "Plugins/OpenZFindPlayers/Epic.OnlineServices.dll")) &&
                 AssetImporter.GetAtPath(eosFolder + "EOSSDK-Win64-Shipping.dll") is PluginImporter eosNative &&

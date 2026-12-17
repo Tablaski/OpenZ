@@ -28,6 +28,7 @@ namespace OpenZ
                 if (IsPortfolio) return "V5";
                 if (!OzAiTerrainV4.Active(World)) return "V3";
                 if (!OzAiTerrainV5.Active) return "V4";
+                if (OzAiTerrainV5.ForV7(World)) return "V7";
                 return World == "arctic" && OzAiTerrainV5.ArcticV6 ? "V6" : "V5";
             }
         }

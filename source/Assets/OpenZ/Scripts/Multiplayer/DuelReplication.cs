@@ -31,7 +31,7 @@ namespace OpenZ.Multiplayer
             var next = spare; next.Clear();
             foreach (var pair in state)
             {
-                if (pair.Key < 0 || pair.Value == null) throw new ArgumentException("Invalid entity record.");
+                if (!DuelDeltaCodec.ValidRecord(pair.Key, pair.Value)) throw new ArgumentException("Invalid entity record.");
                 bool unchanged = previous.TryGetValue(pair.Key, out var old) && (ReferenceEquals(old, pair.Value) || Equal(old, pair.Value));
                 byte[] stable = unchanged ? old : (immutable ? pair.Value : (byte[])pair.Value.Clone()); next.Add(pair.Key, stable);
                 if (delta.Full || !unchanged) delta.Changed.Add(pair.Key, immutable ? stable : (byte[])stable.Clone());
@@ -46,7 +46,7 @@ namespace OpenZ.Multiplayer
             var copy = new Dictionary<int, byte[]>();
             foreach (var pair in state)
             {
-                if (pair.Key < 0 || pair.Value == null) throw new ArgumentException("Invalid entity record.");
+                if (!DuelDeltaCodec.ValidRecord(pair.Key, pair.Value)) throw new ArgumentException("Invalid entity record.");
                 copy.Add(pair.Key, (byte[])pair.Value.Clone());
             }
             return copy;

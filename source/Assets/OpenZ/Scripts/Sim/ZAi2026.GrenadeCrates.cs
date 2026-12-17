@@ -38,8 +38,10 @@ namespace OpenZ.Sim
                 int y = unit.IsMoving && !unit.PathPending ? unit.PathTargetY : order.mode == WpMode.None ? unit.CenterY : order.y;
                 if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
                     (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
-                double travel = Math.Min(8, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) / Math.Max(1, unit.AiTravelSpeed));
-                var box = ExposedCrateOnLeg(unit, x, y, travel + 3);
+                var route = ObjectiveExposureRoute(unit, x, y);
+                if (route == null) continue;
+                double travel = route[route.Count - 1].Time;
+                var box = ExposedCrateOnRoute(unit, route, travel + 3);
                 if (box == null || order.mode == WpMode.PickupGrenades && order.refId == box.Id &&
                     ValuableGrenadeRush(unit, box)) continue;
                 // Standing under a possible shot does not interrupt useful fire or a defensive post.
@@ -55,20 +57,24 @@ namespace OpenZ.Sim
             }
         }
 
-        ZObject ExposedCrateOnLeg(ZObject unit, int x, int y, double before)
+        ZObject ExposedCrateOnLeg(ZObject unit, int x, int y, double before) =>
+            !world.UseAi2026GrenadeTactics || observedCrates.Count == 0 ? null :
+                ExposedCrateOnRoute(unit, ObjectiveExposureRoute(unit, x, y), before);
+
+        ZObject ExposedCrateOnRoute(ZObject unit, List<(int X, int Y, double Time)> route, double before)
         {
-            if (!world.UseAi2026GrenadeTactics) return null;
+            if (!world.UseAi2026GrenadeTactics || route == null) return null;
             foreach (var box in observedCrates)
             {
-                if (CrateDistanceOnLeg(box, unit.CenterX, unit.CenterY, x, y) > CrateRouteRadius ||
-                    ZAiGeometry.DistanceSquared(box, x, y) > ZAiGeometry.DistanceSquared(box, unit.CenterX, unit.CenterY) &&
-                    CrateDistanceOnLeg(box, unit.CenterX, unit.CenterY, x, y) >= ZAiGeometry.Distance(unit, box) - 1) continue;
+                double contact = RouteTimeWithin(unit, route, box.CenterX, box.CenterY, CrateRouteRadius);
+                if (contact >= before || contact == 0 && route.Count > 1 &&
+                    RouteTimeWithin(unit, route, box.CenterX, box.CenterY,
+                        Math.Max(0, ZAiGeometry.Distance(unit, box) - 1)) >= before) continue;
                 foreach (var enemy in enemies)
                 {
                     if (enemy.Stunned || !enemy.CanAttackObject(box) || enemy.AiWeaponWait >= before ||
-                        ZAiGeometry.Distance(enemy, box) > enemy.RangeTo(box) + Math.Min(before, 3) * enemy.AiTravelSpeed ||
-                        world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, box.CenterX, box.CenterY) ||
-                        enemy.LosActive && !world.Sight.ClearFrom(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy), box)) continue;
+                        TimeToThreatenPosition(enemy, box, box.CenterX, box.CenterY,
+                            Math.Min(before, contact + 3)) >= before) continue;
                     return box;
                 }
             }
@@ -95,32 +101,37 @@ namespace OpenZ.Sim
         {
             double best = double.PositiveInfinity;
             int bestX = 0, bestY = 0;
+            double bestArrival = 0;
             bool continueOrder = false;
             for (int step = 0; step < 8; step++)
             {
                 double angle = step * Math.PI / 4;
                 int x = box.CenterX + (int)(Math.Cos(angle) * (CrateRouteRadius + 40));
                 int y = box.CenterY + (int)(Math.Sin(angle) * (CrateRouteRadius + 40));
-                if (!FlankSegmentIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
-                    ExposedCrateOnLeg(unit, x, y, 4) != null) continue;
-                double eta = SalvageTravel(unit, x, y, before: 9);
+                double eta = SalvageTravel(unit, x, y);
                 if (!double.IsFinite(eta) || RouteDamage(unit, x, y, eta + .5) >= unit.Health * .40 ||
+                    ExposedCrateOnLeg(unit, x, y, eta + .5) != null ||
                     !CanStageWithCover(unit, x, y, eta)) continue;
-                bool clearContinuation = resume && CrateDistanceOnLeg(box, x, y, destinationX, destinationY) > CrateRouteRadius;
-                double cost = eta + (resume ? Math.Sqrt((double)(x - destinationX) * (x - destinationX) +
-                    (double)(y - destinationY) * (y - destinationY)) / Math.Max(1, unit.AiTravelSpeed) : 0) +
-                    (resume && !clearContinuation ? 8 : 0);
+                var continuation = resume ? TimedRouteFrom(unit, x, y, destinationX, destinationY) : null;
+                bool clearContinuation = continuation != null && !double.IsFinite(
+                    RouteTimeWithin(unit, continuation, box.CenterX, box.CenterY, CrateRouteRadius));
+                double cost = eta + (clearContinuation ? continuation[continuation.Count - 1].Time : 0);
+                if (resume && clearContinuation != continueOrder && double.IsFinite(best))
+                {
+                    if (!clearContinuation) continue;
+                    best = double.PositiveInfinity;
+                }
                 if (cost >= best) continue;
                 best = cost;
                 bestX = x;
                 bestY = y;
+                bestArrival = eta;
                 continueOrder = clearContinuation;
             }
             if (!double.IsFinite(best)) return false;
             var post = ZWaypoint.Move(bestX, bestY);
             if (!orders.SendDetour(unit, post, continueOrder, "Avoid an exposed grenade crate")) return false;
-            double detourTime = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, bestX, bestY)) / Math.Max(1, unit.AiTravelSpeed);
-            crateDetours[unit.Id] = (post, world.Time + Math.Clamp(detourTime + .75, 1, 8));
+            crateDetours[unit.Id] = (post, world.Time + bestArrival + .75);
             return true;
         }
 
@@ -194,14 +205,6 @@ namespace OpenZ.Sim
             return Math.Min(unit.Health, box.Grenades * probability * world.S.grenade_damage * ZConst.MAX_UNIT_HEALTH);
         }
 
-        static double CrateDistanceOnLeg(ZObject box, int fromX, int fromY, int toX, int toY)
-        {
-            double dx = toX - fromX, dy = toY - fromY;
-            double along = Math.Clamp(((box.CenterX - fromX) * dx + (box.CenterY - fromY) * dy) /
-                Math.Max(1, dx * dx + dy * dy), 0, 1);
-            double x = fromX + along * dx - box.CenterX, y = fromY + along * dy - box.CenterY;
-            return Math.Sqrt(x * x + y * y);
-        }
     }
 
     public sealed partial class ZWorld

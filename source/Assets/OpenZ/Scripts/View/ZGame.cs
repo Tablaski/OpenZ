@@ -15,6 +15,14 @@ namespace OpenZ
     {
         public static ZGame I { get; private set; }
 
+        internal string ConvertedV7Biome { get; private set; }
+        internal string BridgeLevel => ConvertedV7Biome switch
+        {
+            "city" => OzCity.BridgeGame,
+            "jungle" => "L16",
+            "desert" or "arctic" or "volcanic" => "L02",
+            _ => level
+        };
         internal string ConvertedV5Biome { get; private set; }
 
         [Tooltip("L02 or L17")] public string level = "L02";
@@ -317,6 +325,7 @@ namespace OpenZ
                 (!OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost);
             bool authoritativeAi = !OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost;
             World.UseAi2026InitialRush = authoritativeAi && OzBattleOptions.AiInitialRush;
+            World.UseAi2026MissionContinuity = authoritativeAi && OzBattleOptions.AiMissionContinuity;
             if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
@@ -363,7 +372,7 @@ namespace OpenZ
             var col = GameObject.Find("COL_Terrain");
             ground = col ? col.GetComponent<Collider>() : null;
             var conversion = ground ? ground.GetComponentInParent<Experimental.OzConversionTerrainV2>() : null;
-            if (conversion && conversion.IsPaletteV5 && World.Map.aiMap)
+            if (conversion && conversion.IsPaletteV5 && (World.Map.aiMap || conversion.IsPaletteV7))
                 ConvertedV5Biome = World.Map.planet;
             BindViews();
             if (localSkirmish != null)
@@ -455,12 +464,12 @@ namespace OpenZ
             if (!FindFirstObjectByType<PropBreakables>()) new GameObject("PropBreakables").AddComponent<PropBreakables>();
             if (!FindFirstObjectByType<BridgeRepairBadges>()) new GameObject("BridgeRepairBadgesHost").AddComponent<BridgeRepairBadges>();
             if (!FindFirstObjectByType<VeteranMarks>()) new GameObject("VeteranMarks").AddComponent<VeteranMarks>();   // veterancy_v1 DV12
-            if (level == "L16" && !FindFirstObjectByType<OzBridgeWobble>()) new GameObject("OzBridgeWobble").AddComponent<OzBridgeWobble>();   // level 16: the plank bridge gives a little under a vehicle (view only)
+            if (BridgeLevel == "L16" && !FindFirstObjectByType<OzBridgeWobble>()) new GameObject("OzBridgeWobble").AddComponent<OzBridgeWobble>();   // level 16: the plank bridge gives a little under a vehicle (view only)
             if (level == "L16" && !FindFirstObjectByType<OzTreeFall>()) new GameObject("OzTreeFall").AddComponent<OzTreeFall>();   // DV88: the trees that close a tile get their props here (before the first DetailPropHub.Update binds them) and fall when the rules destroy them (view only)
             if ((OzCity.Is(level) || ConvertedV5Biome == "city" && Experimental.OzAiTerrainV5.CityStorms)
                 && !FindFirstObjectByType<OzWeather>())
                 new GameObject("OzWeather").AddComponent<OzWeather>();
-            if ((level == "L16" || World.Map.aiMap && World.Map.planet == "jungle") && !FindFirstObjectByType<OzJungleWeather>())
+            if ((level == "L16" || ConvertedV7Biome == "jungle" || World.Map.aiMap && World.Map.planet == "jungle") && !FindFirstObjectByType<OzJungleWeather>())
                 new GameObject("OzJungleWeather").AddComponent<OzJungleWeather>();
             if (World.Map.aiMap && World.Map.planet == "arctic" && ground)
             {
@@ -522,6 +531,8 @@ namespace OpenZ
 
         void BindViews()
         {
+            var terrain = ground ? ground.GetComponentInParent<Experimental.OzConversionTerrainV2>() : null;
+            ConvertedV7Biome = terrain && terrain.IsPaletteV7 ? World.Map.planet : null;
             var root = GameObject.Find("ZodObjects");
             if (!root) { Debug.LogWarning("ZGame: no ZodObjects in the scene"); return; }
             var byName = new Dictionary<string, Transform>();
@@ -530,7 +541,11 @@ namespace OpenZ
             foreach (var o in World.Objects)
             {
                 if (o.Source != null && (o.Kind == ZKind.MapItem || o.Kind == ZKind.Building) && byName.TryGetValue($"{o.Type}_{o.Source.x}_{o.Source.y}", out var st))
-                { StaticViews[o.Id] = st.gameObject; var rp = st.GetComponent<RockPillar>(); if (rp) rp.BindSimulation(o); }
+                {
+                    StaticViews[o.Id] = o.IsBridge ? PlacedBridge(o, st) : st.gameObject;
+                    var rp = st.GetComponent<RockPillar>();
+                    if (rp) rp.BindSimulation(o);
+                }
                 else if (o.Source != null && o.Kind == ZKind.MapItem && o.Type != "rock")
                 {   // critic L02 #9 (crate stays after pickup): rebuilt props may carry another name; bind the nearest same-type object
                     var c = CenterWorld(o, false); Transform best = null; float bd = 9f;
@@ -729,18 +744,82 @@ namespace OpenZ
             {
                 var o = World.Get(kv.Key);
                 if (o == null || !o.IsBridge) continue;
-                if (World.Map.aiMap) SeatAiBridge(o, kv.Value);
+                if (World.Map.aiMap || ConvertedV7Biome != null) SeatAiBridge(o, kv.Value);
                 if (!o.Destroyed) MakeWalkable(kv.Value);
             }
+            SetupFixedCrossings();
+        }
+
+        // These are permanent native roads. Give them the same visible deck
+        // and walk surface as the local kit, without adding a simulation object.
+        void SetupFixedCrossings()
+        {
+            if (ConvertedV7Biome != "city" && ConvertedV7Biome != "arctic" && ConvertedV7Biome != "desert") return;
+            var root = GameObject.Find("ZodObjects");
+            if (!root) return;
+            foreach (var span in Experimental.OzAiTerrainV5.FixedCrossings(World.Map))
+            {
+                if (root.transform.Find(span.Name)) continue;
+                bool city = ConvertedV7Biome == "city";
+                bool useLong = city && span.tiles >= OzBridgeKit.LongFromTiles;
+                string key = "Z_" + OzBridgeKit.Key(BridgeLevel, span.tiles, "intact");
+                var prefab = useLong ? Experimental.OzBiomeV7Assets.LongBridge("intact") : Prefab(key);
+                if (!prefab) prefab = Experimental.OzAiBridgeKit.Find(key);
+                if (!prefab) { Debug.LogError($"Missing fixed crossing kit {key}"); continue; }
+                var art = Instantiate(prefab, root.transform);
+                art.name = span.Name;
+                var scale = art.transform.localScale;
+                scale.z = 2f*span.tiles / OzBridgeKit.ModelLength(BridgeLevel,span.tiles,useLong);
+                art.transform.localScale = scale;
+                var center = new Vector3(span.CenterX,0,-span.CenterZ);
+                art.transform.SetPositionAndRotation(center,span.vertical ? Quaternion.identity : Quaternion.Euler(0,90,0));
+                SeatAiBridge(center,span.vertical,span.tiles,art);
+                MakeWalkable(art);
+            }
+        }
+
+        internal GameObject LongCityBridge(ZObject bridge, string stage) =>
+            ConvertedV7Biome == "city" && OzBridgeKit.Long(BridgeLevel, OzBridgeKit.Tiles(bridge))
+                ? Experimental.OzBiomeV7Assets.LongBridge(stage) : null;
+
+        GameObject PlacedBridge(ZObject bridge, Transform placed)
+        {
+            // Converted scenes can contain a stretched 12 m kit. Use both piers of the authored 24 m kit.
+            var prefab = LongCityBridge(bridge, bridge.Source.health_percent <= 0 ? "destroyed" : "intact");
+            if (!prefab) return placed.gameObject;
+            var model = Instantiate(prefab, placed.parent);
+            model.name = placed.name;
+            model.transform.SetLocalPositionAndRotation(placed.localPosition, placed.localRotation);
+            var scale = placed.localScale;
+            scale.z = 2f * OzBridgeKit.Tiles(bridge) / OzBridgeKit.LongModelLength;
+            model.transform.localScale = scale;
+            placed.name += "_unused";
+            placed.gameObject.SetActive(false);
+            return model;
+        }
+
+        bool StoneBridge(Transform art) => BridgeLevel == "L02" && !(ConvertedV7Biome == "arctic" && art.Find("Approach ramp"));
+        internal float BridgeRamp(Transform art)
+        {
+            if (!art) return 2f;
+            if (!StoneBridge(art)) return art.name.Contains("desert") ? 1.1f : 2f;
+            if (ConvertedV7Biome == null) return 1.1f;
+            // The flat part of the L02 kit ends 8.9 m from its pivot. Scale
+            // the remaining ramp with the model and allow half a ray sample
+            // for the deck edge. Short spans keep the original bank overlap.
+            const float ramp = OzBridgeKit.DesertModelLength * .5f - 8.9f;
+            return Mathf.Max(1.1f, ramp * Mathf.Abs(art.lossyScale.z) + .125f);
         }
 
         void SeatAiBridge(ZObject bridge, GameObject art)
         {
+            SeatAiBridge(PxToWorld(bridge.CenterX, bridge.CenterY),bridge.Type == "bridge_vert",OzBridgeKit.Tiles(bridge),art);
+        }
+
+        void SeatAiBridge(Vector3 center, bool vertical, float halfSpan, GameObject art)
+        {
             if (!ground || !art) return;
-            bool vertical = bridge.Type == "bridge_vert";
-            var center = PxToWorld(bridge.CenterX, bridge.CenterY);
             var axis = vertical ? Vector3.forward : Vector3.right;
-            float halfSpan = (vertical ? bridge.HeightPix : bridge.WidthPix) / 16f;
             float Bank(Vector3 position)
             {
                 return ground.Raycast(new Ray(position + Vector3.up * 200, Vector3.down), out var hit, 400)
@@ -750,6 +829,9 @@ namespace OpenZ
             float far = Bank(center - axis * (halfSpan + .5f));
             var p = art.transform.position;
             p.y = Mathf.Max(-.08f, (near + far) * .5f);
+            // OPZ L02 seats the stone abutments below the banks. The prefab pivot is not its road surface.
+            if (ConvertedV7Biome != null && StoneBridge(art.transform)) p.y -= .91f;
+            else if (ConvertedV7Biome == "city") p.y -= .06f; // L17/18 pivot +.05, pavement +.11
             art.transform.position = p;
             Physics.SyncTransforms();
         }
@@ -758,7 +840,7 @@ namespace OpenZ
         /// <summary>
         /// Give a bridge a clean walk surface on the walkable layer: the art mesh has plank gaps and railings, so the deck
         /// height is measured once (most common top-surface height over a 25 cm grid, railings excluded) and an invisible
-        /// flat deck with a 2 m ramp at each end down to the bank is built as a child (it hides with the intact model).
+        /// flat deck with a kit-specific ramp at each end down to the bank is built as a child (it hides with the intact model).
         /// </summary>
         public void MakeWalkable(GameObject art)
         {
@@ -783,7 +865,7 @@ namespace OpenZ
             float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
             foreach (var h in hits) if (Mathf.Abs(h.y - deckY) < 0.12f) { x0 = Mathf.Min(x0, h.x); x1 = Mathf.Max(x1, h.x); z0 = Mathf.Min(z0, h.z); z1 = Mathf.Max(z1, h.z); }
             bool alongZ = (z1 - z0) >= (x1 - x0);                                                // ramps at the two short ends
-            float ramp = art.name.Contains("desert") || level == "L02" ? 1.1f : 2f;           // Z kit desert bridges have their own ~1.1 m stone ramps
+            float ramp = BridgeRamp(art.transform);           // Z kit desert bridges have their own ~1.1 m stone ramps
             float Bank(float x, float z) => ground && ground.Raycast(new Ray(new Vector3(x, 200, z), Vector3.down), out var gh, 400) ? gh.point.y : deckY;
             var v = new List<Vector3>();
             if (alongZ)

@@ -11,6 +11,16 @@ namespace OpenZ.Sim
         readonly Team team;
         readonly ZAiTuning tuning;
         readonly Func<ZObject, ZObject, bool> canSwitchToCapture;
+        readonly Func<ZObject, List<int>, bool> missionThreat;
+        internal Func<ZObject, bool> ProtectOpeningEquipment;
+        internal Func<ZObject, ZWaypoint, ZObject, bool> CheckTerritorialRoute;
+        internal Func<ZObject, ZWaypoint, ZObject, bool, bool, bool> AllowFormationDiversion;
+        internal Func<ZObject, bool> KeepFormationOrder;
+        internal Action<ZObject, ZWaypoint, ZObject, bool, bool> FormationDiversionAccepted;
+        internal Action<ZObject, ZWaypoint> SetTerritorialRoute;
+        internal Action<ZObject, ZObject> CombatOrderAccepted;
+        readonly List<int> currentThreats = new();
+        readonly Dictionary<int, Mission> missions = new();
         readonly Dictionary<int, int> assigned = new();
         readonly HashSet<int> reserved = new();
         readonly Dictionary<int, (double At, int AttackTarget)> lastWaypoint = new();
@@ -20,13 +30,26 @@ namespace OpenZ.Sim
         readonly Dictionary<int, ZWaypoint> detours = new();
         double nextCleanup;
 
+        internal const double CommitmentSeconds = 20;
+
+        struct Mission
+        {
+            internal ZWaypoint Order, Applied;
+            internal double Started;
+            internal int[] Threats;
+            internal bool UnderFire, Suicide, Guard, Formation, FortGuard;
+            internal ZObject Objective;
+        }
+
         internal int Actions { get; private set; }
         internal double FirstActionAt { get; private set; } = -1;
         internal IReadOnlyDictionary<int, int> Assigned => assigned;
-        internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning, Func<ZObject, ZObject, bool> canSwitchToCapture = null)
+        internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning, Func<ZObject, ZObject, bool> canSwitchToCapture = null,
+            Func<ZObject, List<int>, bool> missionThreat = null)
         {
             this.world = world; this.team = team; this.tuning = tuning;
             this.canSwitchToCapture = canSwitchToCapture;
+            this.missionThreat = missionThreat;
         }
 
         int ObjectiveClaim(ZObject unit)
@@ -61,6 +84,17 @@ namespace OpenZ.Sim
         }
         internal void ObserveClaim(ZObject unit) => UpdateClaim(-1, ObjectiveClaim(unit));
 
+        internal ZObject FlagClaim(ZObject unit) =>
+            world.Get(ObjectiveClaim(unit)) is { Type: "flag" } flag ? flag : null;
+
+        internal bool StopRedundantFlagRun(ZObject unit, ZObject flag)
+        {
+            if (unit.Owner != team || unit.IsMinion || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
+                unit.AttackObject != null || FlagClaim(unit) != flag || !StopOrder(unit, null)) return false;
+            ReleaseReservation(unit.Id);
+            return true;
+        }
+
         void UpdateClaim(int before, int after)
         {
             if (before == after) return;
@@ -84,6 +118,15 @@ namespace OpenZ.Sim
             foreach (var entry in lastWaypoint)
                 if (world.Time - entry.Value.At >= tuning.OrderCooldown) expired.Add(entry.Key);
             foreach (int id in expired) lastWaypoint.Remove(id);
+            expired.Clear();
+            foreach (var entry in missions)
+            {
+                var unit = world.Get(entry.Key);
+                if (unit == null || unit.Owner != team || unit.IsMinion ||
+                    !MissionActive(unit, entry.Value) && !AtFortGuardPost(unit, entry.Value))
+                    expired.Add(entry.Key);
+            }
+            foreach (int id in expired) missions.Remove(id);
         }
 
         internal ZObject RecentAttackTarget(ZObject unit)
@@ -102,9 +145,31 @@ namespace OpenZ.Sim
 
         internal bool Stop(ZObject unit, ZObject previousTarget)
         {
-            if (unit.IsMinion) return false;
+            if (unit.IsMinion || KeepFormationOrder?.Invoke(unit) == true || !CanChangeMission(unit)) return false;
+            return StopOrder(unit, previousTarget);
+        }
+
+        internal bool CancelFortEntry(ZObject unit, ZObject fort) =>
+            unit.Owner == team && !unit.IsMinion && unit.CanOverwriteWP() && unit.Waypoints.Count != 0 &&
+            unit.Waypoints[0].mode == WpMode.EnterFort && unit.Waypoints[0].refId == fort.Id &&
+            StopOrder(unit, fort);
+
+        internal bool StopForFormation(ZObject unit, ZObject target) =>
+            !unit.IsMinion && unit.Owner == team && StopOrder(unit, target);
+
+        internal bool SendFormationException(ZObject unit, ZWaypoint waypoint, string reason, ZObject objective)
+        {
+            if (!Apply(unit, waypoint, urgent: true, reason, objective: objective, formationOrder: true,
+                formationException: true, suicide: objective is { IsProducer: true } && waypoint.mode == WpMode.Move)) return false;
+            Record();
+            return true;
+        }
+
+        bool StopOrder(ZObject unit, ZObject previousTarget)
+        {
             int before = ObjectiveClaim(unit);
             if (!world.SendStop(team, unit)) return false;
+            missions.Remove(unit.Id);
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.AttackObject == previousTarget) unit.Disengage();
             Record();
@@ -122,6 +187,7 @@ namespace OpenZ.Sim
 
         internal ZObject Eject(ZObject cannon)
         {
+            if (!CanChangeMission(cannon)) return null;
             int firstEvent = world.Events.Count;
             if (!world.Eject(team, cannon)) return null;
             Record();
@@ -134,23 +200,36 @@ namespace OpenZ.Sim
             return null;
         }
 
-        internal bool Send(ZObject unit, ZWaypoint wp, bool urgent = false, [CallerMemberName] string reason = "")
+        internal bool Send(ZObject unit, ZWaypoint wp, bool urgent = false, [CallerMemberName] string reason = "",
+            bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
+            bool synchronizedInterception = false)
         {
-            if (!Apply(unit, wp, urgent, reason)) return false;
+            if (!Apply(unit, wp, urgent, reason, suicide: suicide, objective: objective, guard: guard,
+                priorityCapture: priorityCapture, synchronizedInterception: synchronizedInterception)) return false;
             Record();
             return true;
         }
 
-        internal bool SendCombatReaction(ZObject unit, ZWaypoint waypoint, string reason)
+        internal bool SendCombatReaction(ZObject unit, ZWaypoint waypoint, string reason, ZObject objective = null)
         {
-            if (!Apply(unit, waypoint, urgent: true, reason: reason, replaceReservation: true)) return false;
+            if (!Apply(unit, waypoint, urgent: true, reason: reason, replaceReservation: true, objective: objective,
+                combatMove: objective != null && waypoint.mode == WpMode.Move)) return false;
+            Record();
+            return true;
+        }
+
+        internal bool SendWithdrawal(ZObject unit, ZWaypoint waypoint, bool urgent, string reason)
+        {
+            if (!Apply(unit, waypoint, urgent, reason, withdrawal: true)) return false;
             Record();
             return true;
         }
 
         internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, string reason)
         {
-            if (!CanReplaceWaypoint(unit) || !world.ValidateAiWaypoint(unit, ref post)) return false;
+            if (!CanReplaceWaypoint(unit) || !world.ValidateAiWaypoint(unit, ref post) ||
+                !(resume && unit.Waypoints.Count != 0) && !CanChangeMission(unit)) return false;
+            bool continuing = resume && unit.Waypoints.Count != 0;
             int before = ObjectiveClaim(unit);
             detourOrders.Clear();
             detourOrders.Add(post);
@@ -158,15 +237,44 @@ namespace OpenZ.Sim
             if (!world.SendWaypoints(team, unit, detourOrders) || unit.Waypoints.Count == 0) return false;
             if (resume && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
             UpdateClaim(before, ObjectiveClaim(unit));
+            if (!continuing) RememberMission(unit, post, false, null, false, null);
             Record();
             return MarkWaypointApplied(unit, post, reason);
         }
 
+        internal bool SendRushRoute(ZObject unit, List<ZWaypoint> waypoints, bool resumeCapture = false)
+        {
+            var first = waypoints[0];
+            if (!CanReplaceWaypoint(unit) || !CanChangeMission(unit, first)) return false;
+            var claim = resumeCapture ? waypoints[1] : first;
+            if (claim.mode == WpMode.Move && world.Get(claim.refId) is { Type: "flag" } flag &&
+                canSwitchToCapture != null && !canSwitchToCapture(unit, flag)) return false;
+            foreach (var waypoint in waypoints)
+            {
+                var validated = waypoint;
+                if (!world.ValidateAiWaypoint(unit, ref validated)) return false;
+            }
+            if (CheckTerritorialRoute?.Invoke(unit, first, world.Get(first.refId)) == false) return false;
+            int before = ObjectiveClaim(unit);
+            if (!world.SendWaypoints(team, unit, waypoints) || unit.Waypoints.Count == 0) return false;
+            if (resumeCapture && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
+            UpdateClaim(before, ObjectiveClaim(unit));
+            var final = unit.Waypoints[unit.Waypoints.Count - 1];
+            RememberMission(unit, final, false, null, false, null);
+            if (missions.TryGetValue(unit.Id, out var mission))
+            {
+                mission.Applied = final;
+                missions[unit.Id] = mission;
+            }
+            Record();
+            return MarkWaypointApplied(unit, first, resumeCapture ?
+                "Resume a blocked capture after boarding" : "Start the planned opening route");
+        }
         internal int Send(List<ZObject> units, ZWaypoint wp, [CallerMemberName] string reason = "")
         {
             int accepted = 0;
             foreach (var unit in units)
-                if (Apply(unit, wp, false, reason)) accepted++;
+                if (Apply(unit, wp, false, reason, suicide: wp.mode == WpMode.EnterFort)) accepted++;
             if (accepted > 0) Record();
             return accepted;
         }
@@ -174,20 +282,45 @@ namespace OpenZ.Sim
         bool CanReplaceWaypoint(ZObject unit, bool replaceReservation = false) =>
             unit.Owner == team && !unit.IsMinion && unit.CanOverwriteWP() && (replaceReservation || !IsReserved(unit.Id));
 
-        bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason, bool replaceReservation = false)
+        internal bool CanSendWaypoint(ZObject unit, ZWaypoint waypoint, string reason) =>
+            Apply(unit, waypoint, urgent: false, reason, validateOnly: true);
+
+        internal bool SendFormationOrder(ZObject unit, ZWaypoint waypoint, string reason, bool validateOnly = false,
+            bool withdrawal = false, ZObject objective = null)
+        {
+            if (!Apply(unit, waypoint, urgent: true, reason, objective: objective, withdrawal: withdrawal, validateOnly: validateOnly,
+                formationOrder: true)) return false;
+            if (!validateOnly) Record();
+            return true;
+        }
+
+        bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason, bool replaceReservation = false,
+            bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
+            bool withdrawal = false, bool validateOnly = false, bool formationOrder = false, bool synchronizedInterception = false,
+            bool formationException = false, bool combatMove = false)
         {
             if (!CanReplaceWaypoint(unit, replaceReservation))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
+            if (wp.mode is WpMode.Attack or WpMode.Agro && world.Get(wp.refId) is { IsUnit: true } &&
+                ProtectOpeningEquipment?.Invoke(unit) == true)
+                return TraceOrder(unit, wp, reason, "Keep the reachable high-value opening equipment claim");
+            bool fortInterception = urgent && guard && objective is { IsFort: true } && objective.Owner == team;
+            if (!formationOrder && !combatMove && AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
+                return TraceOrder(unit, wp, reason, "Keep the formation together under nearby threat");
+            bool replaceRoutineBoarding = priorityCapture && wp.mode == WpMode.Move &&
+                unit.Waypoints.Count == 1 && unit.Waypoints[0].mode == WpMode.Enter;
+            if (!CanChangeMission(unit, wp, objective, fortInterception || replaceRoutineBoarding || formationOrder ||
+                urgent && wp.mode == WpMode.EnterFort))
+                return TraceOrder(unit, wp, reason, "Keep the committed mission");
             if (wp.mode == WpMode.Attack && world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off &&
                 world.Get(wp.refId)?.Type == "radar")
                 return TraceOrder(unit, wp, reason, "Radar loss has no effect in this mode");
-            if (wp.mode == WpMode.Move && world.Get(wp.refId) is { Type: "flag" } flag &&
+            if (!suicide && !formationException && wp.mode == WpMode.Move && world.Get(wp.refId) is { Type: "flag" } flag &&
                 canSwitchToCapture != null && !canSwitchToCapture(unit, flag))
                 return TraceOrder(unit, wp, reason, "Keep the active engagement instead of a contested capture");
             if (unit.Waypoints.Count > 0)
             {
-                if (!urgent && lastWaypoint.TryGetValue(unit.Id, out var last) &&
-                    world.Time - last.At < tuning.OrderCooldown) return TraceOrder(unit, wp, reason, "Order cooldown");
+                if (!urgent && OnOrderCooldown(unit)) return TraceOrder(unit, wp, reason, "Order cooldown");
                 var next = unit.Waypoints[0];
                 if (next.mode == wp.mode && next.refId == wp.refId &&
                     (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16))
@@ -195,6 +328,13 @@ namespace OpenZ.Sim
             }
             var validated = wp;
             if (!world.ValidateAiWaypoint(unit, ref validated)) return TraceOrder(unit, wp, reason, "Waypoint rejected");
+            ZObject target = objective ?? world.Get(wp.refId);
+            if (!combatMove && wp.mode is (WpMode.Move or WpMode.Enter or WpMode.PickupGrenades or WpMode.UnitRepair or WpMode.CraneRepair) &&
+                CheckTerritorialRoute?.Invoke(unit, validated, target) == false)
+                return TraceOrder(unit, wp, reason, "No viable route to the distant territory");
+            if (validateOnly) return true;
+            Mission? previous = world.UseAi2026MissionContinuity && missions.TryGetValue(unit.Id, out var existing) &&
+                SameMission(existing, wp, objective) && MissionActive(unit, existing) ? existing : null;
             int before = ObjectiveClaim(unit);
             command[0] = wp;
             if (!world.SendWaypoints(team, unit, command))
@@ -202,13 +342,191 @@ namespace OpenZ.Sim
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.Waypoints.Count == 0)
                 return TraceOrder(unit, wp, reason, "Order not applied");
+            // Withdrawals have their own continuity checks and can yield to higher-priority objectives.
+            if (withdrawal) missions.Remove(unit.Id);
+            else RememberMission(unit, wp, suicide, objective, guard, previous, formationOrder, synchronizedInterception);
+            if (!formationOrder) FormationDiversionAccepted?.Invoke(unit, wp, objective, fortInterception, suicide);
             return MarkWaypointApplied(unit, wp, reason);
+        }
+
+        internal bool CanConsiderNewMission(ZObject unit) => CanChangeMission(unit);
+
+        internal bool CanConsiderLocalCapture(ZObject unit, ZObject flag) =>
+            CanReplaceWaypoint(unit) && (unit.Waypoints.Count == 0 || !OnOrderCooldown(unit)) &&
+            CanChangeMission(unit, new ZWaypoint { mode = WpMode.Move, refId = flag.Id, x = flag.CenterX, y = flag.CenterY });
+
+        bool OnOrderCooldown(ZObject unit) =>
+            lastWaypoint.TryGetValue(unit.Id, out var last) && world.Time - last.At < tuning.OrderCooldown;
+
+        bool CanChangeMission(ZObject unit, ZWaypoint? next = null, ZObject objective = null,
+            bool fortInterception = false)
+        {
+            if (!world.UseAi2026MissionContinuity || !missions.TryGetValue(unit.Id, out var mission) ||
+                !MissionActive(unit, mission) || next.HasValue && SameMission(mission, next.Value, objective))
+                return true;
+            if (mission.Suicide) return false;
+            if (fortInterception || mission.Formation) return true;
+            if (world.Time - mission.Started + 1e-6 >= CommitmentSeconds) return true;
+            if (ReadThreats(unit) && !mission.UnderFire) return true;
+            foreach (int enemy in currentThreats)
+                if (Array.IndexOf(mission.Threats, enemy) < 0) return true;
+            return false;
+        }
+
+        bool ReadThreats(ZObject unit)
+        {
+            currentThreats.Clear();
+            return missionThreat?.Invoke(unit, currentThreats) ?? false;
+        }
+
+        bool MissionActive(ZObject unit, Mission mission)
+        {
+            if (mission.Objective != null && (mission.Objective.KillAt >= 0 ||
+                mission.Objective.Destroyed && !mission.Objective.IsBridge)) return false;
+            var order = mission.Order;
+            if (order.refId >= 0)
+            {
+                var target = world.Get(order.refId);
+                if (target == null || target.KillAt >= 0 || target.Destroyed && order.mode != WpMode.CraneRepair)
+                    return false;
+                if (order.mode == WpMode.Move && target.Type == "flag" && world.AreAllied(team, target.Owner) ||
+                    order.mode == WpMode.Enter && !target.CanBeEntered() && !target.CanTakePassengers(unit) ||
+                    order.mode == WpMode.EnterFort && !target.CanEnterFort(team) ||
+                    order.mode == WpMode.PickupGrenades && target.Grenades <= 0 ||
+                    order.mode is WpMode.Attack or WpMode.Agro &&
+                    (world.AreAllied(team, target.Owner) || mission.Suicide && target.Owner != Team.Neutral)) return false;
+            }
+            foreach (var wp in unit.Waypoints)
+                if (wp.playerGiven && AppliedWaypoint(unit, wp, mission.Applied)) return true;
+            return false;
+        }
+
+        static bool Equivalent(ZWaypoint a, ZWaypoint b) =>
+            a.mode == b.mode && a.refId == b.refId &&
+            (a.refId >= 0 || a.x == b.x && a.y == b.y);
+
+        static bool AppliedWaypoint(ZObject unit, ZWaypoint current, ZWaypoint original) =>
+            Equivalent(current, original) || current.mode == WpMode.Move && original.mode == WpMode.Move &&
+            current.refId == original.refId && unit.PS.groupX == original.x && unit.PS.groupY == original.y &&
+            unit.PS.groupSlotX == current.x && unit.PS.groupSlotY == current.y;
+
+        static bool SameMission(Mission mission, ZWaypoint next, ZObject objective) =>
+            Equivalent(mission.Order, next) ||
+            (objective != null && mission.Objective == objective) ||
+            (objective != null && next.mode == WpMode.Move && mission.Order.mode is WpMode.Attack or WpMode.Agro &&
+                mission.Order.refId == objective.Id) ||
+            (!mission.Guard && mission.Objective != null && mission.Order.mode == WpMode.Move &&
+                mission.Order.refId < 0 && next.refId == mission.Objective.Id);
+
+        void RememberMission(ZObject unit, ZWaypoint order, bool suicide, ZObject objective, bool guard, Mission? previous,
+            bool formation = false, bool synchronizedInterception = false)
+        {
+            if (!world.UseAi2026MissionContinuity) return;
+            var mission = previous ?? new Mission
+            {
+                Started = world.Time,
+                UnderFire = ReadThreats(unit),
+                Threats = currentThreats.Count == 0 ? Array.Empty<int>() : currentThreats.ToArray(),
+                Suicide = suicide || order.mode == WpMode.EnterFort,
+                Objective = objective,
+                Guard = guard
+            };
+            mission.Order = order;
+            mission.Applied = unit.Waypoints.Count != 0 ? unit.Waypoints[0] : order;
+            mission.Formation = formation;
+            mission.FortGuard = guard && !synchronizedInterception && objective is { IsFort: true };
+            if (mission.FortGuard)
+            {
+                mission.Guard = true;
+                mission.Objective = objective;
+            }
+            missions[unit.Id] = mission;
+        }
+
+        static bool AtFortGuardPost(ZObject unit, Mission mission) =>
+            mission.FortGuard && mission.Order.mode == WpMode.Move && unit.Waypoints.Count == 0 &&
+            ZAiGeometry.DistanceSquared(unit, mission.Applied.x, mission.Applied.y) <= 20L * 20;
+
+        internal bool IsGuardingFort(ZObject unit) =>
+            missions.TryGetValue(unit.Id, out var mission) && mission.FortGuard &&
+            mission.Objective is { KillAt: < 0, Destroyed: false } fort && world.AreAllied(team, fort.Owner) &&
+            (MissionActive(unit, mission) || AtFortGuardPost(unit, mission));
+
+        internal void RetainFortGuard(ZObject unit, ZObject fort, ZWaypoint order)
+        {
+            if (!missions.TryGetValue(unit.Id, out var mission) || !mission.FortGuard ||
+                mission.Objective != fort || !Equivalent(mission.Order, order))
+                RememberMission(unit, order, false, fort, true, null);
+        }
+
+        internal bool HasMission(ZObject unit, ZObject objective) =>
+            missions.TryGetValue(unit.Id, out var mission) &&
+            (mission.Order.refId == objective.Id || mission.Objective == objective) && MissionActive(unit, mission);
+
+        internal bool IsSuicideMission(ZObject unit, ZObject objective) =>
+            missions.TryGetValue(unit.Id, out var mission) && mission.Suicide && HasMission(unit, objective);
+
+        internal void ReleaseDefense(ZObject unit, ZObject objective, bool includeSupport = false)
+        {
+            if (!missions.TryGetValue(unit.Id, out var mission) || mission.Objective != objective) return;
+            if (unit.Waypoints.Count == 0)
+            {
+                if (mission.FortGuard) missions.Remove(unit.Id);
+                return;
+            }
+            if (!unit.CanOverwriteWP() ||
+                unit.AttackObject != null && unit.WithinAttackRadius(unit.AttackObject)) return;
+            if ((mission.Guard || includeSupport && !mission.Suicide) &&
+                AppliedWaypoint(unit, unit.Waypoints[0], mission.Applied))
+                StopOrder(unit, null);
+        }
+
+        internal void ReleaseRaid(ZObject unit, ZObject factory)
+        {
+            if (unit.CanOverwriteWP() && missions.TryGetValue(unit.Id, out var mission) &&
+                mission.Suicide && mission.Objective == factory && unit.Waypoints.Count != 0 &&
+                AppliedWaypoint(unit, unit.Waypoints[0], mission.Applied)) StopOrder(unit, null);
+        }
+
+        internal void EndRally(ZObject unit, ZObject objective, ZWaypoint post)
+        {
+            if (unit.CanOverwriteWP() && unit.Waypoints.Count != 0 &&
+                missions.TryGetValue(unit.Id, out var mission) && !mission.Suicide &&
+                mission.Objective == objective && Equivalent(mission.Order, post) &&
+                AppliedWaypoint(unit, unit.Waypoints[0], mission.Applied)) StopOrder(unit, null);
+        }
+
+        internal (ZObject Target, WpMode Mode) GroupObjective(ZObject unit)
+        {
+            if (!missions.TryGetValue(unit.Id, out var mission) || !MissionActive(unit, mission)) return default;
+            return (mission.Guard ? mission.Objective : world.Get(mission.Order.refId) ?? mission.Objective,
+                mission.Guard ? WpMode.None : mission.Order.mode);
+        }
+
+        internal void ReleaseUnreachable(ZObject unit)
+        {
+            if (unit.Waypoints.Count == 0 || !unit.CanOverwriteWP() || unit.IsMoving || unit.PathPending || unit.PathHeld ||
+                !missions.TryGetValue(unit.Id, out var mission) || mission.Order.refId < 0 ||
+                !AppliedWaypoint(unit, unit.Waypoints[0], mission.Applied)) return;
+            var target = world.Get(mission.Order.refId);
+            if (target != null && unit.PathUnreachable(target) && unit.AttackObject == null)
+                StopOrder(unit, null);
+        }
+
+        internal void ReviewGuards(List<ZObject> units, Func<ZObject, ZObject, bool> keepGuard)
+        {
+            foreach (var unit in units)
+                if (missions.TryGetValue(unit.Id, out var mission) && mission.Guard && !keepGuard(unit, mission.Objective))
+                    ReleaseDefense(unit, mission.Objective);
         }
 
         bool MarkWaypointApplied(ZObject unit, ZWaypoint wp, string reason)
         {
             lastWaypoint[unit.Id] = (world.Time, wp.mode is WpMode.Attack or WpMode.Agro ? wp.refId : -1);
             Reserve(unit.Id);
+            if (wp.mode is WpMode.Attack or WpMode.Agro && world.Get(wp.refId) is ZObject target)
+                CombatOrderAccepted?.Invoke(unit, target);
+            if (unit.Waypoints.Count != 0) SetTerritorialRoute?.Invoke(unit, unit.Waypoints[0]);
             world.DebugAiOrder?.Invoke(unit, reason);
             return TraceOrder(unit, wp, reason, "Order applied", true);
         }
@@ -270,6 +588,7 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
+        public bool UseAi2026MissionContinuity { get; set; } = true;
         internal bool ValidateAiWaypoint(ZObject unit, ref ZWaypoint waypoint) => CheckWaypointCore(unit, ref waypoint);
     }
 }

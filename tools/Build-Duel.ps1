@@ -1,4 +1,4 @@
-param([string]$Unity = '', [string]$OutputDirectory = '', [switch]$ShowProgress, [switch]$RequireOnlineConfiguration)
+param([string]$Unity = '', [string]$OutputDirectory = '', [switch]$ShowProgress, [switch]$RequireOnlineConfiguration, [switch]$NetworkChecks)
 $ErrorActionPreference = 'Stop'
 $duelRoot = Split-Path $PSScriptRoot -Parent
 $duelProject = Join-Path $duelRoot 'source'
@@ -37,8 +37,9 @@ $duelLogs = Join-Path $duelRoot '.local/build-tools'
 New-Item -ItemType Directory -Path $duelLogs -Force | Out-Null
 $duelLogName = if ($OutputDirectory) { 'Unity-build-' + [IO.Path]::GetFileName([IO.Path]::GetFullPath($OutputDirectory)) + '.log' } else { 'Unity-build.log' }
 $duelLog = Join-Path $duelLogs $duelLogName
-$duelArguments = @('-batchmode', '-nographics', '-quit', '-projectPath', ('"' + $duelProject + '"'),
+$duelArguments = @('-batchmode', '-nographics', '-noaudio', '-quit', '-projectPath', ('"' + $duelProject + '"'),
     '-executeMethod', 'OpenZ.Multiplayer.Editor.DuelBuild.Windows', '-logFile', ('"' + $duelLog + '"'))
+if ($NetworkChecks) { $duelArguments += '-oz-network-checks' }
 if ($OutputDirectory) {
     $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
     $duelArguments += @('-oz-duel-output', ('"' + $OutputDirectory + '"'))
@@ -94,6 +95,10 @@ try {
     $duelResult = if ($OutputDirectory) { Join-Path $OutputDirectory 'BUILD_RESULT.txt' } else { Join-Path $duelRoot 'builds\OpenZ-Release\BUILD_RESULT.txt' }
     if (-not (Test-Path -LiteralPath $duelResult) -or -not (Get-Content -LiteralPath $duelResult -Raw).StartsWith('Succeeded')) {
         throw "Unity did not report a successful player build. Read $duelLog"
+    }
+    $finalizer = Join-Path $duelRoot '.local/Finalize-Player.ps1'
+    if (!$RequireOnlineConfiguration -and (Test-Path -LiteralPath $finalizer -PathType Leaf)) {
+        & $finalizer -Player (Split-Path $duelResult -Parent)
     }
     # Use the identity captured by Unity, rather than a tree that may have changed
     # while the player was compiling (for example installer-only work).

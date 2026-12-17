@@ -55,6 +55,8 @@ namespace OpenZ
             ["HIT FLASH ON DAMAGED UNITS"] = "HIT FLASH|Units flash briefly when they take a hit.|",
             ["MOTION BLUR · FAST DEBRIS AND SHELLS"] = "MOTION BLUR|On (default): fast flying debris, blown-off turrets and wreck parts blur, shells, rockets and tracers leave a soft tail, sparks streak, and the smoke and fire of blasts are a little softer. The ground, buildings and standing units stay sharp, also while the camera moves or shakes.|",
             [PathV3Label] = "SMOOTHER PATHING|On (default): less back-and-forth in open ground, groups settle when close enough, units stuck over 5 s may step over wreck debris; bridges and bottlenecks keep the classic planner. Off = the classic pathing (rollback). Applies from the next match.|",
+            [OzLoadingMusic.Label] = "LOADING MUSIC|Play Surge while a level or the Unit Editor is loading.|",
+            [OzMusicMode.Label] = OzMusicMode.Tip,
             ["MUSIC · SOUNDTRACK"] = "MUSIC|Switches the soundtrack on or off, in the menu and in battle.|",
             [OzSettings.FullLabel] = "FULLSCREEN|On: the game fills the screen, at the size the RESOLUTION row sets. Off: a window.|",
             [OzSettings.ResLabel] = "RESOLUTION|Lower it on a slower computer. NATIVE is the sharpest. Left click: one size larger. Right click (or Shift + click): one size smaller. After NATIVE comes the smallest size again. A window always fits on your screen.|",   // 1.5 issue 8
@@ -112,7 +114,7 @@ namespace OpenZ
         /// <summary>Row label -> tab; the order here is the order of the rows on their tab.</summary>
         static readonly (string label, int tab)[] TabRows =
         {
-            ("MUSIC · SOUNDTRACK", TabMain), ("ANNOUNCER CHATTER", TabMain), (RobotChatterLabel, TabMain), (OzSettings.FullLabel, TabMain), (OzSettings.ResLabel, TabMain), ("HUD SCALE", TabMain), ("UI SCALE", TabMain), (OzHoverSounds.Label, TabMain),
+            ("MUSIC · SOUNDTRACK", TabMain), (OzMusicMode.Label, TabMain), ("ANNOUNCER CHATTER", TabMain), (RobotChatterLabel, TabMain), (OzSettings.FullLabel, TabMain), (OzSettings.ResLabel, TabMain), ("HUD SCALE", TabMain), ("UI SCALE", TabMain), (OzHoverSounds.Label, TabMain), (OzLoadingMusic.Label, TabMain),
             ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (OzGroupedRangeOption.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
             ("CAMERA SHAKE ON EXPLOSIONS", TabGame), (CalmLabel, TabGame), ("HIT FLASH ON DAMAGED UNITS", TabGame), (OzOverlapOption.Label, TabGame), (OzVehicleSizeOption.Label, TabGame), (OzRobotSizeOption.Label, TabGame),   // 1.5 R3.25: ROBOT SIZE right under VEHICLE SIZE
             (OzTacticalPause.Label, TabGame),                                                // 1.5 TACTICAL PAUSE: the GAME tab's last row

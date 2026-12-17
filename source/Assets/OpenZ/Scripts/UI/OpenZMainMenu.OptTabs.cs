@@ -21,6 +21,7 @@ namespace OpenZ
         int optTab; RectTransform optMainPage;
         OzGraphicsQualityButtons graphicsQuality;
         OzHoverSounds hoverSounds;
+        OzMusicMode musicMode;
         readonly List<HudButton> optTabBtns = new List<HudButton>();
 
         /// <summary>BuildOptions: the page for MAIN's volume sliders.</summary>
@@ -69,6 +70,7 @@ namespace OpenZ
             foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
             if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
             if (tab == OzSettingTips.TabMain) hoverSounds.Refresh();
+            if (tab == OzSettingTips.TabMain) musicMode.Refresh();
             if (optMainPage) optMainPage.gameObject.SetActiveFast(tab == OzSettingTips.TabMain);
             for (int i = 0; i < optTabBtns.Count; i++) SetSelected(optTabBtns[i], i == tab);
         }

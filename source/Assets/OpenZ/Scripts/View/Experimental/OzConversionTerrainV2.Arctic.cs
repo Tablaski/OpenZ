@@ -49,6 +49,45 @@ namespace OpenZ.Experimental
             static Vector2 Curve(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float t) =>
                 b + .5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 
+            // Distances in metres at the ice mask's texel centres, north to south.
+            // Keep each bridge channel continuous and leave the open ends of lakes
+            // free of an artificial bank. Only the first four metres affect shading.
+            public float[] WaterDistance(bool[] underDeck)
+            {
+                int w = (columns - 1) / 2, h = (rows - 1) / 2;
+                var field = new float[w * h];
+                for (int z = 0; z < h; z++)
+                for (int x = 0; x < w; x++)
+                {
+                    float wet = coverage[(2 * z + 1) * columns + 2 * x + 1].x;
+                    if (underDeck[(z / 4) * (w / 4) + x / 4]) wet = 1;
+                    // Preserve the interpolated sub-tile contour before propagating it.
+                    field[z * w + x] = wet > .84f ? 4 : Mathf.Max(-.5f, (wet - .49f) * 1.6f);
+                }
+                for (int sign = 1; sign >= -1; sign -= 2)
+                for (int row = 0; row < h; row++)
+                for (int col = 0; col < w; col++)
+                {
+                    int x = sign > 0 ? col : w - 1 - col;
+                    int z = sign > 0 ? row : h - 1 - row;
+                    int i = z * w + x;
+                    if (field[i] <= 0) continue;
+                    if (col > 0) Limit(i - sign, .5f);
+                    if (row > 0)
+                    {
+                        int prev = i - sign * w;
+                        Limit(prev, .5f);
+                        if (col > 0) Limit(prev - sign, .707107f);
+                        if (col + 1 < w) Limit(prev + sign, .707107f);
+                    }
+                    void Limit(int from, float step)
+                    {
+                        field[i] = Mathf.Min(field[i], Mathf.Max(.5f * step, field[from] + step));
+                    }
+                }
+                return field;
+            }
+
             public Vector2 Sample(float x, float z)
             {
                 x *= SamplesPerMetre;
@@ -108,8 +147,22 @@ namespace OpenZ.Experimental
                 }
             }
 
+            var coords=points.ConvertAll(p => new Vector2(p.x / (2 * map.width), 1 + p.z / (2 * map.height)));
+            if(IsPaletteV7)
+            {
+                // Add steep, snow-capped solid cells after the fine shoreline pass.
+                // Keep the underlying snow plain on its own material.
+                var rock=PermanentLedges(map,points,coords,bridges);
+                for(int i=0;i<surfaces[1].Count;i+=3)
+                {
+                    int a=surfaces[1][i],b=surfaces[1][i+1],c=surfaces[1][i+2];
+                    var target=Mathf.Max(points[a].y,points[b].y,points[c].y)<.6f ? surfaces[0] : rock;
+                    target.Add(a); target.Add(b); target.Add(c);
+                }
+                surfaces[1]=rock;
+            }
             var mesh = NewMesh("Arctic terrain with smooth lake shores", points);
-            mesh.SetUVs(0, points.ConvertAll(p => new Vector2(p.x / (2 * map.width), 1 + p.z / (2 * map.height))));
+            mesh.SetUVs(0, coords);
             mesh.subMeshCount = surfaces.Length;
             for (int i = 0; i < surfaces.Length; i++) mesh.SetTriangles(surfaces[i], i, false);
             mesh.RecalculateNormals();

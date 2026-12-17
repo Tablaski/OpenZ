@@ -156,6 +156,7 @@ namespace OpenZ.Sim
         {
             if (heavyG == null || !TileOnMap(x, y)) return;
             lavaT[x, y] = true; anyLava = true;
+            edgeVersion = -1;
             amphG[x, y].side = amphNR[x, y].side = AmphibLavaSide; amphG[x, y].diag = amphNR[x, y].diag = AmphibLavaDiag;
             KindPass(x, y);
         }
@@ -189,6 +190,7 @@ namespace OpenZ.Sim
         {
             if (heavyG == null || !TileOnMap(x, y) || wreckOpen[x, y]) return;
             wreckOpen[x, y] = true;
+            edgeVersion = -1;
             if (!AmphT(x, y)) landWreckTiles++;
             KindPass(x, y);
         }

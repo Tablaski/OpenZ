@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -16,10 +18,10 @@ namespace OpenZ.Replay
     internal static class DebugReportDelivery
     {
         const string Endpoint = "https://script.google.com/macros/s/AKfycbyoJBZ1ZN89rTqE_L4qwr-LgBzAnksdwXuxDJ89ZPbzkvdEGpWgfIC00HuWxiytDeLB/exec";
-        const int MaxZipBytes = 8 * 1024 * 1024, MaxReplyBytes = 2048, RetainedReports = 50;
+        const int MaxReplyBytes = 2048, RetainedReports = 50;
         const string Marker = ".send";
         static readonly Lazy<HttpClient> Client = new Lazy<HttpClient>(() =>
-            new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }));
+            new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(6) });
         static readonly SemaphoreSlim UploadLock = new SemaphoreSlim(1);
         static readonly SemaphoreSlim QueueChanged = new SemaphoreSlim(0);
         static Task startupPrune = Task.CompletedTask;
@@ -40,23 +42,51 @@ namespace OpenZ.Replay
             startupPrune = Task.Run(() => PruneOldReports(directory));
         }
 
+        [Serializable] sealed class ReportLink { public string recordingId; }
+
+        static HashSet<Guid> LinkedMatches(string directory)
+        {
+            var linked = new HashSet<Guid>();
+            foreach (string path in Directory.EnumerateFiles(directory, "debug-*.zip"))
+            {
+                if (!TryGetReportId(Path.GetFileName(path), out _)) continue;
+                try
+                {
+                    using var archive = ZipFile.OpenRead(path);
+                    var entry = archive.GetEntry("report.json");
+                    if (entry == null || entry.Length > 1024 * 1024) continue;
+                    using var reader = new StreamReader(entry.Open());
+                    var link = JsonUtility.FromJson<ReportLink>(reader.ReadToEnd());
+                    if (Guid.TryParseExact(link?.recordingId, "N", out var id)) linked.Add(id);
+                }
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException ||
+                    ex is UnauthorizedAccessException || ex is ArgumentException) { }
+            }
+            return linked;
+        }
+
         internal static void PruneOldReports(string directory)
         {
             try
             {
                 if (!Directory.Exists(directory)) return;
-                var removable = new DirectoryInfo(directory).EnumerateFiles("debug-*.zip")
-                    .Where(file => TryGetReportId(file.Name, out _))
-                    .OrderByDescending(file => file.Name.Substring(6, 15), StringComparer.Ordinal)
-                    .ThenByDescending(file => file.LastWriteTimeUtc)
-                    .ThenByDescending(file => file.Name, StringComparer.Ordinal)
-                    .Skip(RetainedReports).ToArray();
+                var removable = new DirectoryInfo(directory).EnumerateFiles("debug-*.*")
+                    .Where(file => TryGetReportId(file.Name, out _) && !File.Exists(file.FullName + Marker))
+                    .GroupBy(file => file.Extension, StringComparer.OrdinalIgnoreCase)
+                    .SelectMany(group => group.OrderByDescending(file => file.Name.Substring(6, 15), StringComparer.Ordinal)
+                        .ThenByDescending(file => file.LastWriteTimeUtc)
+                        .ThenByDescending(file => file.Name, StringComparer.Ordinal)
+                        .Skip(RetainedReports))
+                    .OrderBy(file => file.Extension.Equals(".br", StringComparison.OrdinalIgnoreCase)).ToArray();
+                HashSet<Guid> linked = null;
                 foreach (var file in removable)
                 {
                     try
                     {
+                        // Prune old ZIPs first. A retained or pending report must still open its match.
+                        if (file.Extension.Equals(".br", StringComparison.OrdinalIgnoreCase) &&
+                            TryGetReportId(file.Name, out var id) && (linked ??= LinkedMatches(directory)).Contains(id)) continue;
                         file.Delete();
-                        File.Delete(file.FullName + Marker);
                     }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                     { /* Leave unavailable files for the next startup. */ }
@@ -69,8 +99,9 @@ namespace OpenZ.Replay
         static bool TryGetReportId(string name, out Guid id)
         {
             id = default;
-            return name.Length == 58 && name.StartsWith("debug-", StringComparison.Ordinal) && name[21] == '-' &&
-                name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+            return (name.Length == 58 && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                name.Length == 57 && name.EndsWith(".br", StringComparison.OrdinalIgnoreCase)) &&
+                name.StartsWith("debug-", StringComparison.Ordinal) && name[21] == '-' &&
                 DateTime.TryParseExact(name.Substring(6, 15), "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) &&
                 Guid.TryParseExact(name.Substring(22, 32), "N", out id);
         }
@@ -79,8 +110,6 @@ namespace OpenZ.Replay
         {
             try
             {
-                if (new FileInfo(path).Length > MaxZipBytes)
-                    return "Saved locally. Reports over 8 MiB cannot be sent.";
                 using (File.Create(path + Marker)) { }
                 QueueChanged.Release();
                 return "Report saved.";
@@ -102,7 +131,7 @@ namespace OpenZ.Replay
                     cancellation.ThrowIfCancellationRequested();
                     while (QueueChanged.Wait(0)) { }
                     await SendBatch(directory, cancellation).ConfigureAwait(false);
-                    await QueueChanged.WaitAsync(cancellation).ConfigureAwait(false);
+                    await QueueChanged.WaitAsync(TimeSpan.FromMinutes(5), cancellation).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -114,16 +143,22 @@ namespace OpenZ.Replay
             try
             {
                 if (!Directory.Exists(directory)) return;
-                foreach (string marker in Directory.EnumerateFiles(directory, "debug-*.zip" + Marker).OrderBy(path => path, StringComparer.Ordinal))
+                foreach (string marker in Directory.EnumerateFiles(directory, "debug-*" + Marker).OrderBy(path => path, StringComparer.Ordinal))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     string path = marker.Substring(0, marker.Length - Marker.Length);
                     if (!TryGetReportId(Path.GetFileName(path), out var id) || !File.Exists(path)) continue;
-                    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 32768, useAsync: true);
-                    if (file.Length == 0 || file.Length > MaxZipBytes) continue;
-                    if (await Send(id.ToString("N"), file, cancellation).ConfigureAwait(false) == DeliveryResult.RetryLater)
-                        break;
-                    File.Delete(marker);
+                    try
+                    {
+                        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 32768, useAsync: true);
+                        if (file.Length > 0 && await Send(id.ToString("N"), file, path.EndsWith(".br", StringComparison.OrdinalIgnoreCase), cancellation).ConfigureAwait(false) == DeliveryResult.Delivered)
+                            File.Delete(marker);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                        ex is HttpRequestException || ex is OperationCanceledException || ex is ArgumentException)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
@@ -131,13 +166,13 @@ namespace OpenZ.Replay
             { /* Keep the queue for the next visit to the main menu. */ }
         }
 
-        static async Task<DeliveryResult> Send(string id, Stream file, CancellationToken cancellation)
+        static async Task<DeliveryResult> Send(string id, Stream file, bool match, CancellationToken cancellation)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
             var token = timeout.Token;
             using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
-            var content = new ZipBody(id, file, token);
+            var content = new ArchiveBody(id, file, match, token);
             request.Content = content;
             using var response = await Client.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
@@ -155,7 +190,7 @@ namespace OpenZ.Replay
                 DeliveryResult.RetryLater;
         }
 
-        static async Task<DeliveryResult> ReadReceipt(HttpResponseMessage response, ZipBody content, string id, CancellationToken token)
+        static async Task<DeliveryResult> ReadReceipt(HttpResponseMessage response, ArchiveBody content, string id, CancellationToken token)
         {
             if (response.Content.Headers.ContentType?.MediaType != "application/json" || content.Hash == null)
                 return DeliveryResult.RetryLater;
@@ -176,7 +211,7 @@ namespace OpenZ.Replay
             return reply?.error is "zip" or "size" or "format" or "conflict" ? DeliveryResult.Rejected : DeliveryResult.RetryLater;
         }
 
-        sealed class ZipBody : HttpContent
+        sealed class ArchiveBody : HttpContent
         {
             static readonly byte[] Suffix = Encoding.ASCII.GetBytes("\"}");
             readonly byte[] prefix;
@@ -184,11 +219,11 @@ namespace OpenZ.Replay
             readonly CancellationToken token;
             internal string Hash { get; private set; }
 
-            internal ZipBody(string id, Stream source, CancellationToken token)
+            internal ArchiveBody(string id, Stream source, bool match, CancellationToken token)
             {
                 this.source = source;
                 this.token = token;
-                prefix = Encoding.ASCII.GetBytes("{\"id\":\"" + id + "\",\"zip\":\"");
+                prefix = Encoding.ASCII.GetBytes("{\"fork\":\"OpenZ-VK\",\"id\":\"" + id + "\",\"" + (match ? "br" : "zip") + "\":\"");
                 Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
 

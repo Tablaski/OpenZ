@@ -8,7 +8,7 @@ namespace OpenZ.Experimental
 {
     public partial class OzConversionTerrainV2
     {
-        Mesh CityBorderSurface(ZMapData map, List<Vector3> vertices, List<Vector2> uv, List<int>[] channels)
+        Mesh CityBorderSurface(ZMapData map, List<Vector3> vertices, List<Vector2> uv, List<int>[] channels, OzAiTerrainV4.Bridge[] bridges, bool[] underDeck)
         {
             var rim = new bool[map.width * map.height];
             var pending = new Queue<int>();
@@ -32,10 +32,21 @@ namespace OpenZ.Experimental
             }
 
             var border = new List<int>();
+            List<int> ledges=null;
+            if (IsPaletteV7)
+            {
+                vertices = new List<Vector3>(vertices);
+                uv = new List<Vector2>(uv);
+                CanalBanks(map, vertices, bridges, underDeck);
+                var backing = DryRimBacking(map, bridges);
+                ledges=PermanentLedges(map,vertices,uv,bridges,backing);
+                RetainingPanels(map,rim,bridges,backing);
+            }
             var mesh = NewMesh("City terrain with concrete perimeter",vertices);
             mesh.SetUVs(0,uv);
             mesh.subMeshCount = channels.Length + 1;
             bool Outside(Vector3 p) => p.x <= 0 || p.x >= map.width * 2 || p.z >= 0 || p.z <= -map.height * 2;
+            var bank = new List<int>();
             for (int channel = 0; channel < channels.Length; channel++)
             {
                 var inside = new List<int>();
@@ -46,10 +57,22 @@ namespace OpenZ.Experimental
                     var center = (vertices[a] + vertices[b] + vertices[c]) / 3;
                     bool exterior = Outside(vertices[a]) && Outside(vertices[b]) && Outside(vertices[c]);
                     bool retainingFace = channel == 1 && Mask(map, center.x, -center.z, PerimeterRock) > .25f;
-                    var group = exterior || retainingFace ? border : inside;
+                    // Reuse the same pavement material right down to the waterline.
+                    bool canal = IsPaletteV7 && channel != 0 && !exterior && center.y<0 &&
+                        Mathf.Max(vertices[a].y,vertices[b].y,vertices[c].y)<.28f &&
+                        Mask(map,center.x,-center.z,Water)>.08f;
+                    bool pavement = IsPaletteV7 && channel == 1 && !exterior &&
+                        Mathf.Max(vertices[a].y,vertices[b].y,vertices[c].y)<.28f;
+                    var group = canal || pavement ? bank : exterior || retainingFace ? border : inside;
                     group.Add(a); group.Add(b); group.Add(c);
                 }
+                if (channel==1 && ledges!=null) inside.AddRange(ledges);
                 mesh.SetTriangles(inside,channel,false);
+            }
+            if (bank.Count>0)
+            {
+                bank.AddRange(mesh.GetTriangles(0));
+                mesh.SetTriangles(bank,0,false);
             }
             mesh.SetTriangles(border,channels.Length,false);
             mesh.RecalculateNormals();
@@ -66,6 +89,167 @@ namespace OpenZ.Experimental
                 rim[index] = true;
                 pending.Enqueue(index);
             }
+        }
+
+        // The AI grid sometimes leaves dry slivers outside the last wall. Protect
+        // every eight-connected route from the interior, even through water, wrecks,
+        // breakable rocks or an initially broken crossing. Only dress isolated pockets.
+        static bool[] DryRimBacking(ZMapData map, OzAiTerrainV4.Bridge[] bridges)
+        {
+            int w = map.width, h = map.height;
+            var sealedTiles = new bool[w*h];
+            var pending = new Queue<int>();
+            for (int i = 0; i < sealedTiles.Length; i++)
+            {
+                if (Solid(map,i)) continue;
+                int x = i % w, y = i / w;
+                bool edge = Mathf.Min(Mathf.Min(x,w-1-x),Mathf.Min(y,h-1-y)) < 8;
+                if (edge && map.classes[i] == (int)ZClass.Ground)
+                {
+                    sealedTiles[i] = true;
+                    foreach (var b in bridges)
+                        if (b.DistanceOutsideApproaches(2*x+1,2*y+1)<4) { sealedTiles[i] = false; break; }
+                }
+                if (!sealedTiles[i]) pending.Enqueue(i);
+            }
+            foreach (var o in map.objects)
+                Protect(o.x,o.y);
+            while (pending.TryDequeue(out int k))
+                Protect(k%w,k/w);
+            return sealedTiles;
+
+            void Protect(int x, int y)
+            {
+                for (int j = Mathf.Max(0,y-1); j <= Mathf.Min(h-1,y+1); j++)
+                for (int i = Mathf.Max(0,x-1); i <= Mathf.Min(w-1,x+1); i++)
+                {
+                    int next = j*w+i;
+                    if (!sealedTiles[next]) continue;
+                    sealedTiles[next] = false;
+                    pending.Enqueue(next);
+                }
+            }
+        }
+
+        // Short retaining panels on the dry inner edge of the exterior cliffs.
+        // Keep the entire footing inside the blocked tile, including the bevel.
+        void RetainingPanels(ZMapData map,bool[] rim,OzAiTerrainV4.Bridge[] bridges,bool[] backing)
+        {
+            int w=map.width,h=map.height;
+            var pts=new List<Vector3>();
+            var uv=new List<Vector2>();
+            var tris=new List<int>();
+            void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d)
+            {
+                int i=pts.Count;
+                pts.Add(a); pts.Add(b); pts.Add(c); pts.Add(d);
+                uv.Add(Vector2.zero); uv.Add(Vector2.up); uv.Add(Vector2.one); uv.Add(Vector2.right);
+                tris.Add(i); tris.Add(i+1); tris.Add(i+2);
+                tris.Add(i); tris.Add(i+2); tris.Add(i+3);
+            }
+            int panels=0;
+            // Group adjacent dry faces into slabs, leaving open stretches
+            // of rock between them. Measure each span along its own wall.
+            foreach(var dir in new[]{Vector2Int.up,Vector2Int.left,Vector2Int.down,Vector2Int.right})
+            {
+                int dx=dir.x,dy=dir.y;
+                int length=dx==0 ? w : h;
+                int depth=dx==0 ? h : w;
+                var normal=new Vector3(dx,0,-dy);
+                var axis=new Vector3(dy,0,dx);
+                for(int row=0;row<Mathf.Min(depth-1,6);row++)
+                {
+                    bool Eligible(int j,out Vector3 center)
+                    {
+                        int x=dx==0 ? j : dx>0 ? row : w-1-row;
+                        int y=dy==0 ? j : dy>0 ? row : h-1-row;
+                        center=new Vector3(2*x+1,0,-2*y-1);
+                        if(j>=length-5 || !rim[y*w+x]) return false;
+                        int next=(y+dy)*w+x+dx;
+                        if(backing[next] || Solid(map,next) || Wet(map,next) || Road(map,next)) return false;
+                        foreach(var b in bridges)
+                            if(b.DistanceOutsideApproaches(center.x,-center.z)<3) return false;
+                        return true;
+                    }
+                    int lastEnd=-3, adjacentPanels=0;
+                    for(int j=5;j<length-5;j++)
+                    {
+                        if(!Eligible(j,out var center)) continue;
+                        float group=Mathf.PerlinNoise(center.x*.17f+31,center.z*.17f+9);
+                        // Leave rock visible between short runs. At a recess,
+                        // favour the return beside the step over a long straight rail.
+                        bool corner=!Eligible(j-1,out _) || !Eligible(j+1,out _);
+                        if(group<(corner ? .45f : .54f)) continue;
+                        if(j>lastEnd+1) adjacentPanels=0;
+                        if(adjacentPanels==2) continue;
+                        float wear=Mathf.PerlinNoise(center.x*.37f+8,center.z*.37f+73);
+                        bool pair=wear>.30f && Eligible(j+1,out _);
+                        if(pair)
+                        {
+                            center+=dx==0 ? Vector3.right : Vector3.back;
+                            j++;
+                        }
+                        lastEnd=j;
+                        adjacentPanels++;
+                        // Vary the rake while both ends stay within their
+                        // blocked cells, even on a two-tile wall.
+                        float breakage=Mathf.PerlinNoise(center.x*.49f+47,center.z*.51f+17);
+                        float rake=(corner ? .59f : .31f)*(breakage-.5f)+.24f*(wear-.5f);
+                        float half=(pair?2:1)-.06f-.17f*wear;
+                        var along=axis*half+normal*rake;
+                        var face=center+normal*(.965f-Mathf.Abs(rake));
+                        var bottom=face-Vector3.up*.31f;
+                        var top=face+Vector3.up*(1.68f+group*1.23f+breakage*.91f);
+                        var cap=top+Vector3.up*.09f-normal*.09f;
+                        var back=cap-normal*.64f;
+                        var heel=bottom-normal*.73f;
+                        Quad(bottom-along,top-along,top+along,bottom+along);
+                        Quad(top-along,cap-along,cap+along,top+along);
+                        Quad(cap-along,back-along,back+along,cap+along);
+                        Quad(heel+along,back+along,back-along,heel-along);
+                        for(int end=-1;end<=1;end+=2)
+                        {
+                            var offset=end*along;
+                            int start=pts.Count;
+                            pts.Add(bottom+offset); pts.Add(heel+offset); pts.Add(back+offset);
+                            pts.Add(cap+offset); pts.Add(top+offset);
+                            for(int t=0;t<5;t++) uv.Add(Vector2.zero);
+                            for(int t=1;t<=3;t++)
+                            {
+                                tris.Add(start);
+                                tris.Add(start+(end<0?t:t+1));
+                                tris.Add(start+(end<0?t+1:t));
+                            }
+                        }
+                        panels++;
+                    }
+                }
+            }
+            if(pts.Count==0) return;
+            var mesh=NewMesh("Dry retaining panels",pts);
+            // Dust and contact shade fade up each footing, leaving the cap clear.
+            var colors=new Color32[pts.Count];
+            for(int i=0;i<pts.Count;i++)
+                colors[i]=pts[i].y<0 ? new Color32(143,136,127,255) : new Color32(255,255,255,255);
+            mesh.colors32=colors;
+            mesh.SetUVs(0,uv); mesh.SetTriangles(tris,0); mesh.RecalculateNormals();
+            var obj=new GameObject("Perimeter concrete",typeof(MeshFilter),typeof(MeshRenderer));
+            obj.transform.SetParent(transform,false);
+            obj.GetComponent<MeshFilter>().sharedMesh=mesh;
+            var material=CityBorderConcrete();
+            material.SetFloat("_UseVertexColor",1);
+            material.SetFloat("_VertexColorSRGB",0);
+            material.SetFloat("_TopBlend",0);
+            var kit=Resources.Load<OzBiomeV7Assets>(OzBiomeV7Assets.Resource);
+            if(kit && kit.cityPanel)
+            {
+                material.SetTexture("_BaseMap",kit.cityPanel);
+                material.SetFloat("_TriHeight",4.4f);
+                material.SetFloat("_TriScale",.224f);
+            }
+            material.SetColor("_BaseColor",new Color(.79f,.79f,.78f));
+            obj.GetComponent<MeshRenderer>().sharedMaterial=material;
+            Debug.Log($"[V7 perimeter] {mapId}: {panels} dry panels");
         }
 
         Material CityBorderConcrete()
@@ -160,6 +344,12 @@ namespace OpenZ.Experimental
 
                 Vector3 seat = Vector3.Scale(extent.center, scale) + offset;
                 offset.y = height(seat.x, -seat.z) - 5.4f * facadeHeight - .58f;
+                if (IsPaletteV7)
+                {
+                    // Set each facade on the level shelf behind the new parapet.
+                    offset += (seat.x < 0 ? Vector3.left : seat.x > width ? Vector3.right : Vector3.forward)*5;
+                    offset.y = CityShelf - 5.4f * facadeHeight - .35f;
+                }
                 offsets.Add(root, (scale, offset));
             }
 

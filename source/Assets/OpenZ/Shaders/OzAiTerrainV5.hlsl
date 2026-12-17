@@ -172,12 +172,44 @@ float V5Rock(inout half3 albedo, float3 p, float3 normalWS, float biome, float p
         albedo *= 1 + .21 * (strata - .5) + .24 * aggregate - .23 * veins;
         relief = .064 * strata + .019 * aggregate - .047 * veins;
     }
+    [branch] if (extraDetail > 1.5)
+    {
+        // V7 only. Trace narrow joints across the bedding and vary the cut faces.
+        float2 uv = lerp(wall,p.xz,top);
+        float grain = V5Noise(uv*13.4) - .5;
+        float warp = V5Noise(uv*.73+5) + .11*grain;
+        float2 stone = V5Cells(uv * float2(1.05,1.72) + warp*.44);
+        float joint = (1-smoothstep(.008,.066,stone.y))*V5Resolved(pixel,4);
+        float rim = (1-smoothstep(.032,.15,stone.y))*(1-joint);
+        float stratum = V5Noise(uv*float2(.7,8.5)+warp*1.9)-.5;
+        float erosion = stratum*(1-top)*V5Resolved(pixel,8.5);
+        float grit = grain*V5Resolved(pixel,13.4);
+        albedo *= 1 + .43*erosion + .34*grit - .39*joint + .105*rim + .19*(.42-stone.x);
+        albedo *= lerp(half3(.66,.62,.56),half3(1,1,1),smoothstep(-.05,.82,p.y+warp*.18));
+        relief += .024*erosion + .012*grit - .035*joint + .009*rim;
+        if (biome>3.5 && biome<4.5)
+        {
+            float moss = smoothstep(.47,.79,warp+.16*grain+.22*normalWS.y+.12*joint);
+            float wet = 1-smoothstep(-.4,.74,p.y+.28*warp);
+            albedo = lerp(albedo,half3(.072,.103,.023)*(1+.52*grit+.29*erosion),moss*.71);
+            albedo *= 1-wet*.33;
+            relief += .032*moss;
+        }
+    }
     half3 tint = biome < 1.5 ? half3(.77,.67,.57) : biome > 4.5 ? half3(.65,.76,.87) : half3(.74,.71,.70);
     albedo *= lerp((half3)1,tint,cracks * .62) * (1 + layers*.31 + (warmth-.5)*.15);
     if (biome < 1.5)
     {
         half mineral = dot(albedo, half3(.30,.59,.11));
         albedo = lerp(albedo,mineral * half3(1.12,1.03,.87),.22 + top*.16);
+        if (extraDetail > 1.5)
+        {
+            // Alternating iron-rich and pale sandstone beds run across adjacent faces.
+            float bed = frac(p.y*.32 + warmth*.18 + .035*cells);
+            float pale = smoothstep(.44,.55,bed)*(1-smoothstep(.86,.99,bed));
+            half3 oxide = lerp(half3(1.03,.82,.50),half3(1.38,1.29,.87),pale);
+            albedo = lerp(albedo,mineral*half3(1.65,.78,.37),.29)*oxide;
+        }
     }
     if (biome > 4.5)
     {

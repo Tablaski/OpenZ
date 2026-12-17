@@ -8,6 +8,10 @@ namespace OpenZ.Multiplayer
     public static class DuelDeltaCodec
     {
         const int MaxEntities = 262144, MaxRecord = 65536;
+        // A separate global delta record, outside the entity and winter-slab key spaces.
+        internal const int AdaptiveMusicRecord = -1;
+        internal static bool ValidRecord(int key, byte[] value) => value != null &&
+            (key >= 0 || key == AdaptiveMusicRecord && value.Length == 5 && value[0] == 1 && value[4] == 0);
 
         public static byte[] Encode(DuelDelta delta)
         {
@@ -27,7 +31,7 @@ namespace OpenZ.Multiplayer
             long size = 25L + 4L * delta.Removed.Count;
             foreach (var pair in delta.Changed)
             {
-                if (pair.Key < 0 || pair.Value == null || pair.Value.Length > MaxRecord) throw new InvalidDataException("Invalid entity payload.");
+                if (!ValidRecord(pair.Key, pair.Value) || pair.Value.Length > MaxRecord) throw new InvalidDataException("Invalid entity payload.");
                 size += 8L + pair.Value.Length;
             }
             if (size > DuelWire.MaxPayload) throw new InvalidDataException("Delta too large.");
@@ -79,9 +83,11 @@ namespace OpenZ.Multiplayer
                 for (int i = 0; i < changed; i++)
                 {
                     int id = reader.ReadInt32(), length = reader.ReadInt32();
-                    if (id < 0 || delta.Changed.ContainsKey(id) || length < 0 || length > MaxRecord || length > stream.Length - stream.Position)
+                    if (id < 0 && id != AdaptiveMusicRecord || delta.Changed.ContainsKey(id) || length < 0 || length > MaxRecord || length > stream.Length - stream.Position)
                         throw new InvalidDataException("Invalid entity record.");
-                    delta.Changed.Add(id, reader.ReadBytes(length));
+                    var value = reader.ReadBytes(length);
+                    if (!ValidRecord(id, value)) throw new InvalidDataException("Invalid global record.");
+                    delta.Changed.Add(id, value);
                 }
                 int removed = Count(reader, maxEntities, sizeof(int));
                 if (delta.Full && removed != 0) throw new InvalidDataException("Full state cannot contain removals.");

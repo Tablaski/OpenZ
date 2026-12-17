@@ -181,8 +181,13 @@ namespace OpenZ
             if (specs == null) Debug.LogWarning("[OpenZ] NightLights: Resources/OpenZ/Night/night_rigs.json missing (README_IMPORT.md step 1)");
             var lt = Resources.Load<TextAsset>($"OpenZ/Night/{level}_night");
             levelFile = lt ? JsonUtility.FromJson<NightLevelFile>(lt.text) : null;
+            // Carry only the reference lighting profile. Authored placements belong to their own map.
+            string profile = game.ConvertedV7Biome switch
+            {
+                "city" => OzCity.BridgeGame, "jungle" => "L16", "desert" => "L02", _ => level
+            };
             levelSpec = null;
-            if (specs?.levels != null) foreach (var l in specs.levels) if (l != null && l.level == level) levelSpec = l;
+            if (specs?.levels != null) foreach (var l in specs.levels) if (l != null && l.level == profile) levelSpec = l;
             if (levelSpec == null) levelSpec = new NightLevelSpec { level = level, lampTemplate = OzCity.Is(level) ? "round13_warm_street_lamp" : "Service_lamp" };
             NightGrade.HazeBoost = levelSpec.haze - 1f;
         }
@@ -458,6 +463,23 @@ namespace OpenZ
                 AddLamp(go, LampTypeFor(go.name), false);
                 if (!template && !string.IsNullOrEmpty(levelSpec.lampTemplate) && go.name.IndexOf(levelSpec.lampTemplate, System.StringComparison.OrdinalIgnoreCase) >= 0) template = go;
             }
+            if (game.ConvertedV7Biome is "city" or "desert" or "jungle")
+            {
+                var terrain=FindFirstObjectByType<Experimental.OzConversionTerrainV2>();
+                if (terrain && terrain.IsPaletteV7)
+                {
+                    if (game.ConvertedV7Biome != "city") terrain.ServiceLights(game.World.Map);
+                    foreach (var placement in terrain.StreetLights)
+                    {
+                        // Visual fixtures only, without adding navigation or unit obstacles.
+                        var post=ProceduralLamp(placement);
+                        var fixture=AddLamp(post,LampTypeFor(levelSpec.lampTemplate),true);
+                        if(fixture==null) continue;
+                        fixture.ShadowCandidate=true;
+                        newLamps++;
+                    }
+                }
+            }
             if (levelFile?.lamps == null) return;
             foreach (var p in levelFile.lamps)
             {
@@ -491,7 +513,7 @@ namespace OpenZ
             {
                 if (r.bounds.size.y > tallest.bounds.size.y) tallest = r;
                 string n = r.name.ToLowerInvariant();
-                bool glow = false;
+                bool glow = n == "glow" && go.name.StartsWith("DEC_night_lamp_proc_v7_", System.StringComparison.Ordinal);
                 if (type.glowNames != null) foreach (var g in type.glowNames) if (!string.IsNullOrEmpty(g) && n.Contains(g)) glow = true;
                 if (!glow) continue;
                 if (!gotHead) { head = r.bounds; gotHead = true; } else head.Encapsulate(r.bounds);
@@ -562,8 +584,25 @@ namespace OpenZ
             var go = new GameObject($"DEC_night_lamp_proc_{p.id}");
             go.transform.SetParent(env, false);
             go.transform.SetPositionAndRotation(new Vector3(p.x, GroundY(p.x, p.z) - 0.02f, p.z), Quaternion.Euler(0, p.yaw, 0));
+            if (p.id != null && p.id.StartsWith("v7_", System.StringComparison.Ordinal))
+            {
+                var kit = Resources.Load<Experimental.OzBiomeV7Assets>(Experimental.OzBiomeV7Assets.Resource);
+                var parts=kit ? (game.ConvertedV7Biome=="city" ? kit.streetLamp : kit.serviceLamp) : null;
+                if (parts != null && parts.Length > 0)
+                {
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        var part = parts[i];
+                        bool glass = i == parts.Length - 1;
+                        NightMeshes.Part(glass ? "Glow" : i == 0 ? "Post" : "Fitting", go.transform,
+                            part.mesh, part.material, !glass, part.position, part.rotation, part.scale);
+                    }
+                    return go;
+                }
+            }
             NightMeshes.Part("Post", go.transform, NightMeshes.LampPost(), NightMeshes.LampPostMaterial(), true, Vector3.zero, Quaternion.identity, Vector3.one);
-            NightMeshes.Part("Glow", go.transform, NightMeshes.Sphere(), NightMeshes.Bulb(), false, new Vector3(0, 3.02f, 0.72f), Quaternion.identity, new Vector3(0.17f, 0.05f, 0.12f));
+            NightMeshes.Part("Glow", go.transform, NightMeshes.Sphere(), NightMeshes.Bulb(), false,
+                new Vector3(0,3.02f,.72f),Quaternion.identity,new Vector3(.17f,.05f,.12f));
             return go;
         }
 
@@ -587,6 +626,16 @@ namespace OpenZ
             float dt = Time.deltaTime, now = Time.time;
             if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys(t);
             UpdateRigs(now);
+            StepLighting(t,night,dt,now);
+        }
+
+        // The editor can advance the same fade and light-budget logic when the
+        // gameplay clock is frozen for a fixed-camera inspection.
+#if UNITY_EDITOR
+        public
+#endif
+        void StepLighting(float t, float night, float dt, float now)
+        {
             for (int i = 0; i < fixtures.Count; i++) UpdateFixture(fixtures[i], t, night, dt, now);
             if (knockLamps && now >= nextKnock) { nextKnock = now + 0.03f; KnockCheck(); }   // NB49: every ~2 frames (was 0.1 s: a vehicle drove 0.5 m into the pole first)
             budget.MaxLights = maxRealLights; budget.MaxShadowed = maxShadowed;

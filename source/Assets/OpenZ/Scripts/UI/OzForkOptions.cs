@@ -49,11 +49,12 @@ namespace OpenZ
             label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel || label == OzTerritoryBorders.Label ||
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
-            label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
+            label == OzLoadingMusic.Label || label == OzMusicMode.Label || label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
             label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AiInitialRushLabel ||
+            label == OzBattleOptions.AiMissionContinuityLabel ||
             label == OzBattleOptions.AutoDebugLabel ||
             label == OzBattleOptions.DebugReplayLabel || label == OzBattleOptions.PlayerBalancingLabel ||
             label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||

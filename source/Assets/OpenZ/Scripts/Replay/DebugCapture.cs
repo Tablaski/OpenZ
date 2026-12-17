@@ -31,6 +31,10 @@ namespace OpenZ.Replay
             string aiIntent = null, bool describeTarget = true)
         {
             bool mobile = unit.IsUnit, destroyed = unit.Destroyed;
+            if (!mobile && previous != null && !previous.mobile && inspect &&
+                previous.owner == (int)unit.Owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
+                previous.destroyed == destroyed && previous.type == unit.Type &&
+                previous.x == unit.CenterX && previous.y == unit.CenterY) return previous;
             inspect &= mobile;
             var waypoint = mobile && unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
             int owner = (int)unit.Owner;
@@ -117,6 +121,7 @@ namespace OpenZ.Replay
         public double gameTime;
         public DebugUnit[] objects;
         public int[] territoryOwners;
+        public AiDecisionGroup[] aiGroups;
     }
 
     [Serializable]
@@ -140,9 +145,21 @@ namespace OpenZ.Replay
     }
 
     [Serializable]
+    internal sealed class DebugScreenshot
+    {
+        public long tick;
+        public Vector3 cameraPosition, cameraRotation;
+        public float cameraFov;
+        public string file;
+        [NonSerialized] internal byte[] jpeg;
+    }
+
+    [Serializable]
     internal sealed class DebugReport
     {
-        public int schema = 2, seat, droppedEntries;
+        public DebugScreenshot[] screenshots;
+        public string recordingId;
+        public int schema = 4, seat, droppedEntries;
         public string id, utc, match, version, build, commit, builtUtc, buildGuid, map, mapHash, seed, mode, role, description;
         public bool buildDirty;
         public int generatorVersion, generatorFactoryLevel, generatorStartingVehicles;
@@ -150,6 +167,7 @@ namespace OpenZ.Replay
         public int[] generatorFortTurrets, generatorStartingVehicleSlots;
         public string[] generatorFortTurretTypes, generatorStartingVehicleTypes;
         public string[] categories, bots;
+        public AiDecisionGroup[] aiGroups;
         public DebugPlayerAi[] aiOpponentsByPlayer;
         public string unityVersion, platform, operatingSystem, graphicsApi, graphicsDevice;
         public DebugBattleSettings battle;
@@ -190,6 +208,7 @@ namespace OpenZ.Replay
         public bool smootherPathing, friendlyUnitsOverlap, fastUnitsOvertake, enemyStrikeGroups, highGroundRange;
         public bool ai2026TacticalGroups, ai2026GrenadeTactics, ai2026ObservedApproaches;
         public bool ai2026InitialRush;
+        public bool ai2026MissionContinuity;
         public bool lavaBurnsRobots, landableShuttleOrders, tacticalPause;
         public float gameSpeed;
         public string[] allowedUnits;
@@ -240,35 +259,221 @@ namespace OpenZ.Replay
         public float matchSeconds, windowSeconds, rttMs, stateHz, stateGapMs, queueWaitMs, queueKiB, wireStateKiBPerSecond;
     }
 
+    // OZDM v1 is a single Brotli stream. Each record is a byte tag, little-endian
+    // Int32 byte length and payload. Timeline blocks share one OZDT v3 dictionary.
+    internal sealed class DebugMatch
+    {
+        [Serializable] sealed class Groups { public GroupFrame[] frames; }
+        [Serializable] sealed class GroupFrame { public long tick; public AiDecisionGroup[] groups; }
+        readonly DebugTimelineCodec timeline = new();
+        readonly MemoryStream compressed = new(), block = new();
+        readonly List<DebugFrame> pending = new(50);
+        readonly List<DebugEntry> entries = new();
+        DebugBrotli.Encoder encoder;
+        Task tail = Task.CompletedTask;
+        AiDecisionGroup[] previousGroups;
+        internal readonly DebugReport Metadata;
+        internal int EntryCount { get; private set; }
+
+        internal DebugMatch(DebugReport metadata, string grid, string rules, string dynamics, string brotliDirectory)
+        {
+            Metadata = metadata;
+            Enqueue(() =>
+            {
+                encoder = new DebugBrotli.Encoder(brotliDirectory, compressed);
+                using var output = Begin();
+                output.Write(0x4D445A4Fu); // OZDM
+                output.Write((byte)1);
+                Text(output, 4, grid);
+                Text(output, 5, rules);
+                Text(output, 6, dynamics);
+                encoder.Append(block, false);
+            });
+        }
+
+        void Enqueue(Action action)
+        {
+            var previous = tail;
+            tail = Task.Run(async () =>
+            {
+                await previous.ConfigureAwait(false);
+                try { action(); }
+                catch { encoder?.Dispose(); throw; }
+            });
+        }
+
+        BinaryWriter Begin()
+        {
+            block.SetLength(0);
+            return new BinaryWriter(block, Encoding.UTF8, true);
+        }
+
+        static void Text(BinaryWriter output, byte type, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            var bytes = Encoding.UTF8.GetBytes(text);
+            output.Write(type);
+            output.Write(bytes.Length);
+            output.Write(bytes);
+        }
+
+        internal void Add(DebugEntry entry)
+        {
+            entries.Add(entry);
+            EntryCount++;
+            if (entries.Count >= 1024) Flush();
+        }
+
+        internal void Add(DebugFrame frame)
+        {
+            pending.Add(frame);
+            if (pending.Count >= 50) Flush();
+        }
+
+        // Keep event floats bit-exact and skip repeated JSON field names. Signed
+        // tick deltas also support a delayed network inspection of an earlier tick.
+        static void WriteTrace(BinaryWriter output, DebugEntry[] trace)
+        {
+            output.Write((byte)9);
+            long start = output.BaseStream.Position;
+            output.Write(0);
+            output.Write(trace.Length);
+            long tick = 0;
+            foreach (var item in trace)
+            {
+                Signed(item.tick - tick);
+                tick = item.tick;
+                Signed(item.unit);
+                output.Write(item.category ?? "");
+                output.Write(item.message != null);
+                if (item.message != null) output.Write(item.message);
+                Signed(item.events?.Length ?? -1);
+                if (item.events == null) continue;
+                foreach (var e in item.events)
+                {
+                    Signed((int)e.type);
+                    Signed(e.objId);
+                    Signed(e.otherId);
+                    Signed(e.x);
+                    Signed(e.y);
+                    Signed(e.radius);
+                    output.Write(e.value);
+                    output.Write(e.end);
+                    output.Write((byte)((e.flag ? 1 : 0) | (e.flag2 ? 2 : 0) | (e.driver ? 4 : 0)));
+                }
+            }
+            long end = output.BaseStream.Position;
+            output.BaseStream.Position = start;
+            output.Write(checked((int)(end - start - 4)));
+            output.BaseStream.Position = end;
+
+            void Signed(long n)
+            {
+                ulong value = (ulong)((n << 1) ^ (n >> 63));
+                while (value >= 128)
+                {
+                    output.Write((byte)((value & 127) | 128));
+                    value >>= 7;
+                }
+                output.Write((byte)value);
+            }
+        }
+
+        static bool SameGroups(AiDecisionGroup[] a, AiDecisionGroup[] b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if ((a?.Length ?? 0) != (b?.Length ?? 0)) return false;
+            for (int i = 0; i < (a?.Length ?? 0); i++)
+            {
+                var x = a[i];
+                var y = b[i];
+                if (x.id != y.id || x.kind != y.kind || x.team != y.team || x.target != y.target ||
+                    x.joining != y.joining || !x.members.AsSpan().SequenceEqual(y.members)) return false;
+            }
+            return true;
+        }
+
+        void Flush()
+        {
+            if (pending.Count == 0 && entries.Count == 0) return;
+            var batch = pending.ToArray();
+            var trace = entries.ToArray();
+            pending.Clear();
+            entries.Clear();
+            Enqueue(() =>
+            {
+                using var output = Begin();
+                List<GroupFrame> groups = null;
+                foreach (var frame in batch)
+                {
+                    timeline.Append(frame);
+                    if (!SameGroups(frame.aiGroups, previousGroups))
+                        (groups ??= new()).Add(new GroupFrame { tick = frame.tick, groups = frame.aiGroups });
+                    previousGroups = frame.aiGroups;
+                }
+                if (batch.Length > 0) timeline.Drain(output);
+                if (trace.Length > 0) WriteTrace(output, trace);
+                if (groups != null) Text(output, 3, JsonUtility.ToJson(new Groups { frames = groups.ToArray() }));
+                encoder.Append(block, false);
+            });
+        }
+
+        internal Task<string> Save(string directory, long lastTick)
+        {
+            Flush();
+            Metadata.triggerTick = Metadata.pauseTick = lastTick;
+            string path = Path.Combine(directory, $"debug-{Metadata.utc}-{Metadata.id}.br");
+            Enqueue(() =>
+            {
+                using var output = Begin();
+                Text(output, 7, JsonUtility.ToJson(Metadata));
+                output.Write((byte)8);
+                output.Write(4);
+                output.Write(timeline.Count);
+                encoder.Append(block, true);
+                encoder.Dispose();
+                Directory.CreateDirectory(directory);
+                using (var file = new FileStream(path + ".partial", FileMode.Create, FileAccess.Write, FileShare.None))
+                    compressed.WriteTo(file);
+                File.Move(path + ".partial", path);
+            });
+            return Complete(tail, path);
+        }
+
+        static async Task<string> Complete(Task task, string path)
+        {
+            await task.ConfigureAwait(false);
+            return path;
+        }
+    }
+
     internal sealed class DebugCapture : IDisposable
     {
-        internal const int WindowSeconds = 60;
+        internal const int WindowSeconds = 30, ReviewFrames = 30;
         internal const int WindowTicks = (int)(WindowSeconds / ZConst.TICK);
-        const int SampleTicks = 10, FrameLimit = WindowTicks / SampleTicks + 10, EntryLimit = 32000;
+        const int SampleTicks = 10, EntryLimit = 32000;
+        readonly DebugMatch recording;
+        readonly long firstTick;
         readonly Queue<DebugFrame> frames = new Queue<DebugFrame>();
-        readonly Queue<DebugEntry> entries = new Queue<DebugEntry>();
         readonly Dictionary<int, (ZWaypoint Waypoint, Team Owner, string Label)> aiIntents = new();
-        Dictionary<int, DebugUnit> previousObjects = new Dictionary<int, DebugUnit>();
-        Dictionary<int, DebugUnit> nextObjects = new Dictionary<int, DebugUnit>();
+        DebugUnit[] previousObjects = Array.Empty<DebugUnit>();
+        readonly Dictionary<int, DebugUnit> reordered = new();
         readonly ZGame game;
         readonly ZWorld world;
         ReplayPoseSampler dashcam;
         readonly Queue<ReplayPoseFrame> visualFrames = new();
         readonly Queue<ReplayShot> visualShots = new();
-        readonly LinkedList<(long Tick, DuelDelta Delta)> replayStates = new();
-        readonly Func<ZObject, bool> replayVisibility;
-        DuelReplica.CaptureBuffer replayCapture;
-        long replayCheckpoint = -1;
         int[] territoryOwners = Array.Empty<int>();
         long lastTick = -1;
-        int eventCursor, dropped;
+        int eventCursor;
         bool disposed;
 
-        internal DebugCapture(ZGame game, bool capturePoses = false)
+        internal DebugCapture(ZGame game, bool capturePoses = false, DebugMatch recording = null)
         {
+            this.recording = recording;
             this.game = game;
             world = game.World;
-            if (world.DuelIsReplica) replayVisibility = unit => !OzFogOfWar.Covers(unit);
+            firstTick = world.TickIndex;
             SetReplayRecording(capturePoses && OzBattleOptions.DebugReplayRecording);
             eventCursor = world.Events.Count;
             world.DebugTick += AtTick;
@@ -283,18 +488,14 @@ namespace OpenZ.Replay
             if ((dashcam != null) == enabled) return false;
             if (enabled)
             {
-                dashcam = new ReplayPoseSampler(ReplayPresentation.DashcamFps);
+                dashcam = new ReplayPoseSampler(ReplayPresentation.DashcamFps, compactRig: true);
                 ReplayPresentation.Attach(game);
-                replayCapture = new DuelReplica.CaptureBuffer();
             }
             else
             {
                 dashcam = null;
-                replayCapture = null;
-                replayCheckpoint = -1;
                 visualFrames.Clear(); visualFrames.TrimExcess();
                 visualShots.Clear(); visualShots.TrimExcess();
-                replayStates.Clear();
             }
             return true;
         }
@@ -307,12 +508,19 @@ namespace OpenZ.Replay
         {
             if (eventCursor > world.Events.Count) eventCursor = 0;
             if (eventCursor == world.Events.Count) return;
+            if (!world.DuelIsReplica)
+            {
+                var batch = new ZEvent[world.Events.Count - eventCursor];
+                world.Events.CopyTo(eventCursor, batch, 0, batch.Length);
+                Add(new DebugEntry { category = "Simulation", events = batch });
+                eventCursor = world.Events.Count;
+                return;
+            }
             List<ZEvent> visible = null;
             for (int i = eventCursor; i < world.Events.Count; i++)
             {
                 var item = world.Events[i];
-                if (world.DuelIsReplica && ((!VisibleId(item.objId) || !VisibleId(item.otherId)) ||
-                    !OzFogOfWar.ContactVisible(item.x, item.y))) continue;
+                if (!VisibleId(item.objId) || !VisibleId(item.otherId) || !OzFogOfWar.ContactVisible(item.x, item.y)) continue;
                 (visible ??= new List<ZEvent>()).Add(item);
             }
             if (visible != null) Add(new DebugEntry { category = "Simulation", events = visible.ToArray() });
@@ -336,32 +544,9 @@ namespace OpenZ.Replay
             if (dashcam?.Sample(game, tick, world.DuelIsReplica) is ReplayPoseFrame pose)
             {
                 visualFrames.Enqueue(pose);
-                while (visualFrames.Count > 1 && visualFrames.Peek().Tick < tick - WindowTicks - SampleTicks) visualFrames.Dequeue();
+                while (visualFrames.Count > ReviewFrames + 1 || visualFrames.Peek().Tick < tick - WindowTicks) visualFrames.Dequeue();
             }
             while (visualShots.Count > 0 && visualShots.Peek().Tick < tick - WindowTicks - 1200) visualShots.Dequeue();
-            ObserveReplayState(tick, 20);
-        }
-
-        void ObserveReplayState(long tick, int interval)
-        {
-            if (replayCapture == null || replayStates.Last != null && tick - replayStates.Last.Value.Tick < interval) return;
-            try
-            {
-                bool full = replayCheckpoint < 0 || tick - replayCheckpoint >= 700;
-                replayStates.AddLast((tick, replayCapture.CaptureDashcam(world, full, replayVisibility)));
-                if (!full) return;
-                replayCheckpoint = tick;
-                var baseline = replayStates.First;
-                for (var node = baseline.Next; node != null && node.Value.Tick <= tick - WindowTicks; node = node.Next)
-                    if (node.Value.Delta.Full) baseline = node;
-                while (replayStates.First != baseline) replayStates.RemoveFirst();
-            }
-            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
-            {
-                UnityEngine.Debug.LogWarning("Debug replay state unavailable: " + ex.Message);
-                replayCapture = null;
-                replayStates.Clear();
-            }
         }
 
         internal void ObserveShot(ReplayShot shot)
@@ -398,30 +583,44 @@ namespace OpenZ.Replay
             if (tick < lastTick || !force && tick - lastTick < SampleTicks) return;
             var units = new DebugUnit[world.Objects.Count];
             int count = 0;
-            nextObjects.Clear();
+            bool indexed = false;
             foreach (var unit in world.Objects)
             {
                 if (world.DuelIsReplica && OzFogOfWar.Covers(unit)) continue;
                 DebugUnit remote = null;
                 if (world.DuelIsReplica && unit.Owner == game.player && Math.Abs(tick - remoteTick) <= 45)
                     remoteUnits.TryGetValue(unit.Id, out remote);
-                previousObjects.TryGetValue(unit.Id, out var previous);
-                var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote, ActiveAiIntent(unit));
+                // The world normally keeps objects in order. Index only when removal,
+                // respawn or visibility changes shift the remaining IDs.
+                var previous = count < previousObjects.Length ? previousObjects[count] : null;
+                if (previous?.id != unit.Id && (previous != null || indexed))
+                {
+                    if (!indexed)
+                    {
+                        reordered.Clear();
+                        foreach (var item in previousObjects) reordered.Add(item.id, item);
+                        indexed = true;
+                    }
+                    reordered.TryGetValue(unit.Id, out previous);
+                }
+                var record = DebugUnit.Read(unit, !world.DuelIsReplica, previous, remote,
+                    unit.IsUnit && aiIntents.Count > 0 ? ActiveAiIntent(unit) : null);
                 if (!world.DuelIsReplica && unit.BehaviorDodging)
                     Decision(unit, "Dodging", unit.DebugDodgeMotion());
-                nextObjects.Add(unit.Id, record);
                 units[count++] = record;
             }
-            (previousObjects, nextObjects) = (nextObjects, previousObjects);
             if (units.Length != count) Array.Resize(ref units, count);
-            frames.Enqueue(new DebugFrame {
+            previousObjects = units;
+            var frame = new DebugFrame {
                 tick = tick, gameTime = world.Time, objects = units,
-                territoryOwners = CaptureTerritoryOwners()
-            });
+                territoryOwners = CaptureTerritoryOwners(),
+                aiGroups = world.DuelIsReplica ? null : world.CaptureAiDecisionGroups()
+            };
+            recording?.Add(frame);
+            frames.Enqueue(frame);
             lastTick = tick;
-            while (frames.Count > 1 && (frames.Count > FrameLimit || frames.Peek().tick < tick - WindowTicks - SampleTicks))
+            while (frames.Count > 1 && frames.Peek().tick < tick - WindowTicks - SampleTicks)
                 frames.Dequeue();
-            while (entries.Count > 0 && entries.Peek().tick < tick - WindowTicks) entries.Dequeue();
         }
 
         int[] CaptureTerritoryOwners()
@@ -512,20 +711,26 @@ namespace OpenZ.Replay
             if (disposed) return;
             if (tick >= 0) entry.tick = tick;
             else entry.tick = world.TickIndex;
-            if (entries.Count == EntryLimit) { entries.Dequeue(); dropped++; }
-            entries.Enqueue(entry);
+            recording?.Add(entry);
         }
 
         internal DebugClip Freeze(long trigger)
         {
             Events();
             if (world.TickIndex == trigger && lastTick != trigger) Sample(true);
-            if (world.TickIndex == trigger) ObserveReplayState(trigger, 1);
-            var copy = frames.Where(frame => frame.tick <= trigger).ToArray();
-            return new DebugClip(copy, entries.Where(item => item.tick >= trigger - WindowTicks && item.tick <= trigger).ToArray(), dropped,
-                dashcam == null ? null : new ReplayPresentationBatch(visualFrames.Where(frame => frame.Tick <= trigger).ToArray(),
-                    visualShots.Where(shot => shot.Tick <= trigger).ToArray()),
-                dashcam == null ? null : replayStates.Where(state => state.Tick <= trigger).ToArray(), OzBattleOptions.DebugReplayRecording);
+            return new DebugClip(firstTick, recording?.Metadata.id, frames.Where(frame => frame.tick <= trigger).ToArray(),
+                dashcam == null ? null : new ReplayPresentationBatch(
+                    visualFrames.Where(frame => frame.Tick >= trigger - WindowTicks && frame.Tick < trigger).TakeLast(ReviewFrames).ToArray(),
+                    visualShots.Where(shot => shot.Tick <= trigger).ToArray()));
+        }
+
+        internal Task<string> Finish(string directory)
+        {
+            if (disposed || recording == null) throw new InvalidOperationException("No active Debug match.");
+            Events();
+            if (world.TickIndex > lastTick) Sample(true);
+            Dispose();
+            return recording.Save(directory, lastTick);
         }
 
         public void Dispose()
@@ -541,32 +746,18 @@ namespace OpenZ.Replay
 
     internal sealed class DebugClip
     {
-        [Serializable] sealed class Entries { public DebugEntry[] entries; }
         internal readonly DebugFrame[] FramesInMemory;
-        internal readonly DebugEntry[] Trace;
-        internal readonly int Dropped;
+        internal readonly long FirstTick;
+        internal readonly string RecordingId;
         internal readonly ReplayPresentationBatch Visuals;
-        readonly (long Tick, DuelDelta Delta)[] replayStates;
-        readonly bool replayEnabled;
-        DuelDelta incident;
+        internal readonly List<DebugScreenshot> Screenshots = new();
 
-        internal DebugClip(DebugFrame[] frames, DebugEntry[] trace, int dropped, ReplayPresentationBatch visuals = null,
-            (long Tick, DuelDelta Delta)[] states = null, bool replayEnabled = false)
+        internal DebugClip(long firstTick, string recordingId, DebugFrame[] frames, ReplayPresentationBatch visuals)
         {
+            FirstTick = firstTick;
+            RecordingId = recordingId;
             FramesInMemory = frames;
-            Trace = trace;
-            Dropped = dropped;
             Visuals = visuals;
-            replayStates = states;
-            this.replayEnabled = replayEnabled;
-        }
-
-        internal void CaptureIncident(ZWorld world, long tick)
-        {
-            if (!replayEnabled || incident != null || world.DuelIsReplica || world.TickIndex != tick) return;
-            try { incident = new DuelReplica.CaptureBuffer(false).CaptureDelta(world, true); }
-            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
-            { UnityEngine.Debug.LogWarning("Native debug incident state unavailable: " + ex.GetType().Name); }
         }
 
         internal DebugFrame At(long tick) => At(tick, out _);
@@ -584,168 +775,41 @@ namespace OpenZ.Replay
             return FramesInMemory[lo];
         }
 
-        internal Task<string> Save(string directory, DebugReport report, string grid, string rules, ReplayHeader header,
-            string combatDynamics = null, byte[] incidentImage = null, string brotliDirectory = null)
+        internal Task<string> Save(string directory, DebugReport report, byte[] incidentImage = null)
         {
-            return Task.Run(async () =>
+            report.recordingId = RecordingId;
+            report.aiGroups = At(report.triggerTick).aiGroups;
+            report.screenshots = Screenshots.ToArray();
+            return Task.Run(() =>
             {
                 Directory.CreateDirectory(directory);
                 string path = Path.Combine(directory, $"debug-{report.utc}-{report.id}.zip");
                 string partial = path + ".partial";
-                string replay = path + ".ozreplay";
-                string dashcam = path + ".dashcam";
                 try
                 {
-                    if (header != null) await WriteReplay(replay, header, report);
-                    if (header != null && replayStates?.Length > 1 && Visuals?.Frames.Length > 0)
-                        try { await WriteDashcam(dashcam, header, report, brotliDirectory); }
-                        catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException)
-                        {
-                            DeleteTemporary(dashcam);
-                            UnityEngine.Debug.LogWarning("Debug dashcam could not be exported: " + ex.Message);
-                        }
                     using (var stream = new FileStream(partial, FileMode.CreateNew))
                     using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
-                        Write(zip, "report.json", JsonUtility.ToJson(report, true));
-                        Write(zip, "map.json", grid);
-                        if (!string.IsNullOrEmpty(rules)) Write(zip, "rules.json", rules);
-                        if (!string.IsNullOrEmpty(combatDynamics)) Write(zip, "combat-dynamics.json", combatDynamics);
-                        WriteCompact(zip, "timeline.bin", brotliDirectory, stream => DebugTimelineCodec.Write(stream, FramesInMemory));
-                        string trace = JsonUtility.ToJson(new Entries { entries = Trace });
-                        WriteCompact(zip, "trace.json", brotliDirectory, stream =>
+                        foreach (var shot in report.screenshots)
                         {
-                            using var output = new StreamWriter(stream, new UTF8Encoding(false), 4096, true);
-                            output.Write(trace);
-                        });
-                        if (incidentImage?.Length > 0)
-                        {
-                            using var screenshot = zip.CreateEntry("incident.jpg", CompressionLevel.NoCompression).Open();
-                            screenshot.Write(incidentImage, 0, incidentImage.Length);
+                            shot.file = shot.tick == report.triggerTick ? "incident.jpg" : $"highlight-{shot.tick:D10}.jpg";
+                            WriteImage(zip, shot.file, shot.jpeg);
                         }
-                        if (File.Exists(replay))
-                        {
-                            using var entry = zip.CreateEntry("incident.ozreplay", CompressionLevel.NoCompression).Open();
-                            using var source = File.OpenRead(replay);
-                            await source.CopyToAsync(entry);
-                        }
-                        if (File.Exists(dashcam))
-                        {
-                            using var entry = zip.CreateEntry("dashcam.ozreplay", CompressionLevel.NoCompression).Open();
-                            using var source = File.OpenRead(dashcam);
-                            await source.CopyToAsync(entry);
-                        }
+                        if (incidentImage?.Length > 0 && !Screenshots.Any(shot => shot.tick == report.triggerTick))
+                            WriteImage(zip, "incident.jpg", incidentImage);
+                        Write(zip, "report.json", JsonUtility.ToJson(report));
                     }
                     File.Move(partial, path);
                     return path;
                 }
-                finally
-                {
-                    DeleteTemporary(partial);
-                    DeleteTemporary(replay);
-                    DeleteTemporary(replay + ".partial");
-                    DeleteTemporary(dashcam);
-                    DeleteTemporary(dashcam + ".partial");
-                }
+                finally { DeleteTemporary(partial); }
             });
         }
 
-        static void WriteCompact(ZipArchive zip, string name, string brotliDirectory, Action<Stream> encode)
+        static void WriteImage(ZipArchive zip, string name, byte[] bytes)
         {
-            using var raw = new MemoryStream();
-            encode(raw);
-            if (DebugBrotli.TryCompress(brotliDirectory, raw.GetBuffer(), (int)raw.Length, out var packed))
-            {
-                using var nativeEntry = zip.CreateEntry(name + ".br", CompressionLevel.NoCompression).Open();
-                nativeEntry.Write(packed.Array, packed.Offset, packed.Count);
-                return;
-            }
-            using var compressed = new MemoryStream();
-            try
-            {
-                using var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, true);
-                raw.WriteTo(brotli);
-            }
-            catch (Exception ex) when (ex is PlatformNotSupportedException || ex is DllNotFoundException ||
-                ex is EntryPointNotFoundException || ex is TypeInitializationException)
-            {
-                using var fallback = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
-                raw.WriteTo(fallback);
-                return;
-            }
-            using var entry = zip.CreateEntry(name + ".br", CompressionLevel.NoCompression).Open();
-            compressed.Position = 0;
-            compressed.CopyTo(entry);
-        }
-
-        async Task WriteReplay(string path, ReplayHeader header, DebugReport report)
-        {
-            if (incident == null) return;
-            var writer = new ReplayWriter(path, header, CompressionLevel.Optimal);
-            try
-            {
-                var events = Trace.Where(item => item.tick == report.triggerTick && item.events != null)
-                    .SelectMany(item => item.events).Take(DuelEventCodec.MaxEvents).ToArray();
-                if (!writer.TryAppend(report.triggerTick, ReplayBlockKind.Start,
-                    () => ReplayRecorder.Encode(1, true, incident.Changed, null, events, null)))
-                    throw new IOException("Unable to queue the incident state.");
-            }
-            finally { writer.Finish(report.triggerTick, ReplayOutcome.Unknown); await writer.Completion; }
-        }
-
-        async Task WriteDashcam(string path, ReplayHeader header, DebugReport report, string brotliDirectory)
-        {
-            var baseline = new Dictionary<int, byte[]>();
-            var combatTrace = Trace.Where(item => item.events != null).OrderBy(item => item.tick).ToArray();
-            int pose = 0, shot = 0, entry = 0;
-            long sequence = 0;
-            var writer = new ReplayWriter(path, header, compact: true, brotliDirectory: brotliDirectory);
-            try
-            {
-                foreach (var (tick, delta) in replayStates)
-                {
-                    if (sequence == 0)
-                    {
-                        if (delta.Full) baseline.Clear();
-                        foreach (var pair in delta.Changed) baseline[pair.Key] = pair.Value;
-                        foreach (int id in delta.Removed) baseline.Remove(id);
-                        if (tick < report.firstTick) continue;
-                    }
-                    bool start = sequence == 0;
-                    bool full = start || delta.Full;
-                    var records = start ? baseline : delta.Changed;
-                    var frames = new List<ReplayPoseFrame>();
-                    var shots = new List<ReplayShot>();
-                    var events = new List<ZEvent>();
-                    while (pose < Visuals.Frames.Length && Visuals.Frames[pose].Tick <= tick)
-                    {
-                        var frame = Visuals.Frames[pose++];
-                        if (frame.Tick >= report.firstTick) frames.Add(frame);
-                    }
-                    while (shot < Visuals.Shots.Length && Visuals.Shots[shot].Tick <= tick)
-                    {
-                        var effect = Visuals.Shots[shot++];
-                        if (effect.Tick + effect.Duration / ZConst.TICK >= report.firstTick) shots.Add(effect);
-                    }
-                    while (entry < combatTrace.Length && combatTrace[entry].tick <= tick)
-                    {
-                        var item = combatTrace[entry++];
-                        if (item.tick >= report.firstTick)
-                            foreach (var combat in item.events)
-                                if (events.Count < DuelEventCodec.MaxEvents) events.Add(combat);
-                    }
-                    var batch = new ReplayPresentationBatch(frames.ToArray(), shots.Take(DuelEventCodec.MaxEvents).ToArray());
-                    long currentSequence = ++sequence;
-                    var kind = start ? ReplayBlockKind.Start : full ? ReplayBlockKind.Checkpoint : ReplayBlockKind.Delta;
-                    while (!writer.TryAppend(tick, kind, () => ReplayRecorder.Encode(currentSequence, full, records,
-                        full ? null : delta.Removed, events.ToArray(), null, batch)))
-                    {
-                        if (writer.Completion.IsCompleted) { await writer.Completion; throw new IOException("Debug replay writer closed."); }
-                        await Task.Delay(10);
-                    }
-                }
-            }
-            finally { writer.Finish(replayStates[replayStates.Length - 1].Tick, ReplayOutcome.Unknown); await writer.Completion; }
+            using var image = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+            image.Write(bytes, 0, bytes.Length);
         }
 
         static void DeleteTemporary(string path)

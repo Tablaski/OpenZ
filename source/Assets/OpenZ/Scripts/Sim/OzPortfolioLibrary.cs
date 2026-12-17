@@ -119,6 +119,11 @@ namespace OpenZ.Sim
         {
             var maps = ids.Distinct().Select(Find).Where(map => map != null).Select(entry =>
                 new OzPortfolioMap { id = entry.id, title = entry.title, seed = entry.seed, grid = entry.grid,
+                    // Preserve the validated opening. Without this flag MatchGrid
+                    // rerolls neutral equipment on import even with default settings.
+                    authoredPickups = entry.authoredPickups, cannonGuards = entry.cannonGuards,
+                    generationStyle = entry.generationStyle, generationPlan = entry.generationPlan,
+                    generationFeature = entry.generationFeature, generationBatchSeed = entry.generationBatchSeed,
                     factoryLevel = entry.factoryLevel, vehicleFactoryLevel = entry.vehicleFactoryLevel,
                     robotFactoryLevel = entry.robotFactoryLevel, fortLevel = entry.fortLevel,
                     vehicleChoice = entry.vehicleChoice, startingVehicles = entry.startingVehicles, fortTurrets = entry.fortTurrets,

@@ -114,10 +114,26 @@ namespace OpenZ.Sim
             if (conflict != null) throw new ArgumentException(conflict, nameof(options));
             var reference = options.Reference;
             string recipe = FormattableString.Invariant(
-                $"portfolio-draw-v1/{slot}/{options.Planet}/{options.Size}/{options.Forts}/{(int)options.Routes}/{(int)options.Feature}/{options.Bridges}/{options.Shape}/{options.Sectors}/{options.Rocks}");
+                $"portfolio-draw-v3/{slot}/{options.Planet}/{options.Size}/{options.Forts}/{(int)options.Routes}/{(int)options.Feature}/{options.Bridges}/{options.Shape}/{options.Sectors}/{options.Rocks}");
             if (reference != null) recipe += FormattableString.Invariant(
                 $"/{reference.Id}/{reference.Roads}/{reference.Rocks}/{reference.Forts}/{reference.Wet}/{reference.WetPattern}/{reference.Junctions}/{(int)reference.Feature}");
-            var map = Generate(seed + "/" + recipe, null, stop, false, slot == 0, options);
+            // Use one seeded permutation for the batch, including independent rerolls of a slot.
+            // Avoid bias towards biomes whose plans are cheaper to satisfy.
+            int preferredPlanet = -1;
+            if (options.Planet < 0 && reference == null)
+            {
+                var planets = Enumerable.Range(0, Planets.Length).Where(p => !options.RequiresIslands || IslandPlanet(p)).ToArray();
+                var shuffle = new RandomSeed(seed + "/portfolio-worlds-v1");
+                for (int i = planets.Length - 1; i > 0; i--)
+                {
+                    int j = shuffle.Next(i + 1);
+                    (planets[i], planets[j]) = (planets[j], planets[i]);
+                }
+                preferredPlanet = planets[slot % planets.Length];
+            }
+            int offset = new RandomSeed(seed + "/portfolio-fronts-v1").Next(5);
+            var map = Generate(seed + "/" + recipe, null, stop, false, slot == 0, options, preferredPlanet,
+                (Front)((slot + offset) % 5));
             map.generationBatchSeed = seed;
             return map;
         }
@@ -127,17 +143,19 @@ namespace OpenZ.Sim
 
         internal static bool IslandPlanet(int planet) => Planets[planet] is "desert" or "arctic" or "city";
 
-        static Settings DrawSettings(RandomSeed random, DrawOptions options, int attempt)
+        static Settings DrawSettings(RandomSeed random, DrawOptions options, int preferredPlanet)
         {
-            var settings = RandomSettings(random, widerSearch: attempt >= 192);
+            var settings = RandomSettings(random);
             settings.portfolioDraw = true;
-            settings.planet = options.Planet >= 0 ? options.Planet : settings.planet;
+            settings.automaticRocks = options.Rocks < 0 && options.Reference == null;
+            settings.planet = options.Planet >= 0 ? options.Planet : preferredPlanet >= 0 ? preferredPlanet : settings.planet;
             settings.size = options.Size >= 0 ? options.Size : settings.size;
             settings.shape = options.Shape == 0 ? settings.shape : options.Shape;
             if (options.Sectors >= 0) settings.sectors = options.Sectors;
-            else if (settings.size == 0 || attempt >= 160) settings.sectors = Math.Min(1, settings.sectors);
+            else if (settings.size == 0) settings.sectors = Math.Min(1, settings.sectors);
             settings.rocks = options.Rocks < 0 ? settings.rocks : options.Rocks;
             settings.mainRoutes = options.Routes;
+            if (options.Routes == MainRoutes.Direct) settings.route = 1;
             if (options.Routes == MainRoutes.Detours) settings.route = 2;
             settings.bridges = options.Bridges != 0 ? options.Bridges : Planets[settings.planet] switch
             {
@@ -147,6 +165,14 @@ namespace OpenZ.Sim
             };
 
             var reference = options.Reference;
+            if (reference == null && Planets[settings.planet] == "arctic")
+            {
+                // Leave two dry banks around the large lakes. Prefer fewer, wider
+                // sectors where automatic choices would divide a lake into empty parcels.
+                if (options.Sectors < 0 && settings.sectors == 2 && random.Next(4) != 0) settings.sectors = 1;
+                if (options.Size < 0 && settings.size == 0 && random.Next(3) != 0) settings.size = 1 + random.Next(3);
+                if (options.Bridges == 0 && settings.bridges == 4 && random.Next(2) == 0) settings.bridges = 2;
+            }
             if (reference != null)
             {
                 if (random.Next(4) != 0) settings.roads = Vary(reference.Roads, 0, 2);
@@ -160,26 +186,17 @@ namespace OpenZ.Sim
                 settings.referenceJunctions = reference.Junctions && random.Next(4) != 0;
             }
             if (options.Forts != 0) settings.forts = options.Forts;
-            // After several foundations, favor a simpler layout for settings left on Auto.
-            if (attempt >= 24)
-            {
-                if (options.Size < 0) settings.size = options.Sectors == 2 || options.RequiresIslands && options.Shape == 3 ? 2 : 1;
-                if (options.Shape == 0) settings.shape = 1;
-                if (options.Sectors < 0) settings.sectors = Math.Min(1, settings.sectors);
-                if (options.Rocks < 0 && reference == null) settings.rocks = Math.Min(1, settings.rocks);
-            }
-
             var feature = options.Feature;
             if (feature == Specialty.Varied)
             {
                 var available = new[] { Specialty.None, Specialty.CarParks, Specialty.BridgeWorks, Specialty.IslandOutposts, Specialty.FactoryComplexes }
                     .Where(CanUse).ToArray();
                 feature = reference?.Feature is Specialty preferred && preferred != Specialty.None && CanUse(preferred)
-                    ? preferred : random.Next(attempt >= 160 ? 6 : 3) == 0 ? available[random.Next(available.Length)] : Specialty.None;
+                    ? preferred : random.Next(3) == 0 ? available[random.Next(available.Length)] : Specialty.None;
             }
             settings.specialty = feature;
             if (feature == Specialty.BridgeWorks && options.Bridges == 0)
-                settings.bridges = random.Next(3) == 0 ? 3 : 4;
+                settings.bridges = 4;
             if (options.RequiresIslands || feature == Specialty.IslandOutposts)
             {
                 if (!IslandPlanet(settings.planet))

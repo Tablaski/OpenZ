@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 56;
+        public const int Schema = 59;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
         internal static string DebugIntroductionSeenKey => "oz_vk_debug_introduction_seen_" + DebugInstallId;
@@ -98,6 +98,7 @@ namespace OpenZ
                 Add(OzBattleOptions.AiCombatTablesKey, "Int");
                 Add(OzBattleOptions.AiIsolationKey, "Int");
                 Add(OzBattleOptions.AiInitialRushKey, "Int");
+                Add(OzBattleOptions.AiMissionContinuityKey, "Int");
                 Add(OzBattleOptions.AutoDebugKey, "Int");
                 Add(OzBattleOptions.DebugReplayKey, "Int");
                 Add(OzBattleOptions.MoveSpeed1996Key, "Int");
@@ -177,6 +178,7 @@ namespace OpenZ
                 Add("oz_htproof_auto", "String");
                 Add("oz_hud", "Int");
                 Add(OzHoverSounds.Preference, "Int");
+                Add(OzAdaptiveMusic.Preference, "Int");
                 Add("oz_hud_intro", "Int");
                 Add("oz_khaki", "Int");
                 Add("oz_kit_cursor", "Int");
@@ -188,6 +190,7 @@ namespace OpenZ
                 Add("oz_ltail_auto", "String");
                 Add("oz_menu_take", "Int");
                 Add("oz_music", "Int");
+                Add(OzLoadingMusic.Preference, "Int");
                 Add("oz_music_drama_bag", "String");
                 Add("oz_music_drama_last", "String");
                 Add("oz_music_first_", "String");

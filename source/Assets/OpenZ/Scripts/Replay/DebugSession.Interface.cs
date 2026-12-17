@@ -46,7 +46,7 @@ namespace OpenZ.Replay
             get
             {
                 var side = Side;
-                var rect = new Rect(14, 74, 320, 100);
+                var rect = new Rect(14, 74, 320, 123);
                 if (!rect.Overlaps(side) && !rect.Overlaps(PlaybackBounds) && !rect.Contains(unitClickPosition)) return rect;
                 rect.x = Width - rect.width - 14;
                 if (!rect.Overlaps(side) && !rect.Overlaps(PlaybackBounds) && !rect.Contains(unitClickPosition)) return rect;
@@ -74,7 +74,7 @@ namespace OpenZ.Replay
 
         void OnGUI()
         {
-            if (!game || world == null || capturingIncidentImage) return;
+            if (!game || world == null) return;
             var previous = GUI.matrix;
             var previousDepth = GUI.depth;
             GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1));
@@ -83,6 +83,22 @@ namespace OpenZ.Replay
             hoverHelp = null;
             try
             {
+                if (capturingHighlights)
+                {
+                    if (clip != null && lens && Event.current.type == EventType.Repaint)
+                    {
+                        var markedFrame = clip.At(selectedTick);
+                        DrawAiGroups(markedFrame);
+                        BattlefieldHighlights(markedFrame, true);
+                    }
+                    return;
+                }
+                if (capturingIncidentImage)
+                {
+                    if (clip != null && lens && Event.current.type == EventType.Repaint)
+                        DrawAiGroups(clip.At(report.triggerTick));
+                    return;
+                }
                 var runtime = Multiplayer.DuelRuntime.Active ? Multiplayer.DuelRuntime.I : null;
                 if (introducing && !pending) DrawIntroduction();
                 else if (showingReportGuide && !pending) DrawReportGuide();
@@ -150,10 +166,10 @@ namespace OpenZ.Replay
         {
             string[] paragraphs =
             {
-                $"Debug keeps the whole match state for the last {DebugCapture.WindowSeconds} seconds in a rolling buffer. You can rewind and replay that window in a report. Keeping the buffer may slightly affect performance.",
+                $"Debug automatically sends the recorded match to ValKognito from the main menu, even without a report. You can review the last {DebugCapture.WindowSeconds} seconds locally at one frame per second. Each marked frame adds one screenshot to the report.",
                 "When you spot a bug, press Tab twice quickly to pause and open a report. Highlight the relevant units and areas and describe what happened so the reviewer knows where to look and what to check.",
-                "Submitting a report resumes the match and saves a ZIP in the Debug folder. The game sends it to ValKognito from the main menu. The ZIP stays on your computer for manual sharing if needed. The game keeps the 50 newest Debug ZIPs at startup.\n\n" + DebugDirectory,
-                "Click DEBUG MODE again to turn it off and clear the history. Turn it back on to rebuild the buffer. You may miss what led up to a bug while the buffer is off or still filling.",
+                "Submitting saves a separate ZIP with your notes and screenshots. The full match is saved once when recording ends. Both are queued for delivery.\n\n" + DebugDirectory,
+                "Click DEBUG MODE to stop and save the current recording. Turning it on again starts a new recording.",
                 ReportDiscussion
             };
             float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
@@ -189,7 +205,7 @@ namespace OpenZ.Replay
         {
             (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order, path, health and attack range. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
             (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Double-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
-            (new GUIContent("Review the recording"), new GUIContent($"The report captures the whole match state for up to {DebugCapture.WindowSeconds} seconds. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
+            (new GUIContent("Review the recording"), new GUIContent($"Review the last {DebugCapture.WindowSeconds} seconds locally. Each marked frame sends one screenshot. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
             (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
             (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. Click CANCEL or press Tab twice quickly to discard the draft and resume the match."))
         };
@@ -439,7 +455,7 @@ namespace OpenZ.Replay
 
             var delivery = new Rect(x, deliveryY, width, deliveryHeight);
             GUI.Label(delivery, ReportDelivery, label);
-            HelpArea(delivery, "The local ZIP includes the incident screenshot and replay when available.");
+            HelpArea(delivery, "The ZIP contains highlights and screenshots. The match is sent separately.");
             float footerWidth = (width - 8) / 2;
             bool keyboardEvent = Event.current.isKey;
             if (HelpButton(new Rect(x, submitY, footerWidth, actionHeight), "CANCEL", "Discard this draft and return to the match. You can also press Tab twice quickly.") && !keyboardEvent)
@@ -472,6 +488,11 @@ namespace OpenZ.Replay
             HelpLabel(new Rect(panel.x + 12, panel.y + 38, panel.width - 24, 34), recordedOrder, recordedOrder, label);
             if (unit.maxHp > 0)
                 GUI.Label(new Rect(panel.x + 12, panel.y + 72, panel.width - 24, 21), $"HP  {unit.hp} / {unit.maxHp}", label);
+            var groups = frame.aiGroups?.Where(group => Array.IndexOf(group.members, unit.id) >= 0)
+                .Select(group => group.id).ToArray();
+            if (groups?.Length > 0)
+                GUI.Label(new Rect(panel.x + 12, panel.y + 96, panel.width - 24, 21),
+                    "AI groups  " + string.Join(", ", groups), label);
         }
 
         static readonly int ReportDragId = "Debug report title".GetHashCode();
@@ -687,6 +708,13 @@ namespace OpenZ.Replay
 
         void DrawSeekTrack(Rect track)
         {
+            if (Event.current.type == EventType.Repaint)
+            {
+                foreach (var frame in clip.Visuals.Frames)
+                    Fill(new Rect(TickX(track, frame.Tick) - 1, track.center.y - 3, 2, 6), OzUi.GM600);
+                foreach (var mark in marks)
+                    if (!mark.removed) Fill(new Rect(TickX(track, mark.tick) - 2, track.y + 1, 4, track.height - 2), MarkColor);
+            }
             DrawPlayhead(track);
             if (TrackInput(track, report.triggerTick - FirstReplayTick) is long offset) Seek(FirstReplayTick + offset);
         }
@@ -764,6 +792,7 @@ namespace OpenZ.Replay
             bool repaint = e.type == EventType.Repaint;
             if (repaint)
             {
+                DrawAiGroups(frame);
                 foreach (var unit in frame.objects)
                 {
                     if (!unit.mobile || unit.destroyed || !Project(unit, out var p)) continue;
@@ -785,6 +814,53 @@ namespace OpenZ.Replay
                     DrawArea(preview.x, preview.y, end.x, end.y, areaHeight, out _);
             }
             ReadBattlefieldInput(control, frame, onUi, pointedArea);
+        }
+
+        void DrawAiGroups(DebugFrame frame)
+        {
+            if (frame.aiGroups == null) return;
+            var screen = new Rect(0, 0, Width, Height);
+            foreach (var group in frame.aiGroups)
+            {
+                var min = new Vector2(Width, Height);
+                var max = Vector2.zero;
+                int count = 0;
+                foreach (var unit in frame.objects)
+                {
+                    if (unit.destroyed || Array.IndexOf(group.members, unit.id) < 0 ||
+                        !reviewFogHidden && world.Get(unit.id) is Sim.ZObject live && OzFogOfWar.Covers(live) ||
+                        !Project(unit, out var p) || !screen.Contains(p)) continue;
+                    min = Vector2.Min(min, p);
+                    max = Vector2.Max(max, p);
+                    count++;
+                }
+                if (count < 2) continue;
+
+                var a = min - new Vector2(16, 16);
+                var b = max + new Vector2(16, 16);
+                DrawGroupEdge(a, new Vector2(b.x, a.y));
+                DrawGroupEdge(new Vector2(b.x, a.y), b);
+                DrawGroupEdge(b, new Vector2(a.x, b.y));
+                DrawGroupEdge(new Vector2(a.x, b.y), a);
+
+                var chip = new Rect(Mathf.Clamp(a.x, 0, Width - 62), Mathf.Max(0, a.y - 20), 62, 20);
+                Fill(chip, OzUi.GM950);
+                GUI.Label(chip, group.id, label);
+            }
+        }
+
+        static void DrawGroupEdge(Vector2 start, Vector2 end)
+        {
+            var edge = end - start;
+            float length = edge.magnitude;
+            var direction = edge.normalized;
+            for (float offset = 0; offset < length; offset += 12)
+            {
+                var from = start + direction * offset;
+                var to = start + direction * Mathf.Min(length, offset + 7);
+                Line(from, to, Color.black, 4);
+                Line(from, to, Color.white, 2);
+            }
         }
 
         DebugMark BattlefieldHighlights(DebugFrame frame, bool repaint)
@@ -964,8 +1040,14 @@ namespace OpenZ.Replay
                 label = unit.type, removed = current != null && !current.removed });
         }
 
-        void PutMark(DebugMark mark) => ApplyHighlightEdit(
-            marks.Where(item => item.number == mark.number && item.tick == mark.tick).ToArray(), new[] { mark });
+        void PutMark(DebugMark mark)
+        {
+            reading = false;
+            playTick = selectedTick;
+            views[mark] = (cameraView.focus, cameraView.height, lens.transform.position,
+                lens.transform.rotation, lens.fieldOfView, reviewFogHidden);
+            ApplyHighlightEdit(marks.Where(item => item.number == mark.number && item.tick == mark.tick).ToArray(), new[] { mark });
+        }
 
         void ApplyHighlightEdit(DebugMark[] removed, DebugMark[] added)
         {

@@ -45,6 +45,7 @@ namespace OpenZ.Sim
         public const double LaneApproach = 40, LaneWaitMax = 45, LaneFairness = 6;
         public const double DeadlockDelay = 0.6, UnreachableMemory = 6, ShoveInterval = 0.6, RegroupDistance = 40;
         const int Cell = 32, MaxQuery = 48;
+        const int NeighbourSpan = 2 * MaxQuery / Cell;
         /// <summary>refId of the MOVE waypoints this layer adds itself (never player-given; the bot sees the unit as idle).</summary>
         public const int RefStepAside = -2, RefBackOff = -3, RefRegroup = -4;
 
@@ -53,7 +54,10 @@ namespace OpenZ.Sim
         readonly List<ZObject> units = new List<ZObject>();
         List<ZObject>[] cells; int gw, gh;
         readonly List<int> occupiedCells = new List<int>();
-        readonly List<ZObject> near = new List<ZObject>(), near2 = new List<ZObject>();
+        readonly List<ZObject> near2 = new List<ZObject>();
+        readonly List<List<ZObject>> neighbourPool = new();
+        readonly List<int> neighbourKeys = new();
+        int[] neighbourSlots;
         double lastDt = ZConst.TICK;
 
         public ZPathing(ZWorld w) { W = w; Reach = new ZReach(w); }
@@ -162,13 +166,17 @@ namespace OpenZ.Sim
             if (cells == null || cw != gw || ch != gh)
             {
                 gw = cw; gh = ch; cells = new List<ZObject>[gw * gh];
+                neighbourSlots = new int[(gw + NeighbourSpan) * (gh + NeighbourSpan)];
                 occupiedCells.Clear();
             }
             else
             {
                 foreach (int cell in occupiedCells) cells[cell].Clear();
                 occupiedCells.Clear();
+                foreach (int key in neighbourKeys) neighbourSlots[key] = 0;
             }
+            for (int i = 0; i < neighbourKeys.Count; i++) neighbourPool[i].Clear();
+            neighbourKeys.Clear();
             units.Clear();
             foreach (var o in W.UnitObjects)
             {
@@ -187,6 +195,33 @@ namespace OpenZ.Sim
             return cy * gw + cx;
         }
 
+        // The hash stores the tick's original membership. Movement, unstacking and
+        // separation still read the current positions of the objects in each list.
+        // MaxQuery spans exactly three cell widths across the diameter, so the
+        // unclipped upper cell determines both limits, even beside the map edge.
+        List<ZObject> MovementNeighbours(ZObject unit)
+        {
+            int x = unit.CenterX, y = unit.CenterY;
+            int col = (x + MaxQuery) / Cell, row = (y + MaxQuery) / Cell;
+            if (cells == null || x < 0 || y < 0 || col >= gw + NeighbourSpan || row >= gh + NeighbourSpan)
+            {
+                Near(x, y, MaxQuery, offMapNeighbours);
+                return offMapNeighbours;
+            }
+            int key = row * (gw + NeighbourSpan) + col;
+            int slot = neighbourSlots[key];
+            if (slot != 0) return neighbourPool[slot - 1];
+            int index = neighbourKeys.Count;
+            if (index == neighbourPool.Count) neighbourPool.Add(new List<ZObject>(8));
+            var result = neighbourPool[index];
+            Near(x, y, MaxQuery, result);
+            neighbourKeys.Add(key);
+            neighbourSlots[key] = index + 1;
+            return result;
+        }
+
+        readonly List<ZObject> offMapNeighbours = new();
+
         /// <summary>Units whose centre was within r (+ one cell) of (x, y) at the start of the tick, in a fixed order.</summary>
         void Near(int x, int y, int r, List<ZObject> into)
         {
@@ -196,18 +231,13 @@ namespace OpenZ.Sim
             int y0 = Math.Max(0, (y - r) / Cell), y1 = Math.Min(gh - 1, (y + r) / Cell);
             for (int cy = y0; cy <= y1; cy++)
                 for (int cx = x0; cx <= x1; cx++)
-                    if (cells[cy * gw + cx] is List<ZObject> occupants) into.AddRange(occupants);
+                    if (cells[cy * gw + cx] is List<ZObject> occupants && occupants.Count != 0)
+                    {
+                        if (occupants.Count == 1) into.Add(occupants[0]);
+                        else into.AddRange(occupants);
+                    }
         }
 
-        void InTrafficCells(int minX, int minY, int maxX, int maxY, List<ZObject> into)
-        {
-            into.Clear();
-            int first = CellOf(minX, minY), last = CellOf(maxX, maxY);
-            int firstX = first % gw, lastX = last % gw;
-            for (int y = first / gw; y <= last / gw; y++)
-                for (int x = firstX; x <= lastX; x++)
-                    if (cells[y * gw + x] is List<ZObject> occupants) into.AddRange(occupants);
-        }
 
         // ------------------------------------------------------------------ ZObject hooks
         /// <summary>Start of ZObject.ProcessServer (before the waypoint switch): run the deferred actions exactly where Zod
@@ -227,6 +257,16 @@ namespace OpenZ.Sim
         void PreProcessCore(ZObject o)
         {
             var s = o.PS;
+            // Report the obstruction before crowd arrival removes the flag waypoint.
+            // The controller rechecks the flag, blocker and current orders at its next review.
+            if (s.arrive && s.wait == ZPathWait.Arrived && !o.IsMinion && o.PathMode == WpMode.Move &&
+                o.Waypoints.Count != 0 && W.Get(o.Waypoints[0].refId) is { Type: "flag" })
+                foreach (var bot in W.Bots)
+                    if (bot.Team == o.Owner && !bot.Ignored)
+                    {
+                        bot.ModernController?.ObserveFlagObstruction(o);
+                        break;
+                    }
             s.wait = ZPathWait.None;
             if (s.giveUp || s.arrive)
             {

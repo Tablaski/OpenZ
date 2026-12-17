@@ -5,16 +5,36 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        const double GroupAttackHorizon = 8;
+        double GroupAttackHorizon => level == ZBotDifficulty.Zod ? ZAiOrders.CommitmentSeconds : 8;
+        const double InterceptionWaitLimit = 3;
         const double GroupForecastStep = .2;
-        const int MaxGroupAttackLanes = 4;
+        double[] groupImpacts = Array.Empty<double>();
 
         sealed class SynchronizedAttack
         {
+            internal string ReportId;
             internal ZObject Target;
-            internal readonly List<AttackLane> Lanes = new(MaxGroupAttackLanes);
+            internal ZObject Fort;
+            internal bool OpeningInterception;
+            internal bool FormationOpportunity;
+            internal NearbyFormation Formation;
+            internal bool FormationVolleyStarted;
+            internal bool Interception => Fort != null || OpeningInterception || FormationOpportunity;
+            internal double Deadline = double.PositiveInfinity;
+            internal readonly List<AttackLane> Lanes = new(MaxGroupUnits);
             internal double StartedAt;
-            internal int TargetX, TargetY;
+            internal int TargetX, TargetY, GoalX, GoalY;
+            internal double TargetArrival;
+            internal List<(int X, int Y, double Time)> HostileRoute;
+            // Each pursuit tries multiple screens against the same target path and shooter positions.
+            internal Dictionary<(ZObject Unit, int X, int Y), AttackLane> PursuitLanes;
+
+            internal (int X, int Y) EnemyAt(double time)
+            {
+                if (HostileRoute == null || time >= TargetArrival) return (TargetX, TargetY);
+                int segment = 0;
+                return SampleObjectiveRoute(HostileRoute, time, ref segment);
+            }
         }
 
         sealed class AttackLane
@@ -22,7 +42,7 @@ namespace OpenZ.Sim
             internal ZObject Unit;
             internal readonly List<(double Time, int X, int Y)> Route = new(5);
             internal double Entry, Ready, Delay;
-            internal bool ExposedAtStart, Started, Released, Independent;
+            internal bool ExposedAtStart, Started, Released, Independent, Screen;
 
             internal (double X, double Y) Position(double time)
             {
@@ -78,12 +98,14 @@ namespace OpenZ.Sim
             for (int i = synchronizedAttacks.Count - 1; i >= 0; i--)
             {
                 var attack = synchronizedAttacks[i];
+                if (attack.Fort != null || attack.StartedAt == world.Time ||
+                    world.UseAi2026FormationCommitment && attack.FormationOpportunity) continue;
                 if (world.UseAi2026TacticalGroups && ContinueSynchronizedAttack(attack)) continue;
                 CancelSynchronizedAttack(attack);
                 synchronizedAttacks.RemoveAt(i);
             }
             if (!world.UseAi2026TacticalGroups || EmergencyAtHome || world.Time < nextSynchronizedAttack ||
-                synchronizedAttacks.Count >= tuning.FrontCapacity || units.Count < 2) return;
+                level != ZBotDifficulty.Zod && synchronizedAttacks.Count >= tuning.FrontCapacity || units.Count < 2) return;
 
             nextSynchronizedAttack = world.Time + Math.Max(1, tuning.Tactics);
             attackTargets.Clear();
@@ -94,86 +116,137 @@ namespace OpenZ.Sim
                 int nearby = 0;
                 foreach (var unit in units)
                 {
-                    if (ZAiGeometry.Distance(unit, target) > unit.RangeTo(target) + 115 ||
-                        !CanJoinSynchronizedAttack(unit, target)) continue;
+                    if (!CanJoinSynchronizedAttack(unit, target)) continue;
+                    var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
+                    if (SalvageTravel(unit, x, y, before: GroupAttackHorizon) >= GroupAttackHorizon) continue;
                     if (++nearby == 2) break;
                 }
                 if (nearby == 2) attackTargets.Add((target, EnemyCombatValue(target)));
             }
             attackTargets.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : a.Unit.Id.CompareTo(b.Unit.Id));
-            // Bound expensive path previews on a planning cycle.
-            int previews = level == ZBotDifficulty.Zod ? 8 : 4;
-            int attempts = Math.Min(3, attackTargets.Count);
+            // Reuse the per-review route cache across targets and firing lanes.
+            int previews = level == ZBotDifficulty.Zod ? int.MaxValue : 4;
+            int attempts = level == ZBotDifficulty.Zod ? attackTargets.Count : Math.Min(3, attackTargets.Count);
             for (int i = 0; i < attempts; i++)
                 if (TrySynchronizedAttack(attackTargets[i].Unit, ref previews)) break;
         }
 
-        bool TrySynchronizedAttack(ZObject target, ref int previews)
+        bool TrySynchronizedAttack(ZObject target, ref int previews, ZObject fort = null,
+            double deadline = double.PositiveInfinity, bool openingInterception = false, ZObject requiredShooter = null,
+            NearbyFormation formation = null)
         {
+            bool interception = fort != null || openingInterception;
             attackCandidates.Clear();
             bool engaged = false;
             foreach (var unit in units)
             {
-                double gap = Math.Max(0, ZAiGeometry.Distance(unit, target) - unit.RangeTo(target));
-                if (gap > 115 || !CanJoinSynchronizedAttack(unit, target)) continue;
+                if (!(formation != null ? formationActors.Contains(unit) && AvailableGroupShooter(unit, target) &&
+                    !synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit)) :
+                    fort != null ? CanJoinFortInterception(unit, target) :
+                    openingInterception ? CanJoinOpeningFight(unit, true) && AvailableGroupShooter(unit, target) :
+                    CanJoinSynchronizedAttack(unit, target))) continue;
                 bool committed = EngagingGroupTarget(unit, target) || IndependentGroupFire(unit, target);
+                var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
+                double travel = SalvageTravel(unit, x, y, before: Math.Min(GroupAttackHorizon, deadline - world.Time));
+                if (!double.IsFinite(travel)) continue;
                 engaged |= committed;
-                double travel = gap / Math.Max(1, unit.AiTravelSpeed);
-                double score = Math.Sqrt(EnemyCombatValue(unit)) / (1 + travel * .35) + (committed ? 2 : 0);
+                double score = unit == requiredShooter ? double.PositiveInfinity :
+                    Math.Sqrt(EnemyCombatValue(unit)) / (1 + travel * .35) + (committed ? 2 : 0);
                 attackCandidates.Add((unit, score));
             }
-            if (attackCandidates.Count < 2 || level == ZBotDifficulty.Noob && !engaged) return false;
+            if (attackCandidates.Count < (fort == null ? 2 : 1) ||
+                fort == null && level == ZBotDifficulty.Noob && !engaged) return false;
             attackCandidates.Sort((a, b) => b.Score != a.Score ? b.Score.CompareTo(a.Score) : a.Unit.Id.CompareTo(b.Unit.Id));
             int tx = target.CenterX, ty = target.CenterY;
-            if (level >= ZBotDifficulty.Skilled && contacts.TryGetValue(target.Id, out var motion))
+            double targetArrival = 0;
+            if (interception && target.IsMoving)
+            {
+                foreach (var (unit, _) in attackCandidates)
+                    if (TryRendezvousAlongRoute(unit, target, hostile: true, Math.Min(GroupAttackHorizon, deadline - world.Time),
+                        out _, out targetArrival, out tx, out ty)) break;
+                if (!double.IsFinite(targetArrival)) return false;
+            }
+            else if (formation == null && level >= ZBotDifficulty.Skilled && contacts.TryGetValue(target.Id, out var motion))
             {
                 tx += (int)Math.Clamp(motion.Vx, -32, 32);
                 ty += (int)Math.Clamp(motion.Vy, -32, 32);
             }
 
-            var attack = new SynchronizedAttack { Target = target, StartedAt = world.Time, TargetX = tx, TargetY = ty };
-            // Pick the armor's position first, so that screening units approach on a separate lane.
-            int limit = level == ZBotDifficulty.Zod ? MaxGroupAttackLanes : 3;
-            for (int i = 0; i < Math.Min(5, attackCandidates.Count) && attack.Lanes.Count < limit; i++)
+            var attack = new SynchronizedAttack { Target = target, StartedAt = world.Time,
+                TargetX = tx, TargetY = ty, Fort = fort, OpeningInterception = openingInterception,
+                FormationOpportunity = formation != null, Formation = formation,
+                Deadline = deadline, TargetArrival = targetArrival,
+                GoalX = target.PathTargetX, GoalY = target.PathTargetY };
+            int minimumLanes = fort != null && fortCover.Exists(gun => gun.CanAttackObject(target) &&
+                CannonProvidesCoverage(gun, tx, ty)) ? 1 : 2;
+            // Separate firing lanes so that a single impact cannot reach the whole group.
+            int limit = level == ZBotDifficulty.Zod ? attackCandidates.Count :
+                level == ZBotDifficulty.Noob && fort != null ? 2 : 3;
+            bool viable = false;
+            for (int i = 0; i < attackCandidates.Count && attack.Lanes.Count < limit; i++)
             {
                 var unit = attackCandidates[i].Unit;
-                if (attack.Lanes.Count == 3 && (!unit.IsRobot || !attack.Lanes.Exists(lane => lane.Unit.IsRobot))) continue;
                 var lane = FindAttackLane(attack, unit, ref previews);
-                if (lane != null) attack.Lanes.Add(lane);
-            }
-            if (attack.Lanes.Count < 2 || !attack.Lanes.Exists(lane => lane.Post.x != lane.Unit.CenterX ||
-                lane.Post.y != lane.Unit.CenterY || !EngagingGroupTarget(lane.Unit, target))) return false;
-            if (attack.Lanes.Count == MaxGroupAttackLanes)
-            {
-                var extraScreen = attack.Lanes[MaxGroupAttackLanes - 1];
-                if (!ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack))
+                if (lane == null) continue;
+                attack.Lanes.Add(lane);
+                if (attack.Lanes.Count < minimumLanes || requiredShooter != null &&
+                    !attack.Lanes.Exists(candidate => candidate.Unit == requiredShooter)) continue;
+                if (fort == null && !attack.Lanes.Exists(candidate =>
+                    candidate.Post.x != candidate.Unit.CenterX || candidate.Post.y != candidate.Unit.CenterY ||
+                    !EngagingGroupTarget(candidate.Unit, target))) continue;
+                // More than one movement cell may contribute, but stop as soon as the attack works.
+                if (!ScheduleGroupEntry(attack))
                 {
-                    attack.Lanes.Remove(extraScreen);
-                    if (!ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack)) return false;
+                    if (lane.Unit != requiredShooter && !lane.Screen) attack.Lanes.Remove(lane);
+                    continue;
                 }
+                if (!ForecastSynchronizedAttack(attack)) continue;
+                viable = true;
+                break;
             }
-            else if (!ScheduleGroupEntry(attack) || !ForecastSynchronizedAttack(attack)) return false;
+            if (!viable) return false;
+            if (formation != null) return StartFormationOpportunity(formation, attack);
+            if (fort != null)
+                foreach (var lane in attack.Lanes)
+                {
+                    withdrawals.Remove(lane.Unit.Id);
+                    activeWithdrawalMoves.Remove(lane.Unit);
+                    hitAndRunAssignments.Remove(lane.Unit.Id);
+                }
             if (!ContinueSynchronizedAttack(attack))
             {
                 CancelSynchronizedAttack(attack);
                 return false;
             }
+            attack.ReportId = world.AllocateAiDecisionGroupId();
             synchronizedAttacks.Add(attack);
             world.DebugDecision?.Invoke(attack.Lanes[0].Unit, "AI 2026",
-                $"Coordinate a spread attack against {target.Type} {target.Id} with staggered entry");
+                openingInterception ? $"Intercept a powerful opening unit: {target.Type} {target.Id}" :
+                    fort == null ? $"Coordinate a spread attack against {target.Type} {target.Id} with staggered entry" :
+                        $"Coordinate separate firing lanes to intercept {target.Type} {target.Id} before fort entry");
             return true;
         }
 
-        AttackLane FindAttackLane(SynchronizedAttack attack, ZObject unit, ref int previews)
+        bool CanJoinFortInterception(ZObject unit, ZObject target) =>
+            CanPlanUnit(unit) && unit.CanMove && !IsFortGuard(unit) && unit != sortieCrew && unit != bridgeShooter &&
+            !HasMissionOtherThanCombat(unit) && !HoldingSalvageOrder(unit) &&
+            !synchronizedAttacks.Exists(attack => attack.Lanes.Exists(lane => lane.Unit == unit)) &&
+            unit.CanAttackObject(target) && SafeShot(unit, target) &&
+            ZAiGeometry.DistanceSquared(unit, home.CenterX, home.CenterY) <=
+                LocalFortDefenseRadius * LocalFortDefenseRadius;
+
+        AttackLane FindAttackLane(SynchronizedAttack attack, ZObject unit, ref int previews,
+            ZObject entrant = null, int gateX = 0)
         {
             var target = attack.Target;
             int range = unit.RangeTo(target);
             int tx = attack.TargetX, ty = attack.TargetY;
-            bool independent = IndependentGroupFire(unit, target);
+            bool independent = attack.Fort == null && IndependentGroupFire(unit, target);
             double best = double.PositiveInfinity;
             AttackLane result = null;
             double facing = Math.Atan2(unit.CenterY - ty, unit.CenterX - tx);
-            int angles = independent ? 1 : level >= ZBotDifficulty.Skilled ? 8 : 6;
+            int angles = independent ? 1 : level == ZBotDifficulty.Zod && (attack.FormationOpportunity || entrant != null) ? 17 :
+                level >= ZBotDifficulty.Skilled ? 8 : 6;
             for (int i = 0; i < angles; i++)
             {
                 int turn = i % 2 == 0 ? i / 2 : -(i / 2);
@@ -181,21 +254,42 @@ namespace OpenZ.Sim
                 double stayRange = Math.Max(12, range - 12);
                 int x = i == 0 ? unit.CenterX : tx + (int)(Math.Cos(angle) * stayRange);
                 int y = i == 0 ? unit.CenterY : ty + (int)(Math.Sin(angle) * stayRange);
-                if (!unit.InPlannedReach(target, x, y, range) ||
+                if (entrant != null)
+                {
+                    int clearance = GroupBlastClearance(target, entrant, unit);
+                    if (Math.Abs(x - gateX) <= clearance || (x - gateX) * (target.CenterX - gateX) < 0 ||
+                        gateDiversions.Exists(pair => SquaredDistance(x, y, pair.Lane.Post.x, pair.Lane.Post.y) <
+                            (double)clearance * clearance)) continue;
+                }
+                if (!attack.Interception && !unit.InPlannedReach(target, x, y, range) ||
                     SquaredDistance(x, y, tx, ty) > (double)range * range ||
-                    world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY) ||
-                    unit.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), target) ||
+                    world.EngageBarrierBetween(x, y, tx, ty) ||
+                    unit.LosActive && !(!attack.Interception
+                        ? world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), target)
+                        : world.Sight.Clear(x, y, world.Sight.ExemptOf(unit), tx, ty, world.Sight.ExemptOf(target))) ||
                     !SafeShot(unit, target)) continue;
 
-                var lane = TraceAttackLane(attack, unit, x, y, ref previews);
-                if (lane == null) continue;
+                AttackLane lane;
+                var cache = attack.PursuitLanes;
+                if (cache == null || !cache.TryGetValue((unit, x, y), out lane))
+                {
+                    lane = TraceAttackLane(attack, unit, x, y, ref previews);
+                    if (lane != null && world.UseAi2026GroupOpportunities && attack.Fort == null &&
+                        !attack.OpeningInterception && OpportunityRouteDrawsOtherFire(attack, lane)) lane = null;
+                    if (cache != null) cache[(unit, x, y)] = lane;
+                }
+                if (lane == null || attack.Interception && !attack.FormationOpportunity && !unit.WithinAttackRadius(target) &&
+                    attack.TargetArrival - lane.Ready > (level == ZBotDifficulty.Zod ? GroupAttackHorizon : InterceptionWaitLimit)) continue;
                 lane.Independent = independent;
                 double score = lane.Ready;
+                if (attack.FormationOpportunity && attack.Lanes.Count > 0 && attack.Lanes[0].Screen &&
+                    (lane.Entry < attack.Lanes[0].Entry || lane.Ready > attack.TargetArrival + tuning.Tactics)) continue;
                 foreach (var other in attack.Lanes)
                 {
                     int clearance = GroupBlastClearance(target, unit, other.Unit);
                     var end = other.Post;
                     double separation = Math.Sqrt(SquaredDistance(x, y, end.x, end.y));
+                    if (attack.FormationOpportunity && separation < clearance) { score = double.PositiveInfinity; break; }
                     if (separation < clearance) score += 12 + (clearance - separation) * .1;
                     else score -= Math.Min(1.5, (separation - clearance) / 55);
                     for (int sample = 1; sample <= 3; sample++)
@@ -205,6 +299,13 @@ namespace OpenZ.Sim
                         var b = other.Position(time);
                         if (SquaredDistance(a.X, a.Y, b.X, b.Y) < (double)clearance * clearance) score += 1.5;
                     }
+                }
+                if (attack.Fort != null && target.AttackObject is { Kind: ZKind.Cannon } gun && fortCover.Contains(gun))
+                {
+                    int clearance = GroupBlastClearance(target, unit, gun);
+                    double separation = Math.Sqrt(SquaredDistance(x, y, gun.CenterX, gun.CenterY));
+                    if (attack.FormationOpportunity && separation < clearance) { score = double.PositiveInfinity; break; }
+                    if (separation < clearance) score += clearance - separation;
                 }
                 if (score >= best) continue;
                 best = score;
@@ -216,69 +317,93 @@ namespace OpenZ.Sim
         AttackLane TraceAttackLane(SynchronizedAttack attack, ZObject unit, int x, int y, ref int previews)
         {
             int sx = unit.CenterX, sy = unit.CenterY;
-            if (x != sx || y != sy)
-            {
-                if (!Reachable(unit, x, y) || SquaredDistance(sx, sy, x, y) >
-                    Math.Pow(GroupAttackHorizon * Math.Max(1, unit.AiTravelSpeed), 2)) return null;
-            }
             var lane = new AttackLane { Unit = unit, Entry = double.PositiveInfinity };
-            lane.Route.Add((0, sx, sy));
             using var knownRocks = world.Path.UseKnownRocks(world.FogRockTiles(team));
             using var grid = world.Path.Kind(world.GridKindOf(unit));
-            if (!world.Path.DirectPathPossible(sx, sy, x, y, unit.IsRobot, false))
+            if (level != ZBotDifficulty.Zod && (sx != x || sy != y) && !world.Path.DirectPathPossible(sx, sy, x, y, unit.IsRobot, false))
             {
-                if (previews <= 0) return null;
-                previews--;
-                var points = world.Path.PreviewDetour(sx, sy, x, y, unit.IsRobot);
-                if (points == null || points.Count <= 1) return null;
-                foreach (var point in points) AppendPoint(point.X, point.Y);
+                if (--previews < 0) return null;
             }
-            AppendPoint(x, y);
+            var points = ObjectiveRoute(unit, x, y);
+            if (points == null) return null;
+            foreach (var point in points) lane.Route.Add((point.Time, point.X, point.Y));
 
             double travel = lane.Route[lane.Route.Count - 1].Time;
             if (travel > GroupAttackHorizon || ExposedCrateOnLeg(unit, x, y, travel + tuning.Tactics) != null)
                 return null;
-            int enemyRange = attack.Target.RangeTo(unit);
+            lane.Ready = travel + (travel > 0 ? tuning.Tactics : 0);
             lane.ExposedAtStart = attack.Target.WithinAttackRadius(unit);
-            if (lane.ExposedAtStart) lane.Entry = 0;
-            else for (double t = 0; t <= travel + GroupForecastStep; t += GroupForecastStep)
+            lane.Entry = FirstExposure(attack, lane);
+            return lane;
+        }
+
+        double FirstExposure(SynchronizedAttack attack, AttackLane lane)
+        {
+            if (lane.ExposedAtStart) return 0;
+            int enemyRange = attack.Target.RangeTo(lane.Unit);
+            double until = Math.Max(attack.TargetArrival, lane.Ready + lane.Delay);
+            for (double t = 0; t <= until + GroupForecastStep; t += GroupForecastStep)
             {
                 var p = lane.Position(t);
-                if (SquaredDistance(attack.TargetX, attack.TargetY, p.X, p.Y) > (double)enemyRange * enemyRange) continue;
-                lane.Entry = t;
-                break;
+                var enemy = attack.EnemyAt(t);
+                if (SquaredDistance(enemy.X, enemy.Y, p.X, p.Y) > (double)enemyRange * enemyRange) continue;
+                if (attack.HostileRoute != null && world.EngageBarrierBetween(enemy.X, enemy.Y, (int)p.X, (int)p.Y)) continue;
+                return t;
             }
-            lane.Ready = travel + (travel > 0 ? tuning.Tactics : 0);
-            return lane;
+            return double.PositiveInfinity;
 
-            void AppendPoint(int px, int py)
-            {
-                var previous = lane.Route[lane.Route.Count - 1];
-                if (previous.X == px && previous.Y == py) return;
-                double speed = Math.Max(1, Math.Min(unit.AiTravelSpeed, unit.MoveSpeed *
-                    world.Map.TileWalkSpeed((previous.X + px) / 2, (previous.Y + py) / 2)));
-                double time = previous.Time + Math.Sqrt(SquaredDistance(previous.X, previous.Y, px, py)) / speed;
-                lane.Route.Add((time, px, py));
-            }
         }
 
         static double SquaredDistance(double x, double y, double tx, double ty) =>
             (x - tx) * (x - tx) + (y - ty) * (y - ty);
 
         int GroupBlastClearance(ZObject target, ZObject a, ZObject b) =>
-            Math.Max(24, target.DamageRadius + world.HowitzerScatterRadius(target.Type) +
-                Math.Max(a.WidthPix, b.WidthPix) / 2 + 8);
+            Math.Max((a.WidthPix + b.WidthPix) / 2,
+                target.DamageRadius + world.HowitzerScatterRadius(target.Type) + 2 * FormationScreenPostTolerance);
 
         bool ScheduleGroupEntry(SynchronizedAttack attack)
         {
             var target = attack.Target;
+            AttackLane screen = null;
+            foreach (var lane in attack.Lanes)
+            {
+                lane.Delay = 0;
+                if (!attack.FormationOpportunity || attack.HostileRoute == null) lane.Screen = false;
+            }
+            if (world.UseAi2026GroupOpportunities && attack.Fort == null && attack.HostileRoute == null)
+                foreach (var lane in attack.Lanes)
+                {
+                    if (!EntersGroupDanger(lane, target) || !attack.Lanes.Exists(other =>
+                        GroupScreenCost(other.Unit) > GroupScreenCost(lane.Unit))) continue;
+                    if (screen == null || GroupScreenCost(lane.Unit) < GroupScreenCost(screen.Unit)) screen = lane;
+                }
+            if (screen != null) screen.Screen = true;
             attack.Lanes.Sort((a, b) =>
             {
-                if (a.Unit.IsRobot != b.Unit.IsRobot) return a.Unit.IsRobot ? -1 : 1;
-                double aCost = world.S.Unit(a.Unit.Type)?.build_time ?? 0;
-                double bCost = world.S.Unit(b.Unit.Type)?.build_time ?? 0;
-                return aCost != bCost ? aCost.CompareTo(bCost) : a.Unit.Id.CompareTo(b.Unit.Id);
+                bool aScreens = a.Screen || a == screen, bScreens = b.Screen || b == screen;
+                if (aScreens != bScreens) return aScreens ? -1 : 1;
+                double aSurvival = a.Unit.Health / Math.Max(1, ExpectedCombatFirepower(target, a.Unit));
+                double bSurvival = b.Unit.Health / Math.Max(1, ExpectedCombatFirepower(target, b.Unit));
+                return aSurvival != bSurvival ? bSurvival.CompareTo(aSurvival) : a.Unit.Id.CompareTo(b.Unit.Id);
             });
+            // Delaying a stationary firing post cannot delay an oncoming target.
+            if (attack.HostileRoute != null && attack.Lanes[0].Screen)
+            {
+                var first = attack.Lanes[0];
+                // Delay departure only while cover at the origin still holds. The pursuer keeps moving.
+                double original = first.Entry;
+                for (double wait = 0; wait <= attack.TargetArrival - original; wait += tuning.Tactics)
+                {
+                    first.Delay = wait;
+                    double contact = FirstExposure(attack, first);
+                    if (!double.IsFinite(contact) || contact < wait || contact > attack.TargetArrival) continue;
+                    first.Entry = contact - wait;
+                    if (ScreenHasFollowUp(attack, first)) return true;
+                }
+                first.Entry = original;
+                first.Delay = 0;
+                return ScreenHasFollowUp(attack, first);
+            }
             double entry = 0;
             int index = 0;
             foreach (var lane in attack.Lanes)
@@ -287,43 +412,86 @@ namespace OpenZ.Sim
                 entry = Math.Max(entry, lane.Entry - index * tuning.Tactics);
                 index++;
             }
+            if (world.UseAi2026GroupOpportunities && attack.Lanes.Count > 1)
+            {
+                var first = attack.Lanes[0];
+                if (first.Screen || first == screen)
+                    entry = Math.Max(entry, target.AiWeaponWait);
+            }
             index = 0;
+            double spacing = world.UseAi2026GroupOpportunities && attack.Fort == null &&
+                !attack.FormationOpportunity && screen == null ? 0 : tuning.Tactics;
             foreach (var lane in attack.Lanes)
             {
                 if (!EntersGroupDanger(lane, target)) continue;
-                double desired = entry + index++ * tuning.Tactics;
+                double desired = entry + index++ * spacing;
                 if (lane.ExposedAtStart || lane.Independent)
                 {
                     if (desired > Math.Max(1, tuning.Tactics * 2)) return false;
                     continue;
                 }
                 lane.Delay = Math.Max(0, desired - lane.Entry);
-                if (lane.Delay + lane.Ready > GroupAttackHorizon + tuning.Tactics) return false;
+                double waitLimit = level == ZBotDifficulty.Zod ? GroupAttackHorizon :
+                    attack.Interception ? InterceptionWaitLimit : RendezvousWaitLimit;
+                if (lane.Delay > waitLimit || lane.Delay + lane.Ready > GroupAttackHorizon + tuning.Tactics) return false;
             }
-            return true;
+            var designated = attack.Lanes.Find(lane => lane.Screen);
+            if (designated == null || ScreenHasFollowUp(attack, designated)) return true;
+            if (attack.FormationOpportunity && attack.HostileRoute != null) return false;
+            if (level != ZBotDifficulty.Zod || attack.Lanes.Count == 2)
+            {
+                // A failed screen is not permission to sacrifice a member. The simultaneous
+                // alternative must still win the full forecast with its actual exposure times.
+                foreach (var lane in attack.Lanes)
+                {
+                    lane.Screen = false;
+                    lane.Delay = 0;
+                }
+                return true;
+            }
+            // Only add screens that arrive before the stronger shooters and cost less than the target together.
+            double cost = GroupScreenCost(designated.Unit);
+            foreach (var lane in attack.Lanes)
+            {
+                if (lane.Screen || !EntersGroupDanger(lane, target) ||
+                    lane.Entry + lane.Delay < designated.Entry + designated.Delay ||
+                    cost + GroupScreenCost(lane.Unit) >= GroupScreenCost(target) ||
+                    !attack.Lanes.Exists(other => !other.Screen && GroupScreenCost(other.Unit) > GroupScreenCost(lane.Unit) &&
+                        target.RangeTo(other.Unit) > other.Unit.RangeTo(target))) continue;
+                lane.Screen = true;
+                cost += GroupScreenCost(lane.Unit);
+                if (ScreenHasFollowUp(attack, designated)) return true;
+            }
+            return false;
         }
 
         static bool EntersGroupDanger(AttackLane lane, ZObject target) =>
-            double.IsFinite(lane.Entry) && lane.Unit.RangeTo(target) <= target.RangeTo(lane.Unit);
+            double.IsFinite(lane.Entry) && (lane.Screen || lane.Unit.RangeTo(target) <= target.RangeTo(lane.Unit));
 
         bool ForecastSynchronizedAttack(SynchronizedAttack attack)
         {
-            const int steps = 75;
-            const int stride = MaxGroupAttackLanes + 1;
-            Span<double> impacts = stackalloc double[steps * stride];
-            Span<double> health = stackalloc double[MaxGroupAttackLanes];
-            Span<double> reload = stackalloc double[MaxGroupAttackLanes];
+            int steps = (int)Math.Ceiling((GroupAttackHorizon + tuning.FightHorizon) / GroupForecastStep) + 1;
+            int count = attack.Lanes.Count;
+            int stride = count + 1;
+            int size = steps * stride;
+            if (groupImpacts.Length < size) groupImpacts = new double[size];
+            Span<double> impacts = groupImpacts.AsSpan(0, size);
+            Span<double> health = stackalloc double[count];
+            Span<double> reload = stackalloc double[count];
             impacts.Clear();
             var target = attack.Target;
-            int count = attack.Lanes.Count;
             double targetHealth = target.Health;
             double hostileReady = target.AiWeaponWait;
+            Span<double> fortSupport = stackalloc double[steps];
+            fortSupport.Clear();
+            if (attack.Fort != null)
+                ForecastFortInterceptionSupport(attack, fortSupport);
             int focus = -1;
             for (int i = 0; i < count; i++)
             {
                 var lane = attack.Lanes[i];
                 health[i] = lane.Unit.Health;
-                reload[i] = Math.Max(lane.Ready + lane.Delay, lane.Unit.AiWeaponWait);
+                reload[i] = Math.Max(attack.TargetArrival, Math.Max(lane.Ready + lane.Delay, lane.Unit.AiWeaponWait));
                 if (target.AttackObject == lane.Unit) focus = i;
                 var post = lane.Post;
                 foreach (var guard in enemies)
@@ -335,13 +503,19 @@ namespace OpenZ.Sim
             for (int step = 0; step < steps; step++)
             {
                 double time = step * GroupForecastStep;
-                targetHealth -= impacts[step * stride + MaxGroupAttackLanes];
+                if (!attack.FormationOpportunity && world.Time + time >= attack.Deadline) return false;
+                targetHealth -= impacts[step * stride + count] + fortSupport[step];
                 for (int i = 0; i < count; i++) health[i] -= impacts[step * stride + i];
                 if (targetHealth <= 0)
                 {
+                    double lost = 0;
                     for (int i = 0; i < count; i++)
-                        if (health[i] > 0 && !attack.Lanes[i].Unit.IsRobot) return true;
-                    return false;
+                    {
+                        if (health[i] > 0) continue;
+                        if (!attack.Lanes[i].Screen) return false;
+                        lost += GroupScreenCost(attack.Lanes[i].Unit);
+                    }
+                    return lost == 0 || lost < GroupScreenCost(target);
                 }
 
                 if (time >= hostileReady)
@@ -363,9 +537,10 @@ namespace OpenZ.Sim
                             {
                                 if (j == focus || health[j] <= 0) continue;
                                 var pos = attack.Lanes[j].Position(impact * GroupForecastStep);
-                                int splash = GroupBlastClearance(target, victim, attack.Lanes[j].Unit);
-                                if (SquaredDistance(aim.X, aim.Y, pos.X, pos.Y) < (double)splash * splash)
-                                    impacts[impact * stride + j] += target.Damage;
+                                double distance = Math.Max(0, Math.Sqrt(SquaredDistance(aim.X, aim.Y, pos.X, pos.Y))
+                                    - world.HowitzerScatterRadius(target.Type));
+                                if (distance < target.DamageRadius)
+                                    impacts[impact * stride + j] += target.Damage * (1 - distance / target.DamageRadius);
                             }
                         }
                         hostileReady = time + Math.Max(GroupForecastStep, target.AttackSpeed);
@@ -375,12 +550,21 @@ namespace OpenZ.Sim
                 for (int i = 0; i < count; i++)
                 {
                     var lane = attack.Lanes[i];
-                    if (health[i] <= 0 || lane.Unit.IsRobot || time < reload[i]) continue;
+                    if (health[i] <= 0 || time < reload[i] || !lane.Unit.CanAttackObject(target)) continue;
                     var pos = lane.Position(time);
+                    if (lane.Screen && SquaredDistance(pos.X, pos.Y, attack.TargetX, attack.TargetY) >
+                        Math.Pow(lane.Unit.RangeTo(target), 2)) continue;
                     int impact = HitStep(step, lane.Unit, pos);
                     if (impact < steps)
-                        impacts[impact * stride + MaxGroupAttackLanes] += ExpectedCombatFirepower(lane.Unit, target) *
-                            Math.Max(.2, lane.Unit.AttackSpeed) * 1.10;
+                    {
+                        double power = ExpectedCombatFirepower(lane.Unit, target);
+                        if (attack.Interception)
+                            foreach (var member in lane.Unit.Minions)
+                                if (Alive(member) && !member.Stunned && member.CanAttackObject(target) &&
+                                    ZAiGeometry.DistanceSquared(member, lane.Unit.CenterX, lane.Unit.CenterY) <= 64L * 64)
+                                    power += ExpectedCombatFirepower(member, target);
+                        impacts[impact * stride + count] += power * Math.Max(.2, lane.Unit.AttackSpeed);
+                    }
                     reload[i] = lane.Independent ? double.PositiveInfinity : time + Math.Max(GroupForecastStep, lane.Unit.AttackSpeed);
                 }
             }
@@ -391,32 +575,81 @@ namespace OpenZ.Sim
                 var lane = attack.Lanes[i];
                 point = lane.Position(time);
                 int reach = target.RangeTo(lane.Unit);
+                var enemy = attack.EnemyAt(time);
                 return target.CanAttackObject(lane.Unit) &&
-                    SquaredDistance(point.X, point.Y, attack.TargetX, attack.TargetY) <= (double)reach * reach &&
-                    (!target.LosActive || world.Sight.Clear(target.CenterX, target.CenterY, world.Sight.ExemptOf(target),
+                    SquaredDistance(point.X, point.Y, enemy.X, enemy.Y) <= (double)reach * reach &&
+                    !world.EngageBarrierBetween(enemy.X, enemy.Y, (int)point.X, (int)point.Y) &&
+                    (!target.LosActive || world.Sight.Clear(enemy.X, enemy.Y, world.Sight.ExemptOf(target),
                         (int)point.X, (int)point.Y, 0));
             }
 
             int HitStep(int step, ZObject shooter, (double X, double Y) point)
             {
-                double distance = Math.Sqrt(SquaredDistance(attack.TargetX, attack.TargetY, point.X, point.Y));
+                var enemy = attack.EnemyAt(step * GroupForecastStep);
+                double distance = Math.Sqrt(SquaredDistance(enemy.X, enemy.Y, point.X, point.Y));
                 return step + Math.Max(1, shooter.DamageIsMissile ?
                     (int)Math.Ceiling(distance / Math.Max(1, shooter.MissileSpeed) / GroupForecastStep) : 1);
             }
         }
 
-        bool ContinueSynchronizedAttack(SynchronizedAttack attack)
+        void ForecastFortInterceptionSupport(SynchronizedAttack attack, Span<double> impacts)
         {
             var target = attack.Target;
-            if (EmergencyAtHome || !Alive(target) || !enemies.Contains(target) ||
-                world.Time > attack.StartedAt + GroupAttackHorizon + 2 ||
-                SquaredDistance(target.CenterX, target.CenterY, attack.TargetX, attack.TargetY) > 58 * 58) return false;
+            foreach (var gun in fortCover)
+            {
+                if (!gun.CanAttackObject(target) || !CannonProvidesCoverage(gun, attack.TargetX, attack.TargetY) ||
+                    gun.AttackObject != null && gun.AttackObject != target) continue;
+                double flight = gun.DamageIsMissile
+                    ? Math.Sqrt(ZAiGeometry.DistanceSquared(gun, attack.TargetX, attack.TargetY)) / Math.Max(1, gun.MissileSpeed)
+                    : 0;
+                double shot = Math.Max(attack.TargetArrival, gun.AiWeaponWait);
+                double cycle = Math.Max(GroupForecastStep, gun.AttackSpeed);
+                // A gun already targeted by the invader can contribute only before it is destroyed.
+                double incomingFlight = target.DamageIsMissile
+                    ? Math.Sqrt(ZAiGeometry.DistanceSquared(target, gun.CenterX, gun.CenterY)) / Math.Max(1, target.MissileSpeed)
+                    : 0;
+                double until = target.AttackObject == gun
+                    ? target.AiWeaponWait + incomingFlight +
+                        Math.Max(0, Math.Ceiling(gun.Health / Math.Max(1,
+                            ExpectedCombatFirepower(target, gun) * target.AttackSpeed)) - 1) * target.AttackSpeed
+                    : double.PositiveInfinity;
+                for (; shot <= until; shot += cycle)
+                {
+                    int slot = Math.Max(1, (int)Math.Ceiling((shot + flight) / GroupForecastStep));
+                    if (slot >= impacts.Length) break;
+                    impacts[slot] += ExpectedCombatFirepower(gun, target) * cycle;
+                }
+            }
+        }
+
+        bool ContinueSynchronizedAttack(SynchronizedAttack attack)
+        {
+            if (world.UseAi2026FormationCommitment && attack.FormationOpportunity)
+                return ContinueCommittedFormationAttack(attack);
+            var target = attack.Target;
+            if (attack.Fort == null && EmergencyAtHome || !Alive(target) || !enemies.Contains(target) ||
+                world.Time >= attack.Deadline ||
+                !attack.FormationOpportunity && world.Time > attack.StartedAt + GroupAttackHorizon + 2 ||
+                attack.Interception && target.IsMoving && world.Time >= attack.StartedAt + 2 &&
+                    SquaredDistance(target.PathTargetX, target.PathTargetY, attack.GoalX, attack.GoalY) > 48 * 48 ||
+                !attack.Interception && SquaredDistance(target.CenterX, target.CenterY, attack.TargetX, attack.TargetY) > 58 * 58)
+                return false;
             bool pending = false;
             foreach (var lane in attack.Lanes)
             {
                 var unit = lane.Unit;
-                if (lane.Independent || lane.Released) continue;
-                if (!Alive(unit) && unit.IsRobot && lane.Started)
+                if (IsFortGuard(unit)) return false;
+                if (lane.Independent) continue;
+                if (lane.Released)
+                {
+                    if (attack.Fort != null && Alive(unit) && unit.Owner == team && EngagingGroupTarget(unit, target))
+                    {
+                        orders.Reserve(unit.Id);
+                        pending = true;
+                    }
+                    continue;
+                }
+                if (!Alive(unit) && (unit.IsRobot || lane.Screen) && lane.Started)
                 {
                     lane.Released = true;
                     continue;
@@ -429,7 +662,7 @@ namespace OpenZ.Sim
                     pending = true;
                     continue;
                 }
-                if (IndependentGroupFire(unit, target))
+                if (attack.Fort == null && IndependentGroupFire(unit, target))
                 {
                     lane.Independent = true;
                     continue;
@@ -438,6 +671,13 @@ namespace OpenZ.Sim
                 if (!CanPlanUnit(unit) || WithdrawalInProgress(unit) || HasMissionOtherThanCombat(unit)) return false;
                 var post = lane.Post;
                 bool arrived = ZAiGeometry.DistanceSquared(unit, post.x, post.y) <= 16 * 16;
+                if (arrived && lane.Screen && !unit.CanAttackObject(target) &&
+                    attack.Lanes.TrueForAll(other => other == lane || other.Released || other.Independent))
+                {
+                    if (target.WithinAttackRadius(unit)) BackOut(unit, target, requireEscape: true, anticipate: true);
+                    lane.Released = true;
+                    continue;
+                }
                 if (world.Time + ZConst.TICK * .5 < attack.StartedAt + lane.Delay && !target.WithinAttackRadius(unit))
                 {
                     if (unit.Waypoints.Count != 0 && !orders.Stop(unit, target)) return false;
@@ -447,14 +687,32 @@ namespace OpenZ.Sim
                 }
                 if (arrived && unit.WithinAttackRadius(target) && SafeShot(unit, target))
                 {
-                    if (!TryHitAndRunFromGroupLane(unit, target) && !ApplyGroupAttack(unit, target)) return false;
+                    if (attack.Fort != null)
+                    {
+                        var engage = new ZWaypoint { mode = WpMode.Attack, refId = target.Id,
+                            x = target.CenterX, y = target.CenterY, attackTo = true };
+                        if (!EngagingGroupTarget(unit, target) && !orders.Send(unit, engage, urgent: true,
+                            reason: "Fire in the fort interception window", objective: attack.Fort, guard: true,
+                            synchronizedInterception: true)) return false;
+                        orders.Reserve(unit.Id);
+                    }
+                    else if (!TryHitAndRunFromGroupLane(unit, target) && !ApplyGroupAttack(unit, target)) return false;
                     // The tactical planner can take over on its next review, including a reload retreat.
                     lane.Released = true;
                     continue;
                 }
+                if (arrived && attack.Interception && !attack.FormationOpportunity &&
+                    world.Time > attack.StartedAt + attack.TargetArrival + tuning.Tactics)
+                    return false;
                 if (!lane.Started)
                 {
-                    if (arrived || !orders.Send(unit, post, urgent: true, reason: "Take a separated firing lane")) return false;
+                    if (arrived && !attack.Interception ||
+                        !arrived && !orders.Send(unit, post, urgent: true,
+                            reason: attack.FormationOpportunity ? "Take a firing lane against the pursuing unit" :
+                                attack.OpeningInterception ? "Take an opening interception lane" :
+                                attack.Fort == null ? "Take a separated firing lane" : "Take a fort interception lane",
+                            objective: attack.Fort, guard: attack.Fort != null, synchronizedInterception: attack.Fort != null)) return false;
+                    orders.Reserve(unit.Id);
                     lane.Started = true;
                 }
                 else if (!MaintainsDefense(unit, post))
@@ -473,9 +731,10 @@ namespace OpenZ.Sim
             foreach (var lane in attack.Lanes)
             {
                 var unit = lane.Unit;
-                if (!lane.Started || lane.Released || !Alive(unit) || !unit.CanOverwriteWP() ||
+                if (attack.FormationOpportunity) unit.AiWaitingForFormationVolley = false;
+                if (!lane.Started || lane.Released || !Alive(unit) || IsFortGuard(unit) || !unit.CanOverwriteWP() ||
                     unit.Owner != team || unit.BehaviorDodging || !MaintainsDefense(unit, lane.Post)) continue;
-                orders.Stop(unit, attack.Target);
+                if (orders.StopForFormation(unit, attack.Target)) orders.ReleaseReservation(unit.Id);
             }
         }
     }

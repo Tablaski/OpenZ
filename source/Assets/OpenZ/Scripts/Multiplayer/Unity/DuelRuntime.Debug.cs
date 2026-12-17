@@ -65,8 +65,7 @@ namespace OpenZ.Multiplayer
             if (DebugPaused && Game && Game.World != null) Game.PauseSkirmishPlanning(false);
             debugWorld = null;
             debugState = null;
-            debugCompanionCapture?.Dispose();
-            debugCompanionCapture = null;
+            FinishCompanionCapture();
             debugCompanionClip = null;
             debugCompanionReport = null;
             debugArmedPeers.Clear();
@@ -263,13 +262,12 @@ namespace OpenZ.Multiplayer
             EnsureDebugMatch(game);
             if (IsHost)
             {
-                bool needsCompanion = debugArmedPeers.Count > 0 && DebugSession.For(game)?.Armed != true;
+                bool needsCompanion = !game.World.GameOver && debugArmedPeers.Count > 0 && DebugSession.For(game)?.Armed != true;
                 if (needsCompanion && debugCompanionCapture == null)
-                    debugCompanionCapture = new DebugCapture(game);
+                    debugCompanionCapture = DebugSession.BeginCapture(game, companion: true);
                 else if (!needsCompanion && debugCompanionCapture != null && !DebugPaused)
                 {
-                    debugCompanionCapture.Dispose();
-                    debugCompanionCapture = null;
+                    FinishCompanionCapture();
                 }
                 if (debugCompanionSave?.IsCompleted == true)
                 {
@@ -315,18 +313,26 @@ namespace OpenZ.Multiplayer
                 match = DebugMatchId,
                 map = Game.level, seat = (int)Game.player, mode = "Multiplayer / " + DebugTransport, role = "Host companion",
                 description = "Authoritative capture for a guest report. Match ID and pause tick link the two captures.",
-                firstTick = clip.FramesInMemory[0].tick, triggerTick = tick, pauseTick = tick,
-                droppedEntries = clip.Dropped,
+                firstTick = clip.FirstTick, triggerTick = tick, pauseTick = tick,
+                droppedEntries = 0,
                 categories = Array.Empty<string>(), highlights = Array.Empty<DebugMark>()
             };
             DebugSession.RecordMatchMetadata(Game, report);
             return report;
         }
 
+        void FinishCompanionCapture()
+        {
+            if (debugCompanionCapture == null) return;
+            // Host assistance for a guest remains local when the host did not enable Debug.
+            DebugSession.Track(debugCompanionCapture.Finish(DebugSession.DebugDirectory));
+            debugCompanionCapture = null;
+        }
+
         void SaveDebugCompanion()
         {
             if (debugCompanionReport == null || debugCompanionSave?.IsCompleted == false) return;
-            debugCompanionSave = DebugSession.SaveClip(Game, debugCompanionClip, debugCompanionReport, DebugSession.DebugDirectory);
+            debugCompanionSave = DebugSession.Track(debugCompanionClip.Save(DebugSession.DebugDirectory, debugCompanionReport));
         }
 
         void SendDebugRoutes(ZWorld world, Team team, SkirmishOnline.Link recipient)

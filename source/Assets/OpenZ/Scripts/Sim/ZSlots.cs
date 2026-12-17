@@ -32,6 +32,27 @@ namespace OpenZ.Sim
 
         int SlotRadius(ZObject o) => SettleOn && !spreadLive ? CommitSlotRadius(o) : o.Kind == ZKind.Vehicle ? 17 : 7 + 6 * o.Minions.Count;   // DV44: chassis / V sizes (ZCommit.Settle.cs)
 
+        internal void JoinAiMissionGroup(List<ZObject> group, int x, int y)
+        {
+            if (!Enabled) return;
+            ContactOrder(group, x, y);
+            foreach (var unit in group)
+            {
+                if (unit.Waypoints.Count != 1 || unit.Waypoints[0].mode != WpMode.Move) continue;
+                var wp = unit.Waypoints[0];
+                SetGroupSlot(unit, x, y, wp.x, wp.y);
+                foreach (var member in unit.Minions) SetGroupSlot(member, x, y, wp.x, wp.y);
+            }
+
+            static void SetGroupSlot(ZObject unit, int groupX, int groupY, int slotX, int slotY)
+            {
+                unit.PS.groupX = groupX;
+                unit.PS.groupY = groupY;
+                unit.PS.groupSlotX = slotX;
+                unit.PS.groupSlotY = slotY;
+            }
+        }
+
         /// <summary>BeginTick: spread the MOVE goals of every group ordered to one point last tick.</summary>
         void AssignSlots()
         {
@@ -41,12 +62,15 @@ namespace OpenZ.Sim
             {
                 if (done[i]) continue;
                 var (o0, px, py) = pendingOrders[i];
+                bool modernBot = W.HasModernBot(o0.Owner);
                 var group = new List<ZObject>();
                 for (int j = i; j < pendingOrders.Count; j++)
                 {
                     var (oj, xj, yj) = pendingOrders[j];
-                    if (done[j] || xj != px || yj != py) continue;
+                    if (done[j] || xj != px || yj != py || W.HasModernBot(oj.Owner) != modernBot ||
+                        modernBot && oj.Owner != o0.Owner) continue;
                     done[j] = true;
+                    if (modernBot && group.Count == ZAi2026.MaxGroupUnits) continue;
                     if (Separable(oj) && oj.Waypoints.Count == 1 && oj.Waypoints[0].mode == WpMode.Move && oj.Waypoints[0].x == px && oj.Waypoints[0].y == py)
                         group.Add(oj);
                 }

@@ -38,6 +38,8 @@ namespace OpenZ.Experimental
             var map = game.World.Map;
             var kit = For(map);
             if (!kit) return;
+            var terrain = UnityEngine.Object.FindFirstObjectByType<OzConversionTerrainV2>();
+            if (terrain && terrain.IsPaletteV7) terrain.SnowLedges(game,kit);
             int pines = 0, igloos = 0;
             foreach (var obj in game.World.Objects)
             {
@@ -177,7 +179,7 @@ namespace OpenZ.Experimental
 
             bool Wet(int col, int row) => map.ClassAt(col, row) is ZClass.Water or ZClass.DeepWater;
 
-            public void Bind(Material water, List<UnityEngine.Object> generated)
+            public void Bind(Material water, List<UnityEngine.Object> generated, float[] shore = null)
             {
                 if (Authored) return; // The material references the official full-resolution mask.
                 int width = map.width * 4, height = map.height * 4;
@@ -189,7 +191,11 @@ namespace OpenZ.Experimental
                     float edge = (Mathf.PerlinNoise(x * .81f + 6, y * .81f + 2) - .5f) * .34f;
                     byte r = Sample(thickness, x + edge, y - edge);
                     byte g = Sample(cracks, x, y);
-                    pixels[(height - 1 - row) * width + col] = new Color32(r, g, (byte)(r / 3), 255);
+                    // RGB carries the original ice data. V7 packs distance to shore in
+                    // the spare alpha channel with a half metre of overlap on land.
+                    byte a = shore == null ? (byte)255 :
+                        (byte)Mathf.RoundToInt((shore[row * width + col] + .5f) * (255f / 4.5f));
+                    pixels[(height - 1 - row) * width + col] = new Color32(r, g, (byte)(r / 3), a);
                 }
                 var mask = new Texture2D(width, height, TextureFormat.RGBA32, true, true)
                     { name = "Arctic V6 lake cover", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };

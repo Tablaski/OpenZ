@@ -19,16 +19,16 @@ namespace OpenZ.Sim
             Array.Clear(production, 0, 2); Array.Clear(security, 0, 2);
             Array.Clear(outputByDeadline, 0, outputByDeadline.Length);
             ownNinetySecondOutput = 0;
-            foreach (var a in allies) military[0] += ZAiCombat.Power(a);
+            military[0] = friendlyFieldPower;
+            military[1] = hostileFieldPower;
             foreach (var producer in producers) AssessOutput(producer);
-            foreach (var o in world.Objects)
+            foreach (var o in world.ServerActors())
                 if (o.Owner != team && o.Owner != Team.Neutral && world.AreAllied(team, o.Owner) && Alive(o) && o.IsProducer)
                     AssessOutput(o);
             production[0] = ownNinetySecondOutput;
             foreach (var item in contacts.Values)
             {
                 double confidence = Math.Max(0, 1 - (world.Time - item.SeenAt) / tuning.Memory);
-                military[1] += item.Power * confidence;
                 if (!item.Producer) continue;
                 var expected = world.S.Unit(item.Type == "robot_factory" ? "tough" : "light");
                 if (expected != null) production[1] += confidence * 90 / Math.Max(1, expected.build_time) * Value(expected);
@@ -46,7 +46,6 @@ namespace OpenZ.Sim
 
             double force = Ratio(military), build = Ratio(production), land = Ratio(territory), fortsRatio = Ratio(security);
             strategicRatio = .4 * force + .25 * build + .20 * land + .15 * fortsRatio;
-            AssessWinningEndgame();
             for (int i = 0; i < forecasts.Length; i++)
             {
                 double span = level >= ZBotDifficulty.Skilled ? ForecastWindows[i] / 90d : (i + 1) / 3d;
@@ -90,7 +89,8 @@ namespace OpenZ.Sim
                 int timely = 0;
                 foreach (var unit in units)
                 {
-                    if (!EligibleAssault(unit) || ZAiGeometry.DistanceSquared(unit, x, y) > 820L * 820) continue;
+                    if (!EligibleAssault(unit) || IsFortGuard(unit) || unit.Stunned || WithdrawalInProgress(unit) ||
+                        HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit)) continue;
                     double arrival = SalvageTravel(unit, x, y);
                     if (arrival > (level == ZBotDifficulty.Zod ? 32 : 27)) continue;
                     attackers += Math.Max(1, ZAiCombat.Power(unit));
@@ -176,12 +176,8 @@ namespace OpenZ.Sim
                     if (unit == sortieCrew || orders.IsReserved(unit.Id) || unit.Stunned || unit.BehaviorDodging || !unit.CanOverwriteWP() ||
                         HasMissionOtherThanCombat(unit) || unit.Health <= roofDamage ||
                         (unit.Type == "crane" && !CanAssaultWithCrane(unit))) continue;
-                    long distanceSquared = ZAiGeometry.DistanceSquared(unit, x, y);
-                    if (distanceSquared > 420L * 420) continue;
-                    double distance = Math.Sqrt(distanceSquared);
-                    double arrival = level == ZBotDifficulty.Zod ? SalvageTravel(unit, x, y) :
-                        distance / AssaultSpeed(unit, distance);
-                    if (arrival >= quickest || !Reachable(unit, x, y, 2)) continue;
+                    double arrival = SalvageTravel(unit, x, y, before: quickest);
+                    if (arrival >= quickest) continue;
                     if (!CanOrderFortEntry(unit, fort)) continue;
                     bool survivable = level == ZBotDifficulty.Noob
                         ? FortWeaponExposure(unit, fort, x, y, arrival) <= unit.Health * .7
@@ -213,16 +209,14 @@ namespace OpenZ.Sim
         bool TryAssault(ZObject unit)
         {
             if (!AssaultReady || !EligibleAssault(unit) || !assaultFort.GetCreationMovePoint(out int x, out int y)) return false;
-            double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
-            double speed = AssaultSpeed(unit, distance);
-            double arrival = distance / speed;
-            if (distance > 820 || world.Time + arrival + 2 < assaultArrival || world.Time + arrival > assaultUntil + 5 ||
-                HasMissionOtherThanCombat(unit) || InWithdrawalArea(unit, x, y) || !Reachable(unit, x, y, 2)) return false;
+            if (HasMissionOtherThanCombat(unit) || InWithdrawalArea(unit, x, y)) return false;
+            double arrival = SalvageTravel(unit, x, y);
+            if (world.Time + arrival + 2 < assaultArrival || world.Time + arrival > assaultUntil + 5) return false;
             if (level == ZBotDifficulty.Zod && SalvageOrder(unit, assaultFort, WpMode.Attack) &&
                 assaultFort.GetCreationPoint(out int insideX, out int insideY))
             {
-                double dx = insideX - x, dy = insideY - y;
-                double entry = SalvageTravel(unit, x, y) + Math.Sqrt(dx * dx + dy * dy) / speed;
+                double entry = arrival + RushLegTime(x, y, insideX, insideY, NaturalRushSpeed(unit),
+                    unit.AiFormationSpeedLimit);
                 // Changing course must beat the current shot by more than the path estimate's margin.
                 if (TryFinishOpposition(unit, VictoryTarget.Fort, fortHorizon: entry + 2)) return true;
             }
@@ -231,17 +225,6 @@ namespace OpenZ.Sim
             return Issue(unit, assaultFort, WpMode.EnterFort);
         }
 
-        double AssaultSpeed(ZObject unit, double distance)
-        {
-            double speed = Math.Max(1, unit.MoveSpeed);
-            var behavior = unit.Behavior;
-            if (behavior == null || !behavior.On(ZBehaviorKey.Boost)) return speed;
-            if (unit.IsRunning && unit.RealMoveSpeed > speed)
-                return speed + (unit.RealMoveSpeed - speed) * Math.Min(1, 160 / Math.Max(1, distance));
-            if (unit.Health < unit.MaxHealth * .65 || distance > 250) return speed;
-            double bonus = (behavior[ZBehaviorKey.BoostSpeed] - 1) * behavior[ZBehaviorKey.BoostChance] / 100;
-            return speed * (1 + .20 * Math.Max(0, bonus));
-        }
 
         static bool HasMissionOtherThanCombat(ZObject unit)
         {
@@ -260,6 +243,18 @@ namespace OpenZ.Sim
                 else if (o.Type == "repair" || (radarMatters && o.Type == "radar")) value += 6;
                 else if (o.IsBridge) value += 5;
             }
+            return value;
+        }
+
+        double CaptureObjectiveValue(ZObject flag, double captureEta)
+        {
+            if (level == ZBotDifficulty.Noob) return 10;
+            double value = RecoveryValue(flag, captureEta);
+            foreach (var factory in flag.LinkedObjects)
+                if (factory.IsProducer && !factory.IsFort && !factory.Destroyed && factory.Building &&
+                    factory.Owner == flag.Owner && sight.CanSee(factory.CenterX, factory.CenterY, false) &&
+                    factory.ProductionTimeLeft > captureEta + tuning.Tactics)
+                    value += 6 * factory.ProductionProgress;
             return value;
         }
 

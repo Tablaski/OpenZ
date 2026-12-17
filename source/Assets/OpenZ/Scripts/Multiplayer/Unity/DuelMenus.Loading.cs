@@ -9,6 +9,7 @@ namespace OpenZ.Multiplayer
     {
         string battlefieldLoadingMapId;
         AsyncOperation battlefieldLoad;
+        OzLoadingMusic battlefieldMusic;
         bool waitingForHostLoad, battlefieldReady, battlefieldZodOpponent;
         OzText battlefieldStage, battlefieldProgress, battlefieldDetail;
         Image battlefieldFill;
@@ -28,6 +29,7 @@ namespace OpenZ.Multiplayer
             waitingForHostLoad = waitingForHost;
             battlefieldZodOpponent = zodOpponent;
             page = loadingPage;
+            battlefieldMusic = OzLoadingMusic.PlayOn(gameObject);
             dirty = true;
         }
 

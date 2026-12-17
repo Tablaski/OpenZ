@@ -38,6 +38,22 @@ namespace OpenZ.Sim
         internal int RockPositionRevision { get; private set; }
         internal void RockMoved() => RockPositionRevision++;
         readonly List<ZObject> unitObjs = new List<ZObject>();
+        readonly List<ZObject> serverActors = new List<ZObject>();
+        int actorRevision = -1, actorCount = -1;
+
+        // Server, bot and HUD scans that cannot act on inert rocks share this ordered
+        // list. Damage, removal, map occupancy and sight still use the complete map.
+        internal List<ZObject> ServerActors()
+        {
+            if (!PerfFastRules || Map == null || !Map.skirmish || UnitTesting != null) return Objects;
+            if (actorRevision == ObjectListRevision && actorCount == Objects.Count) return serverActors;
+            serverActors.Clear();
+            foreach (var o in Objects)
+                if (!o.InertTerrainRock) serverActors.Add(o);
+            actorRevision = ObjectListRevision;
+            actorCount = Objects.Count;
+            return serverActors;
+        }
         int unitObjsCount = -1, unitObjsAdds = -1, unitObjsRemoves = -1;
 
         /// <summary>Every robot, vehicle and cannon of Objects (dead ones too, exactly the objects a loop over Objects that skips

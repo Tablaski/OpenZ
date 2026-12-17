@@ -50,7 +50,7 @@ namespace OpenZ.Sim
                 foreach (var fort in enemies)
                 {
                     if (!fort.IsFort || !sight.CanSee(fort.CenterX, fort.CenterY)) continue;
-                    bool onlyFortLeft = WinningEndgame;
+                    bool onlyFortLeft = WinningEndgame && AllFlagsControlled;
                     if (!onlyFortLeft && friendlyFieldPower < hostileFieldPower) continue;
                     bool advantage = onlyFortLeft || HasSiegeAdvantage(fort);
                     if (!advantage && HasFortEntrant(fort)) continue;
@@ -63,21 +63,21 @@ namespace OpenZ.Sim
                         closestFort = distance;
                     }
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
-                    if (encircle && CountEntranceMissiles(fort) == 0) AssignReadyTurretFire(fort);
+                    if (encircle) AssignReadyTurretFire(fort);
                     Consider(fort, fort, advantage || flank ? 240 : 42, advantage || flank,
-                        extendedApproach: encircle || flank, wholeArmy: encircle);
+                        extendedApproach: encircle || flank, wholeArmy: onlyFortLeft);
                     if (!fort.GetCreationMovePoint(out int gx, out int gy)) continue;
                     foreach (var guard in enemies)
                         if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner) && GuardsGate(guard, fort, gx, gy))
                             Consider(guard, fort, encircle ? 110 : 45, true, extendedApproach: encircle,
-                                wholeArmy: encircle);
+                                wholeArmy: onlyFortLeft);
                 }
 
             if (target != null) AssignSiegeFire(target, targetFort, bestSiegeFire);
             bestSiegeFire.Clear();
             if (assemblyFort != null && (targetFort == null || targetFort == assemblyFort))
             {
-                bool wholeArmy = WinningEndgame;
+                bool wholeArmy = WinningEndgame && AllFlagsControlled;
                 if (target != assemblyFort && (wholeArmy || CanSpreadAroundFort(assemblyFort)))
                 {
                     // A gun controlling one side need not hold up the teams that can attack from another side.
@@ -110,12 +110,17 @@ namespace OpenZ.Sim
                 double finish = EstimateSiegeFire(option, fort, horizon, advance: true,
                     sustained: advantage, extendedApproach: extendedApproach, wholeArmy: wholeArmy);
                 if (siegeFire.Count == 0 || !advantage && finish >= horizon) return;
-                // Removing a defender still leaves the fort to take.
-                int missiles = CountEntranceMissiles(fort);
-                if (missiles >= 2 && target == fort && targetFort == fort && option != fort) return;
-                double score = (finish + (option == fort ? 0 : 20)) * (option == siegeTarget ? .85 : 1);
-                if (option == fort && missiles > 0) score *= .6;
-                if (option == fort && missiles >= 2 && targetFort == fort && target != fort) score = Math.Min(score, best * .5);
+                // Estimate the follow-up from the gate instead of vetoing missile suppression.
+                double entry = 0;
+                if (option != fort && fort.GetCreationMovePoint(out int gx, out int gy))
+                {
+                    entry = double.PositiveInfinity;
+                    foreach (var runner in units)
+                        if (runner.CanMove && !IsFortGuard(runner) && !orders.IsReserved(runner.Id))
+                            entry = Math.Min(entry, Math.Sqrt(ZAiGeometry.DistanceSquared(runner, gx, gy)) /
+                                Math.Max(1, runner.UncoordinatedAiTravelSpeed));
+                }
+                double score = (finish + (option == fort ? 0 : entry)) * (option == siegeTarget ? .85 : 1);
                 if (score >= best) return;
                 best = score;
                 target = option;
@@ -175,7 +180,7 @@ namespace OpenZ.Sim
                     double shot = ZAiCombat.Firepower(unit) * unit.AttackSpeed;
                     double kill = hit + Math.Max(0, Math.Ceiling(gun.Health / Math.Max(1, shot)) - 1) * unit.AttackSpeed;
                     if (kill >= finish || CommittedFire(unit, gun, kill) >= gun.Health) continue;
-                    double returnFire = EvaluateRouteDamage(unit, x, y, kill, false, out _, out _, arrival: arrival);
+                    double returnFire = EvaluateRouteDamage(unit, x, y, kill, false, out _, out _);
                     if (returnFire + FortWeaponExposure(unit, fort, x, y, kill) >= unit.Health) continue;
                     best = unit;
                     finish = kill;
@@ -222,8 +227,8 @@ namespace OpenZ.Sim
                 ThreatAlongMove(unit, x, y, includeFixed: false) != null) return false;
 
             // The ring triggers a review. An assigned firing position can be useful with limited exposure.
-            double leg = Math.Max(1, Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y))) / Math.Max(1, unit.AiTravelSpeed);
-            return RouteDamage(unit, x, y, leg) < unit.Health * .4 &&
+            double leg = SalvageTravel(unit, x, y);
+            return double.IsFinite(leg) && RouteDamage(unit, x, y, leg) < unit.Health * .4 &&
                 CanSurviveFirstSiegeVolley(unit, move.Fort, move.Target, order.x, order.y,
                     SalvageTravel(unit, order.x, order.y));
         }
@@ -238,10 +243,13 @@ namespace OpenZ.Sim
 
         void AssignSiegeFire(ZObject target, ZObject fort, List<SiegeShooter> shooters)
         {
-            double volley = target.Health;
+            double volley = target.Health, damageRate = 0, lastHit = 0;
             foreach (var shooter in shooters)
             {
-                if (target.Kind == ZKind.Cannon && volley <= 0) break;
+                // A late reinforcement cannot shorten a siege already resolved by committed shooters.
+                volley -= (shooter.FirstHit - lastHit) * damageRate;
+                lastHit = shooter.FirstHit;
+                if (volley <= 0) break;
                 var unit = shooter.Unit;
                 if (unit.WithinAttackRadius(target))
                 {
@@ -260,12 +268,8 @@ namespace OpenZ.Sim
                 }
                 orders.Reserve(unit.Id);
                 siegeCrew.Add(unit);
-                if (target.Kind == ZKind.Cannon)
-                {
-                    // Budget confirmed commitments by their opening shots. Longer-range
-                    // bombardment can then proceed while the suppression teams move in.
-                    volley -= shooter.Damage;
-                }
+                volley -= shooter.Damage;
+                damageRate += shooter.Firepower;
             }
         }
 
@@ -322,7 +326,7 @@ namespace OpenZ.Sim
 
         void AssembleSiege(ZObject fort)
         {
-            bool onlyFortLeft = WinningEndgame;
+            bool onlyFortLeft = WinningEndgame && AllFlagsControlled;
             foreach (var unit in units)
             {
                 if (orders.IsReserved(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
@@ -340,6 +344,9 @@ namespace OpenZ.Sim
                     continue;
                 }
 
+                if (!onlyFortLeft && siegeCrew.Count != 0 && captureOptions.Exists(option =>
+                    option.Unit == unit && !assigned.ContainsKey(option.Flag.Id) &&
+                    CanTakeFlagAndExit(unit, option.Flag, option.Travel, out _))) continue;
                 bool assembly = FindAssemblyPoint(unit, fort, out var move);
                 if (!assembly && (!onlyFortLeft || !FindSafeSiegeRally(unit, fort, out move))) continue;
                 if (!IssueMove(unit, move.x, move.y, assembly ? "Assemble the siege" : "Bring the reserve to the remaining fort"))
@@ -425,10 +432,10 @@ namespace OpenZ.Sim
 
         bool HasSiegeAdvantage(ZObject fort)
         {
-            if (strategicRatio < 1.55) return false;
+            if (strategicRatio < 1.55 || friendlyFieldPower <= hostileFieldPower) return false;
             double attack = 0, defense = 0;
             foreach (var unit in units)
-                if (unit.CanAttack() && !unit.Stunned) attack += ZAiCombat.Power(unit);
+                if (unit.CanAttack() && !unit.Stunned && !IsFortGuard(unit)) attack += ZAiCombat.Power(unit);
             foreach (var guard in enemies)
                 if (guard.IsUnit && world.AreAllied(guard.Owner, fort.Owner))
                     defense += ZAiCombat.Power(guard);
@@ -510,8 +517,7 @@ namespace OpenZ.Sim
                     screenedFort = fort;
                     best = finish;
                 }
-                if (!fort.CanEnterFort(team) || !sight.CanSee(x, y) ||
-                    target == fort && screenedFort == fort && CountEntranceMissiles(fort) > 0) continue;
+                if (!fort.CanEnterFort(team) || !sight.CanSee(x, y)) continue;
                 foreach (var guard in enemies)
                 {
                     if (guard.Kind != ZKind.Cannon || !world.AreAllied(fort.Owner, guard.Owner) ||
@@ -548,7 +554,7 @@ namespace OpenZ.Sim
                 committedDamage += shooter.Damage + shooter.Firepower * Math.Max(0, best + 1 - shooter.FirstHit);
                 if (committedDamage >= target.Health) break;
             }
-            return committedDamage > 0;
+            return committedDamage >= target.Health;
         }
 
         ZObject FastestFortEntrant(ZObject fort, int x, int y, double limit, out double arrival,
@@ -562,8 +568,7 @@ namespace OpenZ.Sim
                     unit.Waypoints[0].refId == fort.Id;
                 if (orders.IsReserved(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
                     !entering && (!unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) ||
-                    !EligibleAssault(unit) || suppressed == null && !CanOrderFortEntry(unit, fort) || InWithdrawalArea(unit, x, y) ||
-                    ZAiGeometry.DistanceSquared(unit, x, y) > 420L * 420) continue;
+                    !EligibleAssault(unit) || suppressed == null && !CanOrderFortEntry(unit, fort) || InWithdrawalArea(unit, x, y)) continue;
                 double deadline = entering ? limit : arrival;
                 double eta = SalvageTravel(unit, x, y, boarding: true, before: deadline);
                 if (eta >= deadline ||
@@ -596,15 +601,15 @@ namespace OpenZ.Sim
             siegeFire.Clear();
             if (horizon <= 0) return double.PositiveInfinity;
             siegeCandidates.Clear();
-            int wallOffset = target.ReachToWalls ? Math.Min(target.WidthPix, target.HeightPix) / 2 : 0;
             foreach (var unit in units)
             {
                 if (orders.IsReserved(unit.Id) || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
                     !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                     advance && (ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit)) ||
                     !unit.CanAttackObject(target) || !SafeShot(unit, target)) continue;
-                double gap = Math.Max(0, ZAiGeometry.Distance(unit, target) - unit.RangeTo(target) - wallOffset);
-                double arrival = gap / Math.Max(1, unit.AiTravelSpeed);
+                var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
+                double arrival = SalvageTravel(unit, x, y, before: horizon);
+                if (!double.IsFinite(arrival)) continue;
                 siegeCandidates.Add((unit, arrival));
             }
             if (advance)
@@ -785,7 +790,8 @@ namespace OpenZ.Sim
                     if (!ZWorld.CountsForElimination(target) || !unit.CanAttackObject(target) || !SafeShot(unit, target)) continue;
                     double distance = ZAiGeometry.Distance(unit, target);
                     bool inRange = unit.WithinAttackRadius(target);
-                    double arrival = inRange ? 0 : Math.Max(0, distance - unit.AttackRadius) / Math.Max(1, unit.MoveSpeed);
+                    double arrival = inRange ? 0 : Math.Max(0, distance - unit.AttackRadius) /
+                        Math.Max(1, Math.Min(unit.MoveSpeed, unit.AiFormationSpeedLimit));
                     double time = arrival + target.Health / firepower;
                     double exchange = level == ZBotDifficulty.Zod ? Engagement(unit, target) :
                         ZAiCombat.Exchange(unit, target, skilled) * LocalSupport(unit, target);

@@ -405,6 +405,7 @@ namespace OpenZ
 
         void OnDestroy()
         {
+            StopAdaptiveMusic();
             if (I == this) I = null;
             Unhook();
             if (AudioListener.pause) AudioListener.pause = false;
@@ -927,7 +928,7 @@ namespace OpenZ
             if (slash > 0 && busDb.TryGetValue(bus, out var sdb)) db += sdb;
             switch (top)
             {
-                case "Music": db += MusicDuckDb(); break;   /* music_v3: the deepest of the shared duck and Zod's subtle eased duck (menu A / B, stings) */
+                case "Music": db += MusicDuckDb() - (OzLoadingMusic.ReplacingSoundtrack ? 80f : 0f); break;   /* music_v3: the deepest of the shared duck and Zod's subtle eased duck (menu A / B, stings) */
                 case "Ambience": db += duckAmb; break;
                 case "Voice": if (bus == "Voice/Robots") db += duckRobots; break;
             }
@@ -985,6 +986,7 @@ namespace OpenZ
             StepMusicVoices(dt);
             MusicPlaylistTick();                                                   // music_v2: next track at the tail
             MusicV3Tick(dt);                                                       // music_v3: MusicCore (fort-attack drama, resume, end music, Zod duck)
+            AdaptiveMusicTick(dt);
             BoomTick();
             UpdateChannels();
             if (uiPolling) PollHud();
@@ -3004,7 +3006,7 @@ namespace OpenZ
         {
             if (!MusicOn || game == null) return;
             if (OzUeHooks.MenuMusic) { if (musicDef == null || musicDef.id != "mus_menu") StartMenuMusic(); return; }   // 1.2 item 6: the main menu's music in the Unit editor's playground (View/OzUnitEditor.cs turns this scene's MusicCore off)
-            if (MusicV3Owns) return;   /* music_v3: MusicCore owns the in-game music */ string lv = MusicLv;
+            if (MusicV3Owns || AdaptiveMusicOwns) return; string lv = MusicLv;
             SoundEventDef d; int idx = -1;   /* music_v2: the playlist picks */
             if (danger == Danger.Fort || (finalPush && danger != Danger.Calm)) { d = Def("mus_fort_danger"); if (!MusicPlaylistOn(d)) idx = City ? 1 : 0;   /* music_v2 */ }
             else d = Def(danger == Danger.Attacking ? "mus_" + lv + "_attacking" : "mus_" + lv + "_calm");

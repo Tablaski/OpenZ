@@ -5,8 +5,8 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        const double OpeningClaimEnd = 65;
-        readonly Dictionary<ZObject, ZObject> flankFlags = new();
+        const double OpeningClaimEnd = InitialRushEnd;
+        readonly Dictionary<ZObject, (ZObject Flag, ZWaypoint Post)> flankFlags = new();
 
         sealed class FrontAssignment
         {
@@ -15,7 +15,22 @@ namespace OpenZ.Sim
             internal double HoldUntil, RallyUntil, NextReview;
         }
 
-        readonly FrontAssignment primaryFront = new(), secondaryFront = new();
+        readonly List<FrontAssignment> activeFronts = new() { new FrontAssignment(), new FrontAssignment() };
+        FrontAssignment primaryFront => activeFronts[0];
+        FrontAssignment secondaryFront => activeFronts[1];
+        bool HasFrontRole(ZObject unit, FrontAssignment except = null)
+        {
+            foreach (var front in activeFronts)
+                if (front != except && (front.Runner == unit || front.Cover == unit)) return true;
+            return false;
+        }
+
+        bool ClaimedFront(ZObject flag, FrontAssignment except)
+        {
+            foreach (var front in activeFronts)
+                if (front != except && front.Flag == flag) return true;
+            return false;
+        }
         ZObject frontFlag => primaryFront.Flag;
         ZObject frontRunner => primaryFront.Runner;
         ZObject frontCover => primaryFront.Cover;
@@ -24,24 +39,33 @@ namespace OpenZ.Sim
 
         void PlanFront()
         {
-            if (EmergencyAtHome || units.Count < 2)
+            // A contested axis needs a runner and an escort. Free captures never consume a front slot.
+            int capacity = EmergencyAtHome ? 0 : units.Count / 2;
+            if (level != ZBotDifficulty.Zod || !AfterOpening) capacity = Math.Min(capacity, tuning.FrontCapacity);
+            for (int i = activeFronts.Count - 1; i >= capacity; i--)
             {
-                ReleaseFrontOrders(primaryFront);
-                ReleaseFrontOrders(secondaryFront);
-                return;
+                ReleaseFrontOrders(activeFronts[i]);
+                if (i >= 2) activeFronts.RemoveAt(i);
             }
-            ReviewFront(primaryFront, secondaryFront);
-            if (tuning.FrontCapacity > 1 && units.Count >= 5)
-                ReviewFront(secondaryFront, primaryFront);
-            else ReleaseFrontOrders(secondaryFront);
+            for (int i = 0; i < capacity; i++)
+            {
+                if (i == activeFronts.Count)
+                {
+                    if (activeFronts[i - 1].Flag == null) break;
+                    activeFronts.Add(new FrontAssignment());
+                }
+                ReviewFront(activeFronts[i]);
+            }
         }
 
-        void ReviewFront(FrontAssignment front, FrontAssignment other)
+        void ReviewFront(FrontAssignment front)
         {
             if (front.Flag != null && world.AreAllied(team, front.Flag.Owner))
             {
-                if (front.HoldUntil == 0) front.HoldUntil = world.Time + (level == ZBotDifficulty.Alright ? 4 : 7);
+                if (front.HoldUntil == 0 && HasConfirmedDefenseThreat(front.Flag))
+                    front.HoldUntil = world.Time + (level == ZBotDifficulty.Alright ? 4 : 7);
                 if (world.Time < front.HoldUntil && front.Cover != null && Alive(front.Cover)) return;
+                ReleaseSafeFlagCover(front);
                 ReleaseFrontOrders(front);
             }
             if (world.Time < front.NextReview) return;
@@ -51,44 +75,53 @@ namespace OpenZ.Sim
             ZObject flag = null, runner = null, cover = null;
             int coverX = 0, coverY = 0;
             double best = 0, runnerArrival = 0, supportArrival = 0, enemyArrival = 0;
+            int bestTerritory = int.MaxValue;
             foreach (var target in objectives)
             {
-                if (target.Type != "flag" || target == other.Flag || !world.CanCaptureFlag(team, target) ||
+                if (target.Type != "flag" || assigned.ContainsKey(target.Id) && front.Flag != target ||
+                    ClaimedFront(target, front) || IsEnemyDedicatedOpeningFlag(target) || !world.CanCaptureFlag(team, target) ||
                     world.AreAllied(team, target.Owner)) continue;
                 double pressure = FrontPressure(target, out double opponentArrival, out var contact);
                 if (pressure <= 0) continue;
-                if (level >= ZBotDifficulty.Skilled)
-                {
-                    var forecast = ReinforcementsAt(target);
-                    pressure += forecast.Near * (level == ZBotDifficulty.Zod ? .45 : .25);
-                    opponentArrival = Math.Min(opponentArrival, forecast.First);
-                }
-
                 frontRunners.Clear();
-                double limit = level == ZBotDifficulty.Alright ? 9 : 15;
                 int runnerCount = tuning.RunnerAlternatives;
                 foreach (var unit in units)
                 {
                     if (!CanAssignFront(unit, target, front) || InWithdrawalArea(unit, target.CenterX, target.CenterY) ||
-                        ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY) > 400L * 400) continue;
-                    double time = SalvageTravel(unit, target.CenterX, target.CenterY);
-                    if (time >= limit) continue;
+                        target != front.Flag && !ReviewFlagCandidate(unit, target)) continue;
+                    if (!CanReachTerritory(unit, target, target.CenterX, target.CenterY, out double time)) continue;
+                    if (time >= CaptureDeadline(unit)) continue;
                     if (level == ZBotDifficulty.Zod)
                     {
                         frontRunners.Add((unit, time));
                         continue;
                     }
                     int slot = 0;
-                    while (slot < frontRunners.Count && frontRunners[slot].Arrival <= time) slot++;
+                    int territory = TerritorySteps(unit, target);
+                    while (slot < frontRunners.Count)
+                    {
+                        int current = TerritorySteps(frontRunners[slot].Unit, target);
+                        if (current > territory || current == territory && frontRunners[slot].Arrival > time) break;
+                        slot++;
+                    }
                     if (slot >= runnerCount) continue;
                     frontRunners.Insert(slot, (unit, time));
                     if (frontRunners.Count > runnerCount) frontRunners.RemoveAt(runnerCount);
+                }
+                if (frontRunners.Count == 0) continue;
+                if (level >= ZBotDifficulty.Skilled)
+                {
+                    var forecast = ReinforcementsAt(target);
+                    pressure += forecast.Near * (level == ZBotDifficulty.Zod ? .45 : .25);
+                    opponentArrival = Math.Min(opponentArrival, forecast.First);
                 }
                 if (level == ZBotDifficulty.Zod)
                     frontRunners.Sort((left, right) => left.Arrival != right.Arrival ?
                         left.Arrival.CompareTo(right.Arrival) : left.Unit.Id.CompareTo(right.Unit.Id));
                 foreach (var (candidate, arrival) in frontRunners)
                 {
+                    int territory = TerritorySteps(candidate, target);
+                    if (level != ZBotDifficulty.Zod && territory > bestTerritory) continue;
                     double minimumPower = pressure * (opponentArrival < arrival ? 1.12 : .80);
                     var escort = FindFrontCover(front, target, candidate, Math.Min(opponentArrival + 4, arrival + 5),
                         minimumPower, out int x, out int y, out double escortArrival);
@@ -103,16 +136,17 @@ namespace OpenZ.Sim
                         if (contact != null && opponentArrival <= arrival + 2 &&
                             !CanTakeJointFight(candidate, escort, contact, target)) continue;
                     }
-                    double score = FlagImportance(target) / (1 + arrival * .13) *
+                    double score = RecoveryValue(target, arrival) / (1 + arrival * .13) *
                         Math.Clamp(power / pressure, .8, 1.45);
                     if (target == front.Flag) score *= 1.22;
-                    if (score <= best) continue;
+                    if ((level == ZBotDifficulty.Zod || territory == bestTerritory) && score <= best) continue;
                     flag = target;
                     runner = candidate;
                     cover = escort;
                     coverX = x;
                     coverY = y;
                     best = score;
+                    bestTerritory = territory;
                     runnerArrival = arrival;
                     supportArrival = escortArrival;
                     enemyArrival = opponentArrival;
@@ -123,7 +157,7 @@ namespace OpenZ.Sim
             {
                 if (front.Flag != null)
                 {
-                    if (world.Time < 120 && GoingToFlag(front.Runner, front.Flag) &&
+                    if (!AfterOpening && GoingToFlag(front.Runner, front.Flag) &&
                         !ConfirmedOpeningThreat(front.Runner, front.Flag, out _)) return;
                     ReleaseFrontOrders(front);
                 }
@@ -131,7 +165,7 @@ namespace OpenZ.Sim
             }
             if (flag != front.Flag)
             {
-                if (world.Time < 120 && GoingToFlag(front.Runner, front.Flag) &&
+                if (!AfterOpening && GoingToFlag(front.Runner, front.Flag) &&
                     !ConfirmedOpeningThreat(front.Runner, front.Flag, out _)) return;
                 ReleaseFrontOrders(front, runner, cover);
             }
@@ -140,31 +174,33 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod && enemyArrival <= runnerArrival + 2 && !coverReady &&
                 supportArrival + SupportSafetyMargin(supportArrival) > runnerArrival)
             {
-                if (GoingToFlag(runner, flag)) orders.Stop(runner, flag);
+                if (!coverInPosition && !MaintainsDefense(cover, ZWaypoint.Move(coverX, coverY)) &&
+                    !IssueFrontCover(cover, flag, coverX, coverY, "Stage support before contesting flag")) return;
+                if (GoingToFlag(runner, flag) && !orders.Stop(runner, flag)) return;
                 orders.Reserve(runner.Id);
-                if (!coverInPosition) IssueMove(cover, coverX, coverY, "Stage support before contesting flag");
+                orders.Reserve(cover.Id);
                 SetFront(front, flag, runner, cover, coverX, coverY);
                 return;
             }
-            if (world.Time >= 120 && level == ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
+            if (AfterOpening && level == ZBotDifficulty.Skilled && runner.Waypoints.Count == 0 &&
                 enemyArrival <= runnerArrival + 2 && supportArrival > runnerArrival + 2.5)
             {
                 if (front.RallyUntil == 0) front.RallyUntil = world.Time + 2.5;
                 if (world.Time < front.RallyUntil)
                 {
                     if (ZAiGeometry.DistanceSquared(cover, coverX, coverY) > 24L * 24)
-                        IssueMove(cover, coverX, coverY, "Stage support before contesting flag");
+                        IssueFrontCover(cover, flag, coverX, coverY, "Stage support before contesting flag");
                     SetFront(front, flag, runner, cover, coverX, coverY);
                     return;
                 }
             }
             bool running = GoingToFlag(runner, flag) ||
-                Issue(runner, flag, WpMode.Move, urgent: level == ZBotDifficulty.Zod && world.Time < 120,
+                Issue(runner, flag, WpMode.Move, urgent: level == ZBotDifficulty.Zod && !AfterOpening,
                     reason: "Contested flag capture");
             if (!running) return;
             if (front.Runner != runner || front.Cover != cover) ReleaseFrontOrders(front, runner, cover);
             if (ZAiGeometry.DistanceSquared(cover, coverX, coverY) > 24L * 24)
-                IssueMove(cover, coverX, coverY, "Cover contested flag");
+                IssueFrontCover(cover, flag, coverX, coverY, "Cover contested flag");
             SetFront(front, flag, runner, cover, coverX, coverY);
         }
 
@@ -214,7 +250,6 @@ namespace OpenZ.Sim
             foreach (var unit in units)
             {
                 if (unit == runner || !unit.CanAttack() || !CanAssignFront(unit, flag, front) ||
-                    ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 360L * 360 ||
                     InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
                 double power = ZAiCombat.Power(unit);
                 if (level == ZBotDifficulty.Zod && runnerPower + power < minimumPower) continue;
@@ -222,7 +257,7 @@ namespace OpenZ.Sim
                 double back = Math.Min(64, unit.AttackRadius * .4);
                 int px = flag.CenterX + (int)((unit.CenterX - flag.CenterX) * back / distance);
                 int py = flag.CenterY + (int)((unit.CenterY - flag.CenterY) * back / distance);
-                double time = SalvageTravel(unit, px, py);
+                double time = SalvageTravel(unit, px, py, before: deadline + ZConst.TICK);
                 if (time > deadline) continue;
                 double score = power / (1 + time * .12);
                 if (score <= bestScore) continue;
@@ -241,7 +276,7 @@ namespace OpenZ.Sim
             {
                 if (EmergencyAtHome || unit.AttackObject != null || unit.Stunned || unit.BehaviorDodging ||
                     !unit.CanOverwriteWP() || orders.IsReserved(unit.Id) || unit == fortReserve ||
-                    unit == frontRunner || unit == secondaryFront.Runner || IsFrontCover(unit) ||
+                    HasFrontRole(unit) || ScreenCovers(unit) ||
                     unit.Waypoints.Count == 0) continue;
                 var order = unit.Waypoints[0];
                 var abandoned = order.mode == WpMode.Move ? world.Get(order.refId) : null;
@@ -259,7 +294,7 @@ namespace OpenZ.Sim
                     if (danger > pressure * .45 || !CanApproachFlag(unit, flag)) continue;
                     double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY);
                     if (travel > 16) continue;
-                    double value = FlagImportance(flag) / (1 + travel * .17);
+                    double value = RecoveryValue(flag, travel) / (1 + travel * .17);
                     if (value <= best) continue;
                     alternate = flag;
                     best = value;
@@ -304,18 +339,18 @@ namespace OpenZ.Sim
 
         ZObject GrenadeRunThreat(ZObject unit, ZObject box)
         {
-            double distance = ZAiGeometry.Distance(unit, box);
-            if (distance <= unit.WidthPix) return null;
-            double travel = distance / Math.Max(1, unit.AiTravelSpeed);
+            if (ZAiGeometry.Distance(unit, box) <= unit.WidthPix) return null;
+            var route = ObjectiveExposureRoute(unit, box.CenterX, box.CenterY, boarding: true);
+            if (route == null) return null;
+            double travel = route[route.Count - 1].Time;
             var threat = ThreatAlongMove(unit, box.CenterX, box.CenterY, includeFixed: false, considerLethalRisk: true);
             if (threat == null || !IsTankThreat(threat)) return null;
             if (threat.AttackObject is ZObject engaged && engaged != unit &&
                 ZAiGeometry.DistanceSquared(engaged, unit.CenterX, unit.CenterY) >
                     (long)(threat.DamageRadius + 24) * (threat.DamageRadius + 24)) return null;
             double horizon = Math.Min(2, travel + .5);
-            double step = Math.Min(1, horizon / travel);
-            int x = unit.CenterX + (int)((box.CenterX - unit.CenterX) * step);
-            int y = unit.CenterY + (int)((box.CenterY - unit.CenterY) * step);
+            int segment = 0;
+            var (x, y) = SampleObjectiveRoute(route, horizon, ref segment);
             if (!threat.WithinAttackRadius(unit) && IsClosingOn(unit, threat) &&
                 ZAiGeometry.Distance(threat, unit) - threat.RangeTo(unit) <= threat.AiTravelSpeed * horizon &&
                 threat.AiWeaponWait <= horizon && threat.Damage >= unit.Health * .9) return threat;
@@ -333,9 +368,7 @@ namespace OpenZ.Sim
             {
                 if (box.Type != "grenades" || box.Grenades <= 0 || assigned.ContainsKey(box.Id)) continue;
                 double opposition = double.PositiveInfinity;
-                foreach (var contender in enemies)
-                    if (contender.CanPickupGrenades() && !contender.IsMinion)
-                        opposition = Math.Min(opposition, BoardEta(contender, box, hostile: true));
+                bool checkedRace = false;
                 foreach (var unit in units)
                 {
                     if (!unit.CanPickupGrenades() || unit.PathUnreachable(box) || orders.IsReserved(unit.Id) || IsFrontCover(unit) ||
@@ -346,9 +379,20 @@ namespace OpenZ.Sim
                         ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 68L * 68) continue;
                     double eta = SalvageTravel(unit, box.CenterX, box.CenterY, boarding: true,
                         before: Math.Min(15, opposition + .25));
+                    if (!double.IsFinite(eta)) continue;
+                    // The claim already has a 15 s deadline. A slower rival cannot change it.
+                    if (!checkedRace)
+                    {
+                        checkedRace = true;
+                        foreach (var contender in enemies)
+                            if (contender.CanPickupGrenades() && !contender.IsMinion)
+                                opposition = Math.Min(opposition, BoardEta(contender, box, hostile: true,
+                                    before: Math.Min(15, opposition)));
+                        if (eta >= opposition + .25) continue;
+                    }
                     bool exposed = ExposedCrateOnLeg(unit, box.CenterX, box.CenterY, eta + 3) != null;
                     bool rush = exposed && ValuableGrenadeRush(unit, box);
-                    if (double.IsInfinity(eta) || exposed && !rush ||
+                    if (exposed && !rush ||
                         RouteDamage(unit, box.CenterX, box.CenterY, eta + .5) >= unit.Health * (rush ? .45 : .3))
                         continue;
                     double score = (unit.Type == "grunt" ? 1.25 : 1) *
@@ -365,11 +409,12 @@ namespace OpenZ.Sim
         void PlanOpeningClaims()
         {
             if (InitialRush || level < ZBotDifficulty.Skilled || world.Time >= OpeningClaimEnd || EmergencyAtHome) return;
-            int limit = level == ZBotDifficulty.Zod ? 3 : 1;
+            int limit = level == ZBotDifficulty.Zod ? units.Count : 1;
             for (int claim = 0; claim < limit; claim++)
             {
                 ZObject bestUnit = null, bestFlag = null;
                 double best = 0;
+                int bestTerritory = int.MaxValue;
                 foreach (var flag in objectives)
                 {
                     if (flag.Type != "flag" || world.AreAllied(team, flag.Owner) ||
@@ -379,9 +424,12 @@ namespace OpenZ.Sim
                     {
                         if (unit.Waypoints.Count != 0 || !CanAssignFront(unit, flag) ||
                             InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
+                        int territory = TerritorySteps(unit, flag);
+                        if (level != ZBotDifficulty.Zod && territory > bestTerritory) continue;
                         double score = OpeningFlagScore(unit, flag);
-                        if (score <= best) continue;
+                        if (score <= 0 || (level == ZBotDifficulty.Zod || territory == bestTerritory) && score <= best) continue;
                         best = score;
+                        bestTerritory = territory;
                         bestUnit = unit;
                         bestFlag = flag;
                     }
@@ -393,7 +441,7 @@ namespace OpenZ.Sim
         double OpeningFlagScore(ZObject unit, ZObject flag)
         {
             if (ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) > 400L * 400) return 0;
-            double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY);
+            if (!AssessTerritorialRoute(unit, flag, flag.CenterX, flag.CenterY, out double eta, out double pressure)) return 0;
             if (eta > (level == ZBotDifficulty.Zod ? 18 : 12)) return 0;
             double value = FlagImportance(flag);
             if (level == ZBotDifficulty.Zod && unit.AttackRadius >= 130)
@@ -404,13 +452,12 @@ namespace OpenZ.Sim
                 {
                     if (next == flag || next.Type != "flag" || world.AreAllied(team, next.Owner) ||
                         ZAiGeometry.DistanceSquared(next, flag.CenterX, flag.CenterY) > 320L * 320) continue;
-                    using var grid = world.Path.Kind(world.GridKindOf(unit));
-                    if (world.Path.DirectPathPossible(flag.CenterX, flag.CenterY, next.CenterX, next.CenterY,
-                        unit.IsRobot, false)) access += 1 / (1 + ZAiGeometry.Distance(flag, next) / 160);
+                    double onward = RouteTimeFrom(unit, flag.CenterX, flag.CenterY, next.CenterX, next.CenterY);
+                    if (double.IsFinite(onward)) access += 1 / (1 + onward * .1);
                 }
                 value *= 1 + .18 * Math.Min(1.5, access);
             }
-            return value / (1 + eta * .22);
+            return value / ((1 + eta * .22) * (1 + pressure));
         }
 
         double BestOpeningFlagScore(ZObject unit)
@@ -425,18 +472,99 @@ namespace OpenZ.Sim
             return best / 6;
         }
 
+        readonly Dictionary<ZObject, (ZObject Flag, ZObject Holder)> blockedFollowers = new();
+        readonly List<ZObject> clearedFollowers = new();
+        readonly List<ZWaypoint> resumedFlagRoute = new(2);
+
+        // A follower can reach the next flag leg before the leader boards a cannon.
+        // Observe the obstruction, but never issue a command to a follower.
+        internal void ObserveFlagObstruction(ZObject unit)
+        {
+            // Crowd arrival can end a promoted leader's move against the same
+            // stationary blocker before it reaches the flag's capture area.
+            if (unit.PathMode != WpMode.Move ||
+                !(unit.PS.wait == ZPathWait.Held && world.Time - unit.PS.heldSince >= ZPathing.StuckWindow ||
+                  unit.PS.wait == ZPathWait.Arrived && !unit.IsMinion) ||
+                world.Get(unit.Waypoints[0].refId) is not { Type: "flag" } flag) return;
+            var holder = unit.PS.heldBy;
+            if (Alive(holder) && (holder.Kind == ZKind.Cannon || ZPathing.IdleHull(holder)) &&
+                (world.AreAllied(team, holder.Owner) || holder.Owner == Team.Neutral &&
+                sight.CanSee(holder.CenterX, holder.CenterY, holder.IsMobile)))
+                blockedFollowers[unit] = (flag, holder);
+        }
+
+        void ClearBlockedFlagApproaches()
+        {
+            if (blockedFollowers.Count == 0) return;
+            clearedFollowers.Clear();
+            foreach (var (unit, blocked) in blockedFollowers)
+            {
+                var (flag, blocker) = blocked;
+                if (Alive(unit) && unit.Owner == team && unit.IsMinion && Alive(blocker) &&
+                    !world.AreAllied(team, flag.Owner) && unit.PathMode == WpMode.Move &&
+                    unit.Waypoints[0].refId == flag.Id) continue;
+                clearedFollowers.Add(unit);
+                if (!Alive(unit) || unit.Owner != team || !Commandable(unit) || !CanPlanUnit(unit) ||
+                    unit.AttackObject != null || IsFortGuard(unit) || !Alive(blocker) ||
+                    !world.AreAllied(team, blocker.Owner) ||
+                    blocker.Kind != ZKind.Cannon && !ZPathing.IdleHull(blocker) ||
+                    !CanUseFlankFlag(unit, flag) || !sight.CanSee(flag.CenterX, flag.CenterY)) continue;
+                bool resume = unit.Waypoints.Count != 0;
+                if (resume ? unit.PathMode != WpMode.Move || unit.Waypoints[0].refId != flag.Id :
+                    assigned.ContainsKey(flag.Id)) continue;
+                double dx = unit.CenterX - blocker.CenterX, dy = unit.CenterY - blocker.CenterY;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                double radius = ZPathing.Radius(unit) + ZPathing.Radius(blocker);
+                if (distance < 1 || distance > radius + unit.WidthPix ||
+                    dx * (flag.CenterX - unit.CenterX) + dy * (flag.CenterY - unit.CenterY) >= 0) continue;
+                double best = CaptureDeadline(unit);
+                ZWaypoint post = ZWaypoint.Cleared;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double step = side * (2 * radius + unit.WidthPix) / distance;
+                    int x = unit.CenterX + (int)Math.Round(step * dy);
+                    int y = unit.CenterY - (int)Math.Round(step * dx);
+                    if (!FlankLegIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
+                        !FlankLegIsClear(unit, x, y, flag.CenterX, flag.CenterY)) continue;
+                    double travel = SalvageTravel(unit, x, y, before: best);
+                    if (travel >= best || ExposedCrateOnLeg(unit, x, y, travel) != null) continue;
+                    double eta = travel + PlanningLeg(unit, x, y, flag.CenterX, flag.CenterY);
+                    if (eta >= best || !CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) continue;
+                    best = eta;
+                    post = ZWaypoint.Move(x, y);
+                }
+                if (post.mode != WpMode.Move) continue;
+                if (resume) orders.SendDetour(unit, post, true, "Pass a stationary ally blocking the flag route");
+                else
+                {
+                    var capture = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+                    capture.refId = flag.Id;
+                    resumedFlagRoute.Clear();
+                    resumedFlagRoute.Add(post);
+                    resumedFlagRoute.Add(capture);
+                    orders.SendRushRoute(unit, resumedFlagRoute, resumeCapture: true);
+                }
+            }
+            foreach (var unit in clearedFollowers) blockedFollowers.Remove(unit);
+        }
+
+        readonly List<(ZObject Flag, int X, int Y, double Bound, int Index)> flankChoices = new();
+
         bool TryAlternateFlagRoute(ZObject unit)
         {
             if (unit.Kind != ZKind.Vehicle || unit.PathMode != WpMode.None ||
                 unit.AttackObject is ZObject engaged && unit.WithinAttackRadius(engaged) ||
                 unit == fortReserve ||
                 IsFrontCover(unit) || OpeningIdle(unit) ||
-                siegeTarget != null && Alive(siegeTarget) && unit.CanAttackObject(siegeTarget)) return false;
-            if (flankFlags.Remove(unit, out var continuation) &&
-                CanUseFlankFlag(unit, continuation) &&
-                FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY,
-                    allowDetour: true) &&
-                SendFlankFlag(unit, continuation)) return true;
+                siegeCrew.Contains(unit) && siegeTarget != null && Alive(siegeTarget) && unit.CanAttackObject(siegeTarget)) return false;
+            ZObject continuation = null;
+            if (flankFlags.Remove(unit, out var leg) && MaintainsDefense(unit, leg.Post) &&
+                UnclaimedFlankFlag(unit, leg.Flag))
+            {
+                continuation = leg.Flag;
+                if (FlankLegIsClear(unit, unit.CenterX, unit.CenterY, continuation.CenterX, continuation.CenterY) &&
+                    SendFlankFlag(unit, continuation)) return true;
+            }
             var threat = stoppedApproaches.TryGetValue(unit.Id, out var stopped)
                 ? stopped.Threat : FortLaneTurret(unit);
             if (threat == null) return false;
@@ -444,36 +572,53 @@ namespace OpenZ.Sim
             ZObject target = null;
             int flankX = unit.CenterX, flankY = unit.CenterY;
             double best = 0;
+            int first = int.MaxValue;
+            double speed = NaturalRushSpeed(unit) * ZConst.ROAD_SPEED;
+            flankChoices.Clear();
             foreach (var flag in objectives)
             {
-                if (!CanUseFlankFlag(unit, flag)) continue;
+                if (!UnclaimedFlankFlag(unit, flag) || !ReviewFlagCandidate(unit, flag)) continue;
                 Consider(flag, unit.CenterX, unit.CenterY);
                 Consider(flag, flag.CenterX, unit.CenterY);
                 Consider(flag, unit.CenterX, flag.CenterY);
             }
-            if (target == null &&
-                TryFlankStep(unit, threat, out var next, out flankX, out flankY)) target = next;
-            if (target == null) return false;
-            if (flankX == unit.CenterX && flankY == unit.CenterY)
-                return SendFlankFlag(unit, target);
-            if (!IssueMove(unit, flankX, flankY, "Move laterally toward a safe flag route")) return false;
-            flankFlags[unit] = target;
-            return true;
-
-            void Consider(ZObject flag, int x, int y)
+            // A straight road on both legs is the fastest possible itinerary.
+            // Reopen every alternative that can still win, preserving the original tie order.
+            flankChoices.Sort((a, b) => a.Bound != b.Bound ? b.Bound.CompareTo(a.Bound) : a.Index.CompareTo(b.Index));
+            foreach (var (flag, x, y, bound, index) in flankChoices)
             {
-                double leg = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y));
-                double approach = leg + Math.Sqrt(ZAiGeometry.DistanceSquared(flag, x, y));
-                double eta = approach / Math.Max(1, unit.AiTravelSpeed);
-                double score = FlagImportance(flag) / (1 + eta);
-                if (score <= best || leg > 0 && RepeatsStoppedApproach(unit, -1, x, y) ||
+                if (bound < best) break;
+                if ((x != unit.CenterX || y != unit.CenterY) && RepeatsStoppedApproach(unit, -1, x, y)) continue;
+                double firstLeg = SalvageTravel(unit, x, y);
+                if (!double.IsFinite(firstLeg) || RecoveryValue(flag, firstLeg) / (1 + firstLeg) < best) continue;
+                double eta = firstLeg + PlanningLeg(unit, x, y, flag.CenterX, flag.CenterY);
+                double score = RecoveryValue(flag, eta) / (1 + eta);
+                if (score <= 0 || score < best || score == best && index >= first ||
                     !FlankLegIsClear(unit, unit.CenterX, unit.CenterY, x, y) ||
-                    !FlankLegIsClear(unit, x, y, flag.CenterX, flag.CenterY, allowDetour: true) ||
-                    !CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) return;
+                    !FlankLegIsClear(unit, x, y, flag.CenterX, flag.CenterY) ||
+                    !CanCompleteFlagRun(unit, flag, eta, routeChecked: true)) continue;
                 target = flag;
                 flankX = x;
                 flankY = y;
                 best = score;
+                first = index;
+            }
+            if (target == null &&
+                TryFlankStep(unit, threat, continuation, out var next, out flankX, out flankY)) target = next;
+            if (target == null) return false;
+            if (flankX == unit.CenterX && flankY == unit.CenterY)
+                return SendFlankFlag(unit, target);
+            if (!IssueMissionRally(unit, ZWaypoint.Move(flankX, flankY), target,
+                "Move laterally toward a safe flag route")) return false;
+            flankFlags[unit] = (target, unit.Waypoints[0]);
+            return true;
+
+            void Consider(ZObject flag, int x, int y)
+            {
+                double distance = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) +
+                    Math.Sqrt(ZAiGeometry.DistanceSquared(flag, x, y));
+                double lower = Math.Max(0, distance - 2) / speed;
+                flankChoices.Add((flag, x, y, RecoveryValue(flag, lower) / (1 + lower), flankChoices.Count));
             }
         }
 
@@ -495,7 +640,7 @@ namespace OpenZ.Sim
             {
                 if (cannon.Kind != ZKind.Cannon || !cannon.CanAttackObject(unit)) continue;
                 double gap = ZAiGeometry.Distance(unit, cannon) - 1.5 * cannon.RangeTo(unit);
-                if (gap >= nearest || gap > tuning.CaptureHorizon * unit.AiTravelSpeed) continue;
+                if (gap >= nearest) continue;
                 foreach (var fort in enemies)
                 {
                     if (!fort.IsFort || fort.Owner != cannon.Owner || !fort.GetCreationMovePoint(out int x, out int y) ||
@@ -513,13 +658,20 @@ namespace OpenZ.Sim
             world.CanCaptureFlag(team, flag) && !InWithdrawalArea(unit, flag.CenterX, flag.CenterY) &&
             !RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY);
 
-        bool TryFlankStep(ZObject unit, ZObject threat, out ZObject flag, out int x, out int y)
+        bool UnclaimedFlankFlag(ZObject unit, ZObject flag) =>
+            !assigned.ContainsKey(flag.Id) && !(InitialRush && pendingRouteStops.Contains(flag.Id)) &&
+            CanUseFlankFlag(unit, flag);
+
+        bool TryFlankStep(ZObject unit, ZObject threat, ZObject continuation, out ZObject flag, out int x, out int y)
         {
             flag = null;
             x = y = 0;
             if (!Alive(threat) || !enemies.Contains(threat)) return false;
             double direction = Math.Atan2(unit.CenterY - threat.CenterY, unit.CenterX - threat.CenterX);
             double step = unit.AiTravelSpeed * (tuning.FightHorizon + HalfTurnTime(unit));
+            // A distant mount cannot justify speculative side steps. Complete safe routes
+            // were already considered above, including detours around remote emplacements.
+            if (ZAiGeometry.Distance(unit, threat) > 1.5 * threat.RangeTo(unit) + step) return false;
             double best = 0;
             for (int bearing = -2; bearing <= 2; bearing++)
             {
@@ -528,14 +680,20 @@ namespace OpenZ.Sim
                 int py = unit.CenterY + (int)(Math.Sin(angle) * step);
                 if (!FlankLegIsClear(unit, unit.CenterX, unit.CenterY, px, py) ||
                     RepeatsStoppedApproach(unit, -1, px, py)) continue;
+                double travel = SalvageTravel(unit, px, py);
+                if (!double.IsFinite(travel) || travel <= 0) continue;
                 foreach (var candidate in objectives)
                 {
-                    if (!CanUseFlankFlag(unit, candidate)) continue;
-                    double progress = ZAiGeometry.Distance(unit, candidate) -
-                        Math.Sqrt(ZAiGeometry.DistanceSquared(candidate, px, py));
-                    if (progress <= 0) continue;
-                    double score = FlagImportance(candidate) * progress /
-                        (step + Math.Sqrt(ZAiGeometry.DistanceSquared(candidate, px, py)));
+                    // Stick with the flag across partial moves. If no leg makes progress,
+                    // return control to the normal planner instead of reversing direction.
+                    if (!UnclaimedFlankFlag(unit, candidate) ||
+                        (continuation != null ? candidate != continuation : !ReviewFlagCandidate(unit, candidate))) continue;
+                    double eta = SalvageTravel(unit, candidate.CenterX, candidate.CenterY);
+                    if (!double.IsFinite(eta) || eta >= CaptureDeadline(unit)) continue;
+                    double remaining = PlanningLeg(unit, px, py, candidate.CenterX, candidate.CenterY);
+                    if (!(remaining < eta) || travel + remaining >= CaptureDeadline(unit)) continue;
+                    double score = RecoveryValue(candidate, travel + remaining) * (eta - remaining) /
+                        (travel + remaining);
                     if (score <= best) continue;
                     best = score;
                     flag = candidate;
@@ -546,23 +704,18 @@ namespace OpenZ.Sim
             return flag != null;
         }
 
-        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY, bool allowDetour = false,
-            ZObject duelTarget = null)
+        bool FlankLegIsClear(ZObject unit, int x, int y, int endX, int endY, ZObject duelTarget = null)
         {
             if (endX < 0 || endY < 0 || endX >= world.Map.WidthPix || endY >= world.Map.HeightPix) return false;
             if (x == endX && y == endY) return true;
-            using var grid = world.Path.Kind(world.GridKindOf(unit));
-            if (world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false))
-                return FlankSegmentIsClear(unit, x, y, endX, endY, duelTarget: duelTarget);
-            if (!allowDetour) return false;
-            var route = world.Path.PreviewDetour(x, y, endX, endY, unit.IsRobot);
+            var route = TimedRouteFrom(unit, x, y, endX, endY);
             if (route == null || route.Count == 0) return false;
-            foreach (var (nextX, nextY) in route)
+            foreach (var (nextX, nextY, _) in route)
             {
                 if (!FlankSegmentIsClear(unit, x, y, nextX, nextY, duelTarget: duelTarget)) return false;
                 (x, y) = (nextX, nextY);
             }
-            return FlankSegmentIsClear(unit, x, y, endX, endY, duelTarget: duelTarget);
+            return true;
         }
 
         bool FlankSegmentIsClear(ZObject unit, int x, int y, int endX, int endY, bool retreating = false,
@@ -573,8 +726,7 @@ namespace OpenZ.Sim
             if (lengthSquared < 1) return true;
             foreach (var enemy in enemies)
             {
-                if (enemy == duelTarget || !enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit) ||
-                    enemy.IsMobile && !UnfavorableApproach(unit, enemy)) continue;
+                if (enemy == duelTarget || !enemy.IsUnit || enemy.Stunned || !enemy.CanAttackObject(unit)) continue;
                 double toward = ((enemy.CenterX - x) * dx + (enemy.CenterY - y) * dy) / lengthSquared;
                 double step = Math.Clamp(toward, 0, 1);
                 int px = x + (int)(dx * step), py = y + (int)(dy * step);
@@ -585,7 +737,8 @@ namespace OpenZ.Sim
                 if (ZAiGeometry.DistanceSquared(enemy, px, py) <= reach * reach &&
                     !world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, px, py) &&
                     (!enemy.LosActive || world.Sight.Clear(enemy.CenterX, enemy.CenterY,
-                        world.Sight.ExemptOf(enemy), px, py, 0))) return false;
+                        world.Sight.ExemptOf(enemy), px, py, 0)) &&
+                    (!enemy.IsMobile || UnfavorableApproach(unit, enemy))) return false;
             }
             return true;
         }
@@ -611,7 +764,9 @@ namespace OpenZ.Sim
                 bool observedApproach = double.IsFinite(observedArrival);
                 if (!observedApproach && distance > Math.Max(350, enemy.AttackRadius + 40)) continue;
                 double speed = Math.Max(1, enemy.AiTravelSpeed);
-                double arrival = Math.Max(0, distance - Math.Max(30, enemy.AttackRadius * .7)) / speed;
+                double arrival = observedApproach ? observedArrival :
+                    TimeToThreatenPosition(enemy, flag, flag.CenterX, flag.CenterY, ApproachHorizon);
+                if (!double.IsFinite(arrival)) continue;
                 if (distance > enemy.AttackRadius && !enemy.IsMobile) continue;
                 if (level == ZBotDifficulty.Zod && enemy.IsMobile && distance > Math.Max(75, enemy.AttackRadius) &&
                     contacts.TryGetValue(enemy.Id, out var contact))
@@ -619,7 +774,6 @@ namespace OpenZ.Sim
                     double closing = ((flag.CenterX - contact.X) * contact.Vx + (flag.CenterY - contact.Y) * contact.Vy) /
                         Math.Max(1, distance);
                     if (closing < -speed * .30) continue;
-                    if (closing > speed * .30) arrival *= .75;
                 }
                 if (observedApproach) arrival = observedArrival;
                 else if (arrival > 10) continue;
@@ -642,8 +796,7 @@ namespace OpenZ.Sim
                 unit.AttackObject != null || unit == fortReserve || unit == sortieCrew || unit == diversionUnit ||
                 HoldingSalvageOrder(unit) || ScreenCovers(unit) ||
                 OpeningIdle(unit)) return false;
-            if (primaryFront != front && (unit == primaryFront.Runner || unit == primaryFront.Cover) ||
-                secondaryFront != front && (unit == secondaryFront.Runner || unit == secondaryFront.Cover)) return false;
+            if (HasFrontRole(unit, front)) return false;
             return unit.Waypoints.Count == 0 || GoingToFlag(unit, flag) ||
                 front != null && (unit == front.Cover || level == ZBotDifficulty.Zod && unit == front.Runner) &&
                     unit.Waypoints[0].mode == WpMode.Move;
@@ -652,9 +805,17 @@ namespace OpenZ.Sim
         static bool GoingToFlag(ZObject unit, ZObject flag) => unit != null && flag != null &&
             unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move && unit.Waypoints[0].refId == flag.Id;
 
-        bool IsFrontCover(ZObject unit) => unit == primaryFront.Cover || unit == secondaryFront.Cover || ScreenCovers(unit);
+        bool IsFrontCover(ZObject unit)
+        {
+            foreach (var front in activeFronts) if (unit == front.Cover) return true;
+            return ScreenCovers(unit);
+        }
 
-        bool HoldingFront(ZObject unit) => HoldingFront(unit, primaryFront) || HoldingFront(unit, secondaryFront);
+        bool HoldingFront(ZObject unit)
+        {
+            foreach (var front in activeFronts) if (HoldingFront(unit, front)) return true;
+            return false;
+        }
 
         bool HoldingFront(ZObject unit, FrontAssignment front) =>
             unit == front.Runner && front.RallyUntil > world.Time ||

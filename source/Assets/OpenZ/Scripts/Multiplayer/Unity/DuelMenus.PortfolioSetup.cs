@@ -16,7 +16,7 @@ namespace OpenZ.Multiplayer
         static readonly string[] PortfolioSpecialties =
             { "Varied", "None", "Car Parks", "Bridge Works", "Island Outposts", "Factory Complexes" };
         const string PortfolioExamplePath = "OpenZ/AiMaps/GeneratorExamples/";
-        readonly DrawOptions portfolioSettings = new();
+        DrawOptions portfolioSettings = new();
         DrawOptions portfolioAppliedSettings;
         bool portfolioMoreOptions, portfolioEditingDraw;
         string portfolioSeed = "";
@@ -123,12 +123,22 @@ namespace OpenZ.Multiplayer
                     if (!portfolioMoreOptions && portfolioGuide >= PortfolioGuide.Shape) portfolioGuide = PortfolioGuide.Planet;
                     dirty = true;
                 }, height: 50, selectedChoice: portfolioMoreOptions);
+            PortfolioButton(panel, "Full Random", 282, 733, 190, () =>
+            {
+                portfolioSettings = new DrawOptions();
+                portfolioReferenceMode = PortfolioReferenceMode.None;
+                portfolioReference = null;
+                portfolioSeed = "";
+                portfolioGuide = PortfolioGuide.Planet;
+                portfolioStatus = "";
+                dirty = true;
+            }, height: 50);
             var conflict = settings.Conflict();
             string instruction = conflict ?? portfolioStatus;
             if (string.IsNullOrEmpty(instruction) && portfolioKeep.Count > 0)
                 instruction = $"{portfolioKeep.Count} held / {portfolioDraw.Length - portfolioKeep.Count} open";
             if (!string.IsNullOrEmpty(instruction))
-                Label(panel, instruction, 282, 748, portfolioEditingDraw ? 887 : 1040, 19, conflict == null ? OzUi.Muted : OzUi.Amber);
+                Label(panel, instruction, 490, 748, portfolioEditingDraw ? 704 : 956, 17, conflict == null ? OzUi.Muted : OzUi.Amber);
             if (portfolioEditingDraw)
                 PortfolioButton(panel, "BACK TO DRAW", 1208, 733, 240, ReturnToPortfolioDraw, height: 50);
             PortfolioButton(panel, portfolioKeep.Count > 0 ? "DRAW OPEN SLOTS" : "GENERATE 5 MAPS", 1468, 731, 300,
@@ -170,7 +180,7 @@ namespace OpenZ.Multiplayer
                 PortfolioGuide.Sectors => ("Territory Density", settings.Sectors + 1,
                     "Few gives each sector more room. Many adds more capture points. Follow the dotted borders and count the flags."),
                 PortfolioGuide.Rocks => ("Rock Density", settings.Rocks + 1,
-                    "Controls how many destructible rocks shape the battlefield. Dense clusters funnel traffic and give armies places to cut a new route."),
+                    "Low, Medium and High scale rock cover to dry land. Look for grenades on the approach and a faster route through the rocks."),
                 PortfolioGuide.Reference => ("Reference Map", (int)portfolioReferenceMode,
                     "A reference guides road patterns, waterways, rock density and fort spacing. Explicit setup choices take priority."),
                 _ => ("Planet", settings.Planet + 1,

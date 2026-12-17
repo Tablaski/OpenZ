@@ -138,7 +138,7 @@ namespace OpenZ
             var wv = wm.vertices; if (wv.Length == 0) return;
             var wb = new Bounds(walk.transform.TransformPoint(wv[0]), Vector3.zero);
             foreach (var q in wv) wb.Encapsulate(walk.transform.TransformPoint(q));
-            var R = new Rail { art = art.transform, alongZ = wb.size.z >= wb.size.x, deckY = wb.max.y, wood = art.name.Contains("jungle") || (ZGame.I && ZGame.I.level == "L16") };
+            var R = new Rail { art = art.transform, alongZ = wb.size.z >= wb.size.x, deckY = wb.max.y, wood = art.name.Contains("jungle") || (ZGame.I && ZGame.I.BridgeLevel == "L16") };
             R.c = R.alongZ ? wb.center.z : wb.center.x; R.mid = R.alongZ ? wb.center.x : wb.center.z;
             R.halfFull = R.alongZ ? wb.extents.z : wb.extents.x; R.halfWidth = R.alongZ ? wb.extents.x : wb.extents.z;
             var ap = art.transform.position; R.key = new Vector2Int(Mathf.RoundToInt(ap.x * 4f), Mathf.RoundToInt(ap.z * 4f));

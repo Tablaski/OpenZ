@@ -35,6 +35,20 @@ namespace OpenZ.Sim
             ZBotDifficulty.Noob => 5, ZBotDifficulty.Alright => 5.5, ZBotDifficulty.Skilled => 6, _ => 6.5
         };
 
+        // With full information, keep a winning pair together against the last mobile enemy.
+        // This can only displace a precautionary guard, never a real interception.
+        bool CanEndWithLocalCounterattack()
+        {
+            if (sight.HasLimitedInformation || observedOpposition != 1 || fortApproaches.Count != 0) return false;
+            var target = enemies.Find(ZWorld.CountsForElimination);
+            if (target == null || !target.IsMobile || target.Stunned || !target.CanAttack()) return false;
+            if (CounterattackInProgress(target)) return true;
+            counterfire.Clear();
+            foreach (var unit in units)
+                if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
+            return TryCommitLocalCounterattack(target, out _, preview: true);
+        }
+
         void ReviewLocalCounterattacks()
         {
             for (int i = localCounterattacks.Count - 1; i >= 0; i--)
@@ -58,7 +72,7 @@ namespace OpenZ.Sim
                 foreach (var unit in members) ReleaseLocalAttack(unit, target);
                 localCounterattacks.RemoveAt(i);
             }
-            if (EmergencyAtHome || localCounterattacks.Count >= tuning.FrontCapacity || units.Count < 2 || world.Time < nextCounterattackSearch) return;
+            if (EmergencyAtHome || level != ZBotDifficulty.Zod && localCounterattacks.Count >= tuning.FrontCapacity || units.Count < 2 || world.Time < nextCounterattackSearch) return;
             nextCounterattackSearch = world.Time + Math.Max(.5, tuning.Tactics);
 
             foreach (var target in enemies)
@@ -70,7 +84,7 @@ namespace OpenZ.Sim
                     if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
                 if (!TryCommitLocalCounterattack(target, out var members)) continue;
                 localCounterattacks.Add((target, members, world.Time + CounterattackHorizon + 2.5));
-                return;
+                if (level != ZBotDifficulty.Zod) return;
             }
         }
 
@@ -81,7 +95,7 @@ namespace OpenZ.Sim
             counterattackOrders.Clear();
             foreach (var unit in members)
             {
-                if (!Alive(unit) || unit.Owner != team || !CanPlanUnit(unit) || unit.PathHeld ||
+                if (!Alive(unit) || unit.Owner != team || IsFortGuard(unit) || !CanPlanUnit(unit) || unit.PathHeld ||
                     !SalvageOrder(unit, target, WpMode.Attack) || !unit.CanAttackObject(target) ||
                     !SafeShot(unit, target)) continue;
                 double launch = TimeToFire(unit, target, remaining, allowFinishingApproach: true,
@@ -128,10 +142,10 @@ namespace OpenZ.Sim
             fire = default;
             double horizon = CounterattackHorizon;
             double range = target.RangeTo(unit);
-            double radius = range + 16 + Math.Min(75, unit.AiTravelSpeed * horizon);
+            double radius = Math.Max(range, unit.RangeTo(target)) + 16 + unit.AiTravelSpeed * horizon * ZConst.ROAD_SPEED;
             long distanceSquared = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
             if (distanceSquared > radius * radius) return false;
-            if (!Alive(unit) || unit.Owner != team || unit.Stunned || unit.BehaviorDodging || unit == fortReserve ||
+            if (!Alive(unit) || unit.Owner != team || unit.Stunned || unit.BehaviorDodging || IsFortGuard(unit) ||
                 unit == sortieCrew || unit == diversionUnit || unit == bridgeShooter || siegeCrew.Contains(unit) ||
                 orders.IsReserved(unit.Id) || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                 ClosingOnProductionFlag(unit) || HoldingSalvageOrder(unit) ||
@@ -147,30 +161,32 @@ namespace OpenZ.Sim
 
             var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) :
                 FiringApproach(unit, target, CounterattackRangeMargin);
-            if (!TryShot(unit, horizon, out double shot, out double rate) ||
+            if (!TryShot(unit, horizon, out double launch, out double shot, out double rate) ||
                 ExposedCrateOnLeg(unit, x, y, shot + .5) != null ||
-                RouteDamage(unit, x, y, shot) >= unit.Health * .90) return false;
+                // Once fired, a projectile keeps travelling even if the shooter falls.
+                RouteDamage(unit, x, y, launch) >= unit.Health) return false;
 
             double burst = rate * unit.AttackSpeed, health = unit.Health;
             foreach (var member in unit.Minions)
             {
                 if (!Alive(member) || member.Stunned || member.BehaviorDodging ||
                     ZAiGeometry.DistanceSquared(member, unit.CenterX, unit.CenterY) > 60L * 60 ||
-                    !TryShot(member, Math.Min(horizon, shot + 1), out _, out double memberRate)) continue;
+                    !TryShot(member, Math.Min(horizon, shot + 1), out double memberLaunch, out _, out double memberRate) ||
+                        RouteDamage(member, x, y, memberLaunch) >= member.Health) continue;
                 rate += memberRate;
                 burst += memberRate * member.AttackSpeed;
                 health += member.Health;
             }
-            double exposure = Math.Max(0, distance - range) / Math.Max(1, unit.AiTravelSpeed + Math.Max(0, target.AiTravelSpeed) * .5);
+            double exposure = SalvageTravel(unit, x, y);
             fire = new Counterfire(unit, x, y, shot, exposure, burst, rate, health);
             return true;
 
-            bool TryShot(ZObject shooter, double before, out double hit, out double firepower)
+            bool TryShot(ZObject shooter, double before, out double launch, out double hit, out double firepower)
             {
-                hit = double.PositiveInfinity;
+                launch = hit = double.PositiveInfinity;
                 firepower = 0;
                 if (!shooter.CanAttackObject(target) || !SafeShot(shooter, target)) return false;
-                double launch = TimeToFire(shooter, target, before, allowFinishingApproach: true, rangeMargin: CounterattackRangeMargin);
+                launch = TimeToFire(shooter, target, before, allowFinishingApproach: true, rangeMargin: CounterattackRangeMargin);
                 if (!shooter.WithinAttackRadius(target))
                     launch += Math.Min(.8, RetreatTurnTime(shooter, target.CenterX, target.CenterY));
                 hit = launch + (shooter.DamageIsMissile ?
@@ -180,7 +196,7 @@ namespace OpenZ.Sim
             }
         }
 
-        bool TryCommitLocalCounterattack(ZObject target, out ZObject[] members, ZObject[] previous = null)
+        bool TryCommitLocalCounterattack(ZObject target, out ZObject[] members, ZObject[] previous = null, bool preview = false)
         {
             members = null;
             if (counterfire.Count < 2) return false;
@@ -191,7 +207,7 @@ namespace OpenZ.Sim
                 int order = (b.Burst / (1 + b.Hit)).CompareTo(a.Burst / (1 + a.Hit));
                 return order != 0 ? order : a.Unit.Id.CompareTo(b.Unit.Id);
             });
-            int limit = Math.Min(6, counterfire.Count);
+            int limit = level == ZBotDifficulty.Zod ? counterfire.Count : Math.Min(6, counterfire.Count);
             for (int i = 0; i < limit; i++)
                 for (int j = i + 1; j < limit; j++)
                 {
@@ -226,6 +242,7 @@ namespace OpenZ.Sim
                     var waypoint = order;
                     if (!world.ValidateAiWaypoint(unit, ref waypoint)) return false;
                 }
+                if (preview) return true;
                 foreach (var unit in chosen)
                 {
                     if (SalvageOrder(unit, target, WpMode.Attack)) continue;
@@ -298,7 +315,7 @@ namespace OpenZ.Sim
         {
             if (Alive(target) && enemies.Contains(target) && unit.CanAttackObject(target) &&
                 unit.WithinAttackRadius(target) && SafeShot(unit, target) && UnderActiveFire(unit)) return;
-            if (Alive(unit) && unit.Owner == team && !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() &&
+            if (Alive(unit) && unit.Owner == team && !IsFortGuard(unit) && !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() &&
                 !unit.BehaviorDodging && SalvageOrder(unit, target, WpMode.Attack) &&
                 (!Alive(target) || !enemies.Contains(target) || UnsupportedRobotChase(unit, target) || ShouldWithdraw(unit, target)))
                 orders.Stop(unit, target);

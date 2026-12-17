@@ -5,9 +5,12 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        const double InitialRushEnd = 120;
+        const double InitialRushEnd = 60;
         const double RushMargin = .25;
         bool InitialRush => level == ZBotDifficulty.Zod && world.UseAi2026InitialRush && world.Time < InitialRushEnd;
+
+        bool IsEnemyDedicatedOpeningFlag(ZObject target) => InitialRush && target.Type == "flag" && !world.AreAllied(team, target.Owner) &&
+            rushTerritories.TryGetValue(target.Id, out var territory) && territory == RushTerritory.Hostile;
 
         const double RushContestWindow = 20;
         enum RushTerritory { Dedicated, Disputed, Hostile }
@@ -15,14 +18,16 @@ namespace OpenZ.Sim
         readonly Dictionary<int, double> rushDeadlines = new();
         readonly Dictionary<int, ZObject> rushFirstRival = new();
         readonly List<ZObject> rushObjectives = new(), rushRivals = new();
-        readonly List<(ZObject Unit, ZObject Target, WpMode Mode, bool Home, double Eta, double Score)> rushChoices = new();
+        readonly List<ZObject> availableRunners = new();
+        readonly List<(ZObject Unit, ZObject Target, WpMode Mode, int Priority, double Eta, double Score)> rushChoices = new();
         readonly HashSet<int> rushReserved = new();
         readonly List<(int X, int Y, int EndX, int EndY, double Start, double Duration)> rushRoute = new();
         bool rushOpeningMeasured;
+        double nextRushInterception;
 
         static bool RushObjective(ZObject target) => Alive(target) && target.Owner == Team.Neutral &&
             (target.Type == "flag" || target.Type == "grenades" && target.Grenades > 0 ||
-                target.CanBeEntered() && !target.IsTowerGun);
+                target.CanBeEntered() && !target.IsTowerGun && target.Type != "crane");
 
         static bool CanRushClaim(ZObject unit, ZObject target) => target.Type == "flag" ||
             (target.Type == "grenades" ? unit.CanPickupGrenades() :
@@ -40,14 +45,58 @@ namespace OpenZ.Sim
             (unit.Waypoints.Count == 0 || unit.Waypoints[0].mode == WpMode.Move && unit.Waypoints[0].refId >= 0 &&
                 world.Get(unit.Waypoints[0].refId)?.Type == "flag");
 
+        readonly List<(ZObject Unit, double Earliest, bool Friendly)> openingRacers = new();
+
+        // Classify the race, not every runner. Once even uninterrupted road travel
+        // leaves all remaining runners outside the contest window, the result is final.
+        RushTerritory OpeningTerritory(ZObject target)
+        {
+            openingRacers.Clear();
+            AddRacers(allies, true);
+            AddRacers(rushRivals, false);
+            openingRacers.Sort((a, b) => a.Earliest != b.Earliest ?
+                a.Earliest.CompareTo(b.Earliest) : a.Unit.Id.CompareTo(b.Unit.Id));
+            double friendly = double.PositiveInfinity, hostile = double.PositiveInfinity;
+            foreach (var (unit, earliest, ours) in openingRacers)
+            {
+                if (earliest - Math.Min(friendly, hostile) > RushContestWindow) break;
+                double best = ours ? friendly : hostile;
+                if (earliest >= best) continue;
+                double arrival = RushClaimTime(unit, target, best, useCurrentPath: false, opening: true);
+                if (ours) friendly = Math.Min(friendly, arrival);
+                else hostile = Math.Min(hostile, arrival);
+            }
+            return hostile - friendly > RushContestWindow ? RushTerritory.Dedicated :
+                friendly - hostile > RushContestWindow ? RushTerritory.Hostile : RushTerritory.Disputed;
+
+            void AddRacers(List<ZObject> candidates, bool ours)
+            {
+                foreach (var unit in candidates)
+                {
+                    if (unit.IsMinion || ours && (!unit.CanMove || !Commandable(unit)) ||
+                        !CanRushClaim(unit, target)) continue;
+                    openingRacers.Add((unit, EarliestClaim(unit, target, OpeningSpeed(unit)), ours));
+                }
+            }
+        }
+
+        double OpeningSpeed(ZObject unit) => Math.Max(1, unit.UncoordinatedAiTravelSpeed /
+            Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY)));
+
+        static double EarliestClaim(ZObject unit, ZObject target, double speed)
+        {
+            double radius = Math.Max(target.WidthPix + unit.WidthPix, target.HeightPix + unit.HeightPix);
+            return Math.Max(0, ZAiGeometry.Distance(unit, target) - radius) / (speed * ZConst.ROAD_SPEED);
+        }
+
         void PlanRushPriorities()
         {
             rushObjectives.Clear();
             rushRivals.Clear();
             rushDeadlines.Clear();
             rushFirstRival.Clear();
-            foreach (var target in world.Objects)
-                if (RushObjective(target) && (target.Type != "crane" || RushCraneHasWork(target))) rushObjectives.Add(target);
+            foreach (var target in world.ServerActors())
+                if (RushObjective(target)) rushObjectives.Add(target);
             foreach (var rival in world.UnitObjects)
                 if (Alive(rival) && rival.Owner != Team.Neutral && !world.AreAllied(team, rival.Owner) &&
                     (Commandable(rival) || rival.IsMinion && rival.CanMove) && enemies.Contains(rival))
@@ -56,18 +105,7 @@ namespace OpenZ.Sim
             if (!rushOpeningMeasured)
             {
                 foreach (var target in rushObjectives)
-                {
-                    double friendly = double.PositiveInfinity;
-                    foreach (var ally in allies)
-                        if (ally.CanMove && !ally.IsMinion && Commandable(ally))
-                            friendly = Math.Min(friendly, RushClaimTime(ally, target, friendly, useCurrentPath: false));
-                    double hostile = double.PositiveInfinity;
-                    foreach (var rival in rushRivals)
-                        if (!rival.IsMinion)
-                            hostile = Math.Min(hostile, RushClaimTime(rival, target, hostile, useCurrentPath: false));
-                    rushTerritories[target.Id] = hostile - friendly > RushContestWindow ? RushTerritory.Dedicated :
-                        friendly - hostile > RushContestWindow ? RushTerritory.Hostile : RushTerritory.Disputed;
-                }
+                    rushTerritories[target.Id] = OpeningTerritory(target);
                 rushOpeningMeasured = true;
             }
 
@@ -80,12 +118,23 @@ namespace OpenZ.Sim
                 }
 
             rushReserved.Clear();
+            PlanOpeningRushRoutes();
+            PlanDecisiveRushInterception();
             // Keep viable claims across cycles and release a runner whose current race is lost.
             foreach (var unit in units)
             {
                 if (unit.Waypoints.Count == 0 || !RushActor(unit)) continue;
                 var order = unit.Waypoints[0];
                 var target = world.Get(order.refId);
+                // The flag changes hands on contact, before the move to its centre completes.
+                // Let the engine advance to the next valid stop instead of replacing the whole queue.
+                if (order.mode == WpMode.Move && target?.Type == "flag" && world.AreAllied(team, target.Owner) &&
+                    target.IntersectsObject(unit) && !unit.PathHeld && unit.Waypoints.Count > 1 &&
+                    PreserveNextOpeningClaim(unit))
+                {
+                    orders.Reserve(unit.Id);
+                    continue;
+                }
                 if (target == null || !RushObjective(target)) continue;
                 if (order.mode == WpMode.Attack)
                 {
@@ -110,33 +159,47 @@ namespace OpenZ.Sim
                 else orders.Stop(unit, target);
             }
 
+            ObservePendingRushStops();
             rushChoices.Clear();
+            // Reservations stay fixed until the sorted choices are issued. Keep unit order for ties.
+            availableRunners.Clear();
+            foreach (var unit in units)
+                if (RushAvailable(unit)) availableRunners.Add(unit);
             foreach (var target in rushObjectives)
             {
-                if (rushReserved.Contains(target.Id) || assigned.ContainsKey(target.Id)) continue;
+                if (rushReserved.Contains(target.Id) || pendingRouteStops.Contains(target.Id) || assigned.ContainsKey(target.Id)) continue;
                 bool flag = target.Type == "flag";
-                bool homeSide = rushTerritories.TryGetValue(target.Id, out var territory) && territory == RushTerritory.Dedicated;
+                int priority = OpeningClaimPriority(target);
+                if (priority < 0) continue;
+                bool homeSide = priority == 3;
                 double value = flag ? FlagImportance(target) / 6 : RushEquipmentValue(target);
-                double limit = Math.Min(InitialRushEnd - world.Time, RushDeadline(target) - RushMargin);
-                foreach (var unit in units)
+                double deadline = RushDeadline(target);
+                double limit = Math.Min(InitialRushEnd - world.Time, deadline - RushMargin);
+                // Denial can also use actors that cannot claim the target themselves.
+                bool considerDenial = !homeSide && double.IsFinite(deadline) && target.CanBeEntered();
+                foreach (var unit in considerDenial ? units : availableRunners)
                 {
-                    if (RushAvailable(unit))
+                    if (!considerDenial || RushAvailable(unit))
                     {
+                        // Preserve the opening race and home claims. Rotate only speculative
+                        // distant flags once every unit had an initial full comparison.
+                        if (flag && !homeSide && !ReviewFlagCandidate(unit, target)) continue;
                         double eta = RushClaimTime(unit, target, limit);
                         if (CanFinishRushClaim(unit, target, eta))
-                            rushChoices.Add((unit, target, RushClaimMode(target), homeSide, eta,
+                            rushChoices.Add((unit, target, RushClaimMode(target), priority, eta,
                                 ScoreRushClaim(unit, target, value, eta, homeSide)));
                     }
-                    if (target.CanBeEntered() && !homeSide && double.IsFinite(RushDeadline(target)) && RushActor(unit) &&
+                    if (considerDenial && RushActor(unit) &&
                         !HasMissionOtherThanCombat(unit) &&
                         CanDenySalvage(unit, target, limit, value, out double finish, out bool trade))
-                        rushChoices.Add((unit, target, WpMode.Attack, false, finish,
+                        rushChoices.Add((unit, target, WpMode.Attack, priority, finish,
                             ScoreRushClaim(unit, target, value, finish, homeSide) * (trade ? .35 : .65)));
                 }
             }
             rushChoices.Sort((a, b) =>
             {
-                int order = b.Home.CompareTo(a.Home);
+                int order = b.Priority.CompareTo(a.Priority);
+                if (order == 0) order = TerritorySteps(a.Unit, a.Target).CompareTo(TerritorySteps(b.Unit, b.Target));
                 if (order == 0) order = b.Score.CompareTo(a.Score);
                 if (order == 0) order = a.Eta.CompareTo(b.Eta);
                 if (order == 0) order = a.Target.Id.CompareTo(b.Target.Id);
@@ -153,14 +216,46 @@ namespace OpenZ.Sim
                     mode = choice.Mode, refId = choice.Target.Id, x = choice.Target.CenterX, y = choice.Target.CenterY,
                     attackTo = choice.Mode == WpMode.Attack
                 };
-                string reason = choice.Home ? "Secure nearby neutral objective in the initial rush" :
+                string reason = choice.Priority == 3 ? "Secure nearby neutral objective in the initial rush" :
                     choice.Mode == WpMode.Attack ? "Deny neutral equipment before hostile boarding" :
                     "Take a neutral objective before the opponent";
-                if (orders.Send(choice.Unit, order, urgent: true, reason: reason))
+                bool equipmentRush = double.IsFinite(RushDeadline(choice.Target)) &&
+                    (choice.Mode == WpMode.Enter && choice.Target.Kind is ZKind.Vehicle or ZKind.Cannon ||
+                    choice.Mode == WpMode.Attack && HighValueRushEquipment(choice.Target));
+                if (orders.Send(choice.Unit, order, urgent: true, reason: reason, suicide: equipmentRush))
                     rushReserved.Add(choice.Target.Id);
             }
             PlanDisputedRushFight();
             PlanRushBridgeAccess();
+        }
+
+        void PlanDecisiveRushInterception()
+        {
+            if (world.Time < nextRushInterception) return;
+            nextRushInterception = world.Time + 1;
+            TryDecisiveVehicleInterception(rushRivals);
+        }
+
+        bool TryDecisiveVehicleInterception(List<ZObject> rivals, ZObject requiredShooter = null)
+        {
+            if (!world.UseAi2026TacticalGroups || EmergencyAtHome ||
+                level != ZBotDifficulty.Zod && synchronizedAttacks.Count >= tuning.FrontCapacity) return false;
+            attackTargets.Clear();
+            foreach (var target in rivals)
+            {
+                if (!target.IsMobile || target.IsMinion || target.Stunned || !target.CanAttack() ||
+                    !IsDecisiveRushForce(target) || synchronizedAttacks.Exists(attack => attack.Target == target) ||
+                    tacticalGroups.Exists(group => group.Target == target)) continue;
+                if (!confirmedApproaches.ContainsKey(target) &&
+                    (sight.HasLimitedInformation || !target.IsMoving)) continue;
+                attackTargets.Add((target, EnemyCombatValue(target)));
+            }
+            attackTargets.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : a.Unit.Id.CompareTo(b.Unit.Id));
+            int previews = level == ZBotDifficulty.Zod ? int.MaxValue : 4;
+            for (int i = 0; i < (level == ZBotDifficulty.Zod ? attackTargets.Count : Math.Min(3, attackTargets.Count)) && previews > 0; i++)
+                if (TrySynchronizedAttack(attackTargets[i].Unit, ref previews, openingInterception: InitialRush,
+                    requiredShooter: requiredShooter)) return true;
+            return false;
         }
 
         void PlanDisputedRushFight()
@@ -169,18 +264,18 @@ namespace OpenZ.Sim
             foreach (var flag in rushObjectives)
             {
                 if (flag.Type != "flag" || rushReserved.Contains(flag.Id) ||
-                    !rushFirstRival.TryGetValue(flag.Id, out var threat) ||
-                    !rushTerritories.TryGetValue(flag.Id, out var territory) || territory != RushTerritory.Disputed ||
+                    !rushTerritories.TryGetValue(flag.Id, out var territory) || territory != RushTerritory.Disputed) continue;
+                if (!rushFirstRival.TryGetValue(flag.Id, out var threat) || IsDecisiveRushForce(threat) ||
                     RushDeadline(flag) > 10 || tacticalGroups.Exists(group => group.Target == threat)) continue;
                 foreach (var lead in units)
                 {
-                    if (!RushAvailable(lead) || !AvailableGroupShooter(lead, threat) ||
+                    if (!CanJoinOpeningFight(lead, false) || !AvailableGroupShooter(lead, threat) ||
                         ZAiGeometry.DistanceSquared(lead, flag.CenterX, flag.CenterY) > 340L * 340) continue;
                     double first = GroupShot(lead, threat);
                     if (first > 8) continue;
                     foreach (var helper in units)
                     {
-                        if (helper.Id <= lead.Id || !RushAvailable(helper) || !AvailableGroupShooter(helper, threat) ||
+                        if (helper.Id <= lead.Id || !CanJoinOpeningFight(helper, false) || !AvailableGroupShooter(helper, threat) ||
                             ZAiGeometry.DistanceSquared(helper, flag.CenterX, flag.CenterY) > 340L * 340) continue;
                         double second = GroupShot(helper, threat);
                         if (second > 8 || !GroupCanFight(lead, first, helper, second, threat)) continue;
@@ -188,7 +283,7 @@ namespace OpenZ.Sim
                         group.Members.Add(lead);
                         group.Members.Add(helper);
                         if (!ReviewGroupAttack(group)) continue;
-                        tacticalGroups.Add(group);
+                        RegisterTacticalGroup(group);
                         return;
                     }
                 }
@@ -213,28 +308,9 @@ namespace OpenZ.Sim
             "pyro" => 4, "laser" => 3, "sniper" => 2, "tough" => 1, _ => 0
         };
 
-        bool RushCraneHasWork(ZObject crane)
-        {
-            foreach (var bridge in objectives)
-            {
-                if (!bridge.IsBridge || !bridge.Destroyed || !bridge.CanBeRepairedByCrane(team) ||
-                    !bridge.GetCraneEntrance(out int x, out int y, out int x2, out int y2) ||
-                    ZAiGeometry.DistanceSquared(bridge, crane.CenterX, crane.CenterY) > 400L * 400) continue;
-                bool first = world.Path.InSameRegion(crane.CenterX, crane.CenterY, x, y, false);
-                bool second = world.Path.InSameRegion(crane.CenterX, crane.CenterY, x2, y2, false);
-                if (first == second) continue;
-                foreach (var target in objectives)
-                    if (target.Type == "flag" && target.Owner == Team.Neutral &&
-                        ZAiGeometry.DistanceSquared(target, bridge.CenterX, bridge.CenterY) <= 400L * 400 &&
-                        world.Path.InSameRegion(target.CenterX, target.CenterY, first ? x2 : x, first ? y2 : y, true) &&
-                        !world.Path.InSameRegion(target.CenterX, target.CenterY, first ? x : x2, first ? y : y2, true))
-                        return true;
-            }
-            return false;
-        }
-
         void PlanRushBridgeAccess()
         {
+            if (world.S.Unit("grunt") is not ZUnitSettings grunt) return;
             foreach (var crane in units)
             {
                 if (crane.Type != "crane" || !RushAvailable(crane)) continue;
@@ -252,14 +328,17 @@ namespace OpenZ.Sim
                     if (arrival >= bestArrival) continue;
                     int nearX = fromFirst ? x : x2, nearY = fromFirst ? y : y2;
                     int farX = fromFirst ? x2 : x, farY = fromFirst ? y2 : y;
+                    var runner = ProducedRouteUnit(team, grunt, nearX, nearY);
                     foreach (var target in rushObjectives)
                     {
                         if (target.Type != "flag" || rushReserved.Contains(target.Id) ||
                             !rushTerritories.TryGetValue(target.Id, out var territory) || territory == RushTerritory.Hostile ||
-                            ZAiGeometry.DistanceSquared(target, farX, farY) > 400L * 400 ||
-                            !world.Path.InSameRegion(farX, farY, target.CenterX, target.CenterY, true) ||
-                            world.Path.InSameRegion(nearX, nearY, target.CenterX, target.CenterY, true)) continue;
+                            !double.IsFinite(RouteTimeFrom(runner, farX, farY, target.CenterX, target.CenterY)) ||
+                            double.IsFinite(RouteTimeFrom(runner, nearX, nearY, target.CenterX, target.CenterY))) continue;
                         if (ThreatAlongMove(crane, nearX, nearY) != null) break;
+                        using var repaired = world.Path.PreviewRepairedBridge(bridge);
+                        double reopened = RouteTimeFrom(runner, nearX, nearY, target.CenterX, target.CenterY);
+                        if (world.Time + arrival + reopened >= InitialRushEnd) continue;
                         best = bridge;
                         bestArrival = arrival;
                         break;
@@ -280,6 +359,13 @@ namespace OpenZ.Sim
 
         bool CanFinishRushClaim(ZObject unit, ZObject target, double eta)
         {
+            // The route assessment can only increase the arrival time.
+            if (!double.IsFinite(eta) || eta + RushMargin >= RushDeadline(target)) return false;
+            if (TerritorySteps(unit, target) >= 2)
+            {
+                if (!CanReachTerritory(unit, target, target.CenterX, target.CenterY, out double routed)) return false;
+                eta = Math.Max(eta, routed);
+            }
             if (!double.IsFinite(eta) || eta + RushMargin >= RushDeadline(target) ||
                 RepeatsStoppedApproach(unit, target.Id, target.CenterX, target.CenterY)) return false;
             if (target.Type == "flag")
@@ -319,13 +405,9 @@ namespace OpenZ.Sim
                 else
                 {
                     using var grid = world.Path.Kind(world.GridKindOf(rival));
-                    if (!world.Path.DirectPathPossible(x, y, endX, endY, rival.IsRobot, false))
-                    {
-                        var detour = world.Path.PreviewDetour(x, y, endX, endY, rival.IsRobot);
-                        if (detour == null || detour.Count == 0) break;
-                        foreach (var point in detour) AddLeg(point.X, point.Y);
-                    }
-                    AddLeg(endX, endY);
+                    var route = world.Pathing?.PreviewAiRoute(rival, endX, endY, (x, y));
+                    if (route == null) break;
+                    foreach (var point in route) AddLeg(point.x, point.y);
                 }
                 if (order.mode is WpMode.Enter or WpMode.PickupGrenades)
                 {
@@ -381,15 +463,15 @@ namespace OpenZ.Sim
             rushFirstRival[target.Id] = rival;
         }
 
-        double RushClaimTime(ZObject unit, ZObject target, double before, bool useCurrentPath = true)
+        double RushClaimTime(ZObject unit, ZObject target, double before, bool useCurrentPath = true, bool opening = false)
         {
             if (!CanRushClaim(unit, target)) return double.PositiveInfinity;
             int x = unit.CenterX, y = unit.CenterY, endX = target.CenterX, endY = target.CenterY;
             bool flag = target.Type == "flag";
             if (flag ? target.IntersectsObject(unit) : target.UnderCursor(x, y)) return 0;
-            double speed = RushSpeed(unit);
-            double radius = Math.Max(target.WidthPix + unit.WidthPix, target.HeightPix + unit.HeightPix);
-            if (Math.Max(0, ZAiGeometry.Distance(unit, target) - radius) / (speed * 1.689) >= before)
+            // Permanent territory classification must not depend on whose sprint started first.
+            double speed = opening ? OpeningSpeed(unit) : RushSpeed(unit);
+            if (EarliestClaim(unit, target, speed) >= before)
                 return double.PositiveInfinity;
             bool active = useCurrentPath && SalvageOrder(unit, target, RushClaimMode(target)) &&
                 unit.PathPlannedFor(unit.Waypoints[0]);
@@ -404,19 +486,15 @@ namespace OpenZ.Sim
                 return double.PositiveInfinity;
             }
             using var grid = world.Path.Kind(world.GridKindOf(unit));
-            if (!world.Path.DirectPathPossible(x, y, endX, endY, unit.IsRobot, false))
+            using var rocks = world.Path.UseKnownRocks(world.FogRockTiles(team));
+            var path = world.Pathing?.PreviewAiRoute(unit, endX, endY);
+            if (path == null) return double.PositiveInfinity;
+            foreach (var point in path)
             {
-                double rockEta = RushRockShortcut(unit, x, y, endX, endY, speed);
-                var path = world.Path.PreviewDetour(unit.LocX + 8, unit.LocY + 8, endX, endY, unit.IsRobot);
-                if (path == null || path.Count == 0) return rockEta;
-                foreach (var point in path)
-                {
-                    if (AddLeg(point.X, point.Y)) return Math.Min(eta, rockEta);
-                    if (eta >= before) return rockEta;
-                }
-                return AddLeg(endX, endY) ? Math.Min(eta, rockEta) : rockEta;
+                if (AddLeg(point.x, point.y)) return eta;
+                if (eta >= before) break;
             }
-            return AddLeg(endX, endY) ? eta : double.PositiveInfinity;
+            return double.PositiveInfinity;
 
             bool AddLeg(int px, int py)
             {
@@ -433,37 +511,39 @@ namespace OpenZ.Sim
             }
         }
 
-        double RushRockShortcut(ZObject unit, int x, int y, int endX, int endY, double speed)
+        double NaturalRushSpeed(ZObject unit)
         {
-            if (!unit.IsRobot || !unit.HasExplosives() ||
-                !world.Path.DirectPathPossible(x, y, endX, endY, true, true)) return double.PositiveInfinity;
-            double blast = 0;
-            foreach (var obstacle in world.Objects)
-            {
-                if (!obstacle.IsDestroyableImpass || !Alive(obstacle) || !unit.CanAttackObject(obstacle) ||
-                    !double.IsFinite(RushIntersection(x, y, endX, endY, obstacle.LocX - 8, obstacle.LocY - 8,
-                        obstacle.LocX + obstacle.WidthPix + 8, obstacle.LocY + obstacle.HeightPix + 8))) continue;
-                blast += Math.Max(unit.AiWeaponWait, .25) + obstacle.Health / Math.Max(1, ZAiCombat.Firepower(unit));
-            }
-            return blast > 0 ? RushLegTime(x, y, endX, endY, speed) + blast : double.PositiveInfinity;
+            double tile = Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY));
+            if (formationOf.ContainsKey(unit) || !unit.IsMoving || unit.RealMoveSpeed <= 0)
+                return Math.Max(1, tile > .25 ? unit.UncoordinatedAiTravelSpeed / tile : unit.MoveSpeed);
+            return Math.Max(1, unit.RealMoveSpeed / tile);
         }
 
-        double RushSpeed(ZObject unit) => unit.RealMoveSpeed > 0
-            ? Math.Max(1, unit.RealMoveSpeed / Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY)))
-            : Math.Max(1, unit.MoveSpeed);
+        double RushSpeed(ZObject unit) => Math.Min(NaturalRushSpeed(unit), Math.Max(1, unit.AiFormationSpeedLimit));
 
-        double RushLegTime(int x, int y, int endX, int endY, double speed)
+        double RushLegTime(int x, int y, int endX, int endY, double speed, double cap = double.PositiveInfinity)
         {
             double dx = endX - x, dy = endY - y;
             double distance = Math.Sqrt(dx * dx + dy * dy);
-            int steps = Math.Max(1, (int)Math.Ceiling(distance / 16));
-            double terrainTime = 0;
-            for (int i = 0; i < steps; i++)
+            if (distance == 0) return 0;
+            double elapsed = 0, progress = 0;
+            int stepX = Math.Sign(dx), stepY = Math.Sign(dy);
+            int tileX = (x - (stepX < 0 ? 1 : 0)) >> 4;
+            int tileY = (y - (stepY < 0 ? 1 : 0)) >> 4;
+            double nextX = stepX == 0 ? double.PositiveInfinity : ((tileX + (stepX > 0 ? 1 : 0)) * 16 - x) / dx;
+            double nextY = stepY == 0 ? double.PositiveInfinity : ((tileY + (stepY > 0 ? 1 : 0)) * 16 - y) / dy;
+            double intervalX = stepX == 0 ? double.PositiveInfinity : 16 / Math.Abs(dx);
+            double intervalY = stepY == 0 ? double.PositiveInfinity : 16 / Math.Abs(dy);
+            while (progress < 1)
             {
-                double fraction = (i + .5) / steps;
-                terrainTime += 1 / Math.Max(.25, world.Map.TileWalkSpeed(x + (int)(dx * fraction), y + (int)(dy * fraction)));
+                double next = Math.Min(1, Math.Min(nextX, nextY));
+                double terrain = Math.Max(.25, world.Map.TileWalkSpeed(tileX * 16 + 8, tileY * 16 + 8));
+                elapsed += distance * (next - progress) / Math.Min(cap, terrain * speed);
+                progress = next;
+                if (nextX <= next) { tileX += stepX; nextX += intervalX; }
+                if (nextY <= next) { tileY += stepY; nextY += intervalY; }
             }
-            return distance * terrainTime / (steps * speed);
+            return elapsed;
         }
 
         static double RushFlagIntersection(ZObject unit, ZObject flag, int x, int y, int endX, int endY) =>

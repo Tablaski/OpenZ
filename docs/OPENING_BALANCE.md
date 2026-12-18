@@ -1,0 +1,51 @@
+# Experimental Player Balancing
+
+Off by default. The authoritative world surveys equipment once after spawning armies.
+No inference service, per-tick work, new network messages or changes to grid files.
+Unit restrictions, custom armies and overrides still apply.
+
+## Decision rule
+
+* Use the robot path grid for each independent squad, with terrain costs and speed.
+  No squads or more than 12 per seat uses a gate estimate. This omits combat,
+  sprinting and assignment contention. Keep unreachable objects and races within
+  three grunt-equivalent tiles or 12.5% of the fastest route unchanged.
+* Match by model and health. Try the reflection or rotation with the smallest fort
+  and local terrain discrepancy. Check the actual capture margin, firing range,
+  sight, crossroads, flags, factories and their levels, repair, radar, bridges and
+  surrounding equipment. Coverage uses object centres.
+* Build time, hit points, territory and travel cost estimate opening value.
+  Only accept a smaller estimated gap. Move a pickup by at most four tiles
+  within its zone while preserving coverage. Add at most two neutral items per
+  disadvantaged seat. Never remove equipment to complete a set. No match means
+  no change. Shuttles and fort-threatening candidates are excluded.
+* In Skirmish, fill missing turret types only if all seats can fit the common
+  inventory without replacing existing guns. Respect turret overrides and explicit
+  player extras. Leave mobile starting rosters authored. Solo retains the legacy
+  bot cap for non-cannons. Team starts use individual access.
+
+## Reproduction
+
+From the repository root with project packages installed, use a fresh Unity batch editor.
+Use separate CSV paths. The first Unity command is a smoke test.
+
+```sh
+python tools/opening_balance.py --inventory aimaps/Resources/OpenZ/Maps
+"$UNITY" -batchmode -nographics -quit -projectPath "$PWD/source" -executeMethod OpenZ.Sim.OpeningBalanceBenchmark.Run -balanceMap SM19F -balanceSeeds 1 -balanceSeconds 30 -balanceCsv "$PWD/smoke.csv"
+"$UNITY" -batchmode -nographics -quit -projectPath "$PWD/source" -executeMethod OpenZ.Sim.OpeningBalanceBenchmark.Run -balanceSeeds 40 -balanceStart 1 -balanceLevel Skilled -balanceCsv "$PWD/skilled.csv"
+python tools/opening_balance.py skilled.csv
+```
+
+Omit the map filter to run all two-fort Red/Blue grids in Resources. The simulated
+world uses raw maps, default settings and equal bots, without lobby or rendering.
+Each world seed yields four games (off/on, then swapped bot seed inputs and tick
+order). Stop after 1,800 simulated seconds. Assert original object identity, health,
+ownership, movement bounds and addition cap before ticking. Multi-fort worlds need
+separate playtests. Avoid mixing builds.
+
+Report Red score (draws/timeouts worth half), undecided counts, and change in
+absolute distance from 50% per map and level. Negative is better. The percentile
+bootstrap resamples whole seed blocks. These exploratory intervals are per map,
+without multiple-testing correction. Investigate timeouts and setup cost separately.
+Before enabling by default, repeat with held-out seeds (e.g. start 10001) and Zod,
+inspect individual regressions, and verify team games, replicas and replays.

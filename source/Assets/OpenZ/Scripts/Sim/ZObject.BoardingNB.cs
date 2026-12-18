@@ -20,7 +20,7 @@ namespace OpenZ.Sim
     /// sflags.entered_target_ref_id`); a minion that reaches the vehicle first just stops on it while the leader walks round the
     /// others. With DV35 the first member of a human player's squad whose centre is on the empty vehicle / cannon enters it (the same
     /// RobotEnterObject, zserver.cpp:1375-1421); the rest of the squad stays a squad. APCs keep Zod's rule (the whole squad boards);
-    /// CPU squads keep Zod's leader-only rule (bot-vs-bot balance, see MinionBoards).</item>
+    /// AI 2026 squads may also board with the first eligible member. Legacy CPU squads keep the leader-only rule.</item>
     /// <item><b>DV36 parked-aware paths</b> (NB18): Zod's A* sees terrain only (zpath_finding_astar.cpp), so paths run straight
     /// through parked empty vehicles and cannons; the spacing layer then stops the vehicle there, sidesteps and detours round them
     /// every few seconds (L17 car park, L02's gatlings in a pass: one probe gave up behind one). With DV36 a vehicle whose Zod path
@@ -63,7 +63,8 @@ namespace OpenZ.Sim
         /// teams only (like DV16's order priority): with it the Zod bot got its boarding squads back idle at once (the leader stays and
         /// relays its KillWP; in Zod the successor keeps a stale ENTER in the bot's client list and looks busy), which moved L02 bot vs bot
         /// from 54 % to 61 % red over 360 seeds; CPU squads keep Zod's leader-only rule.</summary>
-        bool MinionBoards(ZObject t) => ZWorld.BoardNearestDeviation && IsMinion && t != null && t.CanBeEntered() && !t.IsApc && World.IsHumanTeam(Owner);
+        bool MinionBoards(ZObject t) => ZWorld.BoardNearestDeviation && IsMinion && t != null && t.CanBeEntered() && !t.IsApc &&
+            (World.IsHumanTeam(Owner) || World.HasModernBot(Owner));
     }
 
     public sealed partial class ZWorld

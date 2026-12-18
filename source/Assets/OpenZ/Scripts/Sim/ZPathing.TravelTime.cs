@@ -29,6 +29,9 @@ namespace OpenZ.Sim
             var order = unit.Waypoints[0];
             if (order.mode != WpMode.Move || order.directMove || order.refId <= RefStepAside ||
                 !order.IsPlayerMoveOrder && !W.HasModernBot(unit.Owner)) return false;
+            // The travel-time graph treats rocks as walls. Keep a chosen blasting route on the explosives grid.
+            if (throughRocks && ZWorld.RockRoundDeviation &&
+                HasRockChoice(unit, unit.PathTargetX, unit.PathTargetY, out var rock) && !rock.round) return false;
 
             int profile = ZRuleProf.Enter(ZRuleProf.Path);
             try

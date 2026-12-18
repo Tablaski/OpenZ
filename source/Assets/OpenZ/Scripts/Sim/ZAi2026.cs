@@ -152,6 +152,7 @@ namespace OpenZ.Sim
             // Capture and defense planning both need the same current production forecast.
             if (level >= ZBotDifficulty.Skilled && (world.Time >= nextStrategy || productionObservationChanged)) RefreshEnemyProduction();
             orders.ExpireOrderCooldowns();
+            ReviewPursuitShots();
             StopWithdrawalsUnderFire();
             BeginIsolationCycle();
 

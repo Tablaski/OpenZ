@@ -182,9 +182,9 @@ namespace OpenZ.Multiplayer
             rules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.HostedOpenZFortDefenseKey);
             rules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.HostedReplaceFortTurretsKey, 0) != 0;
             rules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey);
-            rules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.HostedPlayerBalancingKey, 0) != 0;
+            rules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.HostedPlayerBalancingKey, 1) != 0;
             if (rules.DisableMoveSpeed1996 || rules.OpenZFortDefense || rules.ReplaceFortTurrets ||
-                rules.HowitzerUnprecision != HowitzerSpread.Off)
+                rules.HowitzerUnprecision != HowitzerSpread.Off || rules.PlayerBalancingEnabled)
                 room.SetRules(RoomHostId, rules);
             FillRoomBots();
             RefreshRoomCompatibility();

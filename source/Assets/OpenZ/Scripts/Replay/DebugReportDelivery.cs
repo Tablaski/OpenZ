@@ -25,7 +25,27 @@ namespace OpenZ.Replay
         static readonly SemaphoreSlim UploadLock = new SemaphoreSlim(1);
         static readonly SemaphoreSlim QueueChanged = new SemaphoreSlim(0);
         static Task startupPrune = Task.CompletedTask;
+        static CancellationTokenSource menuCancellation;
+        static Task menuUpload;
+        static UploadProgress menuProgress;
         enum DeliveryResult { RetryLater, Rejected, Delivered }
+
+        sealed class UploadProgress
+        {
+            public volatile int Total, ConfirmedPercent;
+        }
+
+        internal static (int confirmed, int total, int percent) Progress
+        {
+            get
+            {
+                var progress = menuProgress;
+                if (progress == null) return default;
+                int total = progress.Total;
+                int value = progress.ConfirmedPercent;
+                return total == 0 ? default : (value / 100, total, value % 100);
+            }
+        }
 
         [Serializable]
         sealed class Receipt
@@ -120,7 +140,34 @@ namespace OpenZ.Replay
             }
         }
 
-        internal static async Task SendPending(string directory, CancellationToken cancellation)
+        // Called on Unity's main thread when the game's menu or network state changes.
+        internal static void SetMenuAvailable(bool available)
+        {
+            if (available)
+            {
+                if (menuCancellation != null || Application.isBatchMode) return;
+                string directory = DebugSession.DebugDirectory;
+                menuCancellation = new CancellationTokenSource();
+                var token = menuCancellation.Token;
+                var progress = menuProgress = new UploadProgress();
+                menuUpload = Task.Run(() => SendPending(directory, progress, token));
+            }
+            else if (menuCancellation != null)
+            {
+                var previous = menuCancellation;
+                menuCancellation = null;
+                menuProgress = null;
+                previous.Cancel();
+                _ = menuUpload.ContinueWith(task =>
+                {
+                    if (task.IsFaulted) Debug.LogWarning("Debug delivery stopped: " + task.Exception.GetBaseException().Message);
+                    previous.Dispose();
+                }, TaskScheduler.Default);
+                menuUpload = null;
+            }
+        }
+
+        static async Task SendPending(string directory, UploadProgress progress, CancellationToken cancellation)
         {
             await startupPrune.ConfigureAwait(false);
             await UploadLock.WaitAsync(cancellation).ConfigureAwait(false);
@@ -130,7 +177,7 @@ namespace OpenZ.Replay
                 {
                     cancellation.ThrowIfCancellationRequested();
                     while (QueueChanged.Wait(0)) { }
-                    await SendBatch(directory, cancellation).ConfigureAwait(false);
+                    await SendBatch(directory, progress, cancellation, Client).ConfigureAwait(false);
                     await QueueChanged.WaitAsync(TimeSpan.FromMinutes(5), cancellation).ConfigureAwait(false);
                 }
             }
@@ -138,43 +185,57 @@ namespace OpenZ.Replay
             finally { UploadLock.Release(); }
         }
 
-        static async Task SendBatch(string directory, CancellationToken cancellation)
+        static async Task SendBatch(string directory, UploadProgress progress, CancellationToken cancellation, Lazy<HttpClient> client)
         {
             try
             {
                 if (!Directory.Exists(directory)) return;
-                foreach (string marker in Directory.EnumerateFiles(directory, "debug-*" + Marker).OrderBy(path => path, StringComparer.Ordinal))
+                var paths = Directory.EnumerateFiles(directory, "debug-*" + Marker)
+                    .OrderBy(path => path, StringComparer.Ordinal)
+                    .Select(marker => marker.Substring(0, marker.Length - Marker.Length))
+                    .Where(path => TryGetReportId(Path.GetFileName(path), out _) && File.Exists(path))
+                    .ToArray();
+                int confirmed = 0;
+                progress.ConfirmedPercent = 0;
+                progress.Total = paths.Length;
+                foreach (string path in paths)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    string path = marker.Substring(0, marker.Length - Marker.Length);
-                    if (!TryGetReportId(Path.GetFileName(path), out var id) || !File.Exists(path)) continue;
+                    if (!TryGetReportId(Path.GetFileName(path), out var id)) continue;
                     try
                     {
                         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 32768, useAsync: true);
-                        if (file.Length > 0 && await Send(id.ToString("N"), file, path.EndsWith(".br", StringComparison.OrdinalIgnoreCase), cancellation).ConfigureAwait(false) == DeliveryResult.Delivered)
-                            File.Delete(marker);
+                        if (file.Length > 0 && await Send(client.Value, id.ToString("N"), file,
+                            path.EndsWith(".br", StringComparison.OrdinalIgnoreCase), progress, confirmed, cancellation).ConfigureAwait(false) == DeliveryResult.Delivered)
+                        {
+                            File.Delete(path + Marker);
+                            confirmed++;
+                        }
                     }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                         ex is HttpRequestException || ex is OperationCanceledException || ex is ArgumentException)
                     {
                         cancellation.ThrowIfCancellationRequested();
                     }
+                    finally { progress.ConfirmedPercent = confirmed * 100; }
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                 ex is HttpRequestException || ex is OperationCanceledException || ex is ArgumentException)
-            { /* Keep the queue for the next visit to the main menu. */ }
+            { /* Keep the queue for the next eligible menu. */ }
+            finally { progress.Total = 0; }
         }
 
-        static async Task<DeliveryResult> Send(string id, Stream file, bool match, CancellationToken cancellation)
+        static async Task<DeliveryResult> Send(HttpClient client, string id, Stream file, bool match,
+            UploadProgress progress, int confirmed, CancellationToken cancellation)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromMinutes(5));
             var token = timeout.Token;
             using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
-            var content = new ArchiveBody(id, file, match, token);
+            var content = new ArchiveBody(id, file, match, progress, confirmed, token);
             request.Content = content;
-            using var response = await Client.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
                 return await ReadReceipt(response, content, id, token).ConfigureAwait(false);
 
@@ -185,7 +246,7 @@ namespace OpenZ.Replay
                 location.Host != "script.googleusercontent.com" || !location.IsDefaultPort || location.UserInfo.Length != 0)
                 return DeliveryResult.RetryLater;
             using var receiptRequest = new HttpRequestMessage(HttpMethod.Get, location);
-            using var receipt = await Client.Value.SendAsync(receiptRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var receipt = await client.SendAsync(receiptRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             return receipt.IsSuccessStatusCode ? await ReadReceipt(receipt, content, id, token).ConfigureAwait(false) :
                 DeliveryResult.RetryLater;
         }
@@ -216,12 +277,16 @@ namespace OpenZ.Replay
             static readonly byte[] Suffix = Encoding.ASCII.GetBytes("\"}");
             readonly byte[] prefix;
             readonly Stream source;
+            readonly UploadProgress progress;
+            readonly int confirmed;
             readonly CancellationToken token;
             internal string Hash { get; private set; }
 
-            internal ArchiveBody(string id, Stream source, bool match, CancellationToken token)
+            internal ArchiveBody(string id, Stream source, bool match, UploadProgress progress, int confirmed, CancellationToken token)
             {
                 this.source = source;
+                this.progress = progress;
+                this.confirmed = confirmed;
                 this.token = token;
                 prefix = Encoding.ASCII.GetBytes("{\"fork\":\"OpenZ-VK\",\"id\":\"" + id + "\",\"" + (match ? "br" : "zip") + "\":\"");
                 Headers.ContentType = new MediaTypeHeaderValue("application/json");
@@ -243,6 +308,7 @@ namespace OpenZ.Replay
                 var raw = new byte[24 * 1024];
                 var chars = new char[32 * 1024];
                 var encoded = new byte[chars.Length];
+                long sent = 0, length = source.Length;
                 while (true)
                 {
                     int count = 0;
@@ -256,6 +322,8 @@ namespace OpenZ.Replay
                     int charCount = Convert.ToBase64CharArray(raw, 0, count, chars, 0);
                     int size = Encoding.ASCII.GetBytes(chars, 0, charCount, encoded, 0);
                     await stream.WriteAsync(encoded, 0, size, token).ConfigureAwait(false);
+                    sent += count;
+                    progress.ConfirmedPercent = confirmed * 100 + (int)Math.Min(99, 100.0 * sent / length);
                     if (count < raw.Length) break;
                 }
                 await stream.WriteAsync(Suffix, 0, Suffix.Length, token).ConfigureAwait(false);

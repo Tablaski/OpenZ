@@ -2,9 +2,20 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Customize production, fort defenses and player balancing. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
 
 AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.43 (18 Dec 2026)
+
+- Solo + Multiplayer — Opening balance compares travel time to neutral equipment. It keeps existing pickups and can move or add equipment to reduce an advantage. Skirmish and multiplayer rooms can fill gaps in starting units and fort guns while respecting custom loadouts.
+- Solo + Multiplayer — Player Balancing now starts on in Skirmish, Multiplayer and Solo with AI 2026. Solo with AI 1996 starts off. Saved choices take priority.
+- Solo — Head Start works with all four AI 2026 levels after switching from AI 1996 Mayhem.
+- Solo + Multiplayer — AI 2026 can break off a chase when an opponent fires while backing out of reach. Skilled and Zod remember that opponent and consider firing support and room to maneuver before another pursuit. Opening squads can cover nearby crews and attackers coordinate volleys against fortified gates.
+- Solo + Multiplayer — Squads can board equipment with the first eligible member under AI 2026 rules. Units that choose to blast through rocks stick to that route.
+- Multiplayer — Map cards show playable slots. The lobby now applies the host's saved Player Balancing choice even when every other battle rule uses its default.
+- Map Generator — Setup examples follow the selected planet. Each reel stops as soon as its map is ready. After 90 seconds, unfinished reels show RE-SPIN. Hold the maps you like before spinning again.
+- Debug Mode — Reports show upload progress in menus. Incident screenshots during gun placement capture the live placement view.
 
 ## OpenZ-VK 1.6.42 (18 Dec 2026)
 

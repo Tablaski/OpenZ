@@ -17,10 +17,10 @@ namespace OpenZ
         internal const string DebugReplayHelp = "Review 30 seconds locally at 1 frame per second. Reports include diagnostics and screenshots.";
         internal const string PlayerBalancingLabel = "PLAYER BALANCING", SoloPlayerBalancingKey = "oz_vk_solo_player_balancing";
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
-        internal const string PlayerBalancingHelp = "Balance the starting battlefield and apply any player adjustments.";
+        internal const string PlayerBalancingHelp = "Balance neutral equipment, fill gaps in starting forces and apply available player adjustments.";
         internal static bool SoloPlayerBalancing
         {
-            get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, 0) != 0;
+            get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, ZAiDifficulty.IsModern(OzAiSoloChoice.Level) ? 1 : 0) != 0;
             set { PlayerPrefs.SetInt(SoloPlayerBalancingKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
         internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;

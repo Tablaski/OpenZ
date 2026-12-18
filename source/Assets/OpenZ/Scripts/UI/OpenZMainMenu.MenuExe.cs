@@ -182,12 +182,12 @@ namespace OpenZ
         }
 
         /// <summary>RefreshDeployBar: the switch on every difficulty and both maps (menu_exe_v1).</summary>
-        void RefreshHeadStart(GameDifficulty d)
+        void RefreshHeadStart()
         {
             string id = levels[focusCard].Id; bool on = OpenZDifficulty.HeadStartToggle; int n = OpenZDifficulty.HeadStartCount(id);
             string roster = OzDeployBar.HeadHint(id);
-            if (headTipOn) headTipBody.Set($"{roster}\n\nReinforcements start near your fort.\n{(ZGame.ParkedStartOn(id) ? "Extra vehicles start parked and empty.\n" : "")}Mayhem uses the standard map start.");
-            if (OpenZDifficulty.Choice == GameDifficulty.Mayhem)                                               // 1.4 mayhem_headstart: MAYHEM locks HEAD START OFF as the SHUTTLE slot is locked (its words); the saved choice stays
+            if (headTipOn) headTipBody.Set($"{roster}\n\nReinforcements start near your fort.\n{(ZGame.ParkedStartOn(id) ? "Extra vehicles start parked and empty.\n" : "")}AI 1996 Mayhem uses the standard map start.");
+            if (OpenZDifficulty.HeadStartLocked(OpenZDifficulty.Choice, OzAiSoloChoice.Level))
             {
                 if (headRow.Interactable) { headRow.Interactable = false; headRow.Refresh(); }
                 headText.Set(OzShuttleStart.LockedRowMayhem); headText.color = OzUi.Dim;

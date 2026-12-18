@@ -28,6 +28,7 @@ namespace OpenZ.Replay
         DebugCapture capture;
         DebugClip clip;
         byte[] incidentImage;
+        bool incidentDuringPlacement;
         bool capturingIncidentImage, capturingHighlights;
         readonly Dictionary<DebugMark, (Vector3 focus, float height, Vector3 position, Quaternion rotation, float fov, bool fog)> views = new();
         RtsCamera cameraView;
@@ -52,6 +53,7 @@ namespace OpenZ.Replay
         bool CanReviewHistory => clip?.Visuals?.Frames.Length > 0 && FirstReplayTick < report.triggerTick;
         long FirstReplayTick => clip?.Visuals?.Frames.Length > 0 ? Math.Max(firstTick, clip.Visuals.Frames[0].Tick) : firstTick;
         internal bool CanScrollReviewCamera => clip != null && !pending && !capturingIncidentImage && !capturingHighlights;
+        internal bool CapturingIncidentImage => capturingIncidentImage;
         internal DebugFrame RecordedSelectionFrame => !pending && !showingReportGuide && !capturingIncidentImage && !capturingHighlights &&
             selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
@@ -277,6 +279,7 @@ namespace OpenZ.Replay
             reviewFogHidden = false;
             ResetPlaybackControls();
             incidentImage = null;
+            incidentDuringPlacement = hud.input.Placing != null;
             firstTick = Math.Max(clip.FramesInMemory[0].tick, trigger - DebugCapture.WindowTicks);
             selectedTick = trigger;
             playTick = trigger;
@@ -452,7 +455,7 @@ namespace OpenZ.Replay
                 report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
                 reading = false;
                 status = "Saving report...";
-                saving = Track(QueueSubmission(clip.Save(DebugDirectory, report, incidentImage)));
+                saving = Track(QueueSubmission(clip.Save(DebugDirectory, report, incidentImage, incidentDuringPlacement)));
             }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             {

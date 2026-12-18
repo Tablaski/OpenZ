@@ -246,11 +246,12 @@ namespace OpenZ
                 GunCover.Compute(w, b, cover); Recalcs++;
                 if (cover.hash != old) dirty = true;
             }
-            if (!heightsReady) { SampleSome(firstSlice ? 2.5 : 1.2, now); firstSlice = false; }
+            bool incident = OpenZ.Replay.DebugSession.For(game)?.CapturingIncidentImage == true;
+            if (!heightsReady) { SampleSome(incident ? double.PositiveInfinity : firstSlice ? 2.5 : 1.2, now); firstSlice = false; }
             float lw = ScreenWidth(lineWidth);
             if (heightsReady && (dirty || !built || TilesRebuild(lw))) Build(lw);   // TilesRebuild: the line width (plain look) or a crater in the zone (tiles look)
             if (!built) return;
-            alpha = Mathf.MoveTowards(alpha, 1f, dt / Mathf.Max(0.01f, fadeIn));
+            alpha = incident ? 1f : Mathf.MoveTowards(alpha, 1f, dt / Mathf.Max(0.01f, fadeIn));
             Draw();
         }
 

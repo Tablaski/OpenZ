@@ -50,8 +50,12 @@ namespace OpenZ.Multiplayer
         enum FindDialog { None, Welcome, Name, Availability, Notifications, Invitation, ConfirmMatch, Link }
         FindDialog findDialog;
         Action findConfirmed;
+        UnityWebRequestAsyncOperation findReleaseRequest;
+        bool CheckingFindRelease => findReleaseRequest != null && !findReleaseRequest.isDone;
+
         void OnApplicationQuit()
         {
+            Replay.DebugReportDelivery.SetMenuAvailable(false);
             SavePortfolioObserverCamera();
             EndFindPlayers();
         }
@@ -447,7 +451,10 @@ namespace OpenZ.Multiplayer
             using var request = UnityWebRequest.Get("https://api.github.com/repos/Tablaski/OpenZ/releases/latest");
             request.timeout = 8;
             request.SetRequestHeader("Accept", "application/vnd.github+json");
-            yield return request.SendWebRequest();
+            Replay.DebugReportDelivery.SetMenuAvailable(false);
+            findReleaseRequest = request.SendWebRequest();
+            yield return findReleaseRequest;
+            findReleaseRequest = null;
             if (request.result != UnityWebRequest.Result.Success) yield break;
             FindRelease release;
             try { release = JsonUtility.FromJson<FindRelease>(request.downloadHandler.text); }

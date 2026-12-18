@@ -65,10 +65,10 @@ namespace OpenZ
         public const string HeadStartPref = "oz_headstart";
         public static bool HeadStartToggle { get => PlayerPrefs.GetInt(HeadStartPref, 0) == 1; set { PlayerPrefs.SetInt(HeadStartPref, value ? 1 : 0); PlayerPrefs.Save(); } }
         public static bool HeadStart(GameDifficulty d, bool toggle) => toggle;
-        /// <summary>
-        /// The head start a match of this chosen difficulty gets: the saved switch, never on MAYHEM. The switch itself
-        /// is kept (it comes back on EASY, MEDIUM and HARD).</summary>
-        public static bool HeadStartFor(GameDifficulty choice) => choice != GameDifficulty.Mayhem && HeadStartToggle;
+        // The classic difficulty stays saved while the player uses a 2026 profile.
+        internal static bool HeadStartLocked(GameDifficulty choice, ZBotDifficulty ai) =>
+            choice == GameDifficulty.Mayhem && !ZAiDifficulty.IsModern(ai);
+        public static bool HeadStartFor(GameDifficulty choice) => !HeadStartLocked(choice, OzAiSoloChoice.Level) && HeadStartToggle;
         internal static string[] HeadStartDefaults(string level) => level == "L02" ? ZGame.HeadStartTypes :
             level == "L17" ? ZGame.EasyL17Types : level == "L16" ? ZGame.HeadStartL16Types :
             OzVolcanic.Is(level) ? ZGame.HeadStartL07Types : OzCity.IsBridgeGame(level) ? ZGame.HeadStartL18Types : System.Array.Empty<string>();

@@ -29,6 +29,10 @@ namespace OpenZ.Sim
 
         readonly Dictionary<int, (int gx, int gy, bool round, double until)> rockChoice = new Dictionary<int, (int, int, bool, double)>();
 
+        bool HasRockChoice(ZObject unit, int gx, int gy, out (int gx, int gy, bool round, double until) choice) =>
+            rockChoice.TryGetValue(unit.Id, out choice) && W.Time < choice.until &&
+            Math.Abs(choice.gx - gx) <= 32 && Math.Abs(choice.gy - gy) <= 32;
+
         /// <summary>DV103: the "has explosives" argument of the unit's path search (Zod: HasExplosives()). False = plan on the normal grid
         /// (rocks are walls): the way round.</summary>
         public bool PlansThroughRocks(ZObject o, int sx, int sy, int ex, int ey)
@@ -41,7 +45,7 @@ namespace OpenZ.Sim
         bool RockRoundCore(ZObject o, int sx, int sy, int ex, int ey)
         {
             double now = W.Time;
-            if (rockChoice.TryGetValue(o.Id, out var c) && now < c.until && Math.Abs(c.gx - ex) <= 32 && Math.Abs(c.gy - ey) <= 32) return c.round;
+            if (HasRockChoice(o, ex, ey, out var c)) return c.round;
             if (!RockMeasure(o.IsRobot, sx, sy, ex, ey, out double through, out double round)) return false;   // nothing to choose: no rock on its way
             bool take = round >= 0 && round <= through * RockRatio && round - through <= RockExtra;
             RockChoices++; if (take) RockRounds++; else RockBlastsKept++;

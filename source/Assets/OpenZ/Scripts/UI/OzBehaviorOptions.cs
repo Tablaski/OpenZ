@@ -263,7 +263,7 @@ namespace OpenZ
             Toggle("Player balancing", "OFF", "ON", 396, !OzBattleOptions.SoloPlayerBalancing,
                 off => OzBattleOptions.SoloPlayerBalancing = !off);
             Hud.Label(content, "Player balancing help",
-                "Adjust neutral equipment and limit larger AI 2026 starting armies.", 17, OzUi.Ink).Body(533, 398, 539);
+                "Balance access to neutral equipment and limit larger AI 2026 armies while keeping their guns. Default ON for AI 2026, OFF for AI 1996.", 17, OzUi.Ink).Body(533, 398, 539);
         }
 
         void BuildDebug()

@@ -120,6 +120,7 @@ namespace OpenZ.Sim
             rushReserved.Clear();
             PlanOpeningRushRoutes();
             PlanDecisiveRushInterception();
+            ReviewOpeningReinforcements();
             // Keep viable claims across cycles and release a runner whose current race is lost.
             foreach (var unit in units)
             {
@@ -227,6 +228,93 @@ namespace OpenZ.Sim
             }
             PlanDisputedRushFight();
             PlanRushBridgeAccess();
+        }
+
+        double nextOpeningSupport;
+        readonly Dictionary<int, ZObject> openingSupport = new();
+
+        // Keep the rear capture queued, but cover a nearby outnumbered squad first.
+        void ReviewOpeningReinforcements()
+        {
+            if (!world.UseAi2026TacticalGroups || sight.HasLimitedInformation ||
+                world.Time < nextOpeningSupport || world.Time > InitialRushEnd - RushContestWindow) return;
+            nextOpeningSupport = world.Time + 1;
+            foreach (var target in rushObjectives)
+            {
+                if (target.Type != "flag" || !double.IsFinite(RushDeadline(target))) continue;
+                // A detour can become a combat order on contact. Do not send a
+                // second rear squad just because the first changed waypoints.
+                if (openingSupport.TryGetValue(target.Id, out var sent) && Alive(sent) && sent.Owner == team)
+                    continue;
+                double by = Math.Min(InitialRushEnd - world.Time, RushDeadline(target) + RushContestWindow / 2);
+                int attackers = 0;
+                double pressure = 0;
+                foreach (var rival in rushRivals)
+                {
+                    if (rival.IsMinion || !rival.CanAttack() || rival.Stunned || rival.Waypoints.Count == 0) continue;
+                    var move = rival.Waypoints[0];
+                    if (move.mode is not (WpMode.Move or WpMode.ForceMove) ||
+                        ZAiGeometry.DistanceSquared(target, move.x, move.y) > 64L * 64 ||
+                        EarliestClaim(rival, target, RushSpeed(rival)) > by) continue;
+                    attackers++;
+                    pressure += EnemyCombatValue(rival);
+                }
+                if (attackers < 2) continue;
+
+                // Stage on our side of the front, near the squad already going there.
+                ZObject post = null;
+                double support = 0;
+                foreach (var ally in units)
+                {
+                    if (!ally.CanAttack() || ally.IsMinion || ally.Stunned || ally.Waypoints.Count == 0) continue;
+                    var move = ally.Waypoints[0];
+                    if (move.mode is not (WpMode.Move or WpMode.Enter) ||
+                        ZAiGeometry.DistanceSquared(target, move.x, move.y) > 360L * 360 ||
+                        ZAiGeometry.DistanceSquared(ally, move.x, move.y) >
+                            Math.Pow(by * RushSpeed(ally) * ZConst.ROAD_SPEED, 2)) continue;
+                    support += EnemyCombatValue(ally);
+                    if (world.Get(move.refId) is ZObject stop && stop != target &&
+                        stop.Owner == Team.Neutral && (stop.Type == "flag" || stop.Kind == ZKind.Cannon) &&
+                        (post == null || ZAiGeometry.Distance(stop, target) < ZAiGeometry.Distance(post, target)))
+                        post = stop;
+                }
+                if (post == null || support >= pressure) continue;
+                // Leave the boarding lane open and screen the crew from the incoming squads.
+                double gap = ZAiGeometry.Distance(post, target);
+                if (gap <= 0) continue;
+                int screenX = 0, screenY = 0;
+                ZObject helper = null;
+                double best = 0;
+                foreach (var unit in units)
+                {
+                    if (!unit.IsRobot || !unit.CanAttack() || unit.Waypoints.Count != 1 ||
+                        support + EnemyCombatValue(unit) < pressure ||
+                        !RushAvailable(unit) || formationOf.ContainsKey(unit)) continue;
+                    var flag = world.Get(unit.Waypoints[0].refId);
+                    if (flag == null || flag.Owner != Team.Neutral || double.IsFinite(RushDeadline(flag)) ||
+                        !rushTerritories.TryGetValue(flag.Id, out var zone) || zone != RushTerritory.Dedicated ||
+                        ZAiGeometry.Distance(flag, target) < 480 || ZAiGeometry.Distance(unit, flag) < 240) continue;
+                    // Approach firing range without leaving mutual support of the forward crew.
+                    double offset = Math.Max(post.WidthPix + 16, gap - unit.AttackRadius + 16);
+                    double fraction = Math.Min(.5, Math.Min(FormationRadius, offset) / gap);
+                    int x = post.CenterX + (int)Math.Round((target.CenterX - post.CenterX) * fraction);
+                    int y = post.CenterY + (int)Math.Round((target.CenterY - post.CenterY) * fraction);
+                    double eta = SalvageTravel(unit, x, y, before: by);
+                    if (eta > by || ThreatAlongMove(unit, x, y, considerLethalRisk: true) != null)
+                        continue;
+                    double returnTrip = Math.Sqrt(ZAiGeometry.DistanceSquared(flag, x, y)) /
+                        (RushSpeed(unit) * ZConst.ROAD_SPEED);
+                    if (RushClaimTime(unit, flag, by) + returnTrip <= by) continue;
+                    double score = EnemyCombatValue(unit) / (eta + 1);
+                    if (score > best) { best = score; helper = unit; screenX = x; screenY = y; }
+                }
+                if (helper != null && orders.SendDetour(helper, ZWaypoint.Move(screenX, screenY),
+                    true, "Reinforce the front before hostile squads converge"))
+                {
+                    openingSupport[target.Id] = helper;
+                    return;
+                }
+            }
         }
 
         void PlanDecisiveRushInterception()

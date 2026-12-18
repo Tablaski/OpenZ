@@ -1,6 +1,7 @@
 # Experimental Player Balancing
 
-Off by default. The authoritative world surveys equipment once after spawning armies.
+On by default in Skirmish, Multiplayer and Solo with AI 2026. Solo with AI 1996 defaults to off.
+Saved choices take priority. The authoritative world surveys equipment once after spawning armies.
 No inference service, per-tick work, new network messages or changes to grid files.
 Unit restrictions, custom armies and overrides still apply.
 

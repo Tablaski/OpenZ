@@ -42,6 +42,17 @@ namespace OpenZ.Sim
             nextSiegeReview = world.Time + 1;
             siegeCrew.Clear();
             ReviewSiegeProgress();
+            // A routine regroup must not displace a live suppression order on the next review.
+            if (world.UseAi2026TacticalGroups && WinningEndgame && AllFlagsControlled && !EmergencyAtHome)
+                foreach (var unit in units)
+                    if (unit.PathMode == WpMode.Attack && unit.Waypoints.Count != 0 &&
+                        world.Get(unit.Waypoints[0].refId) is { Kind: ZKind.Cannon } gun && Alive(gun) &&
+                        enemies.Contains(gun) && !WithdrawalInProgress(unit) && unit.CanAttackObject(gun) &&
+                        SafeShot(unit, gun) && !unit.PathUnreachable(gun))
+                    {
+                        orders.Reserve(unit.Id);
+                        siegeCrew.Add(unit);
+                    }
 
             ZObject target = null, targetFort = null, assemblyFort = null;
             double best = double.PositiveInfinity;
@@ -85,7 +96,10 @@ namespace OpenZ.Sim
                         extendedApproach: true, wholeArmy: wholeArmy);
                     AssignSiegeFire(assemblyFort, assemblyFort, siegeFire);
                 }
-                if (siegeCrew.Count != 0 && !wholeArmy) AssignCoveredTurretApproach(assemblyFort);
+                // Controlling the last flag should not remove a safe way to silence a gate turret.
+                if (siegeCrew.Count != 0 || wholeArmy) AssignCoveredTurretApproach(assemblyFort);
+                if (wholeArmy && world.UseAi2026TacticalGroups && !sight.HasLimitedInformation)
+                    TryGateVolley(assemblyFort);
                 AssembleSiege(assemblyFort);
             }
             siegeTarget = siegeCrew.Count != 0 ? target : null;
@@ -142,6 +156,44 @@ namespace OpenZ.Sim
                     ++mobileDefenders > 1) return false;
             }
             return true;
+        }
+
+        // Against an isolated fort, commit a group when no lone shooter can
+        // finish a turret. This estimates firepower, not simultaneous arrival.
+        void TryGateVolley(ZObject fort)
+        {
+            if (!fort.GetCreationMovePoint(out int gx, out int gy)) return;
+            foreach (var gun in enemies)
+            {
+                if (gun.Kind != ZKind.Cannon || !world.AreAllied(gun.Owner, fort.Owner) ||
+                    !GuardsGate(gun, fort, gx, gy) || synchronizedAttacks.Exists(a => a.Target == gun)) continue;
+                formationOrders.Clear();
+                double volley = 0, largest = 0;
+                foreach (var unit in units)
+                {
+                    if (unit.IsMinion || !unit.CanMove || !AvailableGroupShooter(unit, gun) ||
+                        hitAndRunAssignments.ContainsKey(unit.Id) ||
+                        synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit)) ||
+                        ZAiGeometry.Distance(unit, gun) > unit.RangeTo(gun) + GroupAttackHorizon * unit.AiTravelSpeed) continue;
+                    var (x, y) = unit.WithinAttackRadius(gun) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, gun);
+                    var route = ObjectiveRoute(unit, x, y);
+                    if (route == null || route.Count == 0 || route[route.Count - 1].Time > GroupAttackHorizon ||
+                        world.EngageBarrierBetween(x, y, gun.CenterX, gun.CenterY) ||
+                        unit.LosActive && !world.Sight.Clear(x, y, 0, gun.CenterX, gun.CenterY, world.Sight.ExemptOf(gun))) continue;
+                    formationOrders.Add((unit, new ZWaypoint { mode = WpMode.Attack, refId = gun.Id,
+                        x = gun.CenterX, y = gun.CenterY, attackTo = true }));
+                    double shot = ExpectedCombatFirepower(unit, gun) * unit.AttackSpeed;
+                    volley += shot;
+                    largest = Math.Max(largest, shot);
+                    if (formationOrders.Count >= 2 * MaxGroupUnits) break;
+                }
+                // Retain a reserve and enough fire to finish even if the strongest lane is lost.
+                if (formationOrders.Count < MaxGroupUnits || units.Count < 2 * formationOrders.Count ||
+                    volley - largest < gun.Health) continue;
+                if (!SendFormationOrders("Focus siege fire on a gate turret", objective: gun)) continue;
+                foreach (var (member, _) in formationOrders) siegeCrew.Add(member);
+                return;
+            }
         }
 
         void AssignCoveredTurretApproach(ZObject fort)

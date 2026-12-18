@@ -28,7 +28,7 @@ namespace OpenZ.Multiplayer
         readonly OzPortfolioMap[] portfolioDraw = new OzPortfolioMap[5];
         readonly float[] portfolioLandedAt = new float[5];
         Texture2D[] portfolioReelFrames;
-        const float PortfolioDrawTimeoutSeconds = 25;
+        const string ReelTimeout = "Time ran out. Hold your favorites and spin again for the remaining maps.";
         readonly string[] portfolioErrors = new string[5];
         PortfolioPage portfolioPage, portfolioObserveBack;
         OzPortfolioKit.Preview portfolioObserver, portfolioBuildingView;
@@ -420,27 +420,21 @@ namespace OpenZ.Multiplayer
             var stop = cancellation.Token;
             var tasks = rolling.Select(slot => Task.Run(() =>
             {
-                try { return (Map: OzPortfolioGenerator.GenerateDraw(seed, slot, settings, stop), Error: (string)null); }
+                try { return (Map: OzPortfolioGenerator.GenerateDraw(seed, slot, settings, stop, keepSearching: true), Error: (string)null); }
                 catch (OperationCanceledException) { return (Map: (OzPortfolioMap)null, Error: "Draw cancelled."); }
                 catch (Exception error) { return (Map: (OzPortfolioMap)null, Error: error.Message); }
             })).ToArray();
             float nextTick = portfolioRollStart + .12f;
-            float nextStopAt = portfolioRollStart + 1.05f;
-            const float reelStopInterval = .42f;
+            float deadline = portfolioRollStart + 90f;
             int remaining = rolling.Count;
-            bool timedOut = false;
             while (remaining > 0)
             {
                 float now = Time.unscaledTime;
-                if (!stop.IsCancellationRequested && now >= portfolioRollStart + PortfolioDrawTimeoutSeconds)
-                {
-                    timedOut = true;
-                    cancellation.Cancel();
-                }
-                bool cancelledByPlayer = stop.IsCancellationRequested && !timedOut;
+                bool timedOut = !stop.IsCancellationRequested && now >= deadline;
+                if (timedOut) cancellation.Cancel();
+                bool landed = false;
                 for (int i = 0; i < rolling.Count; i++)
                 {
-                    if (!cancelledByPlayer && now < nextStopAt) break;
                     var task = tasks[i];
                     if (task == null) continue;
                     if (!stop.IsCancellationRequested && !task.IsCompleted) continue;
@@ -452,14 +446,20 @@ namespace OpenZ.Multiplayer
                         portfolioErrors[slot] = result.Error;
                         if (result.Map != null) portfolioLandedAt[slot] = now;
                     }
-                    else portfolioErrors[slot] = timedOut
-                        ? "Search timed out. Spin again for a new seed, or edit the setup."
-                        : "Draw cancelled.";
+                    else if (timedOut)
+                    {
+                        portfolioErrors[slot] = ReelTimeout;
+                        portfolioLandedAt[slot] = now;
+                    }
+                    else portfolioErrors[slot] = "Draw cancelled.";
                     tasks[i] = null;
                     remaining--;
-                    nextStopAt = now + reelStopInterval;
+                    landed = true;
+                }
+                if (landed)
+                {
                     nextTick = now + .10f;
-                    if (page == Page.Portfolio && portfolioPage == PortfolioPage.Draw && !stop.IsCancellationRequested)
+                    if (page == Page.Portfolio && portfolioPage == PortfolioPage.Draw && (timedOut || !stop.IsCancellationRequested))
                         PlayPortfolioSound(PortfolioSound.ReelStop);
                     PortfolioRefresh();
                 }
@@ -531,7 +531,25 @@ namespace OpenZ.Multiplayer
                     }
                     Label(card, "DRAWING", 19, captionY, 286, 17, OzUi.Muted);
                 }
-                else Label(card, portfolioErrors[i] == "Draw cancelled." ? "CANCELLED" : "NO VALID MAP", 19, captionY, 286, 18, OzUi.Muted);
+                else if (portfolioErrors[i] == ReelTimeout)
+                {
+                    var symbol = Hud.Node("Respin symbol", reel).TL(0, 0, reelWidth, reelHeight);
+                    var portrait = OzZodLoadingArt.Load(true);
+                    if (portrait) OzZodLoadingArt.AddFitted(Hud.Node("Portrait area", symbol).TL(8, 6, 278, 216), portrait);
+                    var band = Hud.Node("Respin band", symbol).TL(24, 228, 246, 89);
+                    ReelLine(band, "Gold rim", 0, 0, 246, 89, OzUi.Amber);
+                    ReelLine(band, "Red enamel", 4, 4, 238, 81, new Color(.55f, .09f, .08f));
+                    for (int bulb = 0; bulb < 10; bulb++)
+                    {
+                        ReelLine(band, "Upper light", 12 + bulb * 24, 11, 6, 6, OzUi.Amber);
+                        ReelLine(band, "Lower light", 12 + bulb * 24, 72, 6, 6, OzUi.Amber);
+                    }
+                    Hud.Label(band, "Respin", "RE-SPIN", 34, Color.white).FillParent(OzH.C);
+                    if (Time.unscaledTime - portfolioLandedAt[i] < .24f)
+                        symbol.gameObject.AddComponent<PortfolioReelLanding>().Launch(symbol, portfolioLandedAt[i]);
+                    Label(card, "TIME OUT", 19, captionY, 286, 18, OzUi.Amber);
+                }
+                else Label(card, portfolioErrors[i] == "Draw cancelled." ? "CANCELLED" : "DRAW ERROR", 19, captionY, 286, 18, OzUi.Muted);
                 const int holdWidth = 122;
                 PortfolioButton(panel, held ? "HELD" : "HOLD", x, cardY + cardHeight + 10, holdWidth, () =>
                 {

@@ -166,7 +166,7 @@ namespace OpenZ.Replay
         {
             string[] paragraphs =
             {
-                $"Debug automatically sends the recorded match to ValKognito from the main menu, even without a report. You can review the last {DebugCapture.WindowSeconds} seconds locally at one frame per second. Each marked frame adds one screenshot to the report.",
+                $"Debug automatically sends the recorded match to ValKognito from local menus when multiplayer is idle, even without a report. You can review the last {DebugCapture.WindowSeconds} seconds locally at one frame per second. Each marked frame adds one screenshot to the report.",
                 "When you spot a bug, press Tab twice quickly to pause and open a report. Highlight the relevant units and areas and describe what happened so the reviewer knows where to look and what to check.",
                 "Submitting saves a separate ZIP with your notes and screenshots. The full match is saved once when recording ends. Both are queued for delivery.\n\n" + DebugDirectory,
                 "Click DEBUG MODE to stop and save the current recording. Turning it on again starts a new recording.",
@@ -375,7 +375,7 @@ namespace OpenZ.Replay
             new GUIContent("Double-click an area's number to remove it."),
             new GUIContent("Shift-click to add or remove a unit in the selection.")
         };
-        static readonly GUIContent ReportDelivery = new GUIContent("Sent to ValKognito from the main menu.");
+        static readonly GUIContent ReportDelivery = new GUIContent("Sent to ValKognito from local menus.");
         static readonly GUIContent ReportDiscussionText = new GUIContent(ReportDiscussion);
 
         void ReportPanel()
@@ -461,7 +461,7 @@ namespace OpenZ.Replay
             if (HelpButton(new Rect(x, submitY, footerWidth, actionHeight), "CANCEL", "Discard this draft and return to the match. You can also press Tab twice quickly.") && !keyboardEvent)
                 Close(true);
             if (HelpButton(new Rect(x + footerWidth + 8, submitY, footerWidth, actionHeight), "SUBMIT REPORT",
-                "Resume the match now. Keep the ZIP locally and automatically send it to ValKognito from the main menu.", primaryButton) && !keyboardEvent)
+                "Resume the match now. Save the ZIP locally and send it to ValKognito from a local menu when multiplayer is idle.", primaryButton) && !keyboardEvent)
                 SubmitReport();
             GUI.Label(new Rect(x, discussionY, width, discussionHeight), ReportDiscussionText, label);
             GUI.enabled = true;

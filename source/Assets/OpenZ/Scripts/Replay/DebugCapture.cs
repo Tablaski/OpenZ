@@ -775,11 +775,21 @@ namespace OpenZ.Replay
             return FramesInMemory[lo];
         }
 
-        internal Task<string> Save(string directory, DebugReport report, byte[] incidentImage = null)
+        internal Task<string> Save(string directory, DebugReport report, byte[] incidentImage = null, bool preferLiveIncident = false)
         {
             report.recordingId = RecordingId;
             report.aiGroups = At(report.triggerTick).aiGroups;
-            report.screenshots = Screenshots.ToArray();
+            bool useLiveIncident = incidentImage?.Length > 0 &&
+                (preferLiveIncident || !Screenshots.Any(shot => shot.tick == report.triggerTick));
+            var screenshots = new List<DebugScreenshot>(Screenshots);
+            foreach (var shot in screenshots)
+                shot.file = !useLiveIncident && shot.tick == report.triggerTick ? "incident.jpg" : $"highlight-{shot.tick:D10}.jpg";
+            if (useLiveIncident)
+                screenshots.Insert(0, new DebugScreenshot {
+                    tick = report.triggerTick, file = "incident.jpg", jpeg = incidentImage,
+                    cameraPosition = report.cameraPosition, cameraRotation = report.cameraRotation, cameraFov = report.cameraFov
+                });
+            report.screenshots = screenshots.ToArray();
             return Task.Run(() =>
             {
                 Directory.CreateDirectory(directory);
@@ -790,13 +800,7 @@ namespace OpenZ.Replay
                     using (var stream = new FileStream(partial, FileMode.CreateNew))
                     using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
-                        foreach (var shot in report.screenshots)
-                        {
-                            shot.file = shot.tick == report.triggerTick ? "incident.jpg" : $"highlight-{shot.tick:D10}.jpg";
-                            WriteImage(zip, shot.file, shot.jpeg);
-                        }
-                        if (incidentImage?.Length > 0 && !Screenshots.Any(shot => shot.tick == report.triggerTick))
-                            WriteImage(zip, "incident.jpg", incidentImage);
+                        foreach (var shot in report.screenshots) WriteImage(zip, shot.file, shot.jpeg);
                         Write(zip, "report.json", JsonUtility.ToJson(report));
                     }
                     File.Move(partial, path);

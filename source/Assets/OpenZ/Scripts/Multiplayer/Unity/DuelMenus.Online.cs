@@ -820,14 +820,19 @@ namespace OpenZ.Multiplayer
                 bool current = inMatch && map.Id == R.Game.level;
                 var card = Button(panel, current ? map.Name + " (CURRENT MAP)" : map.Name, 24 + i % 3 * 520, 173 + i / 3 * 316, 510,
                     () => { PauseHostSetup(); onlineProposedMap = map.Id; dirty = true; }, map.Id == onlineProposedMap, !current, height: 304);
+                if (!reference)
+                    Hud.Chip(card, "Player count", new OzRect(10, 8, 94, 24),
+                        $"{onlineMapSize} PLAYERS", OzUi.GM950, OzUi.Ink, 13, .12f);
                 var texture = saved ? PortfolioCandidateImage(OzPortfolioLibrary.Find(map.Id)) : SkirmishMinimap(map);
                 if (texture)
                 {
                     var image = Hud.Node("Complete minimap", card).gameObject.AddComponent<RawImage>();
                     image.texture = texture;
-                    float scale = Mathf.Min(470f / texture.width, 260f / texture.height);
+                    float previewTop = reference ? 8 : 36;
+                    float previewHeight = 268 - previewTop;
+                    float scale = Mathf.Min(470f / texture.width, previewHeight / texture.height);
                     float w = texture.width * scale, h = texture.height * scale;
-                    image.rectTransform.TL((510 - w) / 2, 8 + (260 - h) / 2, w, h);
+                    image.rectTransform.TL((510 - w) / 2, previewTop + (previewHeight - h) / 2, w, h);
                     image.raycastTarget = false;
                     if (inMatch && !map.IsOfficial) OzAiMapBadge.Stamp(image.rectTransform, w);
                 }

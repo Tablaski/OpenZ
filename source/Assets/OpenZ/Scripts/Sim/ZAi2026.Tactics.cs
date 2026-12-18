@@ -34,8 +34,9 @@ namespace OpenZ.Sim
             }
         }
 
-        bool UnderActiveFire(ZObject unit)
+        bool UnderActiveFire(ZObject unit, ZObject recedingShooter = null)
         {
+            if (recedingShooter != null && !BreakingPursuit(unit, recedingShooter)) recedingShooter = null;
             double now = world.Time;
             if (HitRecently(unit)) return true;
             foreach (var member in unit.Minions)
@@ -45,7 +46,7 @@ namespace OpenZ.Sim
                 var shot = world.Events[i];
                 if (shot.type is ZEventType.Hitscan or ZEventType.DriverShot or ZEventType.MechHandGun &&
                     world.Get(shot.otherId) is ZObject target && (target.Leader ?? target) == unit &&
-                    world.Get(shot.objId) is ZObject shooter && !world.AreAllied(unit.Owner, shooter.Owner)) return true;
+                    world.Get(shot.objId) is ZObject shooter && shooter != recedingShooter && !world.AreAllied(unit.Owner, shooter.Owner)) return true;
             }
             foreach (var shot in world.PendingMissiles)
                 if (AimedAtSquad(shot)) return true;
@@ -55,13 +56,14 @@ namespace OpenZ.Sim
 
             bool HitRecently(ZObject member) =>
                 now - member.LastEnemyHit <= 2 && (member.LastEnemyDamageAt != member.LastEnemyHit ||
-                    !ConfirmedDeadShooter(member.LastEnemyDamageSource)) ||
-                now - member.LastEnemyDamageAt <= 2 && !ConfirmedDeadShooter(member.LastEnemyDamageSource) ||
-                now - member.IncomingAt <= 2 && !ConfirmedDeadShooter(member.IncomingShooterId);
-            bool ConfirmedDeadShooter(int id) => world.GetAny(id) is ZObject shooter && !Alive(shooter) &&
+                    !ExemptShooter(member.LastEnemyDamageSource)) ||
+                now - member.LastEnemyDamageAt <= 2 && !ExemptShooter(member.LastEnemyDamageSource) ||
+                now - member.IncomingAt <= 2 && !ExemptShooter(member.IncomingShooterId);
+            bool ExemptShooter(int id) => recedingShooter?.Id == id ||
+                world.GetAny(id) is ZObject shooter && !Alive(shooter) &&
                 sight.CanSee(shooter.CenterX, shooter.CenterY, shooter.IsMobile);
             bool AimedAtSquad(ZMissile shot) => !shot.debris && shot.team != Team.Neutral &&
-                !world.AreAllied(unit.Owner, shot.team) && shot.targetId >= 0 &&
+                !world.AreAllied(unit.Owner, shot.team) && shot.attackerId != recedingShooter?.Id && shot.targetId >= 0 &&
                 world.Get(shot.targetId) is ZObject target && (target.Leader ?? target) == unit;
         }
 
@@ -76,7 +78,7 @@ namespace OpenZ.Sim
                     finishedWithdrawalMoves.Add(unit);
                     continue;
                 }
-                if (!UnderActiveFire(unit)) continue;
+                if (!UnderActiveFire(unit, retreat.Threat)) continue;
                 if (!AbortWithdrawalUnderFire(unit, retreat.Threat)) continue;
                 finishedWithdrawalMoves.Add(unit);
             }
@@ -672,6 +674,7 @@ namespace OpenZ.Sim
         bool CanCommitAttack(ZObject unit, ZObject target, double exchange)
         {
             using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiDuels);
+            if (AvoidKnownKite(unit, target)) return false;
             bool control = double.IsFinite(StandoffControlTime(unit, target));
             if (!control && IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target)) return false;
             if (!control && level >= ZBotDifficulty.Skilled && target.IsUnit && !unit.WithinAttackRadius(target) &&
@@ -919,14 +922,17 @@ namespace OpenZ.Sim
             bool anticipate = false, bool urgentExit = false)
         {
             if (HasImmediateFinishingShot(unit, threat)) return StandAndFight(unit, threat, urgent: true);
-            if (UnderActiveFire(unit))
+            if (UnderActiveFire(unit, threat))
                 return unit.WithinAttackRadius(threat) && FightInsteadOfFleeing(unit, threat);
             bool close = ZAiGeometry.Distance(unit, threat) <= threat.RangeTo(unit) + 36;
             bool lastResort = LastResortWithdrawal(unit, threat);
-            if (!((close || anticipate || lastResort) && tuning.WithdrawalChance > 0 &&
-                TryRetreat(unit, threat, true,
+            bool canWithdraw = (close || anticipate || lastResort) && tuning.WithdrawalChance > 0;
+            bool leaving = canWithdraw && TryRetreat(unit, threat, true,
                     requireEscape: requireEscape && !anticipate, useReference: anticipate || !allowSafeStop && !requireEscape,
-                    anticipate: anticipate, urgentExit: urgentExit)))
+                    anticipate: anticipate, urgentExit: urgentExit);
+            if (!leaving && canWithdraw && urgentExit && BreakingPursuit(unit, threat))
+                leaving = BreakFiringContact(unit, threat);
+            if (!leaving)
             {
                 bool safeStop = allowSafeStop && !threat.WithinAttackRadius(unit);
                 if (lastResort && !safeStop)
@@ -1062,7 +1068,7 @@ namespace OpenZ.Sim
             bool requireEscape = false, bool useReference = false, bool anticipate = false, bool reduceExposure = false,
             bool reloadManeuver = false, bool urgentExit = false)
         {
-            if (!reloadManeuver && (UnderActiveFire(unit) || HasImmediateFinishingShot(unit, threat))) return false;
+            if (!reloadManeuver && (UnderActiveFire(unit, threat) || HasImmediateFinishingShot(unit, threat))) return false;
             bool lastResort = !reloadManeuver && LastResortWithdrawal(unit, threat);
             if (allowCover && !reloadManeuver && !replaceStalled)
             {

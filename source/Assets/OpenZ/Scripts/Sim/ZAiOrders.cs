@@ -210,10 +210,11 @@ namespace OpenZ.Sim
             return true;
         }
 
-        internal bool SendCombatReaction(ZObject unit, ZWaypoint waypoint, string reason, ZObject objective = null)
+        internal bool SendCombatReaction(ZObject unit, ZWaypoint waypoint, string reason, ZObject objective = null,
+            bool approach = false)
         {
             if (!Apply(unit, waypoint, urgent: true, reason: reason, replaceReservation: true, objective: objective,
-                combatMove: objective != null && waypoint.mode == WpMode.Move)) return false;
+                combatMove: !approach && objective != null && waypoint.mode == WpMode.Move)) return false;
             Record();
             return true;
         }
@@ -431,6 +432,11 @@ namespace OpenZ.Sim
                 Objective = objective,
                 Guard = guard
             };
+            // An attack may have only a waypoint target. Keep it through the
+            // approach move so returning fire does not start a new mission.
+            if (mission.Objective == null && objective != null && order.mode == WpMode.Move &&
+                mission.Order.mode is WpMode.Attack or WpMode.Agro && mission.Order.refId == objective.Id)
+                mission.Objective = objective;
             mission.Order = order;
             mission.Applied = unit.Waypoints.Count != 0 ? unit.Waypoints[0] : order;
             mission.Formation = formation;

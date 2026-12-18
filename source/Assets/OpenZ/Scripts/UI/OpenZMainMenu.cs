@@ -103,7 +103,6 @@ namespace OpenZ
         readonly List<Hot> hots = new List<Hot>(); Hot hotOver, hotDown; Vector2 lastMouse; float lastCardClickAt = -10f; int lastCardClick = -1;
 
         // ================================================================== lifecycle
-        System.Threading.CancellationTokenSource debugReportDelivery;
         void Awake()
         {
             Time.timeScale = 1f;                                                                            // the pause menu may have left it at 0
@@ -123,13 +122,6 @@ namespace OpenZ
 
         void Start()
         {
-            if (!Application.isBatchMode)
-            {
-                string directory = Replay.DebugSession.DebugDirectory;
-                debugReportDelivery = new System.Threading.CancellationTokenSource();
-                var token = debugReportDelivery.Token;
-                _ = System.Threading.Tasks.Task.Run(() => Replay.DebugReportDelivery.SendPending(directory, token));
-            }
             Cursor.visible = true; Cursor.lockState = CursorLockMode.None;
             OzKit.SetCursor("arrow");
             float t0 = Time.realtimeSinceStartup;
@@ -151,8 +143,6 @@ namespace OpenZ
 
         void OnDestroy()
         {
-            debugReportDelivery?.Cancel();
-            debugReportDelivery?.Dispose();
             ReleaseCampaignPreviews();
             PlayerPrefs.Save();
         }
@@ -895,7 +885,7 @@ namespace OpenZ
         {
             var d = OpenZDifficulty.Level;
             RefreshAiDifficulty(cpuGeneration, cpuHint, cpuModern, cpuEasy, cpuMedium, cpuNormal, cpuMayhem);
-            RefreshHeadStart(d);                                                                             // menu_exe_v1: its own switch on every difficulty, both maps
+            RefreshHeadStart();
             RefreshDeployConsole(d);                                                                         // K347: the deploy bar: the card, the SHUTTLE slot (level 16; locked on HARD), the slide, the tooltips
             if (shownDeployCard != focusCard) { shownDeployCard = focusCard; if (deployBtn.Label != null) deployBtn.Label.Set("DEPLOY · " + levels[focusCard].Name); objLine.Set(TeamColors.Words(levels[focusCard].Objective)); }
             if (deployFocus.enabled) deployFocus.color = OzUi.A(Color.white, kbMode && view == View.Select ? 0.55f + 0.45f * Mathf.Sin(OzMotion.Now * 4f) * (OzMotion.Reduced ? 0f : 1f) : 0f);
@@ -905,7 +895,7 @@ namespace OpenZ
         int shownDeployCard = -1;
         void ToggleHeadStart()
         {
-            if (OpenZDifficulty.Choice == GameDifficulty.Mayhem) { Sfx("ui_disabled"); return; }                // 1.4 mayhem_headstart: locked OFF on MAYHEM (the click and the key H); the saved choice is not changed
+            if (OpenZDifficulty.HeadStartLocked(OpenZDifficulty.Choice, OzAiSoloChoice.Level)) { Sfx("ui_disabled"); return; }
             bool on = !OpenZDifficulty.HeadStartToggle;                                                      // menu_exe_v1: its own switch (every difficulty, both maps)
             OpenZDifficulty.HeadStartToggle = on;                                                            // saved at once
             Sfx(on ? "ui_toggle_on" : "ui_toggle_off");

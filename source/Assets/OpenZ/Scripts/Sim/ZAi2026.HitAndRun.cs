@@ -573,6 +573,134 @@ namespace OpenZ.Sim
             }
         }
 
+        // Only sample visible shooters that have fired on an actual pursuit.
+        readonly Dictionary<ZObject, (ZObject Shooter, double Until)> pursuitShots = new();
+        readonly List<ZObject> reviewedPursuits = new();
+        readonly HashSet<Team> observedKiters = new();
+
+        bool PursuingShooter(ZObject unit, ZObject shooter)
+        {
+            if (unit.WithinAttackRadius(shooter)) return false;
+            if (boostedEngagements.TryGetValue(unit, out var boost) && boost.Target == shooter &&
+                MaintainsDefense(unit, boost.Move)) return true;
+            int index = unit.BehaviorDodging ? 1 : 0;
+            if (unit.Waypoints.Count <= index) return false;
+            var order = unit.Waypoints[index];
+            return order.mode is WpMode.Attack or WpMode.Agro && world.Get(order.refId) is ZObject target &&
+                (target.Leader ?? target) == (shooter.Leader ?? shooter);
+        }
+
+        void ObservePursuitShot(ZObject unit, ZObject shooter)
+        {
+            if (level == ZBotDifficulty.Noob || !shooter.IsMobile || !unit.IsMobile ||
+                !world.IsHumanTeam(shooter.Owner) || world.AreAllied(team, shooter.Owner) ||
+                !PursuingShooter(unit, shooter) || !sight.CanSee(shooter.CenterX, shooter.CenterY)) return;
+            pursuitShots[unit] = (shooter, world.Time + 1.5);
+        }
+
+        void ReviewPursuitShots()
+        {
+            if (pursuitShots.Count == 0) return;
+            reviewedPursuits.Clear();
+            foreach (var (unit, shot) in pursuitShots)
+            {
+                var shooter = shot.Shooter;
+                reviewedPursuits.Add(unit);
+                if (world.Time > shot.Until || !Alive(unit) || unit.Owner != team || !Alive(shooter) ||
+                    !enemies.Contains(shooter) || !PursuingShooter(unit, shooter)) continue;
+                if (!CanPlanUnit(unit) || shooter.BehaviorDodging || !RecedingFrom(unit, shooter))
+                {
+                    reviewedPursuits.RemoveAt(reviewedPursuits.Count - 1);
+                    continue;
+                }
+                if (EmergencyAtHome || HasFireSupport(unit, shooter) || !OpenKitingLane(unit, shooter)) continue;
+                observedKiters.Add(shooter.Owner);
+                if (BackOut(unit, shooter, requireEscape: true, anticipate: true, urgentExit: true) &&
+                    !PursuingShooter(unit, shooter))
+                {
+                    boostedEngagements.Remove(unit);
+                    hitAndRunAssignments.Remove(unit.Id);
+                }
+            }
+            foreach (var unit in reviewedPursuits) pursuitShots.Remove(unit);
+        }
+
+        static bool RecedingFrom(ZObject unit, ZObject shooter)
+        {
+            double dx = shooter.CenterX - unit.CenterX, dy = shooter.CenterY - unit.CenterY;
+            double radial = shooter.Dx * dx + shooter.Dy * dy;
+            return radial > Math.Sqrt(dx * dx + dy * dy) * Math.Max(1, unit.AiTravelSpeed * .65);
+        }
+
+        bool BreakingPursuit(ZObject unit, ZObject shooter) =>
+            observedKiters.Count != 0 && observedKiters.Contains(shooter.Owner) &&
+            (pursuitShots.TryGetValue(unit, out var shot) && shot.Shooter == shooter ||
+             activeWithdrawalMoves.TryGetValue(unit, out var move) && move.Threat == shooter) &&
+            !unit.WithinAttackRadius(shooter) && enemies.Contains(shooter) && RecedingFrom(unit, shooter);
+
+        readonly List<(int X, int Y, double Time)> separationRoute = new();
+
+        // A short separation move can end a chase even if a sustained race would fail.
+        bool BreakFiringContact(ZObject unit, ZObject shooter)
+        {
+            double dx = unit.CenterX - shooter.CenterX, dy = unit.CenterY - shooter.CenterY;
+            double gap = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            double step = Math.Max(32, shooter.RangeTo(unit) + 24 - gap);
+            int x = unit.CenterX + (int)(dx * step / gap), y = unit.CenterY + (int)(dy * step / gap);
+            if (!HasRetreatExit(unit, shooter, x, y)) return false;
+            double turn = RetreatTurnTime(unit, x, y);
+            var route = ObjectiveExposureRoute(unit, x, y);
+            if (route == null || route.Count < 2) return false;
+            double duration = route[route.Count - 1].Time + turn;
+            if (!double.IsFinite(duration) || duration > 8) return false;
+            // Sample turning and driving together so a single reload cannot fire twice.
+            separationRoute.Clear();
+            separationRoute.Add((unit.CenterX, unit.CenterY, 0));
+            foreach (var point in route) separationRoute.Add((point.X, point.Y, point.Time + turn));
+            double damage = EvaluateRouteDamage(unit, x, y, duration, false, out _, out _, route: separationRoute) +
+                IncomingEscapeBlast(world.PendingMissiles, unit, x, y, duration) +
+                IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, duration);
+            if (damage * 1.3 >= unit.Health ||
+                !orders.SendWithdrawal(unit, ZWaypoint.Move(x, y), true, "Break pursuit outside return range")) return false;
+            TrackWithdrawalMove(unit, shooter);
+            unit.Disengage();
+            foreach (var member in unit.Minions) member.Disengage();
+            return true;
+        }
+
+        // Extrapolate visible motion only. A blocked lane or a closing shot keeps the attack live.
+        bool OpenKitingLane(ZObject unit, ZObject target)
+        {
+            const double seconds = 3;
+            double dx = target.CenterX - unit.CenterX, dy = target.CenterY - unit.CenterY;
+            double gap = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            double vx = target.IsMoving ? target.Dx : target.AiTravelSpeed * dx / gap;
+            double vy = target.IsMoving ? target.Dy : target.AiTravelSpeed * dy / gap;
+            double closure = unit.AiTravelSpeed - (dx * vx + dy * vy) / gap;
+            if (gap - unit.RangeTo(target) <= seconds * closure) return false;
+            int x = target.CenterX + (int)(vx * seconds), y = target.CenterY + (int)(vy * seconds);
+            return x >= 0 && y >= 0 && x < world.Map.width * 16 && y < world.Map.height * 16 &&
+                world.Path.TilePassable(x >> 4, y >> 4, target.IsRobot) &&
+                !world.EngageBarrierBetween(target.CenterX, target.CenterY, x, y);
+        }
+
+        bool AvoidKnownKite(ZObject unit, ZObject target)
+        {
+            if (level < ZBotDifficulty.Skilled || observedKiters.Count == 0 || !observedKiters.Contains(target.Owner) ||
+                EmergencyAtHome || !CanUseCombatTables || !target.IsMobile || target.Stunned ||
+                !target.CanAttackObject(unit) || unit.WithinAttackRadius(target) ||
+                target.RangeTo(unit) <= unit.RangeTo(target) || !MatchesFreshReference(unit) || !MatchesFreshReference(target))
+                return false;
+            int terrain = ReferenceTerrain(unit, target, target.CenterX, target.CenterY);
+            if (terrain < 0) return false;
+            int result = ZAi2026CombatTables.Solo(terrain, DuelUnitIndex(target), DuelUnitIndex(unit), true);
+            if (result == ZAi2026CombatTables.Missing || (result & 15) < CombatReferenceBand ||
+                HasFireSupport(unit, target) || HasImmediateFinishingShot(unit, target)) return false;
+            if (target.IsMoving && !RecedingFrom(unit, target) || !OpenKitingLane(unit, target)) return false;
+            int escape = EscapeReference(unit, target);
+            return escape == ZAi2026CombatTables.Missing || escape < CombatReferenceBand || RecedingFrom(unit, target);
+        }
+
         void ReactToStandoffShots(int firstEvent)
         {
             if (home == null) return;
@@ -588,6 +716,7 @@ namespace OpenZ.Sim
                 if (target == null) continue;
                 if (shooter.Owner != team)
                 {
+                    if (target.Owner == team) ObservePursuitShot(target.Leader ?? target, shooter);
                     if (world.MoveSpeed1996 && level == ZBotDifficulty.Zod && target.Owner == team)
                         TryBoostedEngagement(target.Leader ?? target, shooter);
                     continue;
@@ -622,7 +751,8 @@ namespace OpenZ.Sim
 
             var (x, y) = FiringApproach(unit, attacker);
             if (!double.IsFinite(SalvageTravel(unit, x, y))) return;
-            if (orders.SendCombatReaction(unit, ZWaypoint.Move(x, y), "Close on the longer-range attacker under 1996 boost"))
+            if (orders.SendCombatReaction(unit, ZWaypoint.Move(x, y),
+                "Close on the longer-range attacker under 1996 boost", attacker, approach: true))
                 boostedEngagements[unit] = (attacker, unit.Waypoints[0]);
         }
 
@@ -649,7 +779,7 @@ namespace OpenZ.Sim
                 if (!unit.CanOverwriteWP() || unit.Stunned) continue;
                 if (orders.SendCombatReaction(unit, new ZWaypoint
                     { mode = WpMode.Attack, refId = target.Id, x = target.CenterX, y = target.CenterY },
-                    "Resume the attack after the boosted approach")) completedBoostedEngagements.Add(unit);
+                    "Resume the attack after the boosted approach", target)) completedBoostedEngagements.Add(unit);
             }
             foreach (var unit in completedBoostedEngagements) boostedEngagements.Remove(unit);
         }

@@ -407,10 +407,11 @@ namespace OpenZ
             // the scores popup's replay, a test start): ShownDifficulty is MAYHEM for a MAYHEM match. The rules only get the vehicles or not (Sim untouched).
             // duel no solo starting army
             SoloHeadStartSelected = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && OpenZDifficulty.HeadStartToggle;
-            bool headStartNow = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && OpenZDifficulty.HeadStartFor(ShownDifficulty); HeadStartMade = 0;
-            HeadStartRefusedMayhem = IsMayhem && OpenZDifficulty.HeadStartToggle && !(blueBot && redBot);
+            HeadStartMade = 0;
+            HeadStartRefusedMayhem = SoloHeadStartSelected && !(blueBot && redBot) &&
+                OpenZDifficulty.HeadStartLocked(ShownDifficulty, SoloAi2026);
             if (HeadStartRefusedMayhem) Debug.Log($"[ZGame] head start: none on MAYHEM ({level}; the saved HEAD START ON is kept for the other difficulties)");
-            if (!(blueBot && redBot) && headStartNow)
+            if (!(blueBot && redBot) && SoloHeadStartSelected && !HeadStartRefusedMayhem)
             {
                 var types = ZWorld.SelectHeadStart(OpenZDifficulty.HeadStartDefaults(level), World.DuelAllowsUnit);
                 if (types.Length > 0)
@@ -439,9 +440,10 @@ namespace OpenZ
             }
             World.EvilLastDefenseTeam = World.EvilFortDefenseEnabled && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
             Debug.Log($"[OpenZ] EvilZod (DV165): retry after a defeat {(ezRetry ? "yes" : "no")}, blue's last defense {(World.EvilLastDefenseTeam == Team.Blue ? "watched from 10:00" : "off")}");
-            SoloPlayerBalancingApplied = OzBattleOptions.SoloPlayerBalancing &&
+            SoloPlayerBalancingApplied = (skirmish ? PlayerPrefs.GetInt(OzBattleOptions.SkirmishPlayerBalancingKey, 1) != 0 :
+                OzBattleOptions.SoloPlayerBalancing) &&
                 !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
-                (skirmish || skirmishMap?.Solo == true || ZAiDifficulty.IsModern(SoloAi2026));
+                (skirmish || skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level));
             if (SoloPlayerBalancingApplied)
             {
                 World.LimitModernBotStartingUnits();

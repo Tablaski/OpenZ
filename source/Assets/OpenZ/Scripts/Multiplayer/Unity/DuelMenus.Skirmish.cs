@@ -75,7 +75,7 @@ namespace OpenZ.Multiplayer
                 initialRules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey);
                 initialRules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, 0) != 0;
                 initialRules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
-                initialRules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.SkirmishPlayerBalancingKey, 0) != 0;
+                initialRules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.SkirmishPlayerBalancingKey, 1) != 0;
                 if (initialRules.DisableMoveSpeed1996 || initialRules.OpenZFortDefense || initialRules.ReplaceFortTurrets ||
                     initialRules.HowitzerUnprecision != HowitzerSpread.Off || initialRules.PlayerBalancingEnabled)
                     localSkirmish.SetRules(LocalSkirmishHost, initialRules);

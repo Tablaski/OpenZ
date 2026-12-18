@@ -61,11 +61,21 @@ namespace OpenZ
         internal readonly HudButton save, load, share, help, menu, reset;
         readonly Image[] menuEdge;
         Plan plan; bool menuHover = true;
+        Replay.DebugUploadIndicator debugUploadIndicator;
+        float uploadWidth;
         internal float H => plan.h;
         internal RectTransform Root => root;
         /// <summary>1.5 kit fps_chip_place_r3: the bar's empty stretch, from the crumb's end + Gap to RESET STATS - Gap (canvas units, top-left
         /// origin, the bar's height without its bottom line): the FPS chip's place in the editor (View/OzQuality.cs OzFpsChip.EditorSpot).</summary>
-        internal Rect FreeStretch => FreeOf(plan);
+        internal Rect FreeStretch
+        {
+            get
+            {
+                var free = FreeOf(plan);
+                free.xMin += uploadWidth;
+                return free;
+            }
+        }
         /// <summary>FreeStretch of a plan (pure: the chip's plan check runs it at every size, UI/OzFpsChipProof.cs).</summary>
         internal static Rect FreeOf(Plan p) { float x0 = p.crumbX + p.crumbW + Gap, x1 = p.reset.x - Gap; return new Rect(x0, 0f, Mathf.Max(0f, x1 - x0), Mathf.Max(0f, p.h - 1f)); }
 
@@ -110,6 +120,7 @@ namespace OpenZ
         /// <summary>Per frame: the hover looks the kit buttons do not have (INK label on hover; MAIN MENU's amber outline).</summary>
         internal void Tick()
         {
+            UpdateDebugUploadIndicator();
             OzUeShell.HoverInk(reset); OzUeShell.HoverInk(save); OzUeShell.HoverInk(load); OzUeShell.HoverInk(help); OzUeShell.HoverInk(menu);
             bool h = menu.Hovered && menu.Interactable;
             if (h != menuHover)
@@ -117,6 +128,27 @@ namespace OpenZ
                 menuHover = h;
                 foreach (var e in menuEdge) e.color = h ? (Color)OzUi.Amber : OzUi.GM500;
             }
+        }
+
+        void UpdateDebugUploadIndicator()
+        {
+            var progress = Replay.DebugReportDelivery.Progress;
+            uploadWidth = 0f;
+            if (progress.total == 0)
+            {
+                debugUploadIndicator?.Show(default);
+                return;
+            }
+            debugUploadIndicator ??= new Replay.DebugUploadIndicator(root);
+            var free = FreeOf(plan);
+            float scale = Mathf.Min(0.8f, free.height / Replay.DebugUploadIndicator.Height);
+            float width = Replay.DebugUploadIndicator.Width * scale;
+            bool fits = free.width >= width + Gap;
+            float x = fits ? free.xMin + width * 0.5f : plan.cw * 0.34f;
+            float y = fits ? (free.height - Replay.DebugUploadIndicator.Height * scale) * 0.5f : plan.h + Gap;
+            if (fits) uploadWidth = width + Gap;
+            debugUploadIndicator.Place(new Vector2(0f, 1f), new Vector2(x, -y), scale);
+            debugUploadIndicator.Show(progress);
         }
 
         /// <summary>The "?" button's rect on the canvas (the help card opens under it).</summary>

@@ -71,7 +71,8 @@ namespace OpenZ.Sim
             => Generate(seed, settings, stop, fullyRandom, allowFlankOnly, null);
 
         static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop, bool fullyRandom,
-            bool allowFlankOnly, DrawOptions draw, int preferredPlanet = -1, Front preferredFront = Front.Classic)
+            bool allowFlankOnly, DrawOptions draw, int preferredPlanet = -1, Front preferredFront = Front.Classic,
+            bool keepSearching = false)
         {
             var draws = new RandomSeed(seed);
             var rejections = new Dictionary<string, int>();
@@ -80,14 +81,14 @@ namespace OpenZ.Sim
             // Keep their explicit settings and search more candidate foundations.
             int attemptLimit = draw != null ? draw.RequiresIslands || draw.Sectors == 2 ? 4608 : 3072 : fullyRandom ? 384 :
                 settings.size >= 2 && settings.sectors == 2 ? 1200 : settings.planet == 2 ? 576 : 256;
-            for (int attempt = 0; attempt < attemptLimit; attempt++)
+            for (int attempt = 0; keepSearching || attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
                 if (draw != null && attempt % 4 == 0)
                 {
                     // Give the scheduled biome time to satisfy the independent
                     // marsh, road and breach tests before trying a different one.
-                    settings = DrawSettings(draws, draw, attempt < 1280 ? preferredPlanet : -1);
+                    settings = DrawSettings(draws, draw, attempt < 1280 || draw.RequiresIslands ? preferredPlanet : -1);
                     ConfigureFront(settings, draw, attempt < 224 ? preferredFront : (Front)draws.Next(5), draws);
                 }
                 else if (fullyRandom && attempt > 0 && attempt % 8 == 0)
@@ -98,6 +99,7 @@ namespace OpenZ.Sim
                 var grid = layout.Build(allowFlankOnly);
                 if (grid == null)
                 {
+                    if (keepSearching) continue;
                     rejections.TryGetValue(layout.Failure, out int rejected);
                     rejections[layout.Failure] = rejected + 1;
                     continue;

@@ -196,9 +196,19 @@ namespace OpenZ.Multiplayer
             }
             else
             {
-                string key = topic == PortfolioGuide.Size && settings.Planet > 0
-                    ? $"Size-{(choice == 0 ? 2 : choice)}-{Planets[settings.Planet]}"
-                    : $"{topic}-{choice}";
+                string key = $"{topic}-{choice}";
+                if (settings.Planet >= 0 && topic != PortfolioGuide.Planet)
+                {
+                    bool islandExample = topic == PortfolioGuide.Routes && settings.Routes == MainRoutes.IslandLinks ||
+                        topic == PortfolioGuide.Specialty && settings.Feature == Specialty.IslandOutposts;
+                    if (topic == PortfolioGuide.Reference || islandExample && !IslandPlanet(settings.Planet))
+                        key = $"Planet-{settings.Planet + 1}";
+                    else if (settings.Planet > 0 || topic == PortfolioGuide.Bridges)
+                    {
+                        if (topic == PortfolioGuide.Size && choice == 0) key = "Size-2";
+                        key += "-" + Planets[settings.Planet];
+                    }
+                }
                 if (portfolioGuideImageKey != key)
                 {
                     portfolioGuideImageKey = key;

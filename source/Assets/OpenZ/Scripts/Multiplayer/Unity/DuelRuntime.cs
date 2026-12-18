@@ -199,7 +199,7 @@ namespace OpenZ.Multiplayer
         {
             var text = Resources.Load<TextAsset>("OpenZ/Maps/" + map + "_grid");
             if (!text) throw new InvalidOperationException("Mission missing: " + map);
-            return new DuelRules { Map = map, Common = DuelMissionDefaults.Create() };
+            return new DuelRules { Map = map, Common = DuelMissionDefaults.Create(), PlayerBalancingEnabled = true };
         }
         string Fingerprint()
         {
@@ -308,7 +308,7 @@ namespace OpenZ.Multiplayer
                     stored.Map = OzAiMapCatalog.RestoreSelection(stored.Map);
                     var saved = stored.ReadRules();
                     if (!last.Contains("\"PlayerBalancingEnabled\":"))
-                        saved.PlayerBalancingEnabled = saved.HandicapEnabled;
+                        saved.PlayerBalancingEnabled = true;
                     // Versions with the two-state cannon rule persisted it with the opposite polarity.
                     if (!last.Contains("\"OpenZFortDefense\":") && last.Contains("\"DisableFortMegaMortar\":false"))
                         saved.OpenZFortDefense = true;

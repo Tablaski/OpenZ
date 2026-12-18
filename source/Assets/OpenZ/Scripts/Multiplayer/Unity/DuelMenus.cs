@@ -15,7 +15,24 @@ namespace OpenZ.Multiplayer
     public sealed partial class DuelMenus : MonoBehaviour
     {
         enum Page { Entry, Connect, Lobby, Loading, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
-        Page page, builtPage;
+        Page currentPage, builtPage;
+        Page page
+        {
+            get => currentPage;
+            set
+            {
+                currentPage = value;
+                if (!AllowsDebugDelivery(value))
+                {
+                    Replay.DebugReportDelivery.SetMenuAvailable(false);
+                    debugUploadIndicator?.Show(default);
+                }
+            }
+        }
+
+        static bool AllowsDebugDelivery(Page menu) =>
+            menu is Page.Entry or Page.Connect or Page.Skirmish or Page.Portfolio or Page.ReplayLibrary or Page.ReplayViewer;
+        Replay.DebugUploadIndicator debugUploadIndicator;
         bool pauseWasOpen;
         readonly List<(string text, double expires, bool chat)> notices = new List<(string, double, bool)>();
         DuelRuntime R => DuelRuntime.I;
@@ -197,6 +214,14 @@ namespace OpenZ.Multiplayer
                 { CloseBotRename(); return; }
             }
             TickFindPlayers();
+            var scene = SceneManager.GetActiveScene();
+            bool editor = OzUnitEditor.IsPlayground(scene);
+            bool localMenu = AllowsDebugDelivery(page) && (editor || page == Page.ReplayViewer && replayViewer ||
+                scene.name == "MainMenu" && !(originalMenu && originalMenu.IsLoadingSolo));
+            Replay.DebugReportDelivery.SetMenuAvailable(localMenu &&
+                !R.InMatch && !R.Connecting && !R.Connected && R.OnlineRoom == null &&
+                !CheckingFindRelease && !(FindTracksAlerts && FindOnlineConfigured));
+            UpdateDebugUploadIndicator(editor);
             int proposalWait = (int)Math.Ceiling(R.ProposalWait);
             if (proposalWait != lastProposalWait) { lastProposalWait = proposalWait; if (page == Page.Lobby) dirty = true; }
             var nativePause = OpenZHud.I ? OpenZHud.I.Pause : null;
@@ -282,6 +307,17 @@ namespace OpenZ.Multiplayer
             if (OnlineRoomPage) TickOnlinePings();
             HandleGhostKeys();
             TickLobbyFlyby();
+        }
+
+        void UpdateDebugUploadIndicator(bool editor)
+        {
+            var progress = editor ? default : Replay.DebugReportDelivery.Progress;
+            if (progress.total > 0 && debugUploadIndicator == null)
+            {
+                debugUploadIndicator = Replay.DebugUploadIndicator.CreateMenuOverlay(transform);
+                debugUploadIndicator.Place(new Vector2(0.5f, 1f), new Vector2(0f, -22f));
+            }
+            debugUploadIndicator?.Show(progress);
         }
         void Build()
         {
@@ -1581,6 +1617,7 @@ namespace OpenZ.Multiplayer
         }
         void OnDestroy()
         {
+            Replay.DebugReportDelivery.SetMenuAvailable(false);
             RestorePvPViewport();
             ReleasePortfolioViews();
             foreach (var minimap in skirmishGeneratedMinimaps.Values)

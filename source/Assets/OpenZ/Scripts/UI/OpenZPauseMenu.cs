@@ -561,8 +561,9 @@ namespace OpenZ
         }
 
         // duel menu keyboard ownership
-        bool CanOpenFromEscape => !(hud.EndScreen && hud.EndScreen.IsShown) && !(hud.Production && hud.Production.IsOpen) &&
-            !(hud.Rally && hud.Rally.Armed) && hud.input.Placing == null && !hud.ArrangeOwnsEsc;
+        bool CanOpenBattlefieldMenu => !(hud.EndScreen && hud.EndScreen.IsShown) && !(hud.Production && hud.Production.IsOpen) &&
+            !(hud.Rally && hud.Rally.Armed) && !hud.ArrangeOwnsEsc;
+        bool CanOpenFromEscape => CanOpenBattlefieldMenu && hud.input.Placing == null;
 
         bool DuelEscape(Keyboard keyboard, bool enabled)
         {
@@ -621,7 +622,7 @@ namespace OpenZ
             if (IsOpen && showControls && showBuildKeys && !OzConfirm.Blocks && buildKeyOptions?.Capture() == true) esc = false;
             if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
                 Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugPaused) return;
-            if (OpenZ.Replay.DebugSession.For(game)?.HandleTab(!IsOpen && esc && CanOpenFromEscape) == true)
+            if (OpenZ.Replay.DebugSession.For(game)?.HandleTab(!IsOpen && esc && CanOpenBattlefieldMenu) == true)
             {
                 duelEscapeStarted = -1;
                 return;

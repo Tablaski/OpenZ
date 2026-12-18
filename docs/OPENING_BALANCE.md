@@ -56,3 +56,13 @@ seat (100 units per ground tile at grunt speed), the first-arrival margin, weigh
 coverage channels and target IDs with zone indices. Access costs approximate
 seconds by multiplying by 16 and dividing by 100 times the grunt movement speed.
 A blocked route has no finite arrival time. Exclude these files from score analysis.
+
+## Offline atlas
+
+Run `python tools/minimap_balance.py` from the repository root with NumPy and SciPy installed.
+The template embeds the catalogue previews, shortest paths, object coordinates and
+proposals into OpenZ-Player-Balance.html. The offline review examines only additive
+candidates using common-speed squads, indicative ranges and simplified obstacles.
+It does not run C#, model line of sight or predict win rates. No engine output should
+be inferred from its scores. Both planners reject trivial improvements under 5% of
+the paired opening total and guard near-mirrored pickups across the shared threshold.

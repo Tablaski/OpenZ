@@ -136,6 +136,7 @@ namespace OpenZ.Sim
                 return lead <= Math.Max(NeutralStartCostTolerance, first / 8) ? -1 : seat;
             }
 
+            var sharedOpening = new List<ZObject>();
             var local = new List<(ZObject item, int seat, int time, int lead, int[] profile)>();
             var totals = new int[forts.Length];
             foreach (var item in pickups)
@@ -153,7 +154,7 @@ namespace OpenZ.Sim
                         string.Join(",", profile) + "," + terrain.CoveredTargets(item));
                 }
 #endif
-                if (seat < 0) continue;
+                if (seat < 0) { sharedOpening.Add(item); continue; }
                 local.Add((item, seat, time, lead, profile));
                 totals[seat] += OpeningValue(item, profile, time);
             }
@@ -208,6 +209,15 @@ namespace OpenZ.Sim
                         else if (added[seat] >= 2 || totals[from] - totals[seat] <= value / 2 ||
                             unit.WidthPix != 32 || unit.HeightPix != 32 || unit.IsShuttle) continue;
 
+                        // A close race on one side of a near-symmetric layout can put
+                        // its partner just across the ownership threshold. Keep the pair.
+                        if (old == null && (sharedOpening.Any(IsMirror) ||
+                            group.Any(other => other.seat == seat && IsMirror(other.item)))) continue;
+
+                        bool IsMirror(ZObject o) => o.Type == unit.Type && o.Health == unit.Health &&
+                            (FortDistance(mirror.x, mirror.y, o) <= 64 * 64 ||
+                             forts.Length == 2 && FortDistance(Map.WidthPix - unit.CenterX,
+                                 Map.HeightPix - unit.CenterY, o) <= 64 * 64);
                         var role = terrain.Role(unit, unit.CenterX, unit.CenterY, forts[from], gates[from]);
                         int bx = -1, by = -1, gain = 0;
                         // Bounded search. Prefer a verified reflection/rotation; on irregular
@@ -231,7 +241,7 @@ namespace OpenZ.Sim
                             if (terrain.Role(unit, p.x, p.y, forts[seat], gates[seat]) != role) score += 4;
                             int delta = OpeningValue(unit, candidate, p.time) - before;
                             int deficit = totals[from] - totals[seat];
-                            if (delta <= 0 || Math.Abs(deficit - delta) >= Math.Abs(deficit) ||
+                            if (delta <= 0 || deficit - Math.Abs(deficit - delta) < Math.Max(1, (totals[from] + totals[seat]) / 20) ||
                                 score >= penalty || score > 16) continue;
                             bx = p.x; by = p.y; gain = delta; penalty = score;
                             if (p.x == mirror.x && p.y == mirror.y && gap == 0) break;

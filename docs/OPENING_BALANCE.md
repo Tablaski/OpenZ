@@ -49,3 +49,10 @@ bootstrap resamples whole seed blocks. These exploratory intervals are per map,
 without multiple-testing correction. Investigate timeouts and setup cost separately.
 Before enabling by default, repeat with held-out seeds (e.g. start 10001) and Zod,
 inspect individual regressions, and verify team games, replicas and replays.
+
+The companion file ending in .positions.csv records the opening survey once per map,
+before neutral changes. It includes shared or isolated equipment, access costs by
+seat (100 units per ground tile at grunt speed), the first-arrival margin, weighted
+coverage channels and target IDs with zone indices. Access costs approximate
+seconds by multiplying by 16 and dividing by 100 times the grunt movement speed.
+A blocked route has no finite arrival time. Exclude these files from score analysis.

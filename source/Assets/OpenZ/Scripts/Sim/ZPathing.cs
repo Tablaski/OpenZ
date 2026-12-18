@@ -159,7 +159,92 @@ namespace OpenZ.Sim
             catch (Exception e) { Fail(e); }
         }
 
+        // A/B switch for the experimental branch. Keep the original rebuild as the oracle.
+        static readonly bool reuseTrafficCells =
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-oz-traffic-baseline") < 0;
+        int[] trafficCounts;
+        readonly List<int> trafficTouched = new();
+
         void BuildHash()
+        {
+            if (!reuseTrafficCells) { RebuildTrafficHash(); return; }
+            int cw = Math.Max(1, W.Map.WidthPix) / Cell + 1;
+            int ch = Math.Max(1, W.Map.HeightPix) / Cell + 1;
+            if (cells == null || cw != gw || ch != gh || trafficCounts == null)
+            {
+                RebuildTrafficHash();
+                trafficCounts = new int[cells.Length];
+                return;
+            }
+
+            // Reconcile each ordered bucket in place. Coordinates are read live by the
+            // narrow phase. Only membership or order can change a cached Near result.
+            units.Clear();
+            trafficTouched.Clear();
+            foreach (var o in W.UnitObjects)
+            {
+                if (!Separable(o)) continue;
+                units.Add(o);
+                int cell = CellOf(o.CenterX, o.CenterY);
+                var bucket = cells[cell] ??= new List<ZObject>(4);
+                int pos = trafficCounts[cell]++;
+                if (pos == 0) trafficTouched.Add(cell);
+                if (pos < bucket.Count && ReferenceEquals(bucket[pos], o)) continue;
+                InvalidateTrafficCell(cell);
+                if (pos == bucket.Count) bucket.Add(o);
+                else bucket[pos] = o;
+            }
+            foreach (int cell in occupiedCells)
+            {
+                int count = trafficCounts[cell];
+                var bucket = cells[cell];
+                if (bucket.Count <= count) continue;
+                InvalidateTrafficCell(cell);
+                bucket.RemoveRange(count, bucket.Count - count);
+            }
+            occupiedCells.Clear();
+            foreach (int cell in trafficTouched)
+            {
+                trafficCounts[cell] = 0;
+                occupiedCells.Add(cell);
+            }
+
+            // Keep at most one tick of unused entries. Negative slots mark retained
+            // entries not queried in the new tick. Compact by swapping pool references.
+            int keep = 0;
+            for (int i = 0; i < neighbourKeys.Count; ++i)
+            {
+                int key = neighbourKeys[i];
+                if (neighbourSlots[key] <= 0)
+                {
+                    neighbourSlots[key] = 0;
+                    neighbourPool[i].Clear();
+                    continue;
+                }
+                if (keep != i)
+                {
+                    var empty = neighbourPool[keep];
+                    neighbourPool[keep] = neighbourPool[i];
+                    neighbourPool[i] = empty;
+                    neighbourKeys[keep] = key;
+                }
+                neighbourSlots[key] = -(++keep);
+            }
+            neighbourKeys.RemoveRange(keep, neighbourKeys.Count - keep);
+        }
+
+        void InvalidateTrafficCell(int cell)
+        {
+            // A query is keyed by its unclipped upper corner. Invert its inclusive
+            // [upper - NeighbourSpan, upper] rectangle even at clipped map edges.
+            int x = cell % gw, y = cell / gw;
+            int stride = gw + NeighbourSpan;
+            for (int row = y; row <= y + NeighbourSpan; ++row)
+                for (int col = x; col <= x + NeighbourSpan; ++col)
+                    neighbourSlots[row * stride + col] = 0;
+        }
+
+        void RebuildTrafficHash()
         {
             int wpx = Math.Max(1, W.Map.WidthPix), hpx = Math.Max(1, W.Map.HeightPix);
             int cw = wpx / Cell + 1, ch = hpx / Cell + 1;
@@ -210,6 +295,7 @@ namespace OpenZ.Sim
             }
             int key = row * (gw + NeighbourSpan) + col;
             int slot = neighbourSlots[key];
+            if (slot < 0) neighbourSlots[key] = slot = -slot;
             if (slot != 0) return neighbourPool[slot - 1];
             int index = neighbourKeys.Count;
             if (index == neighbourPool.Count) neighbourPool.Add(new List<ZObject>(8));

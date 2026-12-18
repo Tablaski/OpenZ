@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using OpenZ.Multiplayer;
 
 namespace OpenZ.Sim
 {
@@ -28,12 +29,14 @@ namespace OpenZ.Sim
                 (filter == "*" || m.name == filter + "_grid")).OrderBy(m => m.name, StringComparer.Ordinal).ToArray();
             if (maps.Length == 0) throw new InvalidOperationException("No matching grid");
             string output = Arg("-balanceCsv", "opening.csv");
+            using (var layout = new StreamWriter(output + ".layout.csv", false))
             using (var trace = new StreamWriter(output + ".positions.csv", false))
             using (var csv = new StreamWriter(output, false))
             {
+                layout.WriteLine("map,enabled,id,owner,kind,model,x,y,radius,hp,tower");
                 trace.WriteLine("map,id,model,x,y,claim,accessBySeat,lead,territory,flags,fort,vehicleFactory,robotFactory,repair,radar,bridge,guns,equipment,junction,targets");
                 csv.AutoFlush = true;
-                csv.WriteLine("map,level,seed,swap,enabled,winner,ticks,added,moved,turrets,setupMs");
+                csv.WriteLine("map,level,seed,swap,enabled,winner,ticks,added,moved,turrets,mobiles,setupMs");
                 foreach (var map in maps)
                 {
                     var data = ZMapData.FromJson(map.text);
@@ -54,17 +57,21 @@ namespace OpenZ.Sim
                         w.Bots.Add(swap == 0 ? red : blue);
                         w.Bots.Add(swap == 0 ? blue : red);
                         var original = w.Objects.Select(o => (o, x:o.LocX, y:o.LocY, hp:o.Health, team:o.Owner)).ToArray();
+                        w.SetSkirmishAlliances(new[] { 0, 1 });
+                        if (enabled == 1 && seed == start && swap == 0)
+                            w.OpeningTrace = row => trace.WriteLine(map.name + "," + row);
                         var timer = System.Diagnostics.Stopwatch.StartNew();
-                        if (enabled == 1)
+                        w.ConfigureSkirmishRules(new SkirmishRules { FreeForAll = true,
+                            PlayerBalancingEnabled = enabled == 1 }, Array.Empty<int>());
+                        timer.Stop();
+                        w.OpeningTrace = null;
+                        if (seed == start && swap == 0)
                         {
-                            w.CompleteOpeningTurrets();
-                            if (seed == start && swap == 0)
-                                w.OpeningTrace = row => trace.WriteLine(map.name + "," + row);
-                            w.BalanceNeutralStartingUnits(true);
-                            w.OpeningTrace = null;
+                            foreach (var o in w.Objects.Where(o => o.IsUnit && !o.IsMinion && !o.Destroyed))
+                                layout.WriteLine($"{map.name},{enabled},{o.Id},{o.Owner},{o.Kind},{o.Type},{o.CenterX},{o.CenterY},{o.AttackRadius},{o.Health},{(o.IsTowerGun ? 1 : 0)}");
+                            layout.Flush();
                             trace.Flush();
                         }
-                        timer.Stop();
                         int moved = 0;
                         foreach (var p in original)
                         {
@@ -78,7 +85,10 @@ namespace OpenZ.Sim
                         }
                         int added = w.Objects.Skip(original.Length).Count(o => o.Owner == Team.Neutral);
                         if (added > 4) throw new InvalidOperationException("Excess additions on " + map.name);
-                        int turrets = w.Objects.Count - original.Length - added;
+                        int turrets = w.Objects.Skip(original.Length).Count(o => o.IsTowerGun);
+                        int mobiles = w.Objects.Skip(original.Length).Count(o => o.Owner != Team.Neutral && !o.IsTowerGun && !o.IsMinion);
+                        if (enabled == 0 && (moved + added + turrets + mobiles != 0))
+                            throw new InvalidOperationException("Disabled balance changed opening " + map.name);
                         int ticks = 0;
                         while (!w.GameOver && ticks < seconds * 100)
                         {
@@ -87,7 +97,7 @@ namespace OpenZ.Sim
                             ticks++;
                         }
                         string winner = w.GameOver ? w.Winner.ToString() : "Timeout";
-                        csv.WriteLine($"{map.name},{level},{seed},{swap},{enabled},{winner},{ticks},{added},{moved},{turrets},{timer.ElapsedMilliseconds}");
+                        csv.WriteLine($"{map.name},{level},{seed},{swap},{enabled},{winner},{ticks},{added},{moved},{turrets},{mobiles},{timer.ElapsedMilliseconds}");
                     }
                 }
             }

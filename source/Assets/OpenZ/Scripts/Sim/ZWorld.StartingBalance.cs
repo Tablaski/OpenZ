@@ -74,6 +74,127 @@ namespace OpenZ.Sim
             foreach (var p in plan) CreateObject("cannon", p.type, p.x, p.y, p.owner).Ejectable = false;
         }
 
+        // Match authored mobile rosters by model before applying personal extras.
+        // Reserve every spawn first. An impossible correction must not favour the
+        // first seat processed. A robot entry is one whole squad, not one member.
+        internal void CompleteOpeningMobiles()
+        {
+            if (Time != 0 || DuelIsReplica) return;
+            var forts = Objects.Where(o => o.IsFort && !o.Destroyed && o.Owner != Team.Neutral)
+                .OrderBy(o => o.Owner).ToArray();
+            if (forts.Length < 2 || forts.Select(f => f.Owner).Distinct().Count() != forts.Length) return;
+            var units = Objects.Where(o => o.Source != null && !o.Destroyed && !o.IsMinion &&
+                !o.IsHero && !o.IsShuttle && !o.IsFortDefender &&
+                (o.IsRobot || o.Kind == ZKind.Vehicle) && forts.Any(f => f.Owner == o.Owner) &&
+                (skirmishRules == null || skirmishRules.Allows(o.Type))).ToArray();
+            var target = units.GroupBy(o => o.Type).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .SelectMany(g => Enumerable.Repeat(g.Key, g.GroupBy(o => o.Owner).Max(s => s.Count()))).ToArray();
+            if (target.Length * forts.Length == units.Length) return;
+            var occupied = Objects.Where(o => !o.Destroyed).ToList();
+            var plan = new List<(Team owner, string type, int x, int y)>();
+            foreach (var f in forts)
+            {
+                var missing = target.ToList();
+                foreach (var u in units.Where(o => o.Owner == f.Owner)) missing.Remove(u.Type);
+                if (missing.Count == 0) continue;
+                int extras = skirmishRules == null ? 0 : skirmishRules.Extras.Skip(((int)f.Owner - 1) * 4)
+                    .Take(4).Where(t => !string.IsNullOrEmpty(t)).Sum(StartingUnitCount);
+                if (Objects.Count(o => o.IsUnit && o.Owner == f.Owner && !o.Destroyed) +
+                    missing.Sum(StartingUnitCount) + extras > MAX_UNITS_PER_TEAM) return;
+                f.GetCreationMovePoint(out int gx, out int gy);
+                var reach = Path.RobotTravelCosts(gx, gy);
+                var sites = new List<(int x, int y, int cost)>();
+                for (int tx = Math.Max(1, (gx >> 4) - 12); tx <= Math.Min(Path.W - 2, (gx >> 4) + 12); tx++)
+                for (int ty = Math.Max(1, (gy >> 4) - 12); ty <= Math.Min(Path.H - 2, (gy >> 4) + 12); ty++)
+                {
+                    int x = tx * 16, y = ty * 16;
+                    if (reach[tx,ty] > 1400 || !NeutralStartGround(x, y) ||
+                        HeadStartNearShuttle(tx - 1, ty - 1) ||
+                        occupied.Any(o => o.Type == "flag" && FortDistance(x, y, o) < 80 * 80)) continue;
+                    sites.Add((x, y, reach[tx,ty]));
+                }
+                foreach (string type in missing)
+                {
+                    var p = sites.OrderBy(v => v.cost).ThenBy(v => StartDistance(v.x - gx, v.y - gy))
+                        .FirstOrDefault(v => NeutralStartClear(type, v.x, v.y, occupied) &&
+                            !plan.Any(q => Math.Abs(q.x - v.x) < 48 && Math.Abs(q.y - v.y) < 48));
+                    if (p.x == 0) return;
+                    plan.Add((f.Owner, type, p.x, p.y));
+                }
+            }
+            foreach (var p in plan)
+            {
+                if (ZBuildLists.IsRobot(p.type)) CreateRobotGroup(p.type, p.x - 8, p.y - 8, p.owner);
+                else CreateObject("vehicle", p.type, p.x - 16, p.y - 16, p.owner);
+            }
+        }
+
+        // Independent opening check in duels. Each squad gets at most one objective.
+        // Match squads to reachable targets by minimum travel time with dummy slots.
+        // This is a conservative veto, not a prediction of the eventual winner.
+        static int[] OpeningAssignment(int[,] cost)
+        {
+            int n = cost.GetLength(0), targets = cost.GetLength(1), m = targets + n;
+            var u = new int[n + 1]; var v = new int[m + 1];
+            var p = new int[m + 1]; var way = new int[m + 1];
+            var min = new int[m + 1]; var used = new bool[m + 1];
+            for (int i = 1; i <= n; i++)
+            {
+                p[0] = i;
+                int j = 0;
+                for (int k = 0; k <= m; k++) { min[k] = int.MaxValue; used[k] = false; }
+                do
+                {
+                    used[j] = true;
+                    int row = p[j], delta = int.MaxValue, next = 0;
+                    for (int k = 1; k <= m; k++)
+                    {
+                        if (used[k]) continue;
+                        int d = (k <= targets ? cost[row - 1,k - 1] : 1000000) - u[row] - v[k];
+                        if (d < min[k]) { min[k] = d; way[k] = j; }
+                        if (min[k] < delta) { delta = min[k]; next = k; }
+                    }
+                    for (int k = 0; k <= m; k++)
+                        if (used[k]) { u[p[k]] += delta; v[k] -= delta; }
+                        else min[k] -= delta;
+                    j = next;
+                } while (p[j] != 0);
+                do { int prev = way[j]; p[j] = p[prev]; j = prev; } while (j != 0);
+            }
+            var result = new int[targets];
+            for (int j = 1; j <= targets; j++)
+                result[j - 1] = p[j] == 0 ? int.MaxValue : cost[p[j] - 1,j - 1];
+            return result;
+        }
+
+        static int OpeningRaceBias(List<int[,]>[] paths, List<(int x, int y)> targets)
+        {
+            int total = 0;
+            for (int trial = 0; trial < 32; trial++)
+            {
+                int[] Arrivals(int side)
+                {
+                    var matrix = new int[paths[side].Count, targets.Count];
+                    for (int r = 0; r < paths[side].Count; r++)
+                    {
+                        // Paired trials swap perturbations between sides. No game RNG.
+                        int k = (trial / 2) * 29 + r * 17 + (side ^ (trial % 2)) * 11;
+                        int speed = 85 + (k * 13 + 7) % 31, delay = (k * 73 + 19) % 251;
+                        for (int c = 0; c < targets.Count; c++)
+                        {
+                            var t = targets[c];
+                            int d = paths[side][r][t.x >> 4,t.y >> 4];
+                            matrix[r,c] = d >= 800000 ? 2000000 : d * speed / 100 + delay;
+                        }
+                    }
+                    return OpeningAssignment(matrix);
+                }
+                var a = Arrivals(0); var b = Arrivals(1);
+                for (int i = 0; i < targets.Count; i++) total += b[i].CompareTo(a[i]);
+            }
+            return Math.Abs(total);
+        }
+
         // Opening only. A shared pickup is not a surplus, even on an odd-player map.
         // Freeze the original targets so new equipment cannot justify further additions.
         bool openingSurveyed;
@@ -94,6 +215,10 @@ namespace OpenZ.Sim
             var occupied = Objects.Where(o => !o.Destroyed).ToList();
             var gates = forts.Select(f => { f.GetCreationMovePoint(out int x, out int y); return (x, y); }).ToArray();
             var costs = new int[forts.Length][,];
+            var racePaths = forts.Select(f => new List<int[,]>()).ToArray();
+            var allies = forts.Select(f => Enumerable.Range(0, forts.Length)
+                .Where(j => AreAllied(f.Owner, forts[j].Owner)).ToArray()).ToArray();
+
             for (int i = 0; i < forts.Length; i++)
             {
                 // In hundredths of a ground tile at grunt speed. Include the actual squad
@@ -117,7 +242,8 @@ namespace OpenZ.Sim
                         path[x,y] = (int)Math.Min(int.MaxValue, (long)path[x,y] * referenceSpeed / robot.MoveSpeed);
                         if (best != null && path[x,y] < best[x,y]) best[x,y] = path[x,y];
                     }
-                    if (best == null) costs[i] = path;
+                    if (forts.Length == 2) racePaths[i].Add(path);
+                    if (best == null) costs[i] = forts.Length == 2 ? (int[,])path.Clone() : path;
                 }
             }
 
@@ -129,9 +255,12 @@ namespace OpenZ.Sim
                 for (int i = 0; i < costs.Length; i++)
                 {
                     int d = costs[i][x >> 4, y >> 4];
-                    if (d < first) { second = first; first = d; seat = i; }
-                    else if (d < second) second = d;
+                    if (d < first) { first = d; seat = i; }
                 }
+                if (seat >= 0)
+                    for (int j = 0; j < costs.Length; j++)
+                        if (!AreAllied(forts[seat].Owner, forts[j].Owner))
+                            second = Math.Min(second, costs[j][x >> 4, y >> 4]);
                 lead = second == int.MaxValue ? 0 : second - first;
                 return lead <= Math.Max(NeutralStartCostTolerance, first / 8) ? -1 : seat;
             }
@@ -139,6 +268,7 @@ namespace OpenZ.Sim
             var sharedOpening = new List<ZObject>();
             var local = new List<(ZObject item, int seat, int time, int lead, int[] profile)>();
             var totals = new int[forts.Length];
+            int SideTotal(int seat) => allies[seat].Sum(i => totals[i]);
             foreach (var item in pickups)
             {
                 if ((uint)item.CenterX >= Path.WidthPix || (uint)item.CenterY >= Path.HeightPix) continue;
@@ -169,6 +299,7 @@ namespace OpenZ.Sim
                 if (seat >= 0 && NeutralStartGround(x, y)) slots[seat].Add((x, y, time, lead));
             }
 
+            bool checkRace = forts.Length == 2 && racePaths.All(p => p.Count > 0) && pickups.Length <= 128;
             var added = new int[forts.Length];
             var moved = new HashSet<int>();
             foreach (var group in local.GroupBy(p => (p.item.Type, p.item.Health))
@@ -183,7 +314,7 @@ namespace OpenZ.Sim
                 int from = donor.Key;
                 for (int seat = 0; seat < forts.Length; seat++)
                 {
-                    if (seat == from) continue;
+                    if (AreAllied(forts[seat].Owner, forts[from].Owner)) continue;
                     var available = group.Where(p => p.seat == seat).ToList();
                     foreach (var src in donor.OrderByDescending(p => OpeningValue(p.item, p.profile, p.time)))
                     {
@@ -206,7 +337,7 @@ namespace OpenZ.Sim
                                 terrain.UnderGun(old) || penalty <= 6 || before >= value || moved.Contains(old.Id)) continue;
                             occupied.Remove(old);
                         }
-                        else if (added[seat] >= 2 || totals[from] - totals[seat] <= value / 2 ||
+                        else if (added[seat] >= 2 || SideTotal(from) - SideTotal(seat) <= value / 2 ||
                             unit.WidthPix != 32 || unit.HeightPix != 32 || unit.IsShuttle) continue;
 
                         // A close race on one side of a near-symmetric layout can put
@@ -220,6 +351,8 @@ namespace OpenZ.Sim
                                  Map.HeightPix - unit.CenterY, o) <= 64 * 64);
                         var role = terrain.Role(unit, unit.CenterX, unit.CenterY, forts[from], gates[from]);
                         int bx = -1, by = -1, gain = 0;
+                        int deficit = SideTotal(from) - SideTotal(seat);
+                        int minGain = Math.Max(1, (SideTotal(from) + SideTotal(seat)) / 20);
                         // Bounded search. Prefer a verified reflection/rotation; on irregular
                         // terrain compare reachable sites in the same capture-time band.
                         var options = slots[seat].Where(p => Math.Abs(p.time - src.time) <= NeutralStartCostTolerance &&
@@ -230,7 +363,7 @@ namespace OpenZ.Sim
                             .ThenBy(p => StartDistance(p.x - mirror.x, p.y - mirror.y)).Take(128);
                         foreach (var p in options)
                         {
-                            if (!NeutralStartClear(unit, p.x, p.y, occupied) ||
+                            if (!NeutralStartClear(unit.Type, p.x, p.y, occupied) ||
                                 old != null && !terrain.KeepsGunCoverage(old, p.x, p.y)) continue;
                             var candidate = terrain.Profile(old ?? unit, p.x, p.y);
                             int gap = ProfileGap(src.profile, candidate);
@@ -240,11 +373,21 @@ namespace OpenZ.Sim
                             int score = Difference(candidate, p.time, p.lead);
                             if (terrain.Role(unit, p.x, p.y, forts[seat], gates[seat]) != role) score += 4;
                             int delta = OpeningValue(unit, candidate, p.time) - before;
-                            int deficit = totals[from] - totals[seat];
-                            if (delta <= 0 || deficit - Math.Abs(deficit - delta) < Math.Max(1, (totals[from] + totals[seat]) / 20) ||
+                            if (delta <= 0 || deficit - Math.Abs(deficit - delta) < minGain ||
                                 score >= penalty || score > 16) continue;
                             bx = p.x; by = p.y; gain = delta; penalty = score;
                             if (p.x == mirror.x && p.y == mirror.y && gap == 0) break;
+                        }
+                        if (bx >= 0 && checkRace)
+                        {
+                            var entries = Objects.Where(o => !o.IsTowerGun && o.CanBeEntered() &&
+                                (uint)o.CenterX < Path.WidthPix && (uint)o.CenterY < Path.HeightPix).ToList();
+                            var targets = entries.Select(o => (x:o.CenterX, y:o.CenterY)).ToList();
+                            int baseline = OpeningRaceBias(racePaths, targets);
+                            if (old == null) targets.Add((bx, by));
+                            else targets[entries.IndexOf(old)] = (bx, by);
+                            // Reject even a small increase in the independent capture imbalance.
+                            if (OpeningRaceBias(racePaths, targets) > baseline) bx = -1;
                         }
                         if (bx >= 0)
                         {
@@ -323,10 +466,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool NeutralStartClear(ZObject unit, int x, int y, List<ZObject> occupied)
+        bool NeutralStartClear(string type, int x, int y, List<ZObject> occupied)
         {
             const int half = ZConst.TILE;
-            if (InExitLane(x, y, ZPathing.VehicleRadiusOf(unit.Type)) ||
+            if (InExitLane(x, y, ZPathing.VehicleRadiusOf(type)) ||
                 NearGateFace(x - half, y - half, x + half, y + half, 0) ||
                 occupied.Any(o => x - half < o.LocX + o.WidthPix && x + half > o.LocX &&
                     y - half < o.LocY + o.HeightPix && y + half > o.LocY)) return false;

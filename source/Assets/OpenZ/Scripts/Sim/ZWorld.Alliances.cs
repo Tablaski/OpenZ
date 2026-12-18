@@ -83,7 +83,11 @@ namespace OpenZ.Sim
                 if (mapVehicles.Length != 0 && fort != null) PlaceSkirmishStartingUnits(team, mapVehicles);
                 PlaceSkirmishStartingUnits(team, rules.Common);
             }
-            if (rules.PlayerBalancingEnabled && !rules.OverrideFortTurrets) CompleteOpeningTurrets();
+            if (rules.PlayerBalancingEnabled)
+            {
+                if (!rules.OverrideFortTurrets) CompleteOpeningTurrets();
+                CompleteOpeningMobiles();
+            }
             if (applyPerPlayer)
                 for (int seat = 0; seat < skirmishAlliances.Length; seat++)
                     if (!closed.Contains(seat))

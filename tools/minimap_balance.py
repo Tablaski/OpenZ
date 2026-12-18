@@ -1,7 +1,8 @@
 """Generate offline review of neutral openings. Requires numpy, scipy. No engine needed."""
 from pathlib import Path
 from collections import Counter,defaultdict
-import json,base64,math
+import json,base64,argparse
+from atlas_inventory import inventories, read_layout
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
@@ -11,6 +12,31 @@ catalog=json.loads((Path('catalog.json') if local else root/'catalog.json').read
 ranges={'gun':9,'missile_cannon':12,'howitzer':16,'gatling':7}
 value=dict(gun=90,missile_cannon=190,howitzer=150,gatling=60,light=100,medium=180,heavy=300,apc=100,crane=90,jeep=60,missile_launcher=300)
 names={'gun':'Canon','howitzer':'Obusier','gatling':'Gatling','missile_cannon':'Canon à missiles','medium':'Char moyen','heavy':'Char lourd','light':'Char léger','apc':'Transport','crane':'Grue','missile_launcher':'Lance-missiles','jeep':'Jeep','flag':'Drapeau','robot_factory':'Usine de robots','vehicle_factory':'Usine de véhicules','repair':'Réparation','radar':'Radar','bridge_vert':'Pont','bridge_horz':'Pont','grenades':'Grenades','fort_front':'Fort','fort_back':'Fort'}
+def stress(graph,W,origins,items,added,screen=False):
+ # One objective per squad. Use a second metric, independent of production points
+ # and territory weights. Same route perturbations in both arms of each trial.
+ from scipy.optimize import linear_sum_assignment
+ rng=np.random.default_rng(20261218)
+ objects=items+added
+ cols=[o['y']*W+o['x'] for o in objects]
+ costs=[dijkstra(graph,indices=np.array(starts))[:,cols] for starts in origins]
+ count=32 if screen else 256
+ scores=np.zeros((count,2))
+ for j in range(count):
+  if screen:
+   times=[]
+   for side,a in enumerate(costs):
+    k=(j//2)*29+np.arange(len(a))[:,None]*17+(side^(j%2))*11
+    times.append(np.floor(a*(85+(k*13+7)%31)/100)+(k*73+19)%251)
+  else:times=[a*rng.uniform(.85,1.15,(len(a),1))+rng.uniform(0,250,(len(a),1)) for a in costs]
+  for mode,n in enumerate([len(items),len(objects)]):
+   arrivals=np.full((2,n),np.inf)
+   for side,t in enumerate(times):
+    ii,jj=linear_sum_assignment(np.minimum(t[:,:n],1e8))
+    arrivals[side,jj]=t[ii,jj]
+   scores[j,mode]=np.sum(arrivals[0]<arrivals[1])-np.sum(arrivals[1]<arrivals[0])
+ return [round(float(x),3) for x in scores.mean(axis=0)]
+
 def run(m):
  id=m['id']
  a=json.loads((Path('maps',id+'.json') if local else root/('Resources/OpenZ/Maps/'+id+'_grid.json')).read_text(encoding='utf-8-sig'))
@@ -58,11 +84,12 @@ def run(m):
    x,y=x[ok],y[ok];rows.extend(y*W+x);cols.extend((y+dy)*W+x+dx)
    weights.extend(np.array([141,64,202] if dx*dy else [100,45,142])[tiles[y+dy,x+dx]])
  graph=coo_matrix((weights,(rows,cols)),shape=(W*H,W*H)).tocsr()
- D=[];pred=[]
+ D=[];pred=[];origins=[]
  for t in ['red','blue']:
   starts=[y*W+x for x,y in robots[t] if walk[y,x]]
   if not starts:
    x,y=forts[t];idx=np.argmin((X-x)**2+(Y-y)**2);starts=[Y[idx]*W+X[idx]]
+  origins.append(starts)
   dist,pr,_=dijkstra(graph,indices=starts,min_only=True,return_predecessors=True)
   D.append(dist.reshape(H,W));pred.append(pr)
  def get(k,x,y):
@@ -89,7 +116,7 @@ def run(m):
   i.update(get(i['k'],i['x'],i['y']));i['odd']=counts[i['k'],i['hp']]%2;i['only']=counts[i['k'],i['hp']]==1
   i['path']=[route(i['x'],i['y'],j) for j in range(2)]
  initial=[sum(i['v'] for i in items if i['s']==s) for s in range(2)]
- totals=initial[:];added=[]
+ totals=initial[:];added=[];veto=[];baseline=0
  valid=free&walk
  good=np.zeros_like(valid);good[1:,1:]=valid[1:,1:]&valid[:-1,1:]&valid[1:,:-1]&valid[:-1,:-1]
  yy,xx=np.nonzero(good&np.isfinite(D[0])&np.isfinite(D[1]))
@@ -122,14 +149,32 @@ def run(m):
     if best is None or score<best[0]:best=(score,q)
     if not md[n] and not g:break
    if best:
+    trial=stress(graph,W,origins,items,added+[best[1]],True)
+    if abs(trial[1]) > (baseline if added else abs(trial[0])):
+     veto.append([k,trial]);continue
+    baseline=abs(trial[1])
     q=best[1];q.update(src=items.index(source),path=[route(q['x'],q['y'],j) for j in range(2)])
     added.append(q);totals[s]+=q['v']
  assert abs(totals[0]-totals[1])<=abs(initial[0]-initial[1])
- return dict(id=id,name=m['name'],w=W,h=H,world=m['world'],img=base64.b64encode(img).decode(),items=items,add=added,before=initial,after=totals,odd=sum(v%2 for v in counts.values()),forts=forts)
+ test=stress(graph,W,origins,items,added) if added else None
+ if test:print(id,test)
+ return dict(veto=veto,test=test,inventory=inventories(a),id=id,name=m['name'],w=W,h=H,world=m['world'],img=base64.b64encode(img).decode(),items=items,add=added,before=initial,after=totals,odd=sum(v%2 for v in counts.values()),forts=forts)
 if __name__=='__main__':
+ parser=argparse.ArgumentParser()
+ parser.add_argument('--layout',type=Path)
+ parser.add_argument('--output',type=Path,default=Path('OpenZ-Player-Balance.html'))
+ args=parser.parse_args()
  maps=[run(m) for m in catalog]
+ if args.layout:
+  engine=read_layout(args.layout)
+  matched=0
+  for m in maps:
+   if m['id'] not in engine:continue
+   m['engine']=engine[m['id']]
+   matched+=1
+  if matched==0:raise ValueError("No matching engine maps")
  print(len(maps),sum(len(m['items']) for m in maps),sum(len(m['add']) for m in maps))
  for m in maps:
   if m['add']:print(m['id'],m['before'],m['after'],[i['k'] for i in m['add']])
  data=json.dumps(dict(maps=maps,names=names,ranges=ranges),ensure_ascii=False,separators=(',',':'),default=int)
- Path('OpenZ-Player-Balance.html').write_text(Path(__file__).with_name('minimap_balance.html').read_text().replace('/*DATA*/',data),encoding='utf-8')
+ args.output.write_text(Path(__file__).with_name('minimap_balance.html').read_text().replace('/*DATA*/',data),encoding='utf-8')

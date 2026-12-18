@@ -84,16 +84,23 @@ A blocked route has no finite arrival time. Exclude these files from score analy
 ## Offline atlas
 
 Run `python tools/minimap_balance.py` from the repository root with NumPy and SciPy installed.
-The template embeds the catalogue previews, shortest paths, object coordinates and
-proposals into OpenZ-Player-Balance.html. The offline review lists owned roster differences and examines additive
-candidates using common-speed squads, indicative ranges and simplified obstacles.
-It does not run C#, model line of sight or predict win rates. No engine output should
-be inferred from its scores. Both planners reject trivial improvements under 5% of
-the paired opening total and guard near-mirrored pickups across the shared threshold.
+The standalone HTML opens on SM17V2. It scans Unity grid resources, reads the
+C# catalogues and separates superseded maps. Maps without previews use a
+terrain diagram. SM17, SM17V2 and L17 have separate identities.
+Restore official Unity resources under source/Assets/OpenZ/Resources/OpenZ/Maps
+and use `--require-complete` to fail on missing official grids. Otherwise the
+report names them. Locally installed portfolio content is outside this scan.
 
+Each active seat competes independently. Access uses a common reference
+speed, approximate ranges and terrain costs. Dedicated pickups need a lead
+of more than three weighted tiles and 12.5% over the next arrival.
+The report compares owned inventories before game options. Fort markers
+show the beneficiary of a theoretical roster addition. No grid is modified.
 
-The offline atlas also runs a separate set of 256 travel perturbations on each
-map with proposed additions. It measures the mean difference in opening pickups,
-excluding combat, flag strategy, reinforcements and production. For the real
-first-seed snapshot use --layout path/to/duels.csv.layout.csv. Do not mix the
-layout or position CSV files with game result rows.
+A 32-trial screen precedes a separate set of 256 travel perturbations on
+each map with pickups. Each squad targets at most one pickup. Compare the
+highest and lowest mean acquisitions and reject batches that widen this gap.
+These estimates omit combat, alliances, actual sight lines and production.
+Use --layout path/to/duels.csv.layout.csv for real first-seed positions.
+Use game results separately to evaluate win rates.
+Run `python -m unittest discover -s tools -p 'test_minimap*.py'` for coverage checks.

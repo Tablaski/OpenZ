@@ -32,123 +32,261 @@ namespace OpenZ.Sim
             foreach (var bot in modern)
             {
                 var units = counts[bot.Team];
-                // Remove members before their leader and preserve fixed tower defences until last.
-                foreach (var unit in units.OrderBy(o => o.IsTowerGun).ThenByDescending(o => o.Id)
+                // Solo legacy cap never takes a cannon or a fort defence.
+                foreach (var unit in units.Where(o => o.Kind != ZKind.Cannon && !o.IsTowerGun).OrderByDescending(o => o.Id)
                     .Take(Math.Max(0, units.Count() - limit)))
                     RemoveStartingUnit(unit);
             }
             FortDoorGuns.RemoveAll(gun => Get(gun.Id) == null);
         }
 
-        internal void BalanceNeutralStartingUnits(bool preserveMatchedMultiplayerPlacements = false)
+        // Keep authored turrets, including their facing. Complete the common inventory
+        // only if every active player can fit the whole correction without a replacement.
+        internal void CompleteOpeningTurrets()
         {
             var forts = Objects.Where(o => o.IsFort && !o.Destroyed && o.Owner != Team.Neutral)
-                .GroupBy(o => o.Owner).OrderBy(group => group.Key)
-                .Select(group => group.FirstOrDefault(o => o.Type == "fort_front") ?? group.First()).ToArray();
-            if (forts.Length < 2) return;
-
-            var pickups = Objects.Where(o => !o.IsTowerGun && (o.CanBeEntered() ||
-                o.IsShuttle && o.Owner == Team.Neutral && !o.Destroyed)).ToArray();
-            if (pickups.Length == 0) return;
-
-            var terrain = new NeutralStartTerrain(this);
-            var gates = forts.Select(fort => {
-                fort.GetCreationMovePoint(out int x, out int y);
-                return (x, y);
-            }).ToArray();
-            var occupied = Objects.Where(o => !o.Destroyed).ToList();
-            var travelCosts = gates.Select(gate => Path.RobotTravelCosts(gate.x, gate.y)).ToArray();
-            var slots = forts.Select((fort, seat) => NeutralStartSlots(seat, travelCosts)).ToArray();
-            var availableCosts = slots.Select(seat => seat.Keys.OrderBy(cost => cost).ToArray()).ToArray();
-
-            foreach (var kind in pickups.GroupBy(o => (o.Type, o.Health)).OrderByDescending(group => group.First().IsShuttle))
+                .OrderBy(o => o.Owner).ToArray();
+            if (forts.Length < 2 || forts.Select(f => f.Owner).Distinct().Count() != forts.Length) return;
+            var guns = Objects.Where(o => o.IsTowerGun && !o.Destroyed && forts.Any(f => f.Owner == o.Owner)).ToArray();
+            var target = guns.GroupBy(o => o.Type).OrderByDescending(g => FortTurretPower(g.Key))
+                .ThenBy(g => g.Key, StringComparer.Ordinal)
+                .SelectMany(g => Enumerable.Repeat(g.Key, g.GroupBy(o => o.Owner).Max(s => s.Count()))).ToArray();
+            if (target.Length > 4 || target.Length * forts.Length == guns.Length) return;
+            var plan = new List<(Team owner, string type, int x, int y)>();
+            foreach (var f in forts)
             {
-                var assigned = new int[forts.Length];
-                var placements = new List<(ZObject unit, int seat, int distance, NeutralStartRole role)>();
-                foreach (var unit in kind)
+                var missing = target.ToList();
+                foreach (var gun in guns.Where(o => o.Owner == f.Owner)) missing.Remove(gun.Type);
+                if (Objects.Count(o => o.IsUnit && !o.Destroyed && o.Owner == f.Owner) + missing.Count > MAX_UNITS_PER_TEAM) return;
+                f.GetCreationMovePoint(out _, out int gateY);
+                var mounts = FortTurretMounts(Map, f.LocX, f.LocY, gateY < f.LocY,
+                    Objects.Where(o => o.IsBridge && !o.Destroyed).Select(o => (o.LocX, o.LocY, o.WidthPix, o.HeightPix)));
+                foreach (var p in mounts)
                 {
-                    int seat = Enumerable.Range(0, forts.Length)
-                        .OrderBy(i => TravelCost(travelCosts[i], unit)).ThenBy(i => assigned[i]).First();
-                    int cost = TravelCost(travelCosts[seat], unit);
-                    if (cost == int.MaxValue)
-                    {
-                        occupied.Remove(unit);
-                        RemoveStartingUnit(unit);
-                        continue;
-                    }
-                    assigned[seat]++;
-                    placements.Add((unit, seat, cost,
-                        terrain.Role(unit, unit.CenterX, unit.CenterY, forts[seat], gates[seat])));
+                    if (missing.Count == 0) break;
+                    if (Objects.Any(o => o != f && o.IsUnit && o.LocX < p.x + 32 && o.LocX + o.WidthPix > p.x &&
+                        o.LocY < p.y + 32 && o.LocY + o.HeightPix > p.y)) continue;
+                    plan.Add((f.Owner, missing[0], p.x, p.y));
+                    missing.RemoveAt(0);
                 }
+                if (missing.Count > 0) return;
+            }
+            foreach (var p in plan) CreateObject("cannon", p.type, p.x, p.y, p.owner).Ejectable = false;
+        }
 
-                var unmatched = forts.Select(fort => new List<(ZObject unit, int distance, NeutralStartRole role)>()).ToArray();
-                foreach (var role in placements.GroupBy(p => p.role))
+        // Opening only. A shared pickup is not a surplus, even on an odd-player map.
+        // Freeze the original targets so new equipment cannot justify further additions.
+        bool openingSurveyed;
+        internal void BalanceNeutralStartingUnits(bool preserveMatchedMultiplayerPlacements = false)
+        {
+            if (openingSurveyed || Time != 0 || DuelIsReplica) return;
+            var forts = Objects.Where(o => o.IsFort && !o.Destroyed && o.Owner != Team.Neutral)
+                .GroupBy(o => o.Owner).OrderBy(g => g.Key)
+                .Select(g => g.FirstOrDefault(o => o.Type == "fort_front") ?? g.First()).ToArray();
+            if (forts.Length < 2) return;
+            openingSurveyed = true;
+            var pickups = Objects.Where(o => !o.IsTowerGun && o.CanBeEntered()).OrderBy(o => o.Id).ToArray();
+            if (pickups.Length == 0) return;
+            var terrain = new NeutralStartTerrain(this);
+            var occupied = Objects.Where(o => !o.Destroyed).ToList();
+            var gates = forts.Select(f => { f.GetCreationMovePoint(out int x, out int y); return (x, y); }).ToArray();
+            var costs = new int[forts.Length][,];
+            for (int i = 0; i < forts.Length; i++)
+            {
+                // In hundredths of a ground tile at grunt speed. Include the actual squad
+                // starts and speeds, not a straight-line distance from a fort centre.
+                int referenceSpeed = Math.Max(1, S.Unit("grunt")?.move_speed ?? 1);
+                var squads = Objects.Where(o => o.Owner == forts[i].Owner && o.IsRobot && !o.IsMinion &&
+                    !o.Destroyed && !o.IsFortDefender && o.MoveSpeed > 0).OrderBy(o => o.Id).ToArray();
+                if (squads.Length == 0 || squads.Length > 12)
                 {
-                    var queues = forts.Select((fort, seat) => new Queue<(ZObject unit, int distance, NeutralStartRole role)>(
-                        role.Where(p => p.seat == seat).OrderBy(p => p.distance)
-                            .Select(p => (p.unit, p.distance, p.role)))).ToArray();
-                    while (queues.All(queue => queue.Count > 0))
-                    {
-                        var row = queues.Select(queue => queue.Dequeue().unit).ToArray();
-                        if (!PlaceNeutralStartRow(forts, gates, terrain, new[] { role.Key }, occupied, slots, travelCosts, availableCosts, row, preserveMatchedMultiplayerPlacements))
-                            foreach (var unit in row) RemoveStartingUnit(unit);
-                    }
-                    for (int seat = 0; seat < forts.Length; seat++) unmatched[seat].AddRange(queues[seat]);
+                    costs[i] = Path.RobotTravelCosts(gates[i].x, gates[i].y);
+                    continue;
                 }
-
-                var remaining = unmatched.Select(units => new Queue<(ZObject unit, int distance, NeutralStartRole role)>(
-                    units.OrderBy(p => p.distance))).ToArray();
-                int completeRows = remaining.Min(queue => queue.Count);
-                foreach (var queue in remaining)
-                    foreach (var leftover in queue.Skip(completeRows))
-                    {
-                        occupied.Remove(leftover.unit);
-                        RemoveStartingUnit(leftover.unit);
-                    }
-                for (int i = 0; i < completeRows; i++)
+                foreach (var robot in squads)
                 {
-                    var candidates = remaining.Select(queue => queue.Dequeue()).ToArray();
-                    var row = candidates.Select(p => p.unit).ToArray();
-                    int priority = candidates.Max(p => StrategicPriority(p.role));
-                    var preferred = candidates.Where(p => StrategicPriority(p.role) == priority)
-                        .GroupBy(p => p.role).OrderByDescending(group => group.Count()).Select(group => group.Key).ToArray();
-                    if (!PlaceNeutralStartRow(forts, gates, terrain, preferred, occupied, slots, travelCosts, availableCosts, row, preserveMatchedMultiplayerPlacements))
-                        foreach (var unit in row) RemoveStartingUnit(unit);
+                    var path = Path.RobotTravelCosts(robot.CenterX, robot.CenterY);
+                    var best = costs[i];
+                    for (int x = 0; x < Path.W; x++)
+                    for (int y = 0; y < Path.H; y++)
+                    {
+                        if (path[x,y] == int.MaxValue) continue;
+                        path[x,y] = (int)Math.Min(int.MaxValue, (long)path[x,y] * referenceSpeed / robot.MoveSpeed);
+                        if (best != null && path[x,y] < best[x,y]) best[x,y] = path[x,y];
+                    }
+                    if (best == null) costs[i] = path;
+                }
+            }
+
+            // Do not infer a monopoly from a blocked spawn or a disconnected island.
+            int Claim(int x, int y, out int first, out int lead)
+            {
+                first = int.MaxValue;
+                int second = int.MaxValue, seat = -1;
+                for (int i = 0; i < costs.Length; i++)
+                {
+                    int d = costs[i][x >> 4, y >> 4];
+                    if (d < first) { second = first; first = d; seat = i; }
+                    else if (d < second) second = d;
+                }
+                lead = second == int.MaxValue ? 0 : second - first;
+                return lead <= Math.Max(NeutralStartCostTolerance, first / 8) ? -1 : seat;
+            }
+
+            var local = new List<(ZObject item, int seat, int time, int lead, int[] profile)>();
+            var totals = new int[forts.Length];
+            foreach (var item in pickups)
+            {
+                if ((uint)item.CenterX >= Path.WidthPix || (uint)item.CenterY >= Path.HeightPix) continue;
+                int seat = Claim(item.CenterX, item.CenterY, out int time, out int lead);
+                if (seat < 0) continue;
+                var profile = terrain.Profile(item, item.CenterX, item.CenterY);
+                local.Add((item, seat, time, lead, profile));
+                totals[seat] += OpeningValue(item, profile, time);
+            }
+
+            var slots = forts.Select(f => new List<(int x, int y, int time, int lead)>()).ToArray();
+            if (local.Count == 0) return;
+            for (int tx = 1; tx < Path.W - 1; tx++)
+            for (int ty = 1; ty < Path.H - 1; ty++)
+            {
+                int x = tx * 16, y = ty * 16;
+                int seat = Claim(x, y, out int time, out int lead);
+                if (seat >= 0 && NeutralStartGround(x, y)) slots[seat].Add((x, y, time, lead));
+            }
+
+            var added = new int[forts.Length];
+            var moved = new HashSet<int>();
+            foreach (var group in local.GroupBy(p => (p.item.Type, p.item.Health))
+                         .OrderByDescending(g => g.Max(p => OpeningValue(p.item, p.profile, p.time)))
+                         .ThenBy(g => g.Key.Type, StringComparer.Ordinal))
+            {
+                // Pair each seat with the richest set of this exact model. No global
+                // minimum across seats, which used to erase whole categories in FFA.
+                var donor = group.GroupBy(p => p.seat).OrderByDescending(g => g.Count())
+                    .ThenByDescending(g => g.Sum(p => OpeningValue(p.item, p.profile, p.time)))
+                    .ThenBy(g => g.Key).First();
+                int from = donor.Key;
+                for (int seat = 0; seat < forts.Length; seat++)
+                {
+                    if (seat == from) continue;
+                    var available = group.Where(p => p.seat == seat).ToList();
+                    foreach (var src in donor.OrderByDescending(p => OpeningValue(p.item, p.profile, p.time)))
+                    {
+                        var unit = src.item;
+                        var mirror = MirrorOpening(unit, forts[from], forts[seat]);
+                        int Difference(int[] p, int time, int lead) =>
+                            ProfileGap(src.profile, p) + Math.Abs(time - src.time) / 50 +
+                            Math.Abs(Math.Min(lead, 1200) - Math.Min(src.lead, 1200)) / 100;
+                        var match = available.OrderBy(p => p.item.CenterX == mirror.x && p.item.CenterY == mirror.y ? 0 : 1)
+                            .ThenBy(p => Difference(p.profile, p.time, p.lead)).ThenBy(p => p.item.Id).FirstOrDefault();
+                        var old = match.item;
+                        int value = OpeningValue(unit, src.profile, src.time);
+                        int before = 0, penalty = int.MaxValue;
+                        if (old != null)
+                        {
+                            available.Remove(match);
+                            before = OpeningValue(old, match.profile, match.time);
+                            penalty = Difference(match.profile, match.time, match.lead);
+                            if ((old.CenterX == mirror.x && old.CenterY == mirror.y && ProfileGap(src.profile, match.profile) == 0) ||
+                                terrain.UnderGun(old) || penalty <= 6 || before >= value || moved.Contains(old.Id)) continue;
+                            occupied.Remove(old);
+                        }
+                        else if (added[seat] >= 2 || totals[from] - totals[seat] <= value / 2 ||
+                            unit.WidthPix != 32 || unit.HeightPix != 32 || unit.IsShuttle) continue;
+
+                        var role = terrain.Role(unit, unit.CenterX, unit.CenterY, forts[from], gates[from]);
+                        int bx = -1, by = -1, gain = 0;
+                        // Bounded search. Prefer a verified reflection/rotation; on irregular
+                        // terrain compare reachable sites in the same capture-time band.
+                        var options = slots[seat].Where(p => Math.Abs(p.time - src.time) <= NeutralStartCostTolerance &&
+                            (old == null || (FortDistance(p.x, p.y, old) <= 64 * 64 &&
+                                GetZoneIndex(p.x - 16, p.y - 16) == old.ZoneIndex)))
+                            .OrderBy(p => p.x == mirror.x && p.y == mirror.y ? 0 : 1)
+                            .ThenBy(p => Math.Abs(p.time - src.time) + Math.Abs(Math.Min(p.lead,1200) - Math.Min(src.lead,1200)) / 3)
+                            .ThenBy(p => StartDistance(p.x - mirror.x, p.y - mirror.y)).Take(128);
+                        foreach (var p in options)
+                        {
+                            if (!NeutralStartClear(unit, p.x, p.y, occupied) ||
+                                old != null && !terrain.KeepsGunCoverage(old, p.x, p.y)) continue;
+                            var candidate = terrain.Profile(old ?? unit, p.x, p.y);
+                            int gap = ProfileGap(src.profile, candidate);
+                            if (gap > Math.Min(12, src.profile.Sum() / 4)) continue;
+                            // Never counter a home defence with a siege position over another fort.
+                            if (candidate[2] != 0 || src.profile[2] != 0) continue;
+                            int score = Difference(candidate, p.time, p.lead);
+                            if (terrain.Role(unit, p.x, p.y, forts[seat], gates[seat]) != role) score += 4;
+                            int delta = OpeningValue(unit, candidate, p.time) - before;
+                            int deficit = totals[from] - totals[seat];
+                            if (delta <= 0 || Math.Abs(deficit - delta) >= Math.Abs(deficit) ||
+                                score >= penalty || score > 16) continue;
+                            bx = p.x; by = p.y; gain = delta; penalty = score;
+                            if (p.x == mirror.x && p.y == mirror.y && gap == 0) break;
+                        }
+                        if (bx >= 0)
+                        {
+                            if (old == null)
+                            {
+                                old = CreateObject(unit.Kind == ZKind.Cannon ? "cannon" : "vehicle",
+                                    unit.Type, bx - 16, by - 16, Team.Neutral);
+                                old.Health = unit.Health;
+                                added[seat]++;
+                            }
+                            else
+                            {
+                                old.SetCords(bx - 16, by - 16);
+                                old.ZoneIndex = GetZoneIndex(old.LocX, old.LocY);
+                                old.InitRealMoveSpeed(Map);
+                                moved.Add(old.Id);
+                            }
+                            totals[seat] += gain;
+                        }
+                        if (old != null) occupied.Add(old);
+                    }
                 }
             }
         }
 
-        static int StrategicPriority(NeutralStartRole role)
+        static int ProfileGap(int[] a, int[] b)
         {
-            if ((role & NeutralStartRole.Junction) != 0) return 5;
-            if ((role & NeutralStartRole.Bridge) != 0) return 4;
-            if ((role & NeutralStartRole.Flag) != 0) return 3;
-            if ((role & NeutralStartRole.Factory) != 0) return 2;
-            return (role & (NeutralStartRole.OnRoad | NeutralStartRole.Roadside)) != 0 ? 1 : 0;
+            int sum = 0;
+            for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);
+            return sum;
         }
 
-        static int TravelCost(int[,] costs, ZObject unit)
+        int OpeningValue(ZObject unit, int[] profile, int time)
         {
-            int x = unit.CenterX >> 4, y = unit.CenterY >> 4;
-            return (uint)x < (uint)costs.GetLength(0) && (uint)y < (uint)costs.GetLength(1)
-                ? costs[x, y] : int.MaxValue;
+            int production = Math.Max(30, (int)(S.Unit(unit.Type)?.build_time ?? 0));
+            return Math.Max(1, (int)((production + profile.Sum() * 3L) * 2000 / (2000 + time)
+                * unit.Health / Math.Max(1, unit.MaxHealth)));
         }
 
-        Dictionary<int, List<(int x, int y)>> NeutralStartSlots(int seat, int[][,] travelCosts)
+        (int x, int y) MirrorOpening(ZObject item, ZObject a, ZObject b)
         {
-            var slots = new Dictionary<int, List<(int x, int y)>>();
-            for (int ty = 1; ty < Path.H - 1; ty++)
-                for (int tx = 1; tx < Path.W - 1; tx++)
+            // Select a map isometry from fort positions and local tile correspondence.
+            int best = int.MaxValue, bx = 0, by = 0;
+            for (int mode = 1; mode < 8; mode++)
+            {
+                (int x, int y) Transform(int x, int y)
                 {
-                    int cost = travelCosts[seat][tx, ty];
-                    if (cost == int.MaxValue || travelCosts.Any(other => other != travelCosts[seat] && other[tx, ty] <= cost)) continue;
-                    int x = tx * ZConst.TILE + ZConst.TILE / 2, y = ty * ZConst.TILE + ZConst.TILE / 2;
-                    if (!NeutralStartGround(x, y)) continue;
-                    if (!slots.TryGetValue(cost, out var positions))
-                        slots.Add(cost, positions = new List<(int, int)>());
-                    positions.Add((x, y));
+                    if ((mode & 4) != 0) (x, y) = (y, x);
+                    return ((mode & 1) != 0 ? -x : x, (mode & 2) != 0 ? -y : y);
                 }
-            return slots;
+                var centre = Transform(a.CenterX - Map.WidthPix / 2, a.LocY + 32 - Map.HeightPix / 2);
+                int error = Math.Abs(centre.x + Map.WidthPix / 2 - b.CenterX) +
+                    Math.Abs(centre.y + Map.HeightPix / 2 - b.LocY - 32);
+                var d = Transform(item.CenterX - a.CenterX, item.CenterY - a.LocY - 32);
+                int x = b.CenterX + d.x, y = b.LocY + 32 + d.y;
+                for (int dx = -40; dx <= 40; dx += 16)
+                for (int dy = -40; dy <= 40; dy += 16)
+                {
+                    var offset = Transform(dx, dy);
+                    if (Map.ClassAt((item.CenterX + dx) >> 4, (item.CenterY + dy) >> 4) !=
+                        Map.ClassAt((x + offset.x) >> 4, (y + offset.y) >> 4)) error += 8;
+                }
+                if (error < best) { best = error; bx = x; by = y; }
+            }
+            return (bx, by);
         }
 
         bool NeutralStartGround(int x, int y)
@@ -160,84 +298,6 @@ namespace OpenZ.Sim
                 for (int tx = (x - half) / half; tx <= (x + half - 1) / half; tx++)
                     if (Map.ClassAt(tx, ty) != ZClass.Ground && Map.ClassAt(tx, ty) != ZClass.Road) return false;
             return true;
-        }
-
-        bool PlaceNeutralStartRow(ZObject[] forts, (int x, int y)[] gates, NeutralStartTerrain terrain, NeutralStartRole[] roles,
-            List<ZObject> occupied, Dictionary<int, List<(int x, int y)>>[] slots, int[][,] travelCosts,
-            int[][] availableCosts, ZObject[] row, bool preserveMatchedMultiplayerPlacements)
-        {
-            var costs = row.Select((unit, seat) => TravelCost(travelCosts[seat], unit)).ToArray();
-            if (costs.Max() - costs.Min() <= NeutralStartCostTolerance) return true;
-
-            foreach (var unit in row) occupied.Remove(unit);
-            var planned = new (int x, int y, double heading)[row.Length];
-            var checkedPositions = row.Select(unit =>
-                new Dictionary<(int x, int y, NeutralStartRole role), (bool valid, double heading)>()).ToArray();
-            int targetCost = (int)costs.Average();
-            var nearbyCosts = availableCosts.SelectMany(costsForSeat => costsForSeat).Distinct()
-                .OrderBy(cost => Math.Abs((long)cost + NeutralStartCostTolerance / 2 - targetCost)).ThenBy(cost => cost).ToArray();
-            foreach (var role in roles)
-            foreach (int cost in nearbyCosts)
-            {
-                var candidates = new (int x, int y, double heading)[row.Length][];
-                int seat = 0;
-                for (; seat < row.Length; seat++)
-                {
-                    candidates[seat] = Positions(seat, cost, role).ToArray();
-                    if (candidates[seat].Length == 0) break;
-                }
-                if (seat != row.Length || !MatchSeat(0, candidates)) continue;
-
-                for (int i = 0; i < row.Length; i++)
-                {
-                    var unit = row[i];
-                    var (x, y, heading) = planned[i];
-                    if (unit.IsShuttle) { unit.ShuttleHeadingDeg = (float)heading; unit.ShuttlePlace(x, y); }
-                    else unit.SetCords(x - ZConst.TILE, y - ZConst.TILE);
-                    unit.ZoneIndex = GetZoneIndex(unit.LocX, unit.LocY);
-                    unit.InitRealMoveSpeed(Map);
-                    occupied.Add(unit);
-                }
-                return true;
-            }
-            if (preserveMatchedMultiplayerPlacements) occupied.AddRange(row);
-            return preserveMatchedMultiplayerPlacements;
-
-            IEnumerable<(int x, int y, double heading)> Positions(int seat, int cost, NeutralStartRole role)
-            {
-                var unit = row[seat];
-                int first = Array.BinarySearch(availableCosts[seat], cost);
-                if (first < 0) first = ~first;
-                var nearby = new List<(int x, int y)>();
-                for (int i = first; i < availableCosts[seat].Length && availableCosts[seat][i] <= cost + NeutralStartCostTolerance; i++)
-                    nearby.AddRange(slots[seat][availableCosts[seat][i]]);
-                foreach (var (x, y) in nearby.OrderBy(p => FortDistance(p.x, p.y, unit)))
-                {
-                    var key = (x, y, role);
-                    if (!checkedPositions[seat].TryGetValue(key, out var placement))
-                    {
-                        double heading = unit.ShuttleHeadingDeg;
-                        bool valid = terrain.Role(unit, x, y, forts[seat], gates[seat]) == role &&
-                            terrain.KeepsGunCoverage(unit, x, y) && NeutralStartClear(unit, x, y, occupied) &&
-                            (!unit.IsShuttle || ShuttleLandSpot(x, y, unit, heading, out heading, out _));
-                        checkedPositions[seat].Add(key, placement = (valid, heading));
-                    }
-                    if (placement.valid) yield return (x, y, placement.heading);
-                }
-            }
-
-            bool MatchSeat(int seat, (int x, int y, double heading)[][] candidates)
-            {
-                if (seat == row.Length) return true;
-                int gap = row[seat].IsShuttle ? 4 * ZConst.TILE : 2 * ZConst.TILE;
-                foreach (var position in candidates[seat])
-                {
-                    if (planned.Take(seat).Any(p => Math.Abs(p.x - position.x) < gap && Math.Abs(p.y - position.y) < gap)) continue;
-                    planned[seat] = position;
-                    if (MatchSeat(seat + 1, candidates)) return true;
-                }
-                return false;
-            }
         }
 
         bool NeutralStartClear(ZObject unit, int x, int y, List<ZObject> occupied)
@@ -277,9 +337,59 @@ namespace OpenZ.Sim
             readonly int[] connectedRoad = new int[RoadSampleWidth * RoadSampleWidth];
             int roadSample;
 
+            // Separate channels: a radar or a road cannot stand in for a factory.
+            // Weights are a prior for offline A/B testing, not predicted win rates.
+            readonly ZObject[] objectives;
+            readonly Dictionary<int, int> territory = new Dictionary<int, int>();
+            static int Asset(ZObject o)
+            {
+                if (o.Type == "vehicle_factory") return 12 + 4 * o.Level;
+                if (o.Type == "robot_factory") return 8 + 3 * o.Level;
+                if (o.Type == "repair") return 8;
+                if (o.Type == "radar") return 6;
+                if (o.IsBridge) return 7;
+                if (o.Type == "grenades") return 2;
+                if (o.CanBeEntered()) return 3 + Math.Min(15, (int)(o.U?.build_time ?? 0) / 25);
+                return 0;
+            }
+
+            internal int[] Profile(ZObject unit, int x, int y)
+            {
+                var result = new int[11];
+                int range = unit.Kind == ZKind.Cannon ? unit.AttackRadius : 64;
+                bool Covers(int tx, int ty) => StartDistance(tx - x, ty - y) <= range * range &&
+                    (unit.Kind != ZKind.Cannon || !unit.LosActive || world.Sight.Clear(x, y, 0, tx, ty, 0));
+                territory.TryGetValue(world.GetZoneIndex(x - 16, y - 16), out int home);
+                result[0] = home / 3;
+                foreach (var o in objectives)
+                {
+                    if (o == unit || !Covers(o.CenterX, o.CenterY)) continue;
+                    if (o.Type == "flag")
+                    {
+                        territory.TryGetValue(o.ZoneIndex, out int weight);
+                        result[1] += 10 + weight;
+                    }
+                    else if (o.IsFort) result[2] += 20;
+                    else
+                    {
+                        int channel = o.Type == "vehicle_factory" ? 3 : o.Type == "robot_factory" ? 4 :
+                            o.Type == "repair" ? 5 : o.Type == "radar" ? 6 : o.IsBridge ? 7 :
+                            o.Kind == ZKind.Cannon ? 8 : 9;
+                        result[channel] += o.Kind == ZKind.Cannon ? Math.Max(6, Asset(o)) : Asset(o);
+                    }
+                }
+                // A wide intersection often occupies several neighbouring road tiles.
+                if (junctions.Any(p => Covers(p.x, p.y))) result[10] = 8;
+                return result;
+            }
+
             internal NeutralStartTerrain(ZWorld world)
             {
                 this.world = world;
+                objectives = world.Objects.Where(o => !o.Destroyed &&
+                    (o.IsFort || o.Kind == ZKind.Cannon || o.Type == "flag" || Asset(o) != 0)).ToArray();
+                foreach (var zone in objectives.Where(o => o.ZoneIndex >= 0).GroupBy(o => o.ZoneIndex))
+                    territory[zone.Key] = zone.Sum(Asset);
                 flags = world.Flags.ToArray();
                 factories = world.Objects.Where(o => !o.Destroyed && (o.Type == "robot_factory" ||
                     o.Type == "vehicle_factory" || o.Type == "repair")).ToArray();
@@ -294,12 +404,16 @@ namespace OpenZ.Sim
             bool Road(int x, int y) => x >= 0 && y >= 0 && x < world.Map.width && y < world.Map.height &&
                 world.Map.ClassAt(x, y) == ZClass.Road;
 
+            internal bool UnderGun(ZObject item) => objectives.Any(o => o != item && o.Kind == ZKind.Cannon &&
+                FortDistance(item.CenterX, item.CenterY, o) <= o.AttackRadius * o.AttackRadius &&
+                (!o.LosActive || world.Sight.Clear(o.CenterX, o.CenterY, 0, item.CenterX, item.CenterY, 0)));
+
             internal bool KeepsGunCoverage(ZObject unit, int x, int y)
             {
                 if (unit.Kind != ZKind.Cannon) return true;
                 int rangeSquared = unit.AttackRadius * unit.AttackRadius;
                 return junctions.All(p => StillCovers(p.x, p.y)) &&
-                    flags.Concat(bridges).Concat(factories).All(target => StillCovers(target.CenterX, target.CenterY));
+                    objectives.All(target => target == unit || StillCovers(target.CenterX, target.CenterY));
 
                 bool StillCovers(int toX, int toY) =>
                     !Covers(unit.CenterX, unit.CenterY, toX, toY) || Covers(x, y, toX, toY);

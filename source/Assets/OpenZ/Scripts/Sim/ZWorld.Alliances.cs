@@ -71,8 +71,6 @@ namespace OpenZ.Sim
                     else SetOwnerZod(unit, Team.Neutral, false);
                 }
             }
-            if (rules.PlayerBalancingEnabled)
-                BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
             var mapVehicles = portfolioStartingVehicles?.Length == 4 ? portfolioStartingVehicles
                 .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)).ToArray() : Array.Empty<string>();
             for (int seat = 0; seat < skirmishAlliances.Length; seat++)
@@ -85,12 +83,14 @@ namespace OpenZ.Sim
                 if (mapVehicles.Length != 0 && fort != null) PlaceSkirmishStartingUnits(team, mapVehicles);
                 PlaceSkirmishStartingUnits(team, rules.Common);
             }
-            if (rules.PlayerBalancingEnabled) LimitModernBotStartingUnits();
+            if (rules.PlayerBalancingEnabled && !rules.OverrideFortTurrets) CompleteOpeningTurrets();
             if (applyPerPlayer)
                 for (int seat = 0; seat < skirmishAlliances.Length; seat++)
                     if (!closed.Contains(seat))
                         PlaceSkirmishStartingUnits((Team)(seat + 1), rules.Extras.Skip(seat * 4).Take(4));
 
+            if (rules.PlayerBalancingEnabled)
+                BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
             ResetZoneOwnagePercentages();
             UpdateSkirmishProduction(true);
         }

@@ -77,6 +77,9 @@ namespace OpenZ.Sim
         // Opening only. A shared pickup is not a surplus, even on an odd-player map.
         // Freeze the original targets so new equipment cannot justify further additions.
         bool openingSurveyed;
+#if UNITY_EDITOR
+        internal Action<string> OpeningTrace;
+#endif
         internal void BalanceNeutralStartingUnits(bool preserveMatchedMultiplayerPlacements = false)
         {
             if (openingSurveyed || Time != 0 || DuelIsReplica) return;
@@ -139,8 +142,18 @@ namespace OpenZ.Sim
             {
                 if ((uint)item.CenterX >= Path.WidthPix || (uint)item.CenterY >= Path.HeightPix) continue;
                 int seat = Claim(item.CenterX, item.CenterY, out int time, out int lead);
-                if (seat < 0) continue;
                 var profile = terrain.Profile(item, item.CenterX, item.CenterY);
+#if UNITY_EDITOR
+                if (OpeningTrace != null)
+                {
+                    string access = string.Join("|", costs.Select(c => c[item.CenterX >> 4, item.CenterY >> 4])
+                        .Select(c => c == int.MaxValue ? "blocked" : c.ToString()));
+                    string claim = seat < 0 ? "shared-or-isolated" : forts[seat].Owner.ToString();
+                    OpeningTrace($"{item.Id},{item.Type},{item.CenterX},{item.CenterY},{claim},{access},{lead}," +
+                        string.Join(",", profile) + "," + terrain.CoveredTargets(item));
+                }
+#endif
+                if (seat < 0) continue;
                 local.Add((item, seat, time, lead, profile));
                 totals[seat] += OpeningValue(item, profile, time);
             }
@@ -353,12 +366,23 @@ namespace OpenZ.Sim
                 return 0;
             }
 
+            bool InOpeningRange(ZObject unit, int x, int y, int tx, int ty)
+            {
+                int range = unit.Kind == ZKind.Cannon ? unit.AttackRadius : 64;
+                return StartDistance(tx - x, ty - y) <= range * range &&
+                    (unit.Kind != ZKind.Cannon || !unit.LosActive || world.Sight.Clear(x, y, 0, tx, ty, 0));
+            }
+
+#if UNITY_EDITOR
+            internal string CoveredTargets(ZObject unit) => string.Join("|", objectives.Where(o => o != unit &&
+                InOpeningRange(unit, unit.CenterX, unit.CenterY, o.CenterX, o.CenterY))
+                .Select(o => $"{o.Type}#{o.Id}@zone{o.ZoneIndex}"));
+#endif
+
             internal int[] Profile(ZObject unit, int x, int y)
             {
                 var result = new int[11];
-                int range = unit.Kind == ZKind.Cannon ? unit.AttackRadius : 64;
-                bool Covers(int tx, int ty) => StartDistance(tx - x, ty - y) <= range * range &&
-                    (unit.Kind != ZKind.Cannon || !unit.LosActive || world.Sight.Clear(x, y, 0, tx, ty, 0));
+                bool Covers(int tx, int ty) => InOpeningRange(unit, x, y, tx, ty);
                 territory.TryGetValue(world.GetZoneIndex(x - 16, y - 16), out int home);
                 result[0] = home / 3;
                 foreach (var o in objectives)

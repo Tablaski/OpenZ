@@ -27,8 +27,11 @@ namespace OpenZ.Sim
             var maps = Resources.LoadAll<TextAsset>("OpenZ/Maps").Where(m => m.name.EndsWith("_grid") &&
                 (filter == "*" || m.name == filter + "_grid")).OrderBy(m => m.name, StringComparer.Ordinal).ToArray();
             if (maps.Length == 0) throw new InvalidOperationException("No matching grid");
-            using (var csv = new StreamWriter(Arg("-balanceCsv", "opening.csv"), false))
+            string output = Arg("-balanceCsv", "opening.csv");
+            using (var trace = new StreamWriter(output + ".positions.csv", false))
+            using (var csv = new StreamWriter(output, false))
             {
+                trace.WriteLine("map,id,model,x,y,claim,accessBySeat,lead,territory,flags,fort,vehicleFactory,robotFactory,repair,radar,bridge,guns,equipment,junction,targets");
                 csv.AutoFlush = true;
                 csv.WriteLine("map,level,seed,swap,enabled,winner,ticks,added,moved,turrets,setupMs");
                 foreach (var map in maps)
@@ -55,7 +58,11 @@ namespace OpenZ.Sim
                         if (enabled == 1)
                         {
                             w.CompleteOpeningTurrets();
+                            if (seed == start && swap == 0)
+                                w.OpeningTrace = row => trace.WriteLine(map.name + "," + row);
                             w.BalanceNeutralStartingUnits(true);
+                            w.OpeningTrace = null;
+                            trace.Flush();
                         }
                         timer.Stop();
                         int moved = 0;

@@ -288,6 +288,11 @@ namespace OpenZ.Sim
             attack.ReportId = world.AllocateAiDecisionGroupId();
             synchronizedAttacks.Add(attack);
             CommitFormationCombat(formation, attack.Target);
+            if (attack.MobileScreen)
+                foreach (var member in formation.Members)
+                    if (EngagingGroupTarget(member, attack.Target) && !member.WithinAttackRadius(attack.Target) &&
+                        !attack.Lanes.Exists(l => l.Unit == member) && CanPlanUnit(member))
+                        orders.StopForFormation(member, attack.Target);
             return true;
         }
 

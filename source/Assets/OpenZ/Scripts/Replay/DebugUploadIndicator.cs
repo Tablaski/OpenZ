@@ -18,7 +18,7 @@ namespace OpenZ.Replay
             root = Hud.Node("DebugUploadIndicator", parent);
             Hud.Img(root, "Background", OzUi.A(OzUi.GM950, 0.96f)).rectTransform.Fill();
             Hud.Border(root, OzUi.A(OzUi.AmberLo, 0.95f));
-            Hud.Label(root, "Sending", "Sending bug reports", 17f, OzUi.Ink)
+            Hud.Label(root, "Sending", "Sending Debug files", 17f, OzUi.Ink)
                 .At(Inset, 17f, OzH.L, true, 180f);
             counter = Hud.Label(root, "Confirmed", "", 16f, OzUi.Amber)
                 .At(Width - Inset, 17f, OzH.R, true, 80f);

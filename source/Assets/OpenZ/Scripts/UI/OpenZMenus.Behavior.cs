@@ -56,10 +56,10 @@ namespace OpenZ
     {
         static readonly (int mode, float width)[] Choices =
         {
-            (OzTerritoryBorders.None, 38f),
-            (OzTerritoryBorders.Dotted, 78f),
-            (OzTerritoryBorders.VkDots, 64f),
-            (OzTerritoryBorders.Stroke, 58f),
+            (OzTerritoryBorders.None, 34f),
+            (OzTerritoryBorders.Dotted, 86f),
+            (OzTerritoryBorders.VkDots, 60f),
+            (OzTerritoryBorders.Stroke, 56f),
         };
 
         internal static HudButton Build(RectTransform panel, float width, Action<HudButton, Action> bind)
@@ -71,7 +71,7 @@ namespace OpenZ
             var row = HudButton.Make(panel, "TerritoryBorders", null, new Vector2(width, OzLayout.OptToggleH), HudButtonKind.Small);
             row.Tooltip = OzTerritoryBorders.Tip;
             row.Priority = 100;
-            Hud.Label(row.Content, "Label", OzTerritoryBorders.Label, OzLayout.OptRowText, OzUi.Ink, 0.1f, OzStyle.Plain)
+            Hud.Label(row.Content, "Label", OzTerritoryBorders.Label, OzLayout.OptRowText, OzUi.Ink, 0.03f, OzStyle.Plain)
                 .At(16, OzLayout.OptToggleH * 0.5f, OzH.L, true, start - 24f);
             OzForkOptions.Highlight(row, OzTerritoryBorders.Label);
 
@@ -81,8 +81,9 @@ namespace OpenZ
             {
                 var (mode, buttonWidth) = Choices[i];
                 string label = OzTerritoryBorders.NameOf(mode);
-                var button = HudButton.Make(row.Rt, "TerritoryBorder" + mode, label, new Vector2(buttonWidth, 22f), HudButtonKind.Small, 11f, 0.06f);
-                button.Label.FillParent(OzH.C, 4f, 2f, 4f, 2f);
+                var button = HudButton.Make(row.Rt, "TerritoryBorder" + mode, label, new Vector2(buttonWidth, OzLayout.OptToggleH - 10f),
+                    HudButtonKind.Small, 11f, 0.04f, flat: true);
+                button.Label.FillParent(OzH.C, 4f, 2f, 4f, 2f, buttonWidth);
                 button.Rt.anchorMin = Vector2.zero;
                 button.Rt.anchorMax = Vector2.up;
                 button.Rt.offsetMin = new Vector2(x, 5f);

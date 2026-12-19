@@ -413,6 +413,29 @@ namespace OpenZ.Sim
             if (s.blockRepaths == 0) { s.blockX = o.CenterX; s.blockY = o.CenterY; }
             s.blockRepaths++;
             s.lastProgress = W.Time;                                                         // give the fix time before the stuck guard looks again
+            // A collapsed deck can overlap the hull. The diagonal to the first path point
+            // may clip another blocked row before the hull has cleared the deck edge.
+            if (s.blockRepaths == 1 && ImpassCount(o, o.LocX, o.LocY) > 0)
+            {
+                var (tx, ty) = o.CurrentTarget;
+                int dx = Math.Sign(tx - o.CenterX), dy = Math.Sign(ty - o.CenterY);
+                if (dx != 0 && dy != 0 && (ClearEdge(dx, 0) || ClearEdge(0, dy))) return true;
+            }
+
+            bool ClearEdge(int dx, int dy)
+            {
+                int overlap = ImpassCount(o, o.LocX, o.LocY);
+                for (int step = 1; step <= Math.Max(o.WidthPix, o.HeightPix); step++)
+                {
+                    int next = ImpassCount(o, o.LocX + dx * step, o.LocY + dy * step);
+                    if (next > overlap) return false;
+                    overlap = next;
+                    if (next != 0) continue;
+                    o.PathRecenter(o.CenterX + dx * step, o.CenterY + dy * step);
+                    return true;
+                }
+                return false;
+            }
             // Zod's A* points are tile centres (vehicles: 2x2 corners) and assume the unit stands on one; a unit pushed or stopped
             // off-centre clips a corner on its first leg: walk to the own tile centre first, then resume the same path
             var (ftx, fty) = ZReach.FootTile(o.LocX, o.LocY);

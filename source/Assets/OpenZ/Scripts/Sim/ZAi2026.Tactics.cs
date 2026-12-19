@@ -299,6 +299,8 @@ namespace OpenZ.Sim
             }
             if (distance > unit.AttackRadius && !Reachable(unit, closest.CenterX, closest.CenterY, 6)) return false;
             if (micro && distance > unit.AttackRadius * .75 && exchange > 1.1 && TryCrossfire(unit, closest)) return true;
+            if (AfterOpening && closest.Kind == ZKind.Cannon && !unit.WithinAttackRadius(closest) &&
+                TryShelteredBuildingRaid(unit, closest)) return true;
             return Issue(unit, closest, WpMode.Attack, reason: nameof(HandleTactics));
         }
 
@@ -499,7 +501,8 @@ namespace OpenZ.Sim
                     if (unit.WithinAttackRadius(target)) return false;
                     (x, y) = FiringApproach(unit, target);
                 }
-                threat = ThreatAlongMove(unit, x, y, includeFixed: order.mode == WpMode.Move);
+                threat = ThreatAlongMove(unit, x, y, includeFixed: order.mode == WpMode.Move,
+                    reviewingWithdrawal: order.mode == WpMode.Move && TryGetActiveWithdrawal(unit, out _));
                 if (threat != null && ZAiGeometry.Distance(unit, threat) >
                     1.5 * threat.RangeTo(unit) + ContactLeadDistance(unit, threat)) threat = null;
             }
@@ -1077,9 +1080,11 @@ namespace OpenZ.Sim
                 if (TryMovingCoveredRegroup(unit, threat) || (anticipate || lastResort) && TryRegroupUnderThreat(unit, threat))
                     return true;
             }
-            if (!reloadManeuver && (requireEscape || level != ZBotDifficulty.Zod && !reduceExposure) &&
+            bool lethalApproach = !reloadManeuver && threat.CanAttackObject(unit) && unit.Health <= threat.Damage &&
+                !unit.WithinAttackRadius(threat) && !threat.WithinAttackRadius(unit);
+            if (!lethalApproach && !reloadManeuver && (requireEscape || level != ZBotDifficulty.Zod && !reduceExposure) &&
                 !CanOpenGap(unit, threat)) return false;
-            bool checkEscape = lastResort || anticipate || requireEscape || level == ZBotDifficulty.Zod;
+            bool checkEscape = lethalApproach || lastResort || anticipate || requireEscape || level == ZBotDifficulty.Zod;
             if (!reloadManeuver && !replaceStalled && AlreadyRetreating(unit, threat) &&
                 HasRetreatExit(unit, threat, unit.Waypoints[0].x, unit.Waypoints[0].y) && (!checkEscape ||
                 (lastResort
@@ -1149,10 +1154,17 @@ namespace OpenZ.Sim
             }
             if (best == double.NegativeInfinity) return false;
             var post = ZWaypoint.Move(bestX, bestY);
-            bool urgent = replaceStalled || reduceExposure || urgentExit;
+            // Only interrupt a commitment for a checked exit from a losing engagement.
+            bool escapeConfirmed = !reloadManeuver && checkEscape && bestCanEscape &&
+                threat.CanAttackObject(unit) && !unit.WithinAttackRadius(threat) &&
+                (unit.Health <= threat.Damage || TimeBeforeNeutralized(unit, threat) <
+                    TimeToFire(unit, threat, tuning.FightHorizon)) &&
+                ZAiGeometry.DistanceSquared(threat, bestX, bestY) >
+                    ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY);
+            bool urgent = replaceStalled || reduceExposure || urgentExit || escapeConfirmed;
             string reason = reduceExposure ? "Move out of approaching fire" : nameof(TryRetreat);
             if (!(reloadManeuver ? SendHitAndRunMove(unit, threat, post, "Withdraw while reloading for hit and run") :
-                orders.SendWithdrawal(unit, post, urgent, reason)))
+                orders.SendWithdrawal(unit, post, urgent, reason, escapeConfirmed)))
                 return false;
             if (reloadManeuver) activeWithdrawalMoves.Remove(unit);
             else TrackWithdrawalMove(unit, threat);
@@ -1234,6 +1246,10 @@ namespace OpenZ.Sim
             double damage = RouteDamage(unit, x, y, travel) + RouteDamage(unit, unit.CenterX, unit.CenterY, turn)
                 + IncomingEscapeBlast(world.PendingMissiles, unit, x, y, travel + turn)
                 + IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, travel + turn);
+            // A stationary weapon cannot follow a retreat that starts and stays outside its reach.
+            if (threat.Kind == ZKind.Cannon && !threat.WithinAttackRadius(unit) && damage == 0 &&
+                ZAiGeometry.DistanceSquared(threat, x, y) > ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY))
+                return true;
             // A route outside the reference grid's conditions uses live damage and timing.
             double burst = ZAiCombat.Firepower(threat) * Math.Max(.25, threat.AttackSpeed);
             return damage * 1.30 + burst < unit.Health;
@@ -1456,10 +1472,9 @@ namespace OpenZ.Sim
                         unit.AttackRadius >= 175 && DangerousFor(target) == null) &&
                     unit.CanAttackObject(target) &&
                     !world.AreAllied(team, target.Owner) && target.Owner != Team.Neutral && SafeShot(unit, target) &&
-                    CanBombardSafely(unit, target))
+                    CanBombardSafely(unit, target, out x, out y))
                 {
                     option = WpMode.Attack;
-                    (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
                     if (AfterOpening)
                     {
                         priority = target.Type == "radar" ? ObjectivePriority.Radar :

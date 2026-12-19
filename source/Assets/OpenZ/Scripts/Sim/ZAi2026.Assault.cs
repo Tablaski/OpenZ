@@ -41,7 +41,79 @@ namespace OpenZ.Sim
             WinningEndgame = (!InitialRush || fullControl) && dominant && overwhelming;
         }
 
-        bool CanOrderFortEntry(ZObject unit, ZObject fort)
+        // A defender needs to reach the gate. A runner wins only at the interior point.
+        // Keep the earlier gate deadline for defense and compare like endpoints for a race.
+        double HomeFortLossTime(int gateX, int gateY)
+        {
+            double loss = double.PositiveInfinity;
+            foreach (var threat in fortApproaches)
+            {
+                if (!threat.Committed || !Alive(threat.Unit)) continue;
+                if (threat.Bombardment)
+                {
+                    loss = Math.Min(loss, Math.Max(0, threat.Breach - world.Time));
+                    continue;
+                }
+                var runner = threat.Unit;
+                if (!threat.AtGate || !HasFortOrder(runner) || !home.GetCreationPoint(out int x, out int y) ||
+                    !sight.HasLimitedInformation && runner.PathMode != WpMode.EnterFort) continue;
+                if (runner.PathInBuildingStage)
+                {
+                    loss = Math.Min(loss, RushLegTime(runner.CenterX, runner.CenterY, x, y,
+                        NaturalRushSpeed(runner), runner.AiFormationSpeedLimit));
+                    continue;
+                }
+                var route = ObjectiveRoute(runner, gateX, gateY);
+                if (route == null) continue;
+                var path = new List<(int X, int Y, double Time)>(route);
+                AppendFortInterior(runner, path, x, y);
+                loss = Math.Min(loss, path[^1].Time);
+            }
+            return loss;
+        }
+
+        bool InFortTerritory(ZObject unit, ZObject fort) =>
+            fort.ZoneIndex >= 0 && world.GetZoneIndex(unit.CenterX, unit.CenterY) == fort.ZoneIndex;
+
+        // Only a selected interceptor with a feasible response can change the outcome at home.
+        // A runner in the target territory is already committed to the finish.
+        double EntryDeadline(ZObject unit, ZObject fort, double lossTime) =>
+            InFortTerritory(unit, fort) || unit != fortReserve || !fortApproach.Committed
+                ? double.PositiveInfinity : lossTime;
+
+        void ProtectWinningEntry(int gateX, int gateY)
+        {
+            foreach (var fort in enemies)
+            {
+                if (!fort.IsFort || !fort.CanEnterFort(team) || !fort.GetCreationMovePoint(out int x, out int y)) continue;
+                bool decisive = world.DefeatingFortEndsMatch(team, fort.Owner);
+                double deadline = decisive ? HomeFortLossTime(gateX, gateY) : 0;
+                bool entering = false;
+                foreach (var unit in units)
+                {
+                    if (unit.PathMode != WpMode.EnterFort || unit.Waypoints[0].refId != fort.Id) continue;
+                    entering = true;
+                    if (!unit.Stunned && unit.CanOverwriteWP() &&
+                        (InFortTerritory(unit, fort) && ObjectiveRoute(unit, x, y) != null ||
+                         CanOrderFortEntry(unit, fort, EntryDeadline(unit, fort, deadline))))
+                        orders.ProtectEntry(unit.Id);
+                }
+                if (entering || HasOperationalFortGun(fort) || HasMountedFortTurret(fort) ||
+                    GateIsDefended(fort, x, y)) continue;
+                // Select an available winner before assigning an interceptor or a reserve.
+                CollectEntrants(fort, x, y, deadline, defended: false, winning: true);
+                foreach (var (entrant, _) in fortEntrants)
+                {
+                    var order = new ZWaypoint { mode = WpMode.EnterFort, refId = fort.Id, x = x, y = y };
+                    if (!orders.Send(entrant, order, urgent: true, reason: "Enter the uncovered fort immediately")) continue;
+                    entrant.AiFormationSpeedLimit = double.PositiveInfinity;
+                    orders.ProtectEntry(entrant.Id);
+                    break;
+                }
+            }
+        }
+
+        bool CanOrderFortEntry(ZObject unit, ZObject fort, double? winningDeadline = null)
         {
             if (!fort.CanEnterFort(team) || !fort.GetCreationMovePoint(out int x, out int y) ||
                 !fort.GetCreationPoint(out int insideX, out int insideY) || !sight.CanSee(x, y)) return false;
@@ -52,16 +124,19 @@ namespace OpenZ.Sim
             route = new List<(int X, int Y, double Time)>(route);
             AppendFortInterior(unit, route, insideX, insideY);
             double untilEntry = route[route.Count - 1].Time;
-            if (untilEntry >= fortResponseDeadline) return false;
+            if (!double.IsFinite(untilEntry) || untilEntry >= (winningDeadline ?? fortResponseDeadline)) return false;
             if (approvedColumn && !EmergencyAtHome) return ForecastFortRush(unit, fort, route);
             if (level == ZBotDifficulty.Zod && CountEntranceMissiles(fort) > 0 &&
                 !ForecastFortRush(unit, fort, route)) return false;
             if (fort == assaultFort && world.Time < assaultUntil && AssaultReady && EligibleAssault(unit))
                 return CanSurviveFortApproach(unit, fort, insideX, insideY, untilEntry, route: route);
+            if (winningDeadline.HasValue && unit.PathMode == WpMode.EnterFort && uncovered &&
+                (!sight.HasLimitedInformation || sight.CanSee(x, y, mobile: true)))
+                return CanSurviveFortApproach(unit, fort, insideX, insideY, untilEntry, 1, route: route);
             if (WinningEndgame)
                 return uncovered && !GateIsDefended(fort, x, y);
             bool adjacent = ZAiGeometry.DistanceSquared(unit, x, y) <= 64L * 64;
-            if (!double.IsFinite(untilEntry) || !adjacent && !uncovered)
+            if (!adjacent && !uncovered)
                 return false;
             if (sight.HasLimitedInformation && !sight.CanSee(x, y, mobile: true)) return false;
             return !CanInterceptFortEntry(unit, fort, route, untilEntry);
@@ -140,28 +215,30 @@ namespace OpenZ.Sim
             }
         }
 
-        void CollectEntrants(ZObject fort, int x, int y, double deadline, bool defended)
+        void CollectEntrants(ZObject fort, int x, int y, double deadline, bool defended, bool winning = false)
         {
             fortEntrants.Clear();
             if (!fort.GetCreationPoint(out int insideX, out int insideY)) return;
             foreach (var unit in units)
             {
-                if (!CanPlanUnit(unit) || !unit.CanMove || unit == sortieCrew || IsFortGuard(unit) ||
+                if (!CanPlanUnit(unit) || !unit.CanMove || !winning && (unit == sortieCrew || IsFortGuard(unit)) ||
                     defended && (WithdrawalInProgress(unit) || HoldingSalvageOrder(unit) ||
                     ClosingOnProductionFlag(unit) || HasMissionOtherThanCombat(unit))) continue;
                 if (!defended && !ReviewApproach(unit, fort, x, y)) continue;
+                double cutoff = winning ? EntryDeadline(unit, fort, deadline) : deadline;
                 double cap = unit.AiFormationSpeedLimit;
                 unit.AiFormationSpeedLimit = double.PositiveInfinity;
                 try
                 {
-                    if (!double.IsFinite(SalvageTravel(unit, x, y, boarding: true, before: deadline))) continue;
+                    if (!double.IsFinite(SalvageTravel(unit, x, y, boarding: true, before: cutoff))) continue;
                     var route = ObjectiveRoute(unit, x, y);
                     if (route == null) continue;
                     var path = new List<(int X, int Y, double Time)>(route);
                     AppendFortInterior(unit, path, insideX, insideY);
                     double eta = path[^1].Time;
-                    if (eta >= deadline || !double.IsFinite(eta) ||
-                        (defended ? !ForecastFortRush(unit, fort, path) : !CanOrderFortEntry(unit, fort))) continue;
+                    if (eta >= cutoff || !double.IsFinite(eta) ||
+                        (defended ? !ForecastFortRush(unit, fort, path) :
+                        !CanOrderFortEntry(unit, fort, winning ? cutoff : null))) continue;
                     fortEntrants.Add((unit, eta));
                 }
                 finally { unit.AiFormationSpeedLimit = cap; }

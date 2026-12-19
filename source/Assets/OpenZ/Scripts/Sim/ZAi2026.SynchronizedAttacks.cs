@@ -19,6 +19,7 @@ namespace OpenZ.Sim
             internal bool FormationOpportunity;
             internal NearbyFormation Formation;
             internal bool FormationVolleyStarted;
+            internal bool MobileScreen, ScreenDrewFire;
             internal bool Interception => Fort != null || OpeningInterception || FormationOpportunity;
             internal double Deadline = double.PositiveInfinity;
             internal readonly List<AttackLane> Lanes = new(MaxGroupUnits);
@@ -43,6 +44,7 @@ namespace OpenZ.Sim
             internal readonly List<(double Time, int X, int Y)> Route = new(5);
             internal double Entry, Ready, Delay;
             internal bool ExposedAtStart, Started, Released, Independent, Screen;
+            internal ZWaypoint? Assembly;
 
             internal (double X, double Y) Position(double time)
             {
@@ -204,6 +206,10 @@ namespace OpenZ.Sim
                 viable = true;
                 break;
             }
+            if (!viable && formation != null && level >= ZBotDifficulty.Skilled &&
+                target.Kind == ZKind.Cannon && target.DamageRadius > 0 && target.DamageIsMissile &&
+                target.MissileSpeed > 0 && !target.IsMoving)
+                viable = TryMobileScreen(attack, ref previews);
             if (!viable) return false;
             if (formation != null) return StartFormationOpportunity(formation, attack);
             if (fort != null)
@@ -227,6 +233,84 @@ namespace OpenZ.Sim
             return true;
         }
 
+        // A slow shell can be drawn by a mobile vehicle while the rest take separate firing posts.
+        // Never order a wounded squad into range first merely because it has the shortest route.
+        bool TryMobileScreen(SynchronizedAttack attack, ref int previews)
+        {
+            var gun = attack.Target;
+            attack.MobileScreen = true;
+            attack.PursuitLanes = new Dictionary<(ZObject, int, int), AttackLane>();
+            foreach (var (vehicle, _) in attackCandidates)
+            {
+                if (vehicle.Kind != ZKind.Vehicle || vehicle.Health < vehicle.MaxHealth / 2 ||
+                    gun.WithinAttackRadius(vehicle) || !vehicle.CanMove ||
+                    vehicle.UncoordinatedAiTravelSpeed * gun.RangeTo(vehicle) / gun.MissileSpeed < gun.DamageRadius) continue;
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    if (!TryScreenWith(vehicle, attempt != 0, ref previews)) continue;
+                    attack.PursuitLanes = null;
+                    return true;
+                }
+            }
+            return false;
+
+            bool TryScreenWith(ZObject vehicle, bool flank, ref int remaining)
+            {
+                attack.Lanes.Clear();
+                var lead = UnpacedLane(vehicle, flank, ref remaining);
+                if (lead == null || !double.IsFinite(lead.Entry) || lead.Entry < gun.AiWeaponWait) return false;
+                // A cached route may have been evaluated as a follower in a previous attempt.
+                lead.Delay = 0;
+                lead.Assembly = null;
+                attack.Lanes.Add(lead);
+                foreach (var (member, _) in attackCandidates)
+                {
+                    if (member == vehicle || gun.WithinAttackRadius(member)) continue;
+                    var lane = UnpacedLane(member, false, ref remaining);
+                    if (lane == null) continue;
+                    lane.Delay = Math.Max(0, lead.Entry + 2 * tuning.Tactics - lane.Entry);
+                    if (lane.Ready + lane.Delay > GroupAttackHorizon) continue;
+                    lane.Assembly = null;
+                    if (ZAiGeometry.Distance(member, gun) < gun.RangeTo(member) + gun.DamageRadius)
+                    {
+                        // Leave the screen a clear path through the group. A stationary squad
+                        // on the range boundary can otherwise get pushed into the first shell.
+                        double bearing = Math.Atan2(member.CenterY - gun.CenterY, member.CenterX - gun.CenterX);
+                        double turn = Math.Atan2(lane.Post.y - gun.CenterY, lane.Post.x - gun.CenterX) - bearing;
+                        bearing += Math.Clamp(Math.Atan2(Math.Sin(turn), Math.Cos(turn)), -.18, .18);
+                        int radius = gun.RangeTo(member) + gun.DamageRadius;
+                        int x = gun.CenterX + (int)(radius * Math.Cos(bearing));
+                        int y = gun.CenterY + (int)(radius * Math.Sin(bearing));
+                        double cap = member.AiFormationSpeedLimit;
+                        member.AiFormationSpeedLimit = double.PositiveInfinity;
+                        try
+                        {
+                            double travel = SalvageTravel(member, x, y, before: lead.Entry);
+                            if (double.IsFinite(travel) && RouteDamage(member, x, y, travel) == 0)
+                                lane.Assembly = ZWaypoint.Move(x, y);
+                        }
+                        finally { member.AiFormationSpeedLimit = cap; }
+                    }
+                    attack.Lanes.Add(lane);
+                    lead.Screen = true;
+                    bool supported = ForecastSynchronizedAttack(attack);
+                    lead.Screen = false;
+                    if (!supported) attack.Lanes.Remove(lane);
+                }
+                if (attack.Lanes.Count < 2) return false;
+                lead.Screen = true;
+                return true;
+            }
+
+            AttackLane UnpacedLane(ZObject member, bool flank, ref int remaining)
+            {
+                double cap = member.AiFormationSpeedLimit;
+                member.AiFormationSpeedLimit = double.PositiveInfinity;
+                try { return FindAttackLane(attack, member, ref remaining, flank: flank); }
+                finally { member.AiFormationSpeedLimit = cap; }
+            }
+        }
+
         bool CanJoinFortInterception(ZObject unit, ZObject target) =>
             CanPlanUnit(unit) && unit.CanMove && !IsFortGuard(unit) && unit != sortieCrew && unit != bridgeShooter &&
             !HasMissionOtherThanCombat(unit) && !HoldingSalvageOrder(unit) &&
@@ -236,7 +320,7 @@ namespace OpenZ.Sim
                 LocalFortDefenseRadius * LocalFortDefenseRadius;
 
         AttackLane FindAttackLane(SynchronizedAttack attack, ZObject unit, ref int previews,
-            ZObject entrant = null, int gateX = 0)
+            ZObject entrant = null, int gateX = 0, bool flank = false)
         {
             var target = attack.Target;
             int range = unit.RangeTo(target);
@@ -245,13 +329,14 @@ namespace OpenZ.Sim
             double best = double.PositiveInfinity;
             AttackLane result = null;
             double facing = Math.Atan2(unit.CenterY - ty, unit.CenterX - tx);
-            int angles = independent ? 1 : level == ZBotDifficulty.Zod && (attack.FormationOpportunity || entrant != null) ? 17 :
+            int angles = independent ? 1 : attack.MobileScreen && level == ZBotDifficulty.Zod ? 33 :
+                level == ZBotDifficulty.Zod && (attack.FormationOpportunity || entrant != null) ? 17 :
                 level >= ZBotDifficulty.Skilled ? 8 : 6;
             for (int i = 0; i < angles; i++)
             {
                 int turn = i % 2 == 0 ? i / 2 : -(i / 2);
-                double angle = facing + turn * Math.PI / 8;
-                double stayRange = Math.Max(12, range - 12);
+                double angle = facing + turn * Math.PI / (angles == 33 ? 16 : 8);
+                double stayRange = Math.Max(12, range - (attack.MobileScreen ? FormationScreenPostTolerance : 12));
                 int x = i == 0 ? unit.CenterX : tx + (int)(Math.Cos(angle) * stayRange);
                 int y = i == 0 ? unit.CenterY : ty + (int)(Math.Sin(angle) * stayRange);
                 if (entrant != null)
@@ -281,7 +366,15 @@ namespace OpenZ.Sim
                 if (lane == null || attack.Interception && !attack.FormationOpportunity && !unit.WithinAttackRadius(target) &&
                     attack.TargetArrival - lane.Ready > (level == ZBotDifficulty.Zod ? GroupAttackHorizon : InterceptionWaitLimit)) continue;
                 lane.Independent = independent;
+                if (attack.MobileScreen && attack.Lanes.Count > 0 &&
+                    lane.Ready + Math.Max(0, attack.Lanes[0].Entry + 2 * tuning.Tactics - lane.Entry) > GroupAttackHorizon) continue;
                 double score = lane.Ready;
+                if (attack.MobileScreen && !flank)
+                {
+                    foreach (var guard in enemies)
+                        if (guard != target && CanInterveneInDuel(guard, unit, x, y, 3, 0))
+                            score += GroupAttackHorizon;
+                }
                 if (attack.FormationOpportunity && attack.Lanes.Count > 0 && attack.Lanes[0].Screen &&
                     (lane.Entry < attack.Lanes[0].Entry || lane.Ready > attack.TargetArrival + tuning.Tactics)) continue;
                 foreach (var other in attack.Lanes)
@@ -289,7 +382,14 @@ namespace OpenZ.Sim
                     int clearance = GroupBlastClearance(target, unit, other.Unit);
                     var end = other.Post;
                     double separation = Math.Sqrt(SquaredDistance(x, y, end.x, end.y));
-                    if (attack.FormationOpportunity && separation < clearance) { score = double.PositiveInfinity; break; }
+                    bool blast = target.Kind == ZKind.Cannon && target.DamageRadius > 0 && attack.Fort == null;
+                    if ((attack.FormationOpportunity || blast) && separation < clearance) { score = double.PositiveInfinity; break; }
+                    if (blast && !independent && !other.Independent)
+                    {
+                        double bearing = Math.Atan2(y - ty, x - tx);
+                        double otherBearing = Math.Atan2(end.y - ty, end.x - tx);
+                        if (Math.Cos(bearing - otherBearing) > Math.Cos(Math.PI / 6)) score += GroupAttackHorizon;
+                    }
                     if (separation < clearance) score += 12 + (clearance - separation) * .1;
                     else score -= Math.Min(1.5, (separation - clearance) / 55);
                     for (int sample = 1; sample <= 3; sample++)
@@ -373,7 +473,10 @@ namespace OpenZ.Sim
             if (world.UseAi2026GroupOpportunities && attack.Fort == null && attack.HostileRoute == null)
                 foreach (var lane in attack.Lanes)
                 {
-                    if (!EntersGroupDanger(lane, target) || !attack.Lanes.Exists(other =>
+                    if (!EntersGroupDanger(lane, target) ||
+                        target.Kind == ZKind.Cannon && lane.Unit.Health <= target.Damage &&
+                        lane.Ready > lane.Entry + target.AiWeaponWait ||
+                        !attack.Lanes.Exists(other =>
                         GroupScreenCost(other.Unit) > GroupScreenCost(lane.Unit))) continue;
                     if (screen == null || GroupScreenCost(lane.Unit) < GroupScreenCost(screen.Unit)) screen = lane;
                 }
@@ -512,7 +615,7 @@ namespace OpenZ.Sim
                     for (int i = 0; i < count; i++)
                     {
                         if (health[i] > 0) continue;
-                        if (!attack.Lanes[i].Screen) return false;
+                        if (!attack.Lanes[i].Screen || attack.MobileScreen) return false;
                         lost += GroupScreenCost(attack.Lanes[i].Unit);
                     }
                     return lost == 0 || lost < GroupScreenCost(target);
@@ -531,8 +634,17 @@ namespace OpenZ.Sim
                         int impact = HitStep(step, target, aim);
                         if (impact < steps)
                         {
-                            impacts[impact * stride + focus] += ExpectedCombatFirepower(target, victim) *
-                                Math.Max(.2, target.AttackSpeed);
+                            double hit = ExpectedCombatFirepower(target, victim) * Math.Max(.2, target.AttackSpeed);
+                            if (attack.MobileScreen && attack.Lanes[focus].Screen && victim.Behavior == null)
+                            {
+                                // Allow for the vehicle's sidestep during flight, keeping a margin for
+                                // reaction time, scatter and turns. Still charge for subsequent shots.
+                                double flight = (impact - step) * GroupForecastStep;
+                                double travel = victim.UncoordinatedAiTravelSpeed * Math.Max(0, flight - tuning.Tactics);
+                                double clearance = Math.Max(0, travel - world.HowitzerScatterRadius(target.Type));
+                                hit *= Math.Max(.25, 1 - clearance / target.DamageRadius);
+                            }
+                            impacts[impact * stride + focus] += hit;
                             for (int j = 0; j < count && target.DamageRadius > 0; j++)
                             {
                                 if (j == focus || health[j] <= 0) continue;

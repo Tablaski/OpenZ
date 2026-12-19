@@ -15,106 +15,341 @@ namespace OpenZVK.Update
     {
         readonly GitHub github=new GitHub();CancellationTokenSource operation=new CancellationTokenSource();
         readonly ComboBox branch=new ComboBox(),commits=new ComboBox();readonly TextBox revision,workspace,existing,unity,details,activity;
-        readonly Label gitInfo,unityInfo,resourceInfo,buildInfo;readonly Button getGit,getUnity,refreshTools,older,browseWorkspace,browseExisting,browseUnity,openBuild;
+        readonly Label gitInfo,buildInfo,resourceInfo,resourceActivity;
+        readonly Button getGit,getUnity,editorArchive,refreshTools,older,browseWorkspace,browseExisting,browseUnity,openBuild;
         readonly string localResources,evidence;string requiredVersion="";int historyPage=1;bool loading,building;
-        public SourceWindow(string evidenceFolder=null,string proofWorkspace=null,string resourcesIndex=null):base("Build from sources","A guided way to retrieve a version and build it with Unity.",new[]{"Tools","Choose version","Game resources","Build your game"})
+        string otherEditors="";
+        string actionLabel="Checking sources…";
+        readonly Button openLog,resume;
+        readonly Label phase;
+        readonly string settingsFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenZ-VK","source-workspace.json");
+        sealed class WorkspaceSettings { public string folder,branch,editor; }
+        WorkspaceSettings saved=new WorkspaceSettings();
+        bool HasSource { get { return workspace!=null&&File.Exists(Path.Combine(workspace.Text,"FORK_SOURCE.json")); } }
+        void RememberWorkspace()
+        {
+            if(evidence!=null)return;
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
+            saved.folder=workspace.Text;
+            saved.branch=branch.Text;
+            saved.editor=unity.Text;
+            File.WriteAllText(settingsFile,Format.Json().Serialize(saved));
+        }
+        readonly ProgressBar transferProgress=new ProgressBar();
+        internal Action ReturnToInstaller;
+        public SourceWindow(string evidenceFolder=null,string proofWorkspace=null,string resourcesIndex=null):base("Build from sources","Choose a revision, prepare its resources, then compile it with Unity.",new[]{"Choose a revision","Prepare resources","Set up Unity & build"})
         {
             evidence=evidenceFolder;localResources=resourcesIndex;StartPosition=FormStartPosition.CenterParent;
-            var tools=Pages[0];WizardUi.Label(tools,"First, check your tools",0,0,980,38,22,true);
-            var gitCard=WizardUi.Card(tools,WizardIcon.Git,"Git · optional","",65,145);gitInfo=WizardUi.Label(gitCard,"Checking Git…",96,60,600,60,11,false,WizardUi.Muted);
-            getGit=WizardUi.Button(gitCard,"Install Git",720,48,230,44,()=>Process.Start("https://git-scm.com/download/win"));
-            var unityCard=WizardUi.Card(tools,WizardIcon.Unity,"Unity · required for compiling","",230,175);unityInfo=WizardUi.Label(unityCard,"Checking the required editor…",96,60,600,100,11,false,WizardUi.Muted);
-            getUnity=WizardUi.Button(unityCard,"Install Unity / Hub",720,47,230,44,GetUnity);
-            unity=new TextBox();browseUnity=WizardUi.Button(unityCard,"Choose another editor",720,111,230,38,()=>{using(var dialog=new OpenFileDialog{Filter="Unity editor|Unity.exe"})if(dialog.ShowDialog(this)==DialogResult.OK){unity.Text=dialog.FileName;ApplyToolState();}});
-            refreshTools=WizardUi.Button(tools,"Check tools again",0,434,245,42,async()=>await Execute(RefreshTools));
-            WizardUi.Label(tools,"Already installed tools are marked ready. Setup buttons are disabled once detected.\nYou may continue without Git; source snapshots will be used instead.",275,432,705,67,11,false,WizardUi.Muted);
-            var version=Pages[1];WizardUi.Label(version,"Choose the version you want",0,0,980,38,22,true);WizardUi.Label(version,"Stable sources (main) or development sources (dev)",0,48,980,28,11,false,WizardUi.Muted);
-            branch.SetBounds(0,90,260,35);branch.Items.AddRange(new object[]{"main","dev"});branch.SelectedIndex=0;WizardUi.Combo(branch);version.Controls.Add(branch);
+            if(proofWorkspace==null&&File.Exists(settingsFile))
+            {
+                try{saved=Format.Json().Deserialize<WorkspaceSettings>(File.ReadAllText(settingsFile))??new WorkspaceSettings();}
+                catch(Exception){saved=new WorkspaceSettings();}
+            }
+            var version=Pages[0];WizardUi.Label(version,"Build from source",0,0,980,38,22,true);WizardUi.Label(version,"Choose dev for the latest changes or main for stable sources.",0,48,980,28,11,false,WizardUi.Muted);
+            branch.SetBounds(0,90,260,35);branch.Items.AddRange(new object[]{"main","dev"});branch.SelectedIndex=evidence!=null||saved.branch=="main"?0:1;WizardUi.Combo(branch);version.Controls.Add(branch);
             commits.SetBounds(0,150,735,35);WizardUi.Combo(commits);version.Controls.Add(commits);older=WizardUi.Button(version,"Older versions",755,146,225,42,async()=>await Execute(()=>LoadHistory(true)));
-            WizardUi.Label(version,"About this version",0,205,980,25,11,true);details=WizardUi.Text(version,0,237,980,91,true,true,11);
-            WizardUi.Label(version,"Specific commit ID (optional)",0,346,980,25,10,false,WizardUi.Muted);revision=WizardUi.Text(version,0,375,980,29);
-            WizardUi.Label(version,"Working folder · choose an empty folder on first use",0,429,980,26,11,true);workspace=WizardUi.Text(version,0,467,735,29);workspace.Text=proofWorkspace??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenZ-VK","Source");browseWorkspace=WizardUi.Button(version,"Choose folder",755,461,225,42,()=>Browse(workspace));
-            var resources=Pages[2];AddIcon(resources,WizardIcon.Folder,0,0);WizardUi.Label(resources,"Keep the large files, change the sources",75,3,890,38,21,true);
+            WizardUi.Label(version,"About this version",0,197,980,25,11,true);details=WizardUi.Text(version,0,226,980,68,true,true,11);
+            WizardUi.Label(version,"Specific commit ID (optional)",0,304,980,25,10,false,WizardUi.Muted);revision=WizardUi.Text(version,0,333,980,29);
+            WizardUi.Label(version,"Working folder · choose an empty folder on first use",0,380,980,26,11,true);workspace=WizardUi.Text(version,0,411,735,29);workspace.Text=proofWorkspace??saved.folder??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenZ-VK","Source");browseWorkspace=WizardUi.Button(version,"Choose folder",755,405,225,42,()=>Browse(workspace));
+            gitInfo=WizardUi.Label(version,"",0,473,730,40,11,false,WizardUi.Muted);
+            getGit=WizardUi.Button(version,"Install Git · optional",755,472,225,40,()=>OpenWebsite("https://git-scm.com/download/win"));
+            resume=WizardUi.Button(version,"Resume local project",737,85,243,40,async()=>await Resume());
+            workspace.TextChanged+=(sender,args)=>RefreshNavigation();
+            var resources=Pages[1];AddIcon(resources,WizardIcon.Folder,0,0);WizardUi.Label(resources,"Prepare the game resources",75,3,890,38,21,true);
             WizardUi.Label(resources,"Unchanged models, textures, maps and sound are reused. If a version needs new\nbase assets, this step prepares its matching package before you build.",0,72,980,70,12,false,WizardUi.Muted);
             resourceInfo=WizardUi.Label(resources,"",0,160,980,66,13,true,WizardUi.Green);
             WizardUi.Label(resources,"Optional: existing full Unity project to reuse",0,247,980,28,11,true);existing=WizardUi.Text(resources,0,286,735,29);browseExisting=WizardUi.Button(resources,"Choose project",755,281,225,42,()=>Browse(existing));
             WizardUi.Label(resources,"Leave this empty to use the published resource bundle. A local review package\nuses its bundled resources automatically. Existing projects are only read.",0,342,980,65,11,false,WizardUi.Muted);
-            WizardUi.Label(resources,"Your personal game settings and saved profiles are stored separately and kept.",0,447,980,50,11,false,WizardUi.Muted);
-            var build=Pages[3];AddIcon(build,WizardIcon.Build,0,0);WizardUi.Label(build,"Build your own game",75,4,890,38,22,true);
-            buildInfo=WizardUi.Label(build,"",0,77,980,100,12,true);WizardUi.Label(build,"Activity",0,199,980,25,11,true);activity=WizardUi.Text(build,0,236,980,195,true,true,10);
+            resourceActivity=WizardUi.Label(resources,"Next: set up the required Unity editor and compile the game.",0,435,980,73,12,true);
+            var build=Pages[2];AddIcon(build,WizardIcon.Build,0,0);WizardUi.Label(build,"Set up Unity and compile",75,4,890,38,22,true);
+            buildInfo=WizardUi.Label(build,"",0,68,980,92,12,true);
+            unity=new TextBox();
+            getUnity=WizardUi.Button(build,"Get Unity Hub",0,164,225,40,OpenUnityHub);
+            editorArchive=WizardUi.Button(build,"Find required editor",245,164,225,40,OpenEditorArchive);
+            refreshTools=WizardUi.Button(build,"Detect Unity again",490,164,225,40,RefreshEditor);
+            browseUnity=WizardUi.Button(build,"Locate Unity.exe",735,164,245,40,LocateEditor);
+            phase=WizardUi.Label(build,"Build activity",0,216,980,52,12,true,WizardUi.Green);
+            activity=WizardUi.Text(build,0,272,980,165,true,true,10);
+            openLog=WizardUi.Button(build,"Open Unity log",315,454,230,44,()=>{
+                string path=SourceManager.BuildLog(workspace.Text);
+                if(File.Exists(path))Process.Start("notepad.exe","\""+path+"\"");
+            });
             openBuild=WizardUi.Button(build,"Open the build folder",0,454,300,44,()=>Process.Start(Path.Combine(workspace.Text,"builds","OpenZ-VK-Local")));
-            WizardUi.Button(build,"Review tools",330,454,230,44,()=>ShowPage(0));
+            transferProgress.SetBounds(30,4,980,16);transferProgress.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+            transferProgress.Visible=false;Navigation.Controls.Add(transferProgress);
             branch.SelectedIndexChanged+=async(s,e)=>{if(!loading)await Execute(()=>LoadHistory(false));};commits.SelectedIndexChanged+=(s,e)=>{var c=commits.SelectedItem as CommitChoice;if(c!=null){revision.Text=c.sha;details.Text=c.commit.message;}};
+            revision.TextChanged+=(s,e)=>RefreshNavigation();
+            var editorCheck=new System.Windows.Forms.Timer{Interval=3000};
+            editorCheck.Tick+=(s,e)=>{if(Page==2&&!Busy&&!File.Exists(unity.Text))RefreshEditor();};editorCheck.Start();
             Shown+=async(s,e)=>
             {
-                await Execute(async()=>{await RefreshTools();await LoadHistory(false);});
+                if(evidence==null&&HasSource&&await Reconnect())return;
+                await Execute(()=>LoadHistory(false));
                 if(evidence!=null)await CaptureWizard();
             };
-            FormClosing+=(s,e)=>{if(Busy){e.Cancel=true;if(!building)operation.Cancel();Footer.Text=building?"Unity is still working. The window can close when the build finishes.":"Stopping safely…";}};
-            FormClosed+=(s,e)=>{operation.Cancel();operation.Dispose();github.Dispose();};RefreshNavigation();
+            FormClosing+=(s,e)=>{e.Cancel=StopBusyOperation();};
+            Disposed+=(s,e)=>{editorCheck.Dispose();operation.Cancel();operation.Dispose();github.Dispose();};ApplyToolState();RefreshNavigation();
+        }
+        internal bool StopBusyOperation()
+        {
+            if(!Busy)return false;
+            if(!building)operation.Cancel();
+            Footer.Text=building?"Unity is still working. The window can close when the build finishes.":"Stopping safely…";
+            return true;
+        }
+        protected override void SwitchWorkflow()
+        {
+            if(!Busy&&ReturnToInstaller!=null)ReturnToInstaller();
+        }
+        void BuildStatus(string text)
+        {
+            if(InvokeRequired){BeginInvoke(new Action<string>(BuildStatus),text);return;}
+            if(!building)return;
+            phase.Text=text;
+            Footer.Text="Unity is running. Use Open Unity log for details.";
+            openLog.Enabled=File.Exists(SourceManager.BuildLog(workspace.Text));
+        }
+        async Task Rejoin(Process process)
+        {
+            using(process)
+            {
+                building=true;
+                try
+                {
+                    ShowPage(2);
+                    RefreshNavigation();
+                    buildInfo.Text="Reconnected to Unity. The build is still running.";
+                    SetAction("Building…");
+                    string logPath=SourceManager.BuildLog(workspace.Text);
+                    await Task.Run(()=>SourceManager.WatchBuild(process,logPath,Log,BuildStatus,ShowTransfer));
+                    if(!HasCurrentBuild())throw new IOException("Unity stopped without a verified build for this revision. Check the log and retry.");
+                    phase.Text="Build complete";
+                    RefreshBuildState();
+                    Footer.Text="Ready. Open the build folder to find your game.";
+                }
+                finally{building=false;}
+            }
+        }
+        async Task<bool> Reconnect()
+        {
+            try
+            {
+                var session=SourceManager.LastBuild(workspace.Text);
+                var process=SourceManager.ActiveBuild(session);
+                if(process==null)return false;
+                string folder=workspace.Text;
+                requiredVersion=SourceManager.RequiredUnity(folder);
+                saved.folder=folder;
+                await Execute(()=>Rejoin(process),true);
+                return true;
+            }
+            catch(Exception error){Log("Could not read the previous build state: "+error.Message);return false;}
+        }
+        async Task Resume()
+        {
+            if(!HasSource||Busy||await Reconnect())return;
+            await Execute(async()=>{
+                var source=Format.Json().Deserialize<SourceIdentity>(File.ReadAllText(Path.Combine(workspace.Text,"FORK_SOURCE.json")));
+                if(String.IsNullOrEmpty(source.commit))throw new IOException("Source download was interrupted. Choose Get this version to resume.");
+                if(ResourcesReady())
+                {
+                    EnterBuild();
+                    if(!HasCurrentBuild()&&File.Exists(SourceManager.BuildLog(workspace.Text)))
+                    {
+                        phase.Text="Previous build did not finish for this revision. Review the log or retry.";
+                        Log(phase.Text);
+                    }
+                }
+                else {ShowPage(1);RefreshResourceState();Footer.Text="Resume preparation. Completed downloads will be checked and reused.";}
+                await Task.FromResult(true);
+            });
+        }
+        void SetAction(string text)
+        {
+            actionLabel=text;
+            Next.Text=text;
+            Footer.Text=text;
+        }
+        async Task Compile()
+        {
+            building=true;
+            RefreshNavigation();
+            SetAction("Building…");
+            phase.Text="Starting Unity…";
+            buildInfo.Text="Building your Windows game with Unity "+requiredVersion+". The first build can take longer.";
+            try
+            {
+                string target=workspace.Text,editor=unity.Text;
+                RememberWorkspace();
+                await Task.Run(()=>new SourceManager(github).Build(target,editor,Log,operation.Token,BuildStatus,ShowTransfer));
+                phase.Text="Build complete";
+                RefreshBuildState();
+                Footer.Text="Ready. Open the build folder to find your game.";
+            }
+            finally{building=false;}
+        }
+        async Task Prepare(bool buildAfter)
+        {
+            ShowPage(1);
+            RefreshResourceState();
+            SetAction("Preparing resources…");
+            string target=workspace.Text,seed=existing.Text;
+            await Task.Run(()=>new SourceManager(github).Resources(target,seed,Log,operation.Token,localResources,ShowTransfer));
+            EnterBuild();
+            if(buildAfter&&File.Exists(unity.Text))
+            {
+                operation.Token.ThrowIfCancellationRequested();
+                ShowTransfer(0,0);
+                await Compile();
+            }
         }
         protected override async void OnNext()
         {
             if(Busy)return;
-            if(Page==0){ShowPage(1);return;}
-            if(Page==1)
+            if(Page==0)
             {
+                if(HasSource&&await Reconnect())return;
                 string target=workspace.Text,source=branch.Text,commit=revision.Text;
-                await Execute(async()=>{await new SourceManager(github).Retrieve(target,source,commit,SourceManager.FindGit()!=null,Log,operation.Token);await RefreshTools();ShowPage(2);RefreshResourceState();});return;
+                bool update=HasSource;
+                await Execute(async()=>{
+                    activity.Clear();
+                    SetAction("Getting sources…");
+                    bool useGit=SourceManager.FindGit()!=null;
+                    if(update)
+                    {
+                        var prior=Format.Json().Deserialize<SourceIdentity>(File.ReadAllText(Path.Combine(target,"FORK_SOURCE.json")));
+                        useGit=prior.mode=="git";
+                    }
+                    RememberWorkspace();
+                    Log(useGit?"Updating the Git workspace…":"Downloading a source snapshot…");
+                    await Task.Run(()=>new SourceManager(github).Retrieve(target,source,commit,useGit,Log,operation.Token,ShowTransfer));
+                    if(update)await Prepare(true);
+                    else if(ResourcesReady())EnterBuild();
+                    else {ShowPage(1);RefreshResourceState();Footer.Text="Prepare resources to continue to Unity setup.";}
+                },true);
+                return;
             }
-            if(Page==2)
-            {
-                if(ResourcesReady()){ShowPage(3);RefreshBuildState();return;}
-                string target=workspace.Text,seed=existing.Text;
-                await Execute(async()=>{await Task.Run(()=>new SourceManager(github).Resources(target,seed,Log,operation.Token,localResources));RefreshResourceState();ShowPage(3);RefreshBuildState();});return;
-            }
-            if(Page==3)
-            {
-                if(!File.Exists(unity.Text)){ShowPage(0);await Execute(RefreshTools);return;}
-                string target=workspace.Text,editor=unity.Text;
-                await Execute(async()=>{building=true;try{await new SourceManager(github).Build(target,editor,Log,operation.Token);}finally{building=false;}RefreshBuildState();});
-            }
+            if(Page==1){await Execute(()=>Prepare(false),true);return;}
+            if(!File.Exists(unity.Text)){RefreshEditor();return;}
+            await Execute(Compile,true);
         }
-        protected override void OnBack(){if(Busy&&!building){operation.Cancel();return;}base.OnBack();if(Page==2)RefreshResourceState();if(Page==3)RefreshBuildState();}
+        protected override void OnBack(){if(Busy&&!building){operation.Cancel();return;}if(Page==0&&ReturnToInstaller!=null){ReturnToInstaller();return;}base.OnBack();if(Page==1)RefreshResourceState();}
         protected override void RefreshNavigation()
         {
-            if(Next==null)return;Back.Enabled=Busy?!building:Page>0;Back.Text=Busy?"Cancel":"Back";
-            Next.Text=Busy?(building?"Building…":"Working…"):Page==0?"Choose a version":Page==1?"Get this version":Page==2?(ResourcesReady()?"Continue to build":"Prepare resources"):File.Exists(unity==null?"":unity.Text)?"Build game":"Set up Unity";
-            Next.Enabled=!Busy&&!loading&&(Page!=1||revision!=null&&!String.IsNullOrWhiteSpace(revision.Text));
+            if(Next==null||workspace==null)return;
+            SwitchMode.Enabled=!Busy;
+            resume.Visible=HasSource;resume.Enabled=!Busy;
+            openLog.Enabled=File.Exists(SourceManager.BuildLog(workspace.Text));
+            Back.Visible=Busy||Page>0||ReturnToInstaller!=null;Back.Enabled=Busy?!building:Page>0||ReturnToInstaller!=null;Back.Text=Busy?"Cancel":Page==0&&ReturnToInstaller!=null?"Install & update":"Back";
+            bool editorReady=unity!=null&&File.Exists(unity.Text);
+            Next.Text=Busy?actionLabel:Page==0?(HasSource?"Update & build":"Get this version"):Page==1?(ResourcesReady()?"Continue to Unity":"Prepare resources"):editorReady?"Build game":"Waiting for Unity";
+            Next.Enabled=!Busy&&!loading&&(Page!=0||revision!=null&&!String.IsNullOrWhiteSpace(revision.Text))&&(Page!=2||editorReady);
             if(older!=null)older.Enabled=!Busy;if(branch!=null)branch.Enabled=!Busy;if(commits!=null)commits.Enabled=!Busy;
             if(browseWorkspace!=null)browseWorkspace.Enabled=!Busy;if(browseExisting!=null)browseExisting.Enabled=!Busy;if(browseUnity!=null)browseUnity.Enabled=!Busy;
             if(workspace!=null)workspace.ReadOnly=Busy;if(revision!=null)revision.ReadOnly=Busy;if(existing!=null)existing.ReadOnly=Busy;
             if(refreshTools!=null)refreshTools.Enabled=!Busy;if(openBuild!=null)openBuild.Enabled=!Busy&&HasCurrentBuild();
-            if(getGit!=null)getGit.Enabled=!Busy&&SourceManager.FindGit()==null;if(getUnity!=null)getUnity.Enabled=!Busy&&!File.Exists(unity.Text);
+            if(getGit!=null)getGit.Enabled=!Busy&&SourceManager.FindGit()==null;
+            if(getUnity!=null)getUnity.Enabled=!Busy;
+            if(editorArchive!=null)editorArchive.Enabled=!Busy;
         }
-        async Task Execute(Func<Task> run)
+        async Task Execute(Func<Task> run,bool transferring=false)
         {
             if(Busy)return;if(operation.IsCancellationRequested){operation.Dispose();operation=new CancellationTokenSource();}Busy=true;RefreshNavigation();
-            try{await run();}catch(OperationCanceledException){Log("Cancelled safely. Completed downloads and the previous source files are retained.");}catch(Exception error){Log("Could not finish: "+error.Message);Footer.Text=error.Message;}
-            finally{Busy=false;ApplyToolState();RefreshNavigation();}
+            actionLabel=Page==0?"Checking revisions…":"Preparing resources…";
+            RefreshNavigation();
+            int footerTop=Footer.Top;
+            if(transferring){Footer.Top=transferProgress.Bottom+1;transferProgress.Style=ProgressBarStyle.Marquee;transferProgress.Show();}
+            try{await run();}catch(OperationCanceledException){Log("Cancelled safely. Completed downloads and the previous source files are retained.");}catch(Exception error){Log("Could not finish: "+error.Message);Footer.Text=error.Message;if(Page==2){phase.Text="Build stopped. Check the activity below.";buildInfo.Text=error.Message;}}
+            finally{transferProgress.Hide();Footer.Top=footerTop;Busy=false;ApplyToolState();RefreshNavigation();}
         }
-        async Task RefreshTools()
+        void ShowTransfer(long done,long total)
         {
-            requiredVersion=SourceManager.RequiredUnity(workspace.Text);
-            if(!Regex.IsMatch(requiredVersion,@"^\d+\.\d+\.\d+"))
+            if(InvokeRequired){BeginInvoke(new Action<long,long>(ShowTransfer),done,total);return;}
+            if(!Busy)return;
+            transferProgress.Style=total>0?ProgressBarStyle.Continuous:ProgressBarStyle.Marquee;
+            if(total>0)transferProgress.Value=(int)Math.Min(100,done*100/total);
+        }
+        void EnterBuild()
+        {
+            string version=SourceManager.RequiredUnity(workspace.Text);
+            if(version!=requiredVersion)unity.Clear();
+            if(SourceManager.UnityVersion(saved.editor)==version)unity.Text=saved.editor;
+            phase.Text="Resources ready · Waiting for Unity setup";
+            requiredVersion=version;
+            ShowPage(2);
+            RefreshEditor();
+            Footer.Text=File.Exists(unity.Text)?"Resources and Unity are ready. Choose Build game.":"Resources are ready. Keep your other editors and install the required version alongside them.";
+        }
+        void RefreshEditor()
+        {
+            if(!File.Exists(unity.Text))
             {
-                try{string text=await github.Text("https://raw.githubusercontent.com/Tablaski/OpenZ/"+branch.Text+"/source/ProjectSettings/ProjectVersion.txt",65536,operation.Token);var m=Regex.Match(text,@"m_EditorVersion:\s*([^\r\n]+)");if(m.Success)requiredVersion=m.Groups[1].Value.Trim();}catch{}
+                var detected=new SortedSet<string>(StringComparer.Ordinal);
+                foreach(string path in SourceManager.UnityEditors(requiredVersion).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    string version=SourceManager.UnityVersion(path);
+                    if(version==requiredVersion)
+                    {
+                        unity.Text=path;
+                        if(!Busy)Footer.Text="Unity detected. Choose Build game.";
+                        break;
+                    }
+                    if(version!=null)detected.Add(version);
+                }
+                otherEditors=String.Join(", ",detected.Take(3));
+                if(detected.Count>3)otherEditors+=", …";
             }
-            string found=SourceManager.FindUnity(requiredVersion);if(found!=null)unity.Text=found;ApplyToolState();
+            RefreshBuildState();
+            if(File.Exists(unity.Text))phase.Text=HasCurrentBuild()?"Build complete":"Resources ready · Unity detected";
+            RefreshNavigation();
+        }
+        void LocateEditor()
+        {
+            using(var dialog=new OpenFileDialog{Filter="Unity editor|Unity.exe",CheckFileExists=true})
+            {
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                string version=SourceManager.UnityVersion(dialog.FileName);
+                if(version!=requiredVersion)
+                {
+                    Footer.Text=version==null?"Select the actual Editor\\Unity.exe for Unity "+requiredVersion+".":
+                        "Found Unity "+version+". This revision requires "+requiredVersion+". You can install both side by side.";
+                    return;
+                }
+                unity.Text=dialog.FileName;
+                RememberWorkspace();
+                phase.Text="Resources ready · Unity detected";
+                Footer.Text="Unity "+requiredVersion+" selected. Choose Build game.";
+                RefreshBuildState();
+                RefreshNavigation();
+            }
         }
         void ApplyToolState()
         {
-            if(gitInfo==null)return;bool git=SourceManager.FindGit()!=null,editor=File.Exists(unity.Text);
+            if(gitInfo==null)return;bool git=SourceManager.FindGit()!=null;
             gitInfo.Text=git?"Ready. Git was detected and will be used to retrieve sources.":"Optional. Install Git for clone/fetch, or continue without it and use source snapshots.";gitInfo.ForeColor=git?WizardUi.Green:WizardUi.Muted;
             getGit.Text=git?"Git is ready":"Install Git · optional";getGit.Enabled=!Busy&&!git;
-            unityInfo.Text=editor?"Ready: Unity "+requiredVersion+".\n"+unity.Text:"Required editor: "+requiredVersion+".\nInstall it through Unity Hub with Windows Build Support, then activate your license.";unityInfo.ForeColor=editor?WizardUi.Green:WizardUi.Muted;
-            getUnity.Text=editor?"Unity is ready":"Install Unity / Hub";getUnity.Enabled=!Busy&&!editor;
+            getUnity.Text=FindHub()!=null?"Open Unity Hub":"Download Unity Hub";
         }
-        void GetUnity()
+        static string FindHub()
         {
-            string path=Path.Combine(workspace.Text,"source/ProjectSettings/ProjectVersion.txt");
-            if(File.Exists(path)){var m=Regex.Match(File.ReadAllText(path),@"m_EditorVersionWithRevision:\s*(\S+)\s*\(([^)]+)\)");if(m.Success)try{Process.Start("unityhub://"+m.Groups[1].Value+"/"+m.Groups[2].Value);return;}catch(System.ComponentModel.Win32Exception){}}
-            Process.Start("https://unity.com/download");Footer.Text="Install Unity Hub, then the required editor with Windows Build Support.";
+            return new[]{Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.LocalApplicationData}
+                .SelectMany(folder=>{
+                    string root=Environment.GetFolderPath(folder);
+                    return String.IsNullOrEmpty(root)?new string[0]:new[]{Path.Combine(root,"Unity Hub","Unity Hub.exe"),Path.Combine(root,"Programs","Unity Hub","Unity Hub.exe")};
+                }).FirstOrDefault(File.Exists);
+        }
+        void OpenUnityHub()
+        {
+            OpenWebsite(FindHub()??"https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup.exe");
+        }
+        void OpenEditorArchive()
+        {
+            OpenWebsite("https://unity.com/releases/editor/archive");
+        }
+        void OpenWebsite(string target)
+        {
+            try{Process.Start(new ProcessStartInfo(target){UseShellExecute=true});}
+            catch(System.ComponentModel.Win32Exception error){Footer.Text=error.Message;}
         }
         async Task LoadHistory(bool olderPage)
         {
@@ -140,7 +375,13 @@ namespace OpenZVK.Update
         void RefreshBuildState()
         {
             bool done=HasCurrentBuild();
-            buildInfo.Text=done?"Your build finished successfully.\nOpen the build folder to find the game and keep the complete folder together.":"Selected Unity: "+requiredVersion+"\nUnity will compile a release player. This can take a few minutes; the game will not be launched automatically.";
+            bool editorReady=File.Exists(unity.Text);
+            buildInfo.Text=done?"Your build finished successfully.\nOpen the build folder to find the game and keep the complete folder together.":
+                editorReady?"Unity "+requiredVersion+" is ready. Click Build game to compile this revision.\n"+unity.Text:
+                "Required for this revision: Unity "+requiredVersion+".\n"+
+                (otherEditors.Length>0?"Other editors detected: "+otherEditors+".\n":"")+
+                "In Unity Hub, install the required version with Windows Build Support, or locate its Unity.exe.";
+            getUnity.Text=FindHub()!=null?"Open Unity Hub":"Download Unity Hub";
             openBuild.Enabled=done&&!Busy;
         }
         bool HasCurrentBuild()
@@ -154,7 +395,7 @@ namespace OpenZVK.Update
             }catch{return false;}
         }
         static void Browse(TextBox field){using(var dialog=new FolderBrowserDialog{Description="Choose a regular folder for the Unity project"})if(dialog.ShowDialog()==DialogResult.OK)field.Text=dialog.SelectedPath;}
-        void Log(string text){if(InvokeRequired){BeginInvoke(new Action<string>(Log),text);return;}activity.AppendText(text+Environment.NewLine);activity.SelectionStart=activity.TextLength;activity.ScrollToCaret();Footer.Text=text.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).LastOrDefault()??"";}
+        void Log(string text){if(InvokeRequired){BeginInvoke(new Action<string>(Log),text);return;}activity.AppendText(text+Environment.NewLine);activity.SelectionStart=activity.TextLength;activity.ScrollToCaret();Footer.Text=text.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).LastOrDefault()??"";if(Page==1)resourceActivity.Text=Footer.Text;}
         async Task Save(string name){await Task.Delay(350);NativeCapture.Save(this,Path.Combine(evidence,name));}
         async Task CaptureWizard()
         {
@@ -162,10 +403,11 @@ namespace OpenZVK.Update
             try
             {
                 if(commits.Items.Count==0)throw new IOException("The actual GitHub version history did not load.");
-                ShowPage(0);await Save("installer-source-tools.png");if(SourceManager.FindGit()!=null&&getGit.Enabled)throw new Exception("Installed Git setup button was not disabled.");if(File.Exists(unity.Text)&&getUnity.Enabled)throw new Exception("Installed Unity setup button was not disabled.");
-                ShowPage(1);await Save("installer-sources-main.png");branch.SelectedIndex=1;while(Busy||loading)await Task.Delay(100);await Save("installer-sources-dev.png");
-                ShowPage(2);RefreshResourceState();await Save("installer-source-resources.png");ShowPage(3);RefreshBuildState();await Save("installer-source-build.png");
-                File.WriteAllText(Path.Combine(evidence,"source-ui-result.txt"),"PASS: real source wizard pages, main/dev history, resources and build state; installed Git/Unity setup buttons disabled.");
+                ShowPage(0);await Save("installer-sources-main.png");if(SourceManager.FindGit()!=null&&getGit.Enabled)throw new Exception("Installed Git setup button was not disabled.");
+                branch.SelectedIndex=1;while(Busy||loading)await Task.Delay(100);await Save("installer-sources-dev.png");
+                ShowPage(1);RefreshResourceState();await Save("installer-source-resources.png");EnterBuild();await Save("installer-source-build.png");
+                if(Next.Enabled!=File.Exists(unity.Text))throw new Exception("Build availability does not match editor detection.");
+                File.WriteAllText(Path.Combine(evidence,"source-ui-result.txt"),"PASS: revision choice, main/dev history, resource preparation and Unity readiness on the build page.");
             }
             catch(Exception error){File.WriteAllText(Path.Combine(evidence,"source-ui-result.txt"),"FAIL: "+error);Environment.ExitCode=1;}
             Close();

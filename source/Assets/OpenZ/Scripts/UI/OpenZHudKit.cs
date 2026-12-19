@@ -324,7 +324,7 @@ namespace OpenZ
         public Color LabelColor = OzUi.Ink;
         public Color SelectedLabelColor = OzUi.AmberHi;
         public Color BgColor = HudStyle.SlateDeep, EdgeColor = HudStyle.Line, SelectedColor = HudStyle.Amber;   // flat fallback only
-        OzButtonState shownState = (OzButtonState)(-1); bool shownEmpty; float sink;
+        OzButtonState shownState = (OzButtonState)(-1); bool shownEmpty, flat; float sink;
 
         public bool Alive => !Dead && Rt && Rt.gameObject.activeInHierarchy;
 
@@ -333,13 +333,13 @@ namespace OpenZ
             => Make(parent, name, text, size, size.y >= 48 ? HudButtonKind.Large : HudButtonKind.Small, fontSize, 0.14f);
 
         public static HudButton Make(Transform parent, string name, string text, Vector2 size, HudButtonKind kind, float fontSize = 12, float tracking = 0.14f,
-                                     HudButtonStyle style = HudButtonStyle.Normal, bool shadow = false, OzH align = OzH.C)
+                                     HudButtonStyle style = HudButtonStyle.Normal, bool shadow = false, OzH align = OzH.C, bool flat = false)
         {
-            var b = new HudButton { Kind = kind, Style = style };
+            var b = new HudButton { Kind = kind, Style = style, flat = flat || !OzKit.Available };
             b.Rt = Hud.Node(name, parent); b.Rt.sizeDelta = size;
             if (shadow && OzKit.Available) Hud.Shadow(b.Rt, kind == HudButtonKind.Large ? "Buttons/btn_l_mask" : "Buttons/btn_s_mask", 3, 4, 0.22f);
             b.Bg = Hud.Img(b.Rt, "Bg", Color.white); b.Bg.rectTransform.Fill();
-            if (!OzKit.Available) { b.Bg.color = b.BgColor; b.Edge = Hud.Border(b.Rt, b.EdgeColor); }
+            if (b.flat) { b.Bg.color = b.BgColor; b.Edge = Hud.Border(b.Rt, b.EdgeColor); }
             var hatch = OzKit.GetTexture("Textures/tex_hatch");
             if (hatch != null)
             {
@@ -374,7 +374,7 @@ namespace OpenZ
         {
             if (!Rt) return;
             var st = State;
-            if (OzKit.Available)
+            if (!flat)
             {
                 if (st != shownState || Empty != shownEmpty)
                 {

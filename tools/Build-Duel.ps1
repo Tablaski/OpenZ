@@ -1,4 +1,4 @@
-param([string]$Unity = '', [string]$OutputDirectory = '', [switch]$ShowProgress, [switch]$RequireOnlineConfiguration, [switch]$NetworkChecks)
+param([string]$Unity = '', [string]$OutputDirectory = '', [switch]$ShowProgress, [switch]$RequireOnlineConfiguration, [switch]$NetworkChecks, [switch]$DevPreview)
 $ErrorActionPreference = 'Stop'
 $duelRoot = Split-Path $PSScriptRoot -Parent
 $duelProject = Join-Path $duelRoot 'source'
@@ -39,6 +39,7 @@ $duelLogName = if ($OutputDirectory) { 'Unity-build-' + [IO.Path]::GetFileName([
 $duelLog = Join-Path $duelLogs $duelLogName
 $duelArguments = @('-batchmode', '-nographics', '-noaudio', '-quit', '-projectPath', ('"' + $duelProject + '"'),
     '-executeMethod', 'OpenZ.Multiplayer.Editor.DuelBuild.Windows', '-logFile', ('"' + $duelLog + '"'))
+if ($DevPreview) { $duelArguments += '-oz-dev-preview' }
 if ($NetworkChecks) { $duelArguments += '-oz-network-checks' }
 if ($OutputDirectory) {
     $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)

@@ -132,6 +132,7 @@ namespace OpenZ.Sim
                 ReviewHomeApproaches(gateX, gateY);
             }
 
+            ProtectWinningEntry(gateX, gateY);
             bool intercepting = PlanFortInterception();
             if (!intercepting && !standingFortReserve) OrderFortReserve();
 

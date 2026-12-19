@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 
 namespace OpenZVK.Update
 {
@@ -37,6 +38,14 @@ namespace OpenZVK.Update
         public static void ValidateWorkspace(string workspace)
         {
             string full = Path.GetFullPath(workspace);
+            using (var running = ActiveBuild(LastBuild(full)))
+                if (running != null) throw new IOException("Unity is building this project. Resume the local project to follow its progress.");
+            string unityLock = Path.Combine(full, "source", "Temp", "UnityLockfile");
+            if (File.Exists(unityLock))
+            {
+                try { using (File.Open(unityLock, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+                catch (IOException) { throw new IOException("Unity is using this project. Wait for the build to finish or close the editor."); }
+            }
             if (full.Substring(Path.GetPathRoot(full).Length).Split(Path.DirectorySeparatorChar).Any(p => p.StartsWith(".", StringComparison.Ordinal)))
                 throw new IOException("Unity source projects cannot be inside dot-prefixed folders. Choose a regular folder such as D:\\OpenZ-VK-Source.");
         }
@@ -76,7 +85,7 @@ namespace OpenZVK.Update
             if (branch != "main" && branch != "dev") throw new ArgumentException("Choose main or dev.");
             return await github.Api<List<CommitChoice>>("commits?sha=" + branch + "&per_page=100&page=" + page, cancellation).ConfigureAwait(false);
         }
-        public async Task<SourceIdentity> Retrieve(string workspace, string branch, string revision, bool useGit, Action<string> log, CancellationToken cancellation)
+        public async Task<SourceIdentity> Retrieve(string workspace, string branch, string revision, bool useGit, Action<string> log, CancellationToken cancellation, Action<long,long> progress = null)
         {
             if (branch != "main" && branch != "dev") throw new ArgumentException("Choose main or dev.");
             if (!Regex.IsMatch(revision ?? "", "^[a-fA-F0-9]{7,40}$")) throw new ArgumentException("Choose a commit or enter its 7–40 character hexadecimal ID.");
@@ -124,7 +133,7 @@ namespace OpenZVK.Update
                     }
                 string archive = Path.Combine(workspace, ".local", "downloads", commit.sha + ".zip");
                 log("Downloading source snapshot " + commit.sha.Substring(0, 10) + " without Git. Game resources will be retained.");
-                await github.DownloadFile("https://codeload.github.com/" + Format.Repository + "/zip/" + commit.sha, archive, null, (n, total) => log("Source download: " + Format.Size(n)), cancellation).ConfigureAwait(false);
+                await github.DownloadFile("https://codeload.github.com/" + Format.Repository + "/zip/" + commit.sha, archive, null, (n, total) => { if (progress != null) progress(n, total); log("Source download: " + Format.Size(n)); }, cancellation).ConfigureAwait(false);
                 ApplyArchive(workspace, archive, previous, identity, cancellation);
                 string stamp = Path.Combine(workspace, "source/Assets/OpenZ/Scripts/Multiplayer/Unity/Editor/OzForkBuildStamp.cs");
                 if (File.Exists(stamp) && !File.ReadAllText(stamp).Contains("FORK_SOURCE.json"))
@@ -190,8 +199,9 @@ namespace OpenZVK.Update
                 }
             return result;
         }
-        public async Task Resources(string workspace, string existingProject, Action<string> log, CancellationToken cancellation, string localIndex = null)
+        public async Task Resources(string workspace, string existingProject, Action<string> log, CancellationToken cancellation, string localIndex = null, Action<long,long> progress = null)
         {
+            ValidateWorkspace(workspace);
             if (!File.Exists(Path.Combine(workspace, "FORK_SOURCE.json"))) throw new IOException("Retrieve a source revision first.");
             string marker = Path.Combine(workspace, ".local", "resources-ready.txt");
             string pointerPath = Path.Combine(workspace, "SOURCE_RESOURCES.json");
@@ -202,7 +212,11 @@ namespace OpenZVK.Update
             {
                 var state = Format.Json().Deserialize<ResourceState>(File.ReadAllText(statePath));
                 if ((wantedVersion==null||state.version == wantedVersion) && state.files.Count > 0 && state.files.All(f => Matches(workspace,f)))
-                { log("The required Unity resource package is already installed. No download needed."); return; }
+                {
+                    if (!File.Exists(marker)) File.WriteAllText(marker, "Resources retained across source revisions.");
+                    log("The required Unity resource package is already installed. No download needed.");
+                    return;
+                }
             }
             if (!String.IsNullOrWhiteSpace(existingProject))
             {
@@ -257,13 +271,26 @@ namespace OpenZVK.Update
                     string archive = localIndex != null ? Path.Combine(Path.GetDirectoryName(localIndex), asset.name) : Path.Combine(workspace, ".local", "downloads", index.version, asset.name);
                     log("Preparing required Unity resources: " + asset.name);
                     if (localIndex != null) { if (!File.Exists(archive) || new FileInfo(archive).Length != asset.length || Format.FileHash(archive) != asset.sha256) throw new InvalidDataException("Local resource bundle checksum mismatch."); }
-                    else await github.DownloadFile(GitHub.AssetUrl(release.tag_name, asset.name), archive, asset.sha256, (n, total) => log(asset.name + ": " + Format.Size(n) + " / " + Format.Size(total)), cancellation).ConfigureAwait(false);
+                    else await github.DownloadFile(GitHub.AssetUrl(release.tag_name, asset.name), archive, asset.sha256, (n, total) =>
+                    {
+                        if (n == asset.length)
+                        {
+                            if (progress != null) progress(0, 0);
+                            log("Download complete. Verifying " + asset.name + "…");
+                        }
+                        else
+                        {
+                            if (progress != null) progress(n, asset.length);
+                            log(asset.name + ": " + Format.Size(n) + " / " + Format.Size(asset.length));
+                        }
+                    }, cancellation, asset.length).ConfigureAwait(false);
                     archives.Add(asset.name,archive);
                 }
-                ApplyResources(workspace,index,archives,cancellation);
+                ApplyResources(workspace,index,archives,cancellation,log,progress);
             }
             if (!File.Exists(Path.Combine(workspace, "source/Packages/org.openz.datachannel/Plugins/x86_64/datachannel.dll"))) throw new IOException("The native datachannel dependency is missing. Use the published resource bundle or a complete fork Unity project.");
             Directory.CreateDirectory(Path.GetDirectoryName(marker)); File.WriteAllText(marker, "Resources retained across source revisions.");
+            log("Game resources are ready. Next: set up Unity and build.");
         }
         static bool Matches(string workspace, ResourceFile file)
         {
@@ -289,15 +316,26 @@ namespace OpenZVK.Update
             string backup=Format.SafePath(workspace,".local/resource-backups/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff")+"/"+relative);
             Directory.CreateDirectory(Path.GetDirectoryName(backup));File.Copy(path,backup);
         }
-        public static void ApplyResources(string workspace,ResourceIndex index,Dictionary<string,string> archives,CancellationToken cancellation)
+        public static void ApplyResources(string workspace,ResourceIndex index,Dictionary<string,string> archives,CancellationToken cancellation,Action<string> log=null,Action<long,long> progress=null)
         {
             ValidateResources(workspace,index);
             string statePath=Path.Combine(workspace,".local/resources-state.json");
             var previous=File.Exists(statePath)?Format.Json().Deserialize<ResourceState>(File.ReadAllText(statePath)):new ResourceState();
             var stage=Path.Combine(workspace,".local/resource-stage");Directory.CreateDirectory(stage);
-            // Verify every changed file before changing the working resource set.
-            foreach(var group in index.files.Where(f=>!Matches(workspace,f)).GroupBy(f=>f.archive))
+            if(progress!=null)progress(0,0);
+            if(log!=null)log("Checking which files need to be extracted…");
+            var changed=new List<ResourceFile>();
+            foreach(var file in index.files)
             {
+                cancellation.ThrowIfCancellationRequested();
+                if(!Matches(workspace,file))changed.Add(file);
+            }
+            long total=changed.Sum(file=>file.length),done=0;
+            var updates=Stopwatch.StartNew();
+            // Verify every changed file before changing the working resource set.
+            foreach(var group in changed.GroupBy(f=>f.archive))
+            {
+                if(log!=null)log("Extracting and verifying "+group.Key+"…");
                 using(var zip=ZipFile.OpenRead(archives[group.Key]))foreach(var file in group)
                 {
                     cancellation.ThrowIfCancellationRequested();var entry=zip.GetEntry(file.path);
@@ -305,14 +343,22 @@ namespace OpenZVK.Update
                     string path=Format.SafePath(stage,file.path);Directory.CreateDirectory(Path.GetDirectoryName(path));
                     using(var input=entry.Open())using(var output=File.Create(path))input.CopyTo(output);
                     if(Format.FileHash(path)!=file.sha256)throw new InvalidDataException("Resource file checksum mismatch.");
+                    done+=file.length;
+                    if(progress!=null&&updates.ElapsedMilliseconds>=200){progress(done,total);updates.Restart();}
                 }
             }
             cancellation.ThrowIfCancellationRequested();
-            foreach(var file in index.files.Where(f=>!Matches(workspace,f)))
+            if(log!=null)log("Applying the verified game resources…");
+            if(progress!=null)progress(0,total);
+            done=0;
+            // Finish applying the resource set before honoring another cancellation.
+            foreach(var file in changed)
             {
                 string path=Format.SafePath(workspace,file.path);var old=previous.files.FirstOrDefault(f=>f.path==file.path);
                 if(File.Exists(path)&&(old==null||!Matches(workspace,old)))BackupResource(workspace,file.path);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));File.Copy(Format.SafePath(stage,file.path),path,true);
+                done+=file.length;
+                if(progress!=null&&updates.ElapsedMilliseconds>=200){progress(done,total);updates.Restart();}
             }
             var nextPaths=new HashSet<string>(index.files.Select(f=>f.path),StringComparer.OrdinalIgnoreCase);
             foreach(var old in previous.files.Where(f=>!nextPaths.Contains(f.path)))
@@ -322,6 +368,7 @@ namespace OpenZVK.Update
             }
             Directory.CreateDirectory(Path.GetDirectoryName(statePath));File.WriteAllText(statePath,Format.Json().Serialize(new ResourceState{version=index.version,files=index.files}));
             Directory.Delete(stage,true);
+            if(progress!=null)progress(total,total);
         }
         public static string RequiredUnity(string workspace)
         {
@@ -331,15 +378,219 @@ namespace OpenZVK.Update
         }
         public static string FindUnity(string version)
         {
-            var paths = new List<string>(); string configured = Environment.GetEnvironmentVariable("UNITY_EDITOR_PATH"); if (!String.IsNullOrWhiteSpace(configured)) paths.Add(configured);
-            paths.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Unity", "Hub", "Editor", version, "Editor", "Unity.exe"));
-            foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed)) paths.Add(Path.Combine(drive.RootDirectory.FullName, "Unity", version, "Editor", "Unity.exe"));
-            return paths.FirstOrDefault(File.Exists);
+            return UnityEditors(version).FirstOrDefault(path=>UnityVersion(path)==version);
         }
-        public async Task Build(string workspace, string unity, Action<string> log, CancellationToken cancellation)
+        internal static string UnityVersion(string path)
+        {
+            if (!File.Exists(path) || !String.Equals(Path.GetFileName(path),"Unity.exe",StringComparison.OrdinalIgnoreCase)) return null;
+            var info=FileVersionInfo.GetVersionInfo(path);
+            if (!String.Equals(info.ProductName,"Unity",StringComparison.OrdinalIgnoreCase)) return null;
+            var match=Regex.Match(info.ProductVersion??"", @"^\d+\.\d+\.\d+[abfp]\d+(?=$|[_+ ])");
+            return match.Success?match.Value:null;
+        }
+        internal static IEnumerable<string> UnityEditors(string preferredVersion)
+        {
+            string configured=Environment.GetEnvironmentVariable("UNITY_EDITOR_PATH");
+            if(File.Exists(configured))yield return configured;
+            string hubData=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"UnityHub");
+            string customRoot=UnityHubInstallRoot(hubData);
+            string defaultRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Unity","Hub","Editor");
+            var roots=new[]{customRoot,defaultRoot}.Where(root=>!String.IsNullOrWhiteSpace(root)).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach(string root in roots)
+            {
+                string path=Path.Combine(root,preferredVersion,"Editor","Unity.exe");
+                if(File.Exists(path))yield return path;
+            }
+            foreach(string path in RegisteredUnityEditors())yield return path;
+            foreach(string root in roots)
+            {
+                foreach(string folder in EditorFolders(root))
+                {
+                    string path=Path.Combine(folder,"Editor","Unity.exe");
+                    if(File.Exists(path))yield return path;
+                }
+            }
+            foreach(var drive in DriveInfo.GetDrives().Where(d=>d.IsReady&&d.DriveType==DriveType.Fixed))
+            {
+                string path=Path.Combine(drive.RootDirectory.FullName,"Unity",preferredVersion,"Editor","Unity.exe");
+                if(File.Exists(path))yield return path;
+            }
+        }
+        internal static string UnityHubInstallRoot(string hubData)
+        {
+            try
+            {
+                string file=Path.Combine(hubData,"secondaryInstallPath.json");
+                if(!File.Exists(file))return null;
+                string path=Format.Json().Deserialize<string>(File.ReadAllText(file));
+                return !String.IsNullOrWhiteSpace(path)&&Path.IsPathRooted(path)?Path.GetFullPath(path):null;
+            }
+            catch(IOException){return null;}
+            catch(UnauthorizedAccessException){return null;}
+            catch(ArgumentException){return null;}
+            catch(InvalidOperationException){return null;}
+        }
+        static string[] EditorFolders(string root)
+        {
+            try{return Directory.Exists(root)?Directory.GetDirectories(root):new string[0];}
+            catch(IOException){return new string[0];}
+            catch(UnauthorizedAccessException){return new string[0];}
+        }
+        static List<string> RegisteredUnityEditors()
+        {
+            var paths=new List<string>();
+            foreach(var hive in new[]{Registry.CurrentUser,Registry.LocalMachine})
+            {
+                try
+                {
+                    using(var uninstall=hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+                    {
+                        if(uninstall==null)continue;
+                        foreach(string key in uninstall.GetSubKeyNames())
+                        {
+                            using(var entry=uninstall.OpenSubKey(key))
+                            {
+                                if(entry==null||!Regex.IsMatch(entry.GetValue("DisplayName") as string??"",@"^Unity \d+\."))continue;
+                                string icon=entry.GetValue("DisplayIcon") as string;
+                                if(String.IsNullOrWhiteSpace(icon))continue;
+                                string path=Regex.Replace(icon,@",-?\d+$","").Trim().Trim('"');
+                                if(File.Exists(path))paths.Add(path);
+                            }
+                        }
+                    }
+                }
+                catch(System.Security.SecurityException){}
+                catch(UnauthorizedAccessException){}
+                catch(IOException){}
+            }
+            return paths;
+        }
+        public static string BuildLog(string workspace)
+        {
+            return Path.Combine(workspace, ".local", "Unity-build.log");
+        }
+
+        public static string BuildRecord(string workspace)
+        {
+            return Path.Combine(workspace, ".local", "installer-build.json");
+        }
+
+        public sealed class BuildSession
+        {
+            public int processId;
+            public long started;
+            public string commit;
+        }
+
+        public static Process ActiveBuild(BuildSession session)
+        {
+            if (session == null || session.processId <= 0) return null;
+            try
+            {
+                var process = Process.GetProcessById(session.processId);
+                if (process.ProcessName.Equals("Unity", StringComparison.OrdinalIgnoreCase) &&
+                    process.StartTime.ToUniversalTime().Ticks == session.started)
+                {
+                    // Retain a handle so ExitCode remains available after an attached process exits.
+                    if (process.Handle != IntPtr.Zero) return process;
+                }
+                process.Dispose();
+            }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            return null;
+        }
+
+        public static BuildSession LastBuild(string workspace)
+        {
+            string path = BuildRecord(workspace);
+            if (!File.Exists(path)) return null;
+            try { return Format.Json().Deserialize<BuildSession>(File.ReadAllText(path)); }
+            catch (ArgumentException) { return null; }
+        }
+
+        public static string BuildPhase(string line)
+        {
+            if (line.Contains("Build completed with a result of 'Succeeded'") || line.Contains("[OpenZ Duel] Built")) return "Checking the Windows build";
+            if (line.Contains("Incremental Player Build") || line.Contains("CopyFiles") || line.Contains("Writing data files")) return "Packaging the Windows game";
+            if (line.Contains("Opening scene '")) return "Processing maps and scenes";
+            if (line.Contains("Compiling shader")) return "Compiling shaders";
+            if (line.Contains("Compiling Scripts") || line.Contains(" Csc ") || line.Contains("ScriptAssembliesAndTypeDB")) return "Compiling C# scripts";
+            if (line.Contains("Importing asset") || line.Contains("Start importing ") || line.Contains("Asset Pipeline Refresh")) return "Importing game assets";
+            if (line.Contains("Licensing::")) return "Checking the Unity license";
+            return null;
+        }
+
+        static readonly Regex BuildStep = new Regex(@"^\[\s*([0-9]{1,9})/([0-9]{1,9})\s");
+        public static async Task WatchBuild(Process process, string path, Action<string> log, Action<string> status, Action<long,long> progress = null)
+        {
+            DateTime started = process.StartTime.ToUniversalTime(), lastChange = started;
+            string phase = "Starting Unity", lastError = null;
+            long position = 0;
+            long done = 0, total = 0;
+            string remainder = "";
+            do
+            {
+                bool ended = process.HasExited;
+                try
+                {
+                    if (File.Exists(path))
+                    using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        if (stream.Length < position) { position = 0; remainder = ""; }
+                        if (stream.Length > position)
+                        {
+                            stream.Position = position;
+                            using (var reader = new StreamReader(stream))
+                            {
+                                string[] lines = (remainder + reader.ReadToEnd()).Split('\n');
+                                position = stream.Position;
+                                remainder = lines[lines.Length-1];
+                                lastChange = DateTime.UtcNow;
+                                for (int i = 0; i < lines.Length - (ended ? 0 : 1); i++)
+                                {
+                                    string line = lines[i].Trim();
+                                    string next = BuildPhase(line);
+                                    if (next != null && next != phase) { phase = next; log(phase); done = total = 0; }
+                                    var step = BuildStep.Match(line);
+                                    if (step.Success)
+                                    {
+                                        done = Int32.Parse(step.Groups[1].Value);
+                                        total = Int32.Parse(step.Groups[2].Value);
+                                        if (done > total) total = 0;
+                                    }
+                                    if (line.Contains("error CS") || line.Contains("Aborting batchmode") ||
+                                        line.Contains("No valid Unity Editor license") || line.Contains("BuildFailedException"))
+                                    {
+                                        lastError = line;
+                                        log(line);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (IOException) { /* Unity can reopen its log during startup. */ }
+                if (ended) break;
+                DateTime now = DateTime.UtcNow;
+                if (progress != null) progress(done,total);
+                if (status != null) status(phase + (total > 0 ? "  ·  Unity tasks " + done + "/" + total : "") + "  ·  " + (now-started).ToString(@"hh\:mm\:ss") +
+                    " elapsed  ·  " + (position == 0 ? "Waiting for the first log entry" :
+                    "Last log activity " + (int)(now-lastChange).TotalSeconds + " s ago") +
+                    ((now-lastChange).TotalMinutes >= 2 ? "  ·  No recent output. Check the Unity log." : ""));
+                await Task.Delay(1000).ConfigureAwait(false);
+            } while (true);
+            if (process.ExitCode != 0) throw new IOException(lastError ?? "Unity exited with code " + process.ExitCode + ". Open the build log for details.");
+        }
+
+        public async Task Build(string workspace, string unity, Action<string> log, CancellationToken cancellation, Action<string> status = null, Action<long,long> progress = null)
         {
             ValidateWorkspace(workspace);
             if (!File.Exists(unity) || !File.Exists(Path.Combine(workspace, "FORK_SOURCE.json"))) throw new IOException("Choose the required Unity editor and retrieve a source version first.");
+            string requiredEditor=RequiredUnity(workspace);
+            string selectedEditor=UnityVersion(unity);
+            if(selectedEditor!=null&&Regex.IsMatch(requiredEditor,@"^\d+\.\d+\.\d+[abfp]\d+$")&&selectedEditor!=requiredEditor)
+                throw new IOException("This revision requires Unity "+requiredEditor+". The selected editor is Unity "+selectedEditor+".");
             if (!File.Exists(Path.Combine(workspace, ".local", "resources-ready.txt"))) throw new IOException("Prepare the Unity resources before building.");
             string resourcePointer=Path.Combine(workspace,"SOURCE_RESOURCES.json");
             if(File.Exists(resourcePointer))
@@ -353,12 +604,7 @@ namespace OpenZVK.Update
                 if(required!=null&&(!File.Exists(completed)||Format.Json().Deserialize<ResourceState>(File.ReadAllText(completed)).version!=required))
                     throw new IOException("Resource preparation did not finish. Return to Resources and complete it before building.");
             }
-            string project = Path.Combine(workspace, "source"), output = Path.Combine(workspace, "builds", "OpenZ-VK-Local"), buildLog = Path.Combine(workspace, ".local", "Unity-build.log");
-            if (File.Exists(Path.Combine(project, "Temp/UnityLockfile")))
-            {
-                try { using (var probe = File.Open(Path.Combine(project, "Temp/UnityLockfile"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
-                catch (IOException) { throw new IOException("Close the Unity editor for this project before building."); }
-            }
+            string project = Path.Combine(workspace, "source"), output = Path.Combine(workspace, "builds", "OpenZ-VK-Local"), buildLog = BuildLog(workspace);
             string method = "OpenZ.Multiplayer.Editor.DuelBuild.Windows";
             if (!File.Exists(Path.Combine(project, "Assets/OpenZ/Scripts/Multiplayer/Unity/Editor/DuelBuild.cs")))
             {
@@ -367,15 +613,30 @@ namespace OpenZVK.Update
                 method = "OpenZVKInstallerBuild.Windows";
             }
             Directory.CreateDirectory(output);
-            log("Building a release player with Unity " + RequiredUnity(workspace) + ". Progress: " + buildLog);
-            await Run(unity, workspace, new[] { "-batchmode", "-nographics", "-quit", "-projectPath", project, "-executeMethod", method, "-oz-duel-output", output, "-logFile", buildLog }, log, cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
             string result = Path.Combine(output, "BUILD_RESULT.txt");
+            var identity = Format.Json().Deserialize<SourceIdentity>(File.ReadAllText(Path.Combine(workspace, "FORK_SOURCE.json")));
+            var args = new[] { "-batchmode", "-nographics", "-noaudio", "-quit", "-projectPath", project,
+                "-executeMethod", method, "-oz-duel-output", output, "-logFile", buildLog };
+            var info = new ProcessStartInfo(unity, String.Join(" ", args.Select(Quote))) {
+                WorkingDirectory = workspace, UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
+            log("Starting Unity " + requiredEditor + ". Log: " + buildLog);
+            File.WriteAllText(buildLog, "");
+            if (File.Exists(result)) File.Delete(result);
+            using (var process = Process.Start(info))
+            {
+                var session = new BuildSession { processId = process.Id, started = process.StartTime.ToUniversalTime().Ticks, commit = identity.commit };
+                File.WriteAllText(BuildRecord(workspace), Format.Json().Serialize(session));
+                await WatchBuild(process, buildLog, log, status, progress).ConfigureAwait(false);
+            }
             if (!File.Exists(result) || !File.ReadAllText(result).StartsWith("Succeeded") || !File.Exists(Path.Combine(output, "openz-vk.exe"))) throw new IOException("Unity did not report a successful build. Read " + buildLog);
-            if (!File.Exists(Path.Combine(output, "FORK_BUILD.json")))
+            if (!File.Exists(Path.Combine(output, "FORK_BUILD.json")) || method == "OpenZVKInstallerBuild.Windows")
             {
                 var source = Format.Json().Deserialize<SourceIdentity>(File.ReadAllText(Path.Combine(workspace, "FORK_SOURCE.json")));
                 File.WriteAllText(Path.Combine(output, "FORK_BUILD.json"), Format.Json().Serialize(new { version = "source-" + source.commit.Substring(0, 10), commit = source.commit, dirty = true, builtUtc = DateTime.UtcNow.ToString("o") }));
             }
+            var built = Format.Json().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(output,"FORK_BUILD.json")));
+            if ((string)built["commit"] != identity.commit) throw new IOException("Build identity does not match the selected source. Check the build log.");
             log("SUCCESS: " + Path.Combine(output, "openz-vk.exe") + ". The game was not launched.");
         }
     }

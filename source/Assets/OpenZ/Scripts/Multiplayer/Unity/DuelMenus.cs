@@ -188,6 +188,7 @@ namespace OpenZ.Multiplayer
         internal void CloseRoomVote() { if (page == Page.RoomVote) CloseOverlay(); }
         public void CloseOverlay()
         {
+            if (page == Page.ReplayLibrary && analysisTab) CloseAnalysis();
             if (page == Page.PvP) RestoreFindGame();
             if (page == Page.RoomPlayers) R.EndRoomModeration();
             CloseMatchChat();
@@ -1617,6 +1618,7 @@ namespace OpenZ.Multiplayer
         }
         void OnDestroy()
         {
+            CloseAnalysis();
             Replay.DebugReportDelivery.SetMenuAvailable(false);
             RestorePvPViewport();
             ReleasePortfolioViews();

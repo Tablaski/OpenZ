@@ -433,7 +433,8 @@ namespace OpenZ.Sim
             double margin = tuning.Tactics + (level == ZBotDifficulty.Zod ? 8 : level == ZBotDifficulty.Skilled ? 4 : 1.5);
             world.DebugDecision?.Invoke(unit, "AI 2026", $"Observed approach window: contact {arrival:F1}s, safe movement {timeToSafety:F1}s, margin {margin:F1}s; rejected {blocked}/{late}/{exposed}/{tooClose}");
             if (!double.IsFinite(best) || arrival > timeToSafety + margin ||
-                !orders.SendWithdrawal(unit, fallback, urgent: false, reason: "Withdraw before the observed approach closes the safe route")) return false;
+                !orders.SendWithdrawal(unit, fallback, urgent: false, reason: "Withdraw before the observed approach closes the safe route",
+                    escapeConfirmed: arrival <= timeToSafety + tuning.Tactics && !HasImmediateFinishingShot(unit, threat))) return false;
             activeWithdrawalMoves[unit] = (threat, fallback);
             approachRepositions[unit] = new ApproachReposition
             {

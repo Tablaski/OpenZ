@@ -165,9 +165,7 @@ namespace OpenZ
         void Update()
         {
             var debug = OpenZ.Replay.DebugSession.For(ZGame.I);
-            bool debugHelp = debug?.HasHelpOverlay == true;
             bool reviewScroll = debug?.CanScrollReviewCamera == true;
-            if (debugHelp && !reviewScroll) return;
             var replay = ZGame.I ? ZGame.I.Replay : null;
             bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
             if (replay)
@@ -186,8 +184,8 @@ namespace OpenZ
             var kb = Keyboard.current; var mouse = Mouse.current;
             if (debugCamera)
             {
-                if (debugHelp || debug.EditingText) kb = null;
-                if (debugHelp || mouse != null && debug.OverPanel(mouse.position.ReadValue())) mouse = null;
+                if (debug.EditingText) kb = null;
+                if (mouse != null && debug.OverPanel(mouse.position.ReadValue())) mouse = null;
             }
             if (replay)
             {

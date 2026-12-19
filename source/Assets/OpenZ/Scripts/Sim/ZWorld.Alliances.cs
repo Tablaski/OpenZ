@@ -175,6 +175,20 @@ namespace OpenZ.Sim
             skirmishAlliances = (int[])alliances.Clone();
         }
 
+        // Use the remaining seats, independent of which units are currently visible.
+        internal bool DefeatingFortEndsMatch(Team team, Team opponent)
+        {
+            if (NoGameEnd || opponent == Team.Neutral || AreAllied(team, opponent)) return false;
+            if (!Map.skirmish || skirmishAlliances == null) return true;
+            for (int seat = 1; seat <= skirmishAlliances.Length; seat++)
+            {
+                var other = (Team)seat;
+                if (other == opponent || SkirmishEliminated(other) || AreAllied(team, other)) continue;
+                if (!SkirmishAllForOne || !AreAllied(opponent, other)) return false;
+            }
+            return true;
+        }
+
         internal bool HasActiveAlly(Team team)
         {
             if (!SkirmishHasTeams) return false;

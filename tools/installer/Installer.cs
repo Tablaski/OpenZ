@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace OpenZVK.Update
 {
-    sealed class Settings { public string directory, channel; public bool gitOffered = false; }
+    sealed class Settings { public string directory, channel; public bool gitOffered = false, autoRepair; }
     internal static class NativeCapture
     {
         [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
@@ -26,135 +26,355 @@ namespace OpenZVK.Update
     public sealed class InstallerWindow : WizardForm
     {
 #if OPENZVK_DEV_INSTALLER
-        const string PublishedChannel="dev", GameFolder="Game-dev", SettingsFile="installer-dev.json";
+        const string PublishedChannel="dev";
 #else
-        const string PublishedChannel="stable", GameFolder="Game", SettingsFile="installer.json";
+        const string PublishedChannel="stable";
 #endif
-        readonly GitHub github=new GitHub();readonly ComboBox versions=new ComboBox();
+        readonly GitHub github=new GitHub();readonly ComboBox versions=new ComboBox(),channelChoice=new ComboBox();
         readonly TextBox destination=new TextBox(),seed=new TextBox(),notes;
         readonly Label installed,available,changesTitle,status,transfer,location;
-        readonly Button refresh,play,editor,options,sources,manual;
+        readonly Button repair,refresh,play,editor,options,manual,stableTab,previewTab;
+        bool optionsOpen;
+        Manifest currentInstall;
+        CancellationTokenSource audit;
+        bool damaged,autoRepair,repairing;
+        Task fileCheck;
         readonly ProgressBar progress=new ProgressBar();readonly NotifyIcon notification=new NotifyIcon{Icon=SystemIcons.Information,Text="OpenZ-VK updates"};
-        readonly string settingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenZ-VK",SettingsFile);
-        CancellationTokenSource operation=new CancellationTokenSource();Manifest selected;bool loading,proofMode;string localResourceIndex,notifiedCommit;
+        string settingsPath;
+        string Channel { get { return channelChoice.SelectedIndex == 1 ? "dev" : "stable"; } }
+        bool HasSelection { get { return selected != null || selectedArchive != null; } }
+        CancellationTokenSource operation=new CancellationTokenSource();Manifest selected;Release selectedArchive;
+        bool loading,proofMode,localMode,selectionLoading;string localResourceIndex,notifiedCommit;
+        SourceWindow sourceWindow;
         Func<Manifest,Chunk,CancellationToken,Task<byte[]>> localFetch;
-        public InstallerWindow(string[] args):base(PublishedChannel=="dev"?"Install Development Preview":"Install & Update",PublishedChannel=="dev"?"Development pre-release for testing and feedback.":"Your game, ready to play. Updates keep your settings and saved profiles.",new[]{"Choose a version","Read what's new","Install & play"})
+        public InstallerWindow(string[] args):base("Install & update","Choose a Windows release. No Unity or Git required.",new[]{"PLAY ON WINDOWS","RELEASE NOTES","INSTALLATION"})
         {
             proofMode=args.Length>0&&args[0].StartsWith("--proof",StringComparison.Ordinal);
-            var choose=Pages[0];AddIcon(choose,WizardIcon.Game,0,5);WizardUi.Label(choose,"Welcome to OpenZ-VK",75,5,890,36,22,true);
-            WizardUi.Label(choose,"Install a published game, or keep the one you already have up to date.\nYou do not need Unity or Git to play.",75,52,890,65,12,false,WizardUi.Muted);
-            installed=WizardUi.Label(choose,"Not installed on this PC yet.",0,135,980,32,13,true);
-            available=WizardUi.Label(choose,"Checking for available versions…",0,176,980,30,11,false,WizardUi.Green);
-            WizardUi.Label(choose,"Game version",0,230,700,28,12,true);versions.SetBounds(0,267,720,35);WizardUi.Combo(versions);choose.Controls.Add(versions);
-            refresh=WizardUi.Button(choose,"Check for updates",745,264,235,40,async()=>await LoadVersions());
-            WizardUi.Label(choose,"The next step shows the changelog before anything is installed.",0,324,980,30,11,false,WizardUi.Muted);
-            manual=WizardUi.Button(choose,"Manual ZIP download",0,405,285,48,()=>Process.Start("https://github.com/Tablaski/OpenZ/releases"));
-            sources=WizardUi.Button(choose,"Build from sources · Unity",310,405,340,48,()=>{using(var form=new SourceWindow(null,null,localResourceIndex)){form.StartPosition=FormStartPosition.CenterParent;form.ShowDialog(this);}});
-            WizardUi.Label(choose,"Source builds are a separate guided workflow for main/dev revisions.",0,473,980,30,10,false,WizardUi.Muted);
-            var changes=Pages[1];AddIcon(changes,WizardIcon.Book,0,0);changesTitle=WizardUi.Label(changes,"What's new",75,7,890,38,22,true);
-            notes=WizardUi.Text(changes,0,64,980,430,true,true,12);notes.WordWrap=true;
+            var choose=Pages[0];
+            WizardUi.Label(choose,"Install OpenZ-VK",0,0,980,48,23,true);
+            installed=WizardUi.Label(choose,"Checking installed files…",0,52,980,32,12,false,WizardUi.Muted);
+            channelChoice.Items.AddRange(new object[]{"Stable","Development"});
+            stableTab=WizardUi.Button(choose,"Stable · main   (recommended)",0,98,474,45,()=>channelChoice.SelectedIndex=0);
+            previewTab=WizardUi.Button(choose,"Preview · dev   (early access)",490,98,490,45,()=>channelChoice.SelectedIndex=1);
+            versions.SetBounds(0,161,718,36);WizardUi.Combo(versions);choose.Controls.Add(versions);
+            refresh=WizardUi.Button(choose,"Check for updates",740,156,240,42,async()=>await LoadVersions());
+            available=WizardUi.Label(choose,"Checking for updates…",0,208,980,32,11,false,WizardUi.Green);
+            changesTitle=WizardUi.Label(choose,"What’s new",0,246,980,32,14,true);
+            notes=WizardUi.Text(choose,0,288,980,157,true,true,11);notes.WordWrap=true;
+            options=WizardUi.Button(choose,"Folder & file reuse",0,463,228,43,OpenOptions);
+            manual=WizardUi.Button(choose,"Manual ZIP download",245,463,232,43,()=>Process.Start("https://github.com/Tablaski/OpenZ/releases"));
+            repair=WizardUi.Button(choose,"Repair installation",495,463,221,43,async()=>await RepairInstalled());
             var install=Pages[2];AddIcon(install,WizardIcon.Download,0,0);WizardUi.Label(install,"Let's get your game ready",75,7,890,38,22,true);
             WizardUi.Label(install,"Your settings and saved profiles stay where they are.\nThe existing game is kept until its replacement has been checked.",0,77,980,65,12,false,WizardUi.Muted);
-            progress.SetBounds(0,164,980,17);install.Controls.Add(progress);status=WizardUi.Label(install,"Ready to install.",0,205,980,65,14,true);
-            transfer=WizardUi.Label(install,"",0,280,980,32,11,false,WizardUi.Muted);
+            status=WizardUi.Label(install,"Ready to install.",0,155,980,42,14,true);
+            progress.SetBounds(0,206,980,30);install.Controls.Add(progress);
+            transfer=WizardUi.Label(install,"",0,246,980,52,11,false,WizardUi.Muted);
             play=WizardUi.Button(install,"Play",0,355,225,52,()=>Launch(false),true);editor=WizardUi.Button(install,"Unit Editor",250,355,225,52,()=>Launch(true));
-            options=WizardUi.Button(install,"Installation options",510,355,300,52,OpenOptions);
+
             location=WizardUi.Label(install,"",0,445,980,55,10,false,WizardUi.Muted);
-            destination.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","OpenZ-VK",GameFolder);
-            try{if(File.Exists(settingsPath)){var saved=Format.Json().Deserialize<Settings>(File.ReadAllText(settingsPath));if(!String.IsNullOrWhiteSpace(saved.directory))destination.Text=saved.directory;}}catch{}
+            channelChoice.SelectedIndex=PublishedChannel=="dev"?1:0;
+            LoadDestination();
+            channelChoice.SelectedIndexChanged+=async(s,e)=>{LoadDestination();await LoadVersions();};
             versions.SelectedIndexChanged+=async(s,e)=>{if(!loading)await LoadSelection();};destination.TextChanged+=(s,e)=>ReadInstalled();
             Shown+=async(s,e)=>
             {
                 if(args.Length==5&&args[0]=="--proof-local")await ProofLocal(args[1],args[2],args[3],args[4]);
                 else if(args.Length==2&&args[0]=="--local"){try{LoadLocal(args[1]);}catch(Exception error){Footer.Text=error.Message;}}
-                else await LoadVersions();
+                else
+                {
+                    var original=currentInstall;
+                    var check=fileCheck;
+                    await LoadVersions();
+                    if(check!=null)await check;
+                    if(!IsDisposed&&autoRepair&&damaged&&original==currentInstall&&Page==0&&sourceWindow==null&&!optionsOpen&&!Busy&&!loading&&!selectionLoading)
+                        await RepairInstalled();
+                }
             };
-            FormClosing+=(s,e)=>{if(Busy){e.Cancel=true;operation.Cancel();status.Text="Stopping safely. Your installed game is preserved.";}};
-            FormClosed+=(s,e)=>{operation.Cancel();operation.Dispose();github.Dispose();notification.Dispose();};
-            var timer=new System.Windows.Forms.Timer{Interval=30*60*1000};timer.Tick+=async(s,e)=>{if(!Busy&&!loading)await LoadVersions();};timer.Start();FormClosed+=(s,e)=>timer.Dispose();
+            FormClosing+=(s,e)=>{if(sourceWindow!=null&&sourceWindow.StopBusyOperation()){e.Cancel=true;return;}if(Busy){e.Cancel=true;operation.Cancel();status.Text="Stopping safely. Your installed game is preserved.";}};
+            FormClosed+=(s,e)=>{StopAudit();operation.Cancel();operation.Dispose();github.Dispose();notification.Dispose();};
+            var timer=new System.Windows.Forms.Timer{Interval=30*60*1000};timer.Tick+=async(s,e)=>{if(Page==0&&sourceWindow==null&&!localMode&&!optionsOpen)await LoadVersions();};timer.Start();FormClosed+=(s,e)=>timer.Dispose();
             ReadInstalled();RefreshNavigation();
         }
         protected override async void OnNext()
         {
             if(Busy){operation.Cancel();return;}
-            if(Page==0&&selected!=null){ShowPage(1);return;}
-            if(Page==1){ShowPage(2);await InstallSelected();return;}
+            if(Page==0&&HasSelection){ShowPage(2);await InstallSelected();return;}
             if(Page==2)Close();
         }
+        protected override void OnBack(){if(!Busy)ShowPage(0);}
+        protected override void SwitchWorkflow(){if(!Busy&&!optionsOpen&&sourceWindow==null)OpenSources();}
         protected override void RefreshNavigation()
         {
-            if(Next==null)return;Back.Enabled=!Busy&&!loading;
-            Next.Text=Busy?"Cancel update":Page==0?"Read what's new":Page==1?(InstalledManifest()==null?"Install game":"Update / check files"):"Finish";
-            Next.Enabled=Busy||(!loading&&(Page==2||selected!=null));
-            if(refresh!=null)refresh.Enabled=!Busy&&!loading;if(versions!=null)versions.Enabled=!Busy&&!loading;
-            if(sources!=null)sources.Enabled=!Busy;if(manual!=null)manual.Enabled=!Busy;
-            bool ready=!Busy&&File.Exists(Path.Combine(destination.Text,"openz-vk.exe"));if(play!=null)play.Enabled=ready;if(editor!=null)editor.Enabled=ready;if(options!=null)options.Enabled=!Busy;
+            if(Next==null||destination==null)return;bool waiting=loading||selectionLoading||repairing;Back.Enabled=!Busy&&!waiting&&!optionsOpen;
+            SwitchMode.Enabled=!Busy&&!optionsOpen&&!repairing;
+            if(stableTab!=null)
+            {
+                stableTab.Enabled=previewTab.Enabled=!waiting&&!Busy&&!localMode&&!optionsOpen;
+                stableTab.FlatAppearance.BorderColor=Channel=="stable"?WizardUi.Orange:WizardUi.Muted;
+                previewTab.FlatAppearance.BorderColor=Channel=="dev"?WizardUi.Orange:WizardUi.Muted;
+                stableTab.ForeColor=Channel=="stable"?WizardUi.Orange:WizardUi.Ink;
+                previewTab.ForeColor=Channel=="dev"?WizardUi.Orange:WizardUi.Ink;
+            }
+            Next.Text=Busy?"Cancel download":Page==2?"Finish":currentInstall!=null?(selected!=null&&currentInstall.commit==selected.commit?"Check & repair":"Update game"):Channel=="dev"?"Install preview":"Install game";
+            Next.Enabled=!optionsOpen&&(Busy||(!waiting&&(Page==2||HasSelection)));
+            if(refresh!=null)refresh.Enabled=!Busy&&!waiting&&!localMode;if(versions!=null)versions.Enabled=!Busy&&!waiting&&!localMode;
+            if(channelChoice!=null)channelChoice.Enabled=!Busy&&!waiting&&!localMode;
+            if(manual!=null)manual.Enabled=!Busy;
+            if(repair!=null)
+            {
+                repair.Visible=currentInstall!=null;
+                repair.Enabled=!Busy&&!waiting&&!optionsOpen;
+                repair.Text=damaged?"Repair now":"Repair installation";
+            }
+            bool ready=!Busy&&!damaged&&File.Exists(Path.Combine(destination.Text,"openz-vk.exe"));if(play!=null)play.Enabled=ready;if(editor!=null)editor.Enabled=ready;if(options!=null)options.Enabled=!Busy&&!waiting;
         }
-        Manifest InstalledManifest(){try{string path=Path.Combine(destination.Text,Format.InstalledName);return File.Exists(path)?Format.Read(File.ReadAllText(path)):null;}catch{return null;}}
+        void LoadDestination()
+        {
+            bool dev=Channel=="dev";
+            string appData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            settingsPath=Path.Combine(appData,"OpenZ-VK",dev?"installer-dev.json":"installer.json");
+            string target=Path.Combine(appData,"Programs","OpenZ-VK",dev?"Game-dev":"Game");
+            autoRepair=false;
+            try{if(File.Exists(settingsPath)){var saved=Format.Json().Deserialize<Settings>(File.ReadAllText(settingsPath));if(!String.IsNullOrWhiteSpace(saved.directory))target=saved.directory;autoRepair=saved.autoRepair;}}catch{}
+            destination.Text=target;seed.Clear();
+            if(installed!=null)installed.ForeColor=WizardUi.Ink;
+        }
+        Manifest InstalledManifest(){try{return Format.ReadInstalled(destination.Text);}catch{return null;}}
+        void StopAudit()
+        {
+            if(audit==null)return;
+            audit.Cancel();
+            audit.Dispose();
+            audit=null;
+        }
         void ReadInstalled()
         {
-            var current=InstalledManifest();installed.Text=current==null?"Not installed in this folder yet.":"Installed on this PC: OpenZ-VK "+current.version;
-            location.Text="Game folder: "+destination.Text;RefreshNavigation();
+            StopAudit();
+            damaged=false;
+            currentInstall=InstalledManifest();
+            installed.Text=currentInstall==null?"Not installed in this folder yet.":"Installed: OpenZ-VK "+currentInstall.version;
+            location.Text="Game folder: "+destination.Text;
+            RefreshNavigation();
+            fileCheck=currentInstall!=null&&!Busy&&!proofMode?CheckInstallation(currentInstall,destination.Text):null;
+        }
+        async Task CheckInstallation(Manifest identity,string folder)
+        {
+            audit=new CancellationTokenSource();
+            var token=audit.Token;
+            var observer=(IProgress<int>)new System.Progress<int>(value=>{
+                if(!token.IsCancellationRequested&&audit!=null)
+                    installed.Text="Installed: "+identity.version+"   ·   Checking files "+value+"%";
+            });
+            try
+            {
+                bool issue=await Task.Run(()=>Installer.NeedsRepair(identity,folder,token,observer.Report));
+                if(token.IsCancellationRequested)return;
+                damaged=issue;
+                installed.Text="Installed: "+identity.version+(issue?"   ·   Missing or damaged files. Choose Repair now.":"   ·   File check complete.");
+                installed.ForeColor=issue?WizardUi.Orange:WizardUi.Green;
+            }
+            catch(OperationCanceledException){}
+            catch(Exception error){if(!token.IsCancellationRequested)installed.Text="Could not verify files. "+error.Message;}
+            finally{if(!token.IsCancellationRequested){StopAudit();RefreshNavigation();}}
+        }
+        async Task RepairInstalled()
+        {
+            if(currentInstall==null||Busy||repairing)return;
+            repairing=true;
+            RefreshNavigation();
+            try{await RepairVersion();}
+            finally{repairing=false;if(!IsDisposed)RefreshNavigation();}
+        }
+        async Task RepairVersion()
+        {
+            var release=versions.Items.Cast<Release>().FirstOrDefault(item=>item.tag_name==currentInstall.releaseTag);
+            if(release==null&&!localMode)
+            {
+                loading=true;RefreshNavigation();
+                try
+                {
+                    release=await github.Api<Release>("releases/tags/"+Uri.EscapeDataString(currentInstall.releaseTag),operation.Token);
+                    if(release.draft||release.tag_name!=currentInstall.releaseTag||release.prerelease!=(Channel=="dev"))
+                        throw new IOException("The installed release is unavailable on this channel.");
+                    versions.Items.Add(release);
+                }
+                catch(Exception error){Footer.Text="Unable to retrieve this version. "+error.Message;return;}
+                finally{loading=false;RefreshNavigation();}
+            }
+            if(release==null)return;
+            if(!localMode)
+            {
+                loading=true;
+                versions.SelectedItem=release;
+                loading=false;
+                await LoadSelection();
+            }
+            if(!HasSelection||selected!=null&&selected.commit!=currentInstall.commit)
+            {
+                Footer.Text="The original build could not be verified. Select a published version to update.";
+                return;
+            }
+            ShowPage(2);
+            await InstallSelected();
+        }
+        void ShowEstimate()
+        {
+            if(selectedArchive!=null)
+            {
+                Footer.Text="Full Windows ZIPs · "+Format.Size(selectedArchive.WindowsArchives().Sum(asset=>asset.size))+" to download. This version has no usable update package.";
+                return;
+            }
+            if(selected==null)return;
+            var current=currentInstall;
+            var known=new System.Collections.Generic.HashSet<string>();
+            if(current!=null)
+                foreach(var file in current.files)
+                    foreach(var chunk in file.chunks)known.Add(chunk.hash);
+            var chunks=selected.files.SelectMany(file=>file.chunks).GroupBy(chunk=>chunk.hash).Select(group=>group.First()).ToList();
+            long needed=chunks.Where(chunk=>!known.Contains(chunk.hash)).Sum(chunk=>(long)chunk.packedLength);
+            long reused=chunks.Where(chunk=>known.Contains(chunk.hash)).Sum(chunk=>(long)chunk.length);
+            Footer.Text="Estimated download: "+Format.Size(needed)+"   ·   "+Format.Size(reused)+" reusable before file checks.   "+destination.Text;
         }
         async Task LoadVersions()
         {
-            if(Busy||loading)return;loading=true;selected=null;localFetch=null;versions.Items.Clear();notes.Clear();available.Text="Checking for updates…";RefreshNavigation();
-            try{var releases=await github.Releases(PublishedChannel,operation.Token);foreach(var r in releases.OrderByDescending(r=>r.published_at,StringComparer.Ordinal))versions.Items.Add(r);if(versions.Items.Count>0){versions.SelectedIndex=0;await LoadSelection();}else{available.Text="No installer-ready release is published yet.";Footer.Text="Complete player ZIPs remain available under Manual ZIP download.";}}
+            if(Busy||loading||selectionLoading)return;
+            if(operation.IsCancellationRequested){operation.Dispose();operation=new CancellationTokenSource();}
+            loading=true;selected=null;selectedArchive=null;localFetch=null;versions.Items.Clear();notes.Clear();available.Text="Checking for updates…";RefreshNavigation();
+            try{var releases=await github.Releases(Channel,operation.Token);foreach(var r in releases.OrderByDescending(r=>r.published_at,StringComparer.Ordinal))versions.Items.Add(r);if(versions.Items.Count>0){versions.SelectedIndex=0;await LoadSelection();}else{available.Text="No installable release is published on this channel yet.";Footer.Text="Choose another channel or check again later.";}}
             catch(Exception error){available.Text="The update service could not be reached. Please try again.";Footer.Text=error.Message;}
             finally{loading=false;RefreshNavigation();}
         }
         async Task LoadSelection()
         {
-            var release=versions.SelectedItem as Release;if(release==null||Busy)return;selected=null;RefreshNavigation();
+            var release=versions.SelectedItem as Release;if(release==null||Busy||selectionLoading)return;
+            selected=null;selectedArchive=null;notes.Clear();Footer.Text="Loading the selected release…";selectionLoading=true;RefreshNavigation();
             try
             {
-                var manifest=await github.Manifest(release,PublishedChannel,operation.Token);if(!Object.ReferenceEquals(versions.SelectedItem,release))return;selected=manifest;notes.Text=manifest.notes??release.body??"No changes supplied.";changesTitle.Text="What's new in OpenZ-VK "+manifest.version;
-                var current=InstalledManifest();bool same=current!=null&&current.commit==manifest.commit;available.Text=same?"You're up to date. You can still check and repair game files.":"OpenZ-VK "+manifest.version+" is available. Read the changes before installing.";
+                Manifest manifest=null;
+                if(release.assets.Any(asset=>asset.name==Format.ManifestName))
+                    try{manifest=await github.Manifest(release,Channel,operation.Token);}
+                    catch(OperationCanceledException){throw;}
+                    catch(Exception){if(release.WindowsArchives().Length==0)throw;}
+                if(manifest==null)
+                {
+                    if(release.WindowsArchives().Length==0)throw new InvalidDataException("This release has no usable game downloads.");
+                    selectedArchive=release;notes.Text=release.body??"No changes supplied.";changesTitle.Text="What's new in "+release;
+                    available.Text="Available as complete Windows ZIPs.";Footer.Text="The installer downloads and extracts all parts.";
+                    return;
+                }
+                selected=manifest;notes.Text=manifest.notes??release.body??"No changes supplied.";changesTitle.Text="What's new in OpenZ-VK "+manifest.version;
+                var current=currentInstall;bool same=current!=null&&current.commit==manifest.commit;available.Text=same?"You're up to date. You can still check and repair game files.":"OpenZ-VK "+manifest.version+" is available. Read the changes before installing.";
                 Footer.Text="No automatic installation. You decide when to update.";
                 Version a,b;if(current!=null&&notifiedCommit!=manifest.commit&&Version.TryParse(manifest.version,out a)&&Version.TryParse(current.version,out b)&&a>b){notifiedCommit=manifest.commit;notification.Visible=true;notification.ShowBalloonTip(10000,"OpenZ-VK "+manifest.version+" is available","Open the installer to read what's new.",ToolTipIcon.Info);}
             }
             catch(Exception error){available.Text="This version could not be loaded.";Footer.Text=error.Message;}
-            finally{RefreshNavigation();}
+            finally{selectionLoading=false;ShowEstimate();RefreshNavigation();}
         }
         async Task InstallSelected()
         {
-            if(selected==null||Busy)return;Busy=true;operation.Dispose();operation=new CancellationTokenSource();progress.Value=0;RefreshNavigation();Footer.Text="The previous game stays safe until this step is complete.";
+            if(!HasSelection||Busy)return;
+            StopAudit();
+            Busy=true;operation.Dispose();operation=new CancellationTokenSource();
+            progress.Value=0;progress.Style=ProgressBarStyle.Marquee;status.Text="Preparing your game…";transfer.Text="";RefreshNavigation();Footer.Text="The previous game stays safe until this step is complete.";
             try
             {
                 var observer=new System.Progress<Progress>(p=>
                 {
-                    progress.Value=p.total<=0?0:(int)Math.Min(100,p.done*100/p.total);
-                    status.Text=p.done>=p.total&&p.total>0?"OpenZ-VK is ready to play.":p.message.StartsWith("Checking",StringComparison.Ordinal)?"Checking the game files already on this PC…":p.downloaded>0?"Downloading and checking your game…":"Preparing your game with the files already available…";
-                    transfer.Text=p.done>=p.total&&p.total>0?"Installation verified. Your settings and profiles were kept.":"Downloaded: "+Format.Size(p.downloaded)+"  ·  Existing files are reused automatically.";
+                    if(!Busy)return;
+                    bool checking=p.total<=0||p.message.StartsWith("Checking",StringComparison.Ordinal);
+                    progress.Style=checking?ProgressBarStyle.Marquee:ProgressBarStyle.Continuous;
+                    if(!checking)progress.Value=(int)Math.Min(100,p.done*100/p.total);
+                    status.Text=p.message.StartsWith("Installing",StringComparison.Ordinal)?"Downloading and verifying game files…":p.message;
+                    transfer.Text=checking?"":progress.Value+"%  ·  "+Format.Size(p.done)+" / "+Format.Size(p.total)+"  ·  "+Format.Size(p.downloaded)+" downloaded  ·  "+Format.Size(p.reused)+" reused";
                 });
-                await Task.Run(()=>new Installer(localFetch??github.Download).Install(selected,destination.Text,seed.Text,observer,operation.Token));
-                Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));var saved=File.Exists(settingsPath)?Format.Json().Deserialize<Settings>(File.ReadAllText(settingsPath)):new Settings();saved.directory=destination.Text;saved.channel=PublishedChannel;File.WriteAllText(settingsPath,Format.Json().Serialize(saved));
+                string target=destination.Text,reuse=seed.Text;
+                if(selectedArchive!=null)
+                {
+                    string expected=repairing?currentInstall.commit:null;
+                    await Task.Run(()=>Installer.InstallArchives(github,selectedArchive,target,observer,operation.Token,expected));
+                }
+                else await Task.Run(()=>new Installer(localFetch??github.Download).Install(selected,target,reuse,observer,operation.Token));
+                progress.Style=ProgressBarStyle.Continuous;progress.Value=100;status.Text="OpenZ-VK is ready to play.";transfer.Text="Installation complete.";
+                SaveSettings(target,autoRepair);
                 ReadInstalled();Footer.Text="Ready. Choose Play or Unit Editor, or finish the wizard.";
             }
             catch(OperationCanceledException){status.Text="Update cancelled safely.";transfer.Text="Your previous game is unchanged. A retry can reuse files already downloaded.";}
-            catch(Exception error){status.Text="Installation could not finish. Your previous game is preserved.";Footer.Text=error.Message;if(proofMode)throw;MessageBox.Show(this,error.Message,"OpenZ-VK installation",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
-            finally{Busy=false;RefreshNavigation();}
-        }
-        void OpenOptions() { OpenOptions(null); }
-        void OpenOptions(string proofEvidence)
-        {
-            using(var dialog=new Form{Text="OpenZ-VK · Installation options",ClientSize=new Size(760,330),StartPosition=FormStartPosition.CenterParent,BackColor=WizardUi.Ground,ForeColor=WizardUi.Ink,Font=new Font("Segoe UI",11),MinimizeBox=false,MaximizeBox=false})
+            catch(Exception error){status.Text="Installation could not finish.";transfer.Text=error.Message;Footer.Text="Go back to retry or choose another version.";if(proofMode)throw;}
+            finally
             {
-                WizardUi.Label(dialog,"Where should the game be installed?",25,20,710,30,17,true);var target=WizardUi.Text(dialog,25,65,560,28);target.Text=destination.Text;
-                WizardUi.Button(dialog,"Browse",605,60,130,38,()=>Browse(target));WizardUi.Label(dialog,"Optional: reuse files from an existing extracted game",25,120,710,28,11,true);var reuse=WizardUi.Text(dialog,25,157,560,28);reuse.Text=seed.Text;
-                WizardUi.Button(dialog,"Browse",605,152,130,38,()=>Browse(reuse));WizardUi.Label(dialog,"Use an empty destination, or a game folder managed by this installer.\nYour existing build is only read when used as a source of reusable files.",25,208,710,55,10,false,WizardUi.Muted);
-                WizardUi.Button(dialog,"Save options",535,280,200,38,()=>{destination.Text=target.Text;seed.Text=reuse.Text;dialog.DialogResult=DialogResult.OK;},true);
-                if(proofEvidence!=null)dialog.Shown+=async(s,e)=>{await Task.Delay(350);NativeCapture.Save(dialog,Path.Combine(proofEvidence,"installer-options.png"));dialog.DialogResult=DialogResult.Cancel;};
-                dialog.ShowDialog(this);
+                progress.Style=ProgressBarStyle.Continuous;
+                Busy=false;
+                if(operation.IsCancellationRequested){operation.Dispose();operation=new CancellationTokenSource();}
+                RefreshNavigation();
             }
         }
+        void OpenSources()
+        {
+            var wizard=new SourceWindow(null,null,localResourceIndex)
+            {
+                TopLevel=false,FormBorderStyle=FormBorderStyle.None,Dock=DockStyle.Fill,ShowInTaskbar=false,
+                MinimumSize=Size.Empty,MaximumSize=Size.Empty
+            };
+            sourceWindow=wizard;
+            var visibleControls=Controls.Cast<Control>().Where(control=>control.Visible&&control!=Sidebar).ToArray();
+            wizard.ReturnToInstaller=()=>{
+                sourceWindow=null;
+                wizard.Dispose();
+                foreach(var control in visibleControls)control.Show();
+                SwitchMode.Focus();
+            };
+            foreach(var control in visibleControls)control.Hide();
+            Sidebar.Hide();
+            Controls.Add(wizard);
+            wizard.BringToFront();
+            wizard.Show();
+        }
+        void SaveSettings(string target,bool automatic)
+        {
+            if(proofMode||localMode)return;
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
+            var saved=new Settings();
+            try{if(File.Exists(settingsPath))saved=Format.Json().Deserialize<Settings>(File.ReadAllText(settingsPath))??saved;}
+            catch(ArgumentException){}
+            saved.directory=target;saved.channel=Channel;saved.autoRepair=automatic;
+            File.WriteAllText(settingsPath,Format.Json().Serialize(saved));
+        }
+        void OpenOptions(){ShowOptions();}
+        Panel ShowOptions()
+        {
+            var panel=new Panel{Dock=DockStyle.Fill,BackColor=WizardUi.Ground};
+            optionsOpen=true;Body.Controls.Add(panel);Pages[Page].Hide();panel.BringToFront();RefreshNavigation();
+            Back.Enabled=Next.Enabled=false;
+            WizardUi.Label(panel,"Installation options",0,15,980,42,22,true);
+            WizardUi.Label(panel,"Game folder",0,86,980,30,13,true);
+            var target=WizardUi.Text(panel,0,124,740,32);target.Text=destination.Text;
+            WizardUi.Button(panel,"Browse",765,119,215,42,()=>Browse(target));
+            WizardUi.Label(panel,"Optional: reuse an existing extracted game for manifest downloads",0,193,980,32,12,true);
+            var reuse=WizardUi.Text(panel,0,232,740,32);reuse.Text=seed.Text;
+            WizardUi.Button(panel,"Browse",765,227,215,42,()=>Browse(reuse));
+            WizardUi.Label(panel,"Choose an empty folder or an installation managed by this installer.",0,307,980,36,11,false,WizardUi.Muted);
+            var automatic=new CheckBox{Left=0,Top=347,Width=975,Height=38,Checked=autoRepair,Text="Automatically repair this version on startup (may download complete ZIPs)."};
+            panel.Controls.Add(automatic);
+            Action finish=()=>{panel.Dispose();optionsOpen=false;Pages[Page].Show();RefreshNavigation();ShowEstimate();options.Focus();};
+            WizardUi.Button(panel,"Cancel",0,398,180,44,finish);
+            WizardUi.Button(panel,"Save options",760,398,220,44,()=>{
+                try{
+                    string folder=Path.GetFullPath(target.Text);
+                    SaveSettings(folder,automatic.Checked);
+                    autoRepair=automatic.Checked;
+                    destination.Text=folder;seed.Text=reuse.Text;finish();
+                }catch(Exception error){Footer.Text=error.Message;}
+            },true);
+            target.Focus();
+            return panel;
+        }
         static void Browse(TextBox field){using(var dialog=new FolderBrowserDialog{Description="Choose a game folder"})if(dialog.ShowDialog()==DialogResult.OK)field.Text=dialog.SelectedPath;}
-        void Launch(bool unitEditor){try{Process.Start(new ProcessStartInfo(Path.Combine(destination.Text,"openz-vk.exe"),unitEditor?"-oz-unit-editor":""){WorkingDirectory=destination.Text,UseShellExecute=true});}catch(Exception error){MessageBox.Show(this,error.Message,"OpenZ-VK",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
+        void Launch(bool unitEditor){try{Process.Start(new ProcessStartInfo(Path.Combine(destination.Text,"openz-vk.exe"),unitEditor?"-oz-unit-editor":""){WorkingDirectory=destination.Text,UseShellExecute=true});}catch(Exception error){transfer.Text=error.Message;}}
         void LoadLocal(string path)
         {
             var manifest=Format.Read(File.ReadAllText(path));string folder=Path.GetDirectoryName(Path.GetFullPath(path));foreach(var pack in manifest.packs)if(!File.Exists(Format.SafePath(folder,pack.name))||new FileInfo(Format.SafePath(folder,pack.name)).Length!=pack.length)throw new InvalidDataException("A local installation file is missing.");
             string index=Path.GetFullPath(Path.Combine(folder,"..","unity-resources","OpenZ-VK-source-resources.json"));localResourceIndex=File.Exists(index)?index:null;
-            loading=true;versions.Items.Clear();versions.Items.Add(new Release{name="OpenZ-VK "+manifest.version+" · local review",tag_name=manifest.releaseTag});versions.SelectedIndex=0;loading=false;selected=manifest;notes.Text=manifest.notes;changesTitle.Text="What's new in OpenZ-VK "+manifest.version;
+            localMode=true;loading=true;versions.Items.Clear();versions.Items.Add(new Release{name="OpenZ-VK "+manifest.version+" · local review",tag_name=manifest.releaseTag});versions.SelectedIndex=0;loading=false;selected=manifest;notes.Text=manifest.notes;changesTitle.Text="What's new in OpenZ-VK "+manifest.version;
             Subtitle.Text="Local review candidate — not published on GitHub.";available.Text="Local review version "+manifest.version+" is ready to install.";Footer.Text="This candidate stays local until publication is approved.";
             localFetch=(m,c,token)=>{token.ThrowIfCancellationRequested();byte[] bytes=new byte[c.packedLength];using(var input=File.OpenRead(Format.SafePath(folder,c.asset))){input.Position=c.offset;int n=0,read;while(n<bytes.Length&&(read=input.Read(bytes,n,bytes.Length-n))>0)n+=read;if(n!=bytes.Length)throw new InvalidDataException("Truncated local package.");}return Task.FromResult(Blocks.Inflate(bytes,c));};ReadInstalled();RefreshNavigation();
         }
@@ -164,7 +384,8 @@ namespace OpenZVK.Update
             Directory.CreateDirectory(evidence);
             try
             {
-                destination.Text=Path.GetFullPath(target);seed.Text=Path.GetFullPath(existing);LoadLocal(path);ShowPage(0);await Snapshot(evidence,"installer-player-menu.png");OpenOptions(evidence);ShowPage(1);await Snapshot(evidence,"installer-changelog.png");ShowPage(2);await Snapshot(evidence,"installer-ready.png");
+                destination.Text=Path.GetFullPath(target);seed.Text=Path.GetFullPath(existing);LoadLocal(path);ShowPage(0);await Snapshot(evidence,"installer-player-menu.png");await Snapshot(evidence,"installer-changelog.png");ShowPage(2);
+                var optionsPage=ShowOptions();await Snapshot(evidence,"installer-options.png");optionsPage.Dispose();optionsOpen=false;Pages[2].Show();RefreshNavigation();await Snapshot(evidence,"installer-ready.png");
                 var installation=InstallSelected();await Task.Delay(1000);if(Busy)await Snapshot(evidence,"installer-installing.png");await installation;await Snapshot(evidence,"installer-installed.png");
                 if(!File.Exists(Path.Combine(destination.Text,Format.InstalledName)))throw new IOException("Local candidate was not installed.");seed.Text="";string repair=Format.SafePath(destination.Text,"UnityCrashHandler64.exe");File.Delete(repair);await InstallSelected();
                 if(!File.Exists(repair)||Format.FileHash(repair)!=selected.files.Single(f=>f.path=="UnityCrashHandler64.exe").sha256)throw new IOException("Repair did not restore the release file.");await Snapshot(evidence,"installer-repaired.png");

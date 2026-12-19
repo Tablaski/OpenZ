@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -26,12 +27,24 @@ namespace OpenZVK.Update
         public List<PlayerFile> files = new List<PlayerFile>();
         public List<Pack> packs = new List<Pack>();
     }
-    public sealed class ReleaseAsset { public string name, browser_download_url; public long size; }
+    public sealed class ReleaseAsset { public string name, browser_download_url, digest; public long size; }
     public sealed class Release
     {
         public string tag_name, name, body, published_at;
         public bool draft, prerelease;
         public List<ReleaseAsset> assets = new List<ReleaseAsset>();
+        public ReleaseAsset[] WindowsArchives()
+        {
+            var parts = (assets ?? new List<ReleaseAsset>())
+                .Select(asset => new { asset, match = Regex.Match(asset.name ?? "", @"^OpenZ-VK-(?<version>\d+(?:\.\d+){2})-Windows-x64-part(?<part>[1-9]\d{0,3})\.zip$") })
+                .Where(item => item.match.Success)
+                .OrderBy(item => Int32.Parse(item.match.Groups["part"].Value)).ToArray();
+            if (parts.Length == 0 || parts.Where((item, index) =>
+                item.match.Groups["part"].Value != (index + 1).ToString() ||
+                item.match.Groups["version"].Value != parts[0].match.Groups["version"].Value || item.asset.size <= 0).Any())
+                return new ReleaseAsset[0];
+            return parts.Select(item => item.asset).ToArray();
+        }
         public override string ToString() { return name ?? tag_name; }
     }
     public sealed class Progress
@@ -43,6 +56,29 @@ namespace OpenZVK.Update
         public const string Repository = "Tablaski/OpenZ";
         public const string ManifestName = "OpenZ-VK-update.json";
         public const string InstalledName = ".openz-vk-install.json";
+        const string ArchiveInstalledName = ".openz-vk-archive-install.json";
+        internal static Manifest ReadInstalled(string folder)
+        {
+            string path = SafePath(folder, InstalledName);
+            if (File.Exists(path)) return Read(File.ReadAllText(path));
+            path = SafePath(folder, ArchiveInstalledName);
+            if (!File.Exists(path)) return null;
+            var identity = Json().Deserialize<Manifest>(File.ReadAllText(path));
+            if (identity == null || !Regex.IsMatch(identity.commit ?? "", "^[a-f0-9]{40}$") ||
+                !Regex.IsMatch(identity.version ?? "", @"^\d+(?:\.\d+){2}$") ||
+                (identity.channel != "stable" && identity.channel != "dev"))
+                throw new InvalidDataException("Invalid installed archive identity.");
+            return identity;
+        }
+        internal static void RecordArchiveInstall(string folder, Manifest identity)
+        {
+            File.WriteAllText(SafePath(folder, ArchiveInstalledName), Json().Serialize(identity), new UTF8Encoding(false));
+        }
+        internal static bool IsInstallRecord(string path)
+        {
+            return String.Equals(path, InstalledName, StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(path, ArchiveInstalledName, StringComparison.OrdinalIgnoreCase);
+        }
         public static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024, RecursionLimit = 100 }; }
         public static Manifest Read(string json) { var m = Json().Deserialize<Manifest>(json); Validate(m); return m; }
         public static string Hash(byte[] data) { using (var h = SHA256.Create()) return Hex(h.ComputeHash(data)); }
@@ -88,7 +124,7 @@ namespace OpenZVK.Update
             foreach (var file in m.files)
             {
                 SafePath(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory), "OpenZ-VK-path-check"), file.path);
-                if (!names.Add(file.path) || file.path.Equals(InstalledName, StringComparison.OrdinalIgnoreCase) || file.length < 0 || !IsHash(file.sha256) || file.chunks == null) throw new InvalidDataException("Invalid player file.");
+                if (!names.Add(file.path) || IsInstallRecord(file.path) || file.length < 0 || !IsHash(file.sha256) || file.chunks == null) throw new InvalidDataException("Invalid player file.");
                 long sum = 0;
                 foreach (var chunk in file.chunks)
                 {
@@ -101,7 +137,8 @@ namespace OpenZVK.Update
             }
             if (!names.Contains(m.entrypoint) || !names.Contains("FORK_BUILD.json")) throw new InvalidDataException("Incomplete player manifest.");
             foreach (var name in names)
-                if (names.Contains(name + "/") || names.Any(other => other.StartsWith(name + "/", StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("Conflicting player paths.");
+                for (int slash = name.IndexOf('/'); slash >= 0; slash = name.IndexOf('/', slash + 1))
+                    if (names.Contains(name.Substring(0, slash))) throw new InvalidDataException("Conflicting player paths.");
         }
         public static string Size(long bytes) { return bytes >= 1024 * 1024 * 1024 ? (bytes / (1024.0 * 1024 * 1024)).ToString("0.00") + " GB" : (bytes / (1024.0 * 1024)).ToString("0.0") + " MB"; }
     }
@@ -172,15 +209,18 @@ namespace OpenZVK.Update
         public async Task<List<Release>> Releases(string channel, CancellationToken cancellation)
         {
             var all = Format.Json().Deserialize<List<Release>>(await Text("https://api.github.com/repos/" + Format.Repository + "/releases?per_page=100", 8 * 1024 * 1024, cancellation).ConfigureAwait(false));
-            return all.Where(r => !r.draft && r.prerelease == (channel == "dev") && r.assets != null && r.assets.Any(a => a.name == Format.ManifestName)).ToList();
+            return all.Where(r => !r.draft && r.prerelease == (channel == "dev") &&
+                ((r.assets != null && r.assets.Any(a => a.name == Format.ManifestName)) || r.WindowsArchives().Length > 0)).ToList();
         }
         public async Task<T> Api<T>(string path, CancellationToken cancellation)
         { return Format.Json().Deserialize<T>(await Text("https://api.github.com/repos/" + Format.Repository + "/" + path, 16 * 1024 * 1024, cancellation).ConfigureAwait(false)); }
-        public async Task DownloadFile(string url, string path, string sha256, Action<long, long> progress, CancellationToken cancellation)
+        public async Task DownloadFile(string url, string path, string sha256, Action<long, long> progress, CancellationToken cancellation, long expectedLength = 0)
         {
-            if (File.Exists(path) && (sha256 == null || Format.FileHash(path) == sha256)) return;
+            if (File.Exists(path) && (expectedLength == 0 || new FileInfo(path).Length == expectedLength) &&
+                (sha256 == null || Format.FileHash(path) == sha256)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string partial = path + ".partial"; long offset = File.Exists(partial) ? new FileInfo(partial).Length : 0;
+            if (expectedLength > 0 && offset >= expectedLength) { File.Delete(partial); offset = 0; }
             using (var request = new HttpRequestMessage(HttpMethod.Get, url))
             {
                 if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset, null);
@@ -194,11 +234,16 @@ namespace OpenZVK.Update
                     {
                         byte[] buffer = new byte[65536]; int read; long done = offset; DateTime nextReport = DateTime.MinValue;
                         while ((read = await input.ReadAsync(buffer, 0, buffer.Length, cancellation).ConfigureAwait(false)) > 0)
-                        { output.Write(buffer, 0, read); done += read; if (DateTime.UtcNow >= nextReport) { progress(done, total); nextReport = DateTime.UtcNow.AddMilliseconds(250); } }
+                        {
+                            if (expectedLength > 0 && done + read > expectedLength) throw new InvalidDataException("Archive exceeds the published size.");
+                            output.Write(buffer, 0, read); done += read;
+                            if (DateTime.UtcNow >= nextReport) { progress(done, total); nextReport = DateTime.UtcNow.AddMilliseconds(250); }
+                        }
                         progress(done, total);
                     }
                 }
             }
+            if (expectedLength > 0 && new FileInfo(partial).Length != expectedLength) throw new InvalidDataException("Incomplete archive download.");
             if (sha256 != null && Format.FileHash(partial) != sha256) { File.Delete(partial); throw new InvalidDataException("Downloaded archive checksum mismatch."); }
             if (File.Exists(path)) File.Delete(path); File.Move(partial, path);
         }
@@ -244,12 +289,132 @@ namespace OpenZVK.Update
         public async Task Install(Manifest manifest, string target, string seed, IProgress<Progress> report, CancellationToken cancellation)
         {
             Format.Validate(manifest);
+            await ReplacePlayer(target, async (stage, work, destination) =>
+            {
+                await StageManifest(manifest, destination, seed, stage, work, report, cancellation).ConfigureAwait(false);
+            }, cancellation).ConfigureAwait(false);
+            report.Report(new Progress { message = "Installation verified.", done = 1, total = 1 });
+        }
+
+        public static bool NeedsRepair(Manifest current, string folder, CancellationToken token, Action<int> progress)
+        {
+            if (current.files == null || current.files.Count == 0)
+                return !File.Exists(Format.SafePath(folder, "openz-vk.exe")) ||
+                    !File.Exists(Format.SafePath(folder, "UnityPlayer.dll")) ||
+                    !File.Exists(Format.SafePath(folder, "FORK_BUILD.json"));
+            long total = current.files.Sum(file => file.length), verified = 0;
+            int last = -1;
+            foreach (var file in current.files)
+            {
+                token.ThrowIfCancellationRequested();
+                string path = Format.SafePath(folder, file.path);
+                if (!File.Exists(path) || new FileInfo(path).Length != file.length || Format.FileHash(path) != file.sha256)
+                    return true;
+                verified += file.length;
+                int percent = (int)(verified * 100 / Math.Max(1L, total));
+                if (percent != last && progress != null) progress(percent);
+                last = percent;
+            }
+            return false;
+        }
+
+        public static async Task InstallArchives(GitHub github, Release release, string target, IProgress<Progress> report, CancellationToken cancellation, string expectedCommit = null)
+        {
+            var archives = release.WindowsArchives();
+            if (archives.Length == 0) throw new InvalidDataException("This release has no Windows ZIP set.");
+            await ReplacePlayer(target, async (stage, work, destination) =>
+            {
+                string downloadFolder = Format.SafePath(work, "archives/" + Uri.EscapeDataString(release.tag_name));
+                long total = archives.Sum(asset => asset.size), downloaded = 0;
+                if (new DriveInfo(Path.GetPathRoot(stage)).AvailableFreeSpace < total)
+                    throw new IOException("Not enough free space for the Windows ZIPs.");
+                var paths = new List<string>();
+                foreach (var asset in archives)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    string path = Format.SafePath(downloadFolder, asset.name);
+                    string hash = asset.digest != null && asset.digest.StartsWith("sha256:", StringComparison.Ordinal)
+                        ? asset.digest.Substring(7) : null;
+                    if (hash != null && !Format.IsHash(hash)) throw new InvalidDataException("Invalid published ZIP checksum.");
+                    string message = "Downloading ZIP " + (paths.Count + 1) + " of " + archives.Length;
+                    report.Report(new Progress { message = message, done = downloaded, total = total, downloaded = downloaded });
+                    if(hash == null && File.Exists(path)) File.Delete(path);
+                    await github.DownloadFile(GitHub.AssetUrl(release.tag_name, asset.name), path, hash,
+                        (done, length) => report.Report(new Progress { message = message, done = downloaded + done, total = total, downloaded = downloaded + done }),
+                        cancellation, asset.size).ConfigureAwait(false);
+                    paths.Add(path);
+                    downloaded += asset.size;
+                    report.Report(new Progress { message = message, done = downloaded, total = total, downloaded = downloaded });
+                }
+
+                var verifiedFiles = new List<PlayerFile>();
+                var entries = new List<ZipArchiveEntry>();
+                var packages = new List<ZipArchive>();
+                try
+                {
+                    foreach (string path in paths)
+                    {
+                        var package = ZipFile.OpenRead(path);
+                        packages.Add(package);
+                        entries.AddRange(package.Entries.Where(entry => entry.Name.Length > 0));
+                    }
+                    long expanded = entries.Sum(entry => entry.Length), extracted = 0;
+                    if (expanded > 32L * 1024 * 1024 * 1024 || new DriveInfo(Path.GetPathRoot(stage)).AvailableFreeSpace < expanded)
+                        throw new IOException("Not enough space to extract the Windows game.");
+                    var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var buffer = new byte[128 * 1024];
+                    var nextProgress = Stopwatch.StartNew();
+                    foreach (var entry in entries)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (!names.Add(entry.FullName) || Format.IsInstallRecord(entry.FullName))
+                            throw new InvalidDataException("Unexpected file in the Windows ZIP set: " + entry.FullName);
+                        string output = Format.SafePath(stage, entry.FullName);
+                        Directory.CreateDirectory(Path.GetDirectoryName(output));
+                        using (var input = entry.Open())
+                        using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write))
+                        {
+                            int count;
+                            while ((count = await input.ReadAsync(buffer, 0, buffer.Length, cancellation).ConfigureAwait(false)) > 0)
+                            {
+                                if (file.Position + count > entry.Length) throw new InvalidDataException("Invalid ZIP entry length.");
+                                file.Write(buffer, 0, count);
+                                if (nextProgress.ElapsedMilliseconds >= 200)
+                                {
+                                    report.Report(new Progress { message = "Extracting the Windows game…", done = extracted + file.Position, total = expanded, downloaded = downloaded });
+                                    nextProgress.Restart();
+                                }
+                            }
+                            if (file.Length != entry.Length) throw new InvalidDataException("Incomplete ZIP entry.");
+                        }
+                        verifiedFiles.Add(new PlayerFile { path = entry.FullName, length = entry.Length, sha256 = Format.FileHash(output) });
+                        extracted += entry.Length;
+                    }
+                    if (!names.Contains("openz-vk.exe") || !names.Contains("UnityPlayer.dll") ||
+                        !names.Contains("openz-vk_Data/globalgamemanagers") || !names.Contains("FORK_BUILD.json"))
+                        throw new InvalidDataException("The Windows ZIP set is missing player files.");
+                    var identity = Format.Json().Deserialize<Manifest>(File.ReadAllText(Format.SafePath(stage, "FORK_BUILD.json")));
+                    if (identity == null || !Regex.IsMatch(identity.commit ?? "", "^[a-f0-9]{40}$") ||
+                        !Regex.IsMatch(identity.version ?? "", @"^\d+(?:\.\d+){2}$") ||
+                        !archives[0].name.StartsWith("OpenZ-VK-" + identity.version + "-", StringComparison.Ordinal))
+                        throw new InvalidDataException("The ZIPs do not match the published game version.");
+                    if (expectedCommit != null && identity.commit != expectedCommit)
+                        throw new InvalidDataException("This ZIP set does not match the installed revision. Choose an update instead.");
+                    identity.files = verifiedFiles;
+                    identity.channel = release.prerelease ? "dev" : "stable";
+                    identity.releaseTag = release.tag_name;
+                    Format.RecordArchiveInstall(stage, identity);
+                }
+                finally { foreach (var package in packages) package.Dispose(); }
+            }, cancellation).ConfigureAwait(false);
+            report.Report(new Progress { message = "Installation complete.", done = 1, total = 1 });
+        }
+
+        static async Task ReplacePlayer(string target, Func<string, string, string, Task> stagePlayer, CancellationToken cancellation)
+        {
             target = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
             if (target.Length < 8 || target == Path.GetPathRoot(target)) throw new IOException("Choose a dedicated game folder.");
             Format.SafePath(Path.GetDirectoryName(target), Path.GetFileName(target));
-            string marker = Path.Combine(target, Format.InstalledName);
-            if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() && !File.Exists(marker)) throw new IOException("This folder is not managed by the installer. Choose an empty destination and select this existing build under REUSE FILES.");
-            if (File.Exists(marker)) Format.Read(File.ReadAllText(marker));
             foreach (var process in Process.GetProcessesByName("openz-vk"))
             {
                 using (process)
@@ -259,30 +424,66 @@ namespace OpenZVK.Update
                 }
             }
             string parent = Path.GetDirectoryName(target), name = Path.GetFileName(target);
-            string work = Path.Combine(parent, "." + name + "-update"), stage = Path.Combine(work, "staging"), cache = Path.Combine(work, "blocks"), backup = Path.Combine(parent, "." + name + "-previous");
+            string work = Path.Combine(parent, "." + name + "-update"), stage = Path.Combine(work, "staging"), backup = Path.Combine(parent, "." + name + "-previous");
             Format.SafePath(parent, Path.GetFileName(work)); Format.SafePath(parent, Path.GetFileName(backup));
             Directory.CreateDirectory(parent);
             using (var updateLock = new FileStream(Path.Combine(parent, "." + name + "-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                string owner = Path.Combine(work, "OWNER.txt");
+                string owner = Format.SafePath(work, "OWNER.txt");
                 if (Directory.Exists(work) && (!File.Exists(owner) || File.ReadAllText(owner) != target)) throw new IOException("An unrelated update work directory already exists.");
                 Directory.CreateDirectory(work); File.WriteAllText(owner, target);
-                if (Directory.Exists(backup) && !File.Exists(Path.Combine(backup, Format.InstalledName))) throw new IOException("An unrelated backup directory already exists.");
+                if (Directory.Exists(backup) && Format.ReadInstalled(backup) == null) throw new IOException("An unrelated backup directory already exists.");
                 // Recover a process interruption between the two directory renames.
                 if (!Directory.Exists(target) && Directory.Exists(backup)) Directory.Move(backup, target);
+                if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() && Format.ReadInstalled(target) == null)
+                    throw new IOException("This folder is not managed by the installer. Choose an empty game folder.");
                 if (Directory.Exists(backup)) SafeDelete(backup, parent);
+                Format.SafePath(work, "staging");
                 if (Directory.Exists(stage)) SafeDelete(stage, work);
-                Directory.CreateDirectory(stage); Directory.CreateDirectory(cache);
+                Directory.CreateDirectory(stage);
+                await stagePlayer(stage, work, target).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                bool movedOld = false;
+                try
+                {
+                    if (Directory.Exists(target)) { Directory.Move(target, backup); movedOld = true; }
+                    Directory.Move(stage, target);
+                }
+                catch { if (!Directory.Exists(target) && movedOld) Directory.Move(backup, target); throw; }
+                if (Directory.Exists(backup)) SafeDelete(backup, parent);
+                SafeDelete(work, parent);
+            }
+        }
+
+        async Task StageManifest(Manifest manifest, string target, string seed, string stage, string work, IProgress<Progress> report, CancellationToken cancellation)
+        {
+                string cache = Format.SafePath(work, "blocks");
+                Directory.CreateDirectory(cache);
                 long total = manifest.files.Sum(f => f.length), done = 0, reused = 0, downloaded = 0;
                 long available = new DriveInfo(Path.GetPathRoot(target)).AvailableFreeSpace;
-                if (available < total * 2 + Blocks.Maximum * 3L) throw new IOException("Not enough free space to cache, stage and verify the complete game.");
-                var wanted = manifest.files.SelectMany(f => f.chunks).GroupBy(c => c.hash).ToDictionary(g => g.Key, g => g.First());
+                var intact = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                long changed = total;
+                foreach (var file in manifest.files)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    string path = Format.SafePath(target, file.path);
+                    if (!File.Exists(path) || new FileInfo(path).Length != file.length) continue;
+                    report.Report(new Progress { message = "Checking installed files…", total = total });
+                    if (Format.FileHash(path) == file.sha256)
+                    {
+                        intact.Add(file.path, path);
+                        changed -= file.length;
+                    }
+                }
+                if (available < total + changed + Blocks.Maximum * 3L) throw new IOException("Not enough free space to cache, stage and verify the complete game.");
+                var wanted = manifest.files.Where(f => !intact.ContainsKey(f.path)).SelectMany(f => f.chunks).GroupBy(c => c.hash).ToDictionary(g => g.Key, g => g.First());
                 var reusedHashes = new HashSet<string>();
                 foreach (string source in new[] { target, seed }.Where(s => !String.IsNullOrWhiteSpace(s) && Directory.Exists(s)).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     foreach (var file in manifest.files)
                     {
                         cancellation.ThrowIfCancellationRequested();
+                        if (intact.ContainsKey(file.path)) continue;
                         string oldFile = Format.SafePath(source, file.path);
                         if (!File.Exists(oldFile)) continue;
                         report.Report(new Progress { message = "Checking reusable files: " + file.path, done = done, total = total, reused = reused, downloaded = downloaded });
@@ -292,7 +493,7 @@ namespace OpenZVK.Update
                             if (wanted.TryGetValue(hash, out chunk) && chunk.length == data.Length)
                             {
                                 string cached = Path.Combine(cache, hash);
-                                if (!File.Exists(cached)) File.WriteAllBytes(cached, data);
+                                if (!File.Exists(cached) || new FileInfo(cached).Length != data.Length || Format.FileHash(cached) != hash) File.WriteAllBytes(cached, data);
                                 reusedHashes.Add(hash);
                             }
                         }, cancellation);
@@ -302,6 +503,16 @@ namespace OpenZVK.Update
                 {
                     cancellation.ThrowIfCancellationRequested();
                     string output = Format.SafePath(stage, file.path); Directory.CreateDirectory(Path.GetDirectoryName(output));
+                    string verified;
+                    if (intact.TryGetValue(file.path, out verified))
+                    {
+                        File.Copy(verified, output);
+                        if (Format.FileHash(output) != file.sha256) throw new IOException("An installed file changed while repairing. Retry the repair.");
+                        done += file.length;
+                        reused += file.length;
+                        report.Report(new Progress { message = "Reusing verified files…", done = done, total = total, downloaded = downloaded, reused = reused });
+                        continue;
+                    }
                     using (var stream = File.Create(output))
                     {
                         foreach (var chunk in file.chunks)
@@ -334,18 +545,6 @@ namespace OpenZVK.Update
                     if (Format.FileHash(output) != file.sha256) throw new InvalidDataException("Installed file checksum mismatch: " + file.path);
                 }
                 File.WriteAllText(Path.Combine(stage, Format.InstalledName), Format.Json().Serialize(manifest), new UTF8Encoding(false));
-                cancellation.ThrowIfCancellationRequested();
-                bool movedOld = false;
-                try
-                {
-                    if (Directory.Exists(target)) { Directory.Move(target, backup); movedOld = true; }
-                    Directory.Move(stage, target);
-                }
-                catch { if (!Directory.Exists(target) && movedOld) Directory.Move(backup, target); throw; }
-                if (Directory.Exists(backup)) SafeDelete(backup, parent);
-                SafeDelete(work, parent);
-                report.Report(new Progress { message = "Installed OpenZ-VK " + manifest.version + ". Downloaded " + Format.Size(downloaded) + "; reused " + Format.Size(reused) + ".", done = total, total = total, downloaded = downloaded, reused = reused });
-            }
         }
         static void SafeDelete(string path, string parent)
         {

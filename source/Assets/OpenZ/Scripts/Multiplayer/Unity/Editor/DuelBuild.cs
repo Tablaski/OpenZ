@@ -50,6 +50,8 @@ namespace OpenZ.Multiplayer.Editor
             EditorUserBuildSettings.buildWithDeepProfilingSupport = false;
             string previousVersion = PlayerSettings.bundleVersion;
             var defines = new[] { OpenZ.EditorTools.OpenZReleaseBuild.Define };
+            if (args.Contains("-oz-dev-preview"))
+                defines = defines.Concat(new[] { "OPENZ_DEV_PREVIEW" }).ToArray();
             if (args.Contains("-oz-network-checks"))
                 defines = defines.Concat(new[] { "OPENZ_NETWORK_CHECKS" }).ToArray();
             const string eosFolder = "Assets/Plugins/OpenZFindPlayers/";

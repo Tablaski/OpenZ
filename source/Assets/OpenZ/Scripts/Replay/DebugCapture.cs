@@ -724,6 +724,8 @@ namespace OpenZ.Replay
                     visualShots.Where(shot => shot.Tick <= trigger).ToArray()));
         }
 
+        internal DebugReport RecordingInfo => recording?.Metadata;
+
         internal Task<string> Finish(string directory)
         {
             if (disposed || recording == null) throw new InvalidOperationException("No active Debug match.");

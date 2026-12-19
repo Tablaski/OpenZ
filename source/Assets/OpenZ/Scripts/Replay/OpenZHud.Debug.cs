@@ -23,8 +23,8 @@ namespace OpenZ
             bool armed = session && session.Armed;
             bool ready = session && !Replay.DebugSession.ControlsInput(game);
             string help = armed
-                ? "DEBUG ARMED|Press Tab twice quickly to open a report. Click DEBUG MODE to stop recording and queue it for delivery from a local menu."
-                : "ARM DEBUG MODE|Click to record this match and send it automatically from a local menu.";
+                ? "DEBUG ARMED|Double-tap Tab to report a bug. Click to disable Debug."
+                : "ARM DEBUG MODE|" + OzBattleOptions.SharingHelp(true, OzBattleOptions.RecordAnalysis);
             if (ready == debugButton.Interactable && armed == debugButton.Selected && debugButton.Tooltip == help) return;
             debugButton.Interactable = ready;
             debugButton.Selected = armed;

@@ -133,6 +133,28 @@ namespace OpenZ.Replay
             finally { FreeLibrary(library); }
         }
 
+        internal static Stream OpenAnalysis(string directory, byte[] packed)
+        {
+            IntPtr library = Load(directory, DecoderName);
+            if (library == IntPtr.Zero)
+                return new System.IO.Compression.BrotliStream(new MemoryStream(packed), System.IO.Compression.CompressionMode.Decompress);
+            try
+            {
+                var address = GetProcAddress(library, "BrotliDecoderDecompress");
+                if (address == IntPtr.Zero) throw new InvalidDataException("Missing Brotli decoder.");
+                var decode = Marshal.GetDelegateForFunctionPointer<Decompress>(address);
+                for (int size = 1 << 20; size <= 128 << 20; size *= 2)
+                {
+                    var buffer = new byte[size];
+                    var length = (UIntPtr)(uint)size;
+                    if (decode((UIntPtr)(uint)packed.Length, packed, ref length, buffer) == 1)
+                        return new MemoryStream(buffer, 0, (int)length, false);
+                }
+                throw new InvalidDataException("Invalid or oversized recording.");
+            }
+            finally { FreeLibrary(library); }
+        }
+
         internal static bool TryDecompress(string directory, byte[] packed, byte[] raw)
         {
             IntPtr library = Load(directory, DecoderName);

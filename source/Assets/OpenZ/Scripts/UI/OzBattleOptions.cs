@@ -12,9 +12,9 @@ namespace OpenZ
         internal const string AiIsolationLabel = "AI 2026 ISOLATION MANEUVERS", AiIsolationKey = "oz_vk_ai2026_isolation_maneuvers";
         internal const string AiInitialRushLabel = "ZOD INITIAL RUSH", AiInitialRushKey = "oz_vk_ai2026_initial_rush";
         internal const string AiMissionContinuityLabel = "AI 2026 MISSION CONTINUITY", AiMissionContinuityKey = "oz_vk_ai2026_mission_continuity";
-        internal const string AutoDebugLabel = "DEBUG MODE AT MATCH START", AutoDebugKey = "oz_vk_debug_auto_arm";
+        internal const string AutoDebugLabel = "DEBUG", AutoDebugKey = "oz_vk_debug_auto_arm";
         internal const string DebugReplayLabel = "DEBUG REPLAY RECORDING", DebugReplayKey = "oz_vk_debug_record_replay";
-        internal const string DebugReplayHelp = "Review 30 seconds locally at 1 frame per second. Reports include diagnostics and screenshots.";
+        internal const string DebugReplayHelp = "While Debug is armed, keep a rolling replay of the last 30 seconds. Turn this off to keep reporting bugs from the incident view without rewind.";
         internal const string PlayerBalancingLabel = "PLAYER BALANCING", SoloPlayerBalancingKey = "oz_vk_solo_player_balancing";
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
         internal const string PlayerBalancingHelp = "Balance neutral equipment, fill gaps in starting forces and apply available player adjustments.";
@@ -28,7 +28,21 @@ namespace OpenZ
         internal const string SkirmishMoveSpeed1996Key = "oz_vk_skirmish_move_speed_1996";
         internal const string HostedMoveSpeed1996Key = "oz_vk_hosted_move_speed_1996";
         internal const string MoveSpeed1996Help = "A new move, attack-move, or fort entry order after enemy fire briefly boosts speed. A robot leaving its squad also speeds up toward the nearby flag or empty gun.";
-        internal const string AutoDebugHelp = "Record from match start and send the match to ValKognito automatically, even without a report.";
+        internal const string AnalysisLabel = "RECORD GAME ANALYSIS", AnalysisKey = "oz_vk_record_game_analysis";
+#if OPENZ_DEV_PREVIEW || UNITY_EDITOR
+        const int AnalysisDefault = 1;
+#else
+        const int AnalysisDefault = 0;
+#endif
+        internal static bool RecordAnalysis
+        {
+            get => PlayerPrefs.GetInt(AnalysisKey, AnalysisDefault) != 0;
+            set { PlayerPrefs.SetInt(AnalysisKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        internal static string SharingHelp(bool debug, bool analysis) => debug
+            ? analysis ? "Every match goes to ValKognito." : "Only reported matches go to ValKognito."
+            : analysis ? "Saved privately on this device." : "Game analysis is off.";
 
         internal const string SoloHowitzerKey = "oz_vk_solo_howitzer_unprecision";
         internal const string SkirmishHowitzerKey = "oz_vk_skirmish_howitzer_unprecision";
@@ -55,7 +69,7 @@ namespace OpenZ
 
         internal static bool SoloReplaceFortTurrets
         {
-            get => PlayerPrefs.GetInt(SoloReplaceFortTurretsKey, 0) != 0;
+            get => PlayerPrefs.GetInt(SoloReplaceFortTurretsKey, 1) != 0;
             set { PlayerPrefs.SetInt(SoloReplaceFortTurretsKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
@@ -82,7 +96,7 @@ namespace OpenZ
 
         internal static bool AutoDebug
         {
-            get => PlayerPrefs.GetInt(AutoDebugKey, 1) != 0;
+            get => PlayerPrefs.GetInt(AutoDebugKey, AnalysisDefault) != 0;
             set { PlayerPrefs.SetInt(AutoDebugKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 

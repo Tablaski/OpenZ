@@ -28,23 +28,6 @@ namespace OpenZVK.Update
             }
         }
     }
-    internal sealed class StepStrip : Control
-    {
-        internal string[] Steps; internal int Current;
-        internal StepStrip(string[] steps){Steps=steps;DoubleBuffered=true;}
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;float span=Width/(float)Steps.Length;
-            using(var font=new Font("Segoe UI",10,FontStyle.Bold))using(var small=new Font("Segoe UI",10))
-            for(int i=0;i<Steps.Length;i++)
-            {
-                float x=i*span+4;Color color=i==Current?WizardUi.Orange:i<Current?WizardUi.Green:WizardUi.Muted;
-                using(var brush=new SolidBrush(color))e.Graphics.FillEllipse(brush,x,11,28,28);
-                TextRenderer.DrawText(e.Graphics,(i+1).ToString(),font,new Rectangle((int)x,11,28,28),Color.FromArgb(15,20,18),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
-                TextRenderer.DrawText(e.Graphics,Steps[i],small,new Rectangle((int)x+40,7,(int)span-55,36),i==Current?WizardUi.Ink:WizardUi.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
-            }
-        }
-    }
     internal static class WizardUi
     {
         internal static readonly Color Ground=Color.FromArgb(17,23,21),Plate=Color.FromArgb(28,37,33),Ink=Color.FromArgb(241,237,218),Muted=Color.FromArgb(161,174,162),Orange=Color.FromArgb(210,108,40),Green=Color.FromArgb(123,193,139);
@@ -79,21 +62,103 @@ namespace OpenZVK.Update
     }
     public class WizardForm : Form
     {
-        protected readonly Panel Body;protected readonly Button Back,Next;protected readonly Label Footer,Subtitle;protected readonly Panel[] Pages;readonly StepStrip strip;
+        protected readonly Panel Body,Navigation;
+        protected readonly Button Back,Next;
+        protected readonly Label Footer,Subtitle;
+        protected readonly Panel[] Pages;
+        readonly Panel viewport;
+        protected readonly Button SwitchMode;
+        protected readonly Panel Sidebar;
+        readonly Label stepLabel;
+        readonly string[] steps;
         protected int Page;protected bool Busy;
         protected WizardForm(string title,string subtitle,string[] steps)
         {
-            Text="OpenZ-VK · "+title;ClientSize=new Size(1040,850);MinimumSize=MaximumSize=Size;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;BackColor=WizardUi.Ground;ForeColor=WizardUi.Ink;Font=new Font("Segoe UI",11);AutoScaleMode=AutoScaleMode.Dpi;
-            var picture=new PictureBox{Left=30,Top=15,Width=300,Height=110,SizeMode=PictureBoxSizeMode.Zoom};using(var r=Assembly.GetExecutingAssembly().GetManifestResourceStream("OpenZVK.Logo"))using(var image=Image.FromStream(r))picture.Image=new Bitmap(image);Controls.Add(picture);
-            WizardUi.Label(this,title,370,29,640,42,25,true);Subtitle=WizardUi.Label(this,subtitle,372,80,638,46,11,false,WizardUi.Muted);
-            strip=new StepStrip(steps){Left=30,Top=145,Width=980,Height=50};Controls.Add(strip);
-            Body=new Panel{Left=30,Top=215,Width=980,Height=525};Controls.Add(Body);Pages=new Panel[steps.Length];for(int i=0;i<Pages.Length;i++){Pages[i]=new Panel{Dock=DockStyle.Fill};Body.Controls.Add(Pages[i]);}
-            Footer=WizardUi.Label(this,"",30,746,980,26,10,false,WizardUi.Muted);
-            Back=WizardUi.Button(this,"Back",30,790,140,42,()=>OnBack());Next=WizardUi.Button(this,"Continue",780,790,230,42,()=>OnNext(),true);ShowPage(0);
+            Text="OpenZ-VK · "+title;ClientSize=new Size(1270,702);MinimumSize=new Size(560,360);StartPosition=FormStartPosition.CenterScreen;BackColor=WizardUi.Ground;ForeColor=WizardUi.Ink;Font=new Font("Segoe UI",11);AutoScaleMode=AutoScaleMode.Dpi;
+            viewport=new Panel{Dock=DockStyle.Fill,AutoScroll=true};
+            Controls.Add(viewport);
+            this.steps=steps;
+            var content=new Panel{Size=new Size(1010,584)};
+            viewport.Controls.Add(content);
+            Sidebar=new Panel{Dock=DockStyle.Left,Width=230,BackColor=Color.FromArgb(23,31,27),AutoScroll=true};
+            Controls.Add(Sidebar);
+            var picture=new PictureBox{Width=230,Height=155,SizeMode=PictureBoxSizeMode.Zoom};
+            using(var r=Assembly.GetExecutingAssembly().GetManifestResourceStream("OpenZVK.Logo"))
+            using(var logo=Image.FromStream(r))
+            using(var scene=Assembly.GetExecutingAssembly().GetManifestResourceStream("OpenZVK.Scene"))
+            using(var backdrop=Image.FromStream(scene))
+            {
+                var banner=new Bitmap(460,310);
+                using(var graphics=Graphics.FromImage(banner))
+                using(var shade=new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0,0,460,310),Color.FromArgb(35,23,31,27),Sidebar.BackColor,90f))
+                {
+                    graphics.DrawImage(backdrop,-55,0,570,320);
+                    graphics.FillRectangle(shade,0,0,460,310);
+                    graphics.DrawImage(logo,26,135,408,147);
+                }
+                picture.Image=banner;
+                picture.Disposed+=(sender,args)=>banner.Dispose();
+            }
+            Sidebar.Controls.Add(picture);
+            bool source=this is SourceWindow;
+            WizardUi.Label(Sidebar,"PLAY ON WINDOWS",16,178,205,25,9,true,WizardUi.Muted);
+            var player=WizardUi.Button(Sidebar,"Install & update",12,207,206,43,()=>SwitchWorkflow(),!source);
+            WizardUi.Label(Sidebar,"Ready-to-play releases.\nNo extra tools needed.",18,260,200,60,10,false,WizardUi.Muted);
+            WizardUi.Label(Sidebar,"FOR DEVELOPERS",16,345,205,25,9,true,WizardUi.Muted);
+            var dev=WizardUi.Button(Sidebar,"Build from source",12,374,206,43,()=>SwitchWorkflow(),source);
+            SwitchMode=source?player:dev;
+            var current=source?dev:player;
+            current.TabStop=false;
+            current.FlatAppearance.BorderColor=WizardUi.Orange;
+            current.BackColor=Color.FromArgb(52,42,29);
+            current.ForeColor=Color.FromArgb(255,176,98);
+            WizardUi.Label(Sidebar,"Get the latest code and compile it with Unity.",18,427,200,89,10,false,WizardUi.Muted);
+            stepLabel=WizardUi.Label(content,"",30,14,310,30,11,true,WizardUi.Orange);
+            Subtitle=WizardUi.Label(content,subtitle,350,14,655,35,10,false,WizardUi.Muted);
+            Body=new Panel{Left=30,Top=55,Width=980,Height=525};content.Controls.Add(Body);
+            Pages=new Panel[steps.Length];
+            for(int i=0;i<Pages.Length;i++){Pages[i]=new Panel{Dock=DockStyle.Fill};Body.Controls.Add(Pages[i]);}
+            Navigation=new Panel{Dock=DockStyle.Bottom,Size=new Size(1040,110)};
+            Controls.Add(Navigation);
+            Controls.SetChildIndex(Navigation,1);
+            FormBorderStyle=FormBorderStyle.Sizable;
+            ControlBox=MinimizeBox=MaximizeBox=true;
+            SizeGripStyle=SizeGripStyle.Show;
+            Footer=WizardUi.Label(Navigation,"",30,6,980,26,10,false,WizardUi.Muted);
+            Footer.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+            Back=WizardUi.Button(Navigation,"Back",30,50,140,42,()=>OnBack());
+            Next=WizardUi.Button(Navigation,"Continue",780,50,230,42,()=>OnNext(),true);
+            Next.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+            var compactMode=WizardUi.Button(content,SwitchMode.Text,350,5,240,40,SwitchWorkflow);
+            SwitchMode.EnabledChanged+=(s,e)=>compactMode.Enabled=SwitchMode.Enabled;
+            Action fit=()=>{
+                bool compact=ClientSize.Width<content.Width+Sidebar.Width+SystemInformation.VerticalScrollBarWidth;
+                Sidebar.Visible=!compact;
+                compactMode.Visible=compact;
+                Subtitle.Visible=!compact;
+            };
+            ClientSizeChanged+=(s,e)=>{if(viewport.Visible)fit();};
+            viewport.VisibleChanged+=(s,e)=>{if(viewport.Visible)fit();};
+            fit();
+            ShowPage(0);
         }
+        protected override void OnLoad(EventArgs e)
+        {
+            if(TopLevel)
+            {
+                var area=Screen.FromControl(this).WorkingArea;
+                MinimumSize=new Size(Math.Min(MinimumSize.Width,area.Width),Math.Min(MinimumSize.Height,area.Height));
+                Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+                Location=new Point(
+                    Math.Max(area.Left,Math.Min(Left,area.Right-Width)),
+                    Math.Max(area.Top,Math.Min(Top,area.Bottom-Height)));
+            }
+            base.OnLoad(e);
+        }
+        protected virtual void SwitchWorkflow(){}
         protected virtual void OnBack(){if(!Busy&&Page>0)ShowPage(Page-1);}
         protected virtual void OnNext(){}
-        protected void ShowPage(int page){Page=page;for(int i=0;i<Pages.Length;i++)Pages[i].Visible=i==page;Pages[page].BringToFront();strip.Current=page;strip.Invalidate();Back.Visible=page>0;RefreshNavigation();}
+        protected void ShowPage(int page){Page=page;for(int i=0;i<Pages.Length;i++)Pages[i].Visible=i==page;Pages[page].BringToFront();viewport.AutoScrollPosition=Point.Empty;stepLabel.Text=steps[page];Back.Visible=page>0;RefreshNavigation();}
         protected virtual void RefreshNavigation(){Back.Enabled=!Busy;Next.Enabled=!Busy;}
         protected void AddIcon(Control parent,WizardIcon icon,int x,int y){parent.Controls.Add(new Pictogram(icon){Left=x,Top=y});}
     }

@@ -277,6 +277,13 @@ namespace OpenZ.Sim
             bool committed = IsCommittedFormation(group);
             if (!committed && group.NearbyThreats.Count == 0) return true;
             var target = objective ?? world.Get(waypoint.refId);
+            // Cover a partner immediately when the shot requires no pursuit or change of position.
+            if (waypoint.mode == WpMode.Attack && target != null && target.IsMobile &&
+                group.NearbyThreats.Contains(target) && unit.WithinAttackRadius(target) && SafeShot(unit, target) &&
+                !WithdrawalInProgress(unit) && target.AttackObject is ZObject victim &&
+                group.Members.Contains(victim.Leader ?? victim) &&
+                (group.CombatTarget == null || group.CombatTarget == target))
+                return true;
             if (world.UseAi2026FormationCommitment && group.CombatStarted)
                 return (waypoint.mode is WpMode.Attack or WpMode.Agro && target != null &&
                     target == group.CombatTarget && unit.WithinAttackRadius(target)) ||
@@ -420,9 +427,6 @@ namespace OpenZ.Sim
                 if (CanPlanUnit(member) && !formationReloads.ContainsKey(member)) formationActors.Add(member);
             }
             if (activeMembers < 2 || formationActors.Count == 0) return;
-            if (formation.NearbyThreats.Count == 0 && formationActors.Count >= 2 && TryFormationSpeedDiversion(formation))
-                formationActors.RemoveAll(DetachedFromFormation);
-
             ZObject threat = null, threatened = null;
             double nearest = double.PositiveInfinity;
             foreach (var member in formation.Members)
@@ -456,23 +460,49 @@ namespace OpenZ.Sim
                 }
             }
             formation.Threat = threat;
+            if (threat == null && formation.NearbyThreats.Count == 0 && formationActors.Count >= 2 &&
+                TryFormationSpeedDiversion(formation)) formationActors.RemoveAll(DetachedFromFormation);
             var interceptTarget = threat ?? (formation.NearbyThreats.Count > 0 ? formation.NearbyThreats[0] : null);
             if (!world.UseAi2026FormationCommitment && interceptTarget != null && formation.NearbyThreats.Contains(interceptTarget) &&
                 TryFormationInterception(interceptTarget, formation)) formationActors.RemoveAll(DetachedFromFormation);
             if (threat != null && threatened != null)
             {
                 if (TryFormationOpportunity(formation, threatened, threat)) return;
+                bool needsSpread = threat.Kind == ZKind.Cannon && threat.DamageRadius > 0 &&
+                    world.UseAi2026GroupOpportunities && world.UseAi2026FormationCommitment &&
+                    !EmergencyAtHome && formationActors.Count >= 2 && !formationActors.Exists(m => m.WithinAttackRadius(threat));
                 // Against a stationary opponent there is no pursuit route to intercept. Compare
                 // firing lanes before issuing a shared attack, unless an immediate shot is available.
-                if (level == ZBotDifficulty.Zod && world.UseAi2026GroupOpportunities &&
+                if ((level == ZBotDifficulty.Zod || needsSpread && level >= ZBotDifficulty.Skilled) && world.UseAi2026GroupOpportunities &&
                     world.UseAi2026FormationCommitment && !threat.IsMoving && !EmergencyAtHome &&
                     formationActors.Count >= 2 && world.Time >= formation.NextOpportunityReview &&
-                    !formationActors.Exists(m => UnderActiveFire(m) || m.WithinAttackRadius(threat)) &&
+                    !formationActors.Exists(m => !needsSpread && UnderActiveFire(m) || m.WithinAttackRadius(threat)) &&
                     !synchronizedAttacks.Exists(a => a.Target == threat))
                 {
                     formation.NextOpportunityReview = world.Time + Math.Max(1, tuning.Tactics);
-                    int previews = int.MaxValue;
+                    int previews = level == ZBotDifficulty.Zod ? int.MaxValue : 4;
                     if (TrySynchronizedAttack(threat, ref previews, formation: formation)) return;
+                    if (needsSpread && !needsDefense && formationActors.Exists(m => EngagingGroupTarget(m, threat)) &&
+                        TryAssembleOutsideFire(formation, threat)) return;
+                }
+                if (needsSpread && level >= ZBotDifficulty.Skilled && !synchronizedAttacks.Exists(a => a.Target == threat))
+                {
+                    // A shared charge would collapse the rejected firing lanes into a single blast area.
+                    if (needsDefense && TryFormationWithdrawal(threatened, threat)) return;
+                    foreach (var actor in formationActors)
+                    {
+                        if (actor.WithinAttackRadius(threat) || HasImmediateFinishingShot(actor, threat)) continue;
+                        if (threat.WithinAttackRadius(actor))
+                        {
+                            TryRetreat(actor, threat, allowCover: true, requireEscape: true, anticipate: true);
+                            continue;
+                        }
+                        if ((EngagingGroupTarget(actor, threat) || actor.PathMode == WpMode.Move &&
+                            !WithdrawalInProgress(actor) && CannonProvidesCoverage(threat,
+                                actor.Waypoints[0].x, actor.Waypoints[0].y)) &&
+                            orders.StopForFormation(actor, threat)) orders.Reserve(actor.Id);
+                    }
+                    return;
                 }
                 groupShots.Clear();
                 foreach (var member in formation.Members)
@@ -550,6 +580,42 @@ namespace OpenZ.Sim
                     formation.CommittedUntil = world.Time + ZAiOrders.CommitmentSeconds;
                 formation.Objective = objective;
             }
+        }
+
+        // Spread outside the battery when its defenders cover the firing posts. Do not divert
+        // approaching reinforcements to a flag while the group is assembling.
+        bool TryAssembleOutsideFire(NearbyFormation formation, ZObject gun)
+        {
+            formationOrders.Clear();
+            foreach (var member in formationActors)
+            {
+                if (!AvailableGroupShooter(member, gun) || gun.WithinAttackRadius(member)) continue;
+                int radius = gun.RangeTo(member) + gun.DamageRadius;
+                double bearing = Math.Atan2(member.CenterY - gun.CenterY, member.CenterX - gun.CenterX);
+                double best = double.PositiveInfinity;
+                ZWaypoint post = default;
+                for (int i = 0; i <= 6; i++)
+                {
+                    double angle = bearing + (i % 2 == 0 ? i / 2 : -(i + 1) / 2) * Math.PI / 12;
+                    int x = gun.CenterX + (int)(radius * Math.Cos(angle));
+                    int y = gun.CenterY + (int)(radius * Math.Sin(angle));
+                    if (formationOrders.Exists(other => SquaredDistance(other.Order.x, other.Order.y, x, y) <
+                        Math.Pow(GroupBlastClearance(gun, member, other.Unit), 2))) continue;
+                    if (ZAiGeometry.DistanceSquared(member, x, y) > FormationSeparationRadius * FormationSeparationRadius) continue;
+                    double travel = SalvageTravel(member, x, y, before: Math.Min(best, GroupAttackHorizon));
+                    if (!double.IsFinite(travel) || travel >= best || !CanStageWithCover(member, x, y, travel) ||
+                        ObjectivePathDamage(member, x, y, travel + tuning.Tactics) > 0) continue;
+                    best = travel;
+                    post = ZWaypoint.Move(x, y);
+                }
+                if (double.IsFinite(best)) formationOrders.Add((member, post));
+            }
+            if (formationOrders.Count < 2 || formationActors.Exists(m => EngagingGroupTarget(m, gun) &&
+                !formationOrders.Exists(pair => pair.Unit == m)) ||
+                !SendFormationOrders("Spread outside cannon fire before the next approach", objective: gun)) return false;
+            formation.Objective = gun;
+            formation.CommittedUntil = world.Time + ZAiOrders.CommitmentSeconds;
+            return true;
         }
 
         bool TryFormationInterception(ZObject target, NearbyFormation formation)
@@ -641,14 +707,18 @@ namespace OpenZ.Sim
 
         bool SendFormationOrders(string reason, ZObject pursuer = null, ZObject objective = null, ZObject screen = null)
         {
+            bool InPosition(ZObject member, ZWaypoint order) =>
+                HasFormationOrder(member, order, member == screen) ||
+                pursuer == null && member != screen && orders.ReachedCrowdedPost(member, order, objective);
+
             foreach (var (member, order) in formationOrders)
-                if (!HasFormationOrder(member, order, member == screen) &&
+                if (!InPosition(member, order) &&
                     !orders.SendFormationOrder(member, order, OrderReason(member, order), validateOnly: true, objective: objective))
                     return false;
             sentFormationOrders.Clear();
             foreach (var (member, order) in formationOrders)
             {
-                if (HasFormationOrder(member, order, member == screen)) continue;
+                if (InPosition(member, order)) continue;
                 if (!orders.SendFormationOrder(member, order, OrderReason(member, order),
                     withdrawal: pursuer != null, objective: objective))
                 {
@@ -885,7 +955,8 @@ namespace OpenZ.Sim
             bool reachablePost = false, declinedOrder = false;
             availableObjectives.Clear();
             foreach (var flag in objectives)
-                if (flag.Type == "flag" && !world.AreAllied(team, flag.Owner) && world.CanCaptureFlag(team, flag))
+                if (flag.Type == "flag" && !assigned.ContainsKey(flag.Id) &&
+                    !world.AreAllied(team, flag.Owner) && world.CanCaptureFlag(team, flag))
                     AddObjective(flag);
             if (unit.CanAttack())
                 foreach (var enemy in enemies)
@@ -938,7 +1009,7 @@ namespace OpenZ.Sim
             {
                 int borders = TerritorySteps(unit.CenterX, unit.CenterY, objective.CenterX, objective.CenterY);
                 foreach (var flag in world.Flags)
-                    if (world.AreAllied(team, flag.Owner) &&
+                    if (world.AreAllied(team, flag.Owner) && !assigned.ContainsKey(flag.Id) &&
                         TerritorySteps(flag.CenterX, flag.CenterY, objective.CenterX, objective.CenterY) < borders &&
                         TryPost(flag.CenterX, flag.CenterY, objective)) return;
             }
@@ -952,6 +1023,13 @@ namespace OpenZ.Sim
                 if (ZAiGeometry.DistanceSquared(unit, x, y) < 36L * 36 || InWithdrawalArea(unit, x, y)) return false;
                 double eta = SalvageTravel(unit, x, y, before: fortResponseDeadline);
                 if (!double.IsFinite(eta)) return false;
+                if (SquadCannonExposure(unit, x, y) is ZObject gun)
+                {
+                    if (AfterOpening && blockingFire != gun && essentialCover == null &&
+                        TryShelteredBuildingRaid(unit, gun)) return true;
+                    blockingFire = gun;
+                    return false;
+                }
                 reachablePost = true;
                 if (!CanShiftTerritorialCover(unit, objective, x, y, eta, out var flag))
                 {

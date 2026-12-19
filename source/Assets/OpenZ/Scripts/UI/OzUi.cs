@@ -234,12 +234,18 @@ namespace OpenZ
         }
 
         /// <summary>Fill the parent with insets (l, b, r, t) and centre the caps vertically (buttons, chips).</summary>
-        public OzText FillParent(OzH align = OzH.C, float l = 0, float b = 0, float r = 0, float t = 0)
+        public OzText FillParent(OzH align = OzH.C, float l = 0, float b = 0, float r = 0, float t = 0, float width = 0f)
         {
             h = align;
             rectTransform.anchorMin = Vector2.zero; rectTransform.anchorMax = Vector2.one; rectTransform.pivot = new Vector2(0.5f, 0.5f);
             rectTransform.offsetMin = new Vector2(l, b); rectTransform.offsetMax = new Vector2(-r, -t);
             ApplyAlign(false);
+            if (width > l + r)
+            {
+                fitW = width - l - r;
+                if (leg) leg.verticalOverflow = VerticalWrapMode.Truncate;
+                Fit();
+            }
             return this;
         }
 

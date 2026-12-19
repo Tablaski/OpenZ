@@ -1112,8 +1112,48 @@ namespace OpenZ.Sim
 
         static bool IsTerritorialBuilding(ZObject site) => site.Kind == ZKind.Building && !site.IsFort;
 
-        bool CanBombardSafely(ZObject unit, ZObject site)
+        // Followers keep their formation offsets on approach. Test their corridor as well as the leader's.
+        ZObject SquadCannonExposure(ZObject unit, int x, int y, int margin = 8)
         {
+            if (unit.Minions.Count == 0) return null;
+            List<(int X, int Y, double Time)> route = null;
+            foreach (var gun in enemies)
+            {
+                if (gun.Kind != ZKind.Cannon || gun.Stunned || !Alive(gun) || !gun.CanAttackObject(unit)) continue;
+                int range = gun.RangeTo(unit) + margin;
+                foreach (var follower in unit.Minions)
+                {
+                    if (!Alive(follower)) continue;
+                    int dx = follower.CenterX - unit.CenterX, dy = follower.CenterY - unit.CenterY;
+                    if (dx * dx + dy * dy > 48 * 48) continue;
+                    route ??= ObjectiveRoute(unit, x, y);
+                    if (route == null) return gun;
+                    for (int i = 0; i < route.Count; i++)
+                    {
+                        var a = route[Math.Max(0, i - 1)];
+                        var b = route[i];
+                        int steps = Math.Max(1, (Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y) + 7) / 8);
+                        for (int j = 1; j <= steps; j++)
+                        {
+                            int px = a.X + dx + (b.X - a.X) * j / steps;
+                            int py = a.Y + dy + (b.Y - a.Y) * j / steps;
+                            if (ZAiGeometry.DistanceSquared(gun, px, py) <= (long)range * range &&
+                                !world.EngageBarrierBetween(gun.CenterX, gun.CenterY, px, py) &&
+                                (!gun.LosActive || world.Sight.Clear(gun.CenterX, gun.CenterY,
+                                    world.Sight.ExemptOf(gun), px, py, 0))) return gun;
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+
+        bool CanBombardSafely(ZObject unit, ZObject site) => CanBombardSafely(unit, site, out _, out _);
+
+        bool CanBombardSafely(ZObject unit, ZObject site, out int fireX, out int fireY)
+        {
+            bool inRange = unit.WithinAttackRadius(site);
+            (fireX, fireY) = inRange ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, site);
             if (!AfterOpening) return CanDelayFactoryDuringRush(unit, site);
             if (site.Type == "radar" && (world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off ||
                 !site.ProvidesRadarTo(site.Owner))) return false;
@@ -1122,7 +1162,15 @@ namespace OpenZ.Sim
                 world.CanCaptureFlag(team, flag) &&
                 CanCompleteFlagRun(unit, flag, SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true)))) return false;
 
-            double firstShot = TimeToFire(unit, site, fortResponseDeadline);
+            double firstShot;
+            if (!inRange && unit.Minions.Count > 0 && ZWorld.ApproachDeviation && world.Pathing?.Enabled == true &&
+                unit.PS.level == 0 && world.NearestInRangeSpot(unit, site,
+                    Math.Max(8, unit.HeroPlanRadius() - ZObject.LosSpotSlack), out int sx, out int sy, out _))
+            {
+                (fireX, fireY) = (sx, sy);
+                firstShot = Math.Max(unit.AiWeaponWait, SalvageTravel(unit, sx, sy, before: fortResponseDeadline));
+            }
+            else firstShot = TimeToFire(unit, site, fortResponseDeadline);
             if (!double.IsFinite(firstShot)) return false;
             if (unit.DamageIsMissile)
                 firstShot += Math.Min(unit.RangeTo(site), ZAiGeometry.Distance(unit, site)) / Math.Max(1, unit.MissileSpeed);
@@ -1135,8 +1183,8 @@ namespace OpenZ.Sim
             double shots = Math.Ceiling(site.Health / Math.Max(1, volley));
             double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
             if (window >= fortResponseDeadline) return false;
-            var (fireX, fireY) = unit.WithinAttackRadius(site) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, site);
-            if (RouteDamage(unit, fireX, fireY, firstShot) > 0) return false;
+            if (RouteDamage(unit, fireX, fireY, firstShot) > 0 ||
+                !inRange && SquadCannonExposure(unit, fireX, fireY, margin: 0) != null) return false;
             foreach (var guard in enemies)
             {
                 if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
@@ -1255,7 +1303,8 @@ namespace OpenZ.Sim
         double RouteDamage(ZObject unit, int x, int y, double duration) =>
             EvaluateRouteDamage(unit, x, y, duration, false, out _, out _);
 
-        ZObject ThreatAlongMove(ZObject unit, int x, int y, bool includeFixed = true, bool considerLethalRisk = false)
+        ZObject ThreatAlongMove(ZObject unit, int x, int y, bool includeFixed = true, bool considerLethalRisk = false,
+            bool reviewingWithdrawal = false)
         {
             if (tuning.WithdrawalChance <= 0 || !unit.CanAttack()) return null;
             var route = ObjectiveExposureRoute(unit, x, y);
@@ -1266,7 +1315,12 @@ namespace OpenZ.Sim
             {
                 if (!enemy.IsUnit || !includeFixed && !enemy.IsMobile || enemy.Stunned ||
                     !enemy.CanAttackObject(unit)) continue;
-                double reach = 1.5 * enemy.RangeTo(unit);
+                // A fixed gun cannot chase a withdrawing unit. Overlapping approach margins
+                // must not bounce a safe exit from one gun to the other.
+                double range = enemy.RangeTo(unit);
+                double reach = reviewingWithdrawal && enemy.Kind == ZKind.Cannon ?
+                    Math.Min(1.5 * range, range + unit.WidthPix * .5 + unit.AiTravelSpeed * tuning.Tactics) :
+                    1.5 * range;
                 for (int i = 1; i < route.Count && route[i - 1].Time < earliest; i++)
                 {
                     var from = route[i - 1];

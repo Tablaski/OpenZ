@@ -31,6 +31,7 @@ namespace OpenZ.Multiplayer
 
         internal void ShowReplayLibrary()
         {
+            analysisTab = false;
             page = Page.ReplayLibrary;
             replayDialog = ReplayDialog.None;
             ReloadReplayEntries();
@@ -53,6 +54,9 @@ namespace OpenZ.Multiplayer
         void BuildReplayLibrary()
         {
             Button(root, "MAIN MENU", 1610, 37, 238, () => { replayStatus = ""; CloseOverlay(); });
+            Button(root, "REPLAYS", 640, 37, 196, () => { CloseAnalysis(); analysisTab = false; dirty = true; }, !analysisTab);
+            Button(root, "ANALYSIS", 840, 37, 220, () => { analysisTab = true; ShowAnalysisFiles(); }, analysisTab);
+            if (analysisTab) { BuildAnalysis(); return; }
             var library = Panel("RECORDED MATCHES", 72, 131, 1776, 810);
             var recordings = replayRecordings;
             Label(library, "REPLAY NAME", 44, 70, 410, 16, OzUi.Muted);
@@ -376,6 +380,11 @@ namespace OpenZ.Multiplayer
 
         void TickReplayPage()
         {
+            if (analysisTab && page == Page.ReplayLibrary)
+            {
+                TickAnalysis();
+                return;
+            }
             if (replayImport?.IsCompleted == true)
             {
                 if (replayImport.IsCompletedSuccessfully)

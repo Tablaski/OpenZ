@@ -55,7 +55,7 @@ namespace OpenZ
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
             label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AiInitialRushLabel ||
             label == OzBattleOptions.AiMissionContinuityLabel ||
-            label == OzBattleOptions.AutoDebugLabel ||
+            label == OzBattleOptions.AutoDebugLabel || label == OzBattleOptions.AnalysisLabel ||
             label == OzBattleOptions.DebugReplayLabel || label == OzBattleOptions.PlayerBalancingLabel ||
             label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
             label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||

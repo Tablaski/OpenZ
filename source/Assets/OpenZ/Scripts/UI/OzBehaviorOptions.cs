@@ -65,7 +65,7 @@ namespace OpenZ
             return panel;
         }
 
-        enum GamingTab { Combat, Radar, MatchStart, Ai, Debug }
+        enum GamingTab { Combat, Radar, MatchStart, Debug }
 
         GamingTab tab;
         RectTransform panel, content;
@@ -91,8 +91,7 @@ namespace OpenZ
             Tab(GamingTab.Combat, "COMBAT");
             Tab(GamingTab.Radar, "RADAR");
             Tab(GamingTab.MatchStart, "MATCH START");
-            Tab(GamingTab.Ai, "AI 2026");
-            Tab(GamingTab.Debug, "DEBUG");
+            Tab(GamingTab.Debug, "GAME ANALYSIS");
             MakeButton(content, "CLOSE", "CLOSE", 28, combat ? 644 : 542, 1044, 46, Dismiss);
 
             switch (tab)
@@ -100,13 +99,12 @@ namespace OpenZ
                 case GamingTab.Combat: BuildCombat(); break;
                 case GamingTab.Radar: BuildRadar(); break;
                 case GamingTab.MatchStart: BuildMatchStart(); break;
-                case GamingTab.Ai: BuildAi(); break;
                 case GamingTab.Debug: BuildDebug(); break;
             }
 
             void Tab(GamingTab value, string label)
             {
-                MakeButton(content, label, label, 28 + (int)value * 210, 105, 204, 42, () =>
+                MakeButton(content, label, label, 28 + (int)value * 262, 105, 258, 42, () =>
                 {
                     if (tab == value && !choosingCustom) return;
                     tab = value;
@@ -139,25 +137,21 @@ namespace OpenZ
                     .At(helpX, 350, OzH.L, false, 717);
 
             Divider(378);
-            Hud.Label(content, "1996 move setting", OzBattleOptions.MoveSpeed1996Label, 18, OzForkOptions.Accent)
-                .At(28, 415, OzH.L, false, 304);
+            SettingLabel("1996 move setting", OzBattleOptions.MoveSpeed1996Label, 403);
             Toggle("1996 move", "OFF", "ON", 403, !OzBattleOptions.MoveSpeed1996, off => OzBattleOptions.MoveSpeed1996 = !off);
             Hud.Label(content, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 17, OzUi.Ink).Body(533, 404, 539);
 
-            Hud.Label(content, "Fort defense setting", DuelRules.FortDefenseLabel, 18, OzForkOptions.Accent)
-                .At(28, 484, OzH.L, false, 304);
+            SettingLabel("Fort defense setting", DuelRules.FortDefenseLabel, 472);
             Toggle("Fort defense", DuelRules.FortDefenseName(false), DuelRules.FortDefenseName(true),
                 472, !OzBattleOptions.SoloOpenZFortDefense, classic => OzBattleOptions.SoloOpenZFortDefense = !classic);
             Hud.Label(content, "Fort defense help", OzBattleOptions.FortDefenseHelp, 17, OzUi.Ink).Body(533, 473, 539);
 
-            Hud.Label(content, "Fort turret replacement setting", OzBattleOptions.ReplaceFortTurretsLabel, 18, OzForkOptions.Accent)
-                .At(28, 538, OzH.L, false, 304);
+            SettingLabel("Fort turret replacement setting", OzBattleOptions.ReplaceFortTurretsLabel, 526);
             Toggle("Fort turret replacement", "OFF", "ON", 526, !OzBattleOptions.SoloReplaceFortTurrets,
                 off => OzBattleOptions.SoloReplaceFortTurrets = !off);
             Hud.Label(content, "Fort turret replacement help", OzBattleOptions.ReplaceFortTurretsHelp, 17, OzUi.Ink).Body(533, 527, 539);
 
-            Hud.Label(content, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, 18, OzForkOptions.Accent)
-                .At(28, 594, OzH.L, false, 304);
+            SettingLabel("Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, 582);
             var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
             for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
             {
@@ -208,27 +202,12 @@ namespace OpenZ
                     () => Select(OzBehaviorLibrary.Standard(experimental)), selected: selected);
                 if (experimental)
                 {
+                    button.Label.FillParent(OzH.C, 74f, 4f, 74f, 4f, width);
                     OzBehaviorLibrary.ExperimentalIcon(button.Rt, 38, 12, selected ? OzUi.GM950 : OzUi.Ink);
                     Hud.Label(content, label + " help", description, 18, OzUi.Ink).Body(helpX, y + 3, 717);
                 }
-                else Hud.Label(content, label + " help", description, 18, OzUi.Ink).At(helpX, y + 16, OzH.L, false, 717);
+                else Hud.Label(content, label + " help", description, 18, OzUi.Ink).At(helpX, y + 22.5f, OzH.L, true, 717);
             }
-        }
-
-        void BuildAi()
-        {
-            Hud.Label(content, "Zod initial rush setting", OzBattleOptions.AiInitialRushLabel, 17, OzForkOptions.Accent)
-                .At(28, 225, OzH.L, false, 304);
-            Toggle("Zod initial rush", "ON", "OFF", 213, OzBattleOptions.AiInitialRush, value => OzBattleOptions.AiInitialRush = value);
-            Hud.Label(content, "Zod initial rush help", "For two minutes, Zod reads enemy routes to secure neutral flags and equipment.", 17, OzUi.Ink)
-                .Body(533, 213, 539);
-            Hud.Label(content, "AI 2026 mission continuity setting", OzBattleOptions.AiMissionContinuityLabel, 17, OzForkOptions.Accent)
-                .At(28, 283, OzH.L, false, 304);
-            Toggle("AI 2026 mission continuity", "ON", "OFF", 271, OzBattleOptions.AiMissionContinuity,
-                value => OzBattleOptions.AiMissionContinuity = value);
-            Hud.Label(content, "AI 2026 mission continuity help",
-                "Keep viable missions for at least 20 seconds and review idle units and unneeded guards every five seconds.", 17, OzUi.Ink)
-                .Body(533, 271, 539);
         }
 
         void BuildRadar()
@@ -241,7 +220,7 @@ namespace OpenZ
                 MakeButton(content, "Radar " + rule, OzBattleOptions.RadarName(rule), 28, y, 297, 47,
                     () => { OzBattleOptions.SoloRadar = rule; BuildGamingTab(); }, selected: OzBattleOptions.SoloRadar == rule);
                 Hud.Label(content, "Radar help " + rule, OzBattleOptions.RadarTip(rule), 18, OzUi.Ink)
-                    .At(355, y + 16, OzH.L, false, 717);
+                    .At(355, y + 23.5f, OzH.L, true, 717);
             }
         }
 
@@ -258,25 +237,31 @@ namespace OpenZ
                 value => value == 0 ? "OFF" : value + " s", 625, true, value => OzBattleOptions.SoloOpeningOrders = value);
 
             Divider(369);
-            Hud.Label(content, "Player balancing setting", OzBattleOptions.PlayerBalancingLabel, 18, OzForkOptions.Accent)
-                .At(28, 408, OzH.L, false, 304);
-            Toggle("Player balancing", "OFF", "ON", 396, !OzBattleOptions.SoloPlayerBalancing,
-                off => OzBattleOptions.SoloPlayerBalancing = !off);
+            SettingLabel("Player balancing setting", OzBattleOptions.PlayerBalancingLabel, 396);
+            Toggle("Player balancing", "ON", "OFF", 396, OzBattleOptions.SoloPlayerBalancing,
+                enabled => OzBattleOptions.SoloPlayerBalancing = enabled);
             Hud.Label(content, "Player balancing help",
                 "Balance access to neutral equipment and limit larger AI 2026 armies while keeping their guns. Default ON for AI 2026, OFF for AI 1996.", 17, OzUi.Ink).Body(533, 398, 539);
         }
 
         void BuildDebug()
         {
-            Hud.Label(content, "Debug automatic start", OzBattleOptions.AutoDebugLabel, 18, OzForkOptions.Accent)
-                .At(28, 225, OzH.L, false, 304);
-            Toggle("Auto debug", "YES", "NO", 213, OzBattleOptions.AutoDebug, value => OzBattleOptions.AutoDebug = value);
-            Hud.Label(content, "Debug automatic start help", OzBattleOptions.AutoDebugHelp, 17, OzUi.Ink).Body(533, 215, 539);
-            Hud.Label(content, "Debug replay recording", OzBattleOptions.DebugReplayLabel, 18, OzForkOptions.Accent)
-                .At(28, 300, OzH.L, false, 304);
-            Toggle("Debug replay", "ON", "OFF", 288, OzBattleOptions.DebugReplayRecording, value => OzBattleOptions.DebugReplayRecording = value);
-            Hud.Label(content, "Debug replay recording help", OzBattleOptions.DebugReplayHelp, 17, OzUi.Ink).Body(533, 290, 539);
+            bool debug = OzBattleOptions.AutoDebug, analysis = OzBattleOptions.RecordAnalysis;
+            SettingLabel("Debug", "DEBUG AT MATCH START", 178);
+            Toggle("Debug", "ON", "OFF", 178, debug, value => OzBattleOptions.AutoDebug = value);
+            Hud.Label(content, "Report help", "Arm Debug when the match starts. While armed, double-tap Tab to open a bug report. Choose a category, describe the issue and submit.", 17, OzUi.Ink).Body(533, 176, 539);
+            SettingLabel("Analysis", OzBattleOptions.AnalysisLabel, 258);
+            Toggle("Analysis", "ON", "OFF", 258, analysis, value => OzBattleOptions.RecordAnalysis = value);
+            Hud.Label(content, "Analysis help", "Save the full match for review under Replay Games > Analysis, including matches where you never file a bug report.", 17, OzUi.Ink).Body(533, 256, 539);
+            Hud.Label(content, "Sharing", OzBattleOptions.SharingHelp(debug, analysis), 20, OzUi.Amber).Body(28, 431, 1020);
+            SettingLabel("Debug replay recording", OzBattleOptions.DebugReplayLabel, 338);
+            Toggle("Debug replay", "ON", "OFF", 338, OzBattleOptions.DebugReplayRecording, value => OzBattleOptions.DebugReplayRecording = value);
+            Hud.Label(content, "Debug replay recording help", OzBattleOptions.DebugReplayHelp, 17, OzUi.Ink).Body(533, 340, 539);
         }
+
+        void SettingLabel(string name, string label, int y) =>
+            Hud.Label(content, name, label, 18, OzForkOptions.Accent, style: OzStyle.Plain)
+                .At(28, y + 20, OzH.L, true, 304);
 
         void Divider(int y)
         {
@@ -304,6 +289,7 @@ namespace OpenZ
             var kit = HudButton.Make(parent, name, label, new Vector2(width, height), HudButtonKind.Large, fontSize, .05f,
                 selected ? HudButtonStyle.Primary : HudButtonStyle.Normal);
             kit.Rt.TL(x, y, width, height); kit.Bg.raycastTarget = true;
+            kit.Label.FillParent(OzH.C, 8f, 4f, 8f, 4f, width);
             var button = kit.Rt.gameObject.AddComponent<Button>();
             button.targetGraphic = kit.Bg;
             button.transition = Selectable.Transition.None;

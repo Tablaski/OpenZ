@@ -14,7 +14,7 @@ namespace OpenZ.Replay
         static readonly Color MarkColor = new Color(.90f, 1, .10f);
         static readonly Color Panel = OzUi.GM900;
         GUIStyle heading, label, button, primaryButton, selectedButton, panelFace, marker, textArea, playbackLabel, hoverLabel, intentLabel;
-        GUIStyle introductionLink, reportHeading, reportGuideBody;
+        GUIStyle reportHeading;
         const string DescriptionField = "DebugDescription";
         const float ReportHeight = 550f;
         string hoverHelp;
@@ -100,9 +100,7 @@ namespace OpenZ.Replay
                     return;
                 }
                 var runtime = Multiplayer.DuelRuntime.Active ? Multiplayer.DuelRuntime.I : null;
-                if (introducing && !pending) DrawIntroduction();
-                else if (showingReportGuide && !pending) DrawReportGuide();
-                else if (clip != null && !pending)
+                if (clip != null && !pending)
                 {
                     var input = Event.current;
                     if (input.isKey && input.keyCode == KeyCode.Tab) input.Use();
@@ -162,123 +160,7 @@ namespace OpenZ.Replay
                 "End the debug pause and let everyone continue playing.", primaryButton)) runtime.EndDebugPause();
         }
 
-        void DrawIntroduction()
-        {
-            string[] paragraphs =
-            {
-                $"Debug automatically sends the recorded match to ValKognito from local menus when multiplayer is idle, even without a report. You can review the last {DebugCapture.WindowSeconds} seconds locally at one frame per second. Each marked frame adds one screenshot to the report.",
-                "When you spot a bug, press Tab twice quickly to pause and open a report. Highlight the relevant units and areas and describe what happened so the reviewer knows where to look and what to check.",
-                "Submitting saves a separate ZIP with your notes and screenshots. The full match is saved once when recording ends. Both are queued for delivery.\n\n" + DebugDirectory,
-                "Click DEBUG MODE to stop and save the current recording. Turning it on again starts a new recording.",
-                ReportDiscussion
-            };
-            float boxWidth = Mathf.Min(520, Width - 24), textWidth = boxWidth - 40;
-            string inviteUrl = OzLinks.Get(OzLinks.DebugDiscordInvite);
-            const float linkHeight = 23f;
-            float height = 88 + (string.IsNullOrEmpty(inviteUrl) ? 0 : linkHeight);
-            foreach (string paragraph in paragraphs) height += label.CalcHeight(new GUIContent(paragraph), textWidth) + 10;
-            var box = new Rect((Width - boxWidth) * .5f, (Height - height) * .5f, boxWidth, height);
-            if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .45f));
-            DrawReplayPanel(box);
-            GUI.Label(new Rect(box.x + 20, box.y + 13, textWidth, 26), "DEBUG MODE ENABLED", heading);
-            float y = box.y + 45;
-            foreach (string paragraph in paragraphs)
-            {
-                var content = new GUIContent(paragraph);
-                float textHeight = label.CalcHeight(content, textWidth);
-                GUI.Label(new Rect(box.x + 20, y, textWidth, textHeight), content, label);
-                y += textHeight + 10;
-            }
-            if (!string.IsNullOrEmpty(inviteUrl) && HelpButton(new Rect(box.x + 20, y, textWidth, linkHeight),
-                "Join ZZone on Discord: " + inviteUrl, "Open the ZZone server invite.", introductionLink))
-                OzLinks.Open(OzLinks.DebugDiscordInvite, "Debug Mode help");
-            if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton))
-            {
-                introductionSeen = true;
-                PlayerPrefs.SetInt(OzForkPreferences.DebugIntroductionSeenKey, 1);
-                PlayerPrefs.Save();
-                Close(true);
-            }
-        }
-
-        static readonly (GUIContent Heading, GUIContent Body)[] ReportGuide =
-        {
-            (new GUIContent("Inspect units"), new GUIContent("Click a unit to see its recorded order, path, health and attack range. Shift-click to add or remove units from the selection. Click empty ground to clear it. INTENTS shows what selected units were trying to do. Use your camera controls to move around and drag the report title to move its panel.")),
-            (new GUIContent("Mark the problem"), new GUIContent("Highlight the units and areas that matter and describe the problem so the reviewer can find it. Double-click a unit to toggle its highlight. Left-drag to draw an area. Double-click its number to remove it. Highlights follow the selected time. Use UNDO, REDO or CLEAR to edit them.")),
-            (new GUIContent("Review the recording"), new GUIContent($"Review the last {DebugCapture.WindowSeconds} seconds locally. Each marked frame sends one screenshot. Drag the timeline to rewind or jump ahead. Play/Pause or Space toggles playback outside the description. Adjust SPEED from 0.25x to 4x. FIRST FRAME jumps to the start. TO INCIDENT restores the incident time and camera. HIDE CONTROLS hides the playback bar.")),
-            (new GUIContent("Fog of war"), new GUIContent("In solo and local skirmish, FOG OF WAR can hide or restore the fog caused by radar loss. The control is greyed out in multiplayer and whenever radar loss is not currently causing fog.")),
-            (new GUIContent("Submit or cancel"), new GUIContent("Choose categories and describe what you did, what you expected and what happened. SUBMIT REPORT returns you to the match and queues automatic delivery to ValKognito. Use OPEN FOLDER to find your ZIP. Click CANCEL or press Tab twice quickly to discard the draft and resume the match."))
-        };
-        const string ReportDiscussion = "Discuss your report with ValKognito in #openz-vk-fork on the ZZone Discord server.";
-        readonly List<(Rect Bounds, GUIContent Text, GUIStyle Style)> reportGuideLayout = new List<(Rect, GUIContent, GUIStyle)>();
-        float reportGuideWidth, reportGuideHeight;
-
-        void DrawReportGuide()
-        {
-            float boxWidth = Mathf.Min(600, Width - 24), textWidth = boxWidth - 40;
-            if (reportGuideWidth != textWidth) LayoutReportGuide(textWidth);
-            var box = new Rect((Width - boxWidth) * .5f, (Height - reportGuideHeight) * .5f, boxWidth, reportGuideHeight);
-            if (Event.current.type == EventType.Repaint) Fill(new Rect(0, 0, Width, Height), new Color(0, 0, 0, .45f));
-            DrawReplayPanel(box);
-            GUI.Label(new Rect(box.x + 20, box.y + 13, textWidth, 26), "USING THE DEBUG REPORT", heading);
-            if (Event.current.type == EventType.Repaint)
-            {
-                foreach (var item in reportGuideLayout)
-                {
-                    var bounds = item.Bounds;
-                    bounds.position += new Vector2(box.x + 20, box.y);
-                    GUI.Label(bounds, item.Text, item.Style);
-                }
-            }
-            if (GUI.Button(new Rect(box.xMax - 108, box.yMax - 37, 88, 25), "OK", primaryButton))
-            {
-                showingReportGuide = false;
-                PlayerPrefs.SetInt(OzForkPreferences.DebugReportGuideSeenKey, 1);
-                PlayerPrefs.Save();
-            }
-        }
-
-        void LayoutReportGuide(float width)
-        {
-            reportGuideWidth = width;
-            reportGuideLayout.Clear();
-            float lineHeight = Mathf.Ceil(reportGuideBody.lineHeight) + 4f;
-            float titleHeight = Mathf.Ceil(reportHeading.lineHeight) + 4f;
-            float space = reportGuideBody.CalcSize(new GUIContent(" ")).x;
-            float y = 44f;
-            foreach (var section in ReportGuide)
-            {
-                reportGuideLayout.Add((new Rect(0, y, width, titleHeight), section.Heading, reportHeading));
-                y += titleHeight;
-                AddParagraph(section.Body.text);
-                y += 10f;
-            }
-            AddParagraph(ReportDiscussion);
-            reportGuideHeight = y + 47f;
-
-            void AddParagraph(string text)
-            {
-                var words = text.Split(' ').Select(word => new GUIContent(word)).ToArray();
-                var widths = Array.ConvertAll(words, word => reportGuideBody.CalcSize(word).x);
-                for (int first = 0; first < words.Length;)
-                {
-                    int end = first + 1;
-                    float wordsWidth = widths[first];
-                    while (end < words.Length && wordsWidth + widths[end] + space * (end - first) <= width)
-                        wordsWidth += widths[end++];
-
-                    int gaps = end - first - 1;
-                    float gap = end < words.Length && gaps > 0 ? (width - wordsWidth) / gaps : space;
-                    float x = 0;
-                    for (; first < end; first++)
-                    {
-                        reportGuideLayout.Add((new Rect(x, y, widths[first], lineHeight), words[first], reportGuideBody));
-                        x += widths[first] + gap;
-                    }
-                    y += lineHeight;
-                }
-            }
-        }
+        const string ReportDiscussion = "Discuss reports in #openz-vk-fork on ZZone Discord.";
 
         void PrepareStyles()
         {
@@ -290,10 +172,6 @@ namespace OpenZ.Replay
             label.normal.textColor = Ink;
             reportHeading = new GUIStyle(label) { fontStyle = FontStyle.Bold, wordWrap = false, padding = new RectOffset() };
             reportHeading.normal.textColor = OzUi.Amber;
-            reportGuideBody = new GUIStyle(label) { wordWrap = false, clipping = TextClipping.Overflow, padding = new RectOffset() };
-            introductionLink = new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
-            introductionLink.normal.textColor = OzUi.Amber;
-            introductionLink.hover.textColor = Ink;
             playbackLabel = new GUIStyle(label) { wordWrap = false, clipping = TextClipping.Clip };
             hoverLabel = new GUIStyle(label) { padding = new RectOffset(8, 8, 6, 6) };
             button = MakeButton(OzButtonState.Normal, OzButtonState.Hover, Ink);
@@ -461,7 +339,7 @@ namespace OpenZ.Replay
             if (HelpButton(new Rect(x, submitY, footerWidth, actionHeight), "CANCEL", "Discard this draft and return to the match. You can also press Tab twice quickly.") && !keyboardEvent)
                 Close(true);
             if (HelpButton(new Rect(x + footerWidth + 8, submitY, footerWidth, actionHeight), "SUBMIT REPORT",
-                "Resume the match now. Save the ZIP locally and send it to ValKognito from a local menu when multiplayer is idle.", primaryButton) && !keyboardEvent)
+                "Save the report, queue it for upload and resume the match.", primaryButton) && !keyboardEvent)
                 SubmitReport();
             GUI.Label(new Rect(x, discussionY, width, discussionHeight), ReportDiscussionText, label);
             GUI.enabled = true;

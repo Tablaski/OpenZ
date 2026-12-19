@@ -262,7 +262,7 @@ namespace OpenZ.Multiplayer
             EnsureDebugMatch(game);
             if (IsHost)
             {
-                bool needsCompanion = !game.World.GameOver && debugArmedPeers.Count > 0 && DebugSession.For(game)?.Armed != true;
+                bool needsCompanion = !game.World.GameOver && debugArmedPeers.Count > 0 && DebugSession.For(game)?.HasRecording != true;
                 if (needsCompanion && debugCompanionCapture == null)
                     debugCompanionCapture = DebugSession.BeginCapture(game, companion: true);
                 else if (!needsCompanion && debugCompanionCapture != null && !DebugPaused)

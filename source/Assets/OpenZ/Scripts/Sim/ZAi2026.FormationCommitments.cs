@@ -42,7 +42,10 @@ namespace OpenZ.Sim
                 {
                     if (DetachedFromFormation(member) || !member.CanAttackObject(enemy)) continue;
                     long distance = ZAiGeometry.DistanceSquared(enemy, member.CenterX, member.CenterY);
-                    if (distance > FormationThreatRadius * FormationThreatRadius || value == bestValue && distance >= bestDistance ||
+                    double reach = enemy.Kind == ZKind.Cannon && enemy.CanAttackObject(member)
+                        ? Math.Max(FormationThreatRadius, enemy.RangeTo(member) + ContactLeadDistance(member, enemy))
+                        : FormationThreatRadius;
+                    if (distance > reach * reach || value == bestValue && distance >= bestDistance ||
                         world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, member.CenterX, member.CenterY)) continue;
                     (target, nearest, bestValue, bestDistance) = (enemy, member, value, distance);
                 }
@@ -304,6 +307,12 @@ namespace OpenZ.Sim
             if (!attack.FormationVolleyStarted && attack.Lanes.Exists(l => !BelongsToAttack(l.Unit) &&
                 (!l.Screen || !l.Started))) return false;
             bool screenReady = screen == null || UnderActiveFire(screen.Unit) || target.WithinAttackRadius(screen.Unit);
+            if (attack.MobileScreen && !attack.ScreenDrewFire)
+            {
+                if (screen == null) return false;
+                attack.ScreenDrewFire = target.AiWeaponWait > 0 &&
+                    world.Time - attack.StartedAt >= target.AttackSpeed - target.AiWeaponWait - ZConst.TICK;
+            }
             bool incoming = attack.Lanes.Exists(lane => BelongsToAttack(lane.Unit) &&
                 (target.AttackObject == lane.Unit && target.WithinAttackRadius(lane.Unit) || UnderActiveFire(lane.Unit)));
             bool volley = screenReady && (ready == shooters || screen != null && ScreenHasFollowUp(attack, screen)) ||
@@ -320,17 +329,24 @@ namespace OpenZ.Sim
                     continue;
                 }
                 unit.AiWaitingForFormationVolley = !volley && (!lane.Screen || world.Time < attack.StartedAt + lane.Delay);
-                int postTolerance = lane.Screen ? FormationScreenPostTolerance : 16;
-                if ((volley || lane.Screen && target.WithinAttackRadius(unit) && unit.WithinAttackRadius(target)) &&
+                int postTolerance = lane.Screen || attack.MobileScreen ? FormationScreenPostTolerance : 16;
+                bool keepLane = target.Kind == ZKind.Cannon && target.DamageRadius > 0 && !unit.WithinAttackRadius(target);
+                if (attack.MobileScreen && !lane.Screen && !attack.ScreenDrewFire && lane.Assembly is ZWaypoint post)
+                    formationOrders.Add((unit, post));
+                else if ((!keepLane || volley && unit.Waypoints.Count == 0 &&
+                    ZAiGeometry.DistanceSquared(unit, lane.Post.x, lane.Post.y) <= 16L * 16) &&
+                    (volley || lane.Screen && target.WithinAttackRadius(unit) && unit.WithinAttackRadius(target)) &&
                     unit.CanAttackObject(target) && SafeShot(unit, target))
                     formationOrders.Add((unit, new ZWaypoint { mode = WpMode.Attack, refId = target.Id,
                         x = target.CenterX, y = target.CenterY, attackTo = true }));
-                else if (world.Time >= attack.StartedAt + lane.Delay &&
-                    (!lane.Screen || ready == shooters || !target.WithinAttackRadius(unit) && ScreenHasFollowUp(attack, lane)) &&
+                else if ((!attack.MobileScreen || lane.Screen || attack.ScreenDrewFire || lane.Entry > screen.Entry) &&
+                    world.Time >= attack.StartedAt + lane.Delay &&
+                    (!lane.Screen || attack.MobileScreen || ready == shooters ||
+                        !target.WithinAttackRadius(unit) && ScreenHasFollowUp(attack, lane)) &&
                     ZAiGeometry.DistanceSquared(unit, lane.Post.x, lane.Post.y) > postTolerance * postTolerance)
                     formationOrders.Add((unit, lane.Post));
                 else if (unit.Waypoints.Count != 0 && !MaintainsDefense(unit, lane.Post) &&
-                    !EngagingGroupTarget(unit, target) && !orders.StopForFormation(unit, target)) return false;
+                    (keepLane || !EngagingGroupTarget(unit, target)) && !orders.StopForFormation(unit, target)) return false;
             }
             if (formationOrders.Count != 0 && !SendFormationOrders(volley ? "Fire together at the committed target" :
                 "Take a firing lane against the common target", objective: target, screen: screen?.Unit)) return false;
@@ -339,6 +355,7 @@ namespace OpenZ.Sim
             foreach (var lane in attack.Lanes)
                 if (BelongsToAttack(lane.Unit))
                 {
+                    if (attack.MobileScreen) lane.Unit.AiFormationSpeedLimit = double.PositiveInfinity;
                     lane.Started |= MaintainsDefense(lane.Unit, lane.Post);
                     orders.Reserve(lane.Unit.Id);
                 }

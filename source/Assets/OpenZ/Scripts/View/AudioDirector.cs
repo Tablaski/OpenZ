@@ -964,6 +964,7 @@ namespace OpenZ
             if (!rts) rts = FindFirstObjectByType<RtsCamera>();
             SyncCombatVolume();
             StepDucks(dt);
+            AdaptiveMusicTick(dt);
             RunSchedule();
             if (startLinesHeld && (HoldStartLines == null || !HoldStartLines())) PlayStartLines();   // zod_cameo: the briefing handed over
             if (game != null && game.World != null)
@@ -986,7 +987,6 @@ namespace OpenZ
             StepMusicVoices(dt);
             MusicPlaylistTick();                                                   // music_v2: next track at the tail
             MusicV3Tick(dt);                                                       // music_v3: MusicCore (fort-attack drama, resume, end music, Zod duck)
-            AdaptiveMusicTick(dt);
             BoomTick();
             UpdateChannels();
             if (uiPolling) PollHud();
@@ -1191,6 +1191,7 @@ namespace OpenZ
                     break;
                 case ZEventType.FortEntered: Play("brd_fort_breach", b != null ? game.CenterWorld(b) : PosOf(a), e.otherId); break;
                 case ZEventType.TeamEliminated:
+                    if ((Team)(int)e.value == Player) adaptivePlayerEliminated = true;
                     // fx_v2 CHECK: with the strike the fort still stands at +1.5 s (the bomb lands at +3.4 s); OpenZVictory says "Enemy eliminated." after the blast
                     if (!game.World.HasIndividualDefeatSequence && (Team)(int)e.value != Player && !OpenZVictory.OwnsEndSequence) Schedule(1.5f, () => Announce("ann_enemy_fort_destroyed"));
                     break;
@@ -1780,7 +1781,7 @@ namespace OpenZ
             AddDuck(0f, -6f, -6f, 0f, 8f, 0.3f, 2f);
             if (OpenZVictory.OwnsEndSequence)
             {   // fx_v2: OpenZVictory plays the lines one after another after the nuke, then the sting with the end screen
-                Schedule(18f, () => { if (MusicOn && !MusicV3Owns) PlayMusic(Def(EndMusicId(won)), -1, 2f, EndMusicDb(won)) /* music_v2; music_v3: MusicCore plays the end music at the end screen */; });
+                Schedule(18f, () => PlayLegacyEndMusic(won));
                 return;
             }
             UI(won ? "ter_victory_sfx" : "ter_defeat_sfx"); UI(won ? "ui_victory_hit" : "ui_defeat_hit");   /* sound_v3: the hit also with music off */                                             // Music bus: follows the oz_music toggle
@@ -1789,7 +1790,13 @@ namespace OpenZ
             foreach (var o in W.Objects) if (o.Owner == Player && o.IsUnit && !o.Destroyed) faces++;
             faces = Mathf.Clamp(won ? faces : 6, 1, 6);
             for (int i = 0; i < faces; i++) Schedule(2.2f + 1.2f * i, () => Say(won ? "vo_win_lines" : "vo_lose_lines"));
-            Schedule(9f, () => { if (MusicOn && !MusicV3Owns) PlayMusic(Def(EndMusicId(won)), -1, 2f, EndMusicDb(won)) /* music_v2; music_v3: MusicCore plays the end music at the end screen */; });
+            Schedule(9f, () => PlayLegacyEndMusic(won));
+        }
+
+        void PlayLegacyEndMusic(bool won)
+        {
+            if (AdaptiveMusicOwns) Schedule(0.1f, () => PlayLegacyEndMusic(won));
+            else if (MusicOn && !MusicV3Owns) PlayMusic(Def(EndMusicId(won)), -1, 2f, EndMusicDb(won));
         }
 
         // ============================================================================================================================

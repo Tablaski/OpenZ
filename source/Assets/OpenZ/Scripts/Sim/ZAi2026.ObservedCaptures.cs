@@ -504,6 +504,17 @@ namespace OpenZ.Sim
             return false;
         }
 
+        bool TryShelteredBuildingRaid(ZObject unit, ZObject cannon)
+        {
+            if (unit.Minions.Count == 0 || EmergencyAtHome || unit == fortReserve || !cannon.CanAttackObject(unit))
+                return false;
+            var (x, y) = FiringApproach(unit, cannon);
+            if (SquadCannonExposure(unit, x, y) != cannon) return false;
+            var target = PickObjective(unit, out _, nearbyBuildingsOnly: true);
+            return target != null && Issue(unit, target, WpMode.Attack,
+                reason: "Attack the exposed building without crossing cannon fire");
+        }
+
         void PlanAdjacentBuildingRaids()
         {
             foreach (var unit in units)

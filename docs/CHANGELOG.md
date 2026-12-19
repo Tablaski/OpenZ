@@ -2,9 +2,18 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Debug Mode saves up to a minute of battlefield activity with the incident screenshot, unit and area highlights, and diagnostic logs.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Analysis records full matches for tactical review and HTML export. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
 AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.44 (19 Dec 2026)
+
+- Replay Games — Open Analysis to review a full tactical recording, export it as a standalone HTML replay, and import optional AI commentary.
+- Game Analysis — Choose local recording or use Debug to share reports. With both recording and Debug enabled, matches are sent automatically. Both start enabled for new preview players, and saved choices take priority.
+- Solo + Multiplayer — AI 2026 now protects a unit making a winning fort entry and considers whether squad members would enter cannon range when moving to bombard a target.
+- Solo + Multiplayer — Adaptive music transitions have been adjusted for cutscenes, elimination and the end of a match.
+- Solo — Fort turret replacement defaults to on when there is no saved choice.
+- Installer — Switch between stable and preview builds, verify or repair installed files, and install from the published Windows ZIPs when needed.
 
 ## OpenZ-VK 1.6.43 (18 Dec 2026)
 

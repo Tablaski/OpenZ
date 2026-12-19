@@ -82,6 +82,12 @@ namespace OpenZ.Sim
                 PlanGrenadeClaims();
                 if (!PlanEndgame(18)) TryTakeOpenFort();
             }
+            // Give the timed assault a chance to launch before siege positions claim the whole force.
+            if (!homeThreatened && AssaultReady && world.Time < assaultUntil)
+                foreach (var unit in units)
+                    if (CanPlanUnit(unit) && unit != sortieCrew && unit != diversionUnit &&
+                        !IsFortGuard(unit) && !WithdrawalInProgress(unit) && !HoldingSalvageOrder(unit))
+                        TryAssault(unit);
             PlanRangedFinish();
             if (EmergencyAtHome) PlanFortSecurity();
         }

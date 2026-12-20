@@ -542,7 +542,7 @@ namespace OpenZ.Sim
                     if (TryFormationWithdrawal(threatened, threat))
                     {
                         if (world.UseAi2026FormationCommitment)
-                            formation.CommittedUntil = world.Time + ZAiOrders.CommitmentSeconds;
+                            formation.CommittedUntil = world.Time + ZAiOrders.FormationSeconds;
                         return;
                     }
                     formation.CollectiveWithdrawalBlocked = true;
@@ -577,7 +577,7 @@ namespace OpenZ.Sim
             if (formationOrders.Count > 0 && SendFormationOrders("Advance with the nearby group", objective: objective))
             {
                 if (world.UseAi2026FormationCommitment && objective != formation.Objective)
-                    formation.CommittedUntil = world.Time + ZAiOrders.CommitmentSeconds;
+                    formation.CommittedUntil = world.Time + ZAiOrders.FormationSeconds;
                 formation.Objective = objective;
             }
         }
@@ -614,7 +614,7 @@ namespace OpenZ.Sim
                 !formationOrders.Exists(pair => pair.Unit == m)) ||
                 !SendFormationOrders("Spread outside cannon fire before the next approach", objective: gun)) return false;
             formation.Objective = gun;
-            formation.CommittedUntil = world.Time + ZAiOrders.CommitmentSeconds;
+            formation.CommittedUntil = world.Time + ZAiOrders.FormationSeconds;
             return true;
         }
 

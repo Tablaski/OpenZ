@@ -279,7 +279,7 @@ namespace OpenZ.Sim
                     (!HasMountedFortTurret(fort) && !HasOperationalFortGun(fort)) ||
                     !fort.GetCreationMovePoint(out int gateX, out int gateY) ||
                     !sight.CanSee(gateX, gateY, mobile: true)) continue;
-                double deadline = Math.Min(ZAiOrders.CommitmentSeconds, fortResponseDeadline);
+                double deadline = Math.Min(ZAiOrders.AssaultHorizonSeconds, fortResponseDeadline);
                 if (!units.Exists(unit => unit.CanMove && !IsFortGuard(unit) &&
                     ZAiGeometry.DistanceSquared(unit, gateX, gateY) <=
                     Math.Pow(deadline * NaturalRushSpeed(unit) * ZConst.ROAD_SPEED + 24, 2))) continue;

@@ -971,6 +971,93 @@ namespace OpenZ.Sim
             return power;
         }
 
+        // Compare only like-for-like flag claims, once per tactical review.
+        readonly Dictionary<int, (int From, int To, int Review, bool Ready)> pendingSwitch = new();
+
+        bool CompareClaims(ZObject unit, ZObject from, ZObject to, double age)
+        {
+            if (from == null || to == null || from == to || !world.CanCaptureFlag(team, to) ||
+                !sight.CanSee(to.CenterX, to.CenterY) || !sight.CanSee(from.CenterX, from.CenterY) ||
+                assigned.ContainsKey(to.Id) || unit.AttackObject != null || unit.BehaviorDodging) return false;
+
+            double Utility(ZObject flag, out double time)
+            {
+                time = double.PositiveInfinity;
+                if (!CanReachTerritory(unit, flag, flag.CenterX, flag.CenterY, out double travel) ||
+                    !AssessTerritorialRoute(unit, flag, flag.CenterX, flag.CenterY, out _, out double pressure)) return 0;
+                time = Math.Max(travel, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time);
+                return CaptureObjectiveValue(flag, time) / ((1 + .14 * time) * (1 + pressure));
+            }
+
+            double current = Utility(from, out double left);
+            if (left <= 2 || current <= 0) return false;
+            double gain = age < 10 ? 1.40 : age < 20 ? 1.20 : 1.10;
+            if (Utility(to, out _) < current * gain) return false;
+            pendingSwitch.TryGetValue(unit.Id, out var prior);
+            if (prior.Review == flagReview)
+                return prior.From == from.Id && prior.To == to.Id && prior.Ready;
+            bool ready = prior.Review == flagReview - 1 && prior.From == from.Id && prior.To == to.Id;
+            pendingSwitch[unit.Id] = (from.Id, to.Id, flagReview, ready);
+            return ready;
+        }
+
+        void ReviewTimeCriticalCaptures()
+        {
+            if (!world.UseAi2026MissionContinuity || level != ZBotDifficulty.Zod || EmergencyAtHome) return;
+            foreach (var flag in world.Flags)
+            {
+                if (flag.Owner == Team.Neutral || world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) ||
+                    !sight.CanSee(flag.CenterX, flag.CenterY)) continue;
+                double deadline = double.PositiveInfinity;
+                foreach (var f in flag.LinkedObjects)
+                {
+                    if (f.Type != "vehicle_factory" || f.Owner != flag.Owner || !f.Building || f.Destroyed ||
+                        !sight.CanSee(f.CenterX, f.CenterY, false) || f.CurUnit is not
+                        ("light" or "medium" or "heavy" or "missile_launcher" or ZMTank.Type)) continue;
+                    double left = f.ProductionTimeLeft;
+                    if (left > 0 && left <= 10) deadline = Math.Min(deadline, left);
+                }
+                if (!double.IsFinite(deadline)) continue;
+                double hold = world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time;
+                deadline = Math.Min(deadline, fortResponseDeadline);
+                if (hold >= deadline) continue;
+                bool covered = false;
+                foreach (var u in units)
+                {
+                    if (!GoingToFlag(u, flag) || u.Stunned || u.BehaviorDodging) continue;
+                    double travel = SalvageTravel(u, flag.CenterX, flag.CenterY, boarding: true, before: deadline);
+                    if (travel < deadline && CanCompleteFlagRun(u, flag, travel))
+                    {
+                        covered = true;
+                        break;
+                    }
+                }
+                if (covered) continue;
+                ZObject best = null;
+                double bestTime = deadline;
+                foreach (var unit in units)
+                {
+                    if (!CanPlanUnit(unit) || GoingToFlag(unit, flag) || HasMissionOtherThanCombat(unit) ||
+                        unit == fortReserve || IsFortGuard(unit) || InEngagedFormation(unit) || unit.AttackObject != null ||
+                        WithdrawalInProgress(unit) || HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) ||
+                        ProtectOpeningEquipment(unit) || unit == sortieCrew || unit == bridgeCutUnit) continue;
+                    var prior = orders.FlagClaim(unit);
+                    if (prior != null && ZAiGeometry.DistanceSquared(unit, prior.CenterX, prior.CenterY) < 48 * 48) continue;
+                    double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: bestTime);
+                    if (travel >= bestTime || !CanCompleteFlagRun(unit, flag, travel)) continue;
+                    bestTime = travel;
+                    best = unit;
+                }
+                if (best != null)
+                {
+                    var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+                    order.refId = flag.Id;
+                    orders.Send(best, order, urgent: true, reason: "Reach a factory before the assigned runner misses production",
+                        productionDeadline: true);
+                }
+            }
+        }
+
         bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel, bool routeChecked = false,
             bool requireClearWin = false)
         {

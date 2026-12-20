@@ -833,6 +833,7 @@ namespace OpenZ.Multiplayer
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool turretRuleChanged = previous.ReplaceFortTurrets != rules.ReplaceFortTurrets;
+            bool planningChanged = previous.PlanningSeconds != rules.PlanningSeconds;
             bool balancingChanged = previous.PlayerBalancingEnabled != rules.PlayerBalancingEnabled;
             localSkirmish.SetRules(LocalSkirmishHost, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
@@ -840,7 +841,8 @@ namespace OpenZ.Multiplayer
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey, rules.HowitzerUnprecision);
             if (balancingChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishPlayerBalancingKey, rules.PlayerBalancingEnabled ? 1 : 0);
-            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged || balancingChanged) PlayerPrefs.Save();
+            if (planningChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishOpeningOrdersKey, rules.PlanningSeconds);
+            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged || balancingChanged || planningChanged) PlayerPrefs.Save();
             dirty = true;
         }
 

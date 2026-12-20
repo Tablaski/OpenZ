@@ -73,6 +73,7 @@ namespace OpenZ.Multiplayer
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool turretRuleChanged = previous.ReplaceFortTurrets != rules.ReplaceFortTurrets;
+            bool planningChanged = previous.PlanningSeconds != rules.PlanningSeconds;
             bool balancingChanged = previous.PlayerBalancingEnabled != rules.PlayerBalancingEnabled;
             room.SetRules(RoomHostId, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
@@ -80,7 +81,8 @@ namespace OpenZ.Multiplayer
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey, rules.HowitzerUnprecision);
             if (balancingChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedPlayerBalancingKey, rules.PlayerBalancingEnabled ? 1 : 0);
-            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged || balancingChanged) PlayerPrefs.Save();
+            if (planningChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedOpeningOrdersKey, rules.PlanningSeconds);
+            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged || balancingChanged || planningChanged) PlayerPrefs.Save();
             PublishRoom();
         }
 
@@ -182,9 +184,10 @@ namespace OpenZ.Multiplayer
             rules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.HostedOpenZFortDefenseKey);
             rules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.HostedReplaceFortTurretsKey, 0) != 0;
             rules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey);
+            rules.PlanningSeconds = OzBattleOptions.ReadOpeningOrders(OzBattleOptions.HostedOpeningOrdersKey);
             rules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.HostedPlayerBalancingKey, 1) != 0;
             if (rules.DisableMoveSpeed1996 || rules.OpenZFortDefense || rules.ReplaceFortTurrets ||
-                rules.HowitzerUnprecision != HowitzerSpread.Off || rules.PlayerBalancingEnabled)
+                rules.HowitzerUnprecision != HowitzerSpread.Off || rules.PlayerBalancingEnabled || rules.PlanningSeconds != 0)
                 room.SetRules(RoomHostId, rules);
             FillRoomBots();
             RefreshRoomCompatibility();

@@ -159,6 +159,7 @@ namespace OpenZ.Replay
     {
         public DebugScreenshot[] screenshots;
         public string recordingId;
+        public string playerId;
         public int schema = 4, seat, droppedEntries;
         public string id, utc, match, version, build, commit, builtUtc, buildGuid, map, mapHash, seed, mode, role, description;
         public bool buildDirty;

@@ -6,6 +6,12 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try T
 
 AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.6.45 (20 Dec 2026)
+
+- Solo + Multiplayer — Opening Orders defaults to the full planning period for new choices. Skirmish and hosted games remember their own setting.
+- Solo + Multiplayer — AI 2026 improves flag assignments around imminent factory production and attempts to avoid grenades falling from destroyed crates.
+- Game Analysis — Recordings include a local player identifier to help distinguish recording seats during review.
+
 ## OpenZ-VK 1.6.44 (19 Dec 2026)
 
 - Replay Games — Open Analysis to review a full tactical recording, export it as a standalone HTML replay, and import optional AI commentary.

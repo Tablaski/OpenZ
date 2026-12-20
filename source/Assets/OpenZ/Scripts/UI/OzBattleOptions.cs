@@ -88,9 +88,14 @@ namespace OpenZ
             set { PlayerPrefs.SetInt(MoveSpeed1996Key, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
+        internal const string SkirmishOpeningOrdersKey = "oz_vk_skirmish_opening_orders", HostedOpeningOrdersKey = "oz_vk_hosted_opening_orders";
+
+        internal static int ReadOpeningOrders(string key) =>
+            Mathf.Clamp(PlayerPrefs.GetInt(key, DuelRules.MaxPlanningSeconds), 0, DuelRules.MaxPlanningSeconds);
+
         internal static int SoloOpeningOrders
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(SoloOpeningOrdersKey), 0, DuelRules.MaxPlanningSeconds);
+            get => ReadOpeningOrders(SoloOpeningOrdersKey);
             set { PlayerPrefs.SetInt(SoloOpeningOrdersKey, Mathf.Clamp(value, 0, DuelRules.MaxPlanningSeconds)); PlayerPrefs.Save(); }
         }
 

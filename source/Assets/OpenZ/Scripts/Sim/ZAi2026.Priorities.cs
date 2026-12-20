@@ -2,6 +2,9 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
+        // Per controller so the previous policy can play the same opponent in either seat.
+        internal bool GradedContinuity { get; set; } = true;
+
         void PlanUnitOrders()
         {
             bool afterOpening = AfterOpening;
@@ -12,12 +15,15 @@ namespace OpenZ.Sim
             ReviewSupportedWithdrawals();
             if (afterOpening) ReviewCommittedAssaults();
             TakeImmediateFortOpening();
+            if (GradedContinuity && level == ZBotDifficulty.Zod) orders.CompareClaims ??= CompareClaims;
             PlanFortRush();
+            if (world.UseAi2026GrenadeTactics) ReviewFallingGrenades();
             if (!EmergencyAtHome) ClearBlockedFlagApproaches();
             ReviewCommittedFormationAttacks();
             PlanStrategicBridgeCut();
             if (standingFortReserve) OrderFortReserve();
             ReviewInterceptableObjectiveRoutes();
+            if (GradedContinuity) ReviewTimeCriticalCaptures();
 
             ReviewActiveHitAndRun();
             if (afterOpening) PlanMiddleGamePriorities();

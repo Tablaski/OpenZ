@@ -602,12 +602,40 @@ namespace OpenZ.Replay
             };
         }
 
+        // A random local profile identifies only the recording seat. Names stay in the review tool.
+        internal static string RecordingPlayerId(string directory)
+        {
+            try
+            {
+                Directory.CreateDirectory(directory);
+                string path = Path.Combine(directory, "recording-player.id");
+                using var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                if (file.Length != 0)
+                {
+                    if (file.Length > 64) return null;
+                    using var reader = new StreamReader(file);
+                    return Guid.TryParseExact(reader.ReadToEnd().Trim(), "N", out var id) && id != Guid.Empty
+                        ? id.ToString("N") : null;
+                }
+                string created = Guid.NewGuid().ToString("N");
+                using var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false));
+                writer.Write(created);
+                return created;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         internal static DebugCapture BeginCapture(ZGame game, bool companion = false, bool review = true)
         {
             var world = game.World;
             var report = new DebugReport {
                 id = Guid.NewGuid().ToString("N"), utc = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
                 map = game.level, seat = (int)game.player, firstTick = world.TickIndex,
+                playerId = game.player == Team.Neutral ? null :
+                    RecordingPlayerId(Path.Combine(Application.persistentDataPath, "OpenZ-VK")),
                 mode = DuelRuntime.Active ? "Multiplayer / " + DuelRuntime.I.DebugTransport : world.Map.skirmish ? "Skirmish" : "Solo",
                 role = companion ? "Host companion" : DuelRuntime.Active ? DuelRuntime.I.IsHost ? "Host" : "Guest" : "Local",
                 match = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null

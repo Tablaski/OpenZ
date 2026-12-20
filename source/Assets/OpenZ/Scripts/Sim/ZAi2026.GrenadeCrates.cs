@@ -9,7 +9,105 @@ namespace OpenZ.Sim
         const int CrateRouteRadius = 104;
         readonly List<ZObject> observedCrates = new();
         readonly Dictionary<int, (ZWaypoint Post, double Until)> crateDetours = new();
+        readonly List<ZMissile> fallingGrenades = new();
+        readonly Dictionary<int, (ZWaypoint Post, double Until)> falloutDetours = new();
         double nextCrateAttack;
+
+        // A destroyed crate leaves the map several seconds before its grenades land.
+        // Check the actual landing times, including the time spent at the end of a route.
+        void ReviewFallingGrenades()
+        {
+            fallingGrenades.Clear();
+            Collect(world.PendingMissiles);
+            Collect(world.QueuedMissiles);
+            if (fallingGrenades.Count == 0)
+            {
+                if (falloutDetours.Count > 0) falloutDetours.Clear();
+                return;
+            }
+            foreach (var unit in units)
+            {
+                if (!unit.CanMove || unit.Stunned || unit.BehaviorDodging || orders.IsReserved(unit.Id) ||
+                    !unit.CanOverwriteWP()) continue;
+                var order = unit.Waypoints.Count == 0 ? ZWaypoint.Cleared : unit.Waypoints[0];
+                if (order.mode is not (WpMode.None or WpMode.Move or WpMode.Attack or WpMode.PickupGrenades) ||
+                    world.Get(order.refId)?.IsFort == true) continue;
+                if (falloutDetours.TryGetValue(unit.Id, out var detour))
+                {
+                    if (world.Time < detour.Until && order.mode == WpMode.Move && order.refId < 0 &&
+                        order.x == detour.Post.x && order.y == detour.Post.y &&
+                        ThreatAlongMove(unit, order.x, order.y, considerLethalRisk: true) == null)
+                    {
+                        orders.Reserve(unit.Id);
+                        continue;
+                    }
+                    falloutDetours.Remove(unit.Id);
+                }
+                double until = world.Time;
+                double speed = NaturalRushSpeed(unit) * ZConst.ROAD_SPEED;
+                foreach (var shot in fallingGrenades)
+                {
+                    double reach = shot.radius + (shot.explodeTime - world.Time) * speed;
+                    if (ZAiGeometry.DistanceSquared(unit, shot.x, shot.y) <= reach * reach)
+                        until = Math.Max(until, shot.explodeTime);
+                }
+                if (until <= world.Time) continue;
+                int x = order.mode == WpMode.None ? unit.CenterX : order.x;
+                int y = order.mode == WpMode.None ? unit.CenterY : order.y;
+                if (order.mode == WpMode.Attack && world.Get(order.refId) is ZObject target)
+                    (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
+                var route = ObjectiveExposureRoute(unit, x, y);
+                if (route == null) continue;
+                double risk = FalloutDamage(route);
+                if (risk <= 0) continue;
+                double best = risk, bestTime = double.PositiveInfinity;
+                var post = ZWaypoint.Cleared;
+                for (int step = 0; step < 8; step++)
+                {
+                    double angle = step * Math.PI / 4;
+                    int px = unit.CenterX + (int)Math.Round(64 * Math.Cos(angle));
+                    int py = unit.CenterY + (int)Math.Round(64 * Math.Sin(angle));
+                    var escape = ObjectiveExposureRoute(unit, px, py);
+                    if (escape == null) continue;
+                    double eta = escape[^1].Time, damage = FalloutDamage(escape);
+                    if (damage >= risk || damage > best || !CanStageWithCover(unit, px, py, eta) ||
+                        ExposedCrateOnRoute(unit, escape, eta + .5) != null) continue;
+                    double fire = RouteDamage(unit, px, py, eta);
+                    if (fire >= unit.Health * .4 || damage + fire >= risk || damage + fire > best ||
+                        damage + fire == best && eta >= bestTime) continue;
+                    post = ZWaypoint.Move(px, py);
+                    best = damage + fire;
+                    bestTime = eta;
+                }
+                if (double.IsFinite(bestTime) && orders.SendDetour(unit, post, true, "Avoid falling crate grenades"))
+                    falloutDetours[unit.Id] = (post, until);
+            }
+
+            void Collect(IReadOnlyList<ZMissile> shots)
+            {
+                foreach (var shot in shots)
+                    if (shot.debris && shot.explodeTime >= world.Time && shot.radius > 0 && shot.damage > 0 &&
+                        world.GetAny(shot.attackerId)?.Type == "grenades" && sight.CanSee(shot.x, shot.y))
+                        fallingGrenades.Add(shot);
+            }
+        }
+
+        double FalloutDamage(List<(int X, int Y, double Time)> route)
+        {
+            double damage = 0;
+            foreach (var shot in fallingGrenades)
+            {
+                double time = shot.explodeTime - world.Time;
+                int i = 0;
+                while (i + 1 < route.Count && route[i + 1].Time <= time) i++;
+                var a = route[i];
+                var b = i + 1 < route.Count ? route[i + 1] : a;
+                double part = b.Time > a.Time ? (time - a.Time) / (b.Time - a.Time) : 0;
+                double dx = a.X + part * (b.X - a.X) - shot.x, dy = a.Y + part * (b.Y - a.Y) - shot.y;
+                damage += shot.damage * Math.Max(0, 1 - Math.Sqrt(dx * dx + dy * dy) / shot.radius);
+            }
+            return damage;
+        }
 
         void ReviewGrenadeCrates()
         {

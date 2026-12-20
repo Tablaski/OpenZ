@@ -14,7 +14,7 @@ namespace OpenZ.Sim
         void CommitFormationCombat(NearbyFormation formation, ZObject target)
         {
             if (!world.UseAi2026FormationCommitment) return;
-            if (formation.CombatTarget == null) formation.CommittedUntil = world.Time + ZAiOrders.CommitmentSeconds;
+            if (formation.CombatTarget == null) formation.CommittedUntil = world.Time + ZAiOrders.FormationSeconds;
             formation.CombatTarget = target;
             formation.CombatQuietAt = world.Time + FormationContactGrace;
         }
@@ -277,7 +277,7 @@ namespace OpenZ.Sim
                 !attack.FormationVolleyStarted && world.Time >= attack.Deadline &&
                 !attack.Lanes.Exists(l => BelongsToAttack(l.Unit) &&
                     (l.Unit.WithinAttackRadius(target) || UnderActiveFire(l.Unit))) ||
-                world.Time >= attack.StartedAt + ZAiOrders.CommitmentSeconds) return false;
+                world.Time >= attack.StartedAt + ZAiOrders.FormationSeconds) return false;
 
             if (attack.FormationVolleyStarted && attack.Lanes.TrueForAll(lane =>
                 !BelongsToAttack(lane.Unit) || !lane.Unit.CanAttackObject(target) ||

@@ -307,6 +307,8 @@ namespace OpenZ.Multiplayer
                     stored.HowitzerUnprecision = DuelRules.RestoreHowitzerSpread((int)stored.HowitzerUnprecision);
                     stored.Map = OzAiMapCatalog.RestoreSelection(stored.Map);
                     var saved = stored.ReadRules();
+                    if (!last.Contains("\"PlanningSeconds\":"))
+                        saved.PlanningSeconds = DuelRules.MaxPlanningSeconds;
                     if (!last.Contains("\"PlayerBalancingEnabled\":"))
                         saved.PlayerBalancingEnabled = true;
                     // Versions with the two-state cannon rule persisted it with the opposite polarity.
@@ -331,7 +333,9 @@ namespace OpenZ.Multiplayer
                 }
                 catch (Exception error) { Debug.LogWarning("[OpenZ Duel] Could not restore owned match rules: " + error.Message); }
             }
-            return Defaults("L02");
+            var defaults = Defaults("L02");
+            defaults.PlanningSeconds = DuelRules.MaxPlanningSeconds;
+            return defaults;
         }
         void SaveHostedRules()
         {

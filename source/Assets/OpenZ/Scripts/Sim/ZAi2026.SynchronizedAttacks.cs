@@ -5,7 +5,7 @@ namespace OpenZ.Sim
 {
     internal sealed partial class ZAi2026
     {
-        double GroupAttackHorizon => level == ZBotDifficulty.Zod ? ZAiOrders.CommitmentSeconds : 8;
+        double GroupAttackHorizon => level == ZBotDifficulty.Zod ? ZAiOrders.SynchronizedAttackSeconds : 8;
         const double InterceptionWaitLimit = 3;
         const double GroupForecastStep = .2;
         double[] groupImpacts = Array.Empty<double>();

@@ -31,7 +31,11 @@ namespace OpenZ.Sim
         readonly Dictionary<int, ZWaypoint> detours = new();
         double nextCleanup;
 
+        // Individual inertia must not shorten preparation or coordination windows.
         internal const double CommitmentSeconds = 20;
+        internal const double FormationSeconds = 20;
+        internal const double SynchronizedAttackSeconds = 20;
+        internal const double AssaultHorizonSeconds = 20;
 
         struct Mission
         {
@@ -215,10 +219,11 @@ namespace OpenZ.Sim
 
         internal bool Send(ZObject unit, ZWaypoint wp, bool urgent = false, [CallerMemberName] string reason = "",
             bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
-            bool synchronizedInterception = false)
+            bool synchronizedInterception = false, bool productionDeadline = false)
         {
             if (!Apply(unit, wp, urgent, reason, suicide: suicide, objective: objective, guard: guard,
-                priorityCapture: priorityCapture, synchronizedInterception: synchronizedInterception)) return false;
+                priorityCapture: priorityCapture, synchronizedInterception: synchronizedInterception,
+                productionDeadline: productionDeadline)) return false;
             Record();
             return true;
         }
@@ -316,7 +321,7 @@ namespace OpenZ.Sim
         bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason, bool replaceReservation = false,
             bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
             bool withdrawal = false, bool validateOnly = false, bool formationOrder = false, bool synchronizedInterception = false,
-            bool formationException = false, bool combatMove = false, bool escapeConfirmed = false)
+            bool formationException = false, bool combatMove = false, bool escapeConfirmed = false, bool productionDeadline = false)
         {
             if (!CanReplaceWaypoint(unit, replaceReservation))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
@@ -330,7 +335,7 @@ namespace OpenZ.Sim
                 unit.Waypoints.Count == 1 && unit.Waypoints[0].mode == WpMode.Enter;
             if (!CanChangeMission(unit, wp, objective, fortInterception || replaceRoutineBoarding || formationOrder ||
                 withdrawal && escapeConfirmed ||
-                urgent && wp.mode == WpMode.EnterFort))
+                urgent && wp.mode == WpMode.EnterFort, productionDeadline))
                 return TraceOrder(unit, wp, reason, "Keep the committed mission");
             if (wp.mode == WpMode.Attack && world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off &&
                 world.Get(wp.refId)?.Type == "radar")
@@ -384,7 +389,17 @@ namespace OpenZ.Sim
             unit.PS.Arrivals > post.Arrivals && Math.Abs(post.X - wp.x) <= 16 && Math.Abs(post.Y - wp.y) <= 16 &&
             lastWaypoint.TryGetValue(unit.Id, out var last) && world.Time - last.At < 2;
 
-        internal bool CanConsiderNewMission(ZObject unit) => CanChangeMission(unit);
+        internal Func<ZObject, ZObject, ZObject, double, bool> CompareClaims;
+
+        bool ComparableClaims(Mission mission, ZWaypoint? next) =>
+            !mission.Guard && mission.Objective == null && mission.Order.mode == WpMode.Move && next.HasValue &&
+            next.Value.mode == WpMode.Move && world.Get(mission.Order.refId)?.Type == "flag" &&
+            world.Get(next.Value.refId)?.Type == "flag";
+
+        internal bool CanConsiderNewMission(ZObject unit) =>
+            CompareClaims != null && missions.TryGetValue(unit.Id, out var current) && !current.Suicide &&
+            world.Time - current.Started >= 5 && current.Order.mode == WpMode.Move && world.Get(current.Order.refId)?.Type == "flag" ||
+            CanChangeMission(unit);
 
         internal bool CanConsiderLocalCapture(ZObject unit, ZObject flag) =>
             CanReplaceWaypoint(unit) && (unit.Waypoints.Count == 0 || !OnOrderCooldown(unit)) &&
@@ -394,21 +409,25 @@ namespace OpenZ.Sim
             lastWaypoint.TryGetValue(unit.Id, out var last) && world.Time - last.At < tuning.OrderCooldown;
 
         bool CanChangeMission(ZObject unit, ZWaypoint? next = null, ZObject objective = null,
-            bool fortInterception = false)
+            bool fortInterception = false, bool productionDeadline = false)
         {
             if (!world.UseAi2026MissionContinuity || !missions.TryGetValue(unit.Id, out var mission) ||
                 !MissionActive(unit, mission) || next.HasValue && SameMission(mission, next.Value, objective))
                 return true;
             if (mission.Suicide) return false;
             if (fortInterception || mission.Formation) return true;
-            if (world.Time - mission.Started + 1e-6 >= CommitmentSeconds) return true;
+            double age = world.Time - mission.Started + 1e-6;
+            if (productionDeadline && mission.Order.mode == WpMode.Move && mission.Objective == null && !mission.Guard) return true;
+            if (age >= CommitmentSeconds && !(CompareClaims != null && ComparableClaims(mission, next))) return true;
             if (ReadThreats(unit) && !mission.UnderFire) return true;
             // Alternating sightings can otherwise make A and B look new on every review.
             // Fresh fire, a verified escape and an invalid assignment still take precedence.
-            if (next.HasValue && mission.ReplacedGoal is { } prior && Goal(next.Value, objective) == prior)
-                return false;
+            if (next.HasValue && mission.ReplacedGoal is { } prior && Goal(next.Value, objective) == prior &&
+                (CompareClaims == null || age < 10)) return false;
             foreach (int enemy in currentThreats)
                 if (Array.IndexOf(mission.Threats, enemy) < 0) return true;
+            if (CompareClaims != null && age >= 5 && ComparableClaims(mission, next))
+                return CompareClaims(unit, world.Get(mission.Order.refId), world.Get(next.Value.refId), age);
             return false;
         }
 

@@ -247,14 +247,24 @@ namespace OpenZ.Multiplayer
                 else findState.invitations.Remove(invitation);
             }
             foreach (var message in findState.messages.Where(message => !oldMessages.Contains(message.id)).ToArray())
-                if (!SendFindOnline(message.to, FindPacket("message", message.id, text: message.text))) findState.messages.Remove(message);
+            {
+                if (message.group == null)
+                {
+                    if (!SendFindOnline(message.to, FindPacket("message", message.id, text: message.text))) findState.messages.Remove(message);
+                    continue;
+                }
+                var packet = FindPacket("group-message", message.id, message.group, message.text);
+                bool sent = false;
+                foreach (string peer in message.audience) sent |= SendFindOnline(peer, packet);
+                if (!sent) findState.messages.Remove(message);
+            }
             findOnlineDirty = true;
             ApplyFindDirectory(findState, notify, findState);
         }
 
         bool SendFindOnline(string target, FindPlayersPacket packet, bool report = true)
         {
-            if ((packet.type is "invite" or "message") &&
+            if ((packet.type is "invite" or "message" or "group-message") &&
                 (R.InMatch || findState.players.Any(player => player.id == target && player.InMatch))) return false;
             var result = findOnlineMessages.Send(target, packet);
             if (result == Result.Success) return true;
@@ -264,7 +274,7 @@ namespace OpenZ.Multiplayer
 
         void ReceiveFindOnline(string sender, FindPlayersPacket packet)
         {
-            if (packet.compatibility != findCompatibility || R.InMatch && (packet.type is "invite" or "message")) return;
+            if (packet.compatibility != findCompatibility || R.InMatch && (packet.type is "invite" or "message" or "group-message")) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (!findPacketLimits.TryGetValue(sender, out var rate) || now - rate.start >= 5) rate = (now, 0);
             if (rate.count >= 12) return;
@@ -273,13 +283,19 @@ namespace OpenZ.Multiplayer
             var invitation = findState.invitations.FirstOrDefault(entry => entry.id == packet.id);
             switch (packet.type)
             {
+                case "group-message":
                 case "message":
+                    bool collective = packet.type == "group-message";
+                    if (collective && (packet.batch != FindGroupLeader() || !FindGroup().Contains(sender))) return;
                     if (!FindTracksAlerts || !Guid.TryParseExact(packet.id, "N", out _) ||
                         findState.messages.Any(message => message.from == sender && message.id == packet.id)) return;
                     string messageText = FindPlayersText.Clean(packet.text, 160);
                     if (messageText.Length == 0) return;
-                    findState.messages.Add(new FindMessage { id = packet.id, from = sender, to = findId, text = messageText,
-                        read = page == Page.FindPlayers && findChatTarget == sender, until = FindPlayersDirectory.Expires(30) });
+                    findState.messages.Add(new FindMessage { id = packet.id, from = sender, senderName = FindName(sender), text = messageText,
+                        to = collective ? null : findId, group = collective ? packet.batch : null,
+                        read = !collective && page == Page.FindPlayers && !findGames && findDialog == FindDialog.None &&
+                            findChatGroup == null && (findChatTarget == null || findChatTarget == sender),
+                        audience = collective ? new[] { findId } : null, until = FindPlayersDirectory.Expires(30) });
                     if (findState.messages.Count > 250) findState.messages.RemoveAt(0);
                     break;
                 case "invite":

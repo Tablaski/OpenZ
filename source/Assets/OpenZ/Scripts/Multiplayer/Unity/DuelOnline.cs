@@ -20,7 +20,18 @@ namespace OpenZ.Multiplayer
                 string configured = Environment.GetEnvironmentVariable("OPENZ_DUEL_SERVICE_URL");
                 if (TryServiceUri(configured, out _)) return configured;
                 string saved = PlayerPrefs.GetString("oz_duel_service", "");
-                return TryServiceUri(saved, out _) ? saved : LoadDefault().ServiceUrl;
+                if (!TryServiceUri(saved, out var previous)) return LoadDefault().ServiceUrl;
+                // Earlier builds persisted the old default. Only migrate within the same Workers account.
+                if (previous.Scheme == "https" && previous.IsDefaultPort && previous.AbsolutePath == "/" &&
+                    previous.Host.StartsWith("openz-duel.", StringComparison.Ordinal) &&
+                    previous.Host.EndsWith(".workers.dev", StringComparison.Ordinal))
+                {
+                    string bundled = LoadDefault().ServiceUrl;
+                    if (TryServiceUri(bundled, out var current) && current.Scheme == "https" &&
+                        current.Host.Substring(current.Host.IndexOf('.') + 1) == previous.Host.Substring("openz-duel.".Length))
+                        return bundled;
+                }
+                return saved;
             }
         }
 
@@ -125,7 +136,7 @@ namespace OpenZ.Multiplayer
                     if (!response.IsSuccessStatusCode)
                     {
                         if (creatingPrivate && response.StatusCode == System.Net.HttpStatusCode.NotFound)
-                            throw new IOException("The invitation service needs the latest private lobby update.");
+                            throw new IOException("Private lobby creation is unavailable on this invitation service (404).");
                         string message = "Invitation service is unavailable (" + (int)response.StatusCode + "). Please try again.";
                         try { message = JsonUtility.FromJson<DuelRoomResponse>(text)?.error ?? message; } catch (ArgumentException) { }
                         throw new IOException(message);

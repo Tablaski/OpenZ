@@ -35,8 +35,20 @@ namespace OpenZ.Multiplayer
     [Serializable] internal sealed class FindMessage
     {
         public string id, from, to, text;
+        public string senderName, recipientName, group;
+        public string[] audience;
         public bool read;
         public long until;
+
+        internal string Peer(string self) => from == self ? to : to == self ? from : null;
+
+        internal bool Visible(string self, string target, string leader)
+        {
+            if (leader != null)
+                return group == leader && (from == self || audience != null && audience.Contains(self));
+            string peer = Peer(self);
+            return string.IsNullOrEmpty(group) && peer != null && (target == null || peer == target);
+        }
     }
 
     internal static class FindPlayersText

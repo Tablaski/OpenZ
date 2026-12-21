@@ -28,7 +28,7 @@ namespace OpenZ.Multiplayer
         FindPlayersState findState = new();
         string findCompatibility, findDraft, findChatDraft = "", findChatTarget, findBatch, findAutoBatch;
         string findIncoming, findWaiting, findBanner, findGameTarget, findHostLink, findLegacyDraft = "";
-        string findLastActivity;
+        string findLastActivity, findChatGroup;
         bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff, findHostByLink;
         string findJoinedHost;
         int findMode, findModeDraft, findAlerts, findToast = -1;
@@ -90,13 +90,14 @@ namespace OpenZ.Multiplayer
         IEnumerable<FindPlayer> FindVisiblePlayers => findState.players.Where(player => player.id != findId &&
             (player.available || player.InMatch) && player.compatibility == findCompatibility);
         IEnumerable<FindGame> FindVisibleGames => findState.VisibleGames(findId, findCompatibility);
-        List<string> FindGroup()
+        List<string> FindGroup(FindPlayersState state = null)
         {
-            string lead = FindGroupLeader();
-            return new[] { lead }.Concat(findState.Accepted(lead).Where(invitation => invitation.from == lead)
+            state ??= findState;
+            string lead = FindGroupLeader(state);
+            return new[] { lead }.Concat(state.Accepted(lead).Where(invitation => invitation.from == lead)
                 .Select(invitation => invitation.to)).Concat(FindRemoteGroup(lead)).Distinct().Take(8).ToList();
         }
-        string FindGroupLeader() => findState.Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
+        string FindGroupLeader(FindPlayersState state = null) => (state ?? findState).Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
 
         void InitializeFindPlayers()
         {
@@ -129,6 +130,8 @@ namespace OpenZ.Multiplayer
             if (!findEnabled && !afterDisconnect) { ShowConnect(); return; }
             if (page != Page.FindPlayers && page != Page.PvP) findReturnPage = page;
             if (FindBattlefield) { HoldFindGame(); findParked = true; }
+            findChatGroup = findChatTarget = null;
+            findChatDraft = "";
             page = Page.FindPlayers;
             if (findMode == 2) SetFindAvailable(true);
             findDialog = afterDisconnect || PlayerPrefs.HasKey(FindPlayersModePreference) || FindPreviewFlag ? FindDialog.None : FindDialog.Welcome;
@@ -543,29 +546,54 @@ namespace OpenZ.Multiplayer
             dirty = true;
         }
 
-        void OpenFindChat(string target)
+        void OpenFindChat(string target, string group = null)
         {
+            if (findChatTarget == target && findChatGroup == group) return;
             findChatTarget = target;
+            findChatGroup = group;
             findChatDraft = "";
+            dirty = true;
+        }
+
+        void MarkFindChatRead()
+        {
+            if (findDialog != FindDialog.None || findChatGroup != null) return;
+            bool Unread(FindMessage m) => !m.read && m.to == findId && m.Visible(findId, findChatTarget, null);
+            if (!findState.messages.Any(Unread)) return;
             UpdateFindDirectory(state =>
             {
-                foreach (var message in state.messages.Where(message => message.from == target && message.to == findId)) message.read = true;
-            });
-            dirty = true;
+                foreach (var message in state.messages.Where(Unread)) message.read = true;
+            }, notify: false);
         }
 
         void SendFindMessage()
         {
-            if (R.InMatch) return;
+            if (R.InMatch || findChatTarget == null && findChatGroup == null || FindOnlineConfigured && !findAvailable) return;
             string text = FindPlayersText.Clean(findChatDraft, 160);
             if (text.Length == 0) return;
+            string id = Guid.NewGuid().ToString("N");
             UpdateFindDirectory(state =>
             {
-                if (!state.Compatible(findChatTarget, findCompatibility) || FindChatTargetBusy(state)) return;
-                state.messages.Add(new FindMessage { id = Guid.NewGuid().ToString("N"), from = findId, to = findChatTarget, text = text, until = FindPlayersDirectory.Expires(30) });
+                var message = new FindMessage { id = id, from = findId, senderName = name, text = text,
+                    until = FindPlayersDirectory.Expires(30) };
+                if (findChatGroup != null)
+                {
+                    if (FindGroupLeader(state) != findChatGroup) return;
+                    message.group = findChatGroup;
+                    message.audience = FindGroup(state).Where(peer => peer != findId &&
+                        !state.players.Any(p => p.id == peer && p.InMatch)).ToArray();
+                    if (message.audience.Length == 0) return;
+                }
+                else
+                {
+                    if (!state.Compatible(findChatTarget, findCompatibility) || FindChatTargetBusy(state)) return;
+                    message.to = findChatTarget;
+                    message.recipientName = FindName(findChatTarget);
+                }
+                state.messages.Add(message);
                 if (state.messages.Count > 250) state.messages.RemoveAt(0);
             });
-            findChatDraft = "";
+            if (findState.messages.Any(m => m.id == id)) findChatDraft = "";
             dirty = true;
         }
 

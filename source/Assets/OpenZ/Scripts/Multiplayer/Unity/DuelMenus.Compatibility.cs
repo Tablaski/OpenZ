@@ -105,7 +105,7 @@ namespace OpenZ.Multiplayer
         void DrawUnavailableOnlineMap()
         {
             Label(root, "This build needs a different battlefield. Ask the host to choose a shared map.", 60, 200, 1250, 24, OzUi.Amber);
-            Button(root, "LEAVE LOBBY", 60, 998, 216, Leave);
+            Button(root, "LEAVE LOBBY", 60, 998, 216, LeaveLobby);
             DrawAutomaticUpdatePrompt();
         }
     }

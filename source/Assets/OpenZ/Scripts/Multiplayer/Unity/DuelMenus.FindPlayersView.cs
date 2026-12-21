@@ -13,6 +13,7 @@ namespace OpenZ.Multiplayer
     {
         static readonly Color32 FindQuiet = new(160, 164, 154, 255);
         const string FindPublicLobbyHelp = "Compatible players can find and join this lobby from Public Games.";
+        const string FindChatHelp = "All DMs includes sent and received messages. Click a name or a message to chat privately. Group sends only to accepted members.";
         const string FindGhostHelp = "Watch the match without taking a player seat.";
         const string FindWaitHelp = "Stay available and keep game alerts on to get a seat alert. Join when ready.";
         const string FindStopWaitingHelp = "Stop waiting for a seat in this game.";
@@ -109,7 +110,9 @@ namespace OpenZ.Multiplayer
                 bool selected = findSelected.Contains(player.id);
                 bool invited = reserved.Contains(player.id);
                 var row = FindRow(visible, i, 1102, 67, selected);
-                Label(row, player.name, 14, 19, 278, 23, OzUi.Ink);
+                var playerName = Hud.Label(row, "Player name", player.name, 23, findChatTarget == player.id ? OzUi.Amber : OzUi.Ink)
+                    .At(14, 33, OzH.L, true, 278);
+                MakeChatLink(playerName, player.id, hint);
                 Label(row, player.activity, 301, 22, 221, 19, OzUi.Ink);
                 Label(row, player.build, 528, 22, 108, 19, OzUi.Ink);
                 if (FindOnlineConfigured)
@@ -124,8 +127,9 @@ namespace OpenZ.Multiplayer
                     () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, inviteSlots); },
                     enabled: selected || invited || player.CanInvite && findSelected.Count < inviteSlots, height: 43);
                 if (invited) AddLobbyTip(selection, hint, "Cancel the invitation and release its reservation.");
-                Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
-                    enabled: !player.InMatch && (!FindOnlineConfigured || findAvailable), height: 43);
+                var messageButton = Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
+                    primary: findChatTarget == player.id, height: 43);
+                AddLobbyTip(messageButton, hint, FindChatHelp);
             }
             Label(left, findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots"),
                 28, height - 77, 560, 20, OzUi.Muted);
@@ -135,6 +139,10 @@ namespace OpenZ.Multiplayer
             float groupHeight = FindOnlineConfigured ? 350 : 296;
             var group = Panel("YOUR GROUP", 1228, top, 633, groupHeight);
             var members = FindGroup();
+            if (findChatGroup != null && (members.Count < 2 || findChatGroup != members[0])) OpenFindChat(null);
+            var groupChat = Button(group, "GROUP CHAT", 335, 12, 185, () => OpenFindChat(null, members[0]),
+                findChatGroup != null, members.Count > 1, height: 36);
+            AddLobbyTip(groupChat, hint, FindChatHelp);
             Label(group, members.Count + " / 8", 546, 20, 65, 17, OzUi.Muted);
             var outgoing = findState.invitations.Where(i => i.from == findId && i.response == 0).Select(i => i.to);
             var displayed = members.Concat(outgoing).Distinct().Take(8).ToArray();
@@ -143,8 +151,9 @@ namespace OpenZ.Multiplayer
             {
                 var player = displayed[i];
                 var row = FindRow(peopleBox, i, 585, 42, false);
-                Label(row, (player == findId ? name : FindName(player)) +
+                var member = Label(row, (player == findId ? name : FindName(player)) +
                     (player == findId ? " / You" : members.Contains(player) ? " / Accepted" : " / Pending"), 12, 10, 560, 18, OzUi.Ink);
+                if (player != findId) MakeChatLink(member, player, hint);
             }
             float lobbyButtonY = groupHeight - 64;
             if (FindOnlineConfigured)
@@ -165,38 +174,70 @@ namespace OpenZ.Multiplayer
 
             float dmTop = groupHeight + 14;
             float dmHeight = height - dmTop;
-            var dm = Panel(findChatTarget == null ? "DIRECT MESSAGES" : "DIRECT MESSAGE / " + FindName(findChatTarget).ToUpperInvariant(),
-                1228, top + dmTop, 633, dmHeight);
-            var conversation = findState.messages.Where(message => message.to == findId && message.from == findChatTarget ||
-                message.from == findId && message.to == findChatTarget).TakeLast(4).ToArray();
-            if (findChatTarget == null)
+            bool collective = findChatGroup != null, all = !collective && findChatTarget == null;
+            string PeerName(string id, string fallback) => findState.players.FirstOrDefault(p => p.id == id)?.name ?? fallback ?? "Player";
+            var conversation = findState.messages.Where(m => m.Visible(findId, findChatTarget, findChatGroup)).ToArray();
+            var last = conversation.LastOrDefault();
+            string title = all ? "ALL DIRECT MESSAGES" : collective ? "GROUP CHAT / " + members.Count :
+                "DM / " + PeerName(findChatTarget, last?.from == findId ? last?.recipientName : last?.senderName);
+            var dm = Panel("", 1228, top + dmTop, 633, dmHeight);
+            var header = Hud.Label(dm, "Chat context", title, 20, OzUi.Amber).At(24, 30, OzH.L, true, 316);
+            ClipReplayText(header);
+            header.graphic.raycastTarget = true;
+            AddLobbyTip(header.rectTransform, hint, FindChatHelp);
+            var inbox = Button(dm, "ALL DMs", 352, 12, 124, () => OpenFindChat(null), all, height: 36);
+            var groupFilter = Button(dm, "GROUP", 485, 12, 124, () => OpenFindChat(null, members[0]),
+                collective, members.Count > 1, height: 36);
+            AddLobbyTip(inbox, hint, FindChatHelp);
+            AddLobbyTip(groupFilter, hint, FindChatHelp);
+            MarkFindChatRead();
+            float logHeight = dmHeight - (all ? 84 : 136);
+            var log = Scroll(dm, 24, 63, 585, logHeight, false, logHeight);
+            if (conversation.Length == 0)
+                Label(log, all ? "Select a player to start a private chat." : collective ?
+                    "Only accepted group members receive these messages." : "No messages yet.", 12, 18, 555, 17, OzUi.Muted);
+            float messageTop = 7;
+            foreach (var message in conversation)
             {
-                var senders = findState.messages.Where(m => m.to == findId && findState.Compatible(m.from, findCompatibility))
-                    .OrderBy(m => m.read).Select(m => m.from).Distinct().Take(4).ToArray();
-                if (senders.Length == 0) Label(dm, "Choose Message next to a player to start a conversation.", 24, 74, 585, 18, OzUi.Muted).Body(24, 74, 585);
-                for (int i = 0; i < senders.Length; i++)
-                {
-                    string sender = senders[i];
-                    Button(dm, FindName(sender), 24, 66 + i * 48, 585, () => OpenFindChat(sender), height: 41);
-                }
-                return;
+                bool mine = message.from == findId;
+                string sender = mine ? (all ? "You to " + PeerName(message.to, message.recipientName) : "You") :
+                    PeerName(message.from, message.senderName);
+                // Directory messages expire 30 minutes after local creation or receipt.
+                long ticks = message.until - System.TimeSpan.TicksPerMinute * 30;
+                var sent = ticks > 0 && ticks <= System.DateTime.MaxValue.Ticks
+                    ? new System.DateTime(ticks, System.DateTimeKind.Utc).ToLocalTime() : System.DateTime.Now;
+                string line = DuelRuntime.ChatStamp(sent) + (sender + " : " + message.text).Replace('<', '‹').Replace('>', '›');
+                var entry = Hud.Label(log, "Message", line, 17, OzUi.Ink).Body(12, messageTop, 555);
+                float messageHeight = Mathf.Ceil(entry.preferredHeight);
+                entry.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, messageHeight);
+                if (all) MakeChatLink(entry, message.Peer(findId), hint);
+                messageTop += messageHeight + 8;
             }
-            float logHeight = dmHeight - 136;
-            var log = Scroll(dm, 24, 63, 585, logHeight, false, Math.Max(logHeight, conversation.Length * 67));
-            for (int i = 0; i < conversation.Length; i++)
+            log.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(logHeight, messageTop));
+            log.anchoredPosition = new Vector2(0, Mathf.Max(0, messageTop - logHeight));
+            if (all) return;
+            string blocked = FindOnlineConfigured && !findAvailable ? "Set yourself available to send messages." :
+                collective ? (members.Any(id => id != findId && !findState.players.Any(p => p.id == id && p.InMatch))
+                    ? null : "Other group members are in a match.") :
+                FindChatTargetBusy(findState) ? "This player is in a multiplayer match." :
+                !findState.Compatible(findChatTarget, findCompatibility) ? "This player is offline." : null;
+            if (blocked != null)
             {
-                var message = conversation[i];
-                Label(log, message.from == findId ? "You" : FindName(message.from), 12, i * 67 + 7, 555, 18, OzUi.Amber);
-                Label(log, message.text, 12, i * 67 + 31, 555, 17, OzUi.Ink).Body(12, i * 67 + 31, 555);
-            }
-            if (FindChatTargetBusy(findState))
-            {
-                Label(dm, "This player is in a multiplayer match.", 24, dmHeight - 51, 585, 18, OzUi.Muted);
+                Label(dm, blocked, 24, dmHeight - 51, 585, 18, OzUi.Muted);
                 return;
             }
             var input = Input(dm, "", 24, dmHeight - 58, 445, findChatDraft, value => findChatDraft = value, 160);
             input.onEndEdit.AddListener(_ => { if (Keyboard.current?.enterKey.wasPressedThisFrame == true) SendFindMessage(); });
             Button(dm, "SEND", 481, dmHeight - 58, 128, SendFindMessage);
+        }
+
+        void MakeChatLink(OzText label, string player, OzText hint)
+        {
+            label.graphic.raycastTarget = true;
+            var link = label.rectTransform.gameObject.AddComponent<Button>();
+            link.targetGraphic = label.graphic;
+            link.onClick.AddListener(() => OpenFindChat(player));
+            AddLobbyTip(label.rectTransform, hint, FindChatHelp);
         }
 
         static RectTransform FindRow(Transform parent, int i, float width, float height, bool selected)
@@ -449,8 +490,8 @@ namespace OpenZ.Multiplayer
                     int category = i;
                     var row = FindRow(panel, 0, 308, 44, false);
                     row.TL(16, cursor, 308, 42);
-                    FindIndicator(row, 9, 8, 11, FindAlertColors[category], false);
-                    Label(row, FindAlertTitles[category], 26, 4, 274, 15, OzUi.Ink);
+                    FindIndicator(row, 9, 5, 11, FindAlertColors[category], false);
+                    Hud.Label(row, "Alert title", FindAlertTitles[category], 15, OzUi.Ink).At(26, 10.5f, OzH.L, true, 274);
                     var detail = Label(row, FindAlertText(category), 26, 23, 274, 12, OzUi.Muted);
                     ClipReplayText(detail);
                     cursor += 45;
@@ -479,7 +520,7 @@ namespace OpenZ.Multiplayer
             void IndicatorLegend(string caption, float x, float y, Color color, bool hollow = false)
             {
                 FindIndicator(legend.transform, x, y + 3, 10, color, hollow);
-                Label(legend.transform, caption, x + 16, y, 128, 12, OzUi.Ink);
+                Hud.Label(legend.transform, "Indicator label", caption, 12, OzUi.Ink).At(x + 16, y + 8, OzH.L, true, 128);
             }
         }
 
@@ -573,7 +614,7 @@ namespace OpenZ.Multiplayer
         void FindLegend(Transform parent, string text, float x, float y, Color color, bool hollow = false)
         {
             FindIndicator(parent, x, y + 4, 13, color, hollow);
-            Label(parent, text, x + 23, y, 253, 16, OzUi.Ink);
+            Hud.Label(parent, "Notification legend", text, 16, OzUi.Ink).At(x + 23, y + 10.5f, OzH.L, true, 253);
         }
 
         void FindIndicator(Transform parent, float x, float y, float size, Color color, bool hollow)
@@ -736,10 +777,12 @@ namespace OpenZ.Multiplayer
             if (showStatus && findToast >= 0 && (main || FindBattlefield))
             {
                 var toast = findPvPToast = Hud.Node("PvP notification", findStatusRoot);
-                toast.TL(0, 0, 460, 31);
+                toast.TL(0, 0, 460, PvPButtonHeight);
                 Hud.Plate(toast, "lg", 0, OzUi.AmberLo).raycastTarget = false;
-                FindIndicator(toast, 13, 9, 13, FindAlertColors[findToast], false);
-                Label(toast, FindAlertText(findToast), 35, 5, 410, 17, OzUi.Ink).graphic.raycastTarget = false;
+                FindIndicator(toast, 13, (PvPButtonHeight - 13) * .5f, 13, FindAlertColors[findToast], false);
+                var message = Hud.Label(toast, "Notification text", FindAlertText(findToast), 17, OzUi.Ink)
+                    .FillParent(OzH.L, l: 35, r: 15, width: 460);
+                ClipReplayText(message);
             }
             if (OpenZHud.I && status)
             {
@@ -758,22 +801,29 @@ namespace OpenZ.Multiplayer
             if (findPvPAnchor.anchoredPosition != position) findPvPAnchor.anchoredPosition = position;
             var size = ((RectTransform)canvas.transform).rect.size;
             bool battlefield = FindBattlefield;
-            float right = findPvPPosition.x + PvPButtonWidth + 6;
-            if (findPvPHelp) TryPlaceAccessory(findPvPHelp, right, findPvPPosition.y, true);
+            float right = findPvPPosition.x + PvPButtonWidth + 10;
+            // Include the plate shadow in both screen bounds and HUD collision checks.
+            var shadow = new Vector2(5, 6);
             if (findPvPToast)
             {
-                float x = main ? OzMenuLayout.MenuX : Mathf.Clamp(findPvPPosition.x, 0, Mathf.Max(0, size.x - findPvPToast.rect.width));
-                TryPlaceAccessory(findPvPToast, x, main ? 52 : findPvPPosition.y + PvPButtonHeight + 10, false);
+                float x = main ? Mathf.Max(right, OzMenuLayout.MenuX) :
+                    Mathf.Clamp(findPvPPosition.x, 0, Mathf.Max(0, size.x - findPvPToast.rect.width - shadow.x));
+                float y = main ? findPvPPosition.y : findPvPPosition.y + PvPButtonHeight + 10;
+                PlaceAccessory(findPvPToast, x, y, x, findPvPPosition.y - findPvPToast.rect.height - 10);
+                if (main && findPvPToast.gameObject.activeSelf) right = x + findPvPToast.rect.width + 10;
             }
+            if (findPvPHelp)
+                PlaceAccessory(findPvPHelp, right, findPvPPosition.y,
+                    findPvPPosition.x - findPvPHelp.rect.width - 10, findPvPPosition.y);
 
-            void TryPlaceAccessory(RectTransform accessory, float x, float y, bool mirror)
+            void PlaceAccessory(RectTransform accessory, float x, float y, float alternateX, float alternateY)
             {
-                var box = new Rect(new Vector2(x, y), accessory.rect.size);
+                var box = new Rect(new Vector2(x, y), accessory.rect.size + shadow);
                 bool fits = PvPBoxFits(box, size, battlefield);
-                if (!fits && mirror)
+                if (!fits && battlefield)
                 {
-                    box.x = findPvPPosition.x - box.width - 6;
-                    fits = PvPBoxFits(box, size, battlefield);
+                    box.position = new Vector2(alternateX, alternateY);
+                    fits = PvPBoxFits(box, size, true);
                 }
                 accessory.gameObject.SetActiveFast(fits);
                 if (fits) accessory.anchoredPosition = new Vector2(box.x, -box.y);
@@ -790,7 +840,7 @@ namespace OpenZ.Multiplayer
             var popup = Hud.Node("PvP help", findPvPHelp);
             popup.Fill();
             Hud.Plate(popup, "lg", 0, OzUi.AmberLo).raycastTarget = false;
-            var label = Label(popup, "", 12, 4, width - 24, 17, OzUi.Ink);
+            var label = Hud.Label(popup, "Help text", "", 17, OzUi.Ink).FillParent(OzH.L, l: 12, r: 12, width: width);
             label.graphic.raycastTarget = false;
             popup.gameObject.SetActive(false);
             AddLobbyTip(status, label, text, popup.gameObject);

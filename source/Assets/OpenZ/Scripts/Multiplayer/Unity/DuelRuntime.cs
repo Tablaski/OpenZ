@@ -390,6 +390,32 @@ namespace OpenZ.Multiplayer
             if (SkirmishRoom) { SendRoomChat(message); return; }
             AddChat(localName + " : " + message); peer.Send(new DuelPacket(DuelMessage.Chat, Encoding.UTF8.GetBytes(message)));
         }
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct ChatDate
+        {
+            public ushort year, month, dayOfWeek, day, hour, minute, second, milliseconds;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+        static extern int GetDateFormatEx(string locale, uint flags, ref ChatDate time, string format,
+            System.Text.StringBuilder result, int capacity, string calendar);
+#endif
+
+        internal static string ChatStamp(System.DateTime? timestamp = null)
+        {
+            var now = timestamp ?? System.DateTime.Now;
+            string date = now.ToShortDateString();
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            // Use the Windows user's short date, including regional overrides.
+            var buffer = new System.Text.StringBuilder(128);
+            var day = new ChatDate { year = (ushort)now.Year, month = (ushort)now.Month, day = (ushort)now.Day };
+            if (GetDateFormatEx(null, 1, ref day, null, buffer, buffer.Capacity, null) > 0)
+                date = buffer.ToString();
+#endif
+            return "[" + date + " " + now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "] ";
+        }
+
         void AddChat(string message)
         {
             message = message.Replace("<", "‹").Replace(">", "›");

@@ -134,7 +134,7 @@ namespace OpenZ.Multiplayer
             DrawOnlineRoster(map.Starts, people, bots, closed, rules.FreeForAll, editable, map.IsOfficial);
             bool expandedOptions = roomTab == 3 && rules.PlayerBalancingEnabled && !map.IsOfficial;
             DrawOnlineChat(expandedOptions ? 53 : 0);
-            Button(root, "LEAVE LOBBY", 60, 998, 216, Leave);
+            Button(root, "LEAVE LOBBY", 60, 998, 216, LeaveLobby);
             int active = people.Count(person => person.Seat >= 0);
             int ready = people.Count(person => person.Ready && person.Seat >= 0);
             int open = map.Starts - active - bots.Length - closed.Length;

@@ -1122,7 +1122,7 @@ namespace OpenZ.Multiplayer
                 case LobbyTab.BattleRules: BuildLobbyBattleRules(rules, editable); break;
             }
             BuildLobbyChat();
-            Button(root, "LEAVE", 80, 1008, 200, Leave);
+            Button(root, "LEAVE", 80, 1008, 200, LeaveLobby);
             Label(root, R.ReleaseWarning.Length > 0 ? R.ReleaseWarning : rules.HasStartingArmies ? R.Status :
                 "Each team needs a starting squad, vehicle or turret before READY.", 310, 1020, 1000, 16, OzUi.AlertText);
             Button(root, (R.IsHost ? R.View.HostReady : R.View.GuestReady) ? "NOT READY" : "READY",
@@ -1186,7 +1186,7 @@ namespace OpenZ.Multiplayer
                 invitationNotice = "Link copied. Send it to your opponent.";
                 copied.Set(invitationNotice);
             }, true, canCopy, 61);
-            Button(panel, "LEAVE LOBBY", 38, 412, 200, Leave);
+            Button(panel, "LEAVE LOBBY", 38, 412, 200, LeaveLobby);
         }
 
         void BuildLobbyMap(DuelRules rules, bool editable, bool inLobby)
@@ -1693,6 +1693,7 @@ namespace OpenZ.Multiplayer
             chat = "";
             field.SetTextWithoutNotify(chat);
         }
+        void LeaveLobby() => ReturnClientToFindPlayers(retry: false);
         void Leave() => LeaveRoom(retry: false);
 
         void LeaveRoom(bool retry)

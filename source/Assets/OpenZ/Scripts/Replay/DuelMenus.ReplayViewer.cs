@@ -545,6 +545,7 @@ namespace OpenZ.Multiplayer
         ReplayPlayback viewer;
         Action<float> analysisSeek;
         long analysisEnd;
+        RectTransform analysisCursor;
 
         internal void BindAnalysis(ReplayStatistics data, bool[] selected, int field, long end, Action<float> seek)
         {
@@ -553,13 +554,16 @@ namespace OpenZ.Multiplayer
             metric = field;
             analysisEnd = end;
             analysisSeek = seek;
+            analysisCursor = Hud.Img(transform, "Replay position", OzUi.Ink).rectTransform;
+            analysisCursor.TL(0, 0, 2, rectTransform.rect.height);
             raycastTarget = true;
         }
 
         internal void SetAnalysisTime(long time)
         {
-            lastTick = time;
-            SetVerticesDirty();
+            // Move just the cursor, keeping the sampled curves cached during playback.
+            float x = rectTransform.rect.width * (float)(time / (double)Math.Max(1L, analysisEnd));
+            analysisCursor.anchoredPosition = new Vector2(x - 1, 0);
         }
         ReplayStatistics statistics;
         bool[] teams;
@@ -620,7 +624,12 @@ namespace OpenZ.Multiplayer
             }
             else if (statistics != null)
             {
-                int Count(ReplayStatistics.Sample sample, int team) => metric == 1 ? sample.Territories[team] : sample.Units[team];
+                int Count(ReplayStatistics.Sample sample, int team) => metric switch
+                {
+                    1 => sample.Territories[team],
+                    3 => sample.Military[team],
+                    _ => sample.Units[team]
+                };
                 int max = 1;
                 foreach (var sample in statistics.Samples)
                     for (int team = 1; team <= 8; team++) max = Math.Max(max, Count(sample, team));
@@ -645,7 +654,8 @@ namespace OpenZ.Multiplayer
                     previous = sample;
                 }
             }
-            float playhead = X(viewer ? viewer.Tick : lastTick);
+            if (!viewer) return;
+            float playhead = X(viewer.Tick);
             Quad(mesh, playhead - 1, rect.yMin, playhead + 1, rect.yMax, OzUi.Ink);
         }
 

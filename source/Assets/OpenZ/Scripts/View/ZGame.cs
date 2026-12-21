@@ -847,18 +847,13 @@ namespace OpenZ
         }
         const int BuildingBreakerDebrisLayerHint = 31;                                       // BuildingBreaker takes the highest free layer
 
-        /// <summary>
-        /// Give a bridge a clean walk surface on the walkable layer: the art mesh has plank gaps and railings, so the deck
-        /// height is measured once (most common top-surface height over a 25 cm grid, railings excluded) and an invisible
-        /// flat deck with a kit-specific ramp at each end down to the bank is built as a child (it hides with the intact model).
-        /// </summary>
-        public void MakeWalkable(GameObject art)
+        internal static bool MeasureBridgeDeck(GameObject art, out float deckY, out float x0, out float x1, out float z0, out float z1)
         {
-            if (!art || WalkLayer < 0 || art.transform.Find("WalkDeck")) return;
+            deckY = x0 = x1 = z0 = z1 = 0;
             var temps = new List<MeshCollider>();
             foreach (var mf in art.GetComponentsInChildren<MeshFilter>(true))
                 if (mf.sharedMesh) { var mc = mf.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; temps.Add(mc); }
-            var rs = art.GetComponentsInChildren<Renderer>(true); if (rs.Length == 0 || temps.Count == 0) { foreach (var t in temps) DestroyImmediate(t); return; }
+            var rs = art.GetComponentsInChildren<Renderer>(true); if (rs.Length == 0 || temps.Count == 0) { foreach (var t in temps) DestroyImmediate(t); return false; }
             var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
             var hits = new List<Vector3>(); var hist = new Dictionary<int, int>();
             for (float x = b.min.x; x <= b.max.x; x += 0.25f)
@@ -870,10 +865,22 @@ namespace OpenZ
                     hits.Add(new Vector3(x, top, z)); int k = Mathf.RoundToInt(top * 20); hist[k] = hist.TryGetValue(k, out var c) ? c + 1 : 1;
                 }
             foreach (var t in temps) DestroyImmediate(t);
-            if (hist.Count == 0) return;
-            float deckY = hist.OrderByDescending(kv => kv.Value).First().Key / 20f;
-            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            if (hist.Count == 0) return false;
+            deckY = hist.OrderByDescending(kv => kv.Value).First().Key / 20f;
+            x0 = z0 = float.MaxValue; x1 = z1 = float.MinValue;
             foreach (var h in hits) if (Mathf.Abs(h.y - deckY) < 0.12f) { x0 = Mathf.Min(x0, h.x); x1 = Mathf.Max(x1, h.x); z0 = Mathf.Min(z0, h.z); z1 = Mathf.Max(z1, h.z); }
+            return true;
+        }
+
+        /// <summary>
+        /// Give a bridge a clean walk surface on the walkable layer: the art mesh has plank gaps and railings, so the deck
+        /// height is measured once (most common top-surface height over a 25 cm grid, railings excluded) and an invisible
+        /// flat deck with a kit-specific ramp at each end down to the bank is built as a child (it hides with the intact model).
+        /// </summary>
+        public void MakeWalkable(GameObject art)
+        {
+            if (!art || WalkLayer < 0 || art.transform.Find("WalkDeck")) return;
+            if (!MeasureBridgeDeck(art, out float deckY, out float x0, out float x1, out float z0, out float z1)) return;
             bool alongZ = (z1 - z0) >= (x1 - x0);                                                // ramps at the two short ends
             float ramp = BridgeRamp(art.transform);           // Z kit desert bridges have their own ~1.1 m stone ramps
             float Bank(float x, float z) => ground && ground.Raycast(new Ray(new Vector3(x, 200, z), Vector3.down), out var gh, 400) ? gh.point.y : deckY;

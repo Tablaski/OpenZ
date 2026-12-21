@@ -10,7 +10,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus
     {
-        enum LibraryColumn { Name, Map, Mode, Recorded, Duration, Result, Format, Viewed, Size, Notes, Sharing }
+        enum LibraryColumn { Name, Map, Mode, Recorded, Duration, Result, Viewed, Size, Notes, Sharing }
 
         static string DefaultLibraryTitle(string mode, DateTime recorded) => $"{mode} - {recorded:yyyy-MM-dd HH:mm:ss}";
 
@@ -18,12 +18,12 @@ namespace OpenZ.Multiplayer
         {
             internal ReplayEntry Replay;
             internal FileInfo File;
-            internal string Title, Map, Mode, Result, Status, Notes, Format, MapId, DefaultLabel;
+            internal string Title, Map, Mode, Result, Status, Notes, MapId, DefaultLabel;
             internal DateTime Recorded;
             internal double Duration;
             internal long Bytes;
             internal int[] Winners;
-            internal string SearchText => string.Join(" ", Title, Map, MapId, Mode, Result, Status, Notes, Format,
+            internal string SearchText => string.Join(" ", Title, Map, MapId, Mode, Result, Status, Notes,
                 Recorded.ToString("yyyy-MM-dd HH:mm:ss"));
 
             internal string Text(LibraryColumn column) => column switch
@@ -31,7 +31,6 @@ namespace OpenZ.Multiplayer
                 LibraryColumn.Name => Title,
                 LibraryColumn.Map => Map,
                 LibraryColumn.Mode => Mode,
-                LibraryColumn.Format => Format,
                 LibraryColumn.Result => Result,
                 LibraryColumn.Notes => Notes,
                 LibraryColumn.Viewed or LibraryColumn.Sharing => Status,
@@ -84,10 +83,10 @@ namespace OpenZ.Multiplayer
         readonly LibraryQuery matchQuery = new(), analysisQuery = new();
         static readonly (LibraryColumn key, string title, int width)[] MatchColumns =
         {
-            (LibraryColumn.Name, "REPLAY NAME", 370), (LibraryColumn.Map, "MAP", 290),
+            (LibraryColumn.Name, "REPLAY NAME", 500), (LibraryColumn.Map, "MAP", 376),
             (LibraryColumn.Mode, "MODE", 158), (LibraryColumn.Recorded, "RECORDED", 220),
             (LibraryColumn.Duration, "DURATION", 144), (LibraryColumn.Result, "RESULT", 172),
-            (LibraryColumn.Format, "FORMAT", 216), (LibraryColumn.Viewed, "VIEWED", 158)
+            (LibraryColumn.Viewed, "VIEWED", 158)
         };
         static readonly (LibraryColumn key, string title, int width)[] AnalysisColumns =
         {
@@ -259,18 +258,19 @@ namespace OpenZ.Multiplayer
                 string value = item.Text(column.key);
                 if (column.key == LibraryColumn.Name)
                 {
-                    var name = LibraryButton(row, "", left + 4, 3, column.width - 8, rename, enabled: enabled,
-                        height: 44, background: Color.clear);
-                    var title = LibraryText(name, value, 8, 0, column.width - 48, 44, 18, LibraryInk);
-                    var pen = Hud.Img(name, "Rename", LibraryMuted).rectTransform;
-                    pen.TL(column.width - 33, 20, 13, 4);
+                    LibraryText(row, value, left + 12, 0, column.width - 56, 50, 18, LibraryInk);
+                    var edit = LibraryButton(row, "", left + column.width - 40, 7, 36, rename, enabled: enabled,
+                        height: 36, background: Color.clear);
+                    var pen = Hud.Img(edit, "Rename", LibraryMuted).rectTransform;
+                    pen.TL(11, 14, 14, 4);
                     pen.pivot = new Vector2(.5f,.5f);
-                    pen.anchoredPosition = new Vector2(column.width - 26, -21);
+                    pen.anchoredPosition = new Vector2(18, -16);
                     pen.localRotation = Quaternion.Euler(0, 0, 45);
-                    Hud.Img(name, "Baseline", LibraryMuted).rectTransform.TL(column.width - 34, 29, 16, 1);
-                    name.gameObject.AddComponent<ReplayPointerHover>().Changed = over =>
-                        title.color = over ? OzUi.Amber : LibraryInk;
-                    AnalysisHint(name, (value.Length <= 80 ? value : value.Substring(0, 77) + "...") + "\nClick to rename.");
+                    var baseline = Hud.Img(edit, "Baseline", LibraryMuted);
+                    baseline.rectTransform.TL(10, 24, 16, 1);
+                    edit.gameObject.AddComponent<ReplayPointerHover>().Changed = over =>
+                        baseline.color = pen.GetComponent<Image>().color = over ? OzUi.Amber : LibraryMuted;
+                    AnalysisHint(edit, (value.Length <= 80 ? value : value.Substring(0, 77) + "...") + "\nClick to rename.");
                 }
                 else if (column.key == LibraryColumn.Result && item.Winners?.Length > 1)
                 {
@@ -305,7 +305,6 @@ namespace OpenZ.Multiplayer
         string libraryTitle, titleError;
         void RenameLibraryItem(LibraryItem item)
         {
-            if (item.Replay != null) replaySelected = item.Replay;
             libraryTitle = item.Title.Length <= 80 ? item.Title : "";
             titleError = "";
             saveLibraryTitle = value =>

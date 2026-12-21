@@ -486,7 +486,7 @@ namespace OpenZ
             t.row.Rt.Place(new OzRect(x, y, w, OzLayout.OptToggleH));
             Hud.Label(t.row.Content, "Label", label, OzLayout.OptRowText, OzUi.Ink, 0.1f, OzStyle.Plain).At(16, OzLayout.OptToggleH * 0.5f, OzH.L, true, 300);
             var tip = OzSettingTips.For(label); if (tip != null) optTips[t.row.Rt] = tip;
-            t.value = Hud.Label(t.row.Content, "Value", "", OzLayout.OptRowText, OzUi.Ink2, 0.06f, OzStyle.Plain).At(w - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, 170);
+            t.value = Hud.Label(t.row.Content, "Value", "", OzLayout.OptRowText, OzUi.Ink2, 0.06f, OzStyle.Plain).At(w - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, label == OzForceBarOption.Label ? 224 : 170);
             AddHot(t.row.Rt, View.Main, () => step(Shift ? -1 : OzSettings.ArrowDir(t.value, lastMouse)), null, t.row, "ui_tab_switch", Side.Options);
             OzForkOptions.Highlight(t.row, label);
             toggles.Add(t);

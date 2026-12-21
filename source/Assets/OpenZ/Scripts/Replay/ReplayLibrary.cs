@@ -46,11 +46,6 @@ namespace OpenZ.Replay
         internal string Title => string.IsNullOrWhiteSpace(Details.title) ? Header.MapName + " - " + Mode : Details.title;
         internal string Mode => Header.Mode == ReplayMode.Solo ? "Solo Play" : Header.Mode.ToString();
         internal long Duration => Math.Max(0, End - First);
-        internal string SourceLabel => Details.importKind switch
-        {
-            ReplayImportKind.ReplayPackage => "Replay package",
-            _ => "OZReplay"
-        };
     }
 
     internal static class ReplayLibrary

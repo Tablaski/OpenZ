@@ -122,6 +122,8 @@ namespace OpenZ.Experimental
             return path == null ? Prefab(key) : Resources.Load<GameObject>(path);
         }
 
+        static float BridgeLength(string family) => family == "arctic" ? 18 : family == "city" ? 12 : family == "jungle" ? 22 : 20.6f;
+
         Transform Place(ZMapData.Obj data, ZMapData grid, Transform root, MeshCollider floor)
         {
             string planet = grid.planet;
@@ -141,7 +143,7 @@ namespace OpenZ.Experimental
                 int length = 5 + data.extra_links;
                 width = vertical ? 4 : length; height = vertical ? length : 4;
                 string family = For(planet).bridge;
-                float modelLength = family == "arctic" ? 18 : family == "city" ? 12 : family == "jungle" ? 22 : 20.6f;
+                float modelLength = BridgeLength(family);
                 yaw = vertical ? 0 : 90;
                 scale = new Vector3(8 / 7.8f, 1, 2 * length / modelLength);
                 key = "bridge_" + family + (data.health_percent == 0 ? "_destroyed" : "_intact");
@@ -494,6 +496,7 @@ namespace OpenZ.Experimental
             readonly Camera camera;
             readonly ZMapData grid;
             readonly RenderTexture texture;
+            readonly int nativeWidth, nativeHeight;
             readonly List<Transform> flags = new();
             readonly List<(ZMapData.Obj item, Renderer[] renderers)> inspectable = new();
             OzTerritoryBorders previewBorders;
@@ -607,6 +610,8 @@ namespace OpenZ.Experimental
                     { filterMode = FilterMode.Bilinear, name = "Portfolio HD preview" };
                 if (overview) { texture.useMipMap = true; texture.filterMode = FilterMode.Trilinear; }
                 camera.aspect = (float)texture.width / texture.height;
+                nativeWidth = texture.width;
+                nativeHeight = texture.height;
                 texture.Create();
                 var lamp = new GameObject("Preview sun");
                 lamp.transform.SetParent(root.transform, false);
@@ -828,6 +833,77 @@ namespace OpenZ.Experimental
             int renderedPerspective;
             float renderedFraction;
             string renderedGroup;
+            float playbackWindow;
+            int playbackFrames;
+
+            internal bool AdjustReplayResolution(bool playing, float elapsed)
+            {
+                if (playing)
+                {
+                    if (texture.width != nativeWidth || Math.Max(nativeWidth, nativeHeight) <= 1920) return false;
+                    playbackWindow += Mathf.Min(.1f, elapsed);
+                    playbackFrames++;
+                    if (playbackWindow < 1f) return false;
+                    bool slow = playbackFrames < 29 * playbackWindow;
+                    playbackWindow = 0;
+                    playbackFrames = 0;
+                    if (!slow) return false;
+                }
+                else
+                {
+                    playbackWindow = 0;
+                    playbackFrames = 0;
+                    if (texture.width == nativeWidth) return false;
+                }
+                // Both map views share this texture. Restore full detail when paused.
+                float scale = playing ? 1920f / Math.Max(nativeWidth, nativeHeight) : 1f;
+                texture.Release();
+                texture.width = Math.Max(1, Mathf.RoundToInt(nativeWidth * scale));
+                texture.height = Math.Max(1, Mathf.RoundToInt(nativeHeight * scale));
+                texture.Create();
+                renderedFrame = null;
+                return true;
+            }
+            readonly Dictionary<int, ReplayDeck> measuredDecks = new();
+            readonly List<ReplayDeck> activeDecks = new();
+
+            internal readonly struct ReplayDeck
+            {
+                readonly bool vertical;
+                readonly float across, start, end, height, ramp;
+
+                internal ReplayDeck(Transform model, bool vertical, string family)
+                {
+                    bool stone = family == "desert";
+                    this.vertical = vertical;
+                    var center = model.position;
+                    across = vertical ? center.x : center.z;
+                    ramp = stone ? Mathf.Max(1.1f, (OzBridgeKit.DesertModelLength * .5f - 8.9f) *
+                        Mathf.Abs(model.lossyScale.z) + .125f) : 2f;
+                    if (ZGame.MeasureBridgeDeck(model.gameObject, out float y, out float x0, out float x1, out float z0, out float z1))
+                    {
+                        height = y;
+                        start = vertical ? z0 : x0;
+                        end = vertical ? z1 : x1;
+                    }
+                    else
+                    {
+                        height = center.y + (stone ? 1f : .12f);
+                        float middle = vertical ? center.z : center.x;
+                        float half = BridgeLength(family) * Mathf.Abs(model.lossyScale.z) * .5f;
+                        start = middle - half;
+                        end = middle + half;
+                    }
+                }
+
+                internal float Lift(Vector3 p)
+                {
+                    if (Mathf.Abs((vertical ? p.x : p.z) - across) > 4f) return p.y;
+                    float along = vertical ? p.z : p.x;
+                    float distance = Mathf.Max(start - along, along - end);
+                    return Mathf.Lerp(Mathf.Max(height, p.y), p.y, distance / ramp);
+                }
+            }
 
             internal HashSet<int> RenderSample(Replay.DebugFrame frame, AiDecisionGroup group, HashSet<int> obstacles,
                 Replay.AnalysisMotion motion, int perspective = 0, HashSet<int> hidden = null)
@@ -843,6 +919,26 @@ namespace OpenZ.Experimental
                 if (terrainFloor) terrainFloor.enabled = true;
                 try
                 {
+                    // Resolve intact decks before any units, independent of recording order or fog.
+                    if (!sameSample)
+                    {
+                        activeDecks.Clear();
+                        foreach (var bridge in frame.objects)
+                        {
+                            if (bridge.destroyed || bridge.type is not ("bridge_vert" or "bridge_horz")) continue;
+                            if (!measuredDecks.TryGetValue(bridge.id, out var deck))
+                            {
+                                var model = ReplayModel(bridge);
+                                PlaceModel(model, bridge);
+                                model.gameObject.SetActive(true);
+                                Physics.SyncTransforms();
+                                deck = new ReplayDeck(model, bridge.type == "bridge_vert", Instance.For(grid.planet).bridge);
+                                measuredDecks[bridge.id] = deck;
+                                replayModels[bridge.id] = (model, bridge.type, bridge.owner);
+                            }
+                            activeDecks.Add(deck);
+                        }
+                    }
                     foreach (var u in frame.objects)
                     {
                         if (u.destroyed || hidden?.Contains(u.id) == true || string.IsNullOrEmpty(u.type) ||
@@ -878,7 +974,7 @@ namespace OpenZ.Experimental
                         }
                         replayModels[u.id] = (model,u.type,u.owner);
                         visibleModels.Add(u.id);
-                        PlaceModel(model, u);
+                        if (u.type is not ("bridge_vert" or "bridge_horz")) PlaceModel(model, u);
                         if (u.mobile && float.IsFinite(u.heading)) model.localRotation = Quaternion.Euler(0,u.heading,0);
                         model.gameObject.SetActiveFast(true);
                     }
@@ -894,8 +990,13 @@ namespace OpenZ.Experimental
                     var point = motion.Position(u);
                     var position = root.transform.TransformPoint(new Vector3(point.x/8f,0,-point.y/8f));
                     if (u.type is "bridge_vert" or "bridge_horz") position.y += .06f;
-                    else if (terrainFloor && terrainFloor.Raycast(new Ray(position+Vector3.up*100,Vector3.down),out var hit,200))
-                        position.y = hit.point.y;
+                    else
+                    {
+                        if (terrainFloor && terrainFloor.Raycast(new Ray(position+Vector3.up*100,Vector3.down),out var hit,200))
+                            position.y = hit.point.y;
+                        if (u.mobile)
+                            foreach (var deck in activeDecks) position.y = deck.Lift(position);
+                    }
                     model.position = position;
                 }
             }
@@ -939,10 +1040,13 @@ namespace OpenZ.Experimental
                 int links = 0;
                 if (bridge)
                     foreach (var obj in grid.objects)
-                        if (obj.kind?.EndsWith(":"+type,StringComparison.Ordinal) == true &&
-                            Math.Abs(obj.x*16+(type == "bridge_vert" ? 32 : 8*(5+obj.extra_links))-unit.x) < 16 &&
-                            Math.Abs(obj.y*16+(type == "bridge_horz" ? 32 : 8*(5+obj.extra_links))-unit.y) < 16)
-                        { links = obj.extra_links; break; }
+                    {
+                        if (obj.kind?.EndsWith(":"+type,StringComparison.Ordinal) != true) continue;
+                        var (w, h) = ZWorld.BuildingSize(type, obj.extra_links);
+                        if (Math.Abs(obj.x*16+w*8-unit.x) >= 16 || Math.Abs(obj.y*16+h*8-unit.y) >= 16) continue;
+                        links = Math.Max(w,h) - 5;
+                        break;
+                    }
                 var data = new ZMapData.Obj { kind = "preview:"+type, ot = robot ? 5 : unit.mobile ? 4 : 0,
                     owner = "neutral", health_percent = 100, extra_links = links,
                     x = Math.Max(0,unit.x/16), y = Math.Max(0,unit.y/16) };

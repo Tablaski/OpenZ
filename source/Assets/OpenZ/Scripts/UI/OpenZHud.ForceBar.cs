@@ -46,7 +46,7 @@ namespace OpenZ
             Hud.Label(skirmishPowerRow, "Metric", "ATTACKING POWER", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
             skirmishStatusRow = Hud.Node("MilitaryStatus", top);
             statusHelp = Hotspot(skirmishStatusRow, "StatusHelp", new OzRect(0, 0, 930, 20), OzForceBarOption.StatusTooltip);
-            Hud.Label(skirmishStatusRow, "Metric", "MILITARY STATUS", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
+            Hud.Label(skirmishStatusRow, "Metric", OzForceBarOption.Situation, 14, OzUi.Ink).At(16, 10, OzH.L, true, 174);
             skirmishRail = Hud.Node("BalanceRail", top); skirmishRail.TL(194, 109, 720, 4);
             Hud.Img(skirmishRail, "Track", OzUi.GM950).rectTransform.Fill();
             skirmishSeatCount = OzAiMapCatalog.FindSkirmishMap(game.level)?.Starts ?? (W.Map.skirmish ? 3 : 2);
@@ -184,7 +184,7 @@ namespace OpenZ
             forceBlueBonus = Hud.Label(top, "BlueFortBonus", "", 9, OzUi.Ink).At(593, 47, OzH.C, true, 216);
             forceRedBonus.rectTransform.gameObject.SetActive(false); forceBlueBonus.rectTransform.gameObject.SetActive(false);
             BuildMetricRow("AttackingPowerRow", "ATTACKING POWER", out powerRow, out powerRedText, out powerBlueText, out powerRedShare, out powerBlueShare);
-            BuildMetricRow("MilitaryStatusRow", "MILITARY STATUS", out statusRow, out statusRedText, out statusBlueText, out statusRedShare, out statusBlueShare);
+            BuildMetricRow("MilitaryStatusRow", OzForceBarOption.Situation, out statusRow, out statusRedText, out statusBlueText, out statusRedShare, out statusBlueShare);
             statusHelp = Hotspot(statusRow, "StatusHelp", new OzRect(0, 0, 520, 32), OzForceBarOption.StatusTooltip);
             if (Multiplayer.DuelRuntime.Active) BuildMatchNetworkReadout();
         }
@@ -198,7 +198,7 @@ namespace OpenZ
             AddBlocker(row);
             red = Hud.Label(row, "RedPower", "", 16, OzUi.TeamText(Team.Red)).At(14, 11, OzH.L, true, 148);
             blue = Hud.Label(row, "BluePower", "", 16, OzUi.TeamText(Team.Blue)).At(506, 11, OzH.R, true, 148);
-            Hud.Label(row, "Metric", label, 13, OzUi.Amber).At(260, 11, OzH.C, true, 176);
+            Hud.Label(row, "Metric", label, 13, OzUi.Amber).At(260, 11, OzH.C, true, 186);
             var rail = Hud.Node("PowerShare", row); rail.TL(14, 23, 492, 4);
             redShare = Hud.Img(rail, "RedShare", OzUi.TeamPaint(Team.Red)).rectTransform;
             blueShare = Hud.Img(rail, "BlueShare", OzUi.TeamPaint(Team.Blue)).rectTransform;

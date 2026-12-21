@@ -200,7 +200,7 @@ namespace OpenZ.Multiplayer
 
         static MapLayer LabelKind(DebugUnit u, DebugUnit[] objects)
         {
-            if (!u.mobile) return ZBuildLists.IsProducer(u.type) || u.type is "radar" or "repair" or "bridge_horz" or "bridge_vert"
+            if (!u.mobile) return u.type is "robot_factory" or "vehicle_factory" or "radar" or "repair" or "bridge_horz" or "bridge_vert"
                 ? MapLayer.Buildings : 0;
             if (!ZBuildLists.IsCannon(u.type)) return ZBuildLists.IsRobot(u.type) ? MapLayer.Robots : MapLayer.Vehicles;
             foreach (var fort in objects)
@@ -373,7 +373,7 @@ namespace OpenZ.Multiplayer
                 Mathf.Clamp(size.y-point.y-extent/2,0,Mathf.Max(0,size.y-extent)),extent,extent);
             icon.gameObject.SetActive(true);
         }
-        void Tag(Vector2 p, string value, Color32 color, bool priority, int zone = -1, bool unitName = false)
+        void Tag(Vector2 p, string value, Color32 color, bool priority, int zone = -1, bool unitName = false, float above = 0)
         {
             bool number = zone >= 0;
             if (used == labels.Count)
@@ -405,9 +405,10 @@ namespace OpenZ.Multiplayer
             float width = Mathf.Min(size.x,Mathf.Clamp(Mathf.Ceil(measured)+7,number ? 19 : 12,180));
             float height = Mathf.Ceil(fontSize*1.35f);
             float Snap(float v) => Mathf.Round(v*pixelsPerUnit)/pixelsPerUnit;
-            float offset = unitName ? 10 : priority ? 19 : 9;
-            if (unitName)
+            float offset = unitName ? 10 : priority ? 19 : 13;
+            if (unitName || above > 0)
             {
+                if (above > 0) offset = -height - above;
                 var rect = new Rect(Mathf.Clamp(Snap(p.x-width/2),0,size.x-width),
                     Mathf.Clamp(Snap(size.y-p.y+offset),0,Mathf.Max(0,size.y-height)),width,height);
                 occupied.Add(rect);
@@ -817,10 +818,17 @@ namespace OpenZ.Multiplayer
                     else if (shape == Shape.Vehicle)
                         Symbol(p,diameter*.68f,Ink,Shape.Turret,angle);
                 }
-                if (Show(MapLayer.Idle) && Idle(u))
+                if ((Show(MapLayer.Idle) || Show(MapLayer.IdleTime)) && Idle(u))
                 {
-                    idleRings.Add((marks.Count, data.IdleHistory.Since(u.id, frame.gameTime)));
-                    Symbol(p, diameter + 10, Color.white, Shape.Ring);
+                    double since = data.IdleHistory.Since(u.id, frame.gameTime);
+                    if (Show(MapLayer.Idle))
+                    {
+                        idleRings.Add((marks.Count, since));
+                        Symbol(p, diameter + 10, Color.white, Shape.Ring);
+                    }
+                    double seconds = motion.Time - since;
+                    if (Show(MapLayer.IdleTime) && seconds > 10)
+                        Tag(p, $"IDLE {Math.Floor(seconds):0}s", Color.white, true, above: diameter / 2 + (pinned ? 13 : 10));
                 }
                 if (pinned) Symbol(p,diameter+18,color,Shape.Ring);
                 if (Fort(u) && Show(MapLayer.FortHealth) && HasHealth(u))
@@ -860,15 +868,17 @@ namespace OpenZ.Multiplayer
                 if (Hidden(u) || (pinned ? 0 : u.mobile ? 2 : 1) != pass || !Visible(points[u.id])) continue;
                 string type = u.type ?? "";
                 string value = "";
-                if (Show(LabelKind(u, frame.objects)) && !names.TryGetValue(type, out value))
-                    names[type] = value = type == "medium" ? "MECH" : DuelMenus.UnitName(type);
+                var kind = LabelKind(u, frame.objects);
+                if (Show(kind) && !names.TryGetValue(type, out value))
+                    names[type] = value = type switch
+                    {
+                        "medium" => "MECH",
+                        "bridge_horz" or "bridge_vert" => "BRIDGE",
+                        "repair" => "REPAIR FACILITY",
+                        _ => DuelMenus.UnitName(type)
+                    };
                 if (pinned) value = ("#" + u.id + " " + value).TrimEnd();
-                if (Show(MapLayer.IdleTime) && Idle(u))
-                {
-                    double idle = motion.Time - data.IdleHistory.Since(u.id, frame.gameTime);
-                    if (idle > 10) value = (value.Length > 0 ? value + "  " : "") + $"{Math.Floor(idle):0}s";
-                }
-                if (value.Length > 0) Tag(points[u.id],value,Team(u.owner),pinned,unitName: u.mobile);
+                if (value.Length > 0) Tag(points[u.id],value,Team(u.owner),pinned || kind == MapLayer.Buildings,unitName: u.mobile);
             }
             UpdateIdleRings();
             rangeStart = marks.Count;

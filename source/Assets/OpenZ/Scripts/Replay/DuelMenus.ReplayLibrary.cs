@@ -19,6 +19,8 @@ namespace OpenZ.Multiplayer
         enum ReplayDialog { None, Import, Export, Bookmark, Comment, Notes }
         ReplayEntry[] replayRecordings = Array.Empty<ReplayEntry>();
         ReplayEntry replaySelected;
+        readonly HashSet<ReplayEntry> selectedReplays = new();
+        ReplayEntry replayAnchor;
         ReplayDialog replayDialog;
         string replayText = "", replayStatus = "";
         Task<(Guid[] Imported, string[] Errors)> replayImport;
@@ -46,6 +48,9 @@ namespace OpenZ.Multiplayer
                 replayRecordings = ReplayLibrary.Entries().OrderByDescending(entry => entry.Header.CreatedUtc).ToArray();
                 Guid? selectedId = imported ?? replaySelected?.Header.MatchId;
                 replaySelected = replayRecordings.FirstOrDefault(entry => entry.Header.MatchId == selectedId) ?? replayRecordings.FirstOrDefault();
+                selectedReplays.Clear();
+                replayAnchor = replaySelected;
+                if (replaySelected != null) selectedReplays.Add(replaySelected);
             }
             catch (Exception ex) when (ReplayLibrary.IsFileError(ex)) { replayStatus = ex.Message; }
         }
@@ -109,7 +114,7 @@ namespace OpenZ.Multiplayer
                 Map = string.IsNullOrWhiteSpace(entry.Header.MapName) ? entry.Header.MapId : entry.Header.MapName,
                 MapId = entry.Header.MapId, Mode = entry.Mode, Recorded = entry.Header.CreatedUtc.ToLocalTime(),
                 Duration = entry.Duration, Result = entry.Complete ? entry.Outcome.ToString() : "Incomplete",
-                Format = entry.SourceLabel, Status = entry.Details.viewed ? "VIEWED" : "UNVIEWED"
+                Status = entry.Details.viewed ? "VIEWED" : "UNVIEWED"
             }).ToArray();
             BuildLibraryTable(library, items, BuildRecordedRows);
             ClipReplayText(Label(root, replayStatus, 74, 987, 1760, 19, OzUi.Amber));
@@ -119,8 +124,13 @@ namespace OpenZ.Multiplayer
 
         void BuildRecordedRows(RectTransform library, LibraryItem[] recordings)
         {
-            if (!recordings.Any(item => item.Replay == replaySelected))
-                replaySelected = recordings.FirstOrDefault()?.Replay;
+            selectedReplays.IntersectWith(recordings.Select(item => item.Replay));
+            if (!selectedReplays.Contains(replaySelected))
+            {
+                replaySelected = selectedReplays.FirstOrDefault() ?? recordings.FirstOrDefault()?.Replay;
+                if (replaySelected != null) selectedReplays.Add(replaySelected);
+            }
+            if (!recordings.Any(item => item.Replay == replayAnchor)) replayAnchor = replaySelected;
             var list = Scroll(library, 24, 190, 1728, 413, false, Mathf.Max(413, 53 * recordings.Length));
             var scroll = list.parent.GetComponent<ScrollRect>();
             int selectedIndex = Array.FindIndex(recordings, item => item.Replay == replaySelected);
@@ -144,9 +154,29 @@ namespace OpenZ.Multiplayer
             {
                 var item = recordings[i];
                 var entry = item.Replay;
-                LibraryRow(list, i * 53, i, item, false, entry == replaySelected, true,
-                    () => { replaySelected = entry; replayStatus = ""; dirty = true; },
-                    () => RenameLibraryItem(item), map => AttachMap(map, entry));
+                LibraryRow(list, i * 53, i, item, false, selectedReplays.Contains(entry), true,
+                    () => SelectRecording(entry), () => RenameLibraryItem(item), map => AttachMap(map, entry));
+            }
+
+            void SelectRecording(ReplayEntry entry)
+            {
+                bool add = Keyboard.current?.ctrlKey.isPressed == true;
+                int anchor = Array.FindIndex(recordings, item => item.Replay == replayAnchor);
+                if (!add) selectedReplays.Clear();
+                if (Keyboard.current?.shiftKey.isPressed == true && anchor >= 0)
+                {
+                    int end = Array.FindIndex(recordings, item => item.Replay == entry);
+                    for (int j = Math.Min(anchor, end); j <= Math.Max(anchor, end); j++)
+                        selectedReplays.Add(recordings[j].Replay);
+                }
+                else
+                {
+                    replayAnchor = entry;
+                    if (!selectedReplays.Add(entry) && selectedReplays.Count > 1) selectedReplays.Remove(entry);
+                }
+                replaySelected = selectedReplays.Contains(entry) ? entry : selectedReplays.First();
+                replayStatus = "";
+                dirty = true;
             }
 
             void AttachMap(RectTransform map, ReplayEntry entry)
@@ -184,9 +214,11 @@ namespace OpenZ.Multiplayer
             }
 
             var selected = replaySelected;
-            bool available = selected != null;
+            bool available = selected != null && selectedReplays.Count == 1;
             var resolved = available ? ReplayLibrary.Resolve(selected.Header) : default;
-            if (available)
+            if (selectedReplays.Count > 1)
+                LibraryText(library, $"{selectedReplays.Count} matches selected. Select one to play or export.", 32, 617, 1680, 40, 23, LibraryInk);
+            else if (available)
             {
                 LibraryText(library, recordings[selectedIndex].Title, 32, 617, 1680, 40, 23, LibraryInk);
                 string capture = $"{selected.Segments} recorded segment(s)";
@@ -199,9 +231,9 @@ namespace OpenZ.Multiplayer
                 ReplayPlayback.Open(selected, resolved.Scene, resolved.Map);
                 openingReplay = true; dirty = true;
             }, active: true, enabled: available && resolved.Error == null);
-            LibraryButton(library, "RENAME", 290, 764, 175, () => RenameLibraryItem(recordings[selectedIndex]), enabled: available);
-            LibraryButton(library, "IMPORT FILES", 478, 764, 175, PickReplayToImport, enabled: replayImport == null);
-            LibraryButton(library, "EXPORT", 666, 764, 175, () => PickReplayExportPath(selected), enabled: available && selected.Complete);
+            LibraryButton(library, "IMPORT FILES", 290, 764, 175, PickReplayToImport, enabled: replayImport == null);
+            LibraryButton(library, "EXPORT", 478, 764, 175, () => PickReplayExportPath(selected), enabled: available && selected.Complete);
+            LibraryText(library, "Ctrl-click to toggle selection  ·  Shift-click to select a range", 690, 764, 1000, 42, 16, LibraryMuted);
             hoverPreview.SetAsLastSibling();
         }
 

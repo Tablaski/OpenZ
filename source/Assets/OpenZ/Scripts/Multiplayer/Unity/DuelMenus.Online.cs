@@ -11,7 +11,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus
     {
-        enum OnlinePopup { None, InvitationLink, Maps, ActivePlayers, Units, AiHelp, Connection, Versions, InvitePlayers, Bans }
+        enum OnlinePopup { None, InvitationLink, Maps, ActivePlayers, Units, AiHelp, Connection, Versions, InvitePlayers, Bans, GhostsNotice }
         OnlinePopup onlinePopup;
         int onlineMapPage, onlineMapSize, onlinePlayerSeat, onlineUnitSlot, onlineAiIdle, onlineAiCapture;
         bool onlineOfficial, onlineInviteShown;
@@ -183,6 +183,7 @@ namespace OpenZ.Multiplayer
             switch (onlinePopup)
             {
                 case OnlinePopup.Bans: DrawLobbyBans(); break;
+                case OnlinePopup.GhostsNotice: DrawGhostsNotice(); break;
                 case OnlinePopup.InvitationLink: DrawOnlineInvitation(); break;
                 case OnlinePopup.InvitePlayers: DrawLobbyInvitePicker(); break;
                 case OnlinePopup.Maps: DrawOnlineGallery(); break;
@@ -271,13 +272,25 @@ namespace OpenZ.Multiplayer
 
             void SetGhosts(bool enabled)
             {
-                if (!editable || R.HostedRoom == null || enabled == ghosts) return;
+                var room = R.HostedRoom;
+                if (!editable || room == null || enabled == R.AllowFindPlayersLiveObservers) return;
                 R.AllowFindPlayersLiveObservers = enabled;
                 if (findHostLink != null) RefreshFindDirectory();
                 PlayerPrefs.SetInt(FindPlayersGhostsPreference, enabled ? 1 : 0);
                 PlayerPrefs.Save();
-                dirty = true;
+                if (!enabled && room.Members.Any(member => member.Seat.Role == MatchSeatRole.Observer))
+                    OpenOnlinePopup(OnlinePopup.GhostsNotice);
+                else dirty = true;
             }
+        }
+
+        void DrawGhostsNotice()
+        {
+            var panel = OnlineDialog("ALLOW GHOSTS · OFF", 544, 388, 832, 304, close: null);
+            Label(panel, "Ghosts already in the lobby can still watch the match.", 32, 76, 768, 22, OzUi.Ink);
+            Label(panel, "OFF only blocks new ghosts from joining after the match starts.", 32, 120, 768, 18, OzUi.Ink2);
+            Label(panel, "To remove a ghost, open their player menu and choose KICK PLAYER.", 32, 156, 768, 18, OzUi.Ink2);
+            Button(panel, "OK", 324, 220, 184, () => OpenOnlinePopup(OnlinePopup.None), true, height: 50, centered: true);
         }
 
         void DrawOnlineRoster(int starts, OnlinePerson[] people, RoomBot[] bots, int[] closed, bool freeForAll, bool editable, bool officialMap)

@@ -19,6 +19,7 @@ namespace OpenZ.Replay
             internal long Tick;
             internal bool BeginsSegment;
             internal readonly int[] Units = new int[9], Territories = new int[9];
+            internal int[] Military;
         }
 
         internal static ReplayStatistics Read(ReplayEntry entry, CancellationToken cancellation)

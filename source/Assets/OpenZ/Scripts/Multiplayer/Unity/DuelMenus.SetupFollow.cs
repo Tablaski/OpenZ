@@ -195,7 +195,8 @@ namespace OpenZ.Multiplayer
             var mouse = Mouse.current;
             Vector2 point = default;
             bool privatePanel = onlinePlayerMenu != null && !positionMenu || roomModeration != null || OzConfirm.Blocks ||
-                onlinePopup is OnlinePopup.Bans or OnlinePopup.InvitationLink or OnlinePopup.InvitePlayers or OnlinePopup.Connection or OnlinePopup.Versions;
+                onlinePopup is OnlinePopup.Bans or OnlinePopup.InvitationLink or OnlinePopup.InvitePlayers or OnlinePopup.Connection or
+                    OnlinePopup.Versions or OnlinePopup.GhostsNotice;
             bool pointer = Application.isFocused && !privatePanel && mouse != null &&
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(root, mouse.position.ReadValue(), null, out point);
             point -= new Vector2(root.rect.xMin, root.rect.yMax);

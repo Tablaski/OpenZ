@@ -11,17 +11,18 @@ namespace OpenZ
         internal static bool ShowsStatus(Mode mode) => mode >= Mode.MilitaryStatus;
 
         public const string Label = "FORCE BAR", Pref = "oz_force_bar";
+        internal const string Situation = "MILITARY SITUATION";
         internal const string StatusTip =
-            "Military Status estimates who leads now. In a duel, 50% is even. It does not predict victory.\n" +
+            "Military situation estimates who leads now. In a duel, 50% is even. It does not predict victory.\n" +
             "Active players share 100 points in proportion to their holdings, even in team games.\n" +
             "50 - Attacking Power: normal build time of surviving offensive mobile units. Each squad counts once. Cannons and cranes are excluded.\n" +
             "25 - Factories and forts still standing, one each.\n" +
             "15 - Flags held.\n" +
             "10 - Fort health. A half-health fort counts as 0.5.\n" +
             "If nobody has a category, its points split equally.";
-        internal const string StatusTooltip = "MILITARY STATUS|" + StatusTip + "|";
+        internal const string StatusTooltip = Situation + "|" + StatusTip + "|";
         public const string Tip = "FORCE BAR|" + StatusTip +
-            "\nUnits shows counts and limits. The Power gap compares armies relative to the smaller one. Select Power + Status for both or All Three to include units.|";
+            "\nUnits shows counts and limits. The Power gap compares armies relative to the smaller one. Select Power + Situation for both or All Three to include units.|";
         internal const string DuelPref = "oz_duel_force_bar";
         static Mode? soloMode, duelMode;
 
@@ -41,9 +42,9 @@ namespace OpenZ
         {
             Mode.AttackingPower => "ATTACKING POWER",
             Mode.Both => "UNITS + POWER",
-            Mode.MilitaryStatus => "MILITARY STATUS",
-            Mode.UnitsStatus => "UNITS + STATUS",
-            Mode.PowerStatus => "POWER + STATUS",
+            Mode.MilitaryStatus => Situation,
+            Mode.UnitsStatus => "UNITS + SITUATION",
+            Mode.PowerStatus => "POWER + SITUATION",
             Mode.All => "ALL THREE",
             _ => "UNITS"
         };

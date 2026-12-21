@@ -435,7 +435,7 @@ namespace OpenZ.Multiplayer
                 BuildReplayLoading();
                 return;
             }
-            if (page == Page.ReplayLibrary && analysisTab && matchAnalysis != null && !apiSettings && !summaryOpen)
+            if (page == Page.ReplayLibrary && analysisTab && matchAnalysis != null && !apiSettings)
             {
                 BuildAnalysisPlayer();
                 return;

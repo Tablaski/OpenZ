@@ -120,7 +120,7 @@ namespace OpenZ.Multiplayer
             notes.Validate(matchAnalysis);
             notes.Save(DebugSession.DebugDirectory);
             analysisNotes = notes;
-            SwitchLog(true);
+            SwitchLog();
         }
 
         void FinishReview()
@@ -164,7 +164,7 @@ namespace OpenZ.Multiplayer
 
         enum AnalysisPane { None, Stats, Comments, Bookmarks, Layers, More }
         AnalysisPane analysisPane;
-        bool analysisTab, analysisPlaying, commentary, summaryOpen, showBookmarks;
+        bool analysisTab, analysisPlaying, commentary, showBookmarks;
         Material terrainMaterial;
         Vector2Int analysisScreen;
         Vector2 mapArea;
@@ -349,8 +349,10 @@ namespace OpenZ.Multiplayer
         AnalysisNotes.Comment[] comments = Array.Empty<AnalysisNotes.Comment>();
         void MergeComments()
         {
+            bool first = comments.Length == 0;
             comments = (analysisNotes?.comments ?? Array.Empty<AnalysisNotes.Comment>())
                 .Concat(personal.items).OrderBy(n => n.seconds).ToArray();
+            if (first && comments.Length > 0) commentary = true;
         }
 
         AnalysisNotes.Comment activeComment, chosenComment;
@@ -435,7 +437,7 @@ namespace OpenZ.Multiplayer
             Block(0,69,rosterWidth,h-149);
             Block(rosterWidth+mapArea.x,69,w-rosterWidth-mapArea.x,h-149);
 
-            const int width = 550, height = 254;
+            const int width = 550, height = 294;
             var box = Hud.Img(panel,"Comment editor", LibrarySurface);
             box.raycastTarget = true;
             void Move(Vector2 pos)
@@ -464,25 +466,30 @@ namespace OpenZ.Multiplayer
             handle.gameObject.AddComponent<EventTrigger>().triggers.Add(drag);
             LibraryText(rect, "Double-click units to highlight or unmark them.", 16, 49, 518, 24, 16, LibraryInk);
             LibraryText(rect, "Drag on the map to highlight an area. Save to keep both.", 16, 73, 518, 24, 16, LibraryInk);
-            var input = Input(rect, "", 16, 105, 518, draftComment, s => draftComment = s, 160, 42, 17);
+            var input = Input(rect, "", 16, 105, 518, "", s => draftComment = s, 160, 82, 17);
+            input.lineType = InputField.LineType.MultiLineNewline;
+            input.textComponent.alignment = TextAnchor.UpperLeft;
+            input.textComponent.horizontalOverflow = HorizontalWrapMode.Wrap;
+            input.textComponent.rectTransform.Fill(12, 8, 12, 8);
+            input.text = draftComment;
             input.ActivateInputField();
-            highlightCount = LibraryText(rect, "", 16, 151, 265, 36, 16, OzUi.Amber);
+            highlightCount = LibraryText(rect, "", 16, 191, 265, 36, 16, OzUi.Amber);
             DrawCommentEffects();
-            LibraryButton(rect, "UNDO AREA", 282, 152, 126, () =>
+            LibraryButton(rect, "UNDO AREA", 282, 192, 126, () =>
             {
                 int count = draftHighlights.areas.Length;
                 if (count > 0) Array.Resize(ref draftHighlights.areas, count - 1);
                 DrawCommentEffects();
             }, height: 34);
-            LibraryButton(rect, "CLEAR ALL", 414, 152, 120, () =>
+            LibraryButton(rect, "CLEAR ALL", 414, 192, 120, () =>
             {
                 draftHighlights.areas = Array.Empty<AnalysisNotes.Area>();
                 draftHighlights.unitIds = Array.Empty<int>();
                 DrawCommentEffects();
             }, height: 34);
-            LibraryText(rect, analysisNotice, 16, 199, 250, 40, 15, OzUi.AlertText);
-            LibraryButton(rect, "CANCEL", 280, 199, 122, () => { draftComment = null; dirty = true; });
-            LibraryButton(rect, "SAVE", 412, 199, 122, () => AnalysisAction(() =>
+            LibraryText(rect, analysisNotice, 16, 239, 250, 40, 15, OzUi.AlertText);
+            LibraryButton(rect, "CANCEL", 280, 239, 122, () => { draftComment = null; dirty = true; });
+            LibraryButton(rect, "SAVE", 412, 239, 122, () => AnalysisAction(() =>
             {
                 if (string.IsNullOrWhiteSpace(draftComment)) { analysisNotice = "Enter a comment."; return; }
                 var note = draftHighlights;
@@ -493,7 +500,7 @@ namespace OpenZ.Multiplayer
                 else File.Move(personalPath + ".tmp", personalPath);
                 personal = updated;
                 draftComment = null;
-                SwitchLog(true);
+                SwitchLog();
                 chosenComment = note;
                 analysisPane = AnalysisPane.Comments;
                 eventPage = Array.IndexOf(comments, note) / Rows;
@@ -628,7 +635,7 @@ namespace OpenZ.Multiplayer
             focusUnit = focusedZone = -1;
             mapZoom = 1;
             analysisCenter = new Vector2(.5f, .5f);
-            showBookmarks = summaryOpen = false;
+            showBookmarks = false;
             bookmarks.Clear();
             personal = new(); comments = Array.Empty<AnalysisNotes.Comment>(); draftComment = null; analysisStats = null;
             analysisMap = null;
@@ -756,18 +763,6 @@ namespace OpenZ.Multiplayer
         void BuildAnalysis()
         {
             if (apiSettings) { BuildApiSettings(); return; }
-            if (summaryOpen && analysisNotes != null)
-            {
-                var summary = Panel("AI REVIEW", 72, 131, 1776, 810);
-                Label(summary, analysisNotes.Identity, 32, 75, 1450, 21, OzUi.Amber);
-                var content = Scroll(summary, 32, 124, 1700, 565, false, 600);
-                var body = Hud.Label(content, "Summary", analysisNotes.summary, 20, OzUi.Ink).Body(0, 0, 1620);
-                float height = Mathf.Ceil(body.preferredHeight) + 32;
-                body.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
-                content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(600, height + 70));
-                Button(summary, "BACK", 32, 713, 220, () => { summaryOpen = false; dirty = true; });
-                return;
-            }
             var panel = LibrarySurfaceAt(root, "GAME ANALYSIS", 72, 117, 1776, 852);
             bool canExport = analysisLoad == null && libraryExport == null && exportTask == null;
             LibraryText(panel, analysisLoad != null ? "Reading match..." : libraryExport != null ?
@@ -927,9 +922,9 @@ namespace OpenZ.Multiplayer
             }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (summaryOpen || apiSettings)
+                if (apiSettings)
                 {
-                    summaryOpen = apiSettings = false;
+                    apiSettings = false;
                     dirty = true;
                     return;
                 }
@@ -994,7 +989,6 @@ namespace OpenZ.Multiplayer
                         personal.items ??= new();
                         personal.items.RemoveAll(n => n == null || string.IsNullOrEmpty(n.text));
                         MergeComments();
-                        commentary = comments.Length > 0;
                     }
                     bookmarkPath = notesPath + ".marks";
                     if (File.Exists(bookmarkPath))
@@ -1022,11 +1016,11 @@ namespace OpenZ.Multiplayer
                         var notes = AnalysisNotes.Read(notesPath);
                         notes.Validate(matchAnalysis);
                         analysisNotes = notes;
-                        SwitchLog(true);
+                        SwitchLog();
                     }
                 });
             }
-            if (matchAnalysis == null || summaryOpen || apiSettings || !analysisSlider) return;
+            if (matchAnalysis == null || apiSettings || !analysisSlider) return;
             if (analysisScreen.x != Screen.width || analysisScreen.y != Screen.height) dirty = true;
             var keys = Keyboard.current;
             if (keys != null && !(rosterInput && rosterInput.isFocused) && matchAnalysis.Frames.Length > 1)
@@ -1037,6 +1031,7 @@ namespace OpenZ.Multiplayer
             }
             bool redraw = hoverNeedsDraw;
             hoverNeedsDraw = false;
+            if (overviewTexture && overview.AdjustReplayResolution(analysisPlaying, Time.unscaledDeltaTime)) redraw = true;
             if (!analysisPlaying)
             {
                 if (redraw) DrawAnalysisFrame(analysisIndex);
@@ -1084,7 +1079,6 @@ namespace OpenZ.Multiplayer
             "-" => "Zoom out to see more of the map.",
             "+" => "Zoom in around the center of the view.",
             "Reset view" => "Fit the map and clear the unit and territory selection.",
-            "Summary" => "Read the imported or generated match review.",
             "Replays" or "REPLAYS" => "Browse playable match recordings.",
             "ANALYSIS" => "Open tactical analysis recordings and import commentary.",
             "Main menu" or "MAIN MENU" => "Leave the replay library and return to the main menu.",
@@ -1193,7 +1187,8 @@ namespace OpenZ.Multiplayer
             internal void LeftTitle(float width)
             {
                 label.FillParent(OzH.L);
-                label.rectTransform.TL(8,1,width,22);
+                label.rectTransform.TL(54,2,width,23);
+                ClipReplayText(label);
             }
             internal void TeamTitle(int team,bool active)
             {
@@ -1294,7 +1289,7 @@ namespace OpenZ.Multiplayer
             var frames = matchAnalysis.Frames;
             var frame = frames[index];
             float previous = analysisMotion.Fraction;
-            analysisMotion.Sample(frame, index + 1 < frames.Length ? frames[index + 1] : null, analysisTime);
+            analysisMotion.Sample(frames, index, analysisTime);
             int perspective = (layers & availableLayers & MapLayer.Fog) != 0 ? fogPlayer : 0;
             analysisFog.Sample(matchAnalysis, index, perspective);
             if (motionOnly && previous == analysisMotion.Fraction &&
@@ -1345,7 +1340,7 @@ namespace OpenZ.Multiplayer
             internal AnalysisBalance(RectTransform panel, string title, float x, float y, float area, int[] teams)
             {
                 Array.Fill(last,-1);
-                var titleLabel = Label(panel,title,x,y,114,15,OzUi.Ink);
+                var titleLabel = Label(panel,title,x,y,145,15,OzUi.Ink);
                 if (title.StartsWith("Military",StringComparison.Ordinal))
                 {
                     titleLabel.graphic.raycastTarget = true;
@@ -1353,8 +1348,8 @@ namespace OpenZ.Multiplayer
                 }
                 compact = teams.Length > 4;
                 float slot = compact ? 48 : 82;
-                left = x+118;
-                width = area-123-slot*teams.Length;
+                left = x+150;
+                width = area-155-slot*teams.Length;
                 top = y+1;
                 Hud.Img(panel,title+" track",new Color32(85,97,105,255)).rectTransform.TL(left,top,width,10);
                 for (int i = 0; i < teams.Length; i++)
@@ -1414,7 +1409,7 @@ namespace OpenZ.Multiplayer
         AnalysisControl rosterPrevious, rosterNext;
         OzText rosterCount, rosterDecision;
         readonly List<DebugUnit> rosterMatches = new();
-        readonly List<(AnalysisControl button, OzText detail, OzText teamName)> rosterRows = new();
+        readonly List<(AnalysisControl button, RawImage portrait, Image health, OzText teamName)> rosterRows = new();
         static readonly string[] RosterKinds = { "All", "Robots", "Vehicles", "Guns", "Sites" };
 
         static Color RosterTint(int team,bool active) => !active ? AnalysisMap.Team(team) :
@@ -1501,12 +1496,14 @@ namespace OpenZ.Multiplayer
                     hoverUnit = next;
                     hoverNeedsDraw = true;
                 };
-                control.LeftTitle(239);
-                var teamName = Label(control.rect,"",253,4,71,15,OzUi.Ink);
-                ClipReplayText(teamName);
-                var detail = Label(control.rect,"",8,25,316,14,OzUi.Ink);
-                ClipReplayText(detail);
-                rosterRows.Add((control,detail,teamName));
+                control.LeftTitle(190);
+                var portrait = Hud.Node("Unit portrait", control.rect).TL(6,3,41,41).gameObject.AddComponent<RawImage>();
+                portrait.raycastTarget = false;
+                var teamName = AnalysisCell(control.rect,"",253,0,76,15,OzUi.Ink,47);
+                var rail = Hud.Img(control.rect,"Health",OzUi.GM950);
+                rail.rectTransform.TL(54,30,188,9);
+                var health = Hud.Img(rail.transform,"Remaining health",Color.white);
+                rosterRows.Add((control,portrait,health,teamName));
             }
             rosterPrevious = new AnalysisControl(sidebar,"Previous",0,height-43,162,() =>
                 { rosterPage--; UpdateRoster(matchAnalysis.Frames[analysisIndex]); },help:"Show the previous page of units.");
@@ -1554,7 +1551,7 @@ namespace OpenZ.Multiplayer
                 $"#{selected.id}  {UnitName(selected.type)}");
             for (int i = 0; i < count; i++)
             {
-                var (button,detail,teamName) = rosterRows[i];
+                var (button,portrait,health,teamName) = rosterRows[i];
                 int index = rosterPage*count+i;
                 button.rect.gameObject.SetActiveFast(index < total);
                 if (index >= total) continue;
@@ -1564,8 +1561,17 @@ namespace OpenZ.Multiplayer
                 button.UnitState(marked,unit.owner);
                 teamName.Set(AnalysisRecording.Side(unit.owner));
                 teamName.color = marked ? OzUi.GM950 : AnalysisMap.Team(unit.owner);
-                detail.color = marked ? OzUi.GM950 : OzUi.Ink;
-                detail.Set(unit.maxHp > 0 ? $"HP {unit.hp}/{unit.maxHp}" : "");
+                var owner = (Team)unit.owner;
+                var picture = OzUeArt.Picture(unit.type, TeamColors.Shown(owner), false);
+                bool tint = unit.owner > 2;
+                portrait.texture = tint ? OzUeArt.Grey(picture) : picture;
+                portrait.enabled = portrait.texture != null;
+                portrait.color = tint ? AnalysisMap.Team(unit.owner) : Color.white;
+                health.transform.parent.gameObject.SetActiveFast(unit.maxHp > 0);
+                float hp = unit.maxHp > 0 ? Mathf.Clamp01((float)unit.hp / unit.maxHp) : 0;
+                health.rectTransform.TL(2,2,184*hp,5);
+                health.color = hp <= .25f ? new Color32(255,75,68,255) :
+                    hp <= .5f ? new Color32(255,219,61,255) : new Color32(98,229,119,255);
             }
         }
 
@@ -1575,13 +1581,13 @@ namespace OpenZ.Multiplayer
         AnalysisPane guidePane;
         static readonly (string title,string text)[] Tour =
         {
-            ("Balance and stats","Pause before a fight and compare flags and unit counts. Military status also weighs firepower, production sites and fort health. Open Stats to see when control of the map changed."),
+            ("Balance and stats","Open Stats to compare territories, units and the military situation over time. The military situation also weighs firepower, production sites and fort health."),
             ("Navigator","Use the small map above the unit list to find a fight. Click once to zoom in, then click elsewhere to move the camera. Reset view shows the whole battlefield and clears your selection."),
             ("Find and track units","Filter the list by team, category or unit ID. Enable Orders in Display to trace routes. Ctrl + click toggles individual units or filters. Shift + click selects a range in the list."),
             ("Battlefield controls","Scroll over the map to zoom around the pointer. Drag with the right or middle mouse button to pan. Drag a box with the left button to select a group. Hold Ctrl and Shift to add to it."),
             ("Timeline and speed","Press Space to play or pause. Click or drag on the timeline to seek, or use the left and right arrows to jump ten seconds. Lower Speed to watch a short exchange one move at a time."),
-            ("Add a comment","Choose ADD COMMENT to pause. Drag the window by its title to uncover the map. Double-click one or more units to mark them. Double-click again to remove a unit."),
-            ("Highlight an area","Drag on the map with the left button to draw a rectangle. You can mark several areas and units together. Use UNDO AREA or CLEAR ALL to adjust the highlights, then SAVE."),
+            ("Add a comment","Choose ADD COMMENT to pause. You can only add highlights while the comment window is open. Drag its title to move it. Double-click units to mark or unmark them."),
+            ("Highlight an area","While writing a comment, left-drag on the map to mark areas. Use UNDO AREA or CLEAR ALL to make changes. SAVE keeps all unit and area highlights with your comment."),
             ("Replay comments","Open Comments and click a note to jump to it. Rings follow marked units and boxes show the areas discussed. AI reviews use the same highlights. Bookmark saves a time without a note."),
             ("Display and overlays","Open Display to show routes to follow orders or health to check damage. If a layer is unavailable, the replay may lack the required data."),
             ("Export and AI analysis","Open AI analysis to export a ZIP for a web chat and import its commentary.json, or set up an API and generate comments directly. Both methods save the review locally.")
@@ -1609,7 +1615,7 @@ namespace OpenZ.Multiplayer
                 < 0 => guidePane, _ => AnalysisPane.None
             };
             if (analysisPane == AnalysisPane.Comments || analysisPane == AnalysisPane.Bookmarks)
-                SwitchLog(analysisPane == AnalysisPane.Comments,analysisPane == AnalysisPane.Bookmarks);
+                SwitchLog(analysisPane == AnalysisPane.Bookmarks);
             dirty = true;
         }
 
@@ -1692,7 +1698,7 @@ namespace OpenZ.Multiplayer
             hoverNeedsDraw = false;
             var data = matchAnalysis;
             reviewStatus = null;
-            territoryChart = forceChart = null;
+            territoryChart = forceChart = militaryChart = null;
             logRows.Clear();
             previousJump = nextJump = null;
             analysisCaption = null;
@@ -1712,14 +1718,14 @@ namespace OpenZ.Multiplayer
             float barX = 337+(w-870-barWidth)/2;
             unitBar = new AnalysisBalance(panel,"Units",barX,5,barWidth,teams);
             flagBar = new AnalysisBalance(panel,"Flags",barX,26,barWidth,teams);
-            statusBar = new AnalysisBalance(panel,"Military status",barX,47,barWidth,teams);
+            statusBar = new AnalysisBalance(panel,"Military situation",barX,47,barWidth,teams);
             float tabs = w-520;
             void Pane(string title, AnalysisPane pane, float x, float y, float width) =>
                 new AnalysisControl(panel,title,tabs+x,y,width,() =>
                 {
                     analysisPane = analysisPane == pane ? AnalysisPane.None : pane;
                     if (pane == AnalysisPane.Comments || pane == AnalysisPane.Bookmarks)
-                        SwitchLog(pane == AnalysisPane.Comments,pane == AnalysisPane.Bookmarks);
+                        SwitchLog(pane == AnalysisPane.Bookmarks);
                     dirty = true;
                 },analysisPane == pane,height:28);
             Pane("Stats",AnalysisPane.Stats,0,4,104);
@@ -2029,7 +2035,7 @@ namespace OpenZ.Multiplayer
             Section("LABELS", top + 102);
             Layer(MapLayer.FortTurrets, "FORT TURRETS", 0, top + 144, "Label guns mounted on fort towers.");
             Layer(MapLayer.Guns, "GUNS", 1, top + 144, "Label guns outside forts.");
-            Layer(MapLayer.Buildings, "BUILDINGS", 0, top + 190, "Label forts, factories and other buildings.");
+            Layer(MapLayer.Buildings, "BUILDINGS", 0, top + 190, "Label factories, repair facilities, radars and bridges.");
             Layer(MapLayer.Vehicles, "VEHICLES", 1, top + 190, "Label vehicles by type.");
             Layer(MapLayer.Robots, "ROBOTS", 0, top + 236, "Label robots by type.");
             UpdateControls();
@@ -2059,7 +2065,7 @@ namespace OpenZ.Multiplayer
                 LibraryText(panel, title, 0, y + 6, 378, 32, 17, OzUi.Amber);
             }
 
-            Section("1   MANUAL REVIEW  /  WEB AI", 0);
+            Section("MANUAL REVIEW  /  WEB AI", 0);
             Detail("Export the ZIP and attach it to your AI chat. The prompt is copied automatically.", 46, 60, LibraryInk);
             LibraryButton(panel, "EXPORT ZIP", 0, 112, 186, ExportAnalysis, enabled: !busy);
             LibraryButton(panel, "COPY PROMPT", 192, 112, 186,
@@ -2068,7 +2074,10 @@ namespace OpenZ.Multiplayer
             LibraryButton(panel, "IMPORT JSON", 0, 234, 378, ImportCommentary, enabled: !busy);
             Detail(analysisNotice, 286, 65, OzUi.Amber);
 
-            Section("2   AUTOMATED REVIEW  /  API", 366);
+            Hud.Img(panel, "Alternative left", LibraryMuted).rectTransform.TL(0, 366, 162, 1);
+            LibraryText(panel, "OR", 162, 351, 54, 30, 15, LibraryMuted, OzH.C);
+            Hud.Img(panel, "Alternative right", LibraryMuted).rectTransform.TL(216, 366, 162, 1);
+            LibraryText(panel, "AUTOMATED REVIEW  /  API", 0, 381, 378, 26, 17, OzUi.Amber);
             string provider = apiProvider == AnalysisApi.Provider.Compatible ? apiBase : apiProvider.ToString();
             bool ready = !string.IsNullOrWhiteSpace(apiModel) && !string.IsNullOrWhiteSpace(provider);
             LibraryText(panel, ready ? provider + "  /  " + apiModel : "Choose a provider and model in API Settings.",
@@ -2097,31 +2106,20 @@ namespace OpenZ.Multiplayer
                 0, 690, 378, 28, 16, LibraryInk);
             Detail(saved ? $"{analysisNotes.comments.Length} timed comments. This review loads automatically when you reopen the replay." :
                 "Both methods save the review locally with this replay.", 724, 64, LibraryMuted);
-            LibraryButton(panel, "COMMENTS", 0, 794, 186, () =>
-            {
-                analysisPane = AnalysisPane.Comments;
-                SwitchLog(true);
-            }, enabled: saved);
-            LibraryButton(panel, "SUMMARY", 192, 794, 186, () =>
-            {
-                analysisPlaying = false;
-                summaryOpen = true;
-                dirty = true;
-            }, enabled: saved);
-            LibraryButton(panel, "REPLAYS", 0, 856, 186, () => { CloseAnalysis(); analysisTab = false; dirty = true; });
-            LibraryButton(panel, "MAIN MENU", 192, 856, 186, () => { replayStatus = ""; CloseOverlay(); });
         }
 
         ReplayStatistics analysisStats;
         readonly bool[] chartTeams = new bool[9];
         readonly double[] idleAverage = new double[9];
         readonly OzText[] chartCounts = new OzText[9];
-        ReplayTrackGraphic territoryChart, forceChart;
+        ReplayTrackGraphic territoryChart, forceChart, militaryChart;
+        bool estimatedMilitary;
         OzText statsTime;
 
         void PrepareAnalysisStats()
         {
             analysisStats = new ReplayStatistics();
+            estimatedMilitary = false;
             Array.Fill(chartTeams,true);
             Array.Clear(idleAverage,0,idleAverage.Length);
             var units = new HashSet<(int team,int id)>();
@@ -2138,6 +2136,8 @@ namespace OpenZ.Multiplayer
                 {
                     foreach (int owner in frame.territoryOwners)
                         if (owner is >= 1 and <= 8) sample.Territories[owner]++;
+                    estimatedMilitary |= frame.status == null;
+                    sample.Military = (int[])overlayMap.MilitaryStatus(matchAnalysis, frame).Clone();
                     analysisStats.Samples.Add(sample);
                 }
                 foreach (var u in frame.objects)
@@ -2171,7 +2171,7 @@ namespace OpenZ.Multiplayer
             ReplayTrackGraphic Chart(string title,int y,int field)
             {
                 Label(panel,title,0,y,370,15,OzUi.Muted);
-                var graph = Hud.Node(title,panel).TL(0,y+23,378,126).gameObject.AddComponent<ReplayTrackGraphic>();
+                var graph = Hud.Node(title,panel).TL(0,y+23,378,96).gameObject.AddComponent<ReplayTrackGraphic>();
                 graph.BindAnalysis(analysisStats,chartTeams,field,duration,fraction =>
                 {
                     analysisPlaying = false;
@@ -2181,24 +2181,25 @@ namespace OpenZ.Multiplayer
                 return graph;
             }
             territoryChart = Chart("Territories",38,1);
-            forceChart = Chart("Units",201,2);
-            Label(panel,"Click a curve to seek. Toggle teams below.",0,363,378,14,OzUi.Muted);
-            Label(panel,"Player",0,395,102,14,OzUi.Ink);
-            Label(panel,"Land / Units",108,395,91,14,OzUi.Ink);
-            Label(panel,"Lost / Cancels",202,395,105,14,OzUi.Ink);
-            Label(panel,"Avg idle",309,395,69,14,OzUi.Ink);
+            forceChart = Chart("Units",169,2);
+            militaryChart = Chart(estimatedMilitary ? "Military situation (estimated)" : "Military situation",300,3);
+            Label(panel,"Click a curve to seek. Toggle teams below.",0,430,378,14,OzUi.Muted);
+            Label(panel,"Player",0,462,102,14,OzUi.Ink);
+            Label(panel,"Land / Units",108,462,91,14,OzUi.Ink);
+            Label(panel,"Lost / Cancels",202,462,105,14,OzUi.Ink);
+            Label(panel,"Avg idle",309,462,69,14,OzUi.Ink);
             var cancelled = frames.Last().status?.cancelledBuilds;
             var lost = frames.Last().status?.cancelledBuildSeconds;
             bool timed = lost?.Length == 9;
             bool known = cancelled?.Length == 9;
             double most = timed ? lost.Max() : known ? cancelled.Max() : 0;
             double longest = idleAverage.Max();
-            int y = 421;
+            int y = 488;
             foreach (int team in teams)
             {
                 int t = team;
                 var tab = new AnalysisControl(panel,AnalysisRecording.Side(t),0,y,100,() =>
-                { chartTeams[t] = !chartTeams[t]; dirty = true; },chartTeams[t],height:32,help:"Toggle this team on both charts.");
+                { chartTeams[t] = !chartTeams[t]; dirty = true; },chartTeams[t],height:32,help:"Toggle this team on all three charts.");
                 tab.UnitState(chartTeams[t],t);
                 chartCounts[t] = AnalysisCell(panel,"",108,y,90,15,AnalysisMap.Team(t),32);
                 string count = known ? cancelled[t].ToString() : "N/A";
@@ -2215,10 +2216,11 @@ namespace OpenZ.Multiplayer
         readonly int[] currentLand = new int[9];
         void UpdateAnalysisStats(DebugFrame frame)
         {
-            if (!territoryChart || !forceChart || analysisPane != AnalysisPane.Stats) return;
+            if (!territoryChart || !forceChart || !militaryChart || analysisPane != AnalysisPane.Stats) return;
             long time = AnalysisMilliseconds(frame);
             territoryChart.SetAnalysisTime(time);
             forceChart.SetAnalysisTime(time);
+            militaryChart.SetAnalysisTime(time);
             statsTime.Set(AnalysisClock(frame.gameTime)+" / "+AnalysisClock(matchAnalysis.Frames.Last().gameTime));
             Array.Clear(currentLand,0,9);
             foreach (int owner in frame.territoryOwners)
@@ -2229,7 +2231,11 @@ namespace OpenZ.Multiplayer
 
         void BuildAnalysisLog(RectTransform panel)
         {
-            Label(panel,showBookmarks ? "BOOKMARKS" : "COMMENTS",0,10,378,17,OzUi.Ink);
+            Label(panel,showBookmarks ? "BOOKMARKS" : "COMMENTS",0,10,136,17,OzUi.Ink);
+            if (!showBookmarks)
+                new AnalysisControl(panel, commentary ? "HIDE COMMENTS" : "SHOW COMMENTS", 154, 2, 224,
+                    () => { commentary = !commentary; dirty = true; }, height: 36,
+                    help: "Show or hide timed comments and their highlights on the map.");
             previousJump = new AnalysisControl(panel,"Previous",0,49,186,() => JumpEvent(-1));
             nextJump = new AnalysisControl(panel,"Next",192,49,186,() => JumpEvent(1));
             int total = LogCount;
@@ -2253,11 +2259,10 @@ namespace OpenZ.Multiplayer
             Hud.Label(panel,"Analysis detail",analysisLogDetail,16,OzUi.Amber).Body(0,670,370);
         }
 
-        void SwitchLog(bool showComments, bool marks = false)
+        void SwitchLog(bool marks = false)
         {
             MergeComments();
             chosenComment = null;
-            commentary = showComments;
             showBookmarks = marks;
             eventPage = 0;
             analysisLogDetail = "";

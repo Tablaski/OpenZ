@@ -45,41 +45,76 @@ namespace OpenZ.Replay
     // Playback coordinates stay separate from the recorded frames used for inspection and export.
     internal sealed class AnalysisMotion
     {
-        readonly Dictionary<int, DebugUnit> destinations = new();
+        readonly Dictionary<int, DebugUnit> before = new(), after = new(), following = new();
+        readonly Dictionary<int, (Vector2 end, Vector2 startSlope, Vector2 endSlope)> paths = new();
         DebugFrame source;
         internal double Time { get; private set; }
         internal float Fraction { get; private set; }
 
-        internal void Sample(DebugFrame frame, DebugFrame next, double time)
+        static void Index(Dictionary<int, DebugUnit> index, DebugFrame frame)
         {
+            index.Clear();
+            if (frame == null) return;
+            foreach (var u in frame.objects)
+                if (u.mobile && !u.destroyed) index[u.id] = u;
+        }
+
+        // Monotone cubic interpolation keeps each coordinate within its recorded endpoints.
+        // Adjacent segments share a velocity, including zero at stops and reversals.
+        static float Slope(float a, float b) => a * b <= 0 ? 0 : 2 * a * b / (a + b);
+
+        static Vector2 Tangent(Dictionary<int, DebugUnit> neighbors, DebugUnit unit, Vector2 delta, double interval, double adjacent)
+        {
+            if (adjacent == 0 || !neighbors.TryGetValue(unit.id, out var other) || other.type != unit.type)
+                return delta;
+            var step = new Vector2(other.x - unit.x, other.y - unit.y) * (float)(interval / adjacent);
+            return new Vector2(Slope(delta.x, step.x), Slope(delta.y, step.y));
+        }
+
+        internal void Sample(DebugFrame[] frames, int index, double time)
+        {
+            var frame = frames[index];
+            var next = index + 1 < frames.Length ? frames[index + 1] : null;
             Time = time;
             if (frame != source)
             {
                 source = frame;
-                destinations.Clear();
+                paths.Clear();
                 if (next != null && next.gameTime > frame.gameTime)
                 {
-                    foreach (var unit in next.objects)
-                        if (unit.mobile && !unit.destroyed) destinations[unit.id] = unit;
+                    var previous = index > 0 ? frames[index - 1] : null;
+                    var later = index + 2 < frames.Length ? frames[index + 2] : null;
+                    Index(before, previous);
+                    Index(after, next);
+                    Index(following, later);
+                    double dt = next.gameTime - frame.gameTime;
                     foreach (var unit in frame.objects)
-                        if (destinations.TryGetValue(unit.id, out var end) &&
-                            (!unit.mobile || unit.destroyed || unit.type != end.type ||
-                             unit.x == end.x && unit.y == end.y))
-                            destinations.Remove(unit.id);
+                    {
+                        if (!unit.mobile || unit.destroyed || !after.TryGetValue(unit.id, out var end) ||
+                            unit.type != end.type || unit.x == end.x && unit.y == end.y) continue;
+                        var delta = new Vector2(end.x - unit.x, end.y - unit.y);
+                        paths[unit.id] = (new Vector2(end.x, end.y),
+                            Tangent(before, unit, delta, dt, previous == null ? 0 : previous.gameTime - frame.gameTime),
+                            Tangent(following, end, delta, dt, later == null ? 0 : later.gameTime - next.gameTime));
+                    }
                 }
             }
-            Fraction = destinations.Count == 0 ? 0 :
+            Fraction = paths.Count == 0 ? 0 :
                 Math.Clamp((float)((time - frame.gameTime) / (next.gameTime - frame.gameTime)), 0f, 1f);
         }
 
         internal (float x, float y) Position(DebugUnit unit)
         {
-            if (Fraction <= 0 || !unit.mobile || !destinations.TryGetValue(unit.id, out var end))
+            if (Fraction <= 0 || !unit.mobile || !paths.TryGetValue(unit.id, out var path))
                 return (unit.x, unit.y);
-            return (unit.x + (end.x - unit.x) * Fraction, unit.y + (end.y - unit.y) * Fraction);
+            float t = Fraction, s = 1 - t;
+            var start = new Vector2(unit.x, unit.y);
+            var p = start + (path.end - start) * (t * t * (3 - 2 * t)) +
+                (path.startSlope * s - path.endSlope * t) * (s * t);
+            return (p.x, p.y);
         }
 
-        internal bool Moves(DebugUnit unit) => unit.mobile && destinations.ContainsKey(unit.id);
+        internal bool Moves(DebugUnit unit) => unit.mobile && paths.ContainsKey(unit.id);
     }
 
     internal sealed class AnalysisRecording

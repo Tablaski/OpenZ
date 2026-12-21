@@ -21,10 +21,10 @@ namespace OpenZ.Replay
         [Serializable] sealed class Choice { public Message message; }
         [Serializable] sealed class Reply { public Choice[] choices; public string model; public Part[] content; public Output[] output; }
 
-        internal static string Prepare(AnalysisRecording match, string language)
+        internal static string Prepare(AnalysisRecording match)
         {
             var text = new StringBuilder(AnalysisExport.TaskText(match.Info.id));
-            text.AppendLine().Append("Language: ").AppendLine(language)
+            text.AppendLine()
                 .AppendLine("Return raw JSON only. You have the full event log selected for analysis and periodic observations. Report uncertainty between samples.")
                 .AppendLine(AnalysisExport.Guide).AppendLine("Match observations follow.")
                 .Append("Map ").Append(match.Info.map).Append(" Seat ").Append(match.Info.seat)
@@ -74,7 +74,7 @@ namespace OpenZ.Replay
         }
 
         internal static async Task<AnalysisNotes> Request(Provider provider, string url, string model, string key, string prompt,
-            AnalysisRecording match, CancellationToken token, HttpMessageHandler handler = null)
+            AnalysisRecording match, CancellationToken token, HttpMessageHandler handler = null, Action<string> progress = null)
         {
             bool claude = provider == Provider.Anthropic, compatible = provider == Provider.Compatible;
             var endpoint = compatible ? ChatEndpoint(url) : new Uri(claude
@@ -94,9 +94,12 @@ namespace OpenZ.Replay
             }
             else if (!string.IsNullOrWhiteSpace(key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            progress?.Invoke("Waiting for the provider");
             using var response = await client.SendAsync(request, token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw new IOException($"Provider returned HTTP {(int)response.StatusCode}. Check model, key, context size and quota.");
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke("Reading the response");
             string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             var reply = JsonUtility.FromJson<Reply>(json);
             var parts = claude ? reply.content : reply.output?.SelectMany(o => o.content ?? Array.Empty<Part>()).ToArray();
@@ -109,7 +112,11 @@ namespace OpenZ.Replay
             }
             if (result.StartsWith("```") && result.EndsWith("```") && result.Contains("\n"))
                 result = result.Substring(result.IndexOf('\n') + 1).TrimEnd('`').Trim();
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke("Checking comments and timestamps");
             var notes = AnalysisNotes.Parse(result);
+            if (notes.comments.Any(comment => !comment.Marked))
+                throw new InvalidDataException("The provider omitted highlights. Each comment needs a unit or area.");
             notes.Validate(match);
             notes.provider = compatible ? endpoint.IdnHost : claude ? "Anthropic" : "OpenAI";
             notes.model = string.IsNullOrWhiteSpace(reply.model) ? model : reply.model;

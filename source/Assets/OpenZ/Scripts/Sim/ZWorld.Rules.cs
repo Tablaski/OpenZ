@@ -594,7 +594,7 @@ namespace OpenZ.Sim
 
         static readonly (int x, int y)[] FortTurretSpots = { (16, 0), (16, 48), (112, 0), (112, 48) };
 
-        static bool IsFortTurretOffset(int x, int y) => (x == 16 || x == 112) && (y == 0 || y == 48);
+        internal static bool IsFortTurretOffset(int x, int y) => (x == 16 || x == 112) && (y == 0 || y == 48);
 
         bool CannonPlacable(ZObject b, int tx, int ty, bool allowReplacement, out ZObject fort, out ZObject outgoing)
         {

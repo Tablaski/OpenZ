@@ -85,7 +85,7 @@ namespace OpenZ.Replay
     internal sealed class AnalysisRecording
     {
         internal string Rules;
-        internal const string Instructions = @"Decompress using Python brotli.decompress. Binary little endian. Expect ASCII OZDM then byte 1. Read blocks: u8 kind, i32 byte length, exactly that many bytes. 4 map JSON, 5 rules, 6 dynamics, 7 metadata, 3 tactical groups. 8 final i32 frame count. Concatenate all type 1 payloads in order. Type 9 is an event block. Optional type 10 JSON replaces production at tick with items (building id, unit type, finish in game seconds). Optional type 14 stores HTML viewer data (status, groups, obstacles, ranges, shots and highlights). Optional type 13 contains event rows [seconds, text, unit ID, optional tick] from an HTML import as JSON. Optional type 12 stores a range change (tick i64, unit ID i32, radius in pixels i32). Optional type 11 JSON stores military scores, cancelledBuilds and cancelledBuildSeconds by team at tick and the IDs of blocking detail props in the first sample.
+        internal const string Instructions = @"Decompress using Python brotli.decompress. Binary little endian. Expect ASCII OZDM then byte 1. Read blocks: u8 kind, i32 byte length, exactly that many bytes. 4 map JSON, 5 rules, 6 dynamics, 7 metadata, 3 tactical groups. 8 final i32 frame count. Concatenate all type 1 payloads in order. Type 9 is an event block. Optional type 10 JSON replaces production at tick with items (building id, unit type, finish in game seconds). Optional type 14 stores legacy viewer data (status, groups, obstacles, ranges, shots and highlights). Optional type 13 contains event rows [seconds, text, unit ID, optional tick] from legacy imports as JSON. Optional type 12 stores a range change (tick i64, unit ID i32, radius in pixels i32). Optional type 11 JSON stores military scores, cancelledBuilds and cancelledBuildSeconds by team at tick and the IDs of blocking detail props in the first sample.
 
 U = unsigned base-128 varint, low groups first, continuation bit 7. S = (U >> 1) XOR -(U & 1) using one U. Boolean is a byte. String is U length in bytes then UTF-8. Persistent tables texts=[None] and routes=[None,[]]. Text reference: U index, if equal to table size read and append one string. Route reference likewise, new route = U count then S coordinates, each added to the coordinate two places earlier (initial zero).
 
@@ -101,7 +101,8 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
         [Serializable] sealed class GroupSnapshot { public long tick; public AiDecisionGroup[] groups; }
         readonly List<ProductionSnapshot> productionChanges = new();
         readonly List<GroupSnapshot> groupChanges = new();
-        internal readonly List<(long tick, int source, int x, int y, bool impact)> Shots = new();
+        internal readonly List<Shot> Shots = new();
+        internal double ShotWindow = .42;
         internal readonly AnalysisIdleHistory IdleHistory = new();
         internal DebugFrame[] Frames;
         internal ZMapData Map;
@@ -143,12 +144,27 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
             return -1;
         }
 
+        internal static string DefaultLabel(string map, string mode, string utc) =>
+            $"{map}  /  {mode}  /  {utc} UTC".Replace("<", "").Replace(">", "").Replace("\n", " ").Replace("\r", " ");
+
+        internal static void Rename(string path, string title)
+        {
+            string label = path + ".label";
+            string temp = label + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, title);
+                if (File.Exists(label)) File.Replace(temp, label, null);
+                else File.Move(temp, label);
+            }
+            finally { File.Delete(temp); }
+        }
+
         internal static void SaveLabel(string path, string map, string mode, string utc)
         {
             try
             {
-                string label = $"{map}  /  {mode}  /  {utc} UTC";
-                File.WriteAllText(path + ".label", label.Replace("<", "").Replace(">", "").Replace("\n", " ").Replace("\r", " "));
+                if (!File.Exists(path + ".label")) Rename(path, DefaultLabel(map, mode, utc));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -183,7 +199,46 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
         }
 
         // Only data used by the replay viewer. Never export the debug report or machine identity.
-        [Serializable] sealed class Shot { public long tick; public int source, x, y; public bool impact; }
+        [Serializable] internal struct Shot
+        {
+            public long tick;
+            public int source, x, y, radius;
+            public bool impact, grenade;
+            public float flight;
+            [NonSerialized] internal double time;
+            [NonSerialized] internal float fromX, fromY;
+        }
+
+        // Resolve launch positions once, so seeking and reverse playback use the same trajectory.
+        void IndexShots()
+        {
+            Shots.Sort((a, b) => a.tick.CompareTo(b.tick));
+            int frame = 0;
+            for (int i = 0; i < Shots.Count; i++)
+            {
+                var shot = Shots[i];
+                while (frame + 1 < Frames.Length && Frames[frame + 1].tick <= shot.tick) frame++;
+                var a = Frames[frame];
+                var b = frame + 1 < Frames.Length ? Frames[frame + 1] : a;
+                double t = b.tick > a.tick ? Math.Clamp((shot.tick - a.tick) / (double)(b.tick - a.tick), 0, 1) : 0;
+                shot.time = a.gameTime + t * (b.gameTime - a.gameTime);
+                if (shot.grenade && !shot.impact)
+                {
+                    var start = Array.Find(a.objects, u => u.id == shot.source);
+                    var end = Array.Find(b.objects, u => u.id == shot.source);
+                    start ??= end;
+                    end ??= start;
+                    if (start != null && shot.flight > 0 && float.IsFinite(shot.flight))
+                    {
+                        shot.fromX = (float)(start.x + t * (end.x - start.x));
+                        shot.fromY = (float)(start.y + t * (end.y - start.y));
+                        ShotWindow = Math.Max(ShotWindow, shot.flight);
+                    }
+                    else shot.flight = 0;
+                }
+                Shots[i] = shot;
+            }
+        }
         [Serializable] sealed class Highlight { public long tick; public int unit; public string text; }
         [Serializable] sealed class RadiusChange { public long tick; public int id, radius; }
         [Serializable] sealed class ViewerData
@@ -215,7 +270,7 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                 statuses = Frames.Select(f => f.status).Where(s => s != null).Distinct().ToArray(),
                 ranges = ranges.SelectMany(pair => pair.Value.Select(r => new RadiusChange {
                     id = pair.Key, tick = r.tick, radius = r.radius })).ToArray(),
-                shots = Shots.Select(s => new Shot { tick = s.tick, source = s.source, x = s.x, y = s.y, impact = s.impact }).ToArray(),
+                shots = Shots.ToArray(),
                 highlights = Highlights.Select(h => new Highlight { tick = h.tick, text = h.text, unit = h.unit }).ToArray()
             });
         }
@@ -235,156 +290,23 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                 list.Add((item.tick, item.radius));
             }
             foreach (var shot in view.shots ?? Array.Empty<Shot>())
-                Shots.Add((shot.tick, shot.source, shot.x, shot.y, shot.impact));
+                Shots.Add(shot);
             Highlights.Clear();
             foreach (var h in view.highlights ?? Array.Empty<Highlight>())
                 Highlights.Add((h.tick, h.text, h.unit));
         }
 
-        [Serializable]
-        sealed class HtmlHeader
-        {
-            public ViewerData view;
-            public string replayId, name, mode, model, summary;
-            public int seat;
-            public ZMapData map;
-            public string[] fields;
-            public AnalysisNotes.Comment[] comments;
-        }
-
-        internal byte[] ImportedRecording;
-        internal AnalysisNotes ImportedNotes;
-
-        // Read only the inert JSON emitted by AnalysisExport. Never load a browser or run page scripts.
-        internal static AnalysisRecording ImportHtml(string path, string directory)
-        {
-            if (new FileInfo(path).Length > 128 << 20) throw new InvalidDataException("HTML exceeds 128 MiB.");
-            string page = File.ReadAllText(path);
-            const string marker = "<script id=\"data\" type=\"application/json\">";
-            const string frames = ",\"frames\":", events = ",\"events\":";
-            int start = page.IndexOf(marker, StringComparison.Ordinal);
-            if (start < 0) throw new InvalidDataException("Expected an OpenZ analysis HTML export.");
-            start += marker.Length;
-            int end = page.IndexOf("</script>", start, StringComparison.Ordinal);
-            int first = page.IndexOf(frames, start, StringComparison.Ordinal);
-            int last = page.IndexOf(events, start, StringComparison.Ordinal);
-            if (first <= start || last <= first || end <= last || page[end-1] != '}')
-                throw new InvalidDataException("Incomplete OpenZ replay data.");
-            var header = JsonUtility.FromJson<HtmlHeader>(page.Substring(start, first-start) + "}");
-            if (header?.map == null || !Guid.TryParseExact(header.replayId, "N", out var id) ||
-                header.fields == null || (header.fields.Length != 17 && (header.fields.Length != 18 || header.fields[17] != "heading")) ||
-                string.Join(",", header.fields.Take(17)) !=
-                "id,x,y,owner,type,hp,maxHp,mobile,destroyed,order,target,goalX,goalY,wait,reason,heldBy,route")
-                throw new InvalidDataException("Unsupported OpenZ replay format.");
-
-            using var raw = new MemoryStream();
-            using var output = new BinaryWriter(raw, Encoding.UTF8, true);
-            void Block(byte kind, string json)
-            {
-                byte[] bytes = Encoding.UTF8.GetBytes(json);
-                output.Write(kind);
-                output.Write(bytes.Length);
-                output.Write(bytes);
-            }
-            output.Write(0x4D445A4F);
-            output.Write((byte)1);
-            Block(4, JsonUtility.ToJson(header.map));
-            var timeline = new DebugTimelineCodec();
-            var units = new Dictionary<int, DebugUnit>();
-            var frame = new DebugFrame();
-            long references = 0, changes = 0;
-            first += frames.Length;
-            OzUeJson.VisitArray(page.Substring(first, last-first), value =>
-            {
-                if (value is not List<object> row || row.Count is < 5 or > 6 ||
-                    row[0] is not double tick || tick < frame.tick || tick != Math.Truncate(tick) ||
-                    row[1] is not double time || time < frame.gameTime || timeline.Count >= 500000)
-                    throw new InvalidDataException("Invalid HTML replay frame.");
-                frame.tick = checked((long)tick);
-                frame.gameTime = time;
-                foreach (object removed in (List<object>)row[2])
-                    if (!units.Remove(Int(removed))) throw new InvalidDataException("Invalid removal.");
-                foreach (List<object> u in (List<object>)row[3])
-                {
-                    if (++changes > 3000000 || u.Count != header.fields.Length) throw new InvalidDataException("Invalid object changes.");
-                    var unit = new DebugUnit {
-                        id = Int(u[0]), x = Int(u[1]), y = Int(u[2]), owner = Int(u[3]), type = (string)u[4],
-                        hp = Int(u[5]), maxHp = Int(u[6]), mobile = (bool)u[7], destroyed = (bool)u[8],
-                        order = (string)u[9], target = Int(u[10]), goalX = Int(u[11]), goalY = Int(u[12]),
-                        wait = (string)u[13], reason = (string)u[14], heldBy = Int(u[15]),
-                        route = ((List<object>)u[16]).Select(Int).ToArray(), heading = u.Count > 17 && u[17] is double angle ? (float)angle : float.NaN
-                    };
-                    if (unit.owner is < 0 or > 8 || string.IsNullOrEmpty(unit.type) || unit.route.Length % 2 != 0)
-                        throw new InvalidDataException("Invalid unit in HTML replay.");
-                    units[unit.id] = unit;
-                }
-                references += units.Count;
-                if (references > 24000000 || units.Count > 100000) throw new InvalidDataException("Oversized HTML replay.");
-                frame.objects = units.Values.ToArray();
-                if (row[4] is List<object> zones) frame.territoryOwners = zones.Select(Int).ToArray();
-                if (frame.territoryOwners == null) throw new InvalidDataException("Missing territory data.");
-                if (row.Count == 6 && row[5] is List<object> items)
-                {
-                    var production = items.Cast<List<object>>().Select(p => new ProductionSnapshot.Item {
-                        id = Int(p[0]), type = (string)p[1], finish = (double)p[2]
-                    }).ToArray();
-                    Block(10, JsonUtility.ToJson(new ProductionSnapshot { tick = frame.tick, items = production }));
-                }
-                timeline.Append(frame);
-            });
-            timeline.Drain(output);
-            last += events.Length;
-            Block(13, page.Substring(last, end-1-last));
-            var view = header.view;
-            if (view?.version == 1) Block(14, JsonUtility.ToJson(view));
-            Block(7, JsonUtility.ToJson(new DebugReport {
-                battle = view?.battle, winner = view?.winner ?? -1, hasAnalysisResult = view?.version == 1,
-                finished = view?.winner >= 0,
-                id = id.ToString("N"), map = header.name, seat = header.seat, mode = header.mode?.StartsWith("HTML / ", StringComparison.Ordinal) == true ? header.mode : "HTML / " + header.mode,
-                utc = string.IsNullOrEmpty(view?.utc) ? File.GetLastWriteTimeUtc(path).ToString("yyyyMMdd-HHmmss") : view.utc, durationSeconds = frame.gameTime
-            }));
-            output.Write((byte)8);
-            output.Write(4);
-            output.Write(timeline.Count);
-            if (raw.Length > 128 << 20) throw new InvalidDataException("Oversized HTML replay.");
-            byte[] bytes;
-            if (DebugBrotli.TryCompress(directory, raw.GetBuffer(), (int)raw.Length, out var packed))
-                bytes = packed.ToArray();
-            else
-            {
-                using var compressed = new MemoryStream();
-                using (var encoder = new System.IO.Compression.BrotliStream(compressed, System.IO.Compression.CompressionLevel.Optimal, true))
-                    raw.WriteTo(encoder);
-                bytes = compressed.ToArray();
-            }
-            if (bytes.Length > 64 << 20) throw new InvalidDataException("Compressed replay exceeds 64 MiB.");
-            var result = Decode(bytes, directory);
-            result.ImportedRecording = bytes;
-            if (header.comments?.Length > 0 && header.model != null)
-            {
-                int separator = header.model.IndexOf(" / ", StringComparison.Ordinal);
-                if (separator > 0)
-                {
-                    var notes = new AnalysisNotes { schema = 1, replayId = result.Info.id, summary = header.summary,
-                        provider = header.model.Substring(0, separator), model = header.model.Substring(separator + 3),
-                        comments = header.comments };
-                    result.ImportedNotes = AnalysisNotes.Parse(JsonUtility.ToJson(notes));
-                    result.ImportedNotes.Validate(result);
-                }
-            }
-            return result;
-        }
-
+        // Keep legacy event blocks readable in recordings already stored as Brotli.
         static int Int(object value) => value is double n && n == Math.Truncate(n)
             ? checked((int)n) : throw new InvalidDataException("Expected an integer in replay data.");
 
-        void ReadHtmlEvents(string json)
+        void ReadLegacyEvents(string json)
         {
             int index = 0;
             OzUeJson.VisitArray(json, value =>
             {
                 if (value is not List<object> row || row.Count is < 3 or > 4 || row[0] is not double seconds ||
-                    row[1] is not string text || Events.Count >= 1000000) throw new InvalidDataException("Invalid HTML event.");
+                    row[1] is not string text || Events.Count >= 1000000) throw new InvalidDataException("Invalid legacy event.");
                 while (index + 1 < Frames.Length && Frames[index].gameTime < seconds) index++;
                 var item = (row.Count == 4 ? checked((long)(double)row[3]) : Frames[index].tick, text, Int(row[2]));
                 Events.Add(item);
@@ -401,7 +323,7 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
 
         static AnalysisRecording Decode(byte[] bytesIn, string directory)
         {
-            string htmlEvents = null;
+            string legacyEvents = null;
             ViewerData viewer = null;
             using var stream = DebugBrotli.OpenAnalysis(directory, bytesIn);
             using var input = new BinaryReader(stream);
@@ -434,7 +356,7 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                     case 5: result.Rules = Encoding.UTF8.GetString(block); break;
                     case 7: result.Info = JsonUtility.FromJson<DebugReport>(Encoding.UTF8.GetString(block)); break;
                     case 14: viewer = JsonUtility.FromJson<ViewerData>(Encoding.UTF8.GetString(block)); break;
-                    case 13: htmlEvents = Encoding.UTF8.GetString(block); break;
+                    case 13: legacyEvents = Encoding.UTF8.GetString(block); break;
                     case 12:
                     {
                         if (length != 16) throw new InvalidDataException("Invalid range change.");
@@ -464,9 +386,9 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                         using (result.reader = new BinaryReader(body))
                             result.Frames = result.ReadFrames(BitConverter.ToInt32(block, 0));
                         result.reader = null;
-                        if (htmlEvents != null) result.ReadHtmlEvents(htmlEvents);
+                        if (legacyEvents != null) result.ReadLegacyEvents(legacyEvents);
                         if (viewer != null) result.RestoreViewerData(viewer, statuses);
-                        result.Shots.Sort((a, b) => a.tick.CompareTo(b.tick));
+                        result.IndexShots();
                         int change = 0, build = 0, score = 0;
                         foreach (var frame in result.Frames)
                         {
@@ -515,12 +437,18 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                     int id = Integer(), other = Integer();
                     int x = Integer(), y = Integer();
                     int radius = Integer();
-                    if (kind is ZEventType.Hitscan or ZEventType.MissileFired or ZEventType.MissileExploded or
-                        ZEventType.ElectroBolt or ZEventType.DriverShot or ZEventType.MechHandGun)
-                        Shots.Add((tick, id, x, y, kind == ZEventType.MissileExploded));
                     float value = input.ReadSingle();
                     input.ReadDouble();
-                    input.ReadByte();
+                    byte flags = input.ReadByte();
+                    if (kind is ZEventType.Hitscan or ZEventType.MissileFired or ZEventType.MissileExploded or
+                        ZEventType.ElectroBolt or ZEventType.DriverShot or ZEventType.MechHandGun)
+                        Shots.Add(new Shot
+                        {
+                            tick = tick, source = id, x = x, y = y, radius = radius,
+                            impact = kind == ZEventType.MissileExploded,
+                            grenade = (flags & 1) != 0 && (kind is ZEventType.MissileFired or ZEventType.MissileExploded),
+                            flight = kind == ZEventType.MissileFired ? value : 0
+                        });
                     // Keep the full diagnostic stream for export. The player jumps between match milestones.
                     switch (kind)
                     {

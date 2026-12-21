@@ -825,14 +825,16 @@ namespace OpenZ.Experimental
             readonly HashSet<int> visibleModels = new();
             Transform staging;
             Replay.DebugFrame renderedFrame;
+            int renderedPerspective;
             float renderedFraction;
             string renderedGroup;
 
             internal HashSet<int> RenderSample(Replay.DebugFrame frame, AiDecisionGroup group, HashSet<int> obstacles,
-                Replay.AnalysisMotion motion)
+                Replay.AnalysisMotion motion, int perspective = 0, HashSet<int> hidden = null)
             {
                 float fraction = motion.Fraction;
-                bool sameSample = renderedFrame == frame && renderedGroup == group?.id;
+                bool sameSample = renderedFrame == frame && renderedGroup == group?.id && renderedPerspective == perspective;
+                renderedPerspective = perspective;
                 if (sameSample && renderedFraction == fraction) return visibleModels;
                 renderedFraction = fraction;
                 renderedFrame = frame;
@@ -843,7 +845,7 @@ namespace OpenZ.Experimental
                 {
                     foreach (var u in frame.objects)
                     {
-                        if (u.destroyed || string.IsNullOrEmpty(u.type) ||
+                        if (u.destroyed || hidden?.Contains(u.id) == true || string.IsNullOrEmpty(u.type) ||
                             (u.type == ZWorld.DetailPropType && !obstacles.Contains(u.id)) ||
                             (group != null && u.mobile && Array.IndexOf(group.members,u.id) < 0)) continue;
                         if (sameSample)

@@ -59,7 +59,6 @@ namespace OpenZ
             (OzTerritoryBorders.None, 36f),
             (OzTerritoryBorders.Dotted, 83f),
             (OzTerritoryBorders.VkDots, 66f),
-            (OzTerritoryBorders.Stroke, 60f),
         };
 
         internal static HudButton Build(RectTransform panel, float width, Action<HudButton, Action> bind)

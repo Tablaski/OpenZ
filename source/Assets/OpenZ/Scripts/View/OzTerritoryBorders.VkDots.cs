@@ -38,16 +38,17 @@ namespace OpenZ
             }
             if (!vkRoot.activeSelf) vkRoot.SetActive(true);
 
-            if (vkZonesBuilt < world.Zones.Count)
+            if (vkZonesBuilt < Zones.Count)
             {
                 var timer = System.Diagnostics.Stopwatch.StartNew();
                 do
                 {
                     int zone = vkZonesBuilt++;
-                    var dotMesh = BuildVkZoneMesh(world.Zones[zone]);
+                    var dotMesh = BuildVkZoneMesh(Zones[zone]);
                     if (!dotMesh) continue;
                     var dots = new GameObject("VkZoneDots" + zone);
                     dots.transform.SetParent(vkRoot.transform, false);
+                    if (previewZones != null) dots.layer = gameObject.layer;
                     dots.AddComponent<MeshFilter>().sharedMesh = dotMesh;
                     var renderer = dots.AddComponent<MeshRenderer>();
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -56,12 +57,12 @@ namespace OpenZ
                     renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
                     vkBorders.Add((renderer, dotMesh, zone));
                 }
-                while (vkZonesBuilt < world.Zones.Count && timer.Elapsed.TotalMilliseconds < BuildMsPerFrame);
+                while (vkZonesBuilt < Zones.Count && timer.Elapsed.TotalMilliseconds < BuildMsPerFrame);
             }
 
             foreach (var border in vkBorders)
             {
-                Team shown = TeamColors.Shown(world.Zones[border.zone].Owner);
+                Team shown = TeamColors.Shown(Zones[border.zone].Owner);
                 if (!vkMaterials.TryGetValue(shown, out var material))
                 {
                     material = new Material(vkShader) { name = "VkTerritoryDots " + shown };
@@ -88,7 +89,7 @@ namespace OpenZ
         Color VkBorderColor(Team shown) => shown switch
         {
             Team.Neutral when map.planet == "arctic" => new Color(.22f, .22f, .22f),
-            Team.Neutral when map.planet == "city" || OzCity.IsBridgeGame(game.level) => Color.white,
+            Team.Neutral when map.planet == "city" || (game != null && OzCity.IsBridgeGame(game.level)) => Color.white,
             Team.Neutral => new Color(.8f, .8f, .8f),
             Team.Red => new Color(1f, .24f, .19f),
             Team.Blue => new Color(.30f, .68f, 1f),
@@ -110,7 +111,7 @@ namespace OpenZ
             void AddBorder(bool horizontal, int fixedCoordinate, int start, int end)
             {
                 var remaining = new List<(int start, int end)> { (start, end) };
-                foreach (var earlier in game.World.Zones)
+                foreach (var earlier in Zones)
                 {
                     if (earlier == z || remaining.Count == 0) break;
                     int across = horizontal ? earlier.Y : earlier.X;
@@ -156,7 +157,7 @@ namespace OpenZ
                 {
                     float angle = j * Mathf.PI / 4;
                     var q = p + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (radius * DotRadii[DotRadii.Length - 1]);
-                    if (game.GroundY(q.x, q.z) > game.TerrainY(q.x, q.z) + 1.2f) { blocked = true; break; }
+                    if (previewHeight == null && game.GroundY(q.x, q.z) > game.TerrainY(q.x, q.z) + 1.2f) { blocked = true; break; }
                 }
                 if (blocked) continue;
                 int center = v.Count;
@@ -185,8 +186,8 @@ namespace OpenZ
 
         Vector3 DotGround(Vector3 p, ZClass cls)
         {
-            float y = game.GroundY(p.x, p.z);
-            if (cls == ZClass.Water) y = Mathf.Max(y, OzWaterLevel.At(game.level, p.x, p.z, waterY));
+            float y = previewHeight != null ? previewHeight(p.x, p.z) : game.GroundY(p.x, p.z);
+            if (previewHeight == null && cls == ZClass.Water) y = Mathf.Max(y, OzWaterLevel.At(game.level, p.x, p.z, waterY));
             p.y = y + VkDotLift;
             return p;
         }

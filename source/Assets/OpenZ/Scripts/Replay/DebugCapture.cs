@@ -132,6 +132,7 @@ namespace OpenZ.Replay
     {
         public long tick;
         public int[] scores, obstacles, cancelledBuilds;
+        public double[] cancelledBuildSeconds;
     }
 
     [Serializable]
@@ -299,6 +300,7 @@ namespace OpenZ.Replay
         Task tail = Task.CompletedTask;
         AiDecisionGroup[] previousGroups;
         ProductionSnapshot.Item[] previousProduction;
+        readonly Dictionary<int, int> recordedRadii = new();
         internal readonly DebugReport Metadata;
         internal int EntryCount { get; private set; }
 
@@ -434,6 +436,18 @@ namespace OpenZ.Replay
                 foreach (var frame in batch)
                 {
                     timeline.Append(frame);
+                    // Optional range changes preserve crew and terrain effects without changing timeline masks.
+                    foreach (var unit in frame.objects)
+                    {
+                        if (!unit.mobile || unit.destroyed ||
+                            recordedRadii.TryGetValue(unit.id, out int prior) && prior == unit.radius) continue;
+                        recordedRadii[unit.id] = unit.radius;
+                        output.Write((byte)12);
+                        output.Write(16);
+                        output.Write((long)frame.tick);
+                        output.Write(unit.id);
+                        output.Write(unit.radius);
+                    }
                     // Independent blocks leave the v3 timeline readable by older players.
                     if (frame.status != null)
                         Text(output, 11, JsonUtility.ToJson(frame.status));
@@ -604,6 +618,7 @@ namespace OpenZ.Replay
         readonly ZWorld.ForceStats[] analysisForces = new ZWorld.ForceStats[8];
         readonly int[] scores = new int[9];
         int[] lastCancelledBuilds;
+        double[] lastCancelledBuildSeconds;
         int analysisSeats;
         bool recordedObstacles;
         AnalysisStatus SampleStatus(long tick)
@@ -627,11 +642,13 @@ namespace OpenZ.Replay
             if (!world.DuelIsReplica && (lastCancelledBuilds == null || !world.CancelledBuilds.AsSpan().SequenceEqual(lastCancelledBuilds)))
             {
                 lastCancelledBuilds = (int[])world.CancelledBuilds.Clone();
+                lastCancelledBuildSeconds = (double[])world.CancelledBuildSeconds.Clone();
                 changed = true;
             }
             if (!changed) return null;
             var sample = new AnalysisStatus { tick = tick, scores = world.DuelIsReplica ? null : (int[])scores.Clone(),
-                cancelledBuilds = world.DuelIsReplica ? null : lastCancelledBuilds };
+                cancelledBuilds = world.DuelIsReplica ? null : lastCancelledBuilds,
+                cancelledBuildSeconds = world.DuelIsReplica ? null : lastCancelledBuildSeconds };
             if (!recordedObstacles)
                 sample.obstacles = world.Objects.Where(o => o.Type == ZWorld.DetailPropType && o.BlockTiles?.Length > 0)
                     .Select(o => o.Id).ToArray();

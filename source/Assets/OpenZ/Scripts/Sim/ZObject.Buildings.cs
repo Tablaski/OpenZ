@@ -22,6 +22,9 @@ namespace OpenZ.Sim
         public bool Building;                                // BUILDING_BUILDING (else BUILDING_SELECT)
         public string CurUnit;                               // (bot, boid); null = none
         public double BInit, BFinal;
+        // BInit is rebased when production speed changes. Keep the actual start for analysis.
+        internal double ProductionStartedAt { get; private set; }
+        internal double InvestedBuildSeconds => Math.Max(0, Math.Min(World.Time, BFinal) - ProductionStartedAt);
         // AI observations must survive adjustments of build times, including zone bonuses.
         internal int ProductionCycle { get; private set; }
         /// <summary>Robot squads and vehicles this building has built so far (the CPU's Laser mix reads it; stored cannons and
@@ -163,7 +166,7 @@ namespace OpenZ.Sim
             if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
             ProductionDeniedOnCapture = false;
             ProductionCycle++;
-            CurUnit = unit; Building = true; BInit = World.Time;
+            CurUnit = unit; Building = true; ProductionStartedAt = BInit = World.Time;
             RecalcBuildTime();
             if (Queue.Count == 0 && !ZWorld.FifoQueueDeviation) Queue.Add(unit);                           // the repeat copy (Zod; DV21 repeats by flag)
             return true;

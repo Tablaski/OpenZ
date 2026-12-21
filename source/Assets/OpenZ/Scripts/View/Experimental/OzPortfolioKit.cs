@@ -495,6 +495,55 @@ namespace OpenZ.Experimental
             readonly ZMapData grid;
             readonly RenderTexture texture;
             readonly List<Transform> flags = new();
+            readonly List<(ZMapData.Obj item, Renderer[] renderers)> inspectable = new();
+            OzTerritoryBorders previewBorders;
+            int borderRevision;
+
+            internal ZMapData.Obj PickItem(Vector2 uv)
+            {
+                var ray = camera.ViewportPointToRay(uv);
+                float best = float.PositiveInfinity;
+                ZMapData.Obj hit = null;
+                foreach (var entry in inspectable)
+                    foreach (var renderer in entry.renderers)
+                    {
+                        if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                        if (!renderer.bounds.IntersectRay(ray, out float distance) || distance >= best) continue;
+                        best = distance;
+                        hit = entry.item;
+                    }
+                return hit;
+            }
+
+            float HeightAt(float x, float z)
+            {
+                var origin = root.transform.position;
+                float y = terrainFloor && terrainFloor.Raycast(new Ray(origin + new Vector3(x, 100, z), Vector3.down), out var hit, 200)
+                    ? hit.point.y - origin.y : 0;
+                return Mathf.Max(y, waterHeight - origin.y);
+            }
+
+            internal IEnumerator ShowBorders(int mode)
+            {
+                int revision = ++borderRevision;
+                if (!previewBorders)
+                {
+                    if (mode == OzTerritoryBorders.None) yield break;
+                    var node = new GameObject("Preview territory borders") { layer = Layer };
+                    node.transform.SetParent(root.transform, false);
+                    previewBorders = node.AddComponent<OzTerritoryBorders>();
+                    previewBorders.ConfigurePreview(grid, HeightAt);
+                }
+                while (revision == borderRevision && root && root.activeSelf)
+                {
+                    bool ready;
+                    if (terrainFloor) terrainFloor.enabled = true;
+                    try { ready = previewBorders.PreparePreview(mode); }
+                    finally { if (terrainFloor) terrainFloor.enabled = false; }
+                    if (ready) { Render(); yield break; }
+                    yield return null;
+                }
+            }
             readonly List<(Transform Model, OzPortfolioMinimap.Marker Kind)> overviewModels;
             Material overviewBanner;
             MeshCollider terrainFloor;
@@ -695,6 +744,10 @@ namespace OpenZ.Experimental
                             }
                         }
                         if (grid.objects[i].kind == "map_item:flag") flags.Add(model);
+                        if (overviewModels == null && (data.ot is 2 or 3 or 4 or 5 ||
+                            data.Type is "flag" or "grenades" or "rockets"))
+                            inspectable.Add((data, model.GetComponentsInChildren<Renderer>(true)
+                                .Where(r => r is MeshRenderer or SkinnedMeshRenderer).ToArray()));
                         foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
                         foreach (var animator in model.GetComponentsInChildren<Animator>(true)) animator.enabled = false;
                         foreach (var audio in model.GetComponentsInChildren<AudioSource>(true)) audio.enabled = false;
@@ -772,14 +825,19 @@ namespace OpenZ.Experimental
             readonly HashSet<int> visibleModels = new();
             Transform staging;
             Replay.DebugFrame renderedFrame;
+            float renderedFraction;
             string renderedGroup;
 
-            internal HashSet<int> RenderSample(Replay.DebugFrame frame, AiDecisionGroup group, HashSet<int> obstacles)
+            internal HashSet<int> RenderSample(Replay.DebugFrame frame, AiDecisionGroup group, HashSet<int> obstacles,
+                Replay.AnalysisMotion motion)
             {
-                if (renderedFrame == frame && renderedGroup == group?.id) return visibleModels;
+                float fraction = motion.Fraction;
+                bool sameSample = renderedFrame == frame && renderedGroup == group?.id;
+                if (sameSample && renderedFraction == fraction) return visibleModels;
+                renderedFraction = fraction;
                 renderedFrame = frame;
                 renderedGroup = group?.id;
-                visibleModels.Clear();
+                if (!sameSample) visibleModels.Clear();
                 if (terrainFloor) terrainFloor.enabled = true;
                 try
                 {
@@ -788,6 +846,11 @@ namespace OpenZ.Experimental
                         if (u.destroyed || string.IsNullOrEmpty(u.type) ||
                             (u.type == ZWorld.DetailPropType && !obstacles.Contains(u.id)) ||
                             (group != null && u.mobile && Array.IndexOf(group.members,u.id) < 0)) continue;
+                        if (sameSample)
+                        {
+                            if (motion.Moves(u)) PlaceModel(replayModels[u.id].model, u);
+                            continue;
+                        }
                         replayModels.TryGetValue(u.id,out var entry);
                         var model = entry.model;
                         if (!model || entry.type != u.type)
@@ -799,13 +862,21 @@ namespace OpenZ.Experimental
                         {
                             paint.Team = (Team)Math.Clamp(u.owner,0,8);
                         }
+                        if (u.type == "flag" && (entry.model != model || entry.owner != u.owner) &&
+                            model.Find("Banner") is Transform banner && banner.TryGetComponent<Renderer>(out var cloth))
+                        {
+                            if (!overviewBanner && Shader.Find("Universal Render Pipeline/Unlit") is Shader shader)
+                                overviewBanner = new Material(shader);
+                            if (overviewBanner) cloth.sharedMaterial = overviewBanner;
+                            var properties = new MaterialPropertyBlock();
+                            Color tint = u.owner == 0 ? Color.white : Multiplayer.AnalysisMap.Team(u.owner);
+                            properties.SetColor("_BaseColor", tint);
+                            properties.SetColor("_Color", tint);
+                            cloth.SetPropertyBlock(properties, 0);
+                        }
                         replayModels[u.id] = (model,u.type,u.owner);
                         visibleModels.Add(u.id);
-                        var position = root.transform.TransformPoint(new Vector3(u.x/8f,0,-u.y/8f));
-                        if (u.type is "bridge_vert" or "bridge_horz") position.y += .06f;
-                        else if (terrainFloor && terrainFloor.Raycast(new Ray(position+Vector3.up*100,Vector3.down),out var hit,200))
-                            position.y = hit.point.y;
-                        model.position = position;
+                        PlaceModel(model, u);
                         if (u.mobile && float.IsFinite(u.heading)) model.localRotation = Quaternion.Euler(0,u.heading,0);
                         model.gameObject.SetActiveFast(true);
                     }
@@ -815,6 +886,16 @@ namespace OpenZ.Experimental
                     if (!visibleModels.Contains(pair.Key)) pair.Value.model.gameObject.SetActiveFast(false);
                 RenderOverview();
                 return visibleModels;
+
+                void PlaceModel(Transform model, Replay.DebugUnit u)
+                {
+                    var point = motion.Position(u);
+                    var position = root.transform.TransformPoint(new Vector3(point.x/8f,0,-point.y/8f));
+                    if (u.type is "bridge_vert" or "bridge_horz") position.y += .06f;
+                    else if (terrainFloor && terrainFloor.Raycast(new Ray(position+Vector3.up*100,Vector3.down),out var hit,200))
+                        position.y = hit.point.y;
+                    model.position = position;
+                }
             }
 
             string ObstacleResource(Replay.DebugUnit unit)

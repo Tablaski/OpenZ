@@ -2,9 +2,18 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to jump to highlights, follow unit routes, export a match to HTML or import AI commentary. Debug Mode captures an incident screenshot and diagnostic logs for reports.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, export a match to HTML or import AI commentary. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
 AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.48 (21 Dec 2026)
+
+- Replay Games — Follow units in 3D with smoother movement between recorded positions. Enable Idle Units to see blinking white rings after more than 10 seconds without orders. Hover over the unit list to read help beside the panel.
+- Game Analysis — New recordings show what each factory or fort is building and how long it has left. Review time lost to cancelled builds, inspect attack ranges and carry more match details into HTML exports.
+- Multiplayer — Set spectator access in Players. In team games, hover over All for One to see how losing a fort affects allies. Find Friendly Fire under Unit Behavior. Use the same version as your opponents.
+- Solo + Multiplayer — Compare illustrated radar settings. In Skirmish and Multiplayer, set Map Balancing below Opening Orders. Switching it off keeps individual player adjustments on supported maps.
+- Map Generator — Maximizing a held map shows progress while the 3D preview loads. In Examine, choose Off, OpenZ Dots or VK Dots for territory borders. Previous Stroke selections use VK Dots.
+- Recording settings — New installations enable Debug and share every match by default. Existing choices are preserved. Review sharing under Options > Replays. Automatic recording history keeps the latest 100 matches and protects pending uploads.
 
 ## OpenZ-VK 1.6.47 (21 Dec 2026)
 

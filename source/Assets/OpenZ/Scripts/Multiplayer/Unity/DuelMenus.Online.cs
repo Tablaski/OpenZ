@@ -112,9 +112,9 @@ namespace OpenZ.Multiplayer
                     if (!R.OnlineMode && R.AllowsDirectTcp)
                         Label(root, "IP  " + (hostIp ?? "Unavailable") + "    PORT  " + R.TcpPort, 1200, 52, 350, 17, OzUi.Ink);
                     else if (IsFindPlayersLobby)
-                        Button(root, "Invite Players", IsPrivateFindPlayersLobby ? 1560 : 1250, 41, 300, OpenLobbyInvitePicker, true);
+                        Button(root, "INVITE PLAYERS", IsPrivateFindPlayersLobby ? 1560 : 1250, 41, 300, OpenLobbyInvitePicker, true);
                     if (!IsPrivateFindPlayersLobby)
-                        Button(root, "Invitation Link", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.InvitationLink), !IsFindPlayersLobby);
+                        Button(root, "INVITATION LINK", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.InvitationLink), !IsFindPlayersLobby);
                 }
             }
             else
@@ -261,6 +261,25 @@ namespace OpenZ.Multiplayer
             BuildRoomOpeningOrders(panel,635,376,431,rules,editable,R.SetRoomRules,compact:true);
         }
 
+        void DrawGhostAccess(RectTransform panel, bool editable)
+        {
+            bool ghosts = R.HostedRoom != null ? R.AllowFindPlayersLiveObservers : R.HostSetup?.AllowGhosts == true;
+            Label(panel, "ALLOW GHOSTS", 22, 516, 432, 16, OzUi.Amber);
+            Label(panel, "Let guests join as spectators after launch.", 22, 538, 432, 14, OzUi.Muted);
+            Button(panel, "OFF", 475, 517, 95, () => SetGhosts(false), !ghosts, editable, 34, showSelection: true, fontSize: 15);
+            Button(panel, "ON", 570, 517, 95, () => SetGhosts(true), ghosts, editable, 34, showSelection: true, fontSize: 15);
+
+            void SetGhosts(bool enabled)
+            {
+                if (!editable || R.HostedRoom == null || enabled == ghosts) return;
+                R.AllowFindPlayersLiveObservers = enabled;
+                if (findHostLink != null) RefreshFindDirectory();
+                PlayerPrefs.SetInt(FindPlayersGhostsPreference, enabled ? 1 : 0);
+                PlayerPrefs.Save();
+                dirty = true;
+            }
+        }
+
         void DrawOnlineRoster(int starts, OnlinePerson[] people, RoomBot[] bots, int[] closed, bool freeForAll, bool editable, bool officialMap)
         {
             var panel = Panel(freeForAll ? "PLAYERS" : "PLAYERS & TEAMS", 1170, 185, 690, 568);
@@ -278,22 +297,23 @@ namespace OpenZ.Multiplayer
                     .Concat(editable && onlineExtraTeam >= 0 && onlineExtraTeam < starts ? new[] { onlineExtraTeam } : Array.Empty<int>()).Distinct().OrderBy(team => team).ToArray();
             var teamMembers = teams.Select(team => occupied.Where(seat =>
                 humansBySeat.TryGetValue(seat, out var person) ? person.Team == team : botsBySeat[seat].Alliance == team).ToArray()).ToArray();
-            const int rosterWidth = 646, teamGap = 8, regularRow = 40, botRow = 80;
+            const int rosterWidth = 646, regularRow = 40, botRow = 80;
             int RowHeight(int seat) => !freeForAll && botsBySeat.ContainsKey(seat) ? botRow : regularRow;
-            int TeamHeight(int index) => 36 + Math.Max(regularRow, teamMembers[index].Sum(RowHeight));
+            int TeamHeight(int index) => TeamHeaderHeight + 2 + teamMembers[index].Sum(RowHeight);
             var invitations = IsFindPlayersLobby && R.HostedRoom != null && !R.EndLobbyOpen
                 ? findState.invitations.Where(i => i.from == findId && i.response == 0 &&
                     i.until >= FindPlayersDirectory.Now).ToArray() : Array.Empty<FindInvitation>();
             displayedLobbyInvites = invitations.Length;
             nextInvitationExpiry = invitations.Length == 0 ? 0 : invitations.Min(i => i.until);
-            int teamHeight = Enumerable.Range(0, teams.Length).Sum(index => TeamHeight(index) + teamGap);
+            int teamHeight = Enumerable.Range(0, teams.Length).Sum(index => TeamHeight(index) + TeamGap);
             float height = (invitations.Length == 0 ? 0 : 29 + regularRow * invitations.Length) + teamHeight + regularRow * (empty.Length + observers.Length + waiting.Length + (freeForAll ? occupied.Length : 0)) +
                 29 * ((empty.Length > 0 ? 1 : 0) + (observers.Length > 0 ? 1 : 0) + (waiting.Length > 0 ? 1 : 0));
             bool showTeamHint = !MultiplayerRoom.CanFormTeams(starts - closed.Length);
             if (showTeamHint)
                 Label(panel, "Teams require at least three positions.", 24, 55, 642, 16, OzUi.Muted);
             int listTop = 55 + (showTeamHint ? 26 : 0) + (editable ? 31 : 0);
-            int listHeight = 503 - listTop;
+            int actionsY = R.OnlineMode && !freeForAll ? 471 : 517;
+            int listHeight = actionsY - 14 - listTop;
             var content = Scroll(panel, 22, listTop, rosterWidth, listHeight, false, Mathf.Max(listHeight, height));
             var rosterScroll = content.parent.GetComponent<ScrollRect>();
             skirmishTeamViewport = rosterScroll;
@@ -336,18 +356,19 @@ namespace OpenZ.Multiplayer
             }
             if (editable)
                 fortDragFeedback = Label(panel, freeForAll ? "Drag a fort number to move or swap." :
-                    "Drag a row into a team. Drag a fort number to move or swap.", 24, showTeamHint ? 81 : 55, 642, 16, OzUi.Muted);
+                    "Drag rows to change teams or numbers to move or swap forts.", 24, showTeamHint ? 81 : 55, 642, 16, OzUi.Muted);
+            if (R.OnlineMode) DrawGhostAccess(panel, editable);
             if (!freeForAll)
-                DrawAllForOneButton(panel, 22, 517, 34, playerRules, R.SetRoomRules, editable);
+                DrawAllForOneButton(panel, 22, actionsY, 34, playerRules, R.SetRoomRules, editable);
             if (!freeForAll && editable)
-                Button(panel, "+ NEW TEAM", 475, 517, 190, () =>
+                Button(panel, "+ NEW TEAM", 475, actionsY, 190, () =>
                 {
                     onlineExtraTeam = Enumerable.Range(0, starts).First(team => !teams.Contains(team));
                     dirty = true;
                 }, enabled: teams.Length < starts, height: 34);
 
             if (!freeForAll && editable && undoTeams != null && undoTeamRevision == R.HostedRoom.Revision)
-                Button(panel, "UNDO TEAM MOVE", 278, 517, 185, () =>
+                Button(panel, "UNDO TEAM MOVE", 278, actionsY, 185, () =>
                 {
                     var previous = undoTeams;
                     undoTeams = null;
@@ -377,28 +398,17 @@ namespace OpenZ.Multiplayer
                 background.raycastTarget = editable;
                 var tint = OzUi.TeamText((Team)(team + 1));
                 var heading = Hud.Img(content, "Team heading", OzUi.GM800);
-                heading.rectTransform.TL(5, y + 4, rosterWidth - 10, 27);
+                heading.rectTransform.TL(5, y + 5, rosterWidth - 10, 34);
                 heading.raycastTarget = false;
-                var stripe = Hud.Img(heading.transform, "Team color", tint);
-                stripe.rectTransform.TL(5, 4, 4, 19);
-                stripe.raycastTarget = false;
-                int count = teamMembers[index].Length;
-                var header = Label(heading.transform, $"TEAM {team + 1}   ·   {count} {(count == 1 ? "PLAYER" : "PLAYERS")}",
-                    17, 4, rosterWidth - 30, 16, OzUi.Ink);
-                header.graphic.raycastTarget = false;
+                DrawTeamHeading(heading.rectTransform, rosterWidth - 10, team, teamMembers[index].Length, tint);
                 if (editable)
                 {
                     AddOnlineEvent(background.rectTransform, EventTriggerType.PointerClick, _ => Move(onlineSelectedSeat, team));
                     AddTeamDrop(background, team);
                 }
-                y += 34;
-                if (count == 0)
-                {
-                    var hint = Label(content, "Drop a player here", 16, y + 8, rosterWidth - 30, 16, OzUi.Muted);
-                    hint.graphic.raycastTarget = false;
-                }
+                y += TeamHeaderHeight;
                 foreach (int seat in teamMembers[index]) SeatRow(seat, 5, rosterWidth - 10);
-                y = bottom + teamGap;
+                y = bottom + TeamGap;
             }
 
             void AddTeamDrop(Image surface, int team)
@@ -433,22 +443,20 @@ namespace OpenZ.Multiplayer
                 if (canDrag)
                 {
                     int team = humansBySeat.TryGetValue(seat, out var occupant) ? occupant.Team : botsBySeat[seat].Alliance;
-                    var handle = Hud.Node("Team drag grip", row.transform);
-                    handle.TL(35, 2, 30, 29);
-                    DrawGrip(handle);
+                    DrawGrip(row.transform);
                     if (onlineSelectedSeat == seat) HighlightPlayerRow(row.rectTransform);
                     AddOnlineEvent(row.rectTransform, EventTriggerType.BeginDrag, evt =>
                     {
                         if (((PointerEventData)evt).button != PointerEventData.InputButton.Left) return;
                         onlineDragSeat = seat;
-                        BeginSkirmishDrag(occupant?.Name ?? "AI", row.rectTransform);
+                        BeginSkirmishDrag(occupant?.Name ?? botsBySeat[seat].DisplayName, seat);
                     });
                     AddOnlineEvent(row.rectTransform, EventTriggerType.Drag, evt => UpdateSkirmishDrag((PointerEventData)evt));
                     AddOnlineEvent(row.rectTransform, EventTriggerType.EndDrag, _ => { onlineDragSeat = -1; ClearSkirmishDrag(); });
                     AddTeamDrop(row, team);
                 }
                 var badge = Hud.Img(row.transform, "Fort", OzUi.TeamText((Team)(seat + 1)));
-                badge.rectTransform.TL(6, 4, 26, 25);
+                badge.rectTransform.TL(7, 4, 28, 28);
                 badge.raycastTarget = false;
                 Hud.Label(badge.transform, "Fort", (seat + 1).ToString(), 14, OzUi.GM950).FillParent(OzH.C).graphic.raycastTarget = false;
                 if (editable && !closed.Contains(seat)) AddFortHandle(badge, seat, occupied.Contains(seat), (first, second) =>
@@ -519,7 +527,7 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        static bool HasPlayerBalancing(SkirmishRules rules, int seat) => rules.PlayerBalancingEnabled &&
+        static bool HasPlayerBalancing(SkirmishRules rules, int seat) =>
             (rules.BuildPercent[seat] != 100 || rules.AiIdleSeconds[seat] != 0 || rules.AiFactoryCapture[seat] != 0 ||
                 rules.Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit)));
 
@@ -860,7 +868,7 @@ namespace OpenZ.Multiplayer
             onlineMapPage = Mathf.Clamp(onlineMapPage, 0, last);
             var visible = maps.Skip(onlineMapPage * perPage).Take(perPage).ToArray();
             DrawMapCards(panel, visible, onlineProposedMap, map => { onlineProposedMap = map.Id; dirty = true; },
-                126, current: inMatch ? R.Game.level : null, largeHeight: 381);
+                126, current: inMatch ? R.Game.level : null);
             if (maps.Length == 0) Label(panel, "No maps match these filters.", 32, 193, 1000, 23, OzUi.Ink);
             var candidate = maps.FirstOrDefault(map => map.Id == onlineProposedMap);
             var room = reference ? null : R.HostedRoom;
@@ -1140,9 +1148,9 @@ namespace OpenZ.Multiplayer
         {
             var panel = Panel(OzBattleOptions.PlayerBalancingLabel, 60, 185, 1092,
                 568);
-            if (officialMap || !rules.PlayerBalancingEnabled)
+            if (officialMap)
             {
-                Label(panel, officialMap ? PlayerBalancingUnavailable : BalancingDisabled, 30, 88, 1000, 20, OzUi.Muted);
+                Label(panel, PlayerBalancingUnavailable, 30, 88, 1000, 20, OzUi.Muted);
                 return;
             }
             Label(panel, "INDIVIDUAL ADJUSTMENTS", 24, 72, 1020, 20, OzUi.Amber);
@@ -1263,7 +1271,6 @@ namespace OpenZ.Multiplayer
 
         void DrawOnlineAiHelp(OnlinePerson[] people, SkirmishRules rules, bool editable)
         {
-            if (!rules.PlayerBalancingEnabled) { onlinePopup = OnlinePopup.None; return; }
             if (editable && R.HostedRoom.Revision != onlineRoleRevision) { onlinePopup = OnlinePopup.None; return; }
             int seat = onlinePlayerSeat;
             bool showDraft = editable || FollowingHost && displayedSetup?.Panel == SetupPanel.AiHelp;

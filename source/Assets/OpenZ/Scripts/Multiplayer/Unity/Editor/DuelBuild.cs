@@ -142,8 +142,8 @@ namespace OpenZ.Multiplayer.Editor
             lobby.ChangeRules(0, read);
             var disabled = JsonUtility.FromJson<DuelLobbyData>(JsonUtility.ToJson(DuelLobbyData.From(lobby))).ReadRules();
             if (disabled.PlayerBalancingEnabled || !disabled.HandicapEnabled ||
-                !disabled.EffectiveFor(1).StartingUnits.SequenceEqual(disabled.EffectiveFor(0).StartingUnits))
-                throw new Exception("Unity lobby serialization applies a disabled player adjustment.");
+                !disabled.EffectiveFor(1).StartingUnits.SequenceEqual(read.EffectiveFor(1).StartingUnits))
+                throw new Exception("Unity lobby serialization changed player settings with Map Balancing off.");
             rules.SetUnitAllowed(ZBigTanks.Bizon, false);
             lobby.ChangeRules(0, rules);
             read = JsonUtility.FromJson<DuelLobbyData>(JsonUtility.ToJson(DuelLobbyData.From(lobby))).ReadRules();

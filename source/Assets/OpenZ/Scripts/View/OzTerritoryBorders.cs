@@ -5,15 +5,12 @@ using UnityEngine;
 namespace OpenZ
 {
     /// <summary>
-    /// OPTIONS > GAME > TERRITORY BORDERS: OFF (default), OPENZ DOTS, VK DOTS or STROKE, saved in
+    /// OPTIONS > GAME > TERRITORY BORDERS: OFF (default), OPENZ DOTS or VK DOTS, saved in
     /// oz_vk_territory_border_mode, live in both menus. VIEW ONLY: no Sim file reads it, the rules never see it.
     ///  * OFF (default, 0): nothing is built or drawn.
     ///  * OPENZ DOTS (1): the OpenZ 1.6 zone dots. Z puts one small marker on every passable border tile of every zone (zmap.cpp
     ///    SetupAllZoneInfo / DoZoneEffects), so two neighbouring zones show two dotted rows side by side, each inside its own zone, in its
     ///    owner's colour (grey: nobody's). Round dots sit DotInset metres inside each zone edge, spaced DotStep metres apart.
-    ///  * STROKE (2): a soft see-through band of the owner's colour inside each territory along its frontier, strongest at the frontier and
-    ///    fading inward over BandWidth metres. Frontier = an edge between two zones of DIFFERENT owners (or the outer rim of the play area):
-    ///    zones of one owner merge into one territory, so two colours sit side by side where two owners meet. No dots.
     ///  * VK DOTS (3): the fork's pre-rebase x2 dots, with a single outlined row along each shared edge.
     /// The OpenZ 1.6 modes use one mesh draped over every tile that touches a zone edge, sampled every 0.5 m from
     /// the same ground height the capture wash uses (min(GroundY, TerrainY + 0.3), so never on a bridge deck or a cliff overhang). Vertices
@@ -24,7 +21,7 @@ namespace OpenZ
     /// the ground (sun or moon, sky light, lamps, shadows, cloud shadows, fog), so it never glows at night.
     /// Cost: the selected renderer builds its meshes once on demand, spread over frames (BuildMsPerFrame). In the OpenZ 1.6 modes a capture
     /// changes the colours and owner weights during a FadeTime fade.
-    /// Test (never in the release exe): -ozborders off|dotted|vkdots|stroke (session only, nothing saved),
+    /// Test (never in the release exe): -ozborders off|dotted|vkdots (session only, nothing saved),
     /// -ozbordersold (the kit off: no row, nothing drawn). Checks: TestMode, TestOwners, Report().
     /// </summary>
     public sealed partial class OzTerritoryBorders : MonoBehaviour
@@ -32,9 +29,9 @@ namespace OpenZ
         // ------------------------------------------------------------------ the OPTIONS row
         public const string Label = "TERRITORY BORDERS", Pref = "oz_vk_territory_border_mode";
         internal const string LegacyPref = "oz_territory_borders";
-        public const string Tip = "TERRITORY BORDERS|OFF hides borders (default). OPENZ DOTS uses the OpenZ 1.6 dots inside each zone. VK DOTS uses the fork's outlined x2 dots along each edge. STROKE shows a fading band where territories with different owners meet.|";
-        public const string NoneName = "OFF", DottedName = "OPENZ DOTS", VkDotsName = "VK DOTS", StrokeName = "STROKE";
-        public const int None = 0, Dotted = 1, Stroke = 2, VkDots = 3;
+        public const string Tip = "TERRITORY BORDERS|OFF hides borders (default). OPENZ DOTS uses the OpenZ 1.6 dots inside each zone. VK DOTS uses the fork's outlined x2 dots along each edge.|";
+        public const string NoneName = "OFF", DottedName = "OPENZ DOTS", VkDotsName = "VK DOTS";
+        public const int None = 0, Dotted = 1, VkDots = 3;
 
         /// <summary>Kit switch: false = no row, no host, nothing drawn (the 1.5 game exactly).</summary>
         public static bool Row = true;
@@ -42,7 +39,7 @@ namespace OpenZ
         public static bool RowShown => Row && !ArgOld;
 
         static int cached = -1;
-        /// <summary>The saved choice: 0 OFF (default), 1 OPENZ DOTS, 2 STROKE, 3 VK DOTS.</summary>
+        /// <summary>The saved choice: 0 OFF (default), 1 OPENZ DOTS, 2 retired, 3 VK DOTS.</summary>
         public static int Saved
         {
             get
@@ -69,16 +66,15 @@ namespace OpenZ
                 Debug.Log($"[OpenZ Options] territory borders: {NameOf(cached)} ({Pref} {cached}, saved, live)");
             }
         }
-        static int Normalize(int mode) => mode is Dotted or Stroke or VkDots ? mode : None;
+        static int Normalize(int mode) => mode == 2 ? VkDots : mode is Dotted or VkDots ? mode : None;
         /// <summary>Session-only override for checks and the test argument (-1 = none; never saved).</summary>
         public static int TestMode = -1;
         /// <summary>The mode in force now.</summary>
-        public static int Mode => !RowShown ? None : TestMode >= 0 ? TestMode : ArgMode >= 0 ? ArgMode : Saved;
+        public static int Mode => !RowShown ? None : TestMode >= 0 ? Normalize(TestMode) : ArgMode >= 0 ? ArgMode : Saved;
         public static string NameOf(int mode) => mode switch
         {
             Dotted => DottedName,
             VkDots => VkDotsName,
-            Stroke => StrokeName,
             _ => NoneName,
         };
         /// <summary>The checks' hook: forget the cached value.</summary>
@@ -99,22 +95,14 @@ namespace OpenZ
         /// (read from the picture behind it), and it is only raised up to that, never more, so a line stays readable and never glows.
         /// 0 = off (round 2).</summary>
         public static float NightFloor = 1.4f;
-        /// <summary>Round 3: the soft outer end of the STROKE band in metres (it read as a ruler-straight stripe). 0 = round 2.</summary>
         public static float BandFeather = 0.3f;
         /// <summary>Round 3: dot width per level (busy ground: volcanic L07, the city L17); a level not listed = DotWidth.</summary>
         public static readonly Dictionary<string, float> LevelDotWidth = new Dictionary<string, float> { ["L07"] = 0.34f, ["L17"] = 0.40f, ["L18"] = 0.40f };   // round 4: L18 0.40 (critic); final batch: L17 0.40 too (critic 28 Nov)
-        /// <summary>Round 4 (critic 27 Nov: DOTTED and STROKE could not be seen at night on L07 / L17 / L18; STROKE read as hard road paint by
-        /// day on L17 / L18). PerLevelNight on: each level has its own DAY and NIGHT strength (the shader blends them with NightGrade), its own
-        /// night floor per look, the STROKE band its own day strength and soft inner end. A level not listed = the round 3 values. Off = round 3.</summary>
         public static bool PerLevelNight = true;
         /// <summary>Round 4: the strength at full night (both looks); a level not listed = its day strength.</summary>
         public static readonly Dictionary<string, float> LevelNightStrength = new Dictionary<string, float> { ["L07"] = 1.6f, ["L17"] = 1.6f, ["L18"] = 1.6f };
-        /// <summary>Round 4: the night floor per level (x the ground's brightness behind, capped at that: never glows); DOTTED / STROKE.</summary>
+        /// <summary>Round 4: the night floor per level (x the ground's brightness behind, capped at that: never glows).</summary>
         public static readonly Dictionary<string, float> LevelNightFloorDots = new Dictionary<string, float> { ["L07"] = 1.9f, ["L17"] = 2.2f, ["L18"] = 1.9f };   // final batch: L17 2.2 (critic 28 Nov: L17 night dots faint), still capped at the ground
-        public static readonly Dictionary<string, float> LevelNightFloorBand = new Dictionary<string, float> { ["L07"] = 1.8f, ["L17"] = 1.8f, ["L18"] = 1.8f };
-        /// <summary>Round 4: STROKE's own day strength (a level not listed = LevelStrength) and soft inner end in m (a level not listed = BandFeather).</summary>
-        public static readonly Dictionary<string, float> LevelBandDay = new Dictionary<string, float> { ["L17"] = 1.1f, ["L18"] = 0.85f };   // final batch: L18 0.85 (critic 28 Nov: still a saturated line on light pavement)
-        public static readonly Dictionary<string, float> LevelBandFeather = new Dictionary<string, float> { ["L17"] = 0.6f, ["L18"] = 0.6f };
         /// <summary>Round 3: the neutral ink per level (snow: a light grey vanished, so a dark neutral grey); a level not listed = NeutralInk.</summary>
         public static readonly Dictionary<string, Color> LevelNeutralInk = new Dictionary<string, Color> { ["L10"] = new Color32(80, 80, 84, 255) };
         /// <summary>Round 3: levels whose red and blue are drawn at full saturation (snow).</summary>
@@ -125,7 +113,7 @@ namespace OpenZ
         public static float FadeTime = 1.0f, ShowTime = 0.35f, BuildMsPerFrame = 2f;
         /// <summary>Strength per level (ground brightness differs per biome); a level not listed = 1.</summary>
         public static readonly Dictionary<string, float> LevelStrength = new Dictionary<string, float>
-        { ["L02"] = 1f, ["L07"] = 1.4f, ["L16"] = 1.1f, ["L17"] = 1.4f, ["L18"] = 1.5f, ["L10"] = 1.5f };   // round 3 (critic): was L07 1.1, L17 1, L18 1, L10 0.9; round 4: L18 1.5 (DOTTED by day; STROKE has LevelBandDay)
+        { ["L02"] = 1f, ["L07"] = 1.4f, ["L16"] = 1.1f, ["L17"] = 1.4f, ["L18"] = 1.5f, ["L10"] = 1.5f };   // round 3 (critic): was L07 1.1, L17 1, L18 1, L10 0.9; round 4: L18 1.5 (DOTTED by day)
         /// <summary>Only if the integrator sees the borders mirrored north-south: the zone texture's rows are read the other way.</summary>
         public static bool FlipRows = false;
         static bool retune;
@@ -154,7 +142,6 @@ namespace OpenZ
                     {
                         "dotted" => Dotted,
                         "vkdots" => VkDots,
-                        "stroke" => Stroke,
                         "off" or "none" => None,
                         _ => -1,
                     };
@@ -172,6 +159,51 @@ namespace OpenZ
 
         static OzTerritoryBorders I;
         ZGame game; ZWorld world; ZMapData map;
+        List<ZZone> previewZones;
+        List<ZZone> Zones => previewZones ?? world.Zones;
+        System.Func<float, float, float> previewHeight;
+
+        // The preview has its own terrain and camera. It never registers as the live match instance.
+        internal void ConfigurePreview(ZMapData grid, System.Func<float, float, float> height)
+        {
+            enabled = false;
+            map = grid;
+            previewHeight = height;
+            previewZones = new List<ZZone>();
+            if (grid.zones == null) return;
+            foreach (var area in grid.zones)
+            {
+                var zone = new ZZone { Id = previewZones.Count, X = area.x * 16, Y = area.y * 16,
+                    W = area.w * 16, H = area.h * 16 };
+                foreach (var site in OzPortfolioMinimap.Sites(grid))
+                {
+                    if (site.Kind != OzPortfolioMinimap.Marker.Flag && site.Kind != OzPortfolioMinimap.Marker.Fort) continue;
+                    if (!zone.Contains((int)(site.X * 16), (int)(site.Y * 16))) continue;
+                    var item = site.Item;
+                    if (System.Enum.TryParse(item.owner, true, out Team owner)) zone.Owner = owner;
+                    break;
+                }
+                previewZones.Add(zone);
+            }
+        }
+
+        internal bool PreparePreview(int mode)
+        {
+            mode = Normalize(mode);
+            if (mr) mr.enabled = false;
+            if (mode == VkDots)
+            {
+                UpdateVkDots();
+                return vkFailed || vkZonesBuilt >= Zones.Count;
+            }
+            HideVkDots();
+            if (mode == None || failed) return true;
+            if (!built) BuildStep();
+            if (!built) return failed;
+            PushLook(mode, 1f);
+            mr.enabled = true;
+            return true;
+        }
         int W, H, nz;
         int[] zoneOf;
         readonly List<int> borderTiles = new List<int>();
@@ -272,11 +304,11 @@ namespace OpenZ
 
         void PollOwners(float now)
         {
-            var zs = world.Zones;
+            var zs = Zones;
             bool snap = false;
             for (int i = 0; i < nz; i++)
             {
-                var o = TestOwners.TryGetValue(i, out var t) ? t : zs[i].Owner;
+                var o = previewZones == null && TestOwners.TryGetValue(i, out var t) ? t : zs[i].Owner;
                 var paint = TeamColors.Shown(o);
                 if (seen[i] && o == shown[i] && paint == painted[i]) continue;
                 painted[i] = paint;
@@ -323,16 +355,13 @@ namespace OpenZ
         void PushLook(int m, float show)
         {
             if (!mat) return;
-            string lv = game.level ?? "";
+            string lv = game?.level ?? "";
             float s = LevelStrength.TryGetValue(lv, out var k) ? k : 1f;
             float sN = 0f, floor = NightFloor, feather = BandFeather;                                                    // sN 0 = the night uses the day strength (round 3)
             if (PerLevelNight)
-            {   // round 4: day / night strength per level, the night floor per look, STROKE's own day strength and soft inner end
-                bool stroke = m >= 2;
-                if (stroke && LevelBandDay.TryGetValue(lv, out var bd)) s = bd;
+            {
                 if (LevelNightStrength.TryGetValue(lv, out var ns)) sN = ns;
-                if ((stroke ? LevelNightFloorBand : LevelNightFloorDots).TryGetValue(lv, out var nf)) floor = nf;
-                if (stroke && LevelBandFeather.TryGetValue(lv, out var bf)) feather = bf;
+                if (LevelNightFloorDots.TryGetValue(lv, out var nf)) floor = nf;
             }
             mat.SetVector(IdMap, new Vector4(W, H, FlipRows ? 1f : 0f, 0f));
             mat.SetVector(IdLook, new Vector4(m, 0f, s, show));
@@ -363,7 +392,7 @@ namespace OpenZ
         {
             W = map.width; H = map.height; zoneOf = new int[W * H];
             for (int i = 0; i < zoneOf.Length; i++) zoneOf[i] = -1;
-            var zs = world.Zones; nz = Mathf.Min(zs.Count, MaxZones);
+            var zs = Zones; nz = Mathf.Min(zs.Count, MaxZones);
             if (zs.Count > MaxZones) Debug.LogWarning($"[OpenZ Borders] {zs.Count} zones: only the first {MaxZones} are drawn");
             for (int i = 0; i < nz; i++)
             {
@@ -414,8 +443,8 @@ namespace OpenZ
                     if (cls == ZClass.Impassable || cls == ZClass.DeepWater) block = true;
                     else if (cls == ZClass.Water) water = true;
                 }
-            float y = Mathf.Min(game.GroundY(x, z), game.TerrainY(x, z) + 0.3f);                            // as the capture wash (FlagView): never on a deck or an overhang
-            if (water) { float wq = OzWaterLevel.At(game.level, x, z, waterY); if (wq > y) y = wq; }       // each pool at its own height
+            float y = previewHeight != null ? previewHeight(x, z) : Mathf.Min(game.GroundY(x, z), game.TerrainY(x, z) + 0.3f);                            // as the capture wash (FlagView): never on a deck or an overhang
+            if (water && previewHeight == null) { float wq = OzWaterLevel.At(game.level, x, z, waterY); if (wq > y) y = wq; }       // each pool at its own height
             float a = block ? 0f : water ? WaterK : 1f;
             if (y > FloorMax) a = 0f;                                                                       // a cliff top or rock wall above the play floor
             hy[i] = y; ha[i] = a;
@@ -467,7 +496,11 @@ namespace OpenZ
             mat = new Material(sh) { name = "OzTerritoryBorders" };
             mat.SetTexture(IdZoneTex, tex);
             var go = new GameObject("OzTerritoryBordersMesh"); go.transform.SetParent(transform, false);
-            transform.position = Vector3.zero; transform.rotation = Quaternion.identity; transform.localScale = Vector3.one;
+            if (previewZones == null)
+            {
+                transform.position = Vector3.zero; transform.rotation = Quaternion.identity; transform.localScale = Vector3.one;
+            }
+            else go.layer = gameObject.layer;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;

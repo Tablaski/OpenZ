@@ -512,6 +512,13 @@ namespace OpenZ.Sim
         static bool Owns(Team team, ZObject b) => b != null && team != Team.Neutral && b.Owner == team && b.Kind == ZKind.Building;
 
         internal readonly int[] CancelledBuilds = new int[9];
+        internal readonly double[] CancelledBuildSeconds = new double[9];
+
+        void RecordBuildCancellation(Team team, double seconds)
+        {
+            CancelledBuilds[(int)team]++;
+            CancelledBuildSeconds[(int)team] += seconds;
+        }
 
         public bool StartBuilding(Team team, ZObject b, string unit)
         {
@@ -519,8 +526,9 @@ namespace OpenZ.Sim
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.Build, Unit = unit });
             if (!Owns(team, b)) return false;
             bool replacing = b.Building && !b.Destroyed;
+            double invested = replacing ? b.InvestedBuildSeconds : 0;
             bool ok = b.SetBuildingProduction(unit);
-            if (ok && replacing) CancelledBuilds[(int)team]++;
+            if (ok && replacing) RecordBuildCancellation(team, invested);
             if (ok) { b.AiHelpFactoryFor = Team.Neutral; Emit(ZEventType.ProductionChanged, b); }
             return ok;
         }
@@ -529,7 +537,7 @@ namespace OpenZ.Sim
             // OpenZ duel command: StopBuild
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = clearQueue ? DuelOrderKind.StopBuild : DuelOrderKind.StopBuildKeepQueue });
             if (!Owns(team, b)) return false;
-            if (b.Building && !b.Destroyed) CancelledBuilds[(int)team]++;
+            if (b.Building && !b.Destroyed) RecordBuildCancellation(team, b.InvestedBuildSeconds);
             b.StopBuildingProduction(clearQueue); b.AiHelpFactoryFor = Team.Neutral; Emit(ZEventType.ProductionChanged, b); return true;
         }
         public bool RestartBuilding(Team team, ZObject b, string unit)

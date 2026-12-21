@@ -17,7 +17,7 @@ namespace OpenZ.Multiplayer
         const string FindGhostHelp = "Watch the match without taking a player seat.";
         const string FindWaitHelp = "Stay available and keep game alerts on to get a seat alert. Join when ready.";
         const string FindStopWaitingHelp = "Stop waiting for a seat in this game.";
-        Texture2D findDisk, findRing;
+        static Texture2D findDisk, findRing;
         CanvasGroup reviewInvitationPulse;
         const float PvPButtonWidth = 66, PvPButtonHeight = 30, PvPEdge = 16;
         RectTransform findPvPAnchor, findPvPButton, replayPvPAnchor, findPvPToast, findPvPHelp;
@@ -46,7 +46,7 @@ namespace OpenZ.Multiplayer
             });
             Button(root, "CHANGE YOUR NAME", 1599, 45, 262, () => { findDraft = name; findDialog = FindDialog.Name; dirty = true; });
             Button(root, "PUBLIC GAMES", 60, 158, 223, () => { findGames = true; RefreshFindTab(); }, findGames);
-            Button(root, "Available players", 291, 158, 242, () => { findGames = false; RefreshFindTab(); }, !findGames);
+            Button(root, "AVAILABLE PLAYERS", 291, 158, 242, () => { findGames = false; RefreshFindTab(); }, !findGames);
             var pending = PendingInvitation;
             // The invitation banner occupies the center of the tab row while visible.
             ClipReplayText(Hud.Label(root, "Player name", "Your name is " + name, 20, OzUi.Ink)
@@ -157,11 +157,11 @@ namespace OpenZ.Multiplayer
         {
             var invitations = findState.Accepted(findId).Where(i => i.to == findId).ToArray();
             float lobbyHeight = invitations.Length == 0 ? 123 : 230;
-            var lobby = Panel("Create Games",1228,top,633,lobbyHeight);
-            var privateLobby = Button(lobby, "Create private game", 24, 60, 276, () => StartFindMatch(false),
+            var lobby = Panel("CREATE GAMES",1228,top,633,lobbyHeight);
+            var privateLobby = Button(lobby, "NEW PRIVATE GAME", 24, 60, 276, () => StartFindMatch(false),
                 enabled: !R.InMatch && !R.Connected && !R.Connecting);
             AddLobbyTip(privateLobby, hint, "Only invited players can enter this lobby.");
-            var publicLobby = Button(lobby, "Create public game", 312, 60, 297, () => StartFindMatch(true), true,
+            var publicLobby = Button(lobby, "NEW PUBLIC GAME", 312, 60, 297, () => StartFindMatch(true), true,
                 !R.InMatch && !R.Connected && !R.Connecting);
             AddLobbyTip(publicLobby, hint, FindPublicLobbyHelp);
             if (invitations.Length != 0)
@@ -342,11 +342,13 @@ namespace OpenZ.Multiplayer
             Line("STARTING UNITS",true);
             Line("Fort turrets   "+(r.OverrideFortTurrets ? Units(r.FortTurrets) : "Map default"));
             Line("Shared units   "+Units(r.Common));
-            Line("PLAYER BALANCING   /   "+On(r.PlayerBalancingEnabled),true);
+            Line("Map balancing   /   "+On(r.PlayerBalancingEnabled));
+            Line("PLAYER BALANCING",true);
+            bool individual = OzAiMapCatalog.FindOfficialMap(game.map) == null;
             bool standard = true;
             for (int seat=0;seat<8;seat++)
             {
-                if (!r.PlayerBalancingEnabled || !HasPlayerBalancing(r,seat)) continue;
+                if (!individual || !HasPlayerBalancing(r,seat)) continue;
                 standard = false;
                 string capture = new[]{"Off","Replace weak build","Cancel production"}[r.AiFactoryCapture[seat]];
                 Line($"Fort {seat+1}     /     Build time  {r.BuildPercent[seat]:0.#}%     /     Idle AI  {r.AiIdleSeconds[seat]} s     /     Capture  {capture}");
@@ -616,7 +618,7 @@ namespace OpenZ.Multiplayer
             Hud.Label(parent, "Notification legend", text, 16, OzUi.Ink).At(x + 23, y + 10.5f, OzH.L, true, 253);
         }
 
-        void FindIndicator(Transform parent, float x, float y, float size, Color color, bool hollow)
+        static void FindIndicator(Transform parent, float x, float y, float size, Color color, bool hollow)
         {
             if (!findDisk) { findDisk = FindIndicatorTexture(false); findRing = FindIndicatorTexture(true); }
             var indicator = Hud.Node("Status indicator", parent).gameObject.AddComponent<RawImage>();

@@ -100,12 +100,9 @@ namespace OpenZ.Multiplayer
         Experimental.OzPortfolioKit.Preview overview;
         System.Collections.IEnumerator overviewWork;
         RenderTexture overviewTexture;
-        RenderTexture analysisGround;
 
         void ReleaseOverview()
         {
-            if (analysisGround) { analysisGround.Release(); Destroy(analysisGround); }
-            analysisGround = null;
             (overviewWork as IDisposable)?.Dispose();
             overviewWork = null;
             overview?.Dispose();
@@ -123,10 +120,7 @@ namespace OpenZ.Multiplayer
                 }
                 overviewWork = null;
                 overviewTexture = overview.Texture;
-                analysisGround = new RenderTexture(overviewTexture.width,overviewTexture.height,0,overviewTexture.format)
-                    { useMipMap=true, filterMode=FilterMode.Trilinear, wrapMode=TextureWrapMode.Clamp };
-                Graphics.Blit(overviewTexture,analysisGround);
-                overview.RenderSample(matchAnalysis.Frames[analysisIndex],null,matchAnalysis.Obstacles);
+                overview.RenderSample(matchAnalysis.Frames[analysisIndex],null,matchAnalysis.Obstacles,analysisMotion);
             }
             catch (Exception error)
             {
@@ -183,6 +177,7 @@ namespace OpenZ.Multiplayer
         int analysisIndex, analysisPage, eventPage;
         float analysisSpeed = 1;
         double analysisTime;
+        AnalysisMotion analysisMotion = new();
         Texture2D analysisTexture;
         Slider analysisSlider;
         RawImage analysisMap;
@@ -453,6 +448,7 @@ namespace OpenZ.Multiplayer
             overlayMap = null;
             analysisPlaying = commentary = false;
             analysisIndex = eventPage = 0;
+            analysisMotion = new();
             analysisPane = AnalysisPane.None;
             focusUnit = focusedZone = -1;
             mapZoom = 1;
@@ -496,7 +492,8 @@ namespace OpenZ.Multiplayer
             var settings = string.IsNullOrEmpty(settingsText) ? null : ZSettings.Parse(settingsText);
             analysisLoad = Task.Run(() =>
             {
-                var recording = AnalysisRecording.Load(path, directory);
+                var recording = string.Equals(Path.GetExtension(path), ".html", StringComparison.OrdinalIgnoreCase)
+                    ? AnalysisRecording.ImportHtml(path, directory) : AnalysisRecording.Load(path, directory);
                 recording.Settings = settings;
                 return (recording, AnalysisMap.Bake(recording));
             });
@@ -619,14 +616,14 @@ namespace OpenZ.Multiplayer
                     string notes = AnalysisNotes.FileFor(DebugSession.DebugDirectory, id.ToString("N"));
                     if (File.Exists(notes))
                     {
-                        try { ClipReplayText(AnalysisCell(row, "AI  " + AnalysisNotes.Read(notes).Identity, 1060, 0, 220, 16, OzUi.Amber)); }
-                        catch (Exception) { AnalysisCell(row, "Invalid notes", 1060, 0, 220, 16, OzUi.Muted); }
+                        try { ClipReplayText(AnalysisCell(row, "AI  " + AnalysisNotes.Read(notes).Identity, 1060, 0, 196, 16, OzUi.Amber)); }
+                        catch (Exception) { AnalysisCell(row, "Invalid notes", 1060, 0, 196, 16, OzUi.Muted); }
                     }
                 }
                 bool pending = File.Exists(path + ".send");
-                string state = pending ? "QUEUED" : File.Exists(path + ".sent") ? "SENT" :
+                string state = pending ? "QUEUED" : File.Exists(path + ".sent") ? "SENT TO VK" :
                     File.Exists(path + ".private") ? "PRIVATE" : "LOCAL";
-                AnalysisCell(row, state, 1290, 0, 96, 17, OzUi.Amber);
+                AnalysisCell(row, state, 1266, 0, 118, 16, OzUi.Amber);
                 Button(panel,"EXPORT",1490,y,117,() => { exportSelection = new[] {path}; dirty = true; },enabled:canExport && !bulk,height:50);
                 Button(panel,"DELETE",1617,y,117,() => { deletePath = path; dirty = true; },enabled:canExport && !bulk,height:50);
             }
@@ -656,8 +653,8 @@ namespace OpenZ.Multiplayer
             }
             Button(panel, "REFRESH", 1530, 42, 204, ShowAnalysisFiles, height: 50);
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            if (!bulk) Button(panel, "IMPORT .BR FILE", 1416, 713, 318, () => AnalysisAction(() =>
-                LoadAnalysis(WindowsImportPicker.Open("Open analysis", "OpenZ analysis\0*.br\0").FirstOrDefault())));
+            if (!bulk) Button(panel, "IMPORT .BR / HTML", 1416, 713, 318, () => AnalysisAction(() =>
+                LoadAnalysis(WindowsImportPicker.Open("Open analysis", "OpenZ analysis\0*.br;*.html\0").FirstOrDefault())));
 #endif
             if (exportSelection != null) BuildLibraryExport();
         }
@@ -804,9 +801,34 @@ namespace OpenZ.Multiplayer
                         var existing = analysisFiles.FirstOrDefault(f => MatchId(f.Name).Equals(recordingId.ToString("N"), StringComparison.OrdinalIgnoreCase));
                         if (existing == null && !File.Exists(copy))
                         {
-                            File.Copy(analysisPath, copy);
+                            if (matchAnalysis.ImportedRecording is byte[] packed)
+                            {
+                                string temporary = copy + "." + Guid.NewGuid().ToString("N") + ".partial";
+                                try
+                                {
+                                    File.WriteAllBytes(temporary, packed);
+                                    File.Move(temporary, copy);
+                                }
+                                finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                            }
+                            else File.Copy(analysisPath, copy);
                             analysisPath = copy;
                         }
+                        else if (matchAnalysis.ImportedRecording != null)
+                        {
+                            // Keep exports and notes tied to the original when this match is already in the library.
+                            string original = existing?.FullName ?? copy;
+                            if (matchAnalysis.ImportedNotes != null &&
+                                !File.Exists(AnalysisNotes.FileFor(DebugSession.DebugDirectory, matchAnalysis.Info.id)))
+                            {
+                                var notes = matchAnalysis.ImportedNotes;
+                                LoadAnalysis(original);
+                                pendingImport = notes;
+                            }
+                            else LoadAnalysis(original);
+                            return;
+                        }
+                        matchAnalysis.ImportedRecording = null;
                     }
                     if (!File.Exists(analysisPath + ".label") && Path.GetDirectoryName(analysisPath) == DebugSession.DebugDirectory)
                         AnalysisRecording.SaveLabel(analysisPath, matchAnalysis.Info.map, matchAnalysis.Info.mode, matchAnalysis.Info.utc);
@@ -825,7 +847,7 @@ namespace OpenZ.Multiplayer
                         foreach (var line in File.ReadLines(bookmarkPath).Take(10000))
                             if (long.TryParse(line, out long tick)) bookmarks.Add(tick);
                     bookmarks.Sort();
-                    var imported = pendingImport;
+                    var imported = pendingImport ?? (File.Exists(notesPath) ? null : matchAnalysis.ImportedNotes);
                     pendingImport = null;
                     if (imported != null || File.Exists(notesPath))
                     {
@@ -846,18 +868,22 @@ namespace OpenZ.Multiplayer
                 if (keys.leftArrowKey.wasPressedThisFrame) SeekTime(analysisTime-10);
                 if (keys.rightArrowKey.wasPressedThisFrame) SeekTime(analysisTime+10);
             }
-            if (hoverNeedsDraw)
+            bool redraw = hoverNeedsDraw;
+            hoverNeedsDraw = false;
+            if (!analysisPlaying)
             {
-                hoverNeedsDraw = false;
-                DrawAnalysisFrame(analysisIndex);
+                if (redraw) DrawAnalysisFrame(analysisIndex);
+                else if (overlayMap) overlayMap.AnimateOverlays(matchAnalysis, matchAnalysis.Frames[analysisIndex], focusUnit, selection);
+                return;
             }
-            if (!analysisPlaying) return;
             var frames = matchAnalysis.Frames;
-            analysisTime += Time.unscaledDeltaTime * analysisSpeed;
+            analysisTime = Math.Clamp(analysisTime + Time.unscaledDeltaTime * analysisSpeed,
+                frames[0].gameTime, frames[frames.Length - 1].gameTime);
             int index = analysisIndex;
             while (index > 0 && frames[index].gameTime > analysisTime) index--;
             while (index + 1 < frames.Length && frames[index + 1].gameTime <= analysisTime) index++;
-            if (index != analysisIndex) DrawAnalysisFrame(index);
+            if (index != analysisIndex || redraw) DrawAnalysisFrame(index);
+            else DrawAnalysisMap(index, motionOnly: true);
             if (analysisSpeed > 0 ? index == frames.Length - 1 : analysisTime <= frames[0].gameTime) { analysisPlaying = false; playButton.Title("Play"); }
         }
 
@@ -894,15 +920,14 @@ namespace OpenZ.Multiplayer
             "-" => "Zoom out to see more of the map.",
             "+" => "Zoom in around the center of the view.",
             "Reset view" => "Fit the map and clear the unit and territory selection.",
-            "Unit icons" => "Use distinct shapes for robots, vehicles, guns and buildings.",
             "Names" => "Label units and production buildings by type.",
             "Health" => "Show all health bars, including units at full health.",
             "Health (damaged)" => "Show only yellow bars at 50% or less and red bars at 25% or less.",
             "Gunfire" => "Show recent shots and impacts.",
-            "Production" => "Show the unit in production and seconds remaining. Requires recorded production data.",
+            "Production" => "Show the unit in production and seconds remaining.",
             "Ownership" => "Shade territories and draw borders in their owner's color.",
             "Territory numbers" => "Show clickable zone numbers to filter the unit list.",
-            "Idle units" => "Mark mobile units without an active order.",
+            "IDLE UNITS" => "White rings blink after more than 10 seconds without orders.",
             "Export HTML" => "Save an offline replay to open in a browser.",
             "Export for AI" => "Save the ZIP and copy the prompt to the clipboard.",
             "AI settings" => "Choose a provider and review what will be sent for analysis.",
@@ -922,7 +947,7 @@ namespace OpenZ.Multiplayer
             "DELETE" => "Delete the selected local analysis recording.",
             "REFRESH" => "Rescan the local recordings folder.",
             "IMPORT AI JSON" => "Load commentary for the matching recording.",
-            "IMPORT .BR FILE" => "Import a compressed analysis recording.",
+            "IMPORT .BR / HTML" => "Open an original .br recording or recover the available data from an exported HTML replay.",
             "CLEAR KEY" => "Remove the API key from memory.",
             "SEND AND GENERATE" => "Send match data to the selected provider to generate commentary.",
             "CANCEL REQUEST" => "Stop waiting for the current commentary request.",
@@ -975,6 +1000,14 @@ namespace OpenZ.Multiplayer
                 var rect = (RectTransform)control;
                 Vector3 p = parent.InverseTransformPoint(rect.TransformPoint(rect.rect.center));
                 float y = parent.rect.yMax-p.y;
+                if (hover.HelpRightOf)
+                {
+                    var sidebar = hover.HelpRightOf;
+                    float right = parent.InverseTransformPoint(sidebar.TransformPoint(sidebar.rect.max)).x - parent.rect.xMin;
+                    box.TL(Mathf.Min(right + 22, parent.rect.width - 374),
+                        Mathf.Clamp(y - height / 2, 0, Mathf.Max(0, parent.rect.height - height)), 374, height);
+                    return;
+                }
                 box.TL(Mathf.Clamp(p.x-parent.rect.xMin-187,0,Mathf.Max(0,parent.rect.width-374)),
                     y > height+34 ? y-height-32 : y+32,374,height);
             };
@@ -1039,19 +1072,18 @@ namespace OpenZ.Multiplayer
         int hoverRow = -1;
         bool hoverNeedsDraw;
         AnalysisBalance unitBar, flagBar, statusBar;
-        bool showModels = true;
         int focusedZone = -1;
         readonly List<(int frame,OzText label)> logRows = new();
 
         AnalysisMap overlayMap;
         Texture2D symbols;
-        MapLayer availableLayers, layers = MapLayer.Shapes | MapLayer.Names | MapLayer.Borders |
+        MapLayer availableLayers, layers = MapLayer.Names | MapLayer.Borders |
             MapLayer.Numbers | MapLayer.Damaged | MapLayer.Fire;
 
         void ToggleAnalysisPlayback()
         {
             if (!analysisPlaying && analysisSpeed > 0 && analysisIndex == matchAnalysis.Frames.Length-1) SeekAnalysis(0);
-            if (!analysisPlaying && analysisSpeed < 0 && analysisIndex == 0) SeekAnalysis(matchAnalysis.Frames.Length-1);
+            if (!analysisPlaying && analysisSpeed < 0 && analysisTime <= matchAnalysis.Frames[0].gameTime) SeekAnalysis(matchAnalysis.Frames.Length-1);
             analysisPlaying = !analysisPlaying;
             playButton.Title(analysisPlaying ? "Pause" : "Play");
         }
@@ -1068,24 +1100,7 @@ namespace OpenZ.Multiplayer
                 analysisCaption.rectTransform.parent.gameObject.SetActive(active != null);
             }
             timeLabel.Set(AnalysisClock(frame.gameTime) + " / " + AnalysisClock(matchAnalysis.Frames.Last().gameTime));
-            var selected = focusUnit < 0 ? null : frame.objects.FirstOrDefault(u => u.id == focusUnit && !u.destroyed);
-            if (selected != null)
-            {
-                FocusAnalysis(new Vector2(selected.x / (16f*matchAnalysis.Map.width), 1-selected.y / (16f*matchAnalysis.Map.height)));
-            }
-            HashSet<int> models = null;
-            if (overviewTexture && showModels)
-            {
-                try { models = overview.RenderSample(frame,null,matchAnalysis.Obstacles); }
-                catch (Exception e)
-                {
-                    Debug.LogWarning("Replay models unavailable: "+e.Message);
-                    overviewTexture = null;
-                    ReleaseOverview();
-                    dirty = true;
-                }
-            }
-            overlayMap.Render(matchAnalysis,frame,analysisMap.uvRect,analysisMap.rectTransform.sizeDelta,layers & availableLayers,focusUnit,hoverUnit,focusedZone,selection,models);
+            DrawAnalysisMap(index);
             if (rosterOpen && rosterInput) UpdateRoster(frame);
             UpdateAnalysisStats(frame);
             unitBar.Update(overlayMap.Army);
@@ -1101,6 +1116,38 @@ namespace OpenZ.Multiplayer
             previousJump?.State(false,LogCount > 0 && LogFrame(0) < index);
             nextJump?.State(false,LogCount > 0 && LogFrame(LogCount-1) > index);
             resetView.State(false,mapZoom != 1 || focusUnit >= 0 || focusedZone >= 0 || analysisCenter != new Vector2(.5f,.5f));
+        }
+
+        void DrawAnalysisMap(int index, bool motionOnly = false)
+        {
+            var frames = matchAnalysis.Frames;
+            var frame = frames[index];
+            float previous = analysisMotion.Fraction;
+            analysisMotion.Sample(frame, index + 1 < frames.Length ? frames[index + 1] : null, analysisTime);
+            if (motionOnly && previous == analysisMotion.Fraction)
+            {
+                overlayMap.AnimateOverlays(matchAnalysis, frame, focusUnit, selection);
+                return;
+            }
+            var selected = focusUnit < 0 ? null : frame.objects.FirstOrDefault(u => u.id == focusUnit && !u.destroyed);
+            if (selected != null)
+            {
+                var point = analysisMotion.Position(selected);
+                FocusAnalysis(new Vector2(point.x / (16f*matchAnalysis.Map.width), 1-point.y / (16f*matchAnalysis.Map.height)));
+            }
+            HashSet<int> models = null;
+            if (overviewTexture)
+            {
+                try { models = overview.RenderSample(frame,null,matchAnalysis.Obstacles,analysisMotion); }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("Replay models unavailable: "+e.Message);
+                    overviewTexture = null;
+                    ReleaseOverview();
+                    dirty = true;
+                }
+            }
+            overlayMap.Render(matchAnalysis,frame,analysisMap.uvRect,analysisMap.rectTransform.sizeDelta,layers & availableLayers,focusUnit,hoverUnit,focusedZone,selection,models,analysisMotion);
         }
 
         void SeekAnalysis(int index)
@@ -1287,6 +1334,7 @@ namespace OpenZ.Multiplayer
                 { rosterPage--; UpdateRoster(matchAnalysis.Frames[analysisIndex]); },help:"Show the previous page of units.");
             rosterNext = new AnalysisControl(sidebar,"Next",170,height-43,162,() =>
                 { rosterPage++; UpdateRoster(matchAnalysis.Frames[analysisIndex]); },help:"Show the next page of units.");
+            foreach (var hover in sidebar.GetComponentsInChildren<ReplayPointerHover>(true)) hover.HelpRightOf = sidebar;
         }
 
         void UpdateRoster(DebugFrame frame)
@@ -1355,7 +1403,7 @@ namespace OpenZ.Multiplayer
             ("Battlefield controls","Scroll over the map to zoom around the pointer. Drag with the right or middle mouse button to pan. Drag a box with the left button to select a group. Hold Ctrl and Shift to add to it."),
             ("Timeline and speed","Press Space to play or pause. Click or drag on the timeline to seek, or use the left and right arrows to jump ten seconds. Lower Speed to watch a short exchange one move at a time."),
             ("Bookmarks and comments","Use Bookmark to save a moment you want to revisit. Choose Add comment to write a note at the current time. Open Bookmarks or Comments and select an entry to return to that moment."),
-            ("Display and overlays","Open Display to switch between 3D models and tactical icons. Show routes to follow orders or health to check damage. If a layer is unavailable, the replay may lack the required data."),
+            ("Display and overlays","Open Display to show routes to follow orders or health to check damage. If a layer is unavailable, the replay may lack the required data."),
             ("Export and AI analysis","Open AI analysis to save an offline HTML replay or send a ZIP to an AI chat. Download commentary.json from the chat, then choose To Library and Import AI JSON to load the review.")
         };
 
@@ -1507,7 +1555,7 @@ namespace OpenZ.Multiplayer
             var backing = Hud.Img(panel,"Map background",new Color32(8,15,22,255));
             backing.rectTransform.TL(rosterWidth,69,mapArea.x,mapArea.y);
             var map = Hud.Node("Tactical map",backing.transform).gameObject.AddComponent<RawImage>();
-            map.texture = overviewTexture && showModels ? (Texture)overviewTexture : analysisGround ? (Texture)analysisGround : analysisTexture;
+            map.texture = overviewTexture ? (Texture)overviewTexture : analysisTexture;
             map.material = map.texture == analysisTexture ? terrainMaterial : null;
             analysisMap = map;
             analysisNavigator = null;
@@ -1694,8 +1742,6 @@ namespace OpenZ.Multiplayer
         void BuildAnalysisLayers(RectTransform panel)
         {
             Label(panel,"DISPLAY",0,10,180,17,OzUi.Ink);
-            new AnalysisControl(panel,"3D models",192,3,186,() => { showModels = !showModels; dirty = true; },
-                showModels && overviewTexture,overviewTexture,help:"Show static 3D models or switch to the tactical map with icons.");
             int i = 0;
             void Layer(MapLayer layer, string title)
             {
@@ -1705,10 +1751,15 @@ namespace OpenZ.Multiplayer
                     layers ^= layer;
                     toggle.State((layers & layer) != 0,true);
                     DrawAnalysisFrame(analysisIndex);
-                },(layers & layer) != 0,(availableLayers & layer) != 0,40);
+                },(layers & layer) != 0,(availableLayers & layer) != 0,40,
+                    help: layer == MapLayer.Production && (availableLayers & layer) == 0
+                        ? matchAnalysis.Frames.Any(f => f.production != null)
+                            ? "No active production was recorded in this match."
+                            : "This recording has no production history. Use a match recorded with production tracking."
+                        : null);
                 i++;
             }
-            Layer(MapLayer.Shapes,"Unit icons"); Layer(MapLayer.Names,"Names");
+            Layer(MapLayer.Names,"Names"); Layer(MapLayer.Idle,"IDLE UNITS");
             AnalysisControl all = null, damaged = null;
             bool healthAvailable = (availableLayers & MapLayer.Health) != 0;
             void Health(MapLayer mode)
@@ -1725,7 +1776,6 @@ namespace OpenZ.Multiplayer
             i += 2;
             Layer(MapLayer.Fire,"Gunfire"); Layer(MapLayer.Production,"Production");
             Layer(MapLayer.Borders,"Ownership"); Layer(MapLayer.Numbers,"Territory numbers");
-            Layer(MapLayer.Idle,"Idle units");
             Label(panel,"READING THE MAP",0,380,370,16,OzUi.Ink);
             Hud.Label(panel,"Map key","Solid borders and shading show current control. Click a number to inspect a territory. Click a unit to follow it and see its route.",16,OzUi.Ink).Body(0,402,370);
         }
@@ -1842,12 +1892,14 @@ namespace OpenZ.Multiplayer
             forceChart = Chart("Units",201,2);
             Label(panel,"Click a curve to seek. Toggle teams below.",0,363,378,14,OzUi.Muted);
             Label(panel,"Player",0,395,102,14,OzUi.Ink);
-            Label(panel,"Land / Units",110,395,113,14,OzUi.Ink);
-            Label(panel,"Cancelled",224,395,84,14,OzUi.Ink);
+            Label(panel,"Land / Units",108,395,91,14,OzUi.Ink);
+            Label(panel,"Lost / Cancels",202,395,105,14,OzUi.Ink);
             Label(panel,"Avg idle",309,395,69,14,OzUi.Ink);
             var cancelled = frames.Last().status?.cancelledBuilds;
+            var lost = frames.Last().status?.cancelledBuildSeconds;
+            bool timed = lost?.Length == 9;
             bool known = cancelled?.Length == 9;
-            int most = known ? cancelled.Max() : 0;
+            double most = timed ? lost.Max() : known ? cancelled.Max() : 0;
             double longest = idleAverage.Max();
             int y = 421;
             foreach (int team in teams)
@@ -1856,14 +1908,16 @@ namespace OpenZ.Multiplayer
                 var tab = new AnalysisControl(panel,AnalysisRecording.Side(t),0,y,100,() =>
                 { chartTeams[t] = !chartTeams[t]; dirty = true; },chartTeams[t],height:32,help:"Toggle this team on both charts.");
                 tab.UnitState(chartTeams[t],t);
-                chartCounts[t] = AnalysisCell(panel,"",110,y,110,15,AnalysisMap.Team(t),32);
-                AnalysisCell(panel,known ? cancelled[t].ToString() : "N/A",228,y,75,15,
-                    most > 0 && cancelled[t] == most ? OzUi.Amber : OzUi.Ink,32);
+                chartCounts[t] = AnalysisCell(panel,"",108,y,90,15,AnalysisMap.Team(t),32);
+                string count = known ? cancelled[t].ToString() : "N/A";
+                string loss = timed ? AnalysisClock(Math.Round(lost[t], MidpointRounding.AwayFromZero)) : "N/A";
+                AnalysisCell(panel,loss + " / " + count,202,y,102,15,
+                    most > 0 && (timed ? lost[t] : cancelled[t]) == most ? OzUi.Amber : OzUi.Ink,32);
                 AnalysisCell(panel,idleAverage[t] < 0 ? "N/A" : AnalysisClock(idleAverage[t]),309,y,69,15,
                     longest > 0 && idleAverage[t] == longest ? OzUi.Amber : OzUi.Ink,32);
                 y += 39;
             }
-            Hud.Label(panel,"Totals","Land and units follow the cursor. Match totals show cancelled active builds and average time without orders per mobile unit. Gold marks the highest values. N/A means unavailable.",15,OzUi.Muted).Body(0,y+10,376);
+            Hud.Label(panel,"Totals","Land and units follow the cursor. Lost time sums work on cancelled builds across all factories (mm:ss). Cancels and average idle time are match totals. N/A means unavailable.",15,OzUi.Muted).Body(0,y+10,376);
         }
 
         readonly int[] currentLand = new int[9];

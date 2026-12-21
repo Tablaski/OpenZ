@@ -74,8 +74,9 @@ namespace OpenZ.Multiplayer
             }
             if (view.SameNavigation(displayedSetup)) return;
             roomTab = view.Panel == SetupPanel.AllowedUnits ? AllowedUnitsTab : view.Tab;
+            // Keep the original wire indices. The retired Match tab occupied slot zero.
             commonSection = view.CommonTab == 0 && view.CombatRules ? CommonSection.UnitBehavior :
-                (CommonSection)Mathf.Clamp(view.CommonTab, 0, CommonTabs.Length - 1);
+                (CommonSection)Mathf.Clamp(view.CommonTab - 1, 0, CommonTabs.Length - 1);
             onlinePlayerSeat = view.Seat;
             onlinePopup = view.Panel switch
             {
@@ -210,7 +211,7 @@ namespace OpenZ.Multiplayer
             var view = new SetupView
             {
                 AllowGhosts = R.AllowFindPlayersLiveObservers,
-                Tab = roomTab == AllowedUnitsTab ? 0 : roomTab, CommonTab = (int)commonSection, Panel = panel, Seat = roomTab == 3 ? onlinePlayerSeat : 0, Pointer = pointer, CombatRules = roomTab == 4 && commonSection != CommonSection.Match,
+                Tab = roomTab == AllowedUnitsTab ? 0 : roomTab, CommonTab = (int)commonSection + 1, Panel = panel, Seat = roomTab == 3 ? onlinePlayerSeat : 0, Pointer = pointer, CombatRules = roomTab == 4,
                 X = pointer ? Mathf.Clamp(Mathf.RoundToInt(point.x), 0, 1920) : 0,
                 Y = pointer ? Mathf.Clamp(Mathf.RoundToInt(point.y), 0, 765) : 0,
                 DialogY = pointer && dialog ? Mathf.Clamp(Mathf.RoundToInt(point.y),0,990) : 0,

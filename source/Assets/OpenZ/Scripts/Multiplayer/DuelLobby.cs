@@ -74,10 +74,11 @@ namespace OpenZ.Multiplayer
             var turrets = FortTurretsFor(seat); turrets[mount] = type;
             if (seat == 0) RedFortTurrets = turrets; else BlueFortTurrets = turrets;
         }
+        // Legacy wire name for automatic Map Balancing only.
         public bool PlayerBalancingEnabled;
         public bool HandicapEnabled;
         internal bool SupportsPlayerBalancing => OzAiMapCatalog.FindOfficialMap(Map) == null;
-        internal bool AppliesPlayerBalancing => PlayerBalancingEnabled && HandicapEnabled && SupportsPlayerBalancing;
+        internal bool AppliesPlayerBalancing => HandicapEnabled && SupportsPlayerBalancing;
         public int HandicapSlot;
         public int AiIdleSeconds;
         public bool AiManageProduction, AiCancelProduction;
@@ -171,7 +172,7 @@ namespace OpenZ.Multiplayer
         {
             if (slot != 0 && slot != 1) throw new ArgumentOutOfRangeException(nameof(slot));
             if (!HandicapEnabled) Handicap = new DuelArmySettings { BuildDuration = Common.BuildDuration };
-            HandicapSlot = slot; HandicapEnabled = true; PlayerBalancingEnabled = true;
+            HandicapSlot = slot; HandicapEnabled = true;
         }
         public DuelArmySettings EffectiveFor(int slot)
         {

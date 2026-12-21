@@ -10,7 +10,7 @@ namespace OpenZ.Multiplayer
     [Flags]
     internal enum MapLayer
     {
-        Shapes = 1, Names = 2, Borders = 4, Numbers = 8, Health = 16, Paths = 32,
+        Names = 2, Borders = 4, Numbers = 8, Health = 16, Paths = 32,
         Orders = 64, Idle = 128, Groups = 256, Fire = 512, Opening = 1024, Damaged = 2048, Production = 4096
     }
 
@@ -39,20 +39,25 @@ namespace OpenZ.Multiplayer
             if (data.Opening != null && Array.Exists(data.Opening, team => team >= 0)) available |= MapLayer.Opening;
             if (map.zones?.Count > 0) available |= MapLayer.Borders | MapLayer.Numbers;
             if (data.Shots.Count > 0) available |= MapLayer.Fire;
-            foreach (var frame in data.Frames)
+            for (int index = 0; index < data.Frames.Length; index++)
             {
+                var frame = data.Frames[index];
                 if (frame.production?.Length > 0) available |= MapLayer.Production;
                 foreach (var unit in frame.objects)
                 {
                     if (unit.destroyed) continue;
                     if (unit.owner is >= 1 and <= 8 && (unit.mobile || unit.type is "flag" or "fort_front" or "fort_back"))
                         data.Participants.Add(unit.owner);
-                    available |= MapLayer.Shapes | MapLayer.Names;
+                    available |= MapLayer.Names;
                     if (HasHealth(unit)) available |= MapLayer.Health | MapLayer.Damaged;
                     if (!unit.mobile) continue;
                     if (unit.route?.Length >= 2) available |= MapLayer.Paths;
                     if (!string.IsNullOrEmpty(unit.order)) available |= MapLayer.Orders;
-                    if (Idle(unit)) available |= MapLayer.Idle;
+                    if (Idle(unit))
+                    {
+                        data.IdleHistory.Record(unit, index, frame.gameTime);
+                        available |= MapLayer.Idle;
+                    }
                 }
             }
             return (w, h, pixels, available);
@@ -61,7 +66,7 @@ namespace OpenZ.Multiplayer
         static bool HasHealth(DebugUnit unit) => unit.maxHp > 0 && unit.hp > 0 &&
             (unit.mobile || ZBuildLists.IsProducer(unit.type) || unit.type is "radar" or "repair" or "bridge_horz" or "bridge_vert");
 
-        static bool Idle(DebugUnit u) => u.owner > 0 && u.order == "None" && !ZBuildLists.IsCannon(u.type);
+        static bool Idle(DebugUnit u) => u.mobile && !u.destroyed && u.owner > 0 && u.order == "None" && !ZBuildLists.IsCannon(u.type);
         static readonly Color32[] Teams =
         {
             new(211,216,209,255), new(255,130,119,255), new(143,186,255,255), new(139,220,143,255),
@@ -336,8 +341,126 @@ namespace OpenZ.Multiplayer
             return estimates;
         }
 
-        internal void Render(AnalysisRecording data, DebugFrame frame, Rect uv, Vector2 bounds, MapLayer layers, int selected, int hovered, int territory, HashSet<int> selection, HashSet<int> models)
+        sealed class SelectionRing
         {
+            internal float start, dropped = -1;
+            internal bool held;
+        }
+
+        readonly Dictionary<int, SelectionRing> ringClocks = new();
+        readonly List<int> expired = new();
+        readonly List<(DebugUnit unit, float radius, float alpha)> rings = new();
+        readonly Dictionary<(int owner, string type), int> ringKeys = new();
+        readonly OzRingUnion union = new();
+        AnalysisMotion motion;
+        bool animatingRanges;
+        int rangeStart;
+        Vector2 rangeScale;
+
+        readonly List<(int mark, double since)> idleRings = new();
+
+        bool UpdateIdleRings()
+        {
+            bool changed = false;
+            bool lit = Time.unscaledTime % 1f < .55f;
+            foreach (var ring in idleRings)
+            {
+                var mark = marks[ring.mark];
+                byte alpha = lit && motion.Time - ring.since > 10 ? (byte)255 : (byte)0;
+                if (mark.color.a == alpha) continue;
+                mark.color.a = alpha;
+                marks[ring.mark] = mark;
+                changed = true;
+            }
+            return changed;
+        }
+
+        internal void AnimateOverlays(AnalysisRecording data, DebugFrame frame, int selected, HashSet<int> selection)
+        {
+            bool blink = UpdateIdleRings();
+            if (!animatingRanges)
+            {
+                if (blink) SetVerticesDirty();
+                return;
+            }
+            marks.RemoveRange(rangeStart, marks.Count - rangeStart);
+            DrawRanges(data, frame, selected, selection, rangeScale);
+            SetVerticesDirty();
+        }
+
+        void DrawRanges(AnalysisRecording data, DebugFrame frame, int selected, HashSet<int> selection, Vector2 scale)
+        {
+            const float expand = AttackRangeRings.DefaultExpand, hold = AttackRangeRings.DefaultHold,
+                fade = AttackRangeRings.DefaultFade, drop = AttackRangeRings.DefaultDrop;
+            float now = Time.unscaledTime;
+            bool always = OzRangeRingsOption.Always, grouped = OzGroupedRangeOption.On;
+            animatingRanges = false;
+            rings.Clear();
+            expired.Clear();
+            foreach (var pair in ringClocks)
+            {
+                if (pair.Key == selected || selection.Contains(pair.Key)) continue;
+                if (pair.Value.dropped < 0) pair.Value.dropped = now;
+                if (now - pair.Value.dropped >= drop) expired.Add(pair.Key);
+            }
+            foreach (int id in expired) ringClocks.Remove(id);
+            foreach (var u in frame.objects)
+            {
+                if (!u.mobile || u.destroyed || u.owner <= 0) continue;
+                ringClocks.TryGetValue(u.id, out var clock);
+                if (u.id == selected || selection.Contains(u.id))
+                {
+                    if (clock == null || clock.dropped >= 0)
+                        ringClocks[u.id] = clock = new SelectionRing { start = now };
+                }
+                if (clock == null) continue;
+                int radius = data.RangeAt(u, frame.tick);
+                if (radius <= 0) continue;
+                float age = OzRingHold.Age(ref clock.start, ref clock.held, now, always, expand + hold);
+                if (age >= expand + hold + fade) continue;
+                var (growth, alpha) = AttackRangeRings.AnimationAt(age, expand, hold, fade);
+                if (clock.dropped >= 0) alpha *= Mathf.Clamp01(1 - (now - clock.dropped) / drop);
+                animatingRanges |= !always || age < expand || clock.dropped >= 0;
+                rings.Add((u, (radius + 3f) * growth, alpha));
+            }
+            if (rings.Count == 0) return;
+            ringKeys.Clear();
+            union.Begin(rings.Count);
+            for (int i = 0; i < rings.Count; i++)
+            {
+                var (unit, radius, _) = rings[i];
+                var key = (unit.owner, grouped ? "" : unit.type);
+                if (!ringKeys.TryGetValue(key, out int group)) ringKeys[key] = group = ringKeys.Count;
+                if (grouped && ZBuildLists.IsCannon(unit.type)) group = -1 - i;
+                var position = motion.Position(unit);
+                union.Set(i, position.x, -position.y, radius, group);
+            }
+            union.Solve();
+            // Keep the overlay below the Canvas vertex limit, including icons and paths.
+            int budget = Mathf.Min(8000, 16249 - marks.Count);
+            for (int i = 0; i < rings.Count && budget > 0; i++)
+            {
+                if (union.State(i) == OzRingUnion.Hidden) continue;
+                var (unit, radius, alpha) = rings[i];
+                var center = points[unit.id];
+                var color = Team(unit.owner);
+                color.a = (byte)(alpha * 242);
+                int dots = Mathf.Clamp(Mathf.CeilToInt(radius * scale.x * .95f), 20, 512);
+                for (int j = 0; j < dots && budget > 0; j++)
+                {
+                    float angle = 2 * Mathf.PI * j / dots;
+                    if (!union.Visible(i, angle)) continue;
+                    var p = center + radius * new Vector2(scale.x * Mathf.Cos(angle), scale.y * Mathf.Sin(angle));
+                    if (p.x < 0 || p.y < 0 || p.x > size.x || p.y > size.y) continue;
+                    Symbol(p, 3.6f, color, Shape.Robot);
+                    budget--;
+                }
+            }
+        }
+
+        internal void Render(AnalysisRecording data, DebugFrame frame, Rect uv, Vector2 bounds, MapLayer layers, int selected, int hovered, int territory, HashSet<int> selection, HashSet<int> models, AnalysisMotion motion)
+        {
+            this.motion = motion;
             size = bounds;
             float scale = Mathf.Max(.1f,transform.lossyScale.x);
             if (!Mathf.Approximately(pixelsPerUnit,scale) || labelScreenHeight != Screen.height)
@@ -350,6 +473,7 @@ namespace OpenZ.Multiplayer
             }
             used = 0;
             usedOrderIcons = 0;
+            idleRings.Clear();
             marks.Clear(); badges.Clear(); occupied.Clear(); targets.Clear(); points.Clear();
             bool Show(MapLayer layer) => (layers & layer) != 0;
             var map = data.Map;
@@ -362,7 +486,8 @@ namespace OpenZ.Multiplayer
             bool Hidden(DebugUnit unit) => unit.type == ZWorld.DetailPropType || unit.destroyed;
             foreach (var u in frame.objects)
             {
-                points[u.id] = Point(u.x,u.y);
+                var position = motion.Position(u);
+                points[u.id] = Point(position.x, position.y);
                 if (u.destroyed || (uint)u.owner >= Army.Length) continue;
                 if (u.mobile && u.owner > 0) Army[u.owner]++;
                 if (u.type == "flag") Flags[u.owner]++;
@@ -449,7 +574,7 @@ namespace OpenZ.Multiplayer
                 if (!Visible(p)) continue;
                 string type = u.type ?? "";
                 bool prop = type is "rock" or "hut" || type.StartsWith("map_object",StringComparison.Ordinal);
-                Shape shape = !Show(MapLayer.Shapes) ? Shape.Robot :
+                Shape shape =
                     u.mobile ? ZBuildLists.IsRobot(type) ? Shape.Robot : ZBuildLists.IsCannon(type) ? Shape.Cannon : Shape.Vehicle :
                     type == "flag" ? Shape.Flag : type.StartsWith("fort_",StringComparison.Ordinal) ? Shape.Fort :
                     type == "grenades" ? Shape.Supply : Shape.Building;
@@ -494,7 +619,11 @@ namespace OpenZ.Multiplayer
                         Symbol(corner,8,opening == 0 ? Disputed : Team(opening),icon);
                     }
                 }
-                if (Show(MapLayer.Idle) && Idle(u)) Symbol(p,diameter+8,OzUi.Amber,Shape.Ring);
+                if (Show(MapLayer.Idle) && Idle(u))
+                {
+                    idleRings.Add((marks.Count, data.IdleHistory.Since(u.id, frame.gameTime)));
+                    Symbol(p, diameter + 10, Color.white, Shape.Ring);
+                }
                 if (pinned) Symbol(p,diameter+18,color,Shape.Ring);
                 if (HasHealth(u) && (Show(MapLayer.Health) || Show(MapLayer.Damaged) && 2L*u.hp <= u.maxHp))
                 {
@@ -527,6 +656,10 @@ namespace OpenZ.Multiplayer
                 if (pinned) value = "#" + u.id + " " + value;
                 if (value.Length > 0) Tag(points[u.id],value,Team(u.owner),pinned,unitName: u.mobile);
             }
+            UpdateIdleRings();
+            rangeStart = marks.Count;
+            rangeScale = new Vector2(bounds.x / (map.width * 16 * uv.width), bounds.y / (map.height * 16 * uv.height));
+            DrawRanges(data, frame, selected, selection, rangeScale);
             for (int i = used; i < labels.Count; i++) labels[i].box.gameObject.SetActive(false);
             for (int i = usedOrderIcons; i < orderIcons.Count; i++) orderIcons[i].gameObject.SetActive(false);
             SetVerticesDirty();

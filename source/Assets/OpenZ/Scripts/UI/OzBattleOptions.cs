@@ -25,7 +25,7 @@ namespace OpenZ
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
         internal static bool SkirmishPlayerBalancing => PlayerPrefs.GetInt(SkirmishPlayerBalancingKey, 0) != 0;
         internal const string MapBalancingLabel = "MAP BALANCING";
-        internal const string MapBalancingHelp = "Adjust starting forces and neutral equipment and apply available individual player settings.";
+        internal const string MapBalancingHelp = "Automatically balance starting units and neutral equipment. Individual player adjustments are independent.";
         internal static bool SoloPlayerBalancing
         {
             get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, ZAiDifficulty.IsModern(OzAiSoloChoice.Level) ? 1 : 0) != 0;
@@ -37,18 +37,14 @@ namespace OpenZ
         internal const string HostedMoveSpeed1996Key = "oz_vk_hosted_move_speed_1996";
         internal const string MoveSpeed1996Help = "A new move, attack-move, or fort entry order after enemy fire briefly boosts speed. A robot leaving its squad also speeds up toward the nearby flag or empty gun.";
         internal const string AnalysisLabel = "RECORD GAME ANALYSIS", AnalysisKey = "oz_vk_record_game_analysis";
-#if OPENZ_DEV_PREVIEW || UNITY_EDITOR
-        const int AnalysisDefault = 1;
-#else
-        const int AnalysisDefault = 0;
-#endif
+        const int AutoDebugDefault = 1;
         internal static bool RecordAnalysis
         {
-            get => PlayerPrefs.GetInt(AnalysisKey, AnalysisDefault) != 0;
+            get => PlayerPrefs.GetInt(AnalysisKey, 1) != 0;
             set { PlayerPrefs.SetInt(AnalysisKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
-        // The two established keys also define the defaults for each release channel.
+        // Preserve explicit choices on both release channels.
         internal static int AnalysisMode
         {
             get => (AutoDebug ? 2 : 0) | (RecordAnalysis ? 1 : 0);
@@ -117,7 +113,7 @@ namespace OpenZ
 
         internal static bool AutoDebug
         {
-            get => PlayerPrefs.GetInt(AutoDebugKey, AnalysisDefault) != 0;
+            get => PlayerPrefs.GetInt(AutoDebugKey, AutoDebugDefault) != 0;
             set { PlayerPrefs.SetInt(AutoDebugKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 

@@ -31,8 +31,9 @@ namespace OpenZ
         [Tooltip("OpenZ/Overlay material (taken from SelectionOverlay when empty)")] public Material overlayMaterial;
 
         [Header("Timing, seconds (expands from the unit, holds ~1.5 s, fades)")]
-        public float expandTime = 0.38f;
-        public float holdTime = 1.5f, fadeTime = 0.55f, dropFade = 0.2f;
+        internal const float DefaultExpand = .38f, DefaultHold = 1.5f, DefaultFade = .55f, DefaultDrop = .2f;
+        public float expandTime = DefaultExpand;
+        public float holdTime = DefaultHold, fadeTime = DefaultFade, dropFade = DefaultDrop;
 
         [Header("Dots")]
         [Tooltip("Zod: 40 dots on every ring (zobject.cpp:712-713); OpenZ keeps ~this spacing (m) so a big ring does not read sparse")] public float dotSpacing = 1.25f;
@@ -271,14 +272,20 @@ namespace OpenZ
         }
 
         /// <summary>A ring's burst, hold and fade at age (s): the radius grows out of the middle, the alpha follows.</summary>
-        void Timing(Ring r, float age, float now)
+        internal static (float scale, float opacity) AnimationAt(float age, float expandTime, float holdTime, float fadeTime)
         {
             float k = Mathf.Clamp01(age / Mathf.Max(0.01f, expandTime));
             float ease = 1f - Mathf.Pow(1f - k, 3f);                                                       // out-cubic: bursts out, settles
-            r.curR = r.radius * (0.1f + 0.9f * ease);
+            float scale = 0.1f + 0.9f * ease;
             float a = Mathf.Clamp01(age / Mathf.Max(0.01f, expandTime * 0.5f));                            // fade in with the burst
             float fadeK = Mathf.Clamp01((age - expandTime - holdTime) / Mathf.Max(0.01f, fadeTime));
-            a *= 1f - fadeK * fadeK;
+            return (scale, a * (1f - fadeK * fadeK));
+        }
+
+        void Timing(Ring r, float age, float now)
+        {
+            var (scale, a) = AnimationAt(age, expandTime, holdTime, fadeTime);
+            r.curR = r.radius * scale;
             if (r.dropAt >= 0f) a *= 1f - Mathf.Clamp01((now - r.dropAt) / Mathf.Max(0.01f, dropFade));
             r.a = a * alpha;
             r.live = true;

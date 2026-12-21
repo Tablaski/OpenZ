@@ -490,6 +490,7 @@ namespace OpenZ.Multiplayer
     {
         internal Action<bool> Changed;
         internal Action<Vector2> Moved;
+        internal RectTransform HelpRightOf;
         internal bool ClearOnDisable;
         void OnDisable() { if (ClearOnDisable) Changed?.Invoke(false); }
         public void OnPointerEnter(PointerEventData pointer) { Changed?.Invoke(true); Moved?.Invoke(pointer.position); }

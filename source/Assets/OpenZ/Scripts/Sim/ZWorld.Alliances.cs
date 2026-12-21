@@ -26,7 +26,7 @@ namespace OpenZ.Sim
             ApplyFortDefense(rules.OpenZFortDefense);
             HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
-            bool applyPerPlayer = rules.PlayerBalancingEnabled && !officialMap;
+            bool applyPerPlayer = !officialMap;
             if (!applyPerPlayer)
             {
                 for (int seat = 0; seat < rules.BuildPercent.Length; seat++) rules.BuildPercent[seat] = 100;

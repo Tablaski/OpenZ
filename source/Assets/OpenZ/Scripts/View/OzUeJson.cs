@@ -50,6 +50,16 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ reader
+        // Visit large arrays one element at a time without retaining the entire object tree.
+        internal static void VisitArray(string text, Action<object> visit)
+        {
+            var reader = new Reader(text);
+            reader.Ws();
+            reader.Visit(visit);
+            reader.Ws();
+            if (!reader.End) throw reader.Fail("unexpected text after array");
+        }
+
         sealed class Reader
         {
             readonly string s; int i;
@@ -107,7 +117,13 @@ namespace OpenZ
                 }
             }
 
-            List<object> Arr(int depth)
+            public void Visit(Action<object> visit)
+            {
+                if (End || s[i] != '[') throw Fail("expected an array");
+                Arr(0, visit);
+            }
+
+            List<object> Arr(int depth, Action<object> visit = null)
             {
                 var l = new List<object>();
                 i++; Ws();
@@ -115,7 +131,9 @@ namespace OpenZ
                 while (true)
                 {
                     Ws();
-                    l.Add(Value(depth + 1));
+                    var item = Value(depth + 1);
+                    if (visit == null) l.Add(item);
+                    else visit(item);
                     Ws();
                     if (End) throw Fail("the text ended inside a list");
                     if (s[i] == ',') { i++; continue; }

@@ -12,6 +12,7 @@ namespace OpenZ.Multiplayer
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne, DisableMoveSpeed1996, OpenZFortDefense;
         public bool ReplaceFortTurrets;
+        // Legacy wire name for automatic Map Balancing only.
         public bool PlayerBalancingEnabled;
         public HowitzerSpread HowitzerUnprecision;
         public RadarLossRule RadarLoss;

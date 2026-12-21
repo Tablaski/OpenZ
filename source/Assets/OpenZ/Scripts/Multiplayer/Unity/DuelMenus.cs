@@ -69,7 +69,7 @@ namespace OpenZ.Multiplayer
 
         public void ShowConnect() { page = Page.Connect; dirty = true; }
         string invitationNotice;
-        public void ShowLobby() { ResetOnlineLobby(); invitationNotice = null; lobbyTab = LobbyTab.Map; roomTab = 0; roomModeration = null; commonSection = CommonSection.Match; roomFullMap = combatDropdown = roomPresets = false; page = Page.Lobby; dirty = true; }
+        public void ShowLobby() { ResetOnlineLobby(); invitationNotice = null; lobbyTab = LobbyTab.Map; roomTab = 0; roomModeration = null; commonSection = CommonSection.Radar; roomFullMap = combatDropdown = roomPresets = false; page = Page.Lobby; dirty = true; }
         internal void ShowEndLobby()
         {
             invitationNotice = null;
@@ -233,8 +233,8 @@ namespace OpenZ.Multiplayer
             if (pauseOpen != pauseWasOpen) { pauseWasOpen = pauseOpen; dirty = true; }
             if (notices.RemoveAll(n => n.expires <= Time.realtimeSinceStartupAsDouble) > 0) dirty = true;
             if (!R.InMatch && notices.Count > 0) { notices.Clear(); dirty = true; }
-            if (page == Page.Skirmish && expandedSkirmishMaps && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-                ToggleSkirmishGallery();
+            if (page == Page.Skirmish && skirmishGalleryOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                CloseSkirmishGallery();
             if (page == Page.Portfolio && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 HandlePortfolioBack();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && (skirmishDragGhost || selectedFort >= 0 || onlineSelectedSeat >= 0))
@@ -328,12 +328,11 @@ namespace OpenZ.Multiplayer
                 findPanelLayer = null;
             }
             if (page != Page.PvP) RestorePvPViewport();
-            if (expandedSkirmishMaps && (page != Page.Skirmish || roomTab != 0))
+            if (skirmishGalleryOpen && (page != Page.Skirmish || roomTab != 0))
             {
-                skirmishMapPage = skirmishMapPage * GalleryPageSize / SkirmishCardsPerPage;
-                expandedSkirmishMaps = false;
+                skirmishGalleryOpen = false;
             }
-            if (mapCards.Count != 0 && !(page == Page.Skirmish && roomTab == 0 && !skirmishFromGenerator) &&
+            if (mapCards.Count != 0 && !skirmishGalleryOpen &&
                 !(page == Page.Lobby && onlinePopup == OnlinePopup.Maps) &&
                 !(page == Page.Portfolio && portfolioReferenceGallery) && !choosingRequestMap)
                 ClearMapCards();
@@ -527,15 +526,14 @@ namespace OpenZ.Multiplayer
 
         int roomTab, roomSelectedSeat;
         bool roomArmyTotal;
-        enum CommonSection { Match, Radar, UnitBehavior, FortDefense }
+        enum CommonSection { Radar, UnitBehavior, FortDefense }
         CommonSection commonSection;
         const int AllowedUnitsTab = 5;
         static readonly string[] RoomTabs = { "MAP", "STARTING UNITS", "PRODUCTION RULES", OzBattleOptions.PlayerBalancingLabel, "COMMON RULES", "ALLOWED UNITS" };
-        static readonly string[] CommonTabs = { "MATCH", "RADAR", "UNIT BEHAVIOR", "FORT DEFENSE" };
+        static readonly string[] CommonTabs = { "RADAR", "UNIT BEHAVIOR", "FORT DEFENSE" };
         string roomModeration;
         string roomNameDraft;
 
-        const string BalancingDisabled = "Enable Map Balancing in Common Rules to adjust individual players.";
         const string PlayerBalancingUnavailable = "Individual adjustments are unavailable on original OpenZ maps.";
 
         void BuildRoomRules(bool editable, SkirmishRules rules, Action<SkirmishRules> save, bool officialMap = false)
@@ -558,8 +556,8 @@ namespace OpenZ.Multiplayer
 
         void BuildSkirmishBalancing(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save, bool officialMap)
         {
-            if (officialMap || !rules.PlayerBalancingEnabled)
-                Label(panel, officialMap ? PlayerBalancingUnavailable : BalancingDisabled, 24, 72, 1040, 18, OzUi.Muted);
+            if (officialMap)
+                Label(panel, PlayerBalancingUnavailable, 24, 72, 1040, 18, OzUi.Muted);
 
             else
             {
@@ -614,7 +612,7 @@ namespace OpenZ.Multiplayer
         void BuildCommonRules(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
         {
             bool solo = page == Page.Skirmish;
-            float width = (panel.rect.width - 90) / 4;
+            float width = (panel.rect.width - 60 - 10 * (CommonTabs.Length - 1)) / CommonTabs.Length;
             for (int i = 0; i < CommonTabs.Length; i++)
             {
                 var section = (CommonSection)i;
@@ -628,9 +626,6 @@ namespace OpenZ.Multiplayer
 
             switch (commonSection)
             {
-                case CommonSection.Match:
-                    BuildRoomMatchRules(panel, rules, editable, save);
-                    break;
                 case CommonSection.Radar:
                     BuildRadarCards(panel, rules, editable, save);
                     break;
@@ -648,8 +643,12 @@ namespace OpenZ.Multiplayer
                     if (profiles != null) return;
                     BuildMoveSpeed1996(panel, 30, solo ? 368 : 311, 851, !rules.DisableMoveSpeed1996, editable,
                         enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
-                    BuildHowitzerUnprecision(panel, 30, solo ? 553 : 438, 628, rules.HowitzerUnprecision, editable,
+                    BuildHowitzerUnprecision(panel, 30, solo ? 496 : 401, 628, rules.HowitzerUnprecision, editable,
                         value => { rules.HowitzerUnprecision = value; save(rules); });
+                    if (!rules.FreeForAll)
+                        BuildBattleSwitch(panel, "FRIENDLY FIRE", "Explosions can damage allied units.",
+                            30, solo ? 624 : 491, 851, rules.FriendlyFire, editable,
+                            value => { rules.FriendlyFire = value; save(rules); });
                     break;
                 case CommonSection.FortDefense:
                     BuildFortDefense(panel, 30, solo ? 228 : 188, 851, rules.OpenZFortDefense, editable,
@@ -668,70 +667,53 @@ namespace OpenZ.Multiplayer
             for (int i = 0; i < 4; i++)
             {
                 var rule = (RadarLossRule)i;
-                bool fog = rule is RadarLossRule.Fog or RadarLossRule.FogAndZoom;
-                bool locked = rule is RadarLossRule.Zoom or RadarLossRule.FogAndZoom;
                 bool selected = rules.RadarLoss == rule;
                 var card = Button(panel, "", 30 + i % 2 * (width + 16), 146 + i / 2 * (height + 16), width,
                     () => { rules.RadarLoss = rule; save(rules); }, selected, editable, height, showSelection:true);
-                card.name = OzBattleOptions.RadarName(rule);
-                Hud.Img(card, "Inset", OzUi.GM950).rectTransform.TL(4, 4, width-8, height-8);
-                float y = height/2 - 60;
-                var field = Hud.Img(card, "Visibility", fog ? new Color32(18,32,44,255) : new Color32(38,74,76,255))
-                    .rectTransform.TL(20, y, 168, 120);
-                Color grid = new Color(1,1,1,.1f);
-                for (int x = 24; x < 168; x += 24) Hud.Img(field,"Grid",grid).rectTransform.TL(x,0,1,120);
-                for (int row = 24; row < 120; row += 24) Hud.Img(field,"Grid",grid).rectTransform.TL(0,row,168,1);
-                if (fog) FindIndicator(field,36,12,96,new Color(.3f,.7f,.9f,.28f),false);
-                FindIndicator(field,78,54,12,new Color32(91,199,255,255),false);
-                Color enemy = new Color32(255,111,86,255);
-                FindIndicator(field,103,41,10,enemy,false);
-                if (!fog)
-                {
-                    FindIndicator(field,20,28,10,enemy,false);
-                    FindIndicator(field,135,80,10,enemy,false);
-                }
-                for (int corner = 0; corner < 4; corner++)
-                {
-                    bool right = corner % 2 != 0, bottom = corner >= 2;
-                    float x = 84 + (right ? 1 : -1) * (locked ? 44 : 74);
-                    float v = 60 + (bottom ? 1 : -1) * (locked ? 32 : 50);
-                    Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x-(right ? 10 : 0),v,12,2);
-                    Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x,v-(bottom ? 10 : 0),2,12);
-                }
-                Label(card, card.name, 208, y+6, width-226, 19, selected ? OzUi.Amber : OzUi.Ink);
-                Hud.Label(card,"Description",OzBattleOptions.RadarTip(rule),16,OzUi.Ink).Body(208,y+43,width-226);
+                DrawRadarExample(card, rule, width, height, selected ? OzUi.Amber : OzUi.Ink);
             }
         }
 
-        void BuildRoomMatchRules(Transform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        internal static void DrawRadarExample(RectTransform card, RadarLossRule rule, float width, float height,
+            Color title, bool compact = false)
         {
-            int y = 158;
-            int step = page == Page.Skirmish ? 178 : 104;
-            BuildMapBalancingSwitch(panel, 30, y, 851, rules.PlayerBalancingEnabled, editable,
-                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
-            y += step;
-            if (OnlineRoomPage && R.OnlineMode)
+            card.name = OzBattleOptions.RadarName(rule);
+            bool fog = rule is RadarLossRule.Fog or RadarLossRule.FogAndZoom;
+            bool locked = rule is RadarLossRule.Zoom or RadarLossRule.FogAndZoom;
+            Hud.Img(card, "Inset", OzUi.GM950).rectTransform.TL(4, 4, width-8, height-8);
+            float scale = compact ? .5f : 1f;
+            float y = (height - 120 * scale) / 2;
+            var field = Hud.Img(card, "Visibility", fog ? new Color32(18,32,44,255) : new Color32(38,74,76,255))
+                .rectTransform.TL(compact ? 12 : 20, y, 168, 120);
+            field.localScale = Vector3.one * scale;
+            Color grid = new Color(1,1,1,.1f);
+            for (int x = 24; x < 168; x += 24) Hud.Img(field,"Grid",grid).rectTransform.TL(x,0,1,120);
+            for (int row = 24; row < 120; row += 24) Hud.Img(field,"Grid",grid).rectTransform.TL(0,row,168,1);
+            if (fog) FindIndicator(field,36,12,96,new Color(.3f,.7f,.9f,.28f),false);
+            FindIndicator(field,78,54,12,new Color32(91,199,255,255),false);
+            Color enemy = new Color32(255,111,86,255);
+            FindIndicator(field,103,41,10,enemy,false);
+            if (!fog)
             {
-                bool ghosts = R.HostedRoom != null ? R.AllowFindPlayersLiveObservers : R.HostSetup?.AllowGhosts == true;
-                BuildBattleSwitch(panel, "ALLOW GHOSTS", "Let guests join as spectators after launch.",
-                    30, y, 851, ghosts, editable, SetGhosts);
-                y += step;
-                void SetGhosts(bool enabled)
-                {
-                    if (!editable || R.HostedRoom == null) return;
-                    R.AllowFindPlayersLiveObservers = enabled;
-                    if (findHostLink != null) RefreshFindDirectory();
-                    PlayerPrefs.SetInt(FindPlayersGhostsPreference, enabled ? 1 : 0);
-                    PlayerPrefs.Save();
-                    dirty = true;
-                }
+                FindIndicator(field,20,28,10,enemy,false);
+                FindIndicator(field,135,80,10,enemy,false);
             }
-            if (rules.FreeForAll) return;
-            BuildBattleSwitch(panel, "FRIENDLY FIRE", "Explosions can damage allied units.",
-                30, y, 851, rules.FriendlyFire, editable, value => { rules.FriendlyFire = value; save(rules); });
-            BuildBattleSwitch(panel, "ALL FOR ONE", AllForOneDescription,
-                30, y + step, 851, rules.AllForOne, editable, value => { rules.AllForOne = value; save(rules); });
+            for (int corner = 0; corner < 4; corner++)
+            {
+                bool right = corner % 2 != 0, bottom = corner >= 2;
+                float x = 84 + (right ? 1 : -1) * (locked ? 44 : 74);
+                float v = 60 + (bottom ? 1 : -1) * (locked ? 32 : 50);
+                Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x-(right ? 10 : 0),v,12,2);
+                Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x,v-(bottom ? 10 : 0),2,12);
+            }
+            float left = compact ? 108 : 208;
+            float textWidth = width - left - 18;
+            Label(card, card.name, left, y + (compact ? 0 : 6), textWidth, compact ? 16 : 19, title);
+            Hud.Label(card, "Description", OzBattleOptions.RadarTip(rule), compact ? 14 : 16, OzUi.Ink)
+                .Body(left, y + (compact ? 19 : 43), textWidth);
         }
+
+
 
         void SelectRoomModeration(string id) { roomModeration = id; dirty = true; }
 
@@ -886,9 +868,17 @@ namespace OpenZ.Multiplayer
         void DrawAllForOneButton(Transform panel, float x, float y, float height, SkirmishRules rules,
             Action<SkirmishRules> save, bool editable = true)
         {
-            Button(panel, rules.AllForOne ? "ALL FOR ONE: ON" : "ALL FOR ONE: OFF", x, y, 180,
+            var button = Button(panel, rules.AllForOne ? "ALL FOR ONE: ON" : "ALL FOR ONE: OFF", x, y, 180,
                 () => { rules.AllForOne = !rules.AllForOne; save(rules); },
                 rules.AllForOne, editable, height: height, showSelection: true);
+
+            var popup = Hud.Node("All for one help", panel);
+            popup.TL(Mathf.Min(x, ((RectTransform)panel).rect.width - 454), y - 70, 430, 64);
+            Hud.Plate(popup, "lg", 0, OzUi.AmberLo).raycastTarget = false;
+            var label = Hud.Label(popup, "Help", "", 16, OzUi.Ink).Body(14, 9, 402);
+            label.graphic.raycastTarget = false;
+            popup.gameObject.SetActive(false);
+            AddLobbyTip(button, label, "ON: Lose one fort and the whole team loses.\nOFF: Allies keep playing if your fort falls.", popup.gameObject);
         }
 
         void SaveLocalRules(SkirmishRules rules)
@@ -1047,18 +1037,28 @@ namespace OpenZ.Multiplayer
             Action<SkirmishRules> save, bool compact = false)
         {
             var opening = Hud.Img(panel, "Opening orders", OzUi.GM950).rectTransform;
-            opening.TL(x, y, width, compact ? 140 : 190);
-            bool narrow = width < 300;
-            Label(opening, "OPENING ORDERS", 16, 16, width - 115, narrow ? 15 : 20, OzUi.Amber);
-            if (narrow)
-            {
-                Label(opening, "Queue orders while paused.", 16, 54, width - 32, 16, OzUi.Muted);
-                Label(opening, "Units act when time runs out.", 16, 78, width - 32, 16, OzUi.Muted);
-            }
-            else Label(opening, "Queue orders before units move. Set 0 s to start immediately.", 16, 49, width - 32, 15, OzUi.Muted);
-            LobbySlider(opening, "Opening orders seconds", 16, compact ? 75 : 112, width - 32, 0, DuelRules.MaxPlanningSeconds,
+            opening.TL(x, y, width, compact ? 156 : 215);
+            Label(opening, "OPENING ORDERS", 16, compact ? 12 : 18, width - 125, compact ? 17 : 20, OzUi.Amber);
+            Label(opening, "Queue orders before units move. Set 0 s to skip.", 16, compact ? 34 : 49,
+                width - 130, compact ? 13 : 15, OzUi.Muted);
+            LobbySlider(opening, "Opening orders seconds", 16, compact ? 50 : 75, width - 32, 0, DuelRules.MaxPlanningSeconds,
                 rules.PlanningSeconds, "Off · 0 s", "20 s", value => value + " s", width - 104, editable,
                 value => { rules.PlanningSeconds = value; save(rules); });
+
+            float top = compact ? 109 : 151;
+            float toggleX = width - 148;
+            Label(opening, OzBattleOptions.MapBalancingLabel, 16, top, toggleX - 24, compact ? 16 : 18, OzUi.Amber);
+            Label(opening, "Balance starting forces and neutral gear.", 16, top + 22, toggleX - 24, compact ? 13 : 15, OzUi.Muted);
+            bool balanced = rules.PlayerBalancingEnabled;
+            Button(opening, "OFF", toggleX, top, 66, () => SetBalance(false), !balanced, editable, 36, showSelection: true, fontSize: 15);
+            Button(opening, "ON", toggleX + 66, top, 66, () => SetBalance(true), balanced, editable, 36, showSelection: true, fontSize: 15);
+
+            void SetBalance(bool enabled)
+            {
+                if (enabled == balanced) return;
+                rules.PlayerBalancingEnabled = enabled;
+                save(rules);
+            }
         }
 
         Texture2D RoomTacticalPreview(string id)
@@ -1416,10 +1416,10 @@ namespace OpenZ.Multiplayer
 
         void BuildDuelPlayerBalancing(DuelRules rules, bool editable)
         {
-            var player = Panel(OzBattleOptions.PlayerBalancingLabel, 80, 250, 1740, rules.PlayerBalancingEnabled && rules.SupportsPlayerBalancing ? 245 : 170);
-            if (!rules.PlayerBalancingEnabled || !rules.SupportsPlayerBalancing)
+            var player = Panel(OzBattleOptions.PlayerBalancingLabel, 80, 250, 1740, rules.SupportsPlayerBalancing ? 245 : 170);
+            if (!rules.SupportsPlayerBalancing)
             {
-                Label(player, rules.SupportsPlayerBalancing ? BalancingDisabled : PlayerBalancingUnavailable, 24, 74, 1600, 20, OzUi.Muted);
+                Label(player, PlayerBalancingUnavailable, 24, 74, 1600, 20, OzUi.Muted);
                 return;
             }
             Label(player, "INDIVIDUAL ADJUSTMENTS", 24, 88, 425, 17, OzUi.Amber);
@@ -1470,14 +1470,14 @@ namespace OpenZ.Multiplayer
                 rules.RobotDynamics = kind == 0 ? "" : profile.Robots.Encode();
                 EditLobbyRules(rules);
             });
-            Label(battle, "WHEN YOUR LAST RADAR IS LOST", 24, 304, 991, 18, OzUi.Ink);
-            var tip = Label(battle, "", 24, 374, 990, 16, OzUi.Muted);
+            Label(battle, "WHEN YOUR LAST RADAR IS LOST", 24, 184, 991, 18, OzUi.Ink);
             for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
             {
                 var option = (RadarLossRule)i;
-                var choice = Button(battle, OzBattleOptions.RadarName(option), 24 + 248 * i, 331, 239,
-                    () => { rules.RadarLoss = option; EditLobbyRules(rules); }, rules.RadarLoss == option, editable, 36);
-                AddLobbyTip(choice, tip, OzBattleOptions.RadarTip(option));
+                bool selected = rules.RadarLoss == option;
+                var card = Button(battle, "", 24 + 500 * (i % 2), 210 + 90 * (i / 2), 490,
+                    () => { rules.RadarLoss = option; EditLobbyRules(rules); }, selected, editable, 82, showSelection: true);
+                DrawRadarExample(card, option, 490, 82, selected ? OzUi.Amber : OzUi.Ink, compact: true);
             }
             BuildMoveSpeed1996(battle, 24, 391, 811, !rules.DisableMoveSpeed1996, editable,
                 enabled => { rules.DisableMoveSpeed1996 = !enabled; EditLobbyRules(rules); });

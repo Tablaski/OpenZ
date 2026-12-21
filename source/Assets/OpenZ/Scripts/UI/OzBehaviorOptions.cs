@@ -224,11 +224,10 @@ namespace OpenZ
             for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
             {
                 var rule = (RadarLossRule)i;
-                int y = 232 + i * 63;
-                MakeButton(content, "Radar " + rule, OzBattleOptions.RadarName(rule), 28, y, 297, 47,
-                    () => { OzBattleOptions.SoloRadar = rule; BuildGamingTab(); }, selected: OzBattleOptions.SoloRadar == rule);
-                Hud.Label(content, "Radar help " + rule, OzBattleOptions.RadarTip(rule), 18, OzUi.Ink)
-                    .At(355, y + 23.5f, OzH.L, true, 717);
+                bool selected = OzBattleOptions.SoloRadar == rule;
+                var card = MakeButton(content, "Radar " + rule, "", 28 + 528 * (i % 2), 226 + 156 * (i / 2), 516, 144,
+                    () => { OzBattleOptions.SoloRadar = rule; BuildGamingTab(); }, selected: selected);
+                DuelMenus.DrawRadarExample(card.Rt, rule, 516, 144, selected ? OzForkOptions.Accent : OzUi.Ink);
             }
         }
 

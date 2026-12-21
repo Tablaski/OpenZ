@@ -18,6 +18,7 @@ namespace OpenZ.Replay
     {
         const string Endpoint = "https://script.google.com/macros/s/AKfycbyoJBZ1ZN89rTqE_L4qwr-LgBzAnksdwXuxDJ89ZPbzkvdEGpWgfIC00HuWxiytDeLB/exec";
         const int MaxReplyBytes = 2048;
+        const int RetainedAnalyses = 100;
         const string Marker = ".send";
         static readonly Lazy<HttpClient> Client = new Lazy<HttpClient>(() =>
             new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(6) });
@@ -67,14 +68,47 @@ namespace OpenZ.Replay
             if (!UploadLock.Wait(0)) return false;
             try
             {
-                File.Delete(path + Marker);
-                File.Delete(path);
-                File.Delete(path + ".sent");
-                File.Delete(path + ".private");
-                File.Delete(path + ".label");
+                DeleteRecordingFiles(path);
                 return true;
             }
             finally { UploadLock.Release(); }
+        }
+
+        static void DeleteRecordingFiles(string path)
+        {
+            File.Delete(path);
+            File.Delete(path + Marker);
+            File.Delete(path + ".sent");
+            File.Delete(path + ".private");
+            File.Delete(path + ".label");
+        }
+
+        // Run under UploadLock so an analysis cannot be pruned while it is uploading.
+        static void PruneOldAnalyses(string directory)
+        {
+            try
+            {
+                if (!Directory.Exists(directory)) return;
+                var old = new DirectoryInfo(directory).EnumerateFiles("debug-*.br")
+                    .Where(file => TryGetReportId(file.Name, out _))
+                    .OrderByDescending(file => file.Name.Substring(6, 15), StringComparer.Ordinal)
+                    .ThenByDescending(file => file.LastWriteTimeUtc)
+                    .ThenByDescending(file => file.Name, StringComparer.Ordinal)
+                    .Skip(RetainedAnalyses).ToArray();
+                foreach (var file in old)
+                {
+                    string path = file.FullName;
+                    if (File.Exists(path + Marker)) continue;
+                    // Give a just-written file time to receive its delivery or privacy marker.
+                    if (file.LastWriteTimeUtc > DateTime.UtcNow.AddMinutes(-5) &&
+                        !File.Exists(path + ".private") && !File.Exists(path + ".sent")) continue;
+                    try { DeleteRecordingFiles(path); }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    { /* Retry in the next eligible menu. */ }
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            { /* Retry in the next eligible menu. */ }
         }
 
         internal static string Queue(string path)
@@ -125,7 +159,12 @@ namespace OpenZ.Replay
                 cancellation.ThrowIfCancellationRequested();
                 while (QueueChanged.Wait(0)) { }
                 await UploadLock.WaitAsync(cancellation).ConfigureAwait(false);
-                try { await SendBatch(directory, progress, cancellation, Client).ConfigureAwait(false); }
+                try
+                {
+                    PruneOldAnalyses(directory);
+                    await SendBatch(directory, progress, cancellation, Client).ConfigureAwait(false);
+                    PruneOldAnalyses(directory);
+                }
                 finally { UploadLock.Release(); }
                 await QueueChanged.WaitAsync(TimeSpan.FromMinutes(5), cancellation).ConfigureAwait(false);
             }

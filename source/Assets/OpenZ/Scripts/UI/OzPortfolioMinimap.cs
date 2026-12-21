@@ -155,16 +155,7 @@ namespace OpenZ
                     }
                     else raster.Glyph(site.Kind, (int)(site.X * scale), (int)(site.Y * scale), scale, stone);
                 }
-            if ((layers & Borders) != 0)
-            {
-                for (int y = 0; y < map.height; y++)
-                for (int x = 0; x < map.width; x++)
-                {
-                    int i = x + y * map.width;
-                    if (x != 0 && zones[i - 1] != zones[i]) Boundary(raster, x, y, scale, false, ownership[zones[i]] ?? ownership[zones[i - 1]] ?? Paper);
-                    if (y != 0 && zones[i - map.width] != zones[i]) Boundary(raster, x, y, scale, true, ownership[zones[i]] ?? ownership[zones[i - map.width]] ?? Paper);
-                }
-            }
+            if ((layers & Borders) != 0) DrawBorders(raster, map, zones, scale);
             foreach (var site in sites)
             {
                 if (site.Kind == Marker.Bridge)
@@ -185,19 +176,24 @@ namespace OpenZ
             return raster.Texture("Portfolio minimap " + map.file);
         }
 
-        internal static Texture2D BorderOverlay(ZMapData map)
+        internal static Texture2D BorderOverlay(ZMapData map, int target = 1536)
         {
-            int scale = Math.Max(2, 1536 / Math.Max(map.width, map.height));
+            int scale = Math.Max(2, target / Math.Max(map.width, map.height));
             var raster = new Raster(map.width * scale, map.height * scale);
-            var zones = TerritoryIndices(map);
+            DrawBorders(raster, map, TerritoryIndices(map), scale);
+            return raster.Texture("Portfolio territory borders");
+        }
+
+        static void DrawBorders(Raster raster, ZMapData map, int[] zones, int scale)
+        {
+            Color32 color = map.planet == "arctic" ? new Color32(255, 222, 0, 255) : new Color32(255, 255, 255, 255);
             for (int y = 0; y < map.height; y++)
             for (int x = 0; x < map.width; x++)
             {
                 int i = x + y * map.width;
-                if (x != 0 && zones[i - 1] != zones[i]) Boundary(raster, x, y, scale, false, Paper);
-                if (y != 0 && zones[i - map.width] != zones[i]) Boundary(raster, x, y, scale, true, Paper);
+                if (x != 0 && zones[i - 1] != zones[i]) Boundary(raster, x, y, scale, false, color);
+                if (y != 0 && zones[i - map.width] != zones[i]) Boundary(raster, x, y, scale, true, color);
             }
-            return raster.Texture("Portfolio territory borders");
         }
 
         static void DrawTerrain(Raster raster, ZMapData map, int scale, Color32[] palette, int[] zones, Color32?[] ownership, bool arctic)
@@ -308,13 +304,15 @@ namespace OpenZ
 
         static void Boundary(Raster raster, int x, int y, int scale, bool horizontal, Color32 color)
         {
-            int thickness = Math.Max(1, scale / 7);
+            int radius = Math.Max(1, (int)Math.Round(scale / 8f));
+            int thickness = radius + Math.Max(1, radius / 2);
             for (int i = 0; i < scale; i++)
             {
                 if (((horizontal ? x : y) * scale + i) % (2 * scale) >= scale) continue;
                 int px = x * scale + (horizontal ? i : 0), py = y * scale + (horizontal ? 0 : i);
                 raster.Box(px - (horizontal ? 0 : thickness), py - (horizontal ? thickness : 0), horizontal ? 1 : 2 * thickness + 1, horizontal ? 2 * thickness + 1 : 1, Ink);
-                raster.Dot(px, py, color);
+                raster.Box(px - (horizontal ? 0 : radius), py - (horizontal ? radius : 0),
+                    horizontal ? 1 : radius * 2 + 1, horizontal ? radius * 2 + 1 : 1, color);
             }
         }
 

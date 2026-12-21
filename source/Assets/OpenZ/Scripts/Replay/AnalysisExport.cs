@@ -96,7 +96,7 @@ if __name__==""__main__"":
 *{box-sizing:border-box}body{margin:0;background:#141719;color:#f6f1e6;font:16px system-ui}header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px}header{border-bottom:1px solid #474c4e}strong{color:#ed862e;letter-spacing:1px}#title{margin-right:auto}main{display:grid;grid-template-columns:1fr minmax(270px,28vw);height:calc(100dvh - 180px);min-height:320px}section{display:grid;place-items:center;overflow:hidden;background:#0b0e10;position:relative}canvas{image-rendering:pixelated;max-height:100%;max-width:100%;position:absolute;touch-action:none}aside{background:#202427;display:flex;flex-direction:column;min-height:0}#list{overflow:auto}button,select{font:inherit;background:#272b30;color:white;padding:8px 12px;border:1px solid #606568;border-radius:4px;min-height:42px;cursor:pointer}button:hover,.on,#play{color:#ffca66;border-color:#e9a23c}#list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #444;border-radius:0;font-size:14px;overflow-wrap:anywhere}input{flex:1;min-width:100px;accent-color:#ffa927;height:36px}output{font-variant-numeric:tabular-nums}#note{padding:6px 15px;color:#ffd582;min-height:32px}body.wide main{grid-template-columns:1fr}body.wide aside{display:none}@media(max-width:750px){main{height:auto;display:flex;flex-direction:column}section{height:45dvh}aside{height:28dvh;order:2}body.wide section{height:62dvh}header,nav,footer{gap:5px;padding:6px}button,select{padding:6px 9px;font-size:14px}footer{position:sticky;bottom:0;background:#141719}#bar{flex-basis:100%}}
 </style>
 <header><strong>OpenZ-VK</strong><span id=""title""></span><button id=""minus"">−</button><button id=""plus"">+</button><button id=""reset"">Reset</button><button id=""wide"">Map only</button></header>
-<main><section><canvas id=""map""></canvas></section><aside><nav><select id=""filter""><option>Events</option><option>Key</option><option>Orders</option><option>Captures</option><option>Groups</option><option>Warnings</option><option>AI comments</option><option>Bookmarks</option></select><button id=""mark"">Bookmark</button></nav><div id=""list""></div></aside></main>
+<main><section><canvas id=""map""></canvas></section><aside><nav><select id=""filter""><option>Events</option><option>Key</option><option>Orders</option><option>Captures</option><option>Warnings</option><option>AI comments</option><option>Bookmarks</option></select><button id=""mark"">Bookmark</button></nav><div id=""list""></div></aside></main>
 <div id=""note""></div><footer><button id=""play"">Play</button><button id=""back"">−10s</button><button id=""next"">+10s</button><select id=""speed""><option value=""1"">1×</option><option value=""2"">2×</option><option value=""4"">4×</option><option value=""8"">8×</option><option value=""16"">16×</option><option value=""32"">32×</option></select><input id=""bar"" type=""range"" min=""0"" value=""0""><output id=""clock""></output><button id=""prev"">Prev event</button><button id=""forward"">Next event</button></footer>
 <script id=""data"" type=""application/json"">@@DATA@@</script><script>
 const $=id=>document.getElementById(id),d=JSON.parse($('data').textContent),f=d.frames,m=d.map,c=$('map'),g=c.getContext('2d'),colors=['#ccc','#ff5446','#4894ff','#50e98b','#ffdd50','#bd81ff','#2ecddd','#fff','#111'];
@@ -120,7 +120,7 @@ function seek(v){pause();t=Math.max(f[0][1],Math.min(end,v));let i=f.findIndex(a
 function step(now){if(!playing)return;t+=(now-last)*.001*Number($('speed').value);last=now;let i=pos;while(i+1<f.length&&f[i+1][1]<=t)i++;if(pos!==i)draw(i);if(t>=end)pause();else requestAnimationFrame(step)}
 $('play').onclick=()=>{if(playing)return pause();if(pos===f.length-1)seek(0);playing=true;last=performance.now();$('play').textContent='Pause';requestAnimationFrame(step)};
 $('back').onclick=()=>seek(t-10);$('next').onclick=()=>seek(t+10);$('bar').oninput=e=>seek(f[+e.target.value][1]);
-function log(){let mode=$('filter').value;rows=mode==='AI comments'?d.comments.map(a=>[a.seconds,a.text]):mode==='Bookmarks'?marks:d.events.filter(a=>({Key:!/^(Order|Group)/,Orders:/^Order/,Captures:/^(FlagCaptured|Entered|CannonPlaced)/,Groups:/^Group/,Warnings:/^(Warning|Error|Exception)/}[mode]||/.*/).test(a[1]));
+function log(){let mode=$('filter').value;rows=mode==='AI comments'?d.comments.map(a=>[a.seconds,a.text]):mode==='Bookmarks'?marks:d.events.filter(a=>({Key:!/^(Order|Group)/,Orders:/^Order/,Captures:/^(FlagCaptured|Entered|CannonPlaced)/,Warnings:/^(Warning|Error|Exception)/}[mode]||/^(?!Group)/).test(a[1]));
  $('list').replaceChildren();if(mode==='AI comments'&&d.summary){let p=document.createElement('p');p.textContent=d.summary;$('list').append(p)}for(let [s,msg] of rows){let item=document.createElement('button');item.textContent=time(s)+'   '+msg;item.onclick=()=>{seek(s);$('note').textContent=msg};$('list').append(item)}draw(pos)}
 $('prev').onclick=()=>{let a=rows.filter(a=>a[0]<f[pos][1]-.1).pop();if(a)seek(a[0])};$('forward').onclick=()=>{let a=rows.find(a=>a[0]>f[pos][1]+.01);if(a)seek(a[0])};
 $('filter').onchange=log;$('mark').onclick=()=>{let msg=prompt('Bookmark note');if(msg){marks.push([f[pos][1],msg]);marks.sort((a,b)=>a[0]-b[0]);$('filter').value='Bookmarks';log()}};
@@ -206,6 +206,41 @@ if(d.comments.length)$('filter').value='AI comments';draw(0);log();
                 result.Append('[').Append(Number(data.Frames[index].gameTime)).Append(',').Append(Quote(e.text)).Append(',').Append(e.unit).Append(']');
             }
             return result.Append("]}").ToString().Replace("<", "\\u003c");
+        }
+
+        internal static string SaveSelection(string[] files, string folder, string decoder, string notesFolder, bool html, bool br)
+        {
+            Directory.CreateDirectory(folder);
+            int saved = 0, failed = 0;
+            string firstError = null;
+            foreach (string file in files)
+            {
+                string stem = Path.Combine(folder, Path.GetFileNameWithoutExtension(file));
+                void Write(string extension, Action write)
+                {
+                    try { write(); saved++; }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        firstError ??= Path.GetFileName(stem) + extension + " - " + ex.Message;
+                    }
+                }
+                if (br) Write(".br", () => File.Copy(file, stem + ".br"));
+                if (html) Write(".html", () =>
+                {
+                    var match = AnalysisRecording.Load(file, decoder);
+                    AnalysisNotes notes = null;
+                    string path = AnalysisNotes.FileFor(notesFolder, match.Info.id);
+                    if (File.Exists(path))
+                    {
+                        notes = AnalysisNotes.Read(path);
+                        notes.Validate(match);
+                    }
+                    Save(stem + ".html", file, match, notes, null, true);
+                });
+            }
+            return failed == 0 ? $"Saved {saved} file(s). Use OPEN FOLDER to view them." :
+                $"Saved {saved}, failed {failed}. {firstError}";
         }
 
         internal static void Save(string path, string recording, AnalysisRecording data, AnalysisNotes notes, string settings, bool html)

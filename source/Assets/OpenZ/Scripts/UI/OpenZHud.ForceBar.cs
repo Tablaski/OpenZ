@@ -21,6 +21,8 @@ namespace OpenZ
         readonly OzText[] skirmishPings = new OzText[8];
         readonly Image[,] skirmishSignals = new Image[8, 3];
         bool skirmishNetwork;
+        RectTransform skirmishFlagRow;
+        readonly OzText[] skirmishFlags = new OzText[8];
         readonly RectTransform[] skirmishSegments = new RectTransform[8];
         readonly ZWorld.ForceStats[] forceStats = new ZWorld.ForceStats[8];
         readonly double[] skirmishShares = new double[8];
@@ -47,8 +49,16 @@ namespace OpenZ
             Hud.Label(skirmishStatusRow, "Metric", "MILITARY STATUS", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
             skirmishRail = Hud.Node("BalanceRail", top); skirmishRail.TL(194, 109, 720, 4);
             Hud.Img(skirmishRail, "Track", OzUi.GM950).rectTransform.Fill();
-            skirmishSeatCount = OzAiMapCatalog.FindSkirmishMap(game.level)?.Starts ?? 3;
+            skirmishSeatCount = OzAiMapCatalog.FindSkirmishMap(game.level)?.Starts ?? (W.Map.skirmish ? 3 : 2);
             skirmishNetwork = Multiplayer.DuelRuntime.I?.SkirmishRoom == true;
+            if (Multiplayer.DuelRuntime.Active)
+            {
+                if (!skirmishNetwork) BuildMatchNetworkReadout();
+                skirmishFlagRow = Hud.Node("Flags", top);
+                skirmishFlagRow.TL(0, 112, 930, 20);
+                Hud.Label(skirmishFlagRow, "Metric", "FLAGS", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
+                skirmishUnitRow.TL(0, 89, 930, 20);
+            }
             float column = 720f / skirmishSeatCount;
             for (int i = 0; i < skirmishSeatCount; i++)
             {
@@ -70,6 +80,8 @@ namespace OpenZ
                         skirmishSignals[i, bar] = signal;
                     }
                 }
+                if (skirmishFlagRow)
+                    skirmishFlags[i] = Hud.Label(skirmishFlagRow, "Count", "", 18, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
                 skirmishUnits[i] = Hud.Label(skirmishUnitRow, "Count", "", 18, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
                 skirmishPower[i] = Hud.Label(skirmishPowerRow, "Score", "", skirmishSeatCount > 4 ? 14 : 18, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
                 statusScores[i] = Hud.Label(skirmishStatusRow, "Status", "", 16, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
@@ -83,18 +95,23 @@ namespace OpenZ
             if (now < nextTop) return;
             nextTop = now + .1f;
             var mode = IsReplayViewer ? OzForceBarOption.Mode.All : OzForceBarOption.ForMatch(Multiplayer.DuelRuntime.Active);
-            bool showUnits = OzForceBarOption.ShowsUnits(mode);
+            bool showUnits = skirmishFlagRow || OzForceBarOption.ShowsUnits(mode);
             bool showPower = OzForceBarOption.ShowsPower(mode);
-            bool showStatus = OzForceBarOption.ShowsStatus(mode);
+            bool showStatus = skirmishFlagRow || OzForceBarOption.ShowsStatus(mode);
             W.ReadForceStats(forceStats, skirmishSeatCount, showPower, showStatus);
             skirmishUnitRow.gameObject.SetActiveFast(showUnits);
             skirmishPowerRow.gameObject.SetActiveFast(showPower);
             skirmishStatusRow.gameObject.SetActiveFast(showStatus);
-            int y = showUnits ? 83 : 59;
+            int y = skirmishFlagRow ? 135 : showUnits ? 83 : 59;
+            if (skirmishFlagRow)
+            {
+                skirmishStatusRow.TL(0, 57, 930, 20);
+                RefreshNetworkReadout();
+            }
             if (showPower) { skirmishPowerRow.TL(0, y, 930, 20); y += 24; }
-            if (showStatus) { skirmishStatusRow.TL(0, y, 930, 20); y += 24; }
+            if (showStatus && !skirmishFlagRow) { skirmishStatusRow.TL(0, y, 930, 20); y += 24; }
             top.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, y + 15);
-            skirmishRail.TL(194, y + 2, 720, 4);
+            skirmishRail.TL(194, skirmishFlagRow ? 79 : y + 2, 720, skirmishFlagRow ? 7 : 4);
             skirmishClock.Set(UnitInfo.Clock(W.Time));
             skirmishTitle.Set(W.SkirmishHasTeams ? "ARMY BALANCE · TEAMS" : "ARMY BALANCE · FREE-FOR-ALL");
             skirmishStatus.Set(W.SkirmishEliminated(Player) ? "OBSERVING" : "");
@@ -105,11 +122,12 @@ namespace OpenZ
                 bool eliminated = forceStats[i].Out;
                 string botMark = skirmishNetwork && Multiplayer.DuelRuntime.I?.RoomBotAt(i) == true ? "AI " : "";
                 if (skirmishNetwork && skirmishSeatCount > 4)
-                    skirmishSeats[i].Set($"{botMark}{i + 1}{(eliminated ? " OUT" : "")}");
+                    skirmishSeats[i].Set(eliminated ? "OUT" : $"{botMark}{i + 1}");
                 else
                     skirmishSeats[i].Set($"{botMark}{i + 1} · {TeamColors.Name(team)}{(eliminated ? " · OUT" : team == Player ? " · YOU" : "")}");
                 if (skirmishNetwork) RefreshSkirmishPing(i);
                 int units = showUnits && !eliminated ? W.UnitCount(team) : 0;
+                if (skirmishFlagRow) skirmishFlags[i].Set(forceStats[i].Flags.ToString("0"));
                 if (showUnits) skirmishUnits[i].Set(units.ToString());
                 if (showStatus) statusScores[i].Set(eliminated ? "—" : $"{forceStats[i].Status:0.0}%");
                 double score = forceStats[i].Power;
@@ -126,7 +144,7 @@ namespace OpenZ
             for (int i = 0; i < skirmishSeatCount; i++)
             {
                 float width = total > 0 ? (float)(720 * skirmishShares[i] / total) : 0;
-                skirmishSegments[i].TL(x, 0, width, 4);
+                skirmishSegments[i].TL(x, 0, width, skirmishFlagRow ? 7 : 4);
                 x += width;
             }
         }
@@ -190,7 +208,7 @@ namespace OpenZ
         void BuildMatchNetworkReadout()
         {
             var panel = Hud.Node("Match network status", top);
-            panel.TL(OzLayout.TopStrip.w + 8, 2, 254, 47);
+            panel.TL(top.rect.width + 8, 2, 254, 47);
             Hud.Plate(panel, "sm", 15, OzUi.Amber, shadow: false);
             Hud.Img(panel, "Column divider", OzUi.A(OzUi.Ink2, .4f)).rectTransform.TL(110, 10, 1, 27);
             Hud.Label(panel, "Ping label", "PING", 11, OzUi.Muted).At(16, 7);
@@ -281,6 +299,11 @@ namespace OpenZ
         {
             SetNum(redCount, ref shownRed, redTick.Value);
             SetNum(blueCount, ref shownBlue, blueTick.Value);
+            RefreshNetworkReadout();
+        }
+
+        void RefreshNetworkReadout()
+        {
             var duel = Multiplayer.DuelRuntime.I;
             if (matchPing == null || !duel) return;
             matchPing.Set(duel.PingMs.ToString("0") + " ms");

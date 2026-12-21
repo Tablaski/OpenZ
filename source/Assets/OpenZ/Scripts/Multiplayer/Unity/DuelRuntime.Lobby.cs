@@ -68,15 +68,16 @@ namespace OpenZ.Multiplayer
             public int Tab, Seat, Slot, Scroll, MapPage, MapSize, AiIdle, AiCapture, Click, TeamCount, ActivePlayers, BotGeneration, PositionSeat;
             public int ChoiceCount, ChoiceStart;
             public SetupPanel Panel;
-            public bool Fort, Official, Pointer, AllForOne, CombatRules;
+            public int CommonTab;
+            public bool Fort, Official, Pointer, AllForOne, CombatRules, AllowGhosts;
             public int[] Teams;
             public string[] Choices, Formations;
             public string World, Search, Map, Unit;
-            public int X, Y;
+            public int X, Y, DialogY;
 
             internal bool SameNavigation(RoomSetupView other) => ReferenceEquals(this, other) || other != null &&
                 Tab == other.Tab && Seat == other.Seat && Panel == other.Panel && Slot == other.Slot &&
-                Fort == other.Fort && Official == other.Official && CombatRules == other.CombatRules &&
+                AllowGhosts == other.AllowGhosts && Fort == other.Fort && Official == other.Official && CombatRules == other.CombatRules && CommonTab == other.CommonTab &&
                 MapPage == other.MapPage && MapSize == other.MapSize && World == other.World &&
                 Search == other.Search && Map == other.Map && Unit == other.Unit &&
                 AiIdle == other.AiIdle && AiCapture == other.AiCapture &&
@@ -94,13 +95,13 @@ namespace OpenZ.Multiplayer
                 MapPage >= 0 && MapPage < 128 && (MapSize == 0 || MapSize == 2 || MapSize == 3 || MapSize == 4 || MapSize == 6 || MapSize == 8) &&
                 AiIdle >= 0 && AiIdle <= 30 && AiCapture >= 0 && AiCapture <= 2 && Click >= 0 &&
                 BotGeneration >= 0 && BotGeneration <= 2 && PositionSeat >= 0 && PositionSeat < 8 &&
-                X >= 0 && X <= 1920 && Y >= 0 && Y < 766 &&
+                X >= 0 && X <= 1920 && Y >= 0 && Y < 766 && DialogY >= 0 && DialogY <= 990 &&
                 (Panel != SetupPanel.Teams || TeamCount >= 2 && TeamCount <= 8 &&
                     Teams != null && Teams.Length >= 2 && Teams.Length <= 8 && Teams.All(team => team >= 0 && team < 8)) &&
                 ChoiceCount >= 0 && ChoiceCount <= 4096 && ChoiceStart >= 0 && ChoiceStart <= ChoiceCount &&
                 (Choices == null || Choices.Length <= 12 && ChoiceStart + Choices.Length <= ChoiceCount &&
                     Choices.All(name => ValidLabel(name, 50))) &&
-                (Formations == null || Choices != null && Formations.Length == Choices.Length &&
+                (Formations == null || Formations.Length == 0 || Choices != null && Formations.Length == Choices.Length &&
                     Formations.All(formation => ValidLabel(formation, 90))) &&
                 ValidText(World, 16) && ValidText(Search, 70) && ValidText(Map, 32) && ValidText(Unit, 32);
 
@@ -129,7 +130,8 @@ namespace OpenZ.Multiplayer
         {
             bool changed = !view.SameNavigation(lastRoomSetupSent) || view.Scroll != lastRoomSetupSent.Scroll ||
                 view.Pointer != lastRoomSetupSent.Pointer ||
-                view.Pointer && (view.X != lastRoomSetupSent.X || view.Y != lastRoomSetupSent.Y || view.Click != lastRoomSetupSent.Click);
+                view.Pointer && (view.X != lastRoomSetupSent.X || view.Y != lastRoomSetupSent.Y ||
+                    view.DialogY != lastRoomSetupSent.DialogY || view.Click != lastRoomSetupSent.Click);
             if (!changed && Now < roomSetupHeartbeat) return;
             var packet = new DuelPacket(DuelMessage.RoomLobbyStatus,
                 System.Text.Encoding.UTF8.GetBytes(UnityEngine.JsonUtility.ToJson(new RoomLobbyStatus { Setup = view })));
@@ -198,7 +200,7 @@ namespace OpenZ.Multiplayer
                 .Select(entry => new LobbyPing
                 {
                     Seat = entry.Member.Seat.Position,
-                    Ping = (int)Math.Min(5000, Math.Round(entry.Link?.Ping ?? 0)),
+                    Ping = entry.Link?.Ping > 0 ? (int)Math.Max(1, Math.Min(5000, Math.Round(entry.Link.Ping))) : 0,
                     Variation = (int)Math.Min(5000, Math.Round(entry.Link?.Jitter ?? 0)),
                     Disconnected = session && (entry.Link == null || !entry.Link.Ready ||
                         Now - entry.Link.LastPacketAt > 5)
@@ -220,14 +222,16 @@ namespace OpenZ.Multiplayer
                     foreach (var item in status.Presence) StorePresence(item?.Id, item);
             }
             if (IsHost) return;
-            if (!session && JoinedRoom?.Launched == false && status.Setup?.IsValid() == true)
+            // Unity can deserialize absent inline objects as a default instance.
+            if (!session && JoinedRoom?.Launched == false && !(status.Presence?.Length > 0) &&
+                !(status.Links?.Length > 0) && string.IsNullOrEmpty(status.Change) && status.Setup?.IsValid() == true)
             {
                 receivedRoomSetup = status.Setup;
                 lastRoomSetupReceived = Now;
             }
             if (!session && status.Change?.Length > 0 && status.Change.Length <= 512 && !status.Change.Any(char.IsControl))
                 AddChat(RoomSettingsChatPrefix + status.Change);
-            if (status.Links != null && status.Links.Length <= 8 && status.Links.All(link => link != null &&
+            if (status.Links != null && status.Links.Length > 0 && status.Links.Length <= 8 && status.Links.All(link => link != null &&
                 link.Seat >= 0 && link.Seat < 8 && link.Ping >= 0 && link.Ping <= 5000 && link.Variation >= 0 && link.Variation <= 5000))
             {
                 RoomPings = status.Links;
@@ -260,20 +264,20 @@ namespace OpenZ.Multiplayer
                 if (rules.PlanningSeconds != old.PlanningSeconds) Add("Planning", $"Opening orders → {rules.PlanningSeconds} s");
                 if (rules.VehicleTech != old.VehicleTech || rules.RobotTech != old.RobotTech) Add("Tech", "Factory tech updated");
                 if (rules.TerritoryCap != old.TerritoryCap || rules.ProgressiveTerritory != old.ProgressiveTerritory ||
-                    rules.FortSpeedup != old.FortSpeedup || rules.ProgressiveFort != old.ProgressiveFort) Add("Balance", "Balancing options updated");
+                    rules.FortSpeedup != old.FortSpeedup || rules.ProgressiveFort != old.ProgressiveFort) Add("Balance", "Production rules updated");
                 if (rules.PlayerBalancingEnabled != old.PlayerBalancingEnabled)
                     Add("Map balancing", rules.PlayerBalancingEnabled ? "Map balancing enabled" : "Map balancing disabled");
                 if (!rules.BuildPercent.SequenceEqual(old.BuildPercent) || !rules.Extras.SequenceEqual(old.Extras) ||
                     !rules.AiIdleSeconds.SequenceEqual(old.AiIdleSeconds) || !rules.AiFactoryCapture.SequenceEqual(old.AiFactoryCapture))
                     Add("Player balancing", "Player balancing updated");
                 if (rules.OverrideFortTurrets != old.OverrideFortTurrets || !rules.FortTurrets.SequenceEqual(old.FortTurrets) ||
-                    !rules.Common.SequenceEqual(old.Common)) Add("Armies", "Starting armies updated");
+                    !rules.Common.SequenceEqual(old.Common)) Add("Armies", "Starting units updated");
                 if (rules.RadarLoss != old.RadarLoss || rules.FriendlyFire != old.FriendlyFire ||
                     rules.NerfedHowitzers != old.NerfedHowitzers || rules.ClassicUnits != old.ClassicUnits ||
                     rules.CustomRoster != old.CustomRoster || rules.UseHeavy1996 != old.UseHeavy1996 || rules.SwapPresetMissileLauncher != old.SwapPresetMissileLauncher || rules.CustomClassicMissileLauncher != old.CustomClassicMissileLauncher || !rules.CustomUnits.SequenceEqual(old.CustomUnits) ||
                     rules.ExcludeMammoth != old.ExcludeMammoth || rules.ExcludeBizon != old.ExcludeBizon ||
                     rules.ClassicDynamics != old.ClassicDynamics || rules.TankDynamics != old.TankDynamics ||
-                    rules.RobotDynamics != old.RobotDynamics) Add("Battle", "Battle rules updated");
+                    rules.RobotDynamics != old.RobotDynamics) Add("Battle", "Common rules updated");
             }
             previousRoomMap = room.Map;
             previousRoomSeats = seats;

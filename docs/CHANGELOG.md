@@ -2,9 +2,17 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to jump to highlights, follow unit routes and export a match to HTML. Debug Mode captures an incident screenshot and diagnostic logs for reports.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to jump to highlights, follow unit routes, export a match to HTML or import AI commentary. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
 AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.47 (21 Dec 2026)
+
+- Multiplayer — Create public or private games from Find Players, filter chat by selected players, and invite players from the lobby.
+- Solo + Multiplayer — Shared lobby tabs separate match rules, radar, unit behavior, fort defense and allowed units. Larger 3D map previews show territory boundaries.
+- Map Generator — Generated maps start with maximum factory tech. Fort defenses respect the selected factory tech cap.
+- Replay Analysis — Review playback with a clearer speed control, expanded help and a replay tutorial. Export instructions explain how to bring AI commentary back into the replay library.
+- Installer — Confirm the game folder before choosing a release. The installer stages and verifies the replacement in that folder.
 
 ## OpenZ-VK 1.6.46 (21 Dec 2026)
 

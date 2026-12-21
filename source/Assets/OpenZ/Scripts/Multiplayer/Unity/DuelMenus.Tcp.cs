@@ -63,6 +63,12 @@ namespace OpenZ.Multiplayer
 
         void TickTcpScan()
         {
+            if (tcpScanComplete && !(UnityEngine.InputSystem.Mouse.current?.leftButton.isPressed ?? false) &&
+                !(UnityEngine.InputSystem.Mouse.current?.leftButton.wasReleasedThisFrame ?? false))
+            {
+                tcpScanComplete = false;
+                if (advanced && page == Page.Connect) dirty = true;
+            }
             if (scan == null) return;
             if (!advanced || page != Page.Connect) { StopTcpScan(); return; }
             try
@@ -80,8 +86,11 @@ namespace OpenZ.Multiplayer
             }
             catch (SocketException) { scanStatus = "LAN search interrupted. Try again or enter the server IP."; }
             StopTcpScan();
-            dirty = true;
+            // Do not replace a button between pointer-down and pointer-up when discovery finishes.
+            tcpScanComplete = true;
         }
+
+        bool tcpScanComplete;
 
         void BuildTcpMenu()
         {

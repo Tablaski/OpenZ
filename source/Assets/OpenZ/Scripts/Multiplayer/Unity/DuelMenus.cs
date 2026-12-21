@@ -69,7 +69,7 @@ namespace OpenZ.Multiplayer
 
         public void ShowConnect() { page = Page.Connect; dirty = true; }
         string invitationNotice;
-        public void ShowLobby() { ResetOnlineLobby(); invitationNotice = null; lobbyTab = LobbyTab.Map; roomTab = 0; roomModeration = null; roomFullMap = roomCustomUnits = combatDropdown = roomPresets = false; page = Page.Lobby; dirty = true; }
+        public void ShowLobby() { ResetOnlineLobby(); invitationNotice = null; lobbyTab = LobbyTab.Map; roomTab = 0; roomModeration = null; commonSection = CommonSection.Match; roomFullMap = combatDropdown = roomPresets = false; page = Page.Lobby; dirty = true; }
         internal void ShowEndLobby()
         {
             invitationNotice = null;
@@ -99,8 +99,10 @@ namespace OpenZ.Multiplayer
         {
             bool update = note == RoomCompatibility.UpdateNotice;
             ReturnClientToFindPlayers(retry: false);
+            // The first search can arrive before the host has published the vacant seat.
+            if (!banned) findDepartureRefresh = Time.realtimeSinceStartupAsDouble + 3;
             multiplayerNoticeTitle = banned ? "KICKED AND BANNED" : "KICKED FROM THE LOBBY";
-            multiplayerNoticeBody = banned ? "The host removed you. You cannot rejoin this lobby." :
+            multiplayerNoticeBody = banned ? "The host removed you. You can rejoin once the host lifts the ban." :
                 "The host removed you from the multiplayer lobby.";
             if (!update && !string.IsNullOrWhiteSpace(note))
                 multiplayerNoticeBody += "\n" + SafeModerationText(note);
@@ -231,6 +233,8 @@ namespace OpenZ.Multiplayer
             if (pauseOpen != pauseWasOpen) { pauseWasOpen = pauseOpen; dirty = true; }
             if (notices.RemoveAll(n => n.expires <= Time.realtimeSinceStartupAsDouble) > 0) dirty = true;
             if (!R.InMatch && notices.Count > 0) { notices.Clear(); dirty = true; }
+            if (page == Page.Skirmish && expandedSkirmishMaps && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                ToggleSkirmishGallery();
             if (page == Page.Portfolio && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 HandlePortfolioBack();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && (skirmishDragGhost || selectedFort >= 0 || onlineSelectedSeat >= 0))
@@ -239,15 +243,14 @@ namespace OpenZ.Multiplayer
                 ClearSkirmishDrag();
                 dirty = true;
             }
-            if (!OzAiMapGallery.IsOpen && (page == Page.Lobby || page == Page.Skirmish) && (pickerGroup >= 0 || lobbyDialog != LobbyDialog.None || combatDropdown) && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (!FollowingHost && !OzAiMapGallery.IsOpen && (page == Page.Lobby || page == Page.Skirmish) && (pickerGroup >= 0 || lobbyDialog != LobbyDialog.None || combatDropdown) && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             { pickerGroup = -1; lobbyDialog = LobbyDialog.None; combatDropdown = false; dirty = true; }
-            if (OnlineRoomPage && onlinePopup != OnlinePopup.None && Keyboard.current != null &&
+            if (OnlineRoomPage && (!FollowingHost || LocalLobbyOverlay) && onlinePopup != OnlinePopup.None && Keyboard.current != null &&
                 Keyboard.current.escapeKey.wasPressedThisFrame && !IsTyping)
                 OpenOnlinePopup(OnlinePopup.None);
-            if (OnlineRoomPage && onlinePlayerMenu != null && Keyboard.current != null &&
+            if (OnlineRoomPage && (!FollowingHost || LocalLobbyOverlay) && onlinePlayerMenu != null && Keyboard.current != null &&
                 Keyboard.current.escapeKey.wasPressedThisFrame && !IsTyping)
             {
-                PauseHostSetup();
                 CloseOnlinePlayerMenu();
             }
             if (page == Page.Lobby && (lastConnectionStatus != R.ConnectionStatus || lastRoom != R.OnlineRoom))
@@ -288,7 +291,7 @@ namespace OpenZ.Multiplayer
                 planningTime.Set(Math.Max(0, Math.Ceiling(left)) + " s");
                 planningProgress.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)left / Math.Max(1, seconds)), 1);
             }
-            if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || FindReplayStatus || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage) && builtPage == page) FitSkirmishFrame();
+            if ((MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || FindReplayStatus || page == Page.ReplayLiveNote || page == Page.FindPlayers || page == Page.Lobby) && builtPage == page) FitSkirmishFrame();
             if (botRenamePanel) botRenamePanel.localScale = root.localScale;
             LayoutPvPPanel();
             UpdatePvPStrip();
@@ -325,13 +328,22 @@ namespace OpenZ.Multiplayer
                 findPanelLayer = null;
             }
             if (page != Page.PvP) RestorePvPViewport();
+            if (expandedSkirmishMaps && (page != Page.Skirmish || roomTab != 0))
+            {
+                skirmishMapPage = skirmishMapPage * GalleryPageSize / SkirmishCardsPerPage;
+                expandedSkirmishMaps = false;
+            }
+            if (mapCards.Count != 0 && !(page == Page.Skirmish && roomTab == 0 && !skirmishFromGenerator) &&
+                !(page == Page.Lobby && onlinePopup == OnlinePopup.Maps) &&
+                !(page == Page.Portfolio && portfolioReferenceGallery) && !choosingRequestMap)
+                ClearMapCards();
             if (page != Page.Lobby)
             {
                 lobbyDraft = null;
                 if (page != Page.Skirmish) pickerGroup = -1;
                 lobbyDialog = LobbyDialog.None;
             }
-            if (lobbyChatScroll && OnlineRoomPage)
+            if (lobbyChatScroll && OnlineRoomPage && roomTab != AllowedUnitsTab)
             {
                 onlineChatPosition = lobbyChatScroll.verticalNormalizedPosition;
                 if (chatField)
@@ -366,7 +378,7 @@ namespace OpenZ.Multiplayer
                 else CloseBotRename();
             }
             overlayRoot = root;
-            bool framedMenu = MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || FindReplayStatus || page == Page.ReplayLiveNote || page == Page.FindPlayers || OnlineRoomPage;
+            bool framedMenu = MultiplayerOptionsPage || page == Page.Skirmish || page == Page.Portfolio || page == Page.ReplayLibrary || page == Page.ReplayViewer || FindReplayStatus || page == Page.ReplayLiveNote || page == Page.FindPlayers || page == Page.Lobby;
             if (framedMenu) root = CreateSkirmishFrame(overlayRoot);
             onlinePingLabels.Clear();
             onlineDetailPingLabels.Clear();
@@ -450,7 +462,7 @@ namespace OpenZ.Multiplayer
             {
                 Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
                     inlineHeading ? 395 : 80, inlineHeading ? 43 : 108, 800, inlineHeading ? 29 : 22, OzUi.Ink);
-                if (page != Page.Skirmish && page != Page.ReplayLibrary && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
+                if (page == Page.Lobby && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
             }
             if (page == Page.Connect) BuildConnect();
             else if (page == Page.Skirmish) BuildSkirmish();
@@ -514,94 +526,27 @@ namespace OpenZ.Multiplayer
         }
 
         int roomTab, roomSelectedSeat;
-        bool roomArmyTotal, roomCombatRules;
-        string roomModeration, roomModerationNote = "";
+        bool roomArmyTotal;
+        enum CommonSection { Match, Radar, UnitBehavior, FortDefense }
+        CommonSection commonSection;
+        const int AllowedUnitsTab = 5;
+        static readonly string[] RoomTabs = { "MAP", "STARTING UNITS", "PRODUCTION RULES", OzBattleOptions.PlayerBalancingLabel, "COMMON RULES", "ALLOWED UNITS" };
+        static readonly string[] CommonTabs = { "MATCH", "RADAR", "UNIT BEHAVIOR", "FORT DEFENSE" };
+        string roomModeration;
         string roomNameDraft;
 
+        const string BalancingDisabled = "Enable Map Balancing in Common Rules to adjust individual players.";
         const string PlayerBalancingUnavailable = "Individual adjustments are unavailable on original OpenZ maps.";
 
         void BuildRoomRules(bool editable, SkirmishRules rules, Action<SkirmishRules> save, bool officialMap = false)
         {
-            string title = roomTab == 1 ? "STARTING ARMIES" : roomTab == 3 ? OzBattleOptions.PlayerBalancingLabel : "BATTLE RULES";
+            string title = roomTab == 1 ? "STARTING UNITS" : roomTab == 3 ? OzBattleOptions.PlayerBalancingLabel : "COMMON RULES";
             if (roomTab == 2) { DrawRoomBalance(rules, editable, save); return; }
             var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, 568);
             if (roomTab == 4)
             {
-                if (page == Page.Skirmish)
-                {
-                    Label(panel, "MATCH", 30, 65, 500, 23, OzUi.Ink);
-                    var match = Hud.Node("Match rules", panel);
-                    match.TL(0, -32, 1116, 340);
-                    BuildRoomMatchRules(match, rules, editable, save);
-                    Label(panel, "COMBAT", 30, 334, 500, 23, OzUi.Ink);
-                    var combat = Hud.Node("Combat rules", panel);
-                    combat.TL(0, 224, 1116, 556);
-                    BuildRoomCombatRules(combat);
-                    return;
-                }
-                Button(panel, "MATCH", 30, 65, 244, () => SelectBattleRules(false), !roomCombatRules, height: 40);
-                Button(panel, "COMBAT", 286, 65, 244, () => SelectBattleRules(true), roomCombatRules, height: 40);
-                if (!roomCombatRules)
-                {
-                    BuildRoomMatchRules(panel, rules, editable, save);
-                    return;
-                }
-
-                BuildRoomCombatRules(panel);
+                BuildCommonRules(panel, rules, editable, save);
                 return;
-
-                void BuildRoomCombatRules(RectTransform combatPanel)
-                {
-                    bool skirmish = page == Page.Skirmish;
-                    if (!skirmish)
-                    {
-                        Label(combatPanel, "ALLOWED UNITS", 30, 140, 480, 20, OzUi.Amber);
-                        Button(combatPanel, "OPENZ", 30, 180, 155, () => SetRoster(false), !rules.ClassicUnits && !rules.CustomRoster, editable, showSelection: true);
-                        Button(combatPanel, "Z 1996", 196, 180, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
-                        Button(combatPanel, editable ? "CUSTOM" : "VIEW UNIT LIST", 362, 180, 155,
-                            () => { PauseHostSetup(); roomCustomUnits = true; dirty = true; }, rules.CustomRoster);
-                    }
-                    string tanks = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
-                    string robots = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
-                    var profileChoices = BuildCombatProfileChoices(combatPanel, skirmish ? 30 : 554, 140, 505, tanks, robots, editable, (profile, kind) =>
-                    {
-                        if (!TryEncodeCombatProfile(profile, kind, out string tankData, out string robotData)) return;
-                        rules.ClassicDynamics = kind == 1;
-                        rules.TankDynamics = tankData;
-                        rules.RobotDynamics = robotData;
-                        save(rules);
-                    });
-                    BuildMoveSpeed1996(combatPanel, 30, 270, 851, !rules.DisableMoveSpeed1996, editable,
-                        enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
-                    BuildFortDefense(combatPanel, 30, 346, 851, rules.OpenZFortDefense, editable,
-                        openZ => { rules.OpenZFortDefense = openZ; save(rules); });
-                    BuildBattleSwitch(combatPanel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
-                        30, 410, 851, rules.ReplaceFortTurrets, editable,
-                        enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
-                    BuildHowitzerUnprecision(combatPanel, 30, 474, 628, rules.HowitzerUnprecision, editable,
-                        value => { rules.HowitzerUnprecision = value; save(rules); });
-                    profileChoices?.SetAsLastSibling();
-                }
-
-                void SelectBattleRules(bool combat)
-                {
-                    if (roomCombatRules == combat) return;
-                    PauseHostSetup();
-                    roomCombatRules = combat;
-                    combatDropdown = false;
-                    dirty = true;
-                }
-
-                void SetRoster(bool classic)
-                {
-                    if (rules.CustomRoster || rules.ClassicUnits != classic) rules.SwapPresetMissileLauncher = false;
-                    rules.UseHeavy1996 = classic;
-                    rules.ClassicUnits = classic;
-                    rules.CustomRoster = false;
-                    RemoveDisallowedExtras(rules);
-                    save(rules);
-                }
-
             }
             if (roomTab == 1)
             {
@@ -613,35 +558,15 @@ namespace OpenZ.Multiplayer
 
         void BuildSkirmishBalancing(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save, bool officialMap)
         {
-            BuildMapBalancingSwitch(panel, 30, 65, 851, rules.PlayerBalancingEnabled, editable,
-                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); },
-                officialMap ? "Adjusts starting forces and neutral equipment. Only automatic adjustments apply on OpenZ maps." :
-                    "Adjusts starting forces and neutral equipment and applies individual player settings.");
+            if (officialMap || !rules.PlayerBalancingEnabled)
+                Label(panel, officialMap ? PlayerBalancingUnavailable : BalancingDisabled, 24, 72, 1040, 18, OzUi.Muted);
 
-            bool individual = rules.PlayerBalancingEnabled && !officialMap;
-            int productionHeading = individual ? 620 : 8;
-            const int viewTop = 120, viewHeight = 640;
-            var content = Scroll(panel, 0, viewTop, 1092, viewHeight, false,
-                Mathf.Max(viewHeight, productionHeading + 514));
-            if (individual)
+            else
             {
+                var content = Hud.Node("Player adjustments", panel);
+                content.TL(0, 85, 1092, 680);
                 BuildSkirmishIndividualBalancing(content, rules, editable, save);
-                var scroll = content.parent.GetComponent<ScrollRect>();
-                var track = Hud.Img(panel, "Balancing scrollbar", OzUi.GM850);
-                track.rectTransform.TL(1092, viewTop, 14, viewHeight);
-                var handle = Hud.Img(track.transform, "Thumb", OzUi.Muted);
-                handle.rectTransform.Fill(3, 0, 3, 0);
-                var bar = track.gameObject.AddComponent<Scrollbar>();
-                bar.handleRect = handle.rectTransform;
-                bar.targetGraphic = handle;
-                bar.direction = Scrollbar.Direction.BottomToTop;
-                scroll.verticalScrollbar = bar;
-                scroll.verticalNormalizedPosition = skirmishBalancingScroll;
-                scroll.onValueChanged.AddListener(position => skirmishBalancingScroll = position.y);
             }
-            else skirmishBalancingScroll = 1;
-            Label(content, "PRODUCTION BALANCE", 24, productionHeading, 1020, 22, OzUi.Ink);
-            BuildProductionBalance(content, productionHeading + 34, rules, editable, save);
         }
 
         void BuildSkirmishIndividualBalancing(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
@@ -686,37 +611,130 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        void BuildRoomMatchRules(Transform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        void BuildCommonRules(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
         {
-            Label(panel, "WITHOUT A WORKING RADAR", 30, 140, 960, 20, OzUi.Amber);
-            for (int i = 0; i <= (int)RadarLossRule.FogAndZoom; i++)
+            bool solo = page == Page.Skirmish;
+            float width = (panel.rect.width - 90) / 4;
+            for (int i = 0; i < CommonTabs.Length; i++)
             {
-                var radar = (RadarLossRule)i;
-                Button(panel, OzBattleOptions.RadarName(radar), 30 + i * 259, 180, 247,
-                    () => { rules.RadarLoss = radar; save(rules); }, rules.RadarLoss == radar, editable, showSelection: true);
-                Hud.Label(panel, "Radar help " + radar, OzBattleOptions.RadarTip(radar), 16, OzUi.Muted)
-                    .Body(32 + i * 259, 234, 235);
+                var section = (CommonSection)i;
+                Button(panel, CommonTabs[i], 30 + i * (width + 10), 62, width, () =>
+                {
+                    commonSection = section;
+                    combatDropdown = false;
+                    dirty = true;
+                }, commonSection == section, height: 42);
             }
-            if (!rules.FreeForAll)
-            {
-                Label(panel, "FRIENDLY FIRE", 30, 303, 270, 20, OzUi.Amber);
-                Label(panel, "Explosions can damage allied units.", 30, 330, 278, 16, OzUi.Muted);
-                Button(panel, "OFF", 306, 303, 97, () => { rules.FriendlyFire = false; save(rules); }, !rules.FriendlyFire, editable, showSelection: true);
-                Button(panel, "ON", 414, 303, 97, () => { rules.FriendlyFire = true; save(rules); }, rules.FriendlyFire, editable, showSelection: true);
 
-                Label(panel, "ALL FOR ONE", 554, 303, 270, 20, OzUi.Amber);
-                Label(panel, "The team loses when its first fort falls.", 554, 330, 288, 16, OzUi.Muted);
-                Button(panel, "OFF", 851, 303, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
-                Button(panel, "ON", 959, 303, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
+            switch (commonSection)
+            {
+                case CommonSection.Match:
+                    BuildRoomMatchRules(panel, rules, editable, save);
+                    break;
+                case CommonSection.Radar:
+                    BuildRadarCards(panel, rules, editable, save);
+                    break;
+                case CommonSection.UnitBehavior:
+                    string tanks = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
+                    string robots = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
+                    var profiles = BuildCombatProfileChoices(panel, 30, 148, (int)panel.rect.width - 60, tanks, robots, editable, (profile, kind) =>
+                    {
+                        if (!TryEncodeCombatProfile(profile, kind, out string tankData, out string robotData)) return;
+                        rules.ClassicDynamics = kind == 1;
+                        rules.TankDynamics = tankData;
+                        rules.RobotDynamics = robotData;
+                        save(rules);
+                    });
+                    if (profiles != null) return;
+                    BuildMoveSpeed1996(panel, 30, solo ? 368 : 311, 851, !rules.DisableMoveSpeed1996, editable,
+                        enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
+                    BuildHowitzerUnprecision(panel, 30, solo ? 553 : 438, 628, rules.HowitzerUnprecision, editable,
+                        value => { rules.HowitzerUnprecision = value; save(rules); });
+                    break;
+                case CommonSection.FortDefense:
+                    BuildFortDefense(panel, 30, solo ? 228 : 188, 851, rules.OpenZFortDefense, editable,
+                        openZ => { rules.OpenZFortDefense = openZ; save(rules); });
+                    BuildBattleSwitch(panel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
+                        30, solo ? 486 : 368, 851, rules.ReplaceFortTurrets, editable,
+                        enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
+                    break;
             }
-            if (page != Page.Skirmish)
-                BuildMapBalancingSwitch(panel, 30, rules.FreeForAll ? 303 : 392, 851, rules.PlayerBalancingEnabled, editable,
-                    enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
         }
 
-        void SelectRoomModeration(string id) { roomModeration = id; roomModerationNote = ""; dirty = true; }
+        void BuildRadarCards(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        {
+            Label(panel, "WHEN YOUR RADAR IS DOWN", 30, 116, 640, 16, OzUi.Muted);
+            float width = (panel.rect.width - 76) / 2, height = (panel.rect.height - 194) / 2;
+            for (int i = 0; i < 4; i++)
+            {
+                var rule = (RadarLossRule)i;
+                bool fog = rule is RadarLossRule.Fog or RadarLossRule.FogAndZoom;
+                bool locked = rule is RadarLossRule.Zoom or RadarLossRule.FogAndZoom;
+                bool selected = rules.RadarLoss == rule;
+                var card = Button(panel, "", 30 + i % 2 * (width + 16), 146 + i / 2 * (height + 16), width,
+                    () => { rules.RadarLoss = rule; save(rules); }, selected, editable, height, showSelection:true);
+                card.name = OzBattleOptions.RadarName(rule);
+                Hud.Img(card, "Inset", OzUi.GM950).rectTransform.TL(4, 4, width-8, height-8);
+                float y = height/2 - 60;
+                var field = Hud.Img(card, "Visibility", fog ? new Color32(18,32,44,255) : new Color32(38,74,76,255))
+                    .rectTransform.TL(20, y, 168, 120);
+                Color grid = new Color(1,1,1,.1f);
+                for (int x = 24; x < 168; x += 24) Hud.Img(field,"Grid",grid).rectTransform.TL(x,0,1,120);
+                for (int row = 24; row < 120; row += 24) Hud.Img(field,"Grid",grid).rectTransform.TL(0,row,168,1);
+                if (fog) FindIndicator(field,36,12,96,new Color(.3f,.7f,.9f,.28f),false);
+                FindIndicator(field,78,54,12,new Color32(91,199,255,255),false);
+                Color enemy = new Color32(255,111,86,255);
+                FindIndicator(field,103,41,10,enemy,false);
+                if (!fog)
+                {
+                    FindIndicator(field,20,28,10,enemy,false);
+                    FindIndicator(field,135,80,10,enemy,false);
+                }
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    bool right = corner % 2 != 0, bottom = corner >= 2;
+                    float x = 84 + (right ? 1 : -1) * (locked ? 44 : 74);
+                    float v = 60 + (bottom ? 1 : -1) * (locked ? 32 : 50);
+                    Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x-(right ? 10 : 0),v,12,2);
+                    Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x,v-(bottom ? 10 : 0),2,12);
+                }
+                Label(card, card.name, 208, y+6, width-226, 19, selected ? OzUi.Amber : OzUi.Ink);
+                Hud.Label(card,"Description",OzBattleOptions.RadarTip(rule),16,OzUi.Ink).Body(208,y+43,width-226);
+            }
+        }
 
-        bool roomCustomUnits;
+        void BuildRoomMatchRules(Transform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        {
+            int y = 158;
+            int step = page == Page.Skirmish ? 178 : 104;
+            BuildMapBalancingSwitch(panel, 30, y, 851, rules.PlayerBalancingEnabled, editable,
+                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
+            y += step;
+            if (OnlineRoomPage && R.OnlineMode)
+            {
+                bool ghosts = R.HostedRoom != null ? R.AllowFindPlayersLiveObservers : R.HostSetup?.AllowGhosts == true;
+                BuildBattleSwitch(panel, "ALLOW GHOSTS", "Let guests join as spectators after launch.",
+                    30, y, 851, ghosts, editable, SetGhosts);
+                y += step;
+                void SetGhosts(bool enabled)
+                {
+                    if (!editable || R.HostedRoom == null) return;
+                    R.AllowFindPlayersLiveObservers = enabled;
+                    if (findHostLink != null) RefreshFindDirectory();
+                    PlayerPrefs.SetInt(FindPlayersGhostsPreference, enabled ? 1 : 0);
+                    PlayerPrefs.Save();
+                    dirty = true;
+                }
+            }
+            if (rules.FreeForAll) return;
+            BuildBattleSwitch(panel, "FRIENDLY FIRE", "Explosions can damage allied units.",
+                30, y, 851, rules.FriendlyFire, editable, value => { rules.FriendlyFire = value; save(rules); });
+            BuildBattleSwitch(panel, "ALL FOR ONE", AllForOneDescription,
+                30, y + step, 851, rules.AllForOne, editable, value => { rules.AllForOne = value; save(rules); });
+        }
+
+        void SelectRoomModeration(string id) { roomModeration = id; dirty = true; }
+
         bool combatDropdown;
         bool roomPresets;
 
@@ -725,7 +743,7 @@ namespace OpenZ.Multiplayer
         {
             var turrets = Hud.Img(panel, "Fort turrets", OzUi.GM950).rectTransform;
             bool selectFort = ShowMapFortSelection(rules);
-            turrets.TL(24, 69, 1044, selectFort ? 233 : 203);
+            turrets.TL(24, 80, 1044, 288);
             Label(turrets, "FORT TURRETS", 18, 17, 580, 20, OzUi.Amber);
             Label(turrets, rules.OverrideFortTurrets ? "Each occupied fort receives the same turrets." : "Using the map's original fort turrets.", 18, 50, 650, 17, OzUi.Muted);
             Button(turrets, "USE MAP TURRETS", 744, 12, 281, () =>
@@ -734,17 +752,17 @@ namespace OpenZ.Multiplayer
                 Array.Clear(rules.FortTurrets, 0, rules.FortTurrets.Length);
                 save(rules);
             }, enabled: editable && rules.OverrideFortTurrets, height: 40);
-            if (selectFort) BuildMapFortSelection(turrets, 18, 78, 1008);
-            BuildRoomArmyCards(turrets, DisplayedFortTurrets(rules), 0, 0, 18, selectFort ? 116 : 83, 1008, editable);
+            if (selectFort) BuildMapFortSelection(turrets, 18, 96, 1008);
+            BuildRoomArmyCards(turrets, DisplayedFortTurrets(rules), 0, 0, 18, selectFort ? 145 : 119, 1008, editable);
 
             var units = Hud.Img(panel, "Additional units", OzUi.GM950).rectTransform;
-            units.TL(24, selectFort ? 314 : 284, 1044, 248);
+            units.TL(24, 400, 1044, 332);
             Label(units, "ADDITIONAL UNITS NEAR THE FORT", 18, 17, 650, 20, OzUi.Amber);
             Label(units, "Each participant receives these units beside their starting fort.", 18, 50, 690, 17, OzUi.Muted);
             Button(units, "LOAD / SAVE UNIT PRESET", 712, 12, 313, () => { roomPresets = true; presetStatus = presetName = ""; dirty = true; },
                 enabled: editable, height: 40);
-            BuildRoomArmyCards(units, rules.Common, 1, 0, 18, 83, 1008, editable, rules.UseHeavy1996);
-            Label(units, "One robot slot adds one squad.", 18, 199, 850, 16, OzUi.Muted);
+            BuildRoomArmyCards(units, rules.Common, 1, 0, 18, 116, 1008, editable, rules.UseHeavy1996);
+            Label(units, "One robot slot adds one squad.", 18, 262, 850, 16, OzUi.Muted);
         }
 
         void BuildRoomArmyCards(RectTransform parent, string[] slots, int group, int offset, float x, float y, float width, bool editable, bool heavy1996 = false)
@@ -768,7 +786,7 @@ namespace OpenZ.Multiplayer
             {
                 rules.Common = next.Common.StartingUnits.Select(unit => rules.Allows(unit) ? unit : "").ToArray();
                 save(rules);
-            }, () => { PauseHostSetup(); roomPresets = false; dirty = true; });
+            }, () => { roomPresets = false; dirty = true; });
         }
 
         static void RemoveDisallowedExtras(SkirmishRules rules)
@@ -776,17 +794,6 @@ namespace OpenZ.Multiplayer
             foreach (var units in new[] { rules.Common, rules.Extras, rules.FortTurrets })
                 for (int i = 0; i < units.Length; i++)
                     if (!string.IsNullOrEmpty(units[i]) && !rules.Allows(units[i])) units[i] = "";
-        }
-
-        void BuildRoomCustomUnits(SkirmishRules rules, Action<SkirmishRules> save, bool editable = true)
-        {
-            var shade = Hud.Img(root, "Allowed units backdrop", new Color(0, 0, 0, .94f));
-            shade.rectTransform.Fill();
-            shade.raycastTarget = true;
-            var panel = Panel("ALLOWED UNITS", 220, 155, 1480, 790);
-            FitUnitDialog(shade.rectTransform, panel, 1480, 790);
-            Button(panel, "CLOSE", 1260, 12, 190, () => { PauseHostSetup(); roomCustomUnits = false; dirty = true; });
-            BuildRoomUnitRoster(panel, rules, save, editable);
         }
 
         void BuildRoomUnitRoster(RectTransform panel, SkirmishRules rules, Action<SkirmishRules> save, bool editable)
@@ -820,16 +827,15 @@ namespace OpenZ.Multiplayer
         void BuildRoomModeration(int x, int y, int width)
         {
             var member = R.HostedRoom.Members.FirstOrDefault(player => player.Id == roomModeration);
-            var panel = Panel("MANAGE PLAYER", x, y, width, 393);
+            var panel = Panel("MANAGE PLAYER", x, y, width, 324);
             Button(panel, "CLOSE", width - 146, 11, 125, () => { roomModeration = null; dirty = true; }, height: 36);
             if (member.Id == null) return;
             Label(panel, member.Name, 30, 55, width - 60, 24, OzUi.Ink);
-            Input(panel, "Optional message to this player", 30, 103, width - 60, roomModerationNote, value => roomModerationNote = value, 160);
-            Button(panel, "KICK PLAYER", 30, 172, (width - 75) / 2, () => Confirm(false));
-            Button(panel, "KICK AND BAN", (width - 75) / 2 + 45, 172, (width - 75) / 2, () => Confirm(true));
-            Label(panel, "A ban blocks the player from rejoining this lobby. A kick lets them rejoin.", 30, 248, width - 60, 16, OzUi.Muted);
+            Button(panel, "KICK PLAYER", 30, 103, (width - 75) / 2, () => Confirm(false));
+            Button(panel, "KICK AND BAN", (width - 75) / 2 + 45, 103, (width - 75) / 2, () => Confirm(true));
+            Label(panel, "A ban blocks the player from rejoining this lobby. A kick lets them rejoin.", 30, 179, width - 60, 16, OzUi.Muted);
             if (OnlineRoomPage && member.Seat.Role == MatchSeatRole.Human)
-                Button(panel, "MOVE TO GHOSTS", 30, 296, width - 60, () =>
+                Button(panel, "MOVE TO GHOSTS", 30, 227, width - 60, () =>
                 {
                     R.SetRoomObserver(member.Id);
                     roomModeration = null;
@@ -837,7 +843,7 @@ namespace OpenZ.Multiplayer
                 }, enabled: OnlineEditing);
             void Confirm(bool ban) => OzConfirm.Ask(ban ? "KICK AND BAN THIS PLAYER?" : "KICK THIS PLAYER?",
                 member.Name + (ban ? " will be removed and blocked from rejoining this lobby." : " will be removed from this lobby."),
-                () => { R.ModerateRoomPlayer(member.Id, ban, roomModerationNote); roomModeration = null; dirty = true; },
+                () => { R.ModerateRoomPlayer(member.Id, ban, ""); roomModeration = null; dirty = true; },
                 null, canvas.sortingOrder + 10);
         }
 
@@ -951,7 +957,7 @@ namespace OpenZ.Multiplayer
         static readonly (int X, int Y)[] MapFortTurretOffsets = { (1, 0), (7, 0), (1, 3), (7, 3) };
         (Team Team, string[] Slots)[] mapFortTurrets = Array.Empty<(Team, string[])>();
         int selectedMapFort;
-        Texture2D roomGeneratedPreview;
+        Texture2D roomGeneratedPreview, roomBorders;
         bool roomFullMap;
 
         void UpdateRoomMapData(string mapId)
@@ -962,6 +968,7 @@ namespace OpenZ.Multiplayer
             roomMapTech = roomGrid?.FactoryTech() ?? default;
             roomTechMap = mapId;
             if (roomGeneratedPreview) Destroy(roomGeneratedPreview);
+            if (roomBorders) Destroy(roomBorders);
             roomGeneratedPreview = null;
         }
 
@@ -1037,14 +1044,19 @@ namespace OpenZ.Multiplayer
         }
 
         void BuildRoomOpeningOrders(Transform panel, float x, float y, float width, SkirmishRules rules, bool editable,
-            Action<SkirmishRules> save)
+            Action<SkirmishRules> save, bool compact = false)
         {
             var opening = Hud.Img(panel, "Opening orders", OzUi.GM950).rectTransform;
-            opening.TL(x, y, width, 173);
+            opening.TL(x, y, width, compact ? 140 : 190);
             bool narrow = width < 300;
             Label(opening, "OPENING ORDERS", 16, 16, width - 115, narrow ? 15 : 20, OzUi.Amber);
-            Label(opening, narrow ? "Queue orders before play." : "Queue orders before units start moving.", 16, 58, width - 32, 17, OzUi.Muted);
-            LobbySlider(opening, "Opening orders seconds", 16, 97, width - 32, 0, DuelRules.MaxPlanningSeconds,
+            if (narrow)
+            {
+                Label(opening, "Queue orders while paused.", 16, 54, width - 32, 16, OzUi.Muted);
+                Label(opening, "Units act when time runs out.", 16, 78, width - 32, 16, OzUi.Muted);
+            }
+            else Label(opening, "Queue orders before units move. Set 0 s to start immediately.", 16, 49, width - 32, 15, OzUi.Muted);
+            LobbySlider(opening, "Opening orders seconds", 16, compact ? 75 : 112, width - 32, 0, DuelRules.MaxPlanningSeconds,
                 rules.PlanningSeconds, "Off · 0 s", "20 s", value => value + " s", width - 104, editable,
                 value => { rules.PlanningSeconds = value; save(rules); });
         }
@@ -1065,6 +1077,11 @@ namespace OpenZ.Multiplayer
             image.rectTransform.TL(x + (width - mapWidth) / 2, top, mapWidth, mapHeight);
             image.raycastTarget = false;
             if (roomGrid == null) return;
+            if (roomGrid.zones?.Count > 1)
+            {
+                if (!roomBorders) roomBorders = OzPortfolioMinimap.BorderOverlay(roomGrid);
+                DrawTerritoryBorders(image, roomBorders);
+            }
             int pinSize = height > 300 ? 27 : 16;
             var forts = roomGrid.objects.Where(obj => obj.kind.StartsWith("building:fort", StringComparison.Ordinal))
                 .GroupBy(obj => ZMapData.ParseOwner(obj.owner));
@@ -1141,7 +1158,7 @@ namespace OpenZ.Multiplayer
             // Serve both clients from the same host-owned revision, including when a guest is preparing a draft.
             BuildPlayerCards(inLobby);
             BuildProposalBar(official);
-            string[] labels = { "MAP", "STARTING ARMIES", "PRODUCTION", "PLAYER BALANCING", "BATTLE RULES" };
+            string[] labels = { "MAP", "STARTING UNITS", "PRODUCTION RULES", "PLAYER BALANCING", "COMMON RULES" };
             for (int i = 0; i < labels.Length; i++)
             {
                 var next = (LobbyTab)i;
@@ -1400,15 +1417,12 @@ namespace OpenZ.Multiplayer
         void BuildDuelPlayerBalancing(DuelRules rules, bool editable)
         {
             var player = Panel(OzBattleOptions.PlayerBalancingLabel, 80, 250, 1740, rules.PlayerBalancingEnabled && rules.SupportsPlayerBalancing ? 245 : 170);
-            BuildMapBalancingSwitch(player, 24, 64, 1503, rules.PlayerBalancingEnabled, editable,
-                enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
-            if (!rules.PlayerBalancingEnabled) return;
-            if (!rules.SupportsPlayerBalancing)
+            if (!rules.PlayerBalancingEnabled || !rules.SupportsPlayerBalancing)
             {
-                Label(player, PlayerBalancingUnavailable, 24, 122, 1000, 20, OzUi.Muted);
+                Label(player, rules.SupportsPlayerBalancing ? BalancingDisabled : PlayerBalancingUnavailable, 24, 74, 1600, 20, OzUi.Muted);
                 return;
             }
-            Label(player, "INDIVIDUAL ADJUSTMENTS", 24, 137, 425, 17, OzUi.Amber);
+            Label(player, "INDIVIDUAL ADJUSTMENTS", 24, 88, 425, 17, OzUi.Amber);
             Button(player, "NONE", 24, 168, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
                 !rules.HandicapEnabled, editable, 42);
             for (int i = 0; i < 2; i++)
@@ -1447,7 +1461,7 @@ namespace OpenZ.Multiplayer
             BuildMapBalancingSwitch(units, 24, 495, 450, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
 
-            var battle = Panel("BATTLE RULES", 778, 250, 1042, 544);
+            var battle = Panel("COMMON RULES", 778, 250, 1042, 544);
             string tanks = ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
             string robots = ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
             var profileChoices = BuildCombatProfileChoices(battle, 24, 62, 990, tanks, robots, editable, (profile, kind) =>
@@ -1664,10 +1678,11 @@ namespace OpenZ.Multiplayer
             Replay.DebugReportDelivery.SetMenuAvailable(false);
             RestorePvPViewport();
             ReleasePortfolioViews();
-            foreach (var card in skirmishCards.Values) if (card) Destroy(card);
+            ClearMapCards();
             foreach (var minimap in skirmishGeneratedMinimaps.Values)
                 if (minimap) Destroy(minimap);
             if (roomGeneratedPreview) Destroy(roomGeneratedPreview);
+            if (roomBorders) Destroy(roomBorders);
             ReleaseLobbyFlyby();
             if (mapPreview) Destroy(mapPreview);
         }
@@ -1679,7 +1694,7 @@ namespace OpenZ.Multiplayer
             lobbyChatScroll = content.parent.GetComponent<ScrollRect>();
             lobbyChatLog = Hud.Node("Chat history", content).gameObject.AddComponent<Text>();
             lobbyChatLog.rectTransform.Fill(10, 4, 10, 4);
-            lobbyChatLog.font = HudFonts.Body; ConfigureChatLog(lobbyChatLog, 13);
+            lobbyChatLog.font = HudFonts.Body; ConfigureChatLog(lobbyChatLog, 16);
             lobbyChatLog.color = OzUi.Ink; lobbyChatLog.supportRichText = false; lobbyChatLog.raycastTarget = false;
             lobbyChatLog.verticalOverflow = VerticalWrapMode.Overflow;
             RefreshChatHistory();
@@ -1713,7 +1728,6 @@ namespace OpenZ.Multiplayer
             float position = lobbyChatScroll.verticalNormalizedPosition;
             bool follow = oldExtent <= 0 || position < .05f;
             lobbyChatLog.text = string.Join("\n", OnlineRoomPage ? R.Chat
-                .Where(line => onlineShowSettings || !line.StartsWith(DuelRuntime.RoomSettingsChatPrefix, StringComparison.Ordinal))
                 .Select(line => line.StartsWith(DuelRuntime.RoomSettingsChatPrefix, StringComparison.Ordinal)
                     ? "<color=#aab9a3>◆ " + line.Substring(DuelRuntime.RoomSettingsChatPrefix.Length) + "</color>" : line) : R.Chat);
             content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Math.Max(viewport, lobbyChatLog.preferredHeight * .5f + 8));
@@ -1723,7 +1737,7 @@ namespace OpenZ.Multiplayer
         internal bool MergeVisibleSettings(List<string> history, string next)
         {
             const string prefix = DuelRuntime.RoomSettingsChatPrefix;
-            if (!OnlineRoomPage || !onlineShowSettings || !lobbyChatLog || !lobbyChatScroll ||
+            if (!OnlineRoomPage || !lobbyChatLog || !lobbyChatScroll ||
                 !next.StartsWith(prefix, StringComparison.Ordinal)) return false;
             int index = history.FindLastIndex(line => line.StartsWith(prefix, StringComparison.Ordinal));
             if (index < 0) return false;
@@ -1773,9 +1787,11 @@ namespace OpenZ.Multiplayer
             R.Planning || ZGame.I && ZGame.I.SkirmishPlanningSeconds > 0;
         static OzText Label(Transform parent, string text, float x, float y, float width, float size, Color color) => Hud.Label(parent, text, text, size, color).At(x, y, OzH.L, false, width);
         RectTransform Button(Transform parent, string text, float x, float y, float w, Action action, bool primary = false,
-            bool enabled = true, float height = 46, bool centered = false, bool alignLeft = false, float rightPadding = 114, bool showSelection = false)
+            bool enabled = true, float height = 46, bool centered = false, bool alignLeft = false, float rightPadding = 114, bool showSelection = false,
+            float leftPadding = 16, float fontSize = 0)
         {
-            var b = HudButton.Make(parent, text, text, new Vector2(w, height), HudButtonKind.Large, w < 120 ? 12 : 17, .08f, primary ? HudButtonStyle.Primary : HudButtonStyle.Normal);
+            var b = HudButton.Make(parent, text, text, new Vector2(w, height), fontSize > 0 && height <= 36 ? HudButtonKind.Small : HudButtonKind.Large,
+                fontSize > 0 ? fontSize : w < 120 ? 12 : 17, .08f, primary ? HudButtonStyle.Primary : HudButtonStyle.Normal);
             if (!primary) b.LabelColor = AmberMenuStyle || text == "PvP" ? (Color)OzUi.Ink : OzForkOptions.Accent;
             b.Rt.TL(x, y, w, height);
             b.Interactable = enabled || primary && showSelection && OnlineRoomPage && R.HostedRoom == null;
@@ -1787,7 +1803,12 @@ namespace OpenZ.Multiplayer
                 OzAiMapBadge.Head(b.Content, new OzRect(w * 0.5f - 57, (height - 24) * 0.5f, 24, 24));
             }
             if (height > 70 && b.Label != null && !centered) b.Label.rectTransform.TL(8, height - 28, w - 16, 24);
-            if (alignLeft) b.Label.FillParent(OzH.L, 16, 3, rightPadding, 3);
+            if (alignLeft) b.Label.FillParent(OzH.L, leftPadding, 3, rightPadding, 3);
+            if (page == Page.Lobby && b.Label?.graphic is TMPro.TMP_Text lobbyText)
+            {
+                lobbyText.extraPadding = true;
+                lobbyText.richText = false;
+            }
             FitButtonLabel(b.Label);
             b.Bg.raycastTarget = true;
             var ui = b.Rt.gameObject.AddComponent<Button>(); ui.targetGraphic = b.Bg; ui.interactable = enabled;
@@ -1795,7 +1816,7 @@ namespace OpenZ.Multiplayer
             if (page == Page.ReplayLibrary)
                 AnalysisHint(b.Rt,text switch
                 {
-                    "" => analysisTab ? "Open this match in tactical analysis." : "Select this replay to play, rename or export it.",
+                    "" => analysisTab ? "Click to open. Ctrl + click toggles a match. Shift + click selects a range. Ctrl + Shift + click adds a range." : "Select this replay to play, rename or export it.",
                     "CANCEL" when !analysisTab => "Close the dialog without saving.",
                     _ => AnalysisHelp(text)
                 });
@@ -1837,6 +1858,11 @@ namespace OpenZ.Multiplayer
             var box = Hud.Img(parent, "Input", OzUi.GM950); box.rectTransform.TL(x, y, w, height); box.raycastTarget = true;
             var text = Hud.Node("Text", box.transform).gameObject.AddComponent<Text>(); text.font = HudFonts.Body; text.fontSize = fontSize; text.color = OzUi.Ink; text.alignment = TextAnchor.MiddleLeft; text.rectTransform.Fill(padding, 0, padding, 0); text.supportRichText = false;
             var input = box.gameObject.AddComponent<InputField>(); input.textComponent = text; input.characterLimit = max; input.text = value; input.onValueChanged.AddListener(v => change(v));
+            input.customCaretColor = true;
+            input.caretColor = new Color32(255,209,94,255);
+            input.caretWidth = 4;
+            input.caretBlinkRate = 0;
+            input.selectionColor = new Color32(255,180,60,95);
             return input;
         }
         internal static void Portrait(Transform parent, string type, float x, float y, float size, Team team = Team.Red, bool useMatchVariant = true)

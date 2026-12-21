@@ -143,6 +143,7 @@ namespace OpenZ.Multiplayer
         double endLobbyAt = -1;
         int roomReturnedSeats, roomPublishedReturnedSeats = -1;
         internal bool EndLobbyOpen { get; private set; }
+        internal const int EndLobbyDuration = 20;
         internal int EndLobbySeconds => (int)Math.Ceiling(Math.Max(0, endLobbyAt - Now));
         public bool FinalStatsReady { get; private set; }
         double restartDeadline;
@@ -401,29 +402,22 @@ namespace OpenZ.Multiplayer
             AddChat(ChatStamp() + localName + " : " + message); peer.Send(new DuelPacket(DuelMessage.Chat, Encoding.UTF8.GetBytes(message)));
         }
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct ChatDate
-        {
-            public ushort year, month, dayOfWeek, day, hour, minute, second, milliseconds;
-        }
-
         [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
-        static extern int GetDateFormatEx(string locale, uint flags, ref ChatDate time, string format,
-            System.Text.StringBuilder result, int capacity, string calendar);
+        static extern int GetLocaleInfoEx(string locale, uint field, System.Text.StringBuilder result, int capacity);
 #endif
 
         internal static string ChatStamp(System.DateTime? timestamp = null)
         {
             var now = timestamp ?? System.DateTime.Now;
-            string date = now.ToShortDateString();
+            var format = System.Globalization.DateTimeFormatInfo.CurrentInfo;
+            string pattern = format.ShortDatePattern;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            // Use the Windows user's short date, including regional overrides.
+            const uint shortDate = 0x1f;
             var buffer = new System.Text.StringBuilder(128);
-            var day = new ChatDate { year = (ushort)now.Year, month = (ushort)now.Month, day = (ushort)now.Day };
-            if (GetDateFormatEx(null, 1, ref day, null, buffer, buffer.Capacity, null) > 0)
-                date = buffer.ToString();
+            if (GetLocaleInfoEx(null, shortDate, buffer, buffer.Capacity) > 0) pattern = buffer.ToString();
 #endif
-            return "[" + date + " " + now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "] ";
+            string order = pattern.IndexOf('M') < pattern.IndexOf('d') ? "MM/dd" : "dd/MM";
+            return "[" + now.ToString(order,format) + " " + now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "] ";
         }
 
         void AddChat(string message)
@@ -1043,7 +1037,7 @@ namespace OpenZ.Multiplayer
 
         internal void StartEndLobbyCountdown()
         {
-            if (endLobbyAt < 0 && !localEndReady) endLobbyAt = Now + 30;
+            if (endLobbyAt < 0 && !localEndReady) endLobbyAt = Now + EndLobbyDuration;
         }
 
         internal bool WaitingForEndLobby(bool local, int position)

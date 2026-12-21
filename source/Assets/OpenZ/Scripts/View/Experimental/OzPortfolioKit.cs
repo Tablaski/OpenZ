@@ -78,6 +78,50 @@ namespace OpenZ.Experimental
             }
         }
 
+        // Saved maps are replaced on edits. Keep the resolved deployment for the lifetime of that revision.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OzPortfolioMap,ZMapData> deployments = new();
+        internal static ZMapData PreviewGrid(OzPortfolioMap map) => deployments.GetValue(map,BuildDeployment);
+
+        static ZMapData BuildDeployment(OzPortfolioMap map)
+        {
+            // MatchGrid already applies legacy vehicles and seats the configured guns on their fort tiles.
+            var grid = map.MatchGrid();
+            if (!map.HasStartingVehicleSlots || !map.startingVehicleSlots.Any(t => !string.IsNullOrEmpty(t))) return grid;
+            var world = ZWorld.Create(Resources.Load<TextAsset>("OpenZ/default_settings").text,JsonUtility.ToJson(grid),1);
+            var original = world.Objects.ToHashSet();
+            foreach (var team in new[] { Team.Red,Team.Blue })
+                world.PlaceSkirmishStartingUnits(team,map.StartingVehicleChoices(team == Team.Blue));
+            foreach (var unit in world.Objects)
+            {
+                if (!unit.IsMobile || unit.Destroyed || original.Contains(unit)) continue;
+                bool robot = unit.Kind == ZKind.Robot;
+                grid.objects.Add(new ZMapData.Obj
+                {
+                    x = unit.LocX/ZConst.TILE, y = unit.LocY/ZConst.TILE,
+                    owner = unit.Owner == Team.Red ? "red" : "blue",
+                    kind = (robot ? "robot:" : "vehicle:")+unit.Type,
+                    ot = robot ? 5 : 4, health_percent = 100,
+                    squad = unit.HeroMemberName, at = robot ? new[] { unit.MemberIndex } : null
+                });
+            }
+            return grid;
+        }
+
+        GameObject ModelFor(string type,string key,string hero = null)
+        {
+            string path = type switch
+            {
+                ZMTank.Type or ZFlameTank.Type => OzMediumTank.Dir+OzMediumTank.Key,
+                ZEvilZod.Type => OzEvilZodView.PrefabPath,
+                OzBigTanks.Mammoth => OzBigTanks.Dir+OzBigTanks.MammothKey,
+                OzBigTanks.Bizon => OzBigTanks.Dir+OzBigTanks.BizonKey,
+                ZWorld.ShuttleType => OzPlayableShuttle.UnitPrefabPath,
+                _ when hero is "alan" or "brad" => OzHeroSquadView.PrefabDir+"Z_hero_"+hero,
+                _ => null
+            };
+            return path == null ? Prefab(key) : Resources.Load<GameObject>(path);
+        }
+
         Transform Place(ZMapData.Obj data, ZMapData grid, Transform root, MeshCollider floor)
         {
             string planet = grid.planet;
@@ -116,16 +160,23 @@ namespace OpenZ.Experimental
                     if (data.ot >= 3 && data.ot <= 5 && data.owner == "blue") yaw = 180;
                     break;
             }
-            var prefab = type == ZMTank.Type ? Resources.Load<GameObject>(OzMediumTank.Dir+OzMediumTank.Key) : Prefab(key);
+            var prefab = ModelFor(type,key,data.squad);
             if (!prefab) throw new InvalidOperationException("Missing runtime map model: " + key);
             var view = Instantiate(prefab, root);
             view.name = type + "_" + data.x + "_" + data.y;
             var position = root.TransformPoint(new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height)));
+            // The simulation spawns squad members on the leader tile. Fan out their models only.
+            if (data.ot == 5 && data.at?.Length == 1 && data.at[0] > 0)
+            {
+                float angle = (data.at[0]-1)*Mathf.PI*.4f;
+                position += new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*1.65f;
+            }
             if (bridge) position.y += .06f;
             else if (floor && floor.Raycast(new Ray(position + Vector3.up * 100, Vector3.down), out var hit, 200))
                 position.y = hit.point.y;
             view.transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
             view.transform.localScale = scale;
+            if (type == ZFlameTank.Type) OzFlameTankView.FitModel(view,ZMapData.ParseOwner(data.owner));
             if (view.TryGetComponent<TeamPaint>(out var paint))
             {
                 paint.Team = ZMapData.ParseOwner(data.owner);
@@ -187,20 +238,74 @@ namespace OpenZ.Experimental
         internal static string CacheKey(ZMapData grid) =>
             Hash128.Compute("overview-v1/"+OzPortfolioMap.TerrainVersion+"/"+JsonUtility.ToJson(grid)).ToString();
 
+        internal static IEnumerable<(string name,ZMapData grid)> GuideExamples(TextAsset data,string key = null)
+        {
+            using var stream = new MemoryStream(data.bytes);
+            using var reader = new BinaryReader(stream);
+            while (stream.Position < stream.Length)
+            {
+                string name = reader.ReadString();
+                int length = reader.ReadInt32();
+                if (length <= 0 || length > stream.Length-stream.Position) throw new InvalidDataException(name);
+                if (key != null && name != key) { stream.Position += length; continue; }
+                using var block = new MemoryStream(reader.ReadBytes(length));
+                using var gzip = new System.IO.Compression.GZipStream(block,System.IO.Compression.CompressionMode.Decompress);
+                using var json = new StreamReader(gzip);
+                var grid = JsonUtility.FromJson<ZMapData>(json.ReadToEnd());
+                grid.aiMap = true;
+                yield return (name,grid);
+            }
+        }
+
 #if UNITY_EDITOR
         // Editor-only local warmup. Personal maps are never added to the player catalog.
         public static void WarmLocalMaps()
         {
+            VerifyPreviewModels();
             BakeCatalog();
             Directory.CreateDirectory(LocalFolder);
             int count = 0;
             foreach (var entry in OzPortfolioLibrary.Entries)
             {
-                var grid = entry.MatchGrid();
+                var grid = PreviewGrid(entry);
                 BakeOne(grid,LocalFolder,entry.id);
+                Debug.Log($"[Map cache] {entry.id} {CacheKey(grid)} deployment " +
+                    string.Join(", ",grid.objects.Where(o => o.ot >= 3 && o.ot <= 5 && o.owner is "red" or "blue")
+                        .Select(o => $"{o.owner} {o.Type} ({o.x},{o.y})")));
                 count++;
             }
             Debug.Log($"[Map cache] {count} local maps ready.");
+        }
+
+        public static void VerifyPreviewModels()
+        {
+            var root = new GameObject("Portfolio model check");
+            root.SetActive(false);
+            try
+            {
+                var kit = Instance;
+                var grid = new ZMapData { planet = "desert" };
+                int checkedModels = 0;
+                foreach (string type in OzPortfolioMap.StartingArmyTypes.Concat(OzPortfolioMap.CannonTypes))
+                {
+                    bool heroes = type == "heroes";
+                    foreach (string member in heroes ? ZHeroSquads.Get(ZHeroSquads.AlanBrad).Members : new string[] { null })
+                    {
+                        bool robot = heroes || ZBuildLists.IsRobot(type);
+                        var item = new ZMapData.Obj { kind = "preview:"+(heroes ? "grunt" : type), owner = "red",
+                            ot = robot ? 5 : ZBuildLists.IsCannon(type) ? 3 : 4, squad = member, health_percent = 100 };
+                        var model = kit.Place(item,grid,root.transform,null);
+                        if (!model.GetComponentsInChildren<Renderer>(true).Any(r => r.enabled) ||
+                            type == ZFlameTank.Type && !model.GetComponentsInChildren<Transform>(true).Any(t => t.name == OzFlameTankView.TurretNode))
+                            throw new InvalidOperationException("Incomplete preview model: "+type);
+                        checkedModels++;
+                    }
+                }
+                foreach (var model in kit.models)
+                    if (!model.prefab) throw new InvalidOperationException("Missing portfolio asset: "+model.name);
+                Debug.Log($"[Map cache] Verified {checkedModels} deployment models and {kit.models.Length} kit references.");
+            }
+            finally { DestroyImmediate(root); }
         }
 
         public static void CopyCatalog(string streamingAssets)
@@ -234,15 +339,24 @@ namespace OpenZ.Experimental
                 if (BakeOne(map,folder,asset.name,expected)) baked++;
             }
             if (expected.Count == 0) throw new InvalidOperationException("No map grids found.");
+            int examples = 0;
+            var guide = Resources.Load<TextAsset>("OpenZ/AiMaps/GeneratorExamples/GuideGrids");
+            if (!guide) throw new InvalidDataException("Map Setup examples are missing.");
+            foreach (var (name,grid) in GuideExamples(guide))
+            {
+                if (BakeOne(grid,folder,name,expected,overviewOnly:true)) baked++;
+                examples++;
+            }
+            Debug.Log($"[Map cache] {examples} Map Setup examples ready.");
             File.WriteAllText(Path.Combine(folder,"index.json"),JsonUtility.ToJson(index));
             File.WriteAllLines(Path.Combine(folder,"catalog.txt"),expected.Select(Path.GetFileName).OrderBy(n => n));
-            Debug.Log($"[Map cache] {expected.Count/3} maps ready, {baked} rebuilt.");
+            Debug.Log($"[Map cache] {index.maps.Count} maps ready, {baked} rebuilt.");
         }
 
-        static bool BakeOne(ZMapData map,string folder,string name,HashSet<string> expected = null)
+        static bool BakeOne(ZMapData map,string folder,string name,HashSet<string> expected = null,bool overviewOnly = false)
         {
             string prefix = Path.Combine(folder,CacheKey(map));
-            string[] files = {prefix+".jpg",prefix+".small.jpg",prefix+".terrain.jpg"};
+            string[] files = overviewOnly ? new[] {prefix+".jpg"} : new[] {prefix+".jpg",prefix+".small.jpg",prefix+".terrain.jpg"};
             expected?.UnionWith(files);
             if (files.All(CompleteJpeg)) return false;
             Debug.Log("[Map cache] Baking "+name);
@@ -254,10 +368,13 @@ namespace OpenZ.Experimental
             view.SetOverviewLayers(OzPortfolioMinimap.AllLayers);
             view.RenderOverview();
             WriteImage(files[0],view.Texture,1920);
-            WriteImage(files[1],view.Texture,640);
-            view.HideModels();
-            view.RenderOverview();
-            WriteImage(files[2],view.Texture,2560);
+            if (!overviewOnly)
+            {
+                WriteImage(files[1],view.Texture,640);
+                view.HideModels();
+                view.RenderOverview();
+                WriteImage(files[2],view.Texture,2560);
+            }
             if (!files.All(CompleteJpeg)) throw new InvalidDataException("Incomplete minimap: "+name);
             return true;
         }
@@ -313,7 +430,7 @@ namespace OpenZ.Experimental
                 Texture2D image = null;
                 try
                 {
-                    if (new FileInfo(path).Length > 16*1024*1024) continue;
+                    if (new FileInfo(path).Length > (key.EndsWith(".png",StringComparison.Ordinal) ? 64 : 16)*1024*1024) continue;
                     image = new Texture2D(2,2,TextureFormat.RGB24,true)
                         { name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
                     if (image.LoadImage(File.ReadAllBytes(path),true)) return image;
@@ -352,7 +469,7 @@ namespace OpenZ.Experimental
                 Graphics.Blit(source,target);
                 RenderTexture.active = target;
                 image.ReadPixels(new Rect(0,0,target.width,target.height),0,0,false);
-                byte[] bytes = image.EncodeToJPG(94);
+                byte[] bytes = path.EndsWith(".png",StringComparison.Ordinal) ? image.EncodeToPNG() : image.EncodeToJPG(94);
                 File.WriteAllBytes(path+".tmp",bytes);
                 if (File.Exists(path)) File.Replace(path+".tmp",path,null);
                 else File.Move(path+".tmp",path);
@@ -420,7 +537,7 @@ namespace OpenZ.Experimental
                 offset = new Vector2(saved.pan.x * grid.width, saved.pan.y * grid.height);
             }
 
-            internal Preview(ZMapData grid, bool overview = false)
+            internal Preview(ZMapData grid, bool overview = false, int overviewEdge = 2560)
             {
                 this.grid = grid;
                 if (overview) overviewModels = new();
@@ -435,7 +552,7 @@ namespace OpenZ.Experimental
                 camera.backgroundColor = new Color(.15f,.17f,.12f);
                 camera.cullingMask = 1 << Layer;
                 camera.farClipPlane = 900;
-                int scale = overview ? Math.Max(1, 2560 / Math.Max(grid.width, grid.height)) : 1;
+                int scale = overview ? Math.Max(1, overviewEdge / Math.Max(grid.width, grid.height)) : 1;
                 texture = new RenderTexture(overview ? grid.width * scale : PreviewWidth,
                     overview ? grid.height * scale : 1080, 24, RenderTextureFormat.ARGB32)
                     { filterMode = FilterMode.Bilinear, name = "Portfolio HD preview" };
@@ -461,11 +578,22 @@ namespace OpenZ.Experimental
             Material backdropMaterial;
             Mesh backdropMesh;
 
+            string AnalysisSuffix => $".analysis-v7-{texture.width}x{texture.height}.png";
+            internal void CacheAnalysisTerrain(ZMapData recorded)
+            {
+                try
+                {
+                    Directory.CreateDirectory(LocalFolder);
+                    WriteImage(Path.Combine(LocalFolder,CacheKey(recorded)+AnalysisSuffix),texture,Math.Max(texture.width,texture.height));
+                }
+                catch (Exception e) { Debug.LogWarning("[Analysis terrain] "+e.Message); }
+            }
+
             internal bool RestoreTerrain(ZMapData recorded)
             {
                 var shader = Shader.Find("Universal Render Pipeline/Unlit");
                 if (!shader) return false;
-                backdrop = CachedImage(recorded,".terrain.jpg");
+                backdrop = CachedImage(recorded,AnalysisSuffix);
                 if (!backdrop) return false;
                 // Render the prelit terrain underneath the live replay objects in the same map UVs.
                 float w = grid.width*2, h = grid.height*2;
@@ -568,6 +696,8 @@ namespace OpenZ.Experimental
                         }
                         if (grid.objects[i].kind == "map_item:flag") flags.Add(model);
                         foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
+                        foreach (var animator in model.GetComponentsInChildren<Animator>(true)) animator.enabled = false;
+                        foreach (var audio in model.GetComponentsInChildren<AudioSource>(true)) audio.enabled = false;
                         SetLayers(model);
                         if ((i & 31) == 31)
                         {
@@ -609,20 +739,12 @@ namespace OpenZ.Experimental
             internal void Reset()
             {
                 angle = 0;
-                pitch = 55;
-                zoom = 1;
-                offset = Vector2.zero;
-                Render();
-            }
-
-            internal void FrameFromAbove()
-            {
-                angle = 0;
                 pitch = 90;
                 offset = Vector2.zero;
                 float aspect = (float)texture.width / texture.height;
                 zoom = (Mathf.Max(grid.height, grid.width / aspect) + 10) /
                     (Mathf.Max(grid.width, grid.height) + 10);
+                Render();
             }
 
             internal void SetFlagSize(float size)
@@ -723,24 +845,13 @@ namespace OpenZ.Experimental
                     staging.SetParent(root.transform,false);
                     staging.gameObject.SetActive(false);
                 }
-                string resource = type switch
-                {
-                    ZWorld.DetailPropType => ObstacleResource(unit),
-                    ZMTank.Type => OzMediumTank.Dir + OzMediumTank.Key,
-                    ZEvilZod.Type => OzEvilZodView.PrefabPath,
-                    OzBigTanks.Mammoth => OzBigTanks.Dir + OzBigTanks.MammothKey,
-                    OzBigTanks.Bizon => OzBigTanks.Dir + OzBigTanks.BizonKey,
-                    ZWorld.ShuttleType => OzPlayableShuttle.UnitPrefabPath,
-                    _ => null
-                };
+                string resource = type == ZWorld.DetailPropType ? ObstacleResource(unit) : null;
                 var prefab = resource == null ? null : Resources.Load<GameObject>(resource);
                 // Some scene-only variants have no standalone portfolio prefab.
-                if (type == ZElectro.Type) type = "laser";
-                if (!prefab && type == ZEvilZod.Type) type = "tough";
                 if (type.StartsWith("map_object",StringComparison.Ordinal) || type is ZWorld.DetailPropType or ZWorld.WreckType)
                     type = grid.planet == "city" ? "city_block" : "rock";
                 if (!prefab && !bridge && type is not ("rock" or "fort_front" or "fort_back" or "rockets") &&
-                    !Instance.Prefab(robot ? "bs01_"+type : type))
+                    !Instance.ModelFor(type,robot ? "bs01_"+type : type))
                     type = unit.mobile ? "medium" : "rock";
                 int links = 0;
                 if (bridge)

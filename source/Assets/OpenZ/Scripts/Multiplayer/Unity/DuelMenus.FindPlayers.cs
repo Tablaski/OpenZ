@@ -26,10 +26,12 @@ namespace OpenZ.Multiplayer
         readonly List<int> findNotices = new();
         FindPlayersDirectory findDirectory;
         FindPlayersState findState = new();
-        string findCompatibility, findDraft, findChatDraft = "", findChatTarget, findBatch, findAutoBatch;
-        string findIncoming, findWaiting, findBanner, findGameTarget, findHostLink, findLegacyDraft = "";
-        string findLastActivity, findChatGroup;
-        bool findEnabled, findInitialized, findAvailable, findGames, findPublicHost, findHandoff, findHostByLink;
+        string findCompatibility, findDraft, findChatDraft = "", findChatTarget;
+        string[] queuedLobbyInvites;
+        long nextInvitationExpiry;
+        string findIncoming, findWaiting, findBanner, findHostLink, findLegacyDraft = "";
+        string findLastActivity;
+        bool findEnabled, findInitialized, findAvailable, findGames = true, findPublicHost, findHandoff, findHostByLink;
         string findJoinedHost;
         int findMode, findModeDraft, findAlerts, findToast = -1;
         int findRoomRevision = -1;
@@ -47,7 +49,8 @@ namespace OpenZ.Multiplayer
         bool findUpdateChecked, findUpdateDeferred;
         string findLatestRelease, findUpdateInstaller;
         const string FindReleasePage = "https://github.com/Tablaski/OpenZ/releases/latest";
-        enum FindDialog { None, Welcome, Name, Availability, Notifications, Invitation, ConfirmMatch, Link }
+        enum FindDialog { None, Welcome, Name, Availability, Notifications, Invitation, ConfirmMatch, Link, Rules }
+        FindGame rulesPreview;
         FindDialog findDialog;
         Action findConfirmed;
         UnityWebRequestAsyncOperation findReleaseRequest;
@@ -82,7 +85,8 @@ namespace OpenZ.Multiplayer
                 : (FindBattlefield || FindResults) && OpenZHud.I.PvPAnchor,
             _ => false
         };
-        string FindActivity => R.InMatch ? FindPlayer.MultiplayerMatch : R.Connected || R.Connecting ? "In Multiplayer" :
+        string FindActivity => R.InMatch ? FindPlayer.MultiplayerMatch : R.Connected &&
+            (R.HostedRoom != null || R.JoinedRoom != null || R.View != null) ? "In Multiplayer" :
             FindLocalGame ? (ZGame.I.World.Map.skirmish ? "Playing Skirmish" : "Playing Solo") : "Idle";
         string FindHeldMode => findPausedGame && findPausedGame.World.Map.skirmish ? "Skirmish" : "Solo";
         int FindOpenSeats(FindGame game) => game.playing ? 0 : Math.Max(0, game.seats - game.players);
@@ -90,14 +94,19 @@ namespace OpenZ.Multiplayer
         IEnumerable<FindPlayer> FindVisiblePlayers => findState.players.Where(player => player.id != findId &&
             (player.available || player.InMatch) && player.compatibility == findCompatibility);
         IEnumerable<FindGame> FindVisibleGames => findState.VisibleGames(findId, findCompatibility);
-        List<string> FindGroup(FindPlayersState state = null)
+        FindInvitation PendingInvitation => findState.invitations.FirstOrDefault(i =>
+            i.to == findId && i.response == 0 && i.until >= FindPlayersDirectory.Now &&
+            findState.Compatible(i.from,findCompatibility));
+
+        string FindPlayerActivity(FindPlayer player)
         {
-            state ??= findState;
-            string lead = FindGroupLeader(state);
-            return new[] { lead }.Concat(state.Accepted(lead).Where(invitation => invitation.from == lead)
-                .Select(invitation => invitation.to)).Concat(FindRemoteGroup(lead)).Distinct().Take(8).ToList();
+            if (player.InMatch) return player.activity;
+            var invite = findState.invitations.FirstOrDefault(i => i.from == findId && i.to == player.id &&
+                i.response >= 0 && i.until >= FindPlayersDirectory.Now);
+            if (invite != null && invite.response == 0) return "Invitation pending";
+            if (player.activity == "In Multiplayer") return "In lobby";
+            return invite != null ? "Accepted" : player.activity;
         }
-        string FindGroupLeader(FindPlayersState state = null) => (state ?? findState).Accepted(findId).FirstOrDefault(invitation => invitation.to == findId)?.from ?? findId;
 
         void InitializeFindPlayers()
         {
@@ -130,7 +139,8 @@ namespace OpenZ.Multiplayer
             if (!findEnabled && !afterDisconnect) { ShowConnect(); return; }
             if (page != Page.FindPlayers && page != Page.PvP) findReturnPage = page;
             if (FindBattlefield) { HoldFindGame(); findParked = true; }
-            findChatGroup = findChatTarget = null;
+            findGames = true;
+            findChatTarget = null;
             findChatDraft = "";
             page = Page.FindPlayers;
             if (findMode == 2) SetFindAvailable(true);
@@ -139,7 +149,7 @@ namespace OpenZ.Multiplayer
             if (findDialog == FindDialog.None)
             {
                 if (!afterDisconnect) EnsureFindName();
-                if (findDialog != FindDialog.Name) RefreshFindDirectory();
+                if (findDialog != FindDialog.Name) RefreshFindTab();
             }
             dirty = true;
         }
@@ -182,7 +192,6 @@ namespace OpenZ.Multiplayer
             if (!value)
             {
                 if (!FindTracksAlerts) ResetFindNotifications();
-                findAutoBatch = null;
             }
             RefreshFindDirectory();
             dirty = true;
@@ -242,8 +251,6 @@ namespace OpenZ.Multiplayer
         void CloseFindPage()
         {
             bool resume = findParked || findPausedGame;
-            if (findParked && findBatch != null && findState.invitations.Any(i => i.batch == findBatch && i.response == 0))
-                findAutoBatch = findBatch;
             RestoreFindGame();
             findDialog = FindDialog.None;
             page = resume ? Page.Entry : findReturnPage;
@@ -299,6 +306,36 @@ namespace OpenZ.Multiplayer
             }
         }
 
+        double findDepartureRefresh;
+        OzText findRefreshLabel;
+        void UpdateFindRefreshLabel()
+        {
+            if (findRefreshLabel == null || !findRefreshLabel.rectTransform) return;
+            double deadline = findNextRefresh;
+#if OPENZ_EOS
+            if (FindOnlineConfigured)
+            {
+                if (findSearchPending || findNextSearch == 0 && (findOnlineDirty || findOnlineRefreshing || findOnline?.UserId == null))
+                {
+                    findRefreshLabel.Set(findBanner != null && findOnline?.UserId == null ? "Refresh unavailable" : "Refreshing...");
+                    return;
+                }
+                if (findNextSearch > 0) deadline = findNextSearch;
+            }
+#endif
+            int remaining = Math.Max(0, (int)Math.Ceiling(deadline - Time.realtimeSinceStartupAsDouble));
+            findRefreshLabel.Set($"Auto-refresh in {remaining}s");
+        }
+
+        void RefreshFindTab()
+        {
+#if OPENZ_EOS
+            findNextSearch = 0;
+#endif
+            RefreshFindDirectory();
+            dirty = true;
+        }
+
         void RefreshFindDirectory()
         {
             if (!findEnabled) return;
@@ -325,7 +362,7 @@ namespace OpenZ.Multiplayer
         FindPlayer CurrentFindPlayer() => new()
         {
             id = findId, name = name, build = OzForkVersion.Number, available = findAvailable && !R.InMatch,
-            compatibility = findCompatibility, activity = findLastActivity, seen = FindPlayersDirectory.Now
+            compatibility = findCompatibility, activity = FindActivity, seen = FindPlayersDirectory.Now
         };
 
         FindGame CurrentFindGame()
@@ -334,11 +371,12 @@ namespace OpenZ.Multiplayer
             if (findHostLink == null || !R.Connected || room == null) return null;
             return new FindGame
             {
+                settings = FindGame.Describe(room.Rules), mapName = OzAiMapCatalog.FindSkirmishMap(room.Map)?.Name,
                 host = findId, name = name, map = room.Map, format = room.Rules.FreeForAll ? "Free for all" : "Teams",
                 invitation = findHostLink, compatibility = findCompatibility, isPublic = findPublicHost, playing = room.Launched,
                 allowGhosts = R.AllowFindPlayersLiveObservers, connected = room.Members.Length,
                 players = room.Members.Count(member => member.Seat.MayUsePlayerCommands),
-                seats = Math.Max(0, room.Starts - room.ClosedPositions.Count()), guests = FindGroup()
+                seats = Math.Max(0, room.Starts - room.ClosedPositions.Count()), guests = findState.Accepted(findId).Where(i => i.from == findId).Select(i => i.to).Distinct().ToList()
             };
         }
 
@@ -357,16 +395,10 @@ namespace OpenZ.Multiplayer
                     findNotices.Add(i);
                 findCounts[i] = counts[i];
             }
-            if (findAutoBatch != null && FindLocalGame && page == Page.Entry &&
-                state.invitations.FirstOrDefault(i => i.from == findId && i.batch == findAutoBatch && i.response == 1) is FindInvitation accepted)
+            if (OnlineRoomPage && R.HostedRoom != null)
             {
-                findBanner = FindName(accepted.to) + " accepted your invitation.";
-                findAutoBatch = null;
-                HoldFindGame();
-                findParked = true;
-                page = Page.FindPlayers;
-                findDialog = FindDialog.None;
-                dirty = true;
+                int waiting = state.invitations.Count(i => i.from == findId && i.response == 0 && i.until >= FindPlayersDirectory.Now);
+                if (waiting != displayedLobbyInvites) dirty = true;
             }
             if ((FindDirectoryOpen || page == Page.PvP) && !IsTyping) dirty = true;
         }
@@ -387,6 +419,20 @@ namespace OpenZ.Multiplayer
             {
                 if (findReturnPage == Page.ReplayViewer && !replayViewer) CloseOverlay();
                 else CloseFindPage();
+            }
+            if (findDepartureRefresh > 0 && Time.realtimeSinceStartupAsDouble >= findDepartureRefresh)
+            {
+                findDepartureRefresh = 0;
+                if (page == Page.FindPlayers && !R.Connecting && !R.Connected) RefreshFindTab();
+            }
+            if (page == Page.FindPlayers) UpdateFindRefreshLabel();
+            if (reviewInvitationPulse)
+                reviewInvitationPulse.alpha = findDialog == FindDialog.None ?
+                    .78f + .22f * Mathf.Cos(Time.unscaledTime * 5f) : 1f;
+            if (nextInvitationExpiry > 0 && FindPlayersDirectory.Now > nextInvitationExpiry)
+            {
+                nextInvitationExpiry = 0;
+                dirty = true;
             }
             if (findMode == 2) SetFindAvailable(FindLobbyAvailability);
 #if OPENZ_EOS
@@ -420,6 +466,13 @@ namespace OpenZ.Multiplayer
             {
                 findHandoff = false;
                 if (R.IsHost && !findHostByLink) findHostLink = R.OnlineMode ? R.OnlineRoom : R.Invitation("127.0.0.1", R.TcpPort);
+                if (R.IsHost && queuedLobbyInvites != null)
+                {
+                    onlineInviteShown = true;
+                    var targets = queuedLobbyInvites;
+                    queuedLobbyInvites = null;
+                    SendLobbyInvites(targets);
+                }
                 findHostByLink = false;
                 bool hadGame = findPausedGame;
                 RestoreFindGame();
@@ -427,6 +480,7 @@ namespace OpenZ.Multiplayer
                 RefreshFindDirectory();
             }
             if (findHostLink != null && !R.Connected) { findHostLink = null; RefreshFindDirectory(); }
+            if (findToast == 3 && findCounts[3] == 0) findToast = -1;
             if (findToast >= 0 && now >= findToastEnd) { findToast = -1; findStatusKey = -1; }
             if (FindTracksAlerts && !FindStatusBlocked && page == Page.Entry && FindPvPAnchor() &&
                 findToast < 0 && findNotices.Count > 0 && now >= findNextToast)
@@ -435,7 +489,7 @@ namespace OpenZ.Multiplayer
                 findNotices.RemoveAt(0);
                 if (findCounts[next] > 0)
                 {
-                    findToast = next; findToastEnd = now + 5; findNextToast = now + 12; findStatusKey = -1;
+                    findToast = next; findToastEnd = now + (next == 3 ? 15 : 5); findNextToast = now + 12; findStatusKey = -1;
                 }
             }
         }
@@ -476,6 +530,7 @@ namespace OpenZ.Multiplayer
 
         void ReleaseFindRoomInvitations()
         {
+            queuedLobbyInvites = null;
             bool hosting = findHostLink != null || findHandoff && R.IsHost && !findHostByLink;
             string host = findJoinedHost;
             findJoinedHost = null;
@@ -516,8 +571,21 @@ namespace OpenZ.Multiplayer
         void InviteFindSelected()
         {
             if (R.InMatch) return;
+            if (!LobbyInvitePickerOpen)
+            {
+                StartFindMatch(false, findSelected.ToArray());
+                return;
+            }
+            SendLobbyInvites(findSelected.ToArray());
+        }
+
+        void SendLobbyInvites(string[] selected)
+        {
+            var lobby = CurrentFindGame();
+            if (lobby == null || lobby.playing) { findBanner = "Wait for the lobby to connect."; dirty = true; return; }
+            lobby.guests.Clear();
+            lobby.settings = null;
             string batch = Guid.NewGuid().ToString("N");
-            var selected = findSelected.ToArray();
             UpdateFindDirectory(state =>
             {
                 var reserved = FindReservedGuests(state);
@@ -525,40 +593,62 @@ namespace OpenZ.Multiplayer
                 foreach (string target in selected.Where(target => target != findId && state.players.Exists(player => player.id == target && player.CanInvite &&
                     player.compatibility == findCompatibility) &&
                     !reserved.Contains(target)).Take(Math.Max(0, room)))
-                    state.invitations.Add(new FindInvitation { id = Guid.NewGuid().ToString("N"), from = findId, to = target, batch = batch, until = FindPlayersDirectory.Expires(10) });
+                    state.invitations.Add(new FindInvitation { id = Guid.NewGuid().ToString("N"), from = findId, to = target, batch = batch, lobby = lobby, until = FindPlayersDirectory.Expires(10) });
             });
-            findBatch = batch;
-            findSelected.Clear();
+            var sent = findState.invitations.Where(i => i.from == findId && i.batch == batch).ToArray();
+            foreach (var invitation in sent) findSelected.Remove(invitation.to);
+            if (sent.Length == selected.Length)
+            {
+                onlineRosterPosition = 1;
+                if (LobbyInvitePickerOpen) OpenOnlinePopup(OnlinePopup.None);
+            }
+            else
+            {
+                findBanner = $"Sent {sent.Length} of {selected.Length} invitations. Check player availability.";
+                if (OnlineRoomPage) OpenOnlinePopup(OnlinePopup.InvitePlayers);
+            }
             dirty = true;
         }
 
         void RespondToFindInvitation(bool accept)
         {
-            if (R.InMatch) return;
+            if (R.InMatch || R.Connected || R.Connecting) return;
             UpdateFindDirectory(state =>
             {
-                var invitation = state.invitations.FirstOrDefault(i => i.id == findIncoming && i.to == findId && i.response == 0);
+                var invitation = state.invitations.FirstOrDefault(i => i.id == findIncoming && i.to == findId &&
+                    i.response == 0 && i.until >= FindPlayersDirectory.Now);
                 if (invitation == null || !state.Compatible(invitation.from, findCompatibility)) return;
-                if (accept && state.Accepted(findId).Any()) return;
                 invitation.response = accept ? 1 : -1;
             });
             findDialog = FindDialog.None;
             dirty = true;
+            if (!accept) return;
+            var accepted = findState.Accepted(findId).FirstOrDefault(i => i.id == findIncoming && i.to == findId);
+            if (accepted == null) { findBanner ??= "Invitation expired or unavailable."; return; }
+            JoinInvitedLobby(accepted);
         }
 
-        void OpenFindChat(string target, string group = null)
+        void JoinInvitedLobby(FindInvitation invitation)
         {
-            if (findChatTarget == target && findChatGroup == group) return;
+            var game = FindVisibleGames.FirstOrDefault(g => g.host == invitation.from &&
+                (invitation.lobby == null || g.invitation == invitation.lobby.invitation)) ?? invitation.lobby;
+            if (game == null) { findBanner = "Waiting for lobby details. Use Retry Join in Lobbies."; return; }
+            if (game.playing || game.connected >= 8) { findBanner = "This lobby is full or the match has started."; return; }
+            JoinFindGame(game, invited:true);
+        }
+
+        void OpenFindChat(string target)
+        {
+            if (findChatTarget == target) return;
             findChatTarget = target;
-            findChatGroup = group;
             findChatDraft = "";
             dirty = true;
         }
 
         void MarkFindChatRead()
         {
-            if (findDialog != FindDialog.None || findChatGroup != null) return;
-            bool Unread(FindMessage m) => !m.read && m.to == findId && m.Visible(findId, findChatTarget, null);
+            if (findDialog != FindDialog.None) return;
+            bool Unread(FindMessage m) => !m.read && m.to == findId && m.Visible(findId, findChatTarget);
             if (!findState.messages.Any(Unread)) return;
             UpdateFindDirectory(state =>
             {
@@ -568,7 +658,7 @@ namespace OpenZ.Multiplayer
 
         void SendFindMessage()
         {
-            if (R.InMatch || findChatTarget == null && findChatGroup == null || FindOnlineConfigured && !findAvailable) return;
+            if (R.InMatch || findChatTarget == null || FindOnlineConfigured && !findAvailable) return;
             string text = FindPlayersText.Clean(findChatDraft, 160);
             if (text.Length == 0) return;
             string id = Guid.NewGuid().ToString("N");
@@ -576,20 +666,9 @@ namespace OpenZ.Multiplayer
             {
                 var message = new FindMessage { id = id, from = findId, senderName = name, text = text,
                     until = FindPlayersDirectory.Expires(30) };
-                if (findChatGroup != null)
-                {
-                    if (FindGroupLeader(state) != findChatGroup) return;
-                    message.group = findChatGroup;
-                    message.audience = FindGroup(state).Where(peer => peer != findId &&
-                        !state.players.Any(p => p.id == peer && p.InMatch)).ToArray();
-                    if (message.audience.Length == 0) return;
-                }
-                else
-                {
-                    if (!state.Compatible(findChatTarget, findCompatibility) || FindChatTargetBusy(state)) return;
-                    message.to = findChatTarget;
-                    message.recipientName = FindName(findChatTarget);
-                }
+                if (!state.Compatible(findChatTarget, findCompatibility) || FindChatTargetBusy(state)) return;
+                message.to = findChatTarget;
+                message.recipientName = FindName(findChatTarget);
                 state.messages.Add(message);
                 if (state.messages.Count > 250) state.messages.RemoveAt(0);
             });
@@ -608,26 +687,25 @@ namespace OpenZ.Multiplayer
             dirty = true;
         }
 
-        void StartFindMatch(bool isPublic)
+        void StartFindMatch(bool isPublic, string[] invitees = null)
         {
-            if (FindOnlineConfigured && !isPublic && FindGroupLeader() != findId) return;
             findPublicHost = isPublic;
             ConfirmFindMatch(() =>
             {
+                queuedLobbyInvites = invitees;
                 findHandoff = true;
                 if (FindOnlineConfigured)
                 {
                     R.ConnectOnline(name, true, "", skirmish: true, privateAdmission: !isPublic);
-                    R.AllowFindPlayersLiveObservers = PlayerPrefs.GetInt(FindPlayersGhostsPreference, 0) != 0;
                 }
                 else R.Host(name, 0, loopbackOnly: true);
             });
         }
 
-        void JoinFindGame(FindGame game)
+        void JoinFindGame(FindGame game, bool invited = false)
         {
-            if (game == null || FindOpenSeats(game) == 0 && !CanWatchFindGame(game)) return;
-            ConfirmFindMatch(() =>
+            if (game == null || !invited && FindOpenSeats(game) == 0 && !CanWatchFindGame(game)) return;
+            void Connect()
             {
 #if OPENZ_EOS
                 if (FindOnlineConfigured && !game.isPublic)
@@ -640,7 +718,9 @@ namespace OpenZ.Multiplayer
                 findJoinedHost = game.host;
                 if (FindOnlineConfigured) R.ConnectOnline(name, false, game.invitation);
                 else R.Join(name, game.invitation);
-            });
+            }
+            if (invited && !R.InMatch && !R.Connected && !R.Connecting) Connect();
+            else ConfirmFindMatch(Connect);
         }
 
         void HostFindGameByLink()

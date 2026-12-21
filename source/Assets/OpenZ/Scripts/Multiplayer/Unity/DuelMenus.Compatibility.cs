@@ -31,7 +31,6 @@ namespace OpenZ.Multiplayer
             if (text == null) return false;
             bool warning = blocked.Length > 0 || missingMap || downloading || checking || changes.Length > 0;
             Label(root, text, 291, 998, 625, 18, warning ? (Color)OzUi.Amber : OzUi.Go);
-            Button(root, "DETAILS", 930, 998, 158, () => OpenOnlinePopup(OnlinePopup.Compatibility), height: 36);
             return true;
         }
 
@@ -49,20 +48,23 @@ namespace OpenZ.Multiplayer
             return changes.ToArray();
         }
 
-        void DrawRoomCompatibility(OnlinePerson[] people)
+        void DrawRoomVersions(OnlinePerson[] people)
         {
             var view = R.LobbyCompatibility;
-            if (view == null) return;
-            var panel = OnlineDialog("MATCH COMPATIBILITY", 465, 220, 990, 610);
-            var changes = CompatibilityChanges(view);
-            bool blocked = view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Update || player.Issue == RoomCompatibilityIssue.Map);
-            Label(panel, blocked ? "Resolve the marked players to launch this match." : changes.Length > 0 ? "Match adjustments" :
+            var panel = OnlineDialog("GAME VERSIONS & MATCH COMPATIBILITY",230,214,1460,652);
+            var changes = view == null ? Array.Empty<string>() : CompatibilityChanges(view);
+            bool blocked = view != null && view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Update || player.Issue == RoomCompatibilityIssue.Map);
+            Label(panel,"PLAYER",28,194,365,16,OzUi.Muted);
+            Label(panel,"VERSION",418,194,158,16,OzUi.Muted);
+            Label(panel,"VS YOUR GAME",592,194,170,16,OzUi.Muted);
+            Label(panel,"MATCH STATUS",780,194,280,16,OzUi.Muted);
+            Label(panel, view == null ? "Checking player versions and match compatibility..." : blocked ? "Resolve the marked players to launch this match." : changes.Length > 0 ? "Match adjustments" :
                 "Players can use the same match settings.", 28, 62, 920, 22, blocked ? OzUi.Amber : OzUi.Ink);
             for (int i = 0; i < changes.Length; i++) Label(panel, changes[i], 28, 96 + i * 27, 920, 17, OzUi.Amber);
-            int y = 116 + changes.Length * 27;
+            int y = 230;
             foreach (var person in people)
             {
-                var issue = PlayerCompatibility(view, person);
+                var issue = view == null ? RoomCompatibilityIssue.Checking : PlayerCompatibility(view, person);
                 string text = issue switch
                 {
                     RoomCompatibilityIssue.Update => "Compatible build required",
@@ -71,19 +73,21 @@ namespace OpenZ.Multiplayer
                     RoomCompatibilityIssue.Checking => "Checking compatibility",
                     _ => "Compatible"
                 };
-                Label(panel, person.Name, 28, y, 275, 17, OzUi.Ink);
-                Label(panel, text, 316, y, 285, 17, issue == RoomCompatibilityIssue.None ? (Color)OzUi.Go : OzUi.Amber);
+                ClipReplayText(Label(panel, person.Name + (person.Host ? " / HOST" : ""), 28, y, 370, 17, OzUi.Ink));
+                Label(panel,R.RoomPresence(R.RoomPresenceId(person.Id))?.Version ?? "Unknown",418,y,160,17,OzUi.Ink);
+                string comparison = VersionStatus(person.Id);
+                Label(panel,comparison,592,y,165,17,comparison == "Match" ? OzUi.Go : OzUi.Amber);
+                Label(panel, text, 780, y, 285, 17, issue == RoomCompatibilityIssue.None ? (Color)OzUi.Go : OzUi.Amber);
                 if (R.IsHost && !person.Host && (issue == RoomCompatibilityIssue.Update || issue == RoomCompatibilityIssue.Map))
                 {
                     string id = person.Id, name = person.Name;
-                    Button(panel, "KICK AND RECOMMEND UPDATE", 625, y - 6, 330, () => OzConfirm.Ask("KICK THIS PLAYER?",
+                    Button(panel, "KICK AND RECOMMEND UPDATE", 1080, y - 6, 354, () => OzConfirm.Ask("KICK THIS PLAYER?",
                         name + " will get a link to the latest release.", () => R.RemoveIncompatibleRoomPlayer(id), null, canvas.sortingOrder + 1), height: 33);
                 }
                 y += 42;
             }
-            Button(panel, "GAME VERSIONS", 28, 550, 213, () => OpenOnlinePopup(OnlinePopup.Versions), height: 36);
-            if (R.IsHost && view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Map))
-                Button(panel, "CHOOSE ANOTHER MAP", 255, 550, 260, () => OpenOnlinePopup(OnlinePopup.Maps), height: 36);
+            if (R.IsHost && view != null && view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Map))
+                Button(panel, "CHOOSE ANOTHER MAP", 28, 582, 280, () => OpenOnlinePopup(OnlinePopup.Maps), height: 36);
         }
 
         void DrawAutomaticUpdatePrompt()

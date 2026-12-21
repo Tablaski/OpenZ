@@ -289,6 +289,8 @@ MonoBehaviour:
     prefab: {fileID: 167864424240085952, guid: 8cdf53c82bd7e8a4b80579d5e6644e1f, type: 3}
   - name: bs01_laser
     prefab: {fileID: 7114273672693272970, guid: b6cd6fc5c95711c43a2e20d961f175a3, type: 3}
+  - name: bs01_electrobot
+    prefab: {fileID: 7114273672693272970, guid: 79d50ec6dc6e8a04abb69ba4debec92d, type: 3}
   - name: bridge_desert_intact
     prefab: {fileID: 1668450080880143815, guid: a62587cd6cb2dc9429791038cc23f499, type: 3}
   - name: bridge_desert_destroyed

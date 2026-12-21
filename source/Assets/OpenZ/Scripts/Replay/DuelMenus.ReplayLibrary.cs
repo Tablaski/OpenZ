@@ -53,13 +53,45 @@ namespace OpenZ.Multiplayer
 
         bool openingReplay;
 
+        Image analysisLoadFill;
+
         void BuildReplayLoading()
         {
-            var background = Hud.Img(overlayRoot,"Loading replay",new Color32(18,28,37,255));
+            analysisLoadFill = null;
+            var header = openingReplay ? replaySelected?.Header : null;
+            string world = header != null ? OzAiMapCatalog.FindSkirmishMap(header.MapId)?.World : matchAnalysis?.Map?.planet;
+            string name = header?.MapName ?? matchAnalysis?.Info.map;
+            var art = string.IsNullOrEmpty(world) ? null : Resources.Load<Texture2D>("OpenZ/AiMaps/Loading/" + world);
+            var background = Hud.Img(overlayRoot, "Loading replay", OzUi.GM950);
             background.rectTransform.Fill();
+            background.rectTransform.SetAsFirstSibling();
             background.raycastTarget = true;
-            Hud.Label(background.transform,"Progress",openingReplay ? "Loading replay..." :
-                overviewWork != null ? "Building 3D map..." : "Reading recording...",26,OzUi.Amber).FillParent(OzH.C,0,0,0,0);
+            if (art)
+            {
+                var planet = Hud.Node("Planet", background.transform).gameObject.AddComponent<RawImage>();
+                planet.texture = art;
+                planet.rectTransform.Fill();
+                planet.raycastTarget = false;
+                var size = overlayRoot.rect.size;
+                planet.uvRect = OzLevelPreview.Cover((float)art.width / art.height, size.x / Mathf.Max(1, size.y));
+                var shade = Hud.Img(background.transform, "Planet shade", new Color(0, 0, 0, .32f));
+                shade.rectTransform.Fill();
+            }
+            float x = OzMenuLayout.LoadX, width = OzMenuLayout.LoadW;
+            Hud.Label(root, "Mode", openingReplay ? "REPLAY" : "GAME ANALYSIS", 20, OzUi.Amber, .15f)
+                .At(x, OzMenuLayout.LoadTop);
+            Hud.Label(root, "Map", string.IsNullOrEmpty(name) ? "OPENZ-VK" : name.ToUpperInvariant(), 84, OzUi.Ink)
+                .At(x, OzMenuLayout.LoadWordY + 13, width: 1410);
+            if (!string.IsNullOrEmpty(world))
+                Label(root, world.ToUpperInvariant() + " PLANET", x, OzMenuLayout.LoadGoalY, width, 19, OzUi.Ink);
+            Label(root, openingReplay ? "Loading replay..." : overviewWork != null ? "Building 3D map..." :
+                "Reading recording...", x, OzMenuLayout.LoadMeterY, width, 20, OzUi.Ink);
+            if (overviewWork == null) return;
+            var track = new OzRect(x, OzMenuLayout.LoadBarY + 4, width, OzMenuLayout.LoadBarH);
+            Hud.Img(root, "Loading track", OzUi.GM700).rectTransform.Place(track);
+            analysisLoadFill = OzKit.FillBar(root, "Loading fill", "amber");
+            analysisLoadFill.rectTransform.Place(track);
+            analysisLoadFill.fillAmount = overview?.ConversionProgress ?? 0;
         }
 
         void BuildReplayLibrary()

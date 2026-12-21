@@ -12,6 +12,7 @@ namespace OpenZ.Multiplayer
         [Serializable] internal sealed class GhostFrame
         {
             public int Seat, Revision, Factory, Portrait;
+            public int ProductionControl;
             public float X, Y, Z, FocusX, FocusZ, Height, Pitch, Yaw, Roll, Fov, MouseX, MouseY, OrderX, OrderY, OrderZ;
             public float BoxX, BoxY, OrderAge, ProductionX, ProductionY;
             public bool HasMouse, Box, PointerOverUi, ShowRoute, Queueing, AnchorProduction, FactoryList, ProductionRight, TilePressed;
@@ -265,6 +266,7 @@ namespace OpenZ.Multiplayer
                 MouseX = GhostX(mouse.x), MouseY = GhostY(mouse.y), Box = box, BoxX = GhostX(boxStart.x), BoxY = GhostY(boxStart.y),
                 PointerOverUi = hud && hud.PointerOverUi, Cursor = hud?.Cursors?.Current, OrderMark = hud?.Cursors?.OrderMark,
                 AnchorProduction = production && production.anchorToBuilding, ProductionTile = production?.GhostHoveredTile,
+                ProductionControl = production ? production.GhostProductionControl : 0,
                 ProductionX = productionPosition.x, ProductionY = productionPosition.y,
                 ProductionRight = production && production.GhostWindowRight, TilePressed = production && production.GhostTilePressed,
                 FactoryList = hud && hud.GhostFactoryListOpen,

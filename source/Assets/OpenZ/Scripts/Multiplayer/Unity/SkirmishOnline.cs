@@ -120,9 +120,25 @@ namespace OpenZ.Multiplayer
             }
         }
 
+        SkirmishSignal.Member[] bans = Array.Empty<SkirmishSignal.Member>();
+        internal SkirmishSignal.Member[] Bans => Volatile.Read(ref bans);
+
+        internal void Unban(int id)
+        {
+            if (!IsHost || !Bans.Any(entry => entry.id == id)) return;
+            if (IsTcp) { UnbanTcp(id); return; }
+            _ = Write(new SkirmishSignal { type = "unban", id = id, epoch = Epoch })
+                .ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
+        }
+
         async Task Process(SkirmishSignal signal)
         {
             if (signal.type == "closed") throw new IOException(signal.note?.Replace('<', '‹').Replace('>', '›') ?? "The host left the lobby.");
+            if (IsHost && signal.type == "bans")
+            {
+                Volatile.Write(ref bans, signal.players ?? Array.Empty<SkirmishSignal.Member>());
+                return;
+            }
             if (signal.type == "roster")
             {
                 if (signal.epoch < epoch || signal.players == null || signal.players.Length > 8) return;

@@ -53,18 +53,18 @@ namespace OpenZ
 
         public string[] Chips(OzLevelDef d) => !Ok ? d.FallbackChips : new[] { $"{Zones} ZONES", $"{Flags} FLAGS", $"{Forts} FORTS", $"{Width}×{Height} TILES" };
 
-        public static OzLevelInfo Load(string level, bool fixedTeamColors = false, int target = 1080)
+        public static OzLevelInfo Load(string level, bool fixedTeamColors = false, int target = 1080, bool tactical = false)
         {
             var info = new OzLevelInfo();
             try
             {
-                if (Experimental.OzPortfolioKit.LoadCatalogMap(level,info,target)) return info;
+                if (!tactical && Experimental.OzPortfolioKit.LoadCatalogMap(level,info,target)) return info;
                 var st = Resources.Load<TextAsset>("OpenZ/default_settings");
                 var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
                 var portfolio = OzPortfolioLibrary.Find(level);
                 if (st == null || map == null && portfolio == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
-                var grid = portfolio == null ? ZMapData.FromJson(map.text) : portfolio.MatchGrid();
-                info.Mini = Experimental.OzPortfolioKit.CachedImage(grid,target <= 640 ? ".small.jpg" : ".jpg");
+                var grid = portfolio == null ? ZMapData.FromJson(map.text) : Experimental.OzPortfolioKit.PreviewGrid(portfolio);
+                if (!tactical) info.Mini = Experimental.OzPortfolioKit.CachedImage(grid,target <= 640 ? ".small.jpg" : ".jpg");
                 if (info.Mini)
                 {
                     info.Width = grid.width;

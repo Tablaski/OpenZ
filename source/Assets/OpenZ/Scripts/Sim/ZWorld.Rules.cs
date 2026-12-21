@@ -346,13 +346,21 @@ namespace OpenZ.Sim
             ? !Objects.Any(o => o.IsFort && o.Owner == team && !o.Destroyed)
             : (skirmishEliminated & (1 << (int)team)) != 0);
 
+        Team surrenderingTeam;
+
+        void SurrenderFort(ZObject fort)
+        {
+            surrenderingTeam = fort.Owner;
+            try { fort.SetHealth(0); UpdateObjectHealth(fort); }
+            finally { surrenderingTeam = Team.Neutral; }
+        }
+
         public bool SurrenderSkirmish(Team team)
         {
             if (!Map.skirmish || GameOver || team == Team.Neutral || SkirmishEliminated(team)) return false;
             var fort = Objects.FirstOrDefault(o => o.IsFort && o.Owner == team && !o.Destroyed);
             if (fort == null) return false;
-            fort.SetHealth(0);
-            UpdateObjectHealth(fort);
+            SurrenderFort(fort);
             if (HasIndividualDefeatSequence || LocalSkirmishDefeat || MultiplayerHumansEliminated) CheckEndGame();
             return true;
         }
@@ -503,12 +511,16 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ commands (zserver_events.cpp: START/STOP/QUEUE/CANCEL/PLACE)
         static bool Owns(Team team, ZObject b) => b != null && team != Team.Neutral && b.Owner == team && b.Kind == ZKind.Building;
 
+        internal readonly int[] CancelledBuilds = new int[9];
+
         public bool StartBuilding(Team team, ZObject b, string unit)
         {
             // OpenZ duel command: Build
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.Build, Unit = unit });
             if (!Owns(team, b)) return false;
+            bool replacing = b.Building && !b.Destroyed;
             bool ok = b.SetBuildingProduction(unit);
+            if (ok && replacing) CancelledBuilds[(int)team]++;
             if (ok) { b.AiHelpFactoryFor = Team.Neutral; Emit(ZEventType.ProductionChanged, b); }
             return ok;
         }
@@ -517,6 +529,7 @@ namespace OpenZ.Sim
             // OpenZ duel command: StopBuild
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = clearQueue ? DuelOrderKind.StopBuild : DuelOrderKind.StopBuildKeepQueue });
             if (!Owns(team, b)) return false;
+            if (b.Building && !b.Destroyed) CancelledBuilds[(int)team]++;
             b.StopBuildingProduction(clearQueue); b.AiHelpFactoryFor = Team.Neutral; Emit(ZEventType.ProductionChanged, b); return true;
         }
         public bool RestartBuilding(Team team, ZObject b, string unit)

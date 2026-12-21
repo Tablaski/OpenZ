@@ -148,9 +148,26 @@ export class SkirmishRoom {
       await this.ctx.storage.put("room", room);
       return;
     }
+    const sendBans = () => this.send(socket, { type: "bans", players: (room.banEntries ?? []).map(({ id, name }) => ({ id, name })) });
+    if (data.type === "unban" && state.id === 1 && Number.isInteger(data.id) && data.id > 1) {
+      const entry = room.banEntries?.find(item => item.id === data.id);
+      if (entry) {
+        room.banEntries = room.banEntries.filter(item => item.id !== data.id);
+        for (const [key, list] of [["peer", "bannedPeers"], ["network", "bans"]]) {
+          if (entry[key] && !room.banEntries.some(item => item[key] === entry[key]))
+            room[list] = (room[list] ?? []).filter(value => value !== entry[key]);
+        }
+        await this.ctx.storage.put("room", room);
+      }
+      sendBans();
+      return;
+    }
     if (data.type === "moderate" && state.id === 1 && Number.isInteger(data.id) && data.id > 1) {
       const target = room.players.find(player => player.id === data.id);
       if (!target) return;
+      if (data.ban === true && (target.peer || target.network)) {
+        (room.banEntries ??= []).push({ id: target.id, name: target.name, peer: target.peer, network: target.network });
+      }
       if (data.ban === true && target.peer) {
         room.bannedPeers = [...new Set([...(room.bannedPeers ?? []), target.peer])];
         room.admissions = room.admissions.filter(entry => entry.peer !== target.peer);
@@ -170,6 +187,7 @@ export class SkirmishRoom {
         try { peer.close(1008, reason); } catch { /* The endpoint may have just closed. */ }
       }
       await this.updateAfterDeparture(room, target);
+      if (data.ban === true) sendBans();
       return;
     }
     if (data.epoch !== room.epoch) return;

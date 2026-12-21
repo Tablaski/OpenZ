@@ -86,13 +86,6 @@ namespace OpenZ.Multiplayer
             PublishRoom();
         }
 
-        internal void SetRoomClosed(int seat, bool value)
-        {
-            if (room == null || room.Launched) return;
-            room.SetClosed(RoomHostId, seat, value);
-            PublishRoom();
-        }
-
         internal void SwapRoomStartingSides()
         {
             if (room == null || room.Launched) return;
@@ -181,6 +174,7 @@ namespace OpenZ.Multiplayer
 
         void CreateSkirmishRoom(string name)
         {
+            AllowFindPlayersLiveObservers = OnlineMode && PlayerPrefs.GetInt(DuelMenus.FindPlayersGhostsPreference, 0) != 0;
             room = new MultiplayerRoom(RoomHostId, name, OzAiMapCatalog.ThreePlayerSkirmish.Id);
             var rules = room.Rules;
             rules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.HostedMoveSpeed1996Key, 1) == 0;
@@ -200,6 +194,7 @@ namespace OpenZ.Multiplayer
 
         void PublishRoom()
         {
+            if (!room.Launched) FillRoomBots();
             RefreshRoomCompatibility();
             foreach (var pair in roomLinks) pair.Value.Publish(CompatibilityForGuest(pair.Key), RoomModerationActive);
             PublishRoomChanges();
@@ -228,15 +223,11 @@ namespace OpenZ.Multiplayer
             (!map.IsOfficial || OzAiMapCatalog.IsPreferredOfficialSelection(map.Id)) &&
             SceneUtility.GetBuildIndexByScenePath(map.ScenePath) >= 0 && Resources.Load<TextAsset>("OpenZ/Maps/" + map.Id + "_grid");
 
-        internal void SetRoomBot(int seat, ZBotDifficulty? difficulty)
+        internal void SetRoomBot(int seat, ZBotDifficulty difficulty)
         {
-            if (room == null) return;
-            if (difficulty.HasValue)
-            {
-                int alliance = room.Bots.Where(bot => bot.Position == seat).Select(bot => bot.Alliance).DefaultIfEmpty(seat).Single();
-                room.SetBot(RoomHostId, seat, alliance, difficulty.Value);
-            }
-            else room.RemoveBot(RoomHostId, seat);
+            if (room == null || room.Launched || RoomHostReady || room.ClosedPositions.Contains(seat)) return;
+            int alliance = room.Bots.Where(bot => bot.Position == seat).Select(bot => bot.Alliance).DefaultIfEmpty(seat).Single();
+            room.SetBot(RoomHostId, seat, alliance, difficulty);
             PublishRoom();
         }
 
@@ -831,6 +822,8 @@ namespace OpenZ.Multiplayer
             // World creation precedes the load barrier. Only the host configures the bots.
             if (IsHost)
             {
+                // FortGunView binds before the host reaches the room load barrier.
+                world.ApplyFortDefense(RoomRules.OpenZFortDefense);
                 world.ClassicMissileLauncher = RoomRules.ClassicMissileLauncher;
                 world.UseHeavy1996 = RoomRules.UseHeavy1996 && RoomRules.Allows(DuelUnitRoster.Heavy);
                 return;
@@ -882,11 +875,7 @@ namespace OpenZ.Multiplayer
                 Game.PauseSkirmishPlanning(true);
             }
             Playing = true;
-            if (RoomObserver)
-            {
-                var target = GhostTargets.FirstOrDefault(member => member.Host) ?? GhostTargets.FirstOrDefault();
-                if (target != null) FollowGhostTarget(target.Position);
-            }
+            if (RoomObserver) SetGhostCameraMode(false);
             Menus.CloseOverlay();
             BeginPerformance();
             roomStateArrival = roomStateJitter = 0;

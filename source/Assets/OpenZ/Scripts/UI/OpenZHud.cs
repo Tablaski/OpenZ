@@ -705,7 +705,7 @@ namespace OpenZ
 
         void BuildTopBar()
         {
-            if (W.Map.skirmish) { BuildSkirmishTopBar(); return; }
+            if (W.Map.skirmish || Multiplayer.DuelRuntime.Active) { BuildSkirmishTopBar(); return; }
             top = Hud.Node("TopStrip", Root).Place(OzHudLayout.At(OzPanel.Status, OzLayout.TopStrip));
             AddBlocker(top);
             if (OzKit.GetSprite("Panels/topbar") != null)
@@ -769,7 +769,7 @@ namespace OpenZ
 
         void RefreshTopBar()
         {
-            if (W.Map.skirmish) { RefreshSkirmishTopBar(); return; }
+            if (skirmishUnitRow) { RefreshSkirmishTopBar(); return; }
             float now = OzMotion.Now;
             if (now >= nextTop)
             {

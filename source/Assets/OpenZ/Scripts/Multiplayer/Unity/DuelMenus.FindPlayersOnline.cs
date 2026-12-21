@@ -55,7 +55,6 @@ namespace OpenZ.Multiplayer
         FindPlayersEosPresence findOnlinePresence;
         FindPlayersEosMessages findOnlineMessages;
         readonly Dictionary<string, long> findPrivateUpdates = new();
-        readonly Dictionary<string, string[]> findRemoteGroups = new();
         readonly Dictionary<string, (double start, int count)> findPacketLimits = new();
         readonly Dictionary<string, (string id, double start, bool warmed)> findProbes = new();
         readonly Dictionary<string, (int ms, double expires)> findLatency = new();
@@ -67,8 +66,9 @@ namespace OpenZ.Multiplayer
         (string host, string room, string id, string proof, double expires) findAdmission;
         double findNextOnlineTick, findNextSearch, findProbeFastUntil, findNextIncomingProbeBurst;
         double findNextPresenceRequest;
-        string findPublished, findPresenceRequestSignature, findPrivatePublished, findGroupPublished;
-        bool findOnlineRefreshing, findOnlineDirty;
+        string publishedLobby;
+        string findPublished, findPresenceRequestSignature, findPrivatePublished;
+        bool findOnlineRefreshing, findOnlineDirty, findSearchPending;
 
         void TickFindOnline()
         {
@@ -131,7 +131,6 @@ namespace OpenZ.Multiplayer
             findOnlineDirty = false;
             var self = CurrentFindPlayer();
             var game = CurrentFindGame();
-            PublishFindGroup();
             PublishPrivateGame(game);
             if (game?.isPublic != true) game = null;
             if (game != null) game.guests.Clear();
@@ -150,6 +149,8 @@ namespace OpenZ.Multiplayer
                     findOnlineRefreshing = false;
                     if (result == Result.Success)
                     {
+                        publishedLobby = game?.invitation;
+                        if (onlinePopup == OnlinePopup.InvitationLink) dirty = true;
                         findPublished = signature;
                         findNextPresenceRequest = signature.Length == 0 ? 0 : Time.realtimeSinceStartupAsDouble + FindPresenceRefreshSeconds;
                     }
@@ -163,12 +164,17 @@ namespace OpenZ.Multiplayer
                 if (signature.Length == 0) findOnlinePresence.Withdraw(Published);
                 else findOnlinePresence.Publish(self, game, Published);
             }
-            if (!searching || now < findNextSearch) return;
+            if (!searching || findSearchPending) return;
+            if (now < findNextSearch) { findNextRefresh = findNextSearch; return; }
+            findSearchPending = true;
             findNextSearch = now + 30;
+            findNextRefresh = findNextSearch;
             var searchConnection = findOnline;
             findOnlinePresence.Search(findCompatibility, (result, state) =>
             {
                 if (findOnline != searchConnection) return;
+                findSearchPending = false;
+                if (findNextSearch == 0) { findOnlineDirty = true; return; }
                 if (result != Result.Success)
                 {
                     ReportFindOnline("Find Players could not refresh (" + result + ").");
@@ -238,25 +244,18 @@ namespace OpenZ.Multiplayer
                 if (exists && response == invitation.response) continue;
                 string peer = invitation.from == findId ? invitation.to : invitation.from;
                 bool withdrawal = exists && invitation.response == -1 && (response == 1 || invitation.from == findId);
-                if (withdrawal && invitation.to == findId) ForgetFindGroup(peer);
+                if (withdrawal && invitation.to == findId) ForgetPrivateLobby(peer);
                 bool sent = exists
                     ? SendFindOnline(peer, FindPacket("response", invitation.id, response: invitation.response), report: !withdrawal)
-                    : SendFindOnline(invitation.to, FindPacket("invite", invitation.id, invitation.batch));
+                    : SendFindOnline(invitation.to, FindPacket("invite", invitation.id, invitation.batch, JsonUtility.ToJson(invitation.lobby)));
                 if (sent || withdrawal) continue;
                 if (exists) invitation.response = response;
                 else findState.invitations.Remove(invitation);
             }
             foreach (var message in findState.messages.Where(message => !oldMessages.Contains(message.id)).ToArray())
             {
-                if (message.group == null)
-                {
-                    if (!SendFindOnline(message.to, FindPacket("message", message.id, text: message.text))) findState.messages.Remove(message);
-                    continue;
-                }
-                var packet = FindPacket("group-message", message.id, message.group, message.text);
-                bool sent = false;
-                foreach (string peer in message.audience) sent |= SendFindOnline(peer, packet);
-                if (!sent) findState.messages.Remove(message);
+                if (!SendFindOnline(message.to, FindPacket("message", message.id, text: message.text)))
+                    findState.messages.Remove(message);
             }
             findOnlineDirty = true;
             ApplyFindDirectory(findState, notify, findState);
@@ -264,7 +263,7 @@ namespace OpenZ.Multiplayer
 
         bool SendFindOnline(string target, FindPlayersPacket packet, bool report = true)
         {
-            if ((packet.type is "invite" or "message" or "group-message") &&
+            if ((packet.type is "invite" or "message") &&
                 (R.InMatch || findState.players.Any(player => player.id == target && player.InMatch))) return false;
             var result = findOnlineMessages.Send(target, packet);
             if (result == Result.Success) return true;
@@ -274,7 +273,7 @@ namespace OpenZ.Multiplayer
 
         void ReceiveFindOnline(string sender, FindPlayersPacket packet)
         {
-            if (packet.compatibility != findCompatibility || R.InMatch && (packet.type is "invite" or "message" or "group-message")) return;
+            if (packet.compatibility != findCompatibility || R.InMatch && (packet.type is "invite" or "message")) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (!findPacketLimits.TryGetValue(sender, out var rate) || now - rate.start >= 5) rate = (now, 0);
             if (rate.count >= 12) return;
@@ -283,19 +282,15 @@ namespace OpenZ.Multiplayer
             var invitation = findState.invitations.FirstOrDefault(entry => entry.id == packet.id);
             switch (packet.type)
             {
-                case "group-message":
                 case "message":
-                    bool collective = packet.type == "group-message";
-                    if (collective && (packet.batch != FindGroupLeader() || !FindGroup().Contains(sender))) return;
                     if (!FindTracksAlerts || !Guid.TryParseExact(packet.id, "N", out _) ||
                         findState.messages.Any(message => message.from == sender && message.id == packet.id)) return;
                     string messageText = FindPlayersText.Clean(packet.text, 160);
                     if (messageText.Length == 0) return;
                     findState.messages.Add(new FindMessage { id = packet.id, from = sender, senderName = FindName(sender), text = messageText,
-                        to = collective ? null : findId, group = collective ? packet.batch : null,
-                        read = !collective && page == Page.FindPlayers && !findGames && findDialog == FindDialog.None &&
-                            findChatGroup == null && (findChatTarget == null || findChatTarget == sender),
-                        audience = collective ? new[] { findId } : null, until = FindPlayersDirectory.Expires(30) });
+                        to = findId, read = page == Page.FindPlayers && findDialog == FindDialog.None &&
+                            (findChatTarget == null || findChatTarget == sender),
+                        until = FindPlayersDirectory.Expires(30) });
                     if (findState.messages.Count > 250) findState.messages.RemoveAt(0);
                     break;
                 case "invite":
@@ -305,8 +300,9 @@ namespace OpenZ.Multiplayer
                     // A fresh invitation from the same host also recovers a missed withdrawal.
                     var replaced = findState.invitations.Where(entry => entry.from == sender && entry.to == findId && entry.response >= 0);
                     foreach (var entry in replaced) entry.response = -1;
-                    ForgetFindGroup(sender);
+                    ForgetPrivateLobby(sender);
                     findState.invitations.Add(new FindInvitation { id = packet.id, batch = packet.batch, from = sender, to = findId,
+                        lobby = FindPlayersText.ReadGame(packet.text, sender, FindName(sender), findCompatibility),
                         until = FindPlayersDirectory.Expires(10) });
                     break;
                 case "response":
@@ -316,7 +312,8 @@ namespace OpenZ.Multiplayer
                     if (packet.response == 1 ? !fromGuest || invitation.response != 0 :
                         packet.response != -1 || !fromGuest && !fromHost) return;
                     invitation.response = packet.response;
-                    if (fromHost) ForgetFindGroup(sender);
+                    if (fromGuest && packet.response == 1) findPrivatePublished = null;
+                    if (fromHost) ForgetPrivateLobby(sender);
                     findOnlineDirty = true;
                     break;
                 case "private-game":
@@ -330,13 +327,6 @@ namespace OpenZ.Multiplayer
                         findPrivateUpdates[sender] = FindPlayersDirectory.Expires(2);
                     }
                     else findPrivateUpdates.Remove(sender);
-                    break;
-                case "group":
-                    if (!findState.Accepted(findId).Any(entry => entry.from == sender && entry.to == findId)) return;
-                    var group = (packet.text ?? "").Split(',').Where(id => id.Length == 32 && id.All(Uri.IsHexDigit))
-                        .Distinct().Take(8).ToArray();
-                    if (!group.Contains(findId) || !group.Contains(sender)) return;
-                    findRemoteGroups[sender] = group;
                     break;
                 case "admission-request":
                     _ = ApproveFindAdmission(sender, packet);
@@ -354,6 +344,8 @@ namespace OpenZ.Multiplayer
                     findProbes.Remove(sender);
                     if (!probe.warmed)
                     {
+                        if (!findLatency.TryGetValue(sender,out var last) || last.ms <= 0)
+                            findLatency[sender] = (Math.Max(1,(int)Math.Round((now-probe.start)*1000)),now+10);
                         StartFindProbe(sender, warmed: true);
                         return;
                     }
@@ -365,9 +357,8 @@ namespace OpenZ.Multiplayer
             ApplyFindDirectory(findState, true, findState);
         }
 
-        void ForgetFindGroup(string host)
+        void ForgetPrivateLobby(string host)
         {
-            findRemoteGroups.Remove(host);
             findPrivateUpdates.Remove(host);
             findState.games.RemoveAll(game => !game.isPublic && game.host == host);
             if (findAdmission.host != host) return;
@@ -427,18 +418,6 @@ namespace OpenZ.Multiplayer
             R.ConnectOnline(name, false, pending.room, admissionProof: pending.proof);
         }
 
-        void PublishFindGroup()
-        {
-            if (findOnlineMessages == null) return;
-            var guests = findState.Accepted(findId).Where(invitation => invitation.from == findId)
-                .Select(invitation => invitation.to).Distinct().Take(7).ToArray();
-            string signature = string.Join(",", guests.Prepend(findId));
-            if (signature == findGroupPublished) return;
-            bool sent = true;
-            foreach (string guest in guests) sent &= SendFindOnline(guest, FindPacket("group", text: signature), report: false);
-            if (sent) findGroupPublished = signature;
-        }
-
         void AccelerateFindProbe(double now)
         {
             // Exclude the normal background polling interval from the warmed round trip.
@@ -487,7 +466,7 @@ namespace OpenZ.Multiplayer
         void ReportFindOnline(string message)
         {
             findBanner = message;
-            if (FindDirectoryOpen) dirty = true;
+            if (FindDirectoryOpen || OnlineRoomPage) dirty = true;
         }
 
         void EndFindOnline()
@@ -501,33 +480,25 @@ namespace OpenZ.Multiplayer
             findOnline = null;
             findOnlineMessages = null;
             findOnlinePresence = null;
-            findOnlineDirty = findOnlineRefreshing = false;
+            findSearchPending = findOnlineDirty = findOnlineRefreshing = false;
             findNextSearch = findNextOnlineTick = findProbeFastUntil = findNextIncomingProbeBurst = 0;
             findNextPresenceRequest = 0;
-            findPublished = findPresenceRequestSignature = findPrivatePublished = findGroupPublished = null;
+            publishedLobby = findPublished = findPresenceRequestSignature = findPrivatePublished = null;
             findPrivateUpdates.Clear();
-            findRemoteGroups.Clear();
             findPacketLimits.Clear();
             findProbes.Clear();
             findLatency.Clear();
             findAdmission = default;
         }
 #endif
-        IEnumerable<string> FindRemoteGroup(string lead)
-        {
-#if OPENZ_EOS
-            if (findRemoteGroups.TryGetValue(lead, out var group)) return group;
-#endif
-            return Array.Empty<string>();
-        }
-
         string FindConnectionLabel(string player)
         {
 #if OPENZ_EOS
-            if (findProbes.ContainsKey(player)) return "Measuring";
-            if (findLatency.TryGetValue(player, out var reading) && reading.expires > Time.realtimeSinceStartupAsDouble)
+            bool measuring = findProbes.ContainsKey(player);
+            if (findLatency.TryGetValue(player, out var reading) && (reading.ms > 0 || reading.expires > Time.realtimeSinceStartupAsDouble))
                 return reading.ms <= 0 ? "Unavailable" : reading.ms + " ms / " +
-                    (reading.ms >= 160 ? "Poor" : reading.ms >= 95 ? "Fair" : "Good");
+                    (reading.ms >= 160 ? "Poor" : reading.ms >= 95 ? "Fair" : "Good") + (measuring ? " ..." : "");
+            if (measuring) return "Measuring";
 #endif
             return "Check ping";
         }

@@ -42,9 +42,6 @@ namespace OpenZ.Multiplayer
             foreach (var frame in data.Frames)
             {
                 if (frame.production?.Length > 0) available |= MapLayer.Production;
-                if (frame.aiGroups != null)
-                    foreach (var group in frame.aiGroups)
-                        if (group?.members?.Length > 0) available |= MapLayer.Groups;
                 foreach (var unit in frame.objects)
                 {
                     if (unit.destroyed) continue;
@@ -73,7 +70,7 @@ namespace OpenZ.Multiplayer
         internal static Color32 Team(int owner) => Teams[(uint)owner < Teams.Length ? owner : 0];
         internal static readonly Color32 Disputed = new(255,211,117,255);
         static readonly Color32 Ink = new(9,17,26,255);
-        enum Shape { Solid, Robot, Vehicle, Cannon, Building, Fort, Flag, Ring, Group, Supply }
+        enum Shape { Solid, Robot, Vehicle, Cannon, Building, Fort, Flag, Ring, Turret, Supply }
         const int Cell = 128;
         internal static Texture2D Symbols()
         {
@@ -87,14 +84,16 @@ namespace OpenZ.Multiplayer
                 bool inside = (Shape)(x / Cell) switch
                 {
                     Shape.Solid => true,
-                    Shape.Vehicle => u < 1 && v < .7f && u + v < 1.4f,
-                    Shape.Cannon => u + v < 1.1f,
+                    Shape.Robot => (dx*dx + (dy+.12f)*(dy+.12f) < .75f*.75f && dy < .58f) ||
+                        (dy >= .18f && dy < .95f && u > .34f && u < .83f && dy < 1.22f-u*.55f),
+                    Shape.Vehicle => u < .86f && v < .76f && u+v < 1.38f,
+                    Shape.Cannon => dx*dx+dy*dy < .68f*.68f || u < .16f && dy > .2f && dy < 1f,
                     Shape.Building => Mathf.Max(u,v) < .9f,
                     Shape.Fort => u < .98f && dy > -.84f && dy < (u > .54f || u < .19f ? .93f : .52f)
                         && !(u < .25f && dy < -.27f + Mathf.Sqrt(.0625f - u*u)),
                     Shape.Flag => dx > -.55f && dy < 1 && (dx < -.36f || Mathf.Abs(dy-.55f) < .45f - .31f*(dx+.4f)),
                     Shape.Ring => r > .84f && r < 1,
-                    Shape.Group => r > .86f && r < 1 && Mathf.Sin(12*Mathf.Atan2(dy,dx)) > -.3f,
+                    Shape.Turret => (u < .55f && v < .4f) || (u < .13f && dy >= .2f && dy < 1f),
                     Shape.Supply => u < 1 && v < .55f,
                     _ => r < 1
                 };
@@ -109,6 +108,7 @@ namespace OpenZ.Multiplayer
         public override Texture mainTexture => atlas;
         readonly List<(Vector2 point, Vector2 size, Color32 color, Shape shape, float angle)> marks = new();
         readonly List<(RectTransform box, OzText text)> labels = new();
+        readonly List<Image> orderIcons = new();
         readonly List<Rect> occupied = new();
         readonly List<(Rect rect,int zone)> badges = new();
         internal readonly int[] Army = new int[Teams.Length], Flags = new int[Teams.Length];
@@ -121,7 +121,6 @@ namespace OpenZ.Multiplayer
         }
 
         readonly List<(Vector2 point, int id)> targets = new();
-        readonly Dictionary<int, string> groups = new();
         readonly Dictionary<int, Vector2> points = new();
         readonly Dictionary<string, string> names = new();
         int used;
@@ -175,11 +174,50 @@ namespace OpenZ.Multiplayer
             return id;
         }
 
+        internal void SelectUnits(Rect area, DebugFrame frame, HashSet<int> selected)
+        {
+            foreach (var target in targets)
+                if (area.Contains(new Vector2(target.point.x / size.x, target.point.y / size.y)) &&
+                    Array.Exists(frame.objects, unit => unit.id == target.id && unit.mobile && !unit.destroyed))
+                    selected.Add(target.id);
+        }
+
         // Keep the text separate from the map texture. Use physical pixels for small labels,
         // with a legibility floor at 720p and less screen coverage on high DPI displays.
         readonly Dictionary<string,float> textWidths = new();
         float fontSize, pixelsPerUnit;
-        void Tag(Vector2 p, string value, Color32 color, bool priority, int zone = -1)
+        int labelScreenHeight;
+        int usedOrderIcons;
+        void OrderIcon(Vector2 point, string order, bool flag)
+        {
+            string glyph = flag ? "grabbed" : order switch
+            {
+                "Move" or "ForceMove" or "Dodge" => "placed",
+                "Attack" or "Agro" => "attacked",
+                "Enter" or "EnterFort" => "entered",
+                "CraneRepair" or "UnitRepair" => "repaired",
+                "PickupGrenades" => "pickedup",
+                _ => null
+            };
+            if (glyph == null) return;
+            var sprite = OzKit.GetSprite("Cursors/mark_" + glyph);
+            if (!sprite) return;
+            if (usedOrderIcons == orderIcons.Count)
+            {
+                var image = Hud.Img(transform,"Order",Color.white);
+                image.raycastTarget = false;
+                image.preserveAspect = true;
+                orderIcons.Add(image);
+            }
+            var icon = orderIcons[usedOrderIcons++];
+            icon.sprite = sprite;
+            icon.color = Color.white;
+            float extent = Mathf.Clamp(Screen.height * (20f / 1080f), 16f, 32f) / pixelsPerUnit;
+            icon.rectTransform.TL(Mathf.Clamp(point.x-extent/2,0,Mathf.Max(0,size.x-extent)),
+                Mathf.Clamp(size.y-point.y-extent/2,0,Mathf.Max(0,size.y-extent)),extent,extent);
+            icon.gameObject.SetActive(true);
+        }
+        void Tag(Vector2 p, string value, Color32 color, bool priority, int zone = -1, bool unitName = false)
         {
             bool number = zone >= 0;
             if (used == labels.Count)
@@ -211,7 +249,19 @@ namespace OpenZ.Multiplayer
             float width = Mathf.Min(size.x,Mathf.Clamp(Mathf.Ceil(measured)+7,number ? 19 : 12,180));
             float height = Mathf.Ceil(fontSize*1.35f);
             float Snap(float v) => Mathf.Round(v*pixelsPerUnit)/pixelsPerUnit;
-            float offset = priority ? 19 : 9;
+            float offset = unitName ? 10 : priority ? 19 : 9;
+            if (unitName)
+            {
+                var rect = new Rect(Mathf.Clamp(Snap(p.x-width/2),0,size.x-width),
+                    Mathf.Clamp(Snap(size.y-p.y+offset),0,Mathf.Max(0,size.y-height)),width,height);
+                occupied.Add(rect);
+                used++;
+                item.box.gameObject.SetActive(true);
+                item.box.TL(rect.x,rect.y,width,height);
+                item.text.color = Color.Lerp(color, Color.white, .4f);
+                item.text.Set(value);
+                return;
+            }
             for (int i = 0; i < (number ? 1 : 4); i++)
             {
                 float x = i switch { 2 => p.x+offset, 3 => p.x-width-offset, _ => p.x-width/2 };
@@ -286,19 +336,21 @@ namespace OpenZ.Multiplayer
             return estimates;
         }
 
-        internal void Render(AnalysisRecording data, DebugFrame frame, Rect uv, Vector2 bounds, MapLayer layers, int selected, int territory, AiDecisionGroup filter, HashSet<int> selection, HashSet<int> models)
+        internal void Render(AnalysisRecording data, DebugFrame frame, Rect uv, Vector2 bounds, MapLayer layers, int selected, int hovered, int territory, HashSet<int> selection, HashSet<int> models)
         {
             size = bounds;
             float scale = Mathf.Max(.1f,transform.lossyScale.x);
-            if (!Mathf.Approximately(pixelsPerUnit,scale))
+            if (!Mathf.Approximately(pixelsPerUnit,scale) || labelScreenHeight != Screen.height)
             {
                 pixelsPerUnit = scale;
-                fontSize = Mathf.Clamp(Mathf.Round(15*scale)/scale,14,17);
+                labelScreenHeight = Screen.height;
+                fontSize = Mathf.Round(Mathf.Clamp(Screen.height * (12f / 1080f), 10f, 20f)) / scale;
                 textWidths.Clear();
                 foreach (var label in labels) label.text.FontSize = fontSize;
             }
             used = 0;
-            marks.Clear(); badges.Clear(); occupied.Clear(); targets.Clear(); groups.Clear(); points.Clear();
+            usedOrderIcons = 0;
+            marks.Clear(); badges.Clear(); occupied.Clear(); targets.Clear(); points.Clear();
             bool Show(MapLayer layer) => (layers & layer) != 0;
             var map = data.Map;
             Vector2 Point(float x, float y) => new((x/(map.width*16)-uv.x)*bounds.x/uv.width,
@@ -306,8 +358,8 @@ namespace OpenZ.Multiplayer
             bool Visible(Vector2 p) => p.x >= 0 && p.x <= bounds.x && p.y >= 0 && p.y <= bounds.y;
             Array.Clear(Army,0,Army.Length);
             Array.Clear(Flags,0,Flags.Length);
-            bool Pinned(int id) => id == selected || selection.Contains(id);
-            bool Hidden(DebugUnit unit) => unit.type == ZWorld.DetailPropType || unit.destroyed || (filter != null && unit.mobile && Array.IndexOf(filter.members,unit.id) < 0);
+            bool Pinned(int id) => id == selected || id == hovered || selection.Contains(id);
+            bool Hidden(DebugUnit unit) => unit.type == ZWorld.DetailPropType || unit.destroyed;
             foreach (var u in frame.objects)
             {
                 points[u.id] = Point(u.x,u.y);
@@ -315,10 +367,6 @@ namespace OpenZ.Multiplayer
                 if (u.mobile && u.owner > 0) Army[u.owner]++;
                 if (u.type == "flag") Flags[u.owner]++;
             }
-            if (Show(MapLayer.Groups) && frame.aiGroups != null)
-                foreach (var g in frame.aiGroups)
-                    if (g?.members != null)
-                        foreach (int id in g.members) groups[id] = g.id;
             var zones = map.zones;
             for (int i = 0; zones != null && i < zones.Count; i++)
             {
@@ -373,7 +421,7 @@ namespace OpenZ.Multiplayer
                     Symbol(end,shot.impact ? 19 : 6,OzUi.Amber,Shape.Ring);
                 }
             }
-            if (Show(MapLayer.Paths) || selected >= 0 || selection.Count > 0)
+            if (Show(MapLayer.Paths) || selected >= 0 || hovered >= 0 || selection.Count > 0)
                 foreach (var u in frame.objects)
                 {
                     if (Hidden(u) || !u.mobile || u.route == null || (!Show(MapLayer.Paths) && !Pinned(u.id))) continue;
@@ -381,9 +429,14 @@ namespace OpenZ.Multiplayer
                     for (int i = 1; i < u.route.Length && marks.Count < 8000; i += 2)
                     {
                         var end = Point(u.route[i-1],u.route[i]);
-                        Line(start,end,Pinned(u.id) ? (Color32)OzUi.Amber : Team(u.owner),Pinned(u.id) ? 3 : 1.5f);
+                        Line(start,end,Team(u.owner),Pinned(u.id) ? 3 : 1.5f);
                         Symbol(end,5,Color.white,Shape.Robot);
                         start = end;
+                    }
+                    if (u.route.Length >= 2 && Visible(start))
+                    {
+                        bool flag = u.target >= 0 && Array.Exists(frame.objects, target => target.id == u.target && target.type == "flag");
+                        OrderIcon(start,u.order,flag);
                     }
                 }
             // Paint stationary objects first and reserve label space for the pinned unit.
@@ -400,7 +453,7 @@ namespace OpenZ.Multiplayer
                     u.mobile ? ZBuildLists.IsRobot(type) ? Shape.Robot : ZBuildLists.IsCannon(type) ? Shape.Cannon : Shape.Vehicle :
                     type == "flag" ? Shape.Flag : type.StartsWith("fort_",StringComparison.Ordinal) ? Shape.Fort :
                     type == "grenades" ? Shape.Supply : Shape.Building;
-                float diameter = prop ? 6 : shape switch { Shape.Robot => 10, Shape.Fort => 34, Shape.Flag => 22, _ => 16 };
+                float diameter = prop ? 6 : shape switch { Shape.Robot => 16, Shape.Fort => 34, Shape.Flag => 22, _ => 19 };
                 float angle = shape == Shape.Vehicle && float.IsFinite(u.heading) ? (90-u.heading)*Mathf.Deg2Rad : 0;
                 var color = Team(u.owner);
                 if (!prop)
@@ -420,6 +473,13 @@ namespace OpenZ.Multiplayer
                 {
                     Symbol(p,diameter+3,Ink,shape,angle);
                     Symbol(p,diameter,color,shape,angle);
+                    if (shape == Shape.Robot)
+                    {
+                        Symbol(p + new Vector2(-diameter*.2f,0),2.5f,Ink,Shape.Solid);
+                        Symbol(p + new Vector2(diameter*.2f,0),2.5f,Ink,Shape.Solid);
+                    }
+                    else if (shape == Shape.Vehicle)
+                        Symbol(p,diameter*.68f,Ink,Shape.Turret,angle);
                 }
                 if (shape == Shape.Flag && Show(MapLayer.Opening))
                 {
@@ -435,8 +495,7 @@ namespace OpenZ.Multiplayer
                     }
                 }
                 if (Show(MapLayer.Idle) && Idle(u)) Symbol(p,diameter+8,OzUi.Amber,Shape.Ring);
-                if (groups.ContainsKey(u.id)) Symbol(p,diameter+13,Color.white,Shape.Group);
-                if (pinned) Symbol(p,diameter+18,OzUi.Amber,Shape.Ring);
+                if (pinned) Symbol(p,diameter+18,color,Shape.Ring);
                 if (HasHealth(u) && (Show(MapLayer.Health) || Show(MapLayer.Damaged) && 2L*u.hp <= u.maxHp))
                 {
                     var left = p + new Vector2(-11,diameter/2+5);
@@ -466,11 +525,10 @@ namespace OpenZ.Multiplayer
                     names[type] = name = type == "medium" ? "MECH" : DuelMenus.UnitName(type);
                 string value = Show(MapLayer.Names) || pinned ? name : "";
                 if (pinned) value = "#" + u.id + " " + value;
-                if (groups.TryGetValue(u.id,out string group)) value += " " + group;
-                if (Show(MapLayer.Orders) && u.mobile && u.order != "None" && !string.IsNullOrEmpty(u.order)) value += " " + u.order;
-                if (value.Length > 0) Tag(points[u.id],value,Team(u.owner),pinned);
+                if (value.Length > 0) Tag(points[u.id],value,Team(u.owner),pinned,unitName: u.mobile);
             }
             for (int i = used; i < labels.Count; i++) labels[i].box.gameObject.SetActive(false);
+            for (int i = usedOrderIcons; i < orderIcons.Count; i++) orderIcons[i].gameObject.SetActive(false);
             SetVerticesDirty();
         }
     }

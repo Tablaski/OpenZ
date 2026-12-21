@@ -476,9 +476,11 @@ namespace OpenZ.Sim
                 return values;
             }
 
+            const int DefaultProductionTech = 6;
+
             bool SetForts(int spacing)
             {
-                int chosenTech = 1 + foundation.Next(6);
+                bool startWithLightTank = foundation.Next(6) >= 2;
                 double ratio = new[] { .29, .46, .64, .79 }[spacing - 1];
                 double desired = Math.Sqrt(w * w + h * h) * (ratio + (foundation.Next(9) - 4) * .006);
                 bool west = foundation.Next(2) == 0;
@@ -509,11 +511,11 @@ namespace OpenZ.Sim
                 // Through channels may cut the rim, but must go around both
                 // infantry positions and the entire outside vehicle footprint.
                 ReserveClearance(fortX - 2, fortY + 12, 15, 3, 0);
-                map.objects.Add(Item(2, 0, fortX, fortY, "blue", chosenTech));
-                map.objects.Add(Item(2, 1, botFortX, botFortY, "red", chosenTech));
+                map.objects.Add(Item(2, 0, fortX, fortY, "blue", DefaultProductionTech));
+                map.objects.Add(Item(2, 1, botFortX, botFortY, "red", DefaultProductionTech));
                 Pair(5, 0, fortX - 2, fortY + 13, 1, 1, owned: true);
                 Pair(5, 1, fortX + 10, fortY + 13, 1, 1, owned: true);
-                Pair(4, chosenTech > 2 ? 1 : 0, fortX + 11, fortY + 13, 2, 2, owned: true);
+                Pair(4, startWithLightTank ? 1 : 0, fortX + 11, fortY + 13, 2, 2, owned: true);
                 required.Add(Index(fortX + 4, fortY + 12));
                 required.Add(Index(botFortX + 4, botFortY - 2));
                 return true;
@@ -1551,8 +1553,9 @@ namespace OpenZ.Sim
                     var flag = flags[zone];
                     if (production.ContainsKey(zone) || islandFlags.Contains(flag) && type != 4) return false;
                     if (!ProducerSafe(zone)) return false;
-                    int tech = 1 + random.Next(6);
-                    if (!PlaceAsset(zone, flag, 2, type, 4, 5, tech, mustBeOnIsland)) return false;
+                    // Keep the placement sequence stable for existing seeds.
+                    _ = random.Next(6);
+                    if (!PlaceAsset(zone, flag, 2, type, 4, 5, DefaultProductionTech, mustBeOnIsland)) return false;
                     production.Add(zone, map.objects[map.objects.Count - 2]);
                     valuable.Add(zone);
                     return true;

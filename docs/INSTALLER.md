@@ -4,9 +4,11 @@ Download **OpenZ-VK-Installer.exe** from the [official release](https://github.c
 
 ## Play a published version
 
-Choose a published player, click **Read what's new**, then **Install game** or **Update / check files**. **Unity is not required.** The installer checks for updates when opened and every 30 minutes while open; installation starts only when requested. Unchanged resource blocks are reused and downloads/files are verified with SHA-256. The existing player is replaced only after the complete replacement is verified.
+Start by confirming the game folder. The installer shows the installed version and looks in its own folder, saved locations, default folders, and OpenZ folders at the root of fixed drives. Select a detected copy, use **Browse** to locate a moved installation, or choose **New installation** and an empty folder. Use **Folder & file reuse** to change the folder or reuse files from another build.
 
-The installer finds known managed game installations. If there are several, choose which folder to update; for a first installation, choose a new game folder. Use **Folder & file reuse** to change the destination or reuse files from an existing extracted build. The installation screen shows the game folder. **Manual ZIP download** opens the GitHub releases for manual installation: extract all Windows ZIP parts from the same version into one destination. GitHub's automatic source ZIP is not a playable download.
+Choose a release and review its changes, then install or update without Unity. The installer checks for updates after folder confirmation and every 30 minutes while open. It verifies downloads and stages the replacement inside the game folder before replacing game files. Close the game and Unit Editor first. The game folder must be writable.
+
+For a manual installation, extract all numbered Windows ZIP parts of the same version into one folder. Part 1 includes **OpenZ-VK-Installer.exe** alongside the game. Run it there to update the extracted copy. GitHub source archives do not include a playable build.
 
 After a successful installation, click **Play** to start the game, **Unit Editor** to open the playground, or **Open game folder** to find the installed files.
 

@@ -68,16 +68,36 @@ namespace OpenZ
         {
             var g = ZGame.I; Team player = g ? g.player : Team.Red;
             Team attacker = ours ? (player == Team.Red ? Team.Blue : Team.Red) : player;           // ours = the player's fort falls: the enemy flies
+            if (surrenderTeam != Team.Neutral) attacker = surrenderTeam;
             PlaneColour = TeamColors.Key(attacker);
-            if (PlaneColour != "blue") return;                                                     // the model's own paint is red
+            bool custom = surrenderTeam != Team.Neutral && TeamColors.Shown(attacker) > Team.Blue;
+            if (custom) PlaneColour = TeamColors.Name(attacker).ToLowerInvariant();
+            if (!custom && PlaneColour != "blue") return;                                                     // the model's own paint is red
             var blue = Resources.Load<Texture2D>("OpenZ/FX/airstrike_plane_blue");
             if (!blue) { Debug.LogWarning("[OpenZ] nuke strike: Resources/OpenZ/FX/airstrike_plane_blue.png missing: the bomber stays red"); return; }
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
                 var mats = r.materials;                                                            // instances: the shared glb material stays red
-                foreach (var m in mats) if (m && m.HasProperty("baseColorTexture")) m.SetTexture("baseColorTexture", blue);
+                foreach (var m in mats)
+                {
+                    if (!m || !m.HasProperty("baseColorTexture")) continue;
+                    m.SetTexture("baseColorTexture", blue);
+                    if (!custom) continue;
+                    // Reuse the blue livery as a hue mask, keeping grey fuselage and markings.
+                    var scale = m.GetTextureScale("baseColorTexture");
+                    var offset = m.GetTextureOffset("baseColorTexture");
+                    m.shader = Shader.Find("OpenZ/TeamLit");
+                    m.SetTexture("_BaseMap", blue);
+                    m.SetTextureScale("_BaseMap", scale);
+                    m.SetTextureOffset("_BaseMap", offset);
+                    m.SetFloat("_TeamMode", 1);
+                    m.SetFloat("_HueMin", .51f);
+                    m.SetFloat("_HueMax", .75f);
+                    m.SetFloat("_ValMax", 1);
+                }
                 r.materials = mats;
             }
+            if (custom) model.AddComponent<TeamPaint>().Team = attacker;
             Debug.Log($"[OpenZ] nuke strike: bomber painted {PlaneColour} (attacker {attacker}, player's fort {ours})");
         }
 
@@ -89,6 +109,7 @@ namespace OpenZ
         {
             var g = ZGame.I; Team player = g ? g.player : Team.Red;
             Team attacker = ours ? (player == Team.Red ? Team.Blue : Team.Red) : player;
+            if (surrenderTeam != Team.Neutral) attacker = surrenderTeam;
             BombColour = TeamColors.Key(attacker);
             if (BombColour != "blue") return;                                                      // the model's own paint is red / orange
             var blue = Resources.Load<Texture2D>("OpenZ/FX/legacy_nuke_blue");
@@ -119,7 +140,7 @@ namespace OpenZ
         }
 
         static readonly Dictionary<Team, OpenZNukeStrike> backgroundStrikes = new Dictionary<Team, OpenZNukeStrike>();
-        Team backgroundTeam;
+        Team backgroundTeam, surrenderTeam;
         bool InBackground => backgroundTeam != Team.Neutral;
 
         Vector3 target, dir, planeFrom; bool ours, impacted; float t0, releaseAt, impactAt, impactTime = -100f;
@@ -139,7 +160,7 @@ namespace OpenZ
 
         /// <summary>Starts (or joins) the strike on a fort. onImpact runs at the impact (collapse the model + NukeFx). Returns false
         /// when strikes are off (the caller then does the old immediate nuke).</summary>
-        public static bool Begin(Vector3 fortCentre, bool ours, Action onImpact, Team backgroundTeam = Team.Neutral)
+        public static bool Begin(Vector3 fortCentre, bool ours, Action onImpact, Team backgroundTeam = Team.Neutral, Team surrenderTeam = Team.Neutral)
         {
             if (!Enabled) return false;
             var pending = backgroundTeam == Team.Neutral ? current :
@@ -153,6 +174,7 @@ namespace OpenZ
             var s = go.AddComponent<OpenZNukeStrike>();
             s.target = fortCentre; s.ours = ours; s.onImpact = onImpact;
             s.backgroundTeam = backgroundTeam;
+            s.surrenderTeam = surrenderTeam;
             if (s.InBackground) backgroundStrikes[backgroundTeam] = s;
             else
             {

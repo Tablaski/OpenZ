@@ -543,6 +543,24 @@ namespace OpenZ.Multiplayer
     internal sealed class ReplayTrackGraphic : MaskableGraphic, IPointerDownHandler, IDragHandler
     {
         ReplayPlayback viewer;
+        Action<float> analysisSeek;
+        long analysisEnd;
+
+        internal void BindAnalysis(ReplayStatistics data, bool[] selected, int field, long end, Action<float> seek)
+        {
+            statistics = data;
+            teams = selected;
+            metric = field;
+            analysisEnd = end;
+            analysisSeek = seek;
+            raycastTarget = true;
+        }
+
+        internal void SetAnalysisTime(long time)
+        {
+            lastTick = time;
+            SetVerticesDirty();
+        }
         ReplayStatistics statistics;
         bool[] teams;
         int metric, lastNotes = -1;
@@ -570,9 +588,10 @@ namespace OpenZ.Multiplayer
 
         void Scrub(PointerEventData e)
         {
-            if (!viewer || e.button != PointerEventData.InputButton.Left) return;
+            if ((!viewer && analysisSeek == null) || e.button != PointerEventData.InputButton.Left) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, e.position, e.pressEventCamera, out var local)) return;
             var rect = rectTransform.rect;
+            if (analysisSeek != null) { analysisSeek(Mathf.InverseLerp(rect.xMin,rect.xMax,local.x)); return; }
             viewer.Pause();
             viewer.Seek((long)Math.Round(Mathf.Clamp01((local.x - rect.xMin) / rect.width) * viewer.Timeline.EndTick));
         }
@@ -580,10 +599,11 @@ namespace OpenZ.Multiplayer
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
-            if (!viewer) return;
+            if (!viewer && analysisSeek == null) return;
             Rect rect = rectTransform.rect;
-            var timeline = viewer.Timeline;
-            float X(long tick) => rect.xMin + rect.width * (float)(tick / (double)Math.Max(1L, timeline.EndTick));
+            var timeline = viewer ? viewer.Timeline : null;
+            long chartEnd = viewer ? timeline.EndTick : analysisEnd;
+            float X(long tick) => rect.xMin + rect.width * (float)(tick / (double)Math.Max(1L, chartEnd));
             Quad(mesh, rect.xMin, rect.yMin, rect.xMax, rect.yMax, Backing);
             if (metric == 0)
             {
@@ -618,14 +638,14 @@ namespace OpenZ.Multiplayer
                         {
                             if (!teams[team] || !statistics.Teams[team]) continue;
                             float x = X(sample.Tick), y0 = Y(Count(previous, team)), y1 = Y(Count(sample, team));
-                            Color32 color = OzUi.TeamText((Team)team);
+                            Color32 color = viewer ? (Color32)OzUi.TeamText((Team)team) : AnalysisMap.Team(team);
                             Quad(mesh, X(previous.Tick), y0 - 1, x, y0 + 1, color);
                             if (y0 != y1) Quad(mesh, x - 1, Math.Min(y0, y1), x + 1, Math.Max(y0, y1), color);
                         }
                     previous = sample;
                 }
             }
-            float playhead = X(viewer.Tick);
+            float playhead = X(viewer ? viewer.Tick : lastTick);
             Quad(mesh, playhead - 1, rect.yMin, playhead + 1, rect.yMax, OzUi.Ink);
         }
 

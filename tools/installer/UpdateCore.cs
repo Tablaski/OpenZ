@@ -68,7 +68,7 @@ namespace OpenZVK.Update
                     string path = Path.GetFullPath(candidate).TrimEnd(Path.DirectorySeparatorChar);
                     if (ReadInstalled(path) != null && File.Exists(Path.Combine(path, "openz-vk.exe"))) found.Add(path);
                 }
-                catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { } catch (NotSupportedException) { }
+                catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { } catch (NotSupportedException) { } catch (InvalidOperationException) { } catch (InvalidDataException) { }
             }
             return found.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
         }
@@ -77,7 +77,18 @@ namespace OpenZVK.Update
             string path = SafePath(folder, InstalledName);
             if (File.Exists(path)) return Read(File.ReadAllText(path));
             path = SafePath(folder, ArchiveInstalledName);
-            if (!File.Exists(path)) return null;
+            if (!File.Exists(path))
+            {
+                // A manually extracted Windows build has no installer record.
+                string stamp = SafePath(folder, "FORK_BUILD.json");
+                if (!File.Exists(stamp) || !File.Exists(SafePath(folder, "openz-vk.exe")) ||
+                    !File.Exists(SafePath(folder, "UnityPlayer.dll")) ||
+                    !File.Exists(SafePath(folder, "openz-vk_Data/globalgamemanagers"))) return null;
+                var build = Json().Deserialize<Manifest>(File.ReadAllText(stamp));
+                if (build == null || !Regex.IsMatch(build.commit ?? "", "^[a-f0-9]{40}$") ||
+                    !Regex.IsMatch(build.version ?? "", @"^\d+\.\d+\.\d+$")) return null;
+                return new Manifest { version = build.version, commit = build.commit };
+            }
             var identity = Json().Deserialize<Manifest>(File.ReadAllText(path));
             if (identity == null || !Regex.IsMatch(identity.commit ?? "", "^[a-f0-9]{40}$") ||
                 !Regex.IsMatch(identity.version ?? "", @"^\d+(?:\.\d+){2}$") ||
@@ -397,6 +408,7 @@ namespace OpenZVK.Update
                         cancellation.ThrowIfCancellationRequested();
                         if (!names.Add(entry.FullName) || Format.IsInstallRecord(entry.FullName))
                             throw new InvalidDataException("Unexpected file in the Windows ZIP set: " + entry.FullName);
+                        if (entry.FullName.Equals("OpenZ-VK-Installer.exe", StringComparison.OrdinalIgnoreCase)) continue;
                         string output = Format.SafePath(stage, entry.FullName);
                         Directory.CreateDirectory(Path.GetDirectoryName(output));
                         using (var input = entry.Open())
@@ -441,7 +453,7 @@ namespace OpenZVK.Update
         static async Task ReplacePlayer(string target, Func<string, string, string, Task> stagePlayer, CancellationToken cancellation)
         {
             target = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
-            if (target.Length < 8 || target == Path.GetPathRoot(target)) throw new IOException("Choose a dedicated game folder.");
+            if (target.Length < 3 || String.IsNullOrEmpty(Path.GetDirectoryName(target))) throw new IOException("Choose a dedicated game folder.");
             Format.SafePath(Path.GetDirectoryName(target), Path.GetFileName(target));
             foreach (var process in Process.GetProcessesByName("openz-vk"))
             {
@@ -451,36 +463,89 @@ namespace OpenZVK.Update
                     catch (System.ComponentModel.Win32Exception) { throw new IOException("Close all OpenZ-VK processes before updating."); }
                 }
             }
-            string parent = Path.GetDirectoryName(target), name = Path.GetFileName(target);
-            string work = Path.Combine(parent, "." + name + "-update"), stage = Path.Combine(work, "staging"), backup = Path.Combine(parent, "." + name + "-previous");
-            Format.SafePath(parent, Path.GetFileName(work)); Format.SafePath(parent, Path.GetFileName(backup));
-            Directory.CreateDirectory(parent);
-            using (var updateLock = new FileStream(Path.Combine(parent, "." + name + "-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            if (!Directory.Exists(target))
+            {
+                // Older installers could stop between two sibling renames.
+                string legacy = Format.SafePath(Path.GetDirectoryName(target), "." + Path.GetFileName(target) + "-previous");
+                if (Directory.Exists(legacy) && (File.Exists(Format.SafePath(legacy, Format.InstalledName)) || File.Exists(Format.SafePath(legacy, ".openz-vk-archive-install.json"))) && Format.ReadInstalled(legacy) != null)
+                    Directory.Move(legacy, target);
+            }
+            Directory.CreateDirectory(target);
+            string work = Format.SafePath(target, ".openz-vk-update");
+            string stage = Format.SafePath(work, "staging"), backup = Format.SafePath(work, "previous");
+            string journal = Format.SafePath(work, "pending.json");
+            string lockPath = Format.SafePath(target, ".openz-vk-update.lock");
+            using (var updateLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose))
             {
                 string owner = Format.SafePath(work, "OWNER.txt");
-                if (Directory.Exists(work) && (!File.Exists(owner) || File.ReadAllText(owner) != target)) throw new IOException("An unrelated update work directory already exists.");
-                Directory.CreateDirectory(work); File.WriteAllText(owner, target);
-                if (Directory.Exists(backup) && Format.ReadInstalled(backup) == null) throw new IOException("An unrelated backup directory already exists.");
-                // Recover a process interruption between the two directory renames.
-                if (!Directory.Exists(target) && Directory.Exists(backup)) Directory.Move(backup, target);
-                if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() && Format.ReadInstalled(target) == null)
-                    throw new IOException("This folder is not managed by the installer. Choose an empty game folder.");
-                if (Directory.Exists(backup)) SafeDelete(backup, parent);
-                Format.SafePath(work, "staging");
+                if (Directory.Exists(work) && (!File.Exists(owner) || !String.Equals(File.ReadAllText(owner), target, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("An unrelated update work directory already exists.");
+                if (File.Exists(journal)) RollBack(target, stage, backup, journal);
+                var previous = Format.ReadInstalled(target);
+                if (previous == null && Directory.EnumerateFileSystemEntries(target).Any(path =>
+                    path != lockPath && path != work && !IsBootstrap(Path.GetFileName(path))))
+                    throw new IOException("Choose an empty folder or a complete OpenZ-VK installation.");
+                Directory.CreateDirectory(work);
+                File.WriteAllText(owner, target);
+                if (Directory.Exists(backup)) SafeDelete(backup, work);
                 if (Directory.Exists(stage)) SafeDelete(stage, work);
                 Directory.CreateDirectory(stage);
                 await stagePlayer(stage, work, target).ConfigureAwait(false);
                 cancellation.ThrowIfCancellationRequested();
-                bool movedOld = false;
+
+                // Swap only managed files. The running installer and personal files stay in place.
+                var incoming = Directory.GetFiles(stage, "*", SearchOption.AllDirectories)
+                    .Select(path => path.Substring(stage.Length + 1).Replace('\\', '/')).ToArray();
+                var outgoing = previous == null ? Enumerable.Empty<string>() : previous.files.Select(file => file.path);
+                var paths = incoming.Concat(outgoing).Concat(new[] { Format.InstalledName, ".openz-vk-archive-install.json" })
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => !IsBootstrap(path))
+                    .OrderBy(path => Format.IsInstallRecord(path)).ToArray();
+                foreach (string path in paths) PlayerPath(target, path);
+                var plan = paths.ToDictionary(path => path, path => File.Exists(Format.SafePath(stage, path)));
+                string pending = Format.SafePath(work, "plan.tmp");
+                File.WriteAllText(pending, Format.Json().Serialize(plan));
+                File.Move(pending, journal);
                 try
                 {
-                    if (Directory.Exists(target)) { Directory.Move(target, backup); movedOld = true; }
-                    Directory.Move(stage, target);
+                    foreach (var item in plan)
+                    {
+                        string live = PlayerPath(target, item.Key);
+                        if (File.Exists(live)) MoveFile(live, Format.SafePath(backup, item.Key));
+                        if (item.Value) MoveFile(Format.SafePath(stage, item.Key), live);
+                    }
+                    File.Delete(journal);
                 }
-                catch { if (!Directory.Exists(target) && movedOld) Directory.Move(backup, target); throw; }
-                if (Directory.Exists(backup)) SafeDelete(backup, parent);
-                SafeDelete(work, parent);
+                catch { RollBack(target, stage, backup, journal); throw; }
+                SafeDelete(work, target);
             }
+        }
+
+        static bool IsBootstrap(string path)
+        {
+            return path.Equals("OpenZ-VK-Installer.exe", StringComparison.OrdinalIgnoreCase);
+        }
+        static string PlayerPath(string target, string path)
+        {
+            if (path.StartsWith(".openz-vk-update", StringComparison.OrdinalIgnoreCase) || IsBootstrap(path))
+                throw new InvalidDataException("Reserved update path.");
+            return Format.SafePath(target, path);
+        }
+        static void MoveFile(string source, string destination)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            File.Move(source, destination);
+        }
+        static void RollBack(string target, string stage, string backup, string journal)
+        {
+            var plan = Format.Json().Deserialize<Dictionary<string, bool>>(File.ReadAllText(journal));
+            foreach (var item in plan.Reverse())
+            {
+                string live = PlayerPath(target, item.Key);
+                string staged = Format.SafePath(stage, item.Key), old = Format.SafePath(backup, item.Key);
+                if (item.Value && !File.Exists(staged) && File.Exists(live)) MoveFile(live, staged);
+                if (File.Exists(old)) MoveFile(old, live);
+            }
+            File.Delete(journal);
         }
 
         async Task StageManifest(Manifest manifest, string target, string seed, string stage, string work, IProgress<Progress> report, CancellationToken cancellation)

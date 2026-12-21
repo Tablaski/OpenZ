@@ -154,7 +154,7 @@ namespace OpenZ
 
         /// <summary>Building death (called from CombatView): fort = nuke; bridge = destroyed model + explosions along the deck;
         /// others = rubble with Zod's 8-10 (factory) / 6-8 (repair) / 4-6 (radar) explosions over ~2-3 s.</summary>
-        public void BuildingDeath(ZObject o, Vector3 p)
+        public void BuildingDeath(ZObject o, Vector3 p, bool surrendered)
         {
             if (OzFogOfWar.Covers(o) && (!o.IsFort || !game.World.GameOver && game.World.HasIndividualDefeatSequence))
             {
@@ -193,7 +193,7 @@ namespace OpenZ
                     return;
                 }
                 // fx_v2: the nuke is delivered (bomber fly-by, the bomb falls, slow-motion impact); the fort stands until it hits
-                if (!OpenZNukeStrike.Begin(c, ours, boom, inBackground ? o.Owner : Team.Neutral)) boom();
+                if (!OpenZNukeStrike.Begin(c, ours, boom, inBackground ? o.Owner : Team.Neutral, surrendered ? o.Owner : Team.Neutral)) boom();
                 if (!inBackground)
                 {
                     var cam = FindFirstObjectByType<RtsCamera>();

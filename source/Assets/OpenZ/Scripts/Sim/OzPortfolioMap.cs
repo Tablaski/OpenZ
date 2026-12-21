@@ -56,6 +56,34 @@ namespace OpenZ.Sim
             (vehicleFactoryLevel == 0 ? factoryLevel : vehicleFactoryLevel,
              robotFactoryLevel == 0 ? factoryLevel : robotFactoryLevel, fortLevel);
 
+        internal HashSet<string> ProductionChoices(int vehicleTech = 0, int robotTech = 0)
+        {
+            var levels = grid.FactoryTech();
+            var tech = FactoryOverrides;
+            // Match the lobby overrides applied by ZWorld.ApplyMapFactoryTech.
+            if (vehicleTech > 0 && levels.Vehicles > 0) tech.Vehicles = tech.Fort = vehicleTech;
+            if (robotTech > 0 && levels.Robots > 0) tech.Robots = robotTech;
+            var units = new HashSet<string>(StringComparer.Ordinal);
+            void Add(string producer, int original, int level)
+            {
+                if (original > 0) units.UnionWith(ZBuildLists.For(producer,(level > 0 ? level : original) - 1));
+            }
+            Add("fort_front",levels.Fort,tech.Fort);
+            Add("robot_factory",levels.Robots,tech.Robots);
+            Add("vehicle_factory",levels.Vehicles,tech.Vehicles);
+            return units;
+        }
+
+        internal static string[] AvailableSlots(string[] slots, HashSet<string> production) =>
+            slots?.Select(type => production.Contains(type) ? type : "").ToArray();
+
+        internal void ApplyDeploymentTech()
+        {
+            var production = ProductionChoices();
+            fortTurretSlots = AvailableSlots(fortTurretSlots,production);
+            startingVehicleSlots = AvailableSlots(startingVehicleSlots,production);
+        }
+
         internal OzPortfolioMap CopyForDefaults()
         {
             var copy = (OzPortfolioMap)MemberwiseClone();
@@ -102,7 +130,10 @@ namespace OpenZ.Sim
             return cannon == null ? 1 : cannon.oid + 2;
         }
 
-        internal string[] FortTurretChoices(bool blue = false) => HasFortTurretSlots ? TeamSlots(fortTurretSlots, blue) :
+        internal string[] DeploymentTurrets(int vehicleTech = 0, int robotTech = 0) =>
+            AvailableSlots(fortTurretSlots, ProductionChoices(vehicleTech, robotTech));
+
+        internal string[] FortTurretChoices(bool blue = false) => HasFortTurretSlots ? TeamSlots(DeploymentTurrets(), blue) :
             Enumerable.Range(0, 4).Select(slot =>
             {
                 int choice = fortTurrets[slot];
@@ -127,7 +158,14 @@ namespace OpenZ.Sim
 
         internal ZMapData MatchGrid(int vehicleTech = 0, int robotTech = 0)
         {
-            var map = RecordingGrid();
+            // Filter the match copy only. Keep saved slots and replay fingerprints intact.
+            var deployment = this;
+            if (HasFortTurretSlots)
+            {
+                deployment = (OzPortfolioMap)MemberwiseClone();
+                deployment.fortTurretSlots = DeploymentTurrets(vehicleTech, robotTech);
+            }
+            var map = deployment.RecordingGrid();
             if (!authoredPickups || FactoryOverrides != (0, 0, 0) || vehicleTech > 0 || robotTech > 0)
                 AdaptPickups(map, vehicleTech, robotTech);
             return map;

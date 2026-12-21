@@ -186,7 +186,16 @@ namespace OpenZ
             {
                 if (!debugCamera && (OpenZ.Multiplayer.DuelRuntime.MatchPlayPaused || OpenZ.Multiplayer.DuelRuntime.CapturesInput)) return;
                 var duel = OpenZ.Multiplayer.DuelRuntime.I;
-                if (duel && duel.MatchGhost && duel.GhostFollowing) return;
+                if (duel && duel.MatchGhost && duel.GhostFollowing)
+                {
+                    if (InputLocked || !Application.isFocused || OzConfirm.Blocks || OpenZHud.I && OpenZHud.I.Modal) return;
+                    var pointer = Mouse.current;
+                    bool cameraGesture = pointer != null &&
+                        (pointer.middleButton.wasPressedThisFrame || OzRightDrag.Scrolling(pointer) || pointer.scroll.ReadValue().sqrMagnitude > .0001f) &&
+                        UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() != true;
+                    if (!cameraGesture && !PanHeld(Keyboard.current)) return;
+                    duel.SetGhostCameraMode(false);
+                }
             }
             if (!Application.isPlaying) { Place(); return; }
             if (OzFpsView.HoldsCamera) return;                                                   // 1.4 fps_view: the first-person view has the camera (View/OzFpsView.cs); false while it is off
@@ -214,8 +223,7 @@ namespace OpenZ
                 kb = null; mouse = null; flying = false;
             }
             if (freeHold && !Testing) { freeHold = false; freeBack = 0f; freeYaw0 = yaw; freeTilt0 = freeTilt; }   // free look: the testing mode ended (or the ending took the camera): the timed way back to the fixed view starts
-            bool panKey = kb != null && (kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed || kb.upArrowKey.isPressed || kb.downArrowKey.isPressed
-                || (!(kb.ctrlKey.isPressed || kb.altKey.isPressed) && (OzBindings.Held(OzAction.ScrollLeft) || OzBindings.Held(OzAction.ScrollRight) || OzBindings.Held(OzAction.ScrollUp) || OzBindings.Held(OzAction.ScrollDown))));   // menu_exe_v1: bound keys (W A S D)
+            bool panKey = PanHeld(kb);
             if (panKey) { flying = false; if (follow && Application.isPlaying) follow = null; }
             if (flying && Time.unscaledTime - flyStart > FlyTimeout) flying = false;
             if (flying) FlyStep(Time.unscaledDeltaTime);                                                 // v1.3 item 35: the same lines, in FlyStep (the frame-rate check drives them)
@@ -429,8 +437,14 @@ namespace OpenZ
         /// level (OzL16Outskirts); 0 elsewhere.</summary>
         [System.NonSerialized] public float northCut, southGive, sideCut;
 
+        static bool PanHeld(Keyboard kb) => kb != null &&
+            (kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed || kb.upArrowKey.isPressed || kb.downArrowKey.isPressed ||
+             !(kb.ctrlKey.isPressed || kb.altKey.isPressed) && (OzBindings.Held(OzAction.ScrollLeft) || OzBindings.Held(OzAction.ScrollRight) ||
+             OzBindings.Held(OzAction.ScrollUp) || OzBindings.Held(OzAction.ScrollDown)));
+
         internal void FocusGhostView(Vector3 observedFocus, float observedHeight)
         {
+            follow = null;
             focus = observedFocus;
             height = targetHeight = observedHeight;
             zoomVel = 0;

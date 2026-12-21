@@ -166,7 +166,6 @@ namespace OpenZ.Multiplayer
                 scroll.verticalNormalizedPosition = onlinePresetScroll;
                 scroll.onValueChanged.AddListener(value =>
                 {
-                    if (Mathf.Abs(value.y - onlinePresetScroll) > .007f) PauseHostSetup();
                     onlinePresetScroll = value.y;
                 });
             }
@@ -288,7 +287,7 @@ namespace OpenZ.Multiplayer
             bool canChooseCustom = editable && profiles.Count > 0;
             bool canOpenCustom = canChooseCustom || guestView;
             var custom = Button(panel, guestView ? "VIEW CUSTOM" : "CUSTOM", customX, y + 40, buttonWidth,
-                () => { PauseHostSetup(); combatDropdown = !combatDropdown; onlineProfileScroll = 1; dirty = true; },
+                () => { combatDropdown = !combatDropdown; onlineProfileScroll = 1; dirty = true; },
                 !native && !classic, canOpenCustom, 40);
             if (canOpenCustom) Label(custom, "v", buttonWidth - 20, 20, 17, 12, !native && !classic ? OzUi.GM950 : OzUi.Ink);
             string description = combatDropdown && canChooseCustom ? "Choose an experimental or saved combat profile." :
@@ -335,7 +334,6 @@ namespace OpenZ.Multiplayer
                     scroll.verticalNormalizedPosition = onlineProfileScroll;
                     scroll.onValueChanged.AddListener(value =>
                     {
-                        if (Mathf.Abs(value.y - onlineProfileScroll) > .007f) PauseHostSetup();
                         onlineProfileScroll = value.y;
                     });
                 }

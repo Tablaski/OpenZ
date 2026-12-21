@@ -131,7 +131,7 @@ namespace OpenZ.Replay
     internal sealed class AnalysisStatus
     {
         public long tick;
-        public int[] scores, obstacles;
+        public int[] scores, obstacles, cancelledBuilds;
     }
 
     [Serializable]
@@ -603,6 +603,7 @@ namespace OpenZ.Replay
 
         readonly ZWorld.ForceStats[] analysisForces = new ZWorld.ForceStats[8];
         readonly int[] scores = new int[9];
+        int[] lastCancelledBuilds;
         int analysisSeats;
         bool recordedObstacles;
         AnalysisStatus SampleStatus(long tick)
@@ -623,8 +624,14 @@ namespace OpenZ.Replay
                     scores[i+1] = score;
                 }
             }
+            if (!world.DuelIsReplica && (lastCancelledBuilds == null || !world.CancelledBuilds.AsSpan().SequenceEqual(lastCancelledBuilds)))
+            {
+                lastCancelledBuilds = (int[])world.CancelledBuilds.Clone();
+                changed = true;
+            }
             if (!changed) return null;
-            var sample = new AnalysisStatus { tick = tick, scores = world.DuelIsReplica ? null : (int[])scores.Clone() };
+            var sample = new AnalysisStatus { tick = tick, scores = world.DuelIsReplica ? null : (int[])scores.Clone(),
+                cancelledBuilds = world.DuelIsReplica ? null : lastCancelledBuilds };
             if (!recordedObstacles)
                 sample.obstacles = world.Objects.Where(o => o.Type == ZWorld.DetailPropType && o.BlockTiles?.Length > 0)
                     .Select(o => o.Id).ToArray();

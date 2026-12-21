@@ -128,7 +128,7 @@ namespace OpenZ.Sim
             if (DuelIsReplica || duelRules == null || GameOver || (seat != 0 && seat != 1)) return;
             Team loser = seat == 0 ? Team.Red : Team.Blue;
             foreach (var fort in Objects.Where(o => o.IsFort && o.Owner == loser).ToArray())
-                if (!fort.Destroyed) { fort.SetHealth(0); UpdateObjectHealth(fort); }
+                if (!fort.Destroyed) SurrenderFort(fort);
             GameOver = true; Winner = loser == Team.Red ? Team.Blue : Team.Red;
             Events.Add(new ZEvent { type = ZEventType.GameOver, value = (float)Winner });
             if (EndFreezeDeviation) FreezeAfterGameOver();

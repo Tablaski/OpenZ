@@ -617,7 +617,7 @@ namespace OpenZ
                         ScorchDecals.Add(p, 4.5f, ScorchKind.Wreck);
                         LegacyMatch.BuildingDeath(o, p, fx);
                     }
-                    if (rules) rules.BuildingDeath(o, p); else game.RuinStatic(o.Id);
+                    if (rules) rules.BuildingDeath(o, p, o.IsFort && e.value == (float)o.Owner); else game.RuinStatic(o.Id);
                     break;
                 default:
                     if (o.Type == "flag") break;

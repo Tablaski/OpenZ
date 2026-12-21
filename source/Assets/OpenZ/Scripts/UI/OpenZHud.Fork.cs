@@ -8,7 +8,7 @@ namespace OpenZ
     public partial class OpenZHud
     {
         const float CommandButtonGap = 4f, CommandButtonTextSize = 10f;
-        const float RecordButtonWidth = 26f, ChatButtonWidth = 34f;
+        const float RecordButtonWidth = 26f, ChatButtonWidth = 54f;
         RectTransform forkWordmark, commandButtons;
         internal RectTransform PvPAnchor => hudVisible && Canvas && Canvas.isActiveAndEnabled &&
             (!Modal || EndScreen && EndScreen.PvPReady) && !IsGhostViewer ? forkWordmark : null;
@@ -97,7 +97,14 @@ namespace OpenZ
         static void BoundCommandLabel(OzText label, float bottom)
         {
             label.FillParent(OzH.C, 2, bottom, 2, 1);
-            if (label.graphic is TMPro.TextMeshProUGUI tmp) tmp.overflowMode = TMPro.TextOverflowModes.Truncate;
+            if (label.graphic is TMPro.TextMeshProUGUI tmp)
+            {
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = 8;
+                tmp.fontSizeMax = CommandButtonTextSize;
+                tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                tmp.overflowMode = TMPro.TextOverflowModes.Truncate;
+            }
             else if (label.graphic is Text legacy)
             {
                 legacy.horizontalOverflow = HorizontalWrapMode.Wrap;

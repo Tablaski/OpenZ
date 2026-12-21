@@ -32,6 +32,9 @@ namespace OpenZ
         public ZObject Building { get; private set; }
         internal string GhostHoveredTile => tiles.Find(tile => tile.btn == hud.HotButton)?.unit;
         internal bool GhostTilePressed => hud.HotButton?.Pressed == true;
+        // Optional one-based GhostFrame IDs. Older frames send zero and only identify unit tiles.
+        readonly List<HudButton> ghostControls = new List<HudButton>();
+        internal int GhostProductionControl => IsOpen && hud.HotButton != null ? ghostControls.IndexOf(hud.HotButton) + 1 : 0;
         internal bool GhostWindowRight => win && win.pivot.x > .5f;
         internal Vector2 GhostWindowTopLeft
         {
@@ -176,6 +179,9 @@ namespace OpenZ
             bClear.OnClick = c => hud.Rally.Clear(Building);
             DressButtons();   // k252 (UI/OpenZProductionWindow.Buttons.cs, UI/OzReadyGuns.cs): bigger close X; STOP, CLEAR, wide green SET RALLY; PLACE moves into the CANNONS row
             RepeatSwitchBuild();   // 1.4 queue REPEAT switch (UI/OpenZProductionWindow.RepeatQueue.cs): the caption REPEAT and the tiles OFF / LAST / ALL at the end of the QUEUE row, the clear-rally X
+            ghostControls.AddRange(new[] { bClose, bStop, bPlace, bRally, bClear, bRepeat });
+            ghostControls.AddRange(rsTiles);
+            foreach (var slot in chips) ghostControls.Add(slot.btn);
             AudioDirector.manualProductionAnnounce = true;
             win.gameObject.SetActive(false);
         }
@@ -313,7 +319,13 @@ namespace OpenZ
                 return;
             }
             Refresh();
-            var hot = string.IsNullOrEmpty(view.ProductionTile) ? null : tiles.Find(tile => tile.unit == view.ProductionTile)?.btn;
+            Position(1f);
+            HudButton hot = null;
+            if (view.ProductionControl > 0 && view.ProductionControl <= ghostControls.Count)
+                hot = ghostControls[view.ProductionControl - 1];
+            else if (!string.IsNullOrEmpty(view.ProductionTile))
+                foreach (var tile in tiles)
+                    if (tile.unit == view.ProductionTile) { hot = tile.btn; break; }
             if (hot != ghostHotTile)
             {
                 ClearGhostHighlight();
@@ -325,7 +337,7 @@ namespace OpenZ
                 hot.Pressed = view.TilePressed;
                 hot.Refresh();
             }
-            }
+        }
 
         void ClearGhostHighlight()
         {

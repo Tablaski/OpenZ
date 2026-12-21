@@ -120,10 +120,6 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                                 if (snapshot != null)
                                 {
                                     result.groupChanges.Add(snapshot);
-                                    if (snapshot.groups == null) continue;
-                                    foreach (var group in snapshot.groups)
-                                        if (group?.members?.Length > 0)
-                                            result.Events.Add((snapshot.tick, $"Group {group.id} {group.kind} ({group.members.Length})", group.members[0]));
                                 }
                         break;
                     case 4: result.Map = JsonUtility.FromJson<ZMapData>(Encoding.UTF8.GetString(block)); break;

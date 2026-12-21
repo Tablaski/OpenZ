@@ -11,19 +11,86 @@ namespace OpenZ.Multiplayer
     public sealed partial class DuelMenus
     {
         const int SkirmishCardsPerPage = 6;
-        readonly Dictionary<string,Texture2D> skirmishCards = new();
+        const int GalleryColumns = 4, GalleryPageSize = GalleryColumns * 2;
+        bool expandedSkirmishMaps;
+        readonly Dictionary<string, (Texture2D Image, Texture2D Borders)> mapCards = new();
         readonly LinkedList<(string id,bool fixedColors)> detailedMaps = new();
 
-        Texture2D MapCard(OzAiMap map)
+        void ClearMapCards()
         {
-            if (map.IsPortfolio) return PortfolioCandidateImage(OzPortfolioLibrary.Find(map.Id));
-            if (!skirmishCards.TryGetValue(map.Id,out var image))
-                skirmishCards[map.Id] = image = OzLevelInfo.Load(map.Id,map.IsOfficial,540).Mini;
-            return image ? image : Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/"+map.Id);
+            foreach (var card in mapCards.Values)
+            {
+                if (card.Image) Destroy(card.Image);
+                if (card.Borders) Destroy(card.Borders);
+            }
+            mapCards.Clear();
         }
+
+        void DrawMapCards(RectTransform panel, OzAiMap[] maps, string selection, Action<OzAiMap> choose,
+            int top, bool compact = false, string current = null, int firstNumber = 0, int largeHeight = 356)
+        {
+            const int largeWidth = 429;
+            int columns = compact ? 2 : GalleryColumns;
+            int width = compact ? 246 : largeWidth, height = compact ? 158 : largeHeight;
+            var pending = new List<(OzAiMap Map, RectTransform Card)>();
+            foreach (var id in mapCards.Keys.Where(id => !maps.Any(map => map.Id == id)).ToArray())
+            {
+                var old = mapCards[id];
+                if (old.Image) Destroy(old.Image);
+                if (old.Borders) Destroy(old.Borders);
+                mapCards.Remove(id);
+            }
+            for (int i = 0; i < maps.Length; i++)
+            {
+                var map = maps[i];
+                string title = firstNumber == 0 ? map.Name : map.Number > 0 ? map.Title : $"#{firstNumber + i:00} · {map.Name}";
+                if (map.Id == current) title += " (CURRENT MAP)";
+                var card = Button(panel, title, 24 + i % columns * (width + (compact ? 8 : 12)),
+                    top + i / columns * (height + 12), width, () => choose(map), map.Id == selection,
+                    map.Id != current, height: height);
+                card.name = "MAP " + map.Id;
+                var frame = Hud.Img(card, "Map frame", OzUi.GM950);
+                frame.rectTransform.TL(5, 5, width - 10, height - 38);
+                frame.raycastTarget = false;
+                if (mapCards.ContainsKey(map.Id)) Show(map, card);
+                else pending.Add((map, card));
+            }
+            if (pending.Count > 0) StartCoroutine(LoadCards());
+
+            System.Collections.IEnumerator LoadCards()
+            {
+                foreach (var item in pending)
+                {
+                    yield return null;
+                    if (!panel || !panel.gameObject.activeInHierarchy || !item.Card) yield break;
+                    var map = item.Map;
+                    // Request the same full-resolution 3D overview used by the selected map.
+                    var image = OzLevelInfo.Load(map.Id, map.IsOfficial, target: 1440).Mini;
+                    var grid = image ? ReadRoomGrid(map.Id) : null;
+                    var borders = grid?.zones?.Count > 1 ? OzPortfolioMinimap.BorderOverlay(grid, 768) : null;
+                    mapCards[map.Id] = (image, borders);
+                    Show(map, item.Card);
+                }
+            }
+
+            void Show(OzAiMap map, RectTransform card)
+            {
+                var entry = mapCards[map.Id];
+                var texture = entry.Image ? entry.Image : Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + map.Id);
+                if (!texture) return;
+                float scale = Mathf.Min((width - 14f) / texture.width, (height - 42f) / texture.height);
+                float w = texture.width * scale, h = texture.height * scale;
+                var image = Hud.Node("Complete minimap", card).gameObject.AddComponent<RawImage>();
+                image.texture = texture;
+                image.rectTransform.TL((width - w) / 2, (height - 28 - h) / 2, w, h);
+                image.raycastTarget = false;
+                if (entry.Borders) DrawTerritoryBorders(image, entry.Borders);
+                if (!map.IsOfficial && !map.IsPortfolio) OzAiMapBadge.Stamp(card, width);
+            }
+        }
+
         const float SkirmishGenerationWidth = 84;
         const int SkirmishBalancingTab = 3;
-        const int SkirmishAllowedUnitsTab = 5;
         static readonly int[] SkirmishCapacities = { 2, 3, 4, 6, 8 };
         readonly Dictionary<(string MapId, bool FixedTeamColors), Texture2D> skirmishGeneratedMinimaps =
             new Dictionary<(string, bool), Texture2D>();
@@ -33,7 +100,7 @@ namespace OpenZ.Multiplayer
         bool skirmishShowFlyby, skirmishFromGenerator;
         int skirmishAiSize, skirmishMapPage, skirmishSelectedSeat = -1, skirmishExtraTeam = -1;
         int skirmishDragFrame = -1;
-        float skirmishTeamScroll = 1, skirmishBalancingScroll = 1;
+        float skirmishTeamScroll = 1;
         ScrollRect skirmishTeamViewport;
         RectTransform skirmishDragGhost;
         SkirmishTeamDrop skirmishDropTarget;
@@ -59,11 +126,13 @@ namespace OpenZ.Multiplayer
         void ShowSkirmish(bool fromGenerator)
         {
             skirmishFromGenerator = fromGenerator;
+            expandedSkirmishMaps = false;
+            if (fromGenerator) skirmishShowFlyby = false;
             roomTab = 0;
-            skirmishBalancingScroll = 1;
             skirmishSelectedSeat = -1;
             pickerGroup = -1;
-            roomFullMap = roomCustomUnits = combatDropdown = roomPresets = false;
+            commonSection = CommonSection.Match;
+            roomFullMap = combatDropdown = roomPresets = false;
             page = Page.Skirmish;
             dirty = true;
         }
@@ -105,28 +174,42 @@ namespace OpenZ.Multiplayer
             skirmishTeamViewport = null;
             var map = OzAiMapCatalog.FindSkirmishMap(localSkirmish.Map);
             var rules = localSkirmish.Rules;
-            var tabs = new[] { (Id: 0, Label: "MAP & TEAMS"), (Id: 1, Label: "STARTING ARMIES"),
-                (Id: SkirmishBalancingTab, Label: OzBattleOptions.PlayerBalancingLabel), (Id: 4, Label: "BATTLE RULES"),
-                (Id: SkirmishAllowedUnitsTab, Label: "ALLOWED UNITS") };
+            var tabs = RoomTabs;
             for (int i = 0; i < tabs.Length; i++)
             {
-                var tab = tabs[i];
-                Button(root, tab.Label, 60 + i * 241, 123, 230, () =>
+                int tab = i;
+                Button(root, tabs[i], 60 + i * 241, 123, 230, () =>
                 {
-                    if (roomTab != tab.Id) skirmishBalancingScroll = 1;
-                    roomTab = tab.Id;
+                    roomTab = tab;
                     combatDropdown = false;
                     dirty = true;
-                }, roomTab == tab.Id);
+                }, roomTab == tab);
             }
 
-            if (roomTab == 0)
+            if (roomTab == 0 && skirmishFromGenerator && map.IsPortfolio)
+            {
+                ReleaseLobbyFlyby();
+                if (roomTechMap != map.Id) UpdateRoomMapData(map.Id);
+                var preview = Panel(map.Name, 60, 185, 1308, 780);
+                var texture = GeneratedSkirmishMinimap(map.Id);
+                if (texture) DrawRoomMap(preview, texture, 10, 50, 1288, 720, localSkirmish.ClosedPositions);
+                BuildSkirmishTeams(rules, 1380, 480, portfolioSidebar: true);
+                BuildRoomMapTech(root, 1404, 589, roomMapTech, rules, true, SaveLocalRules, compact: true);
+                BuildRoomOpeningOrders(root, 1404, 825, 431, rules, true, SaveLocalRules, compact: true);
+            }
+            else if (roomTab == 0 && expandedSkirmishMaps)
+            {
+                ReleaseLobbyFlyby();
+                BuildSkirmishCatalog(map);
+                return;
+            }
+            else if (roomTab == 0)
             {
                 BuildSkirmishCatalog(map);
                 BuildSkirmishPreview(map, rules);
                 BuildSkirmishTeams(rules, 1380, 480);
             }
-            else if (roomTab == SkirmishAllowedUnitsTab)
+            else if (roomTab == AllowedUnitsTab)
             {
                 ReleaseLobbyFlyby();
                 BuildRoomUnitRoster(Panel("ALLOWED UNITS", 220, 185, 1480, 780), rules, SaveLocalRules, true);
@@ -134,7 +217,12 @@ namespace OpenZ.Multiplayer
             else
             {
                 ReleaseLobbyFlyby();
-                if (roomTab == 1 && roomTechMap != map.Id) UpdateRoomMapData(map.Id);
+                if (roomTab == 1)
+                {
+                    if (roomTechMap != map.Id) UpdateRoomMapData(map.Id);
+                    if (map.IsPortfolio)
+                        mapFortTurrets = ReadMapFortTurrets(OzPortfolioLibrary.Find(map.Id)?.MatchGrid(rules.VehicleTech, rules.RobotTech));
+                }
                 BuildRoomRules(true, rules, SaveLocalRules, map.IsOfficial);
                 BuildSkirmishTeams(rules, 1188, 672);
             }
@@ -158,7 +246,7 @@ namespace OpenZ.Multiplayer
         {
             var map = entries.FirstOrDefault(entry => entry.Id == skirmishPortfolioSelection) ?? entries.FirstOrDefault();
             if (map == null) return;
-            skirmishMapPage = Array.IndexOf(entries, map) / SkirmishCardsPerPage;
+            skirmishMapPage = Array.IndexOf(entries, map) / (expandedSkirmishMaps ? GalleryPageSize : SkirmishCardsPerPage);
             SelectSkirmishMap(map, 2);
         }
 
@@ -168,7 +256,7 @@ namespace OpenZ.Multiplayer
             var saved = official ? skirmishOfficialSelection : skirmishAiSelection;
             int index = Array.FindIndex(entries, map => map.Id == saved);
             if (index < 0) index = 0;
-            skirmishMapPage = index / SkirmishCardsPerPage;
+            skirmishMapPage = index / (expandedSkirmishMaps ? GalleryPageSize : SkirmishCardsPerPage);
             var chosen = entries[index];
             SelectSkirmishMap(chosen, official ? chosen.Starts : skirmishAiSize);
         }
@@ -205,9 +293,21 @@ namespace OpenZ.Multiplayer
             dirty = true;
         }
 
+        void ToggleSkirmishGallery()
+        {
+            int first = skirmishMapPage * (expandedSkirmishMaps ? GalleryPageSize : SkirmishCardsPerPage);
+            expandedSkirmishMaps = !expandedSkirmishMaps;
+            skirmishMapPage = first / (expandedSkirmishMaps ? GalleryPageSize : SkirmishCardsPerPage);
+            dirty = true;
+        }
+
         void BuildSkirmishCatalog(OzAiMap selected)
         {
-            var catalog = Panel("SELECT A MAP", 60, 185, 548, 780);
+            bool wide = expandedSkirmishMaps;
+            int perPage = wide ? GalleryPageSize : SkirmishCardsPerPage;
+            var catalog = Panel("SELECT MAP", 60, 185, wide ? 1800 : 548, wide ? 864 : 780);
+            Button(catalog, wide ? "CLOSE" : "EXPAND", wide ? 1626 : 374, 12, 150,
+                ToggleSkirmishGallery, height: 36);
             var portfolio = PortfolioSkirmishMaps();
             Button(catalog, "OPENZ MAPS", 24, 62, 152, () => SelectSkirmishCatalog(true),
                 selected.IsOfficial, skirmishOfficialMaps.Length > 0, height: 50);
@@ -216,15 +316,17 @@ namespace OpenZ.Multiplayer
             Button(catalog, "MAPS PORTFOLIO", 317, 62, 207, () => SelectSkirmishPortfolio(portfolio),
                 selected.IsPortfolio, portfolio.Length > 0, height: 50);
             var entries = selected.IsPortfolio ? portfolio : selected.IsOfficial ? skirmishOfficialMaps : SkirmishAiMapsFor(skirmishAiSize);
-            if (selected.IsOfficial || selected.IsPortfolio) Label(catalog, "2 PLAYERS", 24, 132, 500, 18, OzUi.Muted);
+            int offset = wide ? 536 : 0;
+            int filterTop = wide ? 65 : 122;
+            if (selected.IsOfficial || selected.IsPortfolio) Label(catalog, "2 PLAYERS", 24 + offset, filterTop + 10, 500, 18, OzUi.Muted);
             else
             {
-                Label(catalog, "PLAYERS", 24, 135, 95, 17, OzUi.Muted);
+                Label(catalog, "PLAYERS", 24 + offset, filterTop + 13, 95, 17, OzUi.Muted);
                 for (int i = 0; i < SkirmishCapacities.Length; i++)
                 {
                     int size = SkirmishCapacities[i];
                     var maps = SkirmishAiMapsFor(size);
-                    var sizeButton = Button(catalog, size.ToString(), 126 + i * 72, 122, 63, () =>
+                    var sizeButton = Button(catalog, size.ToString(), 126 + offset + i * 72, filterTop, 63, () =>
                     {
                         skirmishAiSize = size;
                         SelectSkirmishCatalog(false);
@@ -233,34 +335,20 @@ namespace OpenZ.Multiplayer
                 }
             }
 
-            int maxPage = Mathf.Max(0, (entries.Length - 1) / SkirmishCardsPerPage);
+            int maxPage = Mathf.Max(0, (entries.Length - 1) / perPage);
             skirmishMapPage = Mathf.Clamp(skirmishMapPage, 0, maxPage);
-            int pageStart = skirmishMapPage * SkirmishCardsPerPage;
-            int pageCount = Mathf.Min(SkirmishCardsPerPage, entries.Length - pageStart);
-            for (int i = 0; i < pageCount; i++)
+            int pageStart = skirmishMapPage * perPage;
+            DrawMapCards(catalog, entries.Skip(pageStart).Take(perPage).ToArray(), selected.Id, map =>
             {
-                int index = pageStart + i;
-                var map = entries[index];
-                string title = map.Number > 0 ? map.Title : $"#{index + 1:00} · {map.Name}";
-                var card = Button(catalog, title, 24 + i % 2 * 254, 182 + i / 2 * 170, 246,
-                    () => SelectSkirmishMap(map, selected.IsOfficial || selected.IsPortfolio ? map.Starts : skirmishAiSize),
-                    map.Id == selected.Id, height: 158);
-                card.name = "MAP " + map.Id;
-                var texture = MapCard(map);
-                if (texture)
-                {
-                    var mini = Hud.Node("Complete minimap", card).gameObject.AddComponent<RawImage>();
-                    mini.texture = texture;
-                    float scale = Mathf.Min(220f / texture.width, 120f / texture.height);
-                    float width = texture.width * scale, height = texture.height * scale;
-                    mini.rectTransform.TL((246 - width) / 2, 5 + (120 - height) / 2, width, height);
-                    mini.raycastTarget = false;
-                }
-            }
+                SelectSkirmishMap(map, selected.IsOfficial || selected.IsPortfolio ? map.Starts : skirmishAiSize);
+                skirmishMapPage = Array.IndexOf(entries, map) / SkirmishCardsPerPage;
+                expandedSkirmishMaps = false;
+            }, wide ? 126 : 182, compact: !wide, firstNumber: pageStart + 1);
             if (maxPage == 0) return;
-            Button(catalog, "<", 24, 710, 74, () => { skirmishMapPage--; dirty = true; }, enabled: skirmishMapPage > 0);
-            Label(catalog, $"Page {skirmishMapPage + 1} / {maxPage + 1}", 124, 723, 320, 18, OzUi.Muted);
-            Button(catalog, ">", 450, 710, 74, () => { skirmishMapPage++; dirty = true; }, enabled: skirmishMapPage < maxPage);
+            int pagerX = wide ? 1276 : 24, pagerY = wide ? 64 : 710;
+            Button(catalog, "<", pagerX, pagerY, 74, () => { skirmishMapPage--; dirty = true; }, enabled: skirmishMapPage > 0);
+            Label(catalog, $"Page {skirmishMapPage + 1} / {maxPage + 1}", pagerX + 100, pagerY + 13, 300, 18, OzUi.Muted);
+            Button(catalog, ">", pagerX + 426, pagerY, 74, () => { skirmishMapPage++; dirty = true; }, enabled: skirmishMapPage < maxPage);
         }
 
         Texture2D SkirmishMinimap(OzAiMap map)
@@ -301,7 +389,7 @@ namespace OpenZ.Multiplayer
             {
                 ReleaseLobbyFlyby();
                 var image = PortfolioPreview(map.Id);
-                if (image) DrawRoomMap(preview, image, 24, 60, 700, 394, Array.Empty<int>());
+                if (image) DrawPortfolioImage(preview, image, 24, 60, 700, 394);
                 else Label(preview, "Preview pending", 24, 240, 680, 24, OzUi.Muted);
             }
             else if (skirmishShowFlyby)
@@ -332,12 +420,15 @@ namespace OpenZ.Multiplayer
                 .Prepend((Seat: host, Team: localSkirmish.Members.Single().Alliance, Label: "You", Level: (ZBotDifficulty?)null)).ToArray();
         }
 
-        void BuildSkirmishTeams(SkirmishRules rules, float x, float width)
+        void BuildSkirmishTeams(SkirmishRules rules, float x, float width, bool portfolioSidebar = false)
         {
-            var panel = Panel("TEAMS", x, 185, width, 780);
-            Button(panel, "TEAMS", width - 317, 54, 124, () => SetSkirmishFreeForAll(false), !rules.FreeForAll,
+            var panel = Panel(rules.FreeForAll ? "PLAYERS" : "PLAYERS & TEAMS", x, 185, width, portfolioSidebar ? 392 : 780);
+            bool teamHint = !localSkirmish.SupportsTeams;
+            int modeTop = portfolioSidebar ? 10 : teamHint ? 84 : 54;
+            if (teamHint) Label(panel, "Teams require at least three positions.", 24, 54, width - 48, 16, OzUi.Muted);
+            Button(panel, "TEAMS", width - 317, modeTop, 124, () => SetSkirmishFreeForAll(false), !rules.FreeForAll,
                 localSkirmish.SupportsTeams, height: 37);
-            Button(panel, "FREE FOR ALL", width - 184, 54, 160, () => SetSkirmishFreeForAll(true), rules.FreeForAll, height: 37);
+            Button(panel, "FREE FOR ALL", width - 184, modeTop, 160, () => SetSkirmishFreeForAll(true), rules.FreeForAll, height: 37);
             var bots = localSkirmish.Bots;
             int active = bots.Length + 1;
             var roster = SkirmishRoster(bots);
@@ -350,7 +441,8 @@ namespace OpenZ.Multiplayer
                 ? bots[0].Difficulty : null;
             float allBotsWidth = width - 48;
             var allBots = Hud.Img(panel, "All bots", OzUi.GM950).rectTransform;
-            allBots.TL(24, 100, allBotsWidth, 109);
+            int botsTop = portfolioSidebar ? 85 : teamHint ? 134 : 104;
+            allBots.TL(24, botsTop, allBotsWidth, 109);
             bool mixed = !modern && bots.Any(bot => ZAiDifficulty.IsModern(bot.Difficulty));
             Label(allBots, mixed ? "ALL BOTS (MIXED)" : "ALL BOTS", 12, 14, 220, 17, OzUi.Amber);
             var difficultyTip = Label(allBots, "", 12, 85, allBotsWidth - 24, 13, OzUi.Muted);
@@ -371,11 +463,11 @@ namespace OpenZ.Multiplayer
                 BuildLobbyAiDifficultyRow(allBots, new OzRect(12, 42, allBotsWidth - 24, 36), modern, commonDifficulty,
                     SetSkirmishBotDifficulty, difficultyTip, hasBots, "ALL BOTS ");
             fortDragFeedback = Label(panel, rules.FreeForAll ? "Drag a fort number to swap starting positions." :
-                "Drag a row into a team. Drag a fort number to swap.", 24, 217, width - 48, 16, OzUi.Muted);
-            const int listTop = 242;
+                "Drag a row into a team. Drag a fort number to swap.", 24, botsTop + 124, width - 48, 16, OzUi.Muted);
+            int listTop = botsTop + 154;
             const int humanHeight = 48, botHeight = 84;
             float contentHeight = humanHeight + bots.Length * botHeight + (rules.FreeForAll ? 0 : alliances.Length * 55);
-            float listHeight = Mathf.Min(709 - listTop, contentHeight);
+            float listHeight = Mathf.Min((portfolioSidebar ? 380 : 709) - listTop, contentHeight);
             var list = Scroll(panel, 24, listTop, width - 48, listHeight, false, contentHeight);
             skirmishTeamViewport = list.parent.GetComponent<ScrollRect>();
             skirmishTeamViewport.verticalNormalizedPosition = skirmishTeamScroll;

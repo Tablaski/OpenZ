@@ -27,12 +27,17 @@ namespace OpenZ
         public static void Fit(UnitView view, ZObject owner)
         {
             if (owner.Type != ZFlameTank.Type) return;
+            FitModel(view.gameObject,owner.Owner,owner);
+        }
+
+        internal static void FitModel(GameObject view, Team teamColor, ZObject owner = null)
+        {
             Transform pivot = null;
             foreach (var node in view.GetComponentsInChildren<Transform>(true))
                 if (node.name == "TankTurretYaw") { pivot = node; break; }
             if (!pivot) return;
             foreach (var renderer in pivot.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
-            var visual = view.gameObject.AddComponent<OzFlameTankView>();
+            var visual = view.AddComponent<OzFlameTankView>();
             visual.paint = new MaterialPropertyBlock();
             visual.unit = owner;
             visual.pivot = pivot;
@@ -40,9 +45,10 @@ namespace OpenZ
             visual.BuildTurret(pivot);
             visual.AddHullBands(view.transform);
             if (!view.TryGetComponent<TeamPaint>(out var team))
-                team = view.gameObject.AddComponent<TeamPaint>();
-            team.Team = owner.Owner;
+                team = view.AddComponent<TeamPaint>();
+            team.Team = teamColor;
             visual.turret.localRotation = Quaternion.Euler(0, 180, 0);
+            if (owner == null) { visual.enabled = false; return; }
             for (int i = 0; i < visual.jetLights.Length; i++)
             {
                 var lamp = Node("Flame bounce light",view.transform,Vector3.zero).gameObject.AddComponent<Light>();

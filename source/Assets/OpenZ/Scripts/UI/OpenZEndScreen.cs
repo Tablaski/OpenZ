@@ -390,7 +390,7 @@ namespace OpenZ
                     new OzRect(OzAnchor.TC, cx - 48, OzLayout.EndButtonsY, 185, OzLayout.EndButtonH), null);
                 timer.raycastTarget = false;
                 timer.gameObject.AddComponent<CanvasGroup>();
-                lobbyCountdown = Hud.Label(timer.transform, "Countdown", "AUTO RETURN IN  00:30", 14, OzUi.Amber, 0.06f, OzStyle.Plain).FillParent(OzH.C);
+                lobbyCountdown = Hud.Label(timer.transform, "Countdown", $"AUTO RETURN IN  00:{OpenZ.Multiplayer.DuelRuntime.EndLobbyDuration:00}", 14, OzUi.Amber, 0.06f, OzStyle.Plain).FillParent(OzH.C);
                 Button(0, primary, cx - 370, 310, HudButtonStyle.Primary, runtime.ReadyForLobby, "RETURN TO LOBBY|Return to the lobby now.|ENTER");
                 Button(1, leave, cx + 151, 220, HudButtonStyle.Normal, () => runtime.Menus.LeaveMatch(), leave + "|Disconnect and return to the main menu.|ESC");
             }

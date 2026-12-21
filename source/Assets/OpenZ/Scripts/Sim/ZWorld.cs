@@ -922,6 +922,7 @@ namespace OpenZ.Sim
         void RelayObjectDeath(ZObject o, int attackerId)
         {
             Events.Add(new ZEvent { type = ZEventType.Death, objId = o.Id, otherId = attackerId, x = o.CenterX, y = o.CenterY,
+                                    value = o.IsFort && o.Owner == surrenderingTeam ? (float)surrenderingTeam : 0,
                                     flag = Time - o.LastFireHit < 1.5, flag2 = Time - o.LastMissileHit < 1.5 });
             if (o.EvilDashing) o.EvilDeathStop();                                   // DV161: he died in the dash: it ends here (Sim/ZEvilZod.cs)
             CreditKill(o, attackerId);                                              // veterancy_v1 DV12 (ZVeterancy.cs): no random draw, Zod's order kept

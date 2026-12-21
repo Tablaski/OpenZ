@@ -11,7 +11,7 @@ AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a 
 - Multiplayer — Search for TCP/IP games on your local network or enter the host IP and port. Find Players keeps timestamped conversations and makes lobby invitations easier to follow.
 - Solo + Multiplayer — Map Balancing starts off in local Skirmish and Solo with AI 1996 and on in Multiplayer and Solo with AI 2026. Existing choices take priority.
 - Solo + Multiplayer — AI 2026 can regroup a squad when a follower stands on a grenade crate that only the leader can pick up. Fort defense takes account of squad members still ordered to enter.
-- Map Generator — When map dimensions are left open, the generator can try wider banks to fit mixed crossings.
+- Map Generator — When map dimensions are left open, the generator can try wider banks to fit mixed crossings. Jungle maps keep a strip of dry ground between new marsh branches and the main crossing.
 - Installer — Choose which installation to update when several are found. Open the Unit Editor directly after installation.
 
 - Options — Open Replays to compare recording and sharing choices and see estimated storage per minute for each recording rate. Debug reports let you review up to 30 seconds before the incident.

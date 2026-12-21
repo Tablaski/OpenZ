@@ -124,10 +124,16 @@ namespace OpenZ.Sim
                                 (i - a) * (i - a) + (j - b) * (j - b) > radius * radius + 1) continue;
                             int t = Index(i, j);
                             if (reserved[t] || keep.Contains(t) || map.classes[t] != (int)ZClass.Ground) continue;
+                            // Keep a dry bank between the fork and the original crossing.
+                            // Read the draft so adjacent cells of the new fork can still join.
+                            if (through && (Channel(t - 1) || Channel(t + 1) ||
+                                Channel(t - w) || Channel(t + w))) continue;
                             map.classes[t] = map.classes[Mirror(t)] = (int)ZClass.Water;
                         }
                     }
                 }
+
+                bool Channel(int tile) => draft[tile] is (int)ZClass.Water or (int)ZClass.DeepWater;
             }
         }
     }

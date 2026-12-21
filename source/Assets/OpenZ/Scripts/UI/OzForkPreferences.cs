@@ -8,9 +8,10 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 61;
+        public const int Schema = 63;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
+        internal static string AnalysisTutorialKey => "oz_vk_analysis_tutorial_seen_" + DebugInstallId;
         internal static string DebugIntroductionSeenKey => "oz_vk_debug_introduction_seen_" + DebugInstallId;
         internal static string DebugReportGuideSeenKey => "oz_vk_debug_report_guide_seen_" + DebugInstallId;
         static string DebugInstallId => debugInstallId ??= Replay.DebugClip.Hash(Path.DirectorySeparatorChar == '\\'
@@ -92,8 +93,9 @@ namespace OpenZ
                 foreach (string unit in OzBuildKeys.Units) Add(OzBuildKeys.Preference(unit), "Int");
                 Add(OzBuildKeys.Preference(OzBuildKeys.Stop), "Int");
                 Add(OzBuildKeys.Preference(OzBuildKeys.Clear), "Int");
-                Add(OzBattleOptions.TankDamageKey, "Int");
-                Add(OzBattleOptions.TankShakeKey, "Int");
+                // Keep retired visual settings in preference history for older builds.
+                Add("oz_vk_tank_damage_effects", "Int");
+                Add("oz_vk_tank_damage_shake", "Int");
                 Add(OzBattleOptions.SoloRadarKey, "Int");
                 Add(OzBattleOptions.AiCombatTablesKey, "Int");
                 Add(OzBattleOptions.AiIsolationKey, "Int");
@@ -101,7 +103,9 @@ namespace OpenZ
                 Add(OzBattleOptions.AiMissionContinuityKey, "Int");
                 Add(OzBattleOptions.AutoDebugKey, "Int");
                 Add(OzBattleOptions.AnalysisKey, "Int");
+                Add(AnalysisTutorialKey, "Int");
                 Add(OzBattleOptions.DebugReplayKey, "Int");
+                Add(OzBattleOptions.ReplayFpsKey, "Int");
                 Add(OzBattleOptions.MoveSpeed1996Key, "Int");
                 Add(OzBattleOptions.SoloHowitzerKey, "Int");
                 Add(OzBattleOptions.SkirmishHowitzerKey, "Int");
@@ -130,7 +134,7 @@ namespace OpenZ
                 Add(OzMapReadabilityOptions.LegacyRadarSweepPref, "Int");
                 Add(OzMapReadabilityOptions.RadarSweepPref, "Float");
                 Add(OzTacticalPause.PrefKey, "Int");
-                Add(OzBindings.DefOf(OzAction.TacticalPause).pref, "Int");
+                foreach (var binding in OzBindings.Defs) Add(binding.pref, "Int");
                 Add(OzRobotSizeOption.Pref, "Int");
                 Add(OzLowPicture.Pref, "Int");
                 Add(OzWaterPlayCalm.ReflectionPref, "Int");
@@ -151,7 +155,6 @@ namespace OpenZ
                 Add("oz_edge_scroll", "Int");
                 Add(OzSoloAllowedUnits.Preference, "String");
                 Add(OzSoloMapTech.Preference, "String");
-                Add(OzBindings.DefOf(OzAction.RestartProduction).pref, "Int");
                 Add("oz_eject_lock", "Int");
                 Add("oz_electrobot", "Int");
                 Add("oz_electrobot_cpu", "Int");

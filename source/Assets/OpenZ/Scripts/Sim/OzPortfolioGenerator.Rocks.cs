@@ -111,9 +111,9 @@ namespace OpenZ.Sim
                         int sign = Math.Sign(horizontal ? dy : dx);
                         if (sign == 0) continue;
                         int draft = branch ? Math.Min(minimum, Math.Max(48, minimum * 2 / 3)) : minimum;
-                        var wall = GrowWall(prize, horizontal, sign, free, draft, desired, upstream, out bool fractured);
+                        var wall = GrowWall(prize, horizontal, sign, free, draft, desired, upstream);
                         if (wall == null || !wall.Overlaps(passage)) continue;
-                        if (branch && (!fractured || wall.Count < minimum)) ExtendSpurs(wall, free, prize, desired);
+                        if (branch) ExtendSpurs(wall, free, prize, desired);
                         if (wall.Count < minimum || SplitsRocks(wall, occupied)) continue;
                         var closed = (bool[])blocked.Clone();
                         foreach (int i in wall) closed[i] = closed[Mirror(i)] = true;
@@ -138,7 +138,6 @@ namespace OpenZ.Sim
                             continue;
                         }
                         plans.Add((wall, prize));
-                        if (!fractured && rockProfile == RockProfile.Fissures) rockProfile = RockProfile.Masses;
                         AddRockPair(wall);
                         return true;
                     }
@@ -285,9 +284,8 @@ namespace OpenZ.Sim
                 return free;
             }
 
-            HashSet<int> GrowWall(Footprint prize, bool horizontal, int sign, bool[] free, int minimum, int desired, bool upstream, out bool fractured)
+            HashSet<int> GrowWall(Footprint prize, bool horizontal, int sign, bool[] free, int minimum, int desired, bool upstream)
             {
-                fractured = false;
                 int x = prize.X, y = prize.Y;
                 int along = horizontal ? 1 : w, away = sign * (horizontal ? w : 1);
                 int origin = Index(x, y) + (sign < 0 ? (horizontal ? prize.H - 1 : prize.W - 1) : 0);
@@ -334,41 +332,6 @@ namespace OpenZ.Sim
                 // would otherwise consume the density target without controlling a route.
                 cells = LargestConnectedPocket(SupportedBody(cells, w));
                 if (cells.Count < minimum) return null;
-                if (rockProfile == RockProfile.Fissures)
-                {
-                    // A stepped inlet between two ribs must leave a connected backbone.
-                    // Route and erosion tests run on the carved formation, never the solid draft.
-                    for (int k = 0; k < 5; k++)
-                    {
-                        int offset = (k % 2 == 0 ? 1 : -1) * (3 + phase % 3 + k);
-                        var seam = new HashSet<int>();
-                        for (int depth = 1; depth <= setback + 13; depth++)
-                        {
-                            int t = origin + offset * along - depth * away;
-                            if (!cells.Contains(t))
-                            {
-                                if (seam.Count > 0) break;
-                                continue;
-                            }
-                            if (!cells.Contains(t - along) || !cells.Contains(t + along) ||
-                                !cells.Contains(t - 3 * away)) break;
-                            seam.Add(t);
-                            if (seam.Count == 3)
-                            {
-                                offset += Math.Sign(offset);
-                                seam.Add(t + Math.Sign(offset) * along);
-                            }
-                            if (seam.Count >= 9) break;
-                        }
-                        if (seam.Count < 4 || cells.Count - seam.Count < minimum) continue;
-                        var cut = new HashSet<int>(cells);
-                        cut.ExceptWith(seam);
-                        cut = SupportedBody(cut, w);
-                        if (cut.Count < minimum || LargestConnectedPocket(cut).Count != cut.Count) continue;
-                        fractured = true;
-                        return cut;
-                    }
-                }
                 return cells;
             }
 

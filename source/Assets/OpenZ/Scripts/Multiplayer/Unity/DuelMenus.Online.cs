@@ -71,7 +71,7 @@ namespace OpenZ.Multiplayer
             {
                 onlineInviteShown = true;
                 if (IsPrivateFindPlayersLobby) OpenLobbyInvitePicker();
-                else onlinePopup = OnlinePopup.InvitationLink;
+                else if (R.OnlineMode || !R.AllowsDirectTcp) onlinePopup = OnlinePopup.InvitationLink;
             }
 
             var people = hosted != null
@@ -94,7 +94,9 @@ namespace OpenZ.Multiplayer
                     Button(root, "RETRY CONNECTION", 1560, 41, 300, RetryHostConnection, true);
                 else
                 {
-                    if (IsFindPlayersLobby)
+                    if (!R.OnlineMode && R.AllowsDirectTcp)
+                        Label(root, "IP  " + (hostIp ?? "Unavailable") + "    PORT  " + R.TcpPort, 1200, 52, 350, 17, OzUi.Ink);
+                    else if (IsFindPlayersLobby)
                         Button(root, "Invite Players", IsPrivateFindPlayersLobby ? 1560 : 1250, 41, 300, OpenLobbyInvitePicker, true);
                     if (!IsPrivateFindPlayersLobby)
                         Button(root, "Invitation Link", 1560, 41, 300, () => OpenOnlinePopup(OnlinePopup.InvitationLink), !IsFindPlayersLobby);
@@ -243,7 +245,7 @@ namespace OpenZ.Multiplayer
                 Button(panel, editable ? "CHANGE MAP" : "VIEW MAPS", 817, 16, 250, () =>
                 {
                     onlineMapPage = 0;
-                    onlineMapSize = OnlineGalleryMaps(capacity, map.IsOfficial).Any(entry => entry.Id == map.Id) ? capacity : 6;
+                    onlineMapSize = capacity;
                     onlineOfficial = map.IsOfficial;
                     onlineMapSearch = onlineWorld = "";
                     onlineProposedMap = map.Id;
@@ -431,7 +433,11 @@ namespace OpenZ.Multiplayer
                 badge.rectTransform.TL(6, 4, 26, 25);
                 badge.raycastTarget = false;
                 Hud.Label(badge.transform, "Fort", (seat + 1).ToString(), 14, OzUi.GM950).FillParent(OzH.C).graphic.raycastTarget = false;
-                if (editable && !closed.Contains(seat)) AddFortHandle(badge, seat, occupied.Contains(seat), R.SwapRoomForts);
+                if (editable && !closed.Contains(seat)) AddFortHandle(badge, seat, occupied.Contains(seat), (first, second) =>
+                {
+                    if (R.SwapRoomForts(first, second))
+                        onlinePlayerSeat = MultiplayerRoom.SwappedSeat(onlinePlayerSeat, first, second);
+                });
                 if (humansBySeat.TryGetValue(seat, out var human))
                 {
                     Label(row.transform, human.Name + (human.Local ? " / YOU" : human.Host ? " / HOST" : ""), 72, 10, 198, 16, OzUi.Ink);
@@ -502,10 +508,10 @@ namespace OpenZ.Multiplayer
         static readonly ZBotDifficulty[] LobbyBotDifficulties = { ZBotDifficulty.Easy, ZBotDifficulty.Normal, ZBotDifficulty.Hard };
 
         void BuildLobbyAiGeneration(Transform parent, OzRect rect, bool modern, Action<bool> select, bool enabled = true,
-            bool allowReselect = false)
+            bool mixed = false)
         {
             var toggle = new OzAiGenerationToggle(parent, rect, 13, OzUi.Amber);
-            toggle.Refresh(modern);
+            toggle.Refresh(modern, mixed);
             Bind(toggle.Classic, false);
             Bind(toggle.Modern, true);
 
@@ -515,7 +521,7 @@ namespace OpenZ.Multiplayer
                 var button = image.gameObject.AddComponent<Button>();
                 button.targetGraphic = image;
                 button.interactable = enabled;
-                button.onClick.AddListener(() => { if (modern != value || allowReselect) select(value); });
+                button.onClick.AddListener(() => { if (mixed || modern != value) select(value); });
             }
         }
 
@@ -693,6 +699,12 @@ namespace OpenZ.Multiplayer
                 Label(panel, "Available players with game alerts on can receive a notification.", 32, 121, 876, 18, OzUi.Muted);
                 Label(panel, "You can also share the invitation link to invite players directly.", 32, 154, 876, 18, OzUi.Muted);
             }
+            else if (!R.OnlineMode && R.AllowsDirectTcp)
+            {
+                Label(panel, "Anyone who can reach this TCP port can join.", 32, 81, 876, 21, OzUi.Ink);
+                Label(panel, "Share the address below and TCP port " + R.TcpPort + ", or copy the invitation link.",
+                    32, 127, 876, 18, OzUi.Muted);
+            }
             else
             {
                 Label(panel, "Share the invitation link with the people you want to play with.", 32, 81, 876, 21, OzUi.Ink);
@@ -769,8 +781,8 @@ namespace OpenZ.Multiplayer
 
         OzAiMap[] OnlineGalleryMaps(int size, bool official)
         {
-            var maps = DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official).ToArray();
-            return maps.Where(map => OzAiMapCatalog.LobbyPlayerCount(map, maps) == size).ToArray();
+            return DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official &&
+                OzAiMapCatalog.SupportsLobbySize(map, size)).ToArray();
         }
 
         void DrawOnlineGallery(bool inMatch = false, Action<OzAiMap> chooseReference = null)
@@ -823,7 +835,7 @@ namespace OpenZ.Multiplayer
                 if (!reference)
                     Hud.Chip(card, "Player count", new OzRect(10, 8, 94, 24),
                         $"{onlineMapSize} PLAYERS", OzUi.GM950, OzUi.Ink, 13, .12f);
-                var texture = saved ? PortfolioCandidateImage(OzPortfolioLibrary.Find(map.Id)) : SkirmishMinimap(map);
+                var texture = saved ? PortfolioCandidateImage(OzPortfolioLibrary.Find(map.Id)) : MapCard(map);
                 if (texture)
                 {
                     var image = Hud.Node("Complete minimap", card).gameObject.AddComponent<RawImage>();
@@ -882,7 +894,9 @@ namespace OpenZ.Multiplayer
                     return PortfolioReferenceCatalog.Where(map => map.IsOfficial == official).ToArray();
                 }
                 if (!inMatch) return OnlineGalleryMaps(size, official);
-                var catalog = DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official && map.Starts == size);
+                int capacity = R.HostedRoom?.Capacity ?? R.JoinedRoom?.Capacity ?? 0;
+                var catalog = DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official &&
+                    MultiplayerRoom.MapChangeCapacity(map.Starts, capacity) == size);
                 if (!R.SkirmishRoom) return catalog.Where(map => DuelRules.IsMapAllowed(map.Id)).ToArray();
                 int humans = R.IsHost
                     ? R.HostedRoom.Members.Count(member => member.Seat.MayUsePlayerCommands)
@@ -908,7 +922,12 @@ namespace OpenZ.Multiplayer
             var room = R.HostedRoom;
             if (room.Map != onlineProposedMap || room.Capacity != onlineMapSize ||
                 !room.Members.Where(member => member.Seat.MayUsePlayerCommands).Select(member => member.Id).ToHashSet().SetEquals(active))
+            {
+                var selected = room.Members.FirstOrDefault(member => member.Seat.Position == onlinePlayerSeat);
                 R.ApplyRoomMap(onlineProposedMap, onlineMapSize, active);
+                if (selected.Id != null)
+                    onlinePlayerSeat = room.Members.First(member => member.Id == selected.Id).Seat.Position;
+            }
             OpenOnlinePopup(OnlinePopup.None);
         }
 
@@ -1022,7 +1041,7 @@ namespace OpenZ.Multiplayer
             lobbyChatLog = Hud.Node("Chat history", content).gameObject.AddComponent<Text>();
             lobbyChatLog.rectTransform.Fill(10, 4, 10, 4);
             lobbyChatLog.font = HudFonts.Body;
-            lobbyChatLog.fontSize = 17;
+            ConfigureChatLog(lobbyChatLog, 13);
             lobbyChatLog.color = OzUi.Ink;
             lobbyChatLog.supportRichText = true;
             lobbyChatLog.raycastTarget = false;
@@ -1053,7 +1072,12 @@ namespace OpenZ.Multiplayer
         void DrawRoomBalance(SkirmishRules rules, bool editable, Action<SkirmishRules> save)
         {
             var panel = Panel("PRODUCTION", 60, 185, 1092, 568);
-            var territory = Section("TERRITORY CONSTRUCTION TIME CAP", 65);
+            BuildProductionBalance(panel, 65, rules, editable, save);
+        }
+
+        void BuildProductionBalance(Transform panel, int y, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        {
+            var territory = Section("TERRITORY CONSTRUCTION TIME CAP", y);
             Label(territory, "Holding flags speeds up production. The cap limits how much time flags can save.", 17, 50, 977, 17, OzUi.Ink);
             var territoryExample = Label(territory, "", 17, 149, 977, 16, OzUi.Muted);
             void PreviewTerritory(int value)
@@ -1071,7 +1095,7 @@ namespace OpenZ.Multiplayer
             Button(territory, "PROGRESSIVE CAP · " + (rules.ProgressiveTerritory ? "ON" : "OFF"), 17, 179, 270, () =>
             { rules.ProgressiveTerritory = !rules.ProgressiveTerritory; save(rules); }, rules.ProgressiveTerritory, editable, 35, showSelection: true);
             Label(territory, "Fixed: same cap for everyone. Progressive: lowers it for the army pulling ahead.", 304, 188, 725, 15, OzUi.Muted);
-            var fort = Section("FORT CATCH-UP", 309);
+            var fort = Section("FORT CATCH-UP", y + 244);
             Label(fort, "A trailing fort can catch up using a multiple of the opponent's speed bonus from flags.", 17, 50, 977, 17, OzUi.Ink);
             var fortExample = Label(fort, "", 17, 149, 977, 16, OzUi.Muted);
             void PreviewFort(int value)
@@ -1090,10 +1114,10 @@ namespace OpenZ.Multiplayer
             { rules.ProgressiveFort = !rules.ProgressiveFort; save(rules); }, rules.ProgressiveFort, editable, 35, showSelection: true);
             Label(fort, "Fixed: full bonus as you fall behind. Progressive: ramps up to a 20% enemy army lead.", 304, 188, 725, 15, OzUi.Muted);
 
-            RectTransform Section(string title, int y)
+            RectTransform Section(string title, int top)
             {
                 var section = Hud.Img(panel, title, OzUi.GM950).rectTransform;
-                section.TL(24, y, 1044, 228);
+                section.TL(24, top, 1044, 228);
                 Label(section, title, 17, 15, 895, 20, OzUi.Amber);
                 return section;
             }
@@ -1103,7 +1127,7 @@ namespace OpenZ.Multiplayer
         {
             var panel = Panel(OzBattleOptions.PlayerBalancingLabel, 60, 185, 1092,
                 rules.PlayerBalancingEnabled && !officialMap ? 628 : 167);
-            BuildPlayerBalancingSwitch(panel, 30, 65, 851, rules.PlayerBalancingEnabled, editable,
+            BuildMapBalancingSwitch(panel, 30, 65, 851, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; R.SetRoomRules(rules); });
             if (!rules.PlayerBalancingEnabled) return;
             if (officialMap)

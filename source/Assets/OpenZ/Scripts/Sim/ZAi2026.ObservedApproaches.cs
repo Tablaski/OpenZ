@@ -67,9 +67,13 @@ namespace OpenZ.Sim
             foreach (var id in seenApproaches.Keys) forgottenApproaches.Add(id);
             foreach (var enemy in enemies)
             {
-                if (!enemy.IsMobile || !enemy.CanMove || enemy.IsMinion || enemy.Stunned || enemy.BehaviorDodging ||
+                if (!enemy.IsMobile || !enemy.CanMove || enemy.Stunned || enemy.BehaviorDodging ||
                     enemy.Waypoints.Count == 0) continue;
                 var order = enemy.Waypoints[0];
+                // A visible follower can still be running for our gate after its leader engages.
+                // Apply the same movement evidence and observation delay as for the leader.
+                if (enemy.IsMinion && (!sight.HasLimitedInformation || order.mode != WpMode.EnterFort ||
+                    home == null || order.refId != home.Id)) continue;
                 if (order.mode is WpMode.None or WpMode.Dodge) continue;
                 if (order.mode == WpMode.Agro) order.mode = WpMode.Attack;
                 int x = order.x, y = order.y;
@@ -80,6 +84,11 @@ namespace OpenZ.Sim
                         enemy.WithinAttackRadius(target) || !InApproachObservationRange(enemy, target)) continue;
                     x = target.CenterX;
                     y = target.CenterY;
+                }
+                else if (sight.HasLimitedInformation && order.mode == WpMode.EnterFort && home != null && order.refId == home.Id)
+                {
+                    // Entry paths end at the gate. The building centre can be impassable.
+                    if (!InApproachObservationRange(enemy, home) || !home.GetCreationMovePoint(out x, out y)) continue;
                 }
                 else if (!NearApproachObservationArea(enemy)) continue;
                 if (x < 0 || y < 0 || x >= world.Map.WidthPix || y >= world.Map.HeightPix) continue;

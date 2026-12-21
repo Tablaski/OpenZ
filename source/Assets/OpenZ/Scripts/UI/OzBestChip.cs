@@ -6,7 +6,7 @@ namespace OpenZ
     /// <summary>
     /// Level card (battlefield screen): the best result on that level at the difficulty chosen right now, as a chip in the
     /// lower-left corner of the card's picture: "BEST · MEDIUM · 19 901 · MAJOR GENERAL", or "NO RECORD YET · MEDIUM". On a card too
-    /// narrow for that line the difficulty is left out ("BEST · 19 901 · MAJOR GENERAL"): the buttons under the cards show it.
+    /// narrow for that line the rank is left out. Modern opponents show the selected AI name.
     ///
     /// The chip is a label only. The level's whole table (every entry with rank, time, units killed and lost) is in the
     /// HIGH SCORES popup of the same screen (OpenZMainMenu.HighScores.cs), so the chip carries no table of its own and takes no
@@ -43,20 +43,21 @@ namespace OpenZ
         void Refresh()
         {
             if (text == null || !rt) return;
-            var d = OpenZDifficulty.Choice;                                                                  // 1.4 MAYHEM: MAYHEM has its own table ("BEST · MAYHEM · ...")
             var ai = OzAiSoloChoice.Level;
+            var d = OpenZDifficulty.SoloDifficulty(OpenZDifficulty.Choice, ai);
             if (ai == shownAi && (int)d == shownDiff && OzHighScores.Version == shownVersion) return;
             shownAi = ai;
             shownDiff = (int)d; shownVersion = OzHighScores.Version;
             var e = OzHighScores.Best(level, d, ai);
-            string diff = OzHighScores.DifficultyLabel(d, ai);
+            string diff = ZAiDifficulty.IsModern(ai) ? ZAiDifficulty.Label(ai).ToUpperInvariant() : OpenZDifficulty.Label(d);
             if (e != null)
             {
                 string result = OzHighScores.Group(e.score) + " · " + OzHighScores.Rank(e.score);
                 text.Set(OzText.Tab("BEST · " + diff + " · " + result));
                 var card = rt.parent as RectTransform;
                 float room = card ? card.rect.width - 2f * X : 0f;                                           // the chip stays on its card
-                if (room > 0f && text.preferredWidth + TextPad > room) text.Set(OzText.Tab("BEST · " + result));
+                if (room > 0f && text.preferredWidth + TextPad > room) text.Set(OzText.Tab("BEST · " + diff + " · " + OzHighScores.Group(e.score)));
+                if (room > 0f && text.preferredWidth + TextPad > room) text.Set(diff);
             }
             else text.Set("NO RECORD YET · " + diff);
             text.color = e != null ? (Color)OzUi.Amber : (Color)OzUi.Ink2;

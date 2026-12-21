@@ -31,7 +31,7 @@ namespace OpenZ.Sim
             enum Axis { Straight, Offset, Transverse }
             enum Links { Belt, Elbows, Junctions }
             enum RockLayout { Passes, Boundaries, Enclosures }
-            enum RockProfile { Masses, Ribs, Fissures }
+            enum RockProfile { Masses, Ribs }
             Composition composition;
             Landform landform;
             Axis axis;
@@ -164,7 +164,7 @@ namespace OpenZ.Sim
                     else if (settings.mainRoutes == MainRoutes.Direct && UsesIslandHubs)
                         landform = map.planet == "city" ? Landform.Canal : Landform.Basins;
                 }
-                rockProfile = (RockProfile)random.Next(3);
+                rockProfile = (RockProfile)random.Next(2);
                 SelectFront();
             }
 
@@ -575,7 +575,7 @@ namespace OpenZ.Sim
                         map.classes[tile] = (int)ZClass.Ground;
                         if (!protectedClearance.Contains(tile)) reserved[tile] = false;
                     }
-                return HasEnoughRoads() && HasParallelRoadClearance();
+                return Prefer(HasEnoughRoads(), 2) && HasParallelRoadClearance();
 
                 void ReadPavement()
                 {

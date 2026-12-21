@@ -108,8 +108,10 @@ namespace OpenZ.Sim
             }
         }
 
+        internal const int ReelSeconds = 20;
+
         internal static OzPortfolioMap GenerateDraw(string seed, int slot, DrawOptions options, CancellationToken stop,
-            bool keepSearching = false)
+            bool keepSearching = false, Action<OzPortfolioMap> keepAlternative = null)
         {
             if (keepSearching && !stop.CanBeCanceled) throw new ArgumentException("An interactive draw needs cancellation.", nameof(stop));
             string conflict = options.Conflict();
@@ -135,7 +137,11 @@ namespace OpenZ.Sim
             }
             int offset = new RandomSeed(seed + "/portfolio-fronts-v1").Next(5);
             var map = Generate(seed + "/" + recipe, null, stop, false, slot == 0, options, preferredPlanet,
-                (Front)((slot + offset) % 5), keepSearching);
+                (Front)((slot + offset) % 5), keepSearching, keepAlternative == null ? null : candidate =>
+                {
+                    candidate.generationBatchSeed = seed;
+                    keepAlternative(candidate);
+                });
             map.generationBatchSeed = seed;
             return map;
         }

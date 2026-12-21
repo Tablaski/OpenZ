@@ -10,20 +10,35 @@ namespace OpenZ
     {
         internal enum Marker { Fort, Flag, Factory, Radar, Repair, Vehicle, Cannon, Squad, Grenades, Bridge, Rock }
 
-        static readonly string[][] Glyphs =
+        internal const int Borders = 1 << 11;
+        internal const int AllLayers = (Borders << 1) - 1;
+        internal static bool Visible(int layers, Marker kind) => (layers & (1 << (int)kind)) != 0;
+
+        // Normalized silhouettes keep thin features proportional at every zoom level.
+        static bool Symbol(Marker kind, float x, float y)
         {
-            new[] { "#.#.#.#", "#######", "#######", ".#####.", ".##.##.", ".##.##.", "#######" },
-            new[] { "######.", "##.####", "#####..", "##.....", "##.....", "##.....", "####..." },
-            new[] { ".....##", ".#...##", "##.#.##", "#######", "##.#.##", "##.#.##", "#######" },
-            new[] { "#.....#", "##...##", ".#####.", "..###..", "...#...", "...#...", ".#####." },
-            new[] { ".#####.", "###.###", "###.###", "#.....#", "###.###", "###.###", ".#####." },
-            new[] { "..###..", "..#####", "..###..", "#######", "#######", ".#.#.#.", ".#####." },
-            new[] { ".....##", "....##.", "...##..", "..##...", ".#####.", "##.#.##", "#######" },
-            new[] { "..###..", "..###..", ".#####.", "...#...", "..###..", "..#.#..", ".##.##." },
-            new[] { "..###..", ".#####.", ".##.##.", "##...##", "###.###", ".#####.", "..###.." },
-            new[] { "##...##", "#######", "##...##", "#######", "##...##", "#######", "##...##" },
-            new[] { "..###..", ".#####.", "######.", "#######", ".######", ".#####.", "..###.." }
-        };
+            float u = Math.Abs(x), v = Math.Abs(y);
+            return kind switch
+            {
+                Marker.Fort => u < .94f && y > -.81f && y < .78f &&
+                    (y > -.38f || u < .19f || u > .56f) && (u > .23f || y < .17f),
+                Marker.Flag => x > -.67f && x < -.47f && v < .92f ||
+                    x >= -.47f && x < .88f && y > -.88f + (x + .47f) * .32f && y < .19f - (x + .47f) * .27f,
+                Marker.Factory => u < .94f && y < .75f && (y > -.5f + ((x + 1) % .65f) * .72f ||
+                    x > .54f && y > -.91f) && !(y > .21f && y < .48f && (u < .13f || u > .44f && u < .7f)),
+                Marker.Radar => u < .95f && y > -.44f && x*x + (y + .61f)*(y + .61f) < .93f ||
+                    u < .13f && v < .83f || u < .59f && y > .58f && y < .84f,
+                Marker.Repair => u < .86f && v < .86f && Math.Min(u, v) < .28f,
+                Marker.Vehicle => u < .75f && v < .79f && v > .49f || x*x + y*y < .14f || x > 0 && x < .99f && v < .13f,
+                Marker.Cannon => x*x + (y - .26f)*(y - .26f) < .35f || x > 0 && x < .9f && Math.Abs(y + x) < .21f ||
+                    y > .53f && y < .82f && u < .85f,
+                Marker.Squad => x*x + (y + .48f)*(y + .48f) < .16f || y > .04f && y < .8f && x*x + (y - .8f)*(y - .8f) < .69f,
+                Marker.Grenades => x*x + (y - .22f)*(y - .22f) < .43f || y < -.26f && y > -.82f && x > -.26f && x < .49f,
+                Marker.Bridge => u < .94f && v < .77f && (v > .46f || u < .12f || u > .57f && u < .8f),
+                _ => u + v * .55f < 1 && y > -.78f + x * .24f && y < .63f
+            };
+        }
+
         static readonly Color32 Ink = new Color32(21, 22, 24, 255);
         static readonly Color32 Paper = new Color32(246, 220, 167, 255);
         static readonly Color32 Blue = new Color32(105, 184, 244, 255);
@@ -86,12 +101,20 @@ namespace OpenZ
 
         internal static Texture2D Legend(Marker kind)
         {
-            var image = new Raster(32, 32);
-            image.Glyph(kind, 16, 16, 25, Tint(kind), transparent: true);
+            var image = new Raster(96, 96);
+            image.Glyph(kind, 48, 48, 82, Tint(kind), transparent: true);
             return image.Texture("Portfolio legend " + kind);
         }
 
-        internal static Texture2D Build(ZMapData map, int target)
+        // Keep only the open inspector's terrain. Filtering redraws the overlays from this clean copy.
+        internal sealed class TerrainCache
+        {
+            internal ZMapData Grid;
+            internal bool Tinted;
+            internal Color32[] Pixels;
+        }
+
+        internal static Texture2D Build(ZMapData map, int target, int layers = AllLayers, TerrainCache cache = null)
         {
             int scale = Math.Max(2, target / Math.Max(map.width, map.height));
             var raster = new Raster(map.width * scale, map.height * scale);
@@ -99,49 +122,31 @@ namespace OpenZ
             var zones = TerritoryIndices(map);
             var ownership = new Color32?[map.zones.Count];
             var sites = new List<Site>(Sites(map));
+            if (layers != AllLayers) sites.RemoveAll(site => !Visible(layers, site.Kind));
             bool arctic = map.planet == "arctic" && map.tiles?.Length == map.classes.Length;
             foreach (var site in sites)
                 if (site.Kind == Marker.Fort)
                     ownership[zones[(int)site.Y * map.width + (int)site.X]] = Tint(site.Kind, site.Item.owner);
 
-            for (int y = 0; y < map.height; y++)
-            for (int x = 0; x < map.width; x++)
+            bool tinted = Visible(layers, Marker.Fort);
+            if (cache != null && cache.Grid == map && cache.Tinted == tinted && cache.Pixels?.Length == raster.Pixels.Length)
+                Array.Copy(cache.Pixels, raster.Pixels, raster.Pixels.Length);
+            else
             {
-                int index = x + y * map.width, type = map.classes[index], lava = map.LavaKind(x, y);
-                bool ice = arctic && map.tiles[index] == OzPortfolioMap.GeneratedIceTile;
-                Color32 color = lava == 2 ? new Color32(241, 130, 41, 255) : lava == 1 ? new Color32(173, 66, 34, 255) :
-                    ice ? new Color32(129, 199, 215, 255) : palette[type];
-                if (ownership[zones[index]] is Color32 side) color = Color32.Lerp(color, side, .18f);
-                int grain = (Noise(x / 4, y / 4) + Noise(x, y) - 255) / 18;
-                bool west = x > 0 && map.classes[index - 1] != type;
-                bool east = x + 1 < map.width && map.classes[index + 1] != type;
-                bool north = y > 0 && map.classes[index - map.width] != type;
-                bool south = y + 1 < map.height && map.classes[index + map.width] != type;
-                int edge = Math.Max(1, scale / 5);
-                int px = x * scale, py = y * scale;
-                for (int dy = 0; dy < scale; dy++)
-                for (int dx = 0; dx < scale; dx++)
+                DrawTerrain(raster, map, scale, palette, zones, ownership, arctic);
+                if (cache != null)
                 {
-                    int detail = grain + (Noise(px + dx, py + dy) - 127) / 32;
-                    bool lit = west && dx < edge || north && dy < edge;
-                    bool shaded = east && dx >= scale - edge || south && dy >= scale - edge;
-                    if (type == (int)ZClass.Water || lava != 0)
-                        detail += lit || shaded ? 22 : (py + dy + (px + dx) / 26) % 7 == 0 ? 8 : 0;
-                    else if (type != (int)ZClass.Ground)
-                        detail += lit ? 19 : shaded ? -24 : type == (int)ZClass.Impassable && dy % Math.Max(3, scale / 2) == 1 ? -11 : 0;
-                    else if (map.planet == "city" && (dx == 0 || dy == 0)) detail -= 8;
-                    raster.Dot(px + dx, py + dy, Shift(color, detail));
+                    cache.Grid = map;
+                    cache.Tinted = tinted;
+                    cache.Pixels = (Color32[])raster.Pixels.Clone();
                 }
-                if (type == (int)ZClass.Ground && scale >= 6 && Noise(x * 3, y * 7) > 246)
-                    Detail(raster, map.planet, px, py, scale, color);
             }
 
             foreach (var site in sites)
                 if (site.Kind == Marker.Rock)
                 {
                     var stone = Shift(palette[3], (Noise(site.Item.x, site.Item.y) - 128) / 9);
-                    // Small previews have too few pixels for the seven-pixel
-                    // glyph. Keep a dark edge so walls remain visible on sand.
+                    // Keep a dark edge on small previews so walls remain visible on sand.
                     if (scale < 7)
                     {
                         int x = site.Item.x * scale, y = (site.Item.y + 2) * scale;
@@ -150,12 +155,15 @@ namespace OpenZ
                     }
                     else raster.Glyph(site.Kind, (int)(site.X * scale), (int)(site.Y * scale), scale, stone);
                 }
-            for (int y = 0; y < map.height; y++)
-            for (int x = 0; x < map.width; x++)
+            if ((layers & Borders) != 0)
             {
-                int i = x + y * map.width;
-                if (x != 0 && zones[i - 1] != zones[i]) Boundary(raster, x, y, scale, false, ownership[zones[i]] ?? ownership[zones[i - 1]] ?? Paper);
-                if (y != 0 && zones[i - map.width] != zones[i]) Boundary(raster, x, y, scale, true, ownership[zones[i]] ?? ownership[zones[i - map.width]] ?? Paper);
+                for (int y = 0; y < map.height; y++)
+                for (int x = 0; x < map.width; x++)
+                {
+                    int i = x + y * map.width;
+                    if (x != 0 && zones[i - 1] != zones[i]) Boundary(raster, x, y, scale, false, ownership[zones[i]] ?? ownership[zones[i - 1]] ?? Paper);
+                    if (y != 0 && zones[i - map.width] != zones[i]) Boundary(raster, x, y, scale, true, ownership[zones[i]] ?? ownership[zones[i - map.width]] ?? Paper);
+                }
             }
             foreach (var site in sites)
             {
@@ -170,12 +178,85 @@ namespace OpenZ
                 if (site.Kind == Marker.Fort)
                 {
                     var (fw, fh) = ZWorld.BuildingSize(site.Item.Type, 0);
-                    raster.Box(site.Item.x * scale, site.Item.y * scale, fw * scale, fh * scale, Shift(color, -102));
-                    raster.Box(site.Item.x * scale + 2, site.Item.y * scale + 2, fw * scale - 4, fh * scale - 4, Shift(color, -46));
+                    raster.Fort(site.Item.x * scale, site.Item.y * scale, fw * scale, fh * scale, color);
                 }
                 raster.Glyph(site.Kind, cx, cy, Math.Max(7, (int)(site.Size * scale)), color);
             }
             return raster.Texture("Portfolio minimap " + map.file);
+        }
+
+        internal static Texture2D BorderOverlay(ZMapData map)
+        {
+            int scale = Math.Max(2, 1536 / Math.Max(map.width, map.height));
+            var raster = new Raster(map.width * scale, map.height * scale);
+            var zones = TerritoryIndices(map);
+            for (int y = 0; y < map.height; y++)
+            for (int x = 0; x < map.width; x++)
+            {
+                int i = x + y * map.width;
+                if (x != 0 && zones[i - 1] != zones[i]) Boundary(raster, x, y, scale, false, Paper);
+                if (y != 0 && zones[i - map.width] != zones[i]) Boundary(raster, x, y, scale, true, Paper);
+            }
+            return raster.Texture("Portfolio territory borders");
+        }
+
+        static void DrawTerrain(Raster raster, ZMapData map, int scale, Color32[] palette, int[] zones, Color32?[] ownership, bool arctic)
+        {
+            for (int y = 0; y < map.height; y++)
+            for (int x = 0; x < map.width; x++)
+            {
+                int index = x + y * map.width, type = map.classes[index], lava = map.LavaKind(x, y);
+                bool ice = arctic && map.tiles[index] == OzPortfolioMap.GeneratedIceTile;
+                Color32 color = lava == 2 ? new Color32(241, 130, 41, 255) : lava == 1 ? new Color32(173, 66, 34, 255) :
+                    ice ? new Color32(129, 199, 215, 255) : palette[type];
+                if (ownership[zones[index]] is Color32 side) color = Color32.Lerp(color, side, .18f);
+                int grain = (Noise(x, y) - 127) / 42;
+                float nw = Relief(x, y), ne = Relief(x + 1, y), sw = Relief(x, y + 1), se = Relief(x + 1, y + 1);
+                bool west = x > 0 && map.classes[index - 1] != type;
+                bool east = x + 1 < map.width && map.classes[index + 1] != type;
+                bool north = y > 0 && map.classes[index - map.width] != type;
+                bool south = y + 1 < map.height && map.classes[index + map.width] != type;
+                int edge = Math.Max(1, scale / 5);
+                int px = x * scale, py = y * scale;
+                bool fluid = type == (int)ZClass.Water || lava != 0;
+                bool coast = (fluid || type == (int)ZClass.Ground) && (west || east || north || south);
+                for (int dy = 0; dy < scale; dy++)
+                {
+                    float v = (dy + .5f) / scale;
+                    float left = nw + (sw - nw) * v, right = ne + (se - ne) * v;
+                    for (int dx = 0; dx < scale; dx++)
+                    {
+                        float u = (dx + .5f) / scale;
+                        int detail = grain + (int)(left + (right - left) * u) + (Noise(px + dx, py + dy) - 127) / 32;
+                        // Round shore corners within half a tile. Keep roads and bridge approaches exact.
+                        if (coast)
+                        {
+                            int ix = index + (u < .5f ? (west ? -1 : 0) : (east ? 1 : 0));
+                            int iy = index + (v < .5f ? (north ? -map.width : 0) : (south ? map.width : 0));
+                            if (ix != index && iy != index && map.classes[ix] == map.classes[iy] &&
+                                map.classes[ix + iy - index] == map.classes[ix] &&
+                                (fluid ? map.classes[ix] == (int)ZClass.Ground : map.classes[ix] == (int)ZClass.Water))
+                            {
+                                float radius = (1 - Math.Abs(u - .5f)) * (1 - Math.Abs(v - .5f));
+                                float coverage = Math.Clamp((radius - .5f) * scale + .5f, 0f, 1f);
+                                var shore = Color32.Lerp(palette[map.classes[ix]], color, coverage);
+                                raster.Dot(px + dx, py + dy, Shift(shore, detail + (Math.Abs(radius - .5f) < .14f ? 21 : 0)));
+                                continue;
+                            }
+                        }
+                        bool lit = west && dx < edge || north && dy < edge;
+                        bool shaded = east && dx >= scale - edge || south && dy >= scale - edge;
+                        if (fluid)
+                            detail += lit || shaded ? 22 : (py + dy + (px + dx) / 26) % 7 == 0 ? 8 : 0;
+                        else if (type != (int)ZClass.Ground)
+                            detail += lit ? 19 : shaded ? -24 : type == (int)ZClass.Impassable && dy % Math.Max(3, scale / 2) == 1 ? -11 : 0;
+                        else if (map.planet == "city" && (dx == 0 || dy == 0)) detail -= 8;
+                        raster.Dot(px + dx, py + dy, Shift(color, detail));
+                    }
+                }
+                if (type == (int)ZClass.Ground && scale >= 6 && Noise(x * 3, y * 7) > 246)
+                    Detail(raster, map.planet, px, py, scale, color);
+            }
         }
 
         internal static int[] TerritoryIndices(ZMapData map)
@@ -188,6 +269,15 @@ namespace OpenZ
                     Array.Fill(zones, i, y * map.width + zone.x, zone.w);
             }
             return zones;
+        }
+
+        static float Relief(int x, int y)
+        {
+            int a = x / 5, b = y / 5;
+            float u = x % 5 * .2f, v = y % 5 * .2f;
+            float north = Noise(a, b) * (1 - u) + Noise(a + 1, b) * u;
+            float south = Noise(a, b + 1) * (1 - u) + Noise(a + 1, b + 1) * u;
+            return (north * (1 - v) + south * v - 127) * .12f;
         }
 
         static int Noise(int x, int y)
@@ -255,6 +345,7 @@ namespace OpenZ
         {
             readonly int width, height;
             readonly Color32[] pixels;
+            internal Color32[] Pixels => pixels;
             internal Raster(int width, int height)
             { this.width = width; this.height = height; pixels = new Color32[width * height]; }
             internal void Dot(int x, int y, Color32 color)
@@ -268,20 +359,48 @@ namespace OpenZ
                 for (int row = Math.Max(0, y); row < Math.Min(height, y + h); row++)
                     Array.Fill(pixels, color, (height - 1 - row) * width + left, right - left);
             }
+            internal void Fort(int x, int y, int w, int h, Color32 team)
+            {
+                int bevel = Math.Max(1, Math.Min(w, h) / 6);
+                int trim = Math.Max(1, bevel / 5);
+                for (int row = 0; row < h; row++)
+                {
+                    int end = Math.Min(row, h - row - 1);
+                    int inset = Math.Max(0, bevel - end);
+                    Box(x + inset, y + row, w - 2 * inset, 1, Ink);
+                    if (end < trim) continue;
+                    int rim = inset + trim;
+                    Box(x + rim, y + row, w - 2 * rim, 1, team);
+                    if (end < 2 * trim) continue;
+                    int inner = rim + trim;
+                    var face = Color32.Lerp(Ink, team, .36f - row * .22f / h);
+                    Box(x + inner, y + row, w - 2 * inner, 1, face);
+                }
+            }
+
             internal void Glyph(Marker kind, int cx, int cy, int size, Color32 color, bool transparent = false)
             {
-                var glyph = Glyphs[(int)kind];
-                int edge = Math.Max(1, size / 18), left = cx - size / 2, top = cy - size / 2;
-                if (!transparent && size < 7) { Box(left, top, size, size, color); return; }
-                for (int pass = 0; pass < 2; pass++)
-                for (int row = 0; row < glyph.Length; row++)
-                for (int col = 0; col < glyph[row].Length; col++)
+                int left = cx - size / 2, top = cy - size / 2;
+                float step = 2f / size;
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
                 {
-                    if (glyph[row][col] != '#') continue;
-                    int d = pass == 0 ? edge : 0;
-                    int x = col * size / 7, y = row * size / 7;
-                    Box(left + x - d, top + y - d, (col + 1) * size / 7 - x + 2 * d,
-                        (row + 1) * size / 7 - y + 2 * d, pass == 0 ? Ink : color);
+                    int px = left + x, py = top + y;
+                    if ((uint)px >= width || (uint)py >= height) continue;
+                    int hits = 0, rim = 0;
+                    for (int j = 0; j < 2; j++)
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float a = (x + .25f + .5f * i) * step - 1, b = (y + .25f + .5f * j) * step - 1;
+                        if (Symbol(kind, a * 1.18f, b * 1.18f)) hits++;
+                        else if (Symbol(kind, a, b) || Symbol(kind, a * 1.18f, b * 1.18f - .17f)) rim++;
+                    }
+                    if (hits + rim == 0) continue;
+                    var paint = Color32.Lerp(Ink, color, (float)hits / (hits + rim));
+                    if (transparent) paint.a = (byte)(255 * (hits + rim) / 4);
+                    else if (hits + rim < 4)
+                        paint = Color32.Lerp(pixels[px + (height - 1 - py) * width], paint, (hits + rim) * .25f);
+                    Dot(px, py, paint);
                 }
             }
             internal Texture2D Texture(string name)

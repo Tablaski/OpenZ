@@ -13,11 +13,19 @@ namespace OpenZ
         internal const string AiInitialRushLabel = "ZOD INITIAL RUSH", AiInitialRushKey = "oz_vk_ai2026_initial_rush";
         internal const string AiMissionContinuityLabel = "AI 2026 MISSION CONTINUITY", AiMissionContinuityKey = "oz_vk_ai2026_mission_continuity";
         internal const string AutoDebugLabel = "DEBUG", AutoDebugKey = "oz_vk_debug_auto_arm";
-        internal const string DebugReplayLabel = "DEBUG REPLAY RECORDING", DebugReplayKey = "oz_vk_debug_record_replay";
-        internal const string DebugReplayHelp = "While Debug is armed, keep a rolling replay of the last 30 seconds. Turn this off to keep reporting bugs from the incident view without rewind.";
+        internal const string DebugReplayKey = "oz_vk_debug_record_replay";
+        internal const string AnalysisTab = "REPLAYS", ReplayFpsLabel = "REPLAY RECORDING FPS";
+        internal const string ReplayFpsKey = "oz_vk_replay_recording_fps";
+        internal static int ReplayFps
+        {
+            get => PlayerPrefs.GetInt(ReplayFpsKey, 30) switch { 24 => 24, 60 => 60, _ => 30 };
+            set { PlayerPrefs.SetInt(ReplayFpsKey, value); PlayerPrefs.Save(); }
+        }
         internal const string PlayerBalancingLabel = "PLAYER BALANCING", SoloPlayerBalancingKey = "oz_vk_solo_player_balancing";
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
-        internal const string PlayerBalancingHelp = "Balance neutral equipment, fill gaps in starting forces and apply available player adjustments.";
+        internal static bool SkirmishPlayerBalancing => PlayerPrefs.GetInt(SkirmishPlayerBalancingKey, 0) != 0;
+        internal const string MapBalancingLabel = "MAP BALANCING";
+        internal const string MapBalancingHelp = "Adjust starting forces and neutral equipment and apply available individual player settings.";
         internal static bool SoloPlayerBalancing
         {
             get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, ZAiDifficulty.IsModern(OzAiSoloChoice.Level) ? 1 : 0) != 0;
@@ -40,9 +48,17 @@ namespace OpenZ
             set { PlayerPrefs.SetInt(AnalysisKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
-        internal static string SharingHelp(bool debug, bool analysis) => debug
-            ? analysis ? "Every match goes to ValKognito." : "Only reported matches go to ValKognito."
-            : analysis ? "Saved privately on this device." : "Game analysis is off.";
+        // The two established keys also define the defaults for each release channel.
+        internal static int AnalysisMode
+        {
+            get => (AutoDebug ? 2 : 0) | (RecordAnalysis ? 1 : 0);
+            set
+            {
+                PlayerPrefs.SetInt(AutoDebugKey, (value >> 1) & 1);
+                PlayerPrefs.SetInt(AnalysisKey, value & 1);
+                PlayerPrefs.Save();
+            }
+        }
 
         internal const string SoloHowitzerKey = "oz_vk_solo_howitzer_unprecision";
         internal const string SkirmishHowitzerKey = "oz_vk_skirmish_howitzer_unprecision";
@@ -105,12 +121,6 @@ namespace OpenZ
             set { PlayerPrefs.SetInt(AutoDebugKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
-        internal static bool DebugReplayRecording
-        {
-            get => PlayerPrefs.GetInt(DebugReplayKey, 1) != 0;
-            set { PlayerPrefs.SetInt(DebugReplayKey, value ? 1 : 0); PlayerPrefs.Save(); }
-        }
-
         internal static bool AiIsolationManeuvers
         {
             get => PlayerPrefs.GetInt(AiIsolationKey, 1) != 0;
@@ -153,21 +163,6 @@ namespace OpenZ
             RadarLossRule.FogAndZoom => "Hide unseen enemies and lock the camera at a fixed zoom level.",
             _ => "Keep the standard OpenZ radar behavior."
         };
-        internal const string DamageLabel = "DAMAGED TANKS OIL TRAILS & SHAKE", TankDamageKey = "oz_vk_tank_damage_effects";
-        internal const string DamageTip = "Tanks at 30% health or less shake and leave oil trails while moving. Leaks intensify as health drops. Reduced motion suppresses the shake.";
-        internal const string TankShakeKey = "oz_vk_tank_damage_shake";
-        internal static bool SoloDamage
-        {
-            get => PlayerPrefs.GetInt(TankDamageKey, 0) != 0 || PlayerPrefs.GetInt(TankShakeKey, 0) != 0;
-            set
-            {
-                PlayerPrefs.SetInt(TankDamageKey, value ? 1 : 0);
-                PlayerPrefs.SetInt(TankShakeKey, value ? 1 : 0);
-                PlayerPrefs.Save();
-            }
-        }
-        internal static bool Damage(ZWorld world) => SoloDamage;
-        internal static bool Shake(ZWorld world) => SoloDamage;
         internal static string RadarName(RadarLossRule rule) => rule switch
         {
             RadarLossRule.Fog => "FOG OF WAR",

@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace OpenZ.Multiplayer
@@ -17,16 +16,6 @@ namespace OpenZ.Multiplayer
         int diagnosticRevision;
         string diagnosticAction = "";
 
-        static bool CornerGesture(bool right)
-        {
-            var keys = Keyboard.current;
-            if (!Application.isFocused || Mouse.current == null || !keys.ctrlKey.isPressed ||
-                !keys.altKey.isPressed || !keys.upArrowKey.wasPressedThisFrame) return false;
-            Vector2 pointer = Mouse.current.position.ReadValue();
-            float distanceFromEdge = right ? Screen.width - pointer.x : pointer.x;
-            return distanceFromEdge >= 0 && distanceFromEdge < Screen.width * .1f &&
-                pointer.y <= Screen.height && pointer.y > Screen.height * .88f;
-        }
         void BuildDiagnosticsPanel()
         {
             snapshotValue = budgetValue = interpolationValue = delayValue = binaryEventsValue = compressionValue = null;

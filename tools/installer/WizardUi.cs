@@ -102,7 +102,7 @@ namespace OpenZVK.Update
             Sidebar.Controls.Add(picture);
             bool source=this is SourceWindow;
             WizardUi.Label(Sidebar,"PLAY ON WINDOWS",16,178,205,25,9,true,WizardUi.Muted);
-            var player=WizardUi.Button(Sidebar,"Install & update",12,207,206,43,()=>SwitchWorkflow(),!source);
+            var player=WizardUi.Button(Sidebar,"Install update",12,207,206,43,()=>SwitchWorkflow(),!source);
             WizardUi.Label(Sidebar,"Ready-to-play releases.\nNo extra tools needed.",18,260,200,60,10,false,WizardUi.Muted);
             WizardUi.Label(Sidebar,"FOR DEVELOPERS",16,345,205,25,9,true,WizardUi.Muted);
             var dev=WizardUi.Button(Sidebar,"Build from source",12,374,206,43,()=>SwitchWorkflow(),source);

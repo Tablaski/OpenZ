@@ -41,8 +41,13 @@ namespace OpenZ.Sim
         internal static readonly string[] VehicleTypes = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" };
         internal static readonly string[] StartingVehicleTypes = DuelRules.AllowedExtras.Where(type =>
             !ZBuildLists.IsRobot(type) && !ZBuildLists.IsCannon(type) && type != "heroes").ToArray();
-        internal bool HasFortTurretSlots => fortTurretSlots?.Length == 4;
-        internal bool HasStartingVehicleSlots => startingVehicleSlots?.Length == 4;
+        internal static readonly string[] StartingArmyTypes = DuelRules.AllowedExtras.Where(type =>
+            !ZBuildLists.IsCannon(type)).ToArray();
+        internal static bool HasArmySlots(string[] slots) => slots?.Length is 4 or 8;
+        internal static string[] TeamSlots(string[] slots, bool blue) =>
+            slots.Skip(blue && slots.Length == 8 ? 4 : 0).Take(4).ToArray();
+        internal bool HasFortTurretSlots => HasArmySlots(fortTurretSlots);
+        internal bool HasStartingVehicleSlots => HasArmySlots(startingVehicleSlots);
         internal bool Playable => builtWith == TerrainVersion;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
             startingVehicles?.Any(choice => choice != 0) == true;
@@ -97,24 +102,24 @@ namespace OpenZ.Sim
             return cannon == null ? 1 : cannon.oid + 2;
         }
 
-        internal string[] FortTurretChoices() => HasFortTurretSlots ? fortTurretSlots :
+        internal string[] FortTurretChoices(bool blue = false) => HasFortTurretSlots ? TeamSlots(fortTurretSlots, blue) :
             Enumerable.Range(0, 4).Select(slot =>
             {
                 int choice = fortTurrets[slot];
-                if (choice == 0) choice = Math.Max(OriginalTurret("red", slot), OriginalTurret("blue", slot));
+                if (choice == 0) choice = OriginalTurret(blue ? "blue" : "red", slot);
                 return choice > 1 ? CannonTypes[choice - 2] : "";
             }).ToArray();
 
-        internal string[] StartingVehicleChoices()
+        internal string[] StartingVehicleChoices(bool blue = false)
         {
-            if (HasStartingVehicleSlots) return startingVehicleSlots;
+            if (HasStartingVehicleSlots) return TeamSlots(startingVehicleSlots, blue);
             var choices = DuelMissionDefaults.OutsideUnits();
             var slots = VehicleSlots(grid);
             for (int i = 0; i < Math.Min(choices.Length, slots.Length); i++)
             {
                 int choice = VehicleOverride(i);
-                int index = slots[i].Red >= 0 ? slots[i].Red : slots[i].Blue;
-                if (choice == 0) choice = grid.objects[index].oid + 2;
+                int index = blue ? slots[i].Blue : slots[i].Red;
+                if (choice == 0 && index >= 0) choice = grid.objects[index].oid + 2;
                 if (choice > 1) choices[i] = VehicleTypes[choice - 2];
             }
             return choices;
@@ -154,7 +159,8 @@ namespace OpenZ.Sim
                 if (level > 0) obj.blevel = level - 1;
             }
             if (HasStartingVehicleSlots)
-                map.objects.RemoveAll(obj => obj.ot == 4 && (obj.owner == "red" || obj.owner == "blue"));
+                map.objects.RemoveAll(obj => (obj.ot == 4 || startingVehicleSlots.Length == 8 && obj.Category == "robot") &&
+                    (obj.owner == "red" || obj.owner == "blue"));
             else if (vehicleChoice != 0 || startingVehicles?.Length > 0)
             {
                 var slots = VehicleSlots(map);
@@ -181,9 +187,9 @@ namespace OpenZ.Sim
             var forts = map.objects.Where(o => o.kind.StartsWith("building:fort_", StringComparison.Ordinal)).ToArray();
             if (HasFortTurretSlots)
             {
-                var turrets = ZWorld.OrderedFortTurrets(fortTurretSlots).ToArray();
                 foreach (var fort in forts)
                 {
+                    var turrets = ZWorld.OrderedFortTurrets(TeamSlots(fortTurretSlots, fort.owner == "blue")).ToArray();
                     for (int slot = 0; slot < 4; slot++)
                     {
                         var (x, y) = TurretTile(fort, slot);

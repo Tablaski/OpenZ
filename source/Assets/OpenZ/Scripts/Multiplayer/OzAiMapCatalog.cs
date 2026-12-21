@@ -25,7 +25,7 @@ namespace OpenZ
             get
             {
                 if (IsOfficial) return "OPENZ";
-                if (IsPortfolio) return "V5";
+                if (IsPortfolio) return OzAiTerrainV5.ForV7(World) ? "V7" : "V5";
                 if (!OzAiTerrainV4.Active(World)) return "V3";
                 if (!OzAiTerrainV5.Active) return "V4";
                 if (OzAiTerrainV5.ForV7(World)) return "V7";
@@ -101,8 +101,8 @@ namespace OpenZ
                 new OzAiMap(map.id, map.title, map.grid.planet, map.id, 0, true, false, false, false,
                     portfolioTemplate: OzPortfolioKit.Instance.For(map.grid.planet).template) : null;
         public static bool IsDuelMap(string id) => Find(id)?.Duel == true;
-        internal static int LobbyPlayerCount(OzAiMap map, IReadOnlyCollection<OzAiMap> catalog) =>
-            map.Starts == 8 && !catalog.Any(entry => entry.Starts == 6) ? 6 : map.Starts;
+        internal static bool SupportsLobbySize(OzAiMap map, int players) =>
+            map.Starts == players || (players == 6 && map.Starts == 8);
         public static OzAiMap[] SelectMultiplayer(int starts, string group, string world, int sort) => starts == 2
             ? Select(false, group, world, sort)
             : Sort(MultiplayerMaps.Where(m => m.Starts == starts && (world == "all" || m.World == world)), sort);

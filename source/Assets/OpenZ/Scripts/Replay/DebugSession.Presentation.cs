@@ -89,7 +89,7 @@ namespace OpenZ.Replay
             if (clip == null || pending || capturingIncidentImage)
             {
                 if (historicalViews.Count > 0) ClearHistoricalViews();
-                if (armed && OzBattleOptions.DebugReplayRecording && Time.unscaledTimeAsDouble >= scanAt)
+                if (armed && capture?.RecordingRewind == true && Time.unscaledTimeAsDouble >= scanAt)
                 {
                     scanAt = Time.unscaledTimeAsDouble + .30;
                     CacheModels(false);

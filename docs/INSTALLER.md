@@ -6,9 +6,9 @@ Download **OpenZ-VK-Installer.exe** from the [official release](https://github.c
 
 Choose a published player, click **Read what's new**, then **Install game** or **Update / check files**. **Unity is not required.** The installer checks for updates when opened and every 30 minutes while open; installation starts only when requested. Unchanged resource blocks are reused and downloads/files are verified with SHA-256. The existing player is replaced only after the complete replacement is verified.
 
-Use **Installation options** to choose the destination and optionally reuse files from an existing extracted build. **Manual ZIP download** opens the GitHub releases for manual installation: extract both player ZIPs from the same version into one destination. GitHub's automatic source ZIP is not a playable download.
+The installer finds known managed game installations. If there are several, choose which folder to update; for a first installation, choose a new game folder. Use **Folder & file reuse** to change the destination or reuse files from an existing extracted build. The installation screen shows the game folder. **Manual ZIP download** opens the GitHub releases for manual installation: extract all Windows ZIP parts from the same version into one destination. GitHub's automatic source ZIP is not a playable download.
 
-Click **PLAY** to start the game or **UNIT EDITOR** to open the playground.
+After a successful installation, click **Play** to start the game, **Unit Editor** to open the playground, or **Open game folder** to find the installed files.
 
 ## Retrieve any main/dev source revision and compile it
 

@@ -214,6 +214,7 @@ namespace OpenZ.Multiplayer
                 else if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 { CloseBotRename(); return; }
             }
+            TickTcpScan();
             TickFindPlayers();
             var scene = SceneManager.GetActiveScene();
             bool editor = OzUnitEditor.IsPlayground(scene);
@@ -221,7 +222,7 @@ namespace OpenZ.Multiplayer
                 scene.name == "MainMenu" && !(originalMenu && originalMenu.IsLoadingSolo));
             Replay.DebugReportDelivery.SetMenuAvailable(localMenu &&
                 !R.InMatch && !R.Connecting && !R.Connected && R.OnlineRoom == null &&
-                !CheckingFindRelease && !(FindTracksAlerts && FindOnlineConfigured));
+                !CheckingFindRelease);
             UpdateDebugUploadIndicator(editor);
             int proposalWait = (int)Math.Ceiling(R.ProposalWait);
             if (proposalWait != lastProposalWait) { lastProposalWait = proposalWait; if (page == Page.Lobby) dirty = true; }
@@ -258,20 +259,13 @@ namespace OpenZ.Multiplayer
             }
             else endedAt = -1;
             if (page == Page.Diagnostics && !R.Playing) { page = Page.Entry; dirty = true; }
-            if (!R.EndLobbyOpen && !R.MatchMenusBlocked && R.InMatch && Keyboard.current != null)
+            if (!R.EndLobbyOpen && !R.MatchMenusBlocked && R.InMatch && R.Playing && Keyboard.current != null)
             {
                 bool battlefieldInput = page == Page.Entry && !pauseOpen && !OzConfirm.Blocks && !MatchChatOpen && !IsTyping;
-                if ((R.Playing || R.Planning) && battlefieldInput && CornerGesture(right: true))
-                    Replay.DebugSession.For(R.Game)?.ToggleArmed();
-                else if (R.Playing)
-                {
-                    if (battlefieldInput && CornerGesture(right: false))
-                    { page = Page.Diagnostics; dirty = true; }
-                    else if (battlefieldInput && !(R.Game && R.Game.World.GameOver) &&
-                        !OzBuildKeys.TakesPriority(Keyboard.current, ChatKey) && Keyboard.current[ChatKey].wasPressedThisFrame) OpenChat();
-                    else if (page is not (Page.Entry or Page.ReplayLiveNote or Page.ReplayViewer) && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
-                    { page = Page.Entry; dirty = true; }
-                }
+                if (battlefieldInput && !(R.Game && R.Game.World.GameOver) &&
+                    !OzBuildKeys.TakesPriority(Keyboard.current, ChatKey) && Keyboard.current[ChatKey].wasPressedThisFrame) OpenChat();
+                else if (page is not (Page.Entry or Page.ReplayLiveNote or Page.ReplayViewer) && !OzConfirm.Blocks && Keyboard.current.escapeKey.wasPressedThisFrame)
+                { page = Page.Entry; dirty = true; }
             }
             TickReplayPage();
             FollowSetupNavigation();
@@ -425,6 +419,16 @@ namespace OpenZ.Multiplayer
             if (page == Page.Diagnostics) { BuildDiagnosticsPanel(); return; }
             if (page == Page.MatchRequest || page == Page.Reconnect) { BuildMatchRequestPage(); return; }
             if (BattlefieldLoading) { BuildBattlefieldLoading(); return; }
+            if (page == Page.ReplayLibrary && (openingReplay || analysisLoad != null || overviewWork != null))
+            {
+                BuildReplayLoading();
+                return;
+            }
+            if (page == Page.ReplayLibrary && analysisTab && matchAnalysis != null && !apiSettings && !summaryOpen)
+            {
+                BuildAnalysisPlayer();
+                return;
+            }
             var background = Hud.Img(overlayRoot, "Background", OzUi.GM950); background.rectTransform.Fill(); background.raycastTarget = true;
             if (framedMenu) background.transform.SetAsFirstSibling();
             var poster = Resources.Load<Texture2D>("OpenZ/Menu/" + (R.View?.Map ?? "L02") + "_poster");
@@ -485,25 +489,7 @@ namespace OpenZ.Multiplayer
                 BuildMultiplayerOptions();
                 return;
             }
-            Label(root, "TCP/IP", 80, 154, 850, 23, OzUi.Ink);
-            var left = Panel("HOST", 80, 210, 850, 650);
-            var right = Panel("JOIN", 980, 210, 850, 650);
-            Input(left, "PLAYER NAME", 30, 90, 760, name, v => name = v, 32);
-            Input(left, "SHARE ADDRESS (PUBLIC IP OR LAN)", 30, 200, 760, address, v => address = v, 200);
-            Input(left, "TCP PORT", 30, 310, 300, port, v => port = v, 5);
-            Button(left, "CREATE TCP/IP GAME", 30, 440, 760, () =>
-            {
-                if (!int.TryParse(port, out int tcpPort) || tcpPort < 1 || tcpPort > 65535)
-                { R.ReportError("Enter a TCP port between 1 and 65535."); return; }
-                SaveName();
-                R.Host(name, tcpPort);
-            }, true, DuelRuntime.IsRoomMap(OzAiMapCatalog.ThreePlayerSkirmish));
-            Label(left, "Direct Internet play: the host TCP port must be reachable.", 30, 540, 760, 17, OzUi.Muted);
-            Input(right, "INVITATION (INCLUDES ADDRESS AND PORT)", 30, 90, 760, invite, v => invite = v, 1000);
-            Button(right, "PASTE", 30, 230, 180, () => { invite = GUIUtility.systemCopyBuffer.Trim(); dirty = true; });
-            Button(right, "JOIN TCP/IP GAME", 225, 230, 565, () => { SaveName(); R.Join(name, invite); }, true);
-            Label(right, "Paste the invitation from the host.", 30, 340, 760, 19, OzUi.Muted);
-            Button(root, "BACK", 80, 950, 300, () => { advanced = false; dirty = true; });
+            BuildTcpMenu();
         }
         void BuildMultiplayerOptions()
         {
@@ -514,7 +500,7 @@ namespace OpenZ.Multiplayer
             Button(options, "Skirmish", 48, 293, 520, ShowSkirmish,
                 enabled: HasSkirmishScene(OzAiMapCatalog.ThreePlayerSkirmish), height: 90, centered: true);
             Label(options, "Play against bots in teams or free-for-all.", 625, 324, 1070, 24, OzUi.Ink);
-            Button(options, "TCP/IP", 48, 477, 520, () => { advanced = true; dirty = true; }, height: 90, centered: true);
+            Button(options, "TCP/IP", 48, 477, 520, () => { OpenTcpMenu(); }, height: 90, centered: true);
             Label(options, "Host or join a direct connection over LAN or the internet.", 625, 508, 1070, 24, OzUi.Ink);
             Button(root, "BACK", 80, 950, 300, CloseOverlay);
         }
@@ -541,6 +527,18 @@ namespace OpenZ.Multiplayer
             var panel = page == Page.Skirmish ? Panel(title, 60, 185, 1116, 780) : Panel(title, 60, 185, 1092, 568);
             if (roomTab == 4)
             {
+                if (page == Page.Skirmish)
+                {
+                    Label(panel, "MATCH", 30, 65, 500, 23, OzUi.Ink);
+                    var match = Hud.Node("Match rules", panel);
+                    match.TL(0, -32, 1116, 340);
+                    BuildRoomMatchRules(match, rules, editable, save);
+                    Label(panel, "COMBAT", 30, 334, 500, 23, OzUi.Ink);
+                    var combat = Hud.Node("Combat rules", panel);
+                    combat.TL(0, 224, 1116, 556);
+                    BuildRoomCombatRules(combat);
+                    return;
+                }
                 Button(panel, "MATCH", 30, 65, 244, () => SelectBattleRules(false), !roomCombatRules, height: 40);
                 Button(panel, "COMBAT", 286, 65, 244, () => SelectBattleRules(true), roomCombatRules, height: 40);
                 if (!roomCombatRules)
@@ -549,32 +547,41 @@ namespace OpenZ.Multiplayer
                     return;
                 }
 
-                Label(panel, "ALLOWED UNITS", 30, 140, 480, 20, OzUi.Amber);
-                Button(panel, "OPENZ", 30, 180, 155, () => SetRoster(false), !rules.ClassicUnits && !rules.CustomRoster, editable, showSelection: true);
-                Button(panel, "Z 1996", 196, 180, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
-                Button(panel, editable ? "CUSTOM" : "VIEW UNIT LIST", 362, 180, 155,
-                    () => { PauseHostSetup(); roomCustomUnits = true; dirty = true; }, rules.CustomRoster);
-                string tanks = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
-                string robots = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
-                var profileChoices = BuildCombatProfileChoices(panel, 554, 140, 505, tanks, robots, editable, (profile, kind) =>
-                {
-                    if (!TryEncodeCombatProfile(profile, kind, out string tankData, out string robotData)) return;
-                    rules.ClassicDynamics = kind == 1;
-                    rules.TankDynamics = tankData;
-                    rules.RobotDynamics = robotData;
-                    save(rules);
-                });
-                BuildMoveSpeed1996(panel, 30, 270, 851, !rules.DisableMoveSpeed1996, editable,
-                    enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
-                BuildFortDefense(panel, 30, 346, 851, rules.OpenZFortDefense, editable,
-                    openZ => { rules.OpenZFortDefense = openZ; save(rules); });
-                BuildBattleSwitch(panel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
-                    30, 410, 851, rules.ReplaceFortTurrets, editable,
-                    enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
-                BuildHowitzerUnprecision(panel, 30, 474, 628, rules.HowitzerUnprecision, editable,
-                    value => { rules.HowitzerUnprecision = value; save(rules); });
-                profileChoices?.SetAsLastSibling();
+                BuildRoomCombatRules(panel);
                 return;
+
+                void BuildRoomCombatRules(RectTransform combatPanel)
+                {
+                    bool skirmish = page == Page.Skirmish;
+                    if (!skirmish)
+                    {
+                        Label(combatPanel, "ALLOWED UNITS", 30, 140, 480, 20, OzUi.Amber);
+                        Button(combatPanel, "OPENZ", 30, 180, 155, () => SetRoster(false), !rules.ClassicUnits && !rules.CustomRoster, editable, showSelection: true);
+                        Button(combatPanel, "Z 1996", 196, 180, 155, () => SetRoster(true), rules.ClassicUnits, editable, showSelection: true);
+                        Button(combatPanel, editable ? "CUSTOM" : "VIEW UNIT LIST", 362, 180, 155,
+                            () => { PauseHostSetup(); roomCustomUnits = true; dirty = true; }, rules.CustomRoster);
+                    }
+                    string tanks = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
+                    string robots = rules.ClassicDynamics ? "zod-classic" : ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
+                    var profileChoices = BuildCombatProfileChoices(combatPanel, skirmish ? 30 : 554, 140, 505, tanks, robots, editable, (profile, kind) =>
+                    {
+                        if (!TryEncodeCombatProfile(profile, kind, out string tankData, out string robotData)) return;
+                        rules.ClassicDynamics = kind == 1;
+                        rules.TankDynamics = tankData;
+                        rules.RobotDynamics = robotData;
+                        save(rules);
+                    });
+                    BuildMoveSpeed1996(combatPanel, 30, 270, 851, !rules.DisableMoveSpeed1996, editable,
+                        enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
+                    BuildFortDefense(combatPanel, 30, 346, 851, rules.OpenZFortDefense, editable,
+                        openZ => { rules.OpenZFortDefense = openZ; save(rules); });
+                    BuildBattleSwitch(combatPanel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
+                        30, 410, 851, rules.ReplaceFortTurrets, editable,
+                        enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
+                    BuildHowitzerUnprecision(combatPanel, 30, 474, 628, rules.HowitzerUnprecision, editable,
+                        value => { rules.HowitzerUnprecision = value; save(rules); });
+                    profileChoices?.SetAsLastSibling();
+                }
 
                 void SelectBattleRules(bool combat)
                 {
@@ -601,35 +608,81 @@ namespace OpenZ.Multiplayer
                 BuildSharedRoomArmy(panel, rules, editable, save);
                 return;
             }
-            if (roomTab != 3) return;
-            BuildPlayerBalancingSwitch(panel, 30, 65, 851, rules.PlayerBalancingEnabled, editable,
-                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
-            if (!rules.PlayerBalancingEnabled) return;
-            if (officialMap)
+            if (roomTab == SkirmishBalancingTab) BuildSkirmishBalancing(panel, rules, editable, save, officialMap);
+        }
+
+        void BuildSkirmishBalancing(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save, bool officialMap)
+        {
+            BuildMapBalancingSwitch(panel, 30, 65, 851, rules.PlayerBalancingEnabled, editable,
+                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); },
+                officialMap ? "Adjusts starting forces and neutral equipment. Only automatic adjustments apply on OpenZ maps." :
+                    "Adjusts starting forces and neutral equipment and applies individual player settings.");
+
+            bool individual = rules.PlayerBalancingEnabled && !officialMap;
+            int productionHeading = individual ? 620 : 8;
+            const int viewTop = 120, viewHeight = 640;
+            var content = Scroll(panel, 0, viewTop, 1092, viewHeight, false,
+                Mathf.Max(viewHeight, productionHeading + 514));
+            if (individual)
             {
-                Label(panel, PlayerBalancingUnavailable, 30, 128, 1000, 20, OzUi.Muted);
-                return;
+                BuildSkirmishIndividualBalancing(content, rules, editable, save);
+                var scroll = content.parent.GetComponent<ScrollRect>();
+                var track = Hud.Img(panel, "Balancing scrollbar", OzUi.GM850);
+                track.rectTransform.TL(1092, viewTop, 14, viewHeight);
+                var handle = Hud.Img(track.transform, "Thumb", OzUi.Muted);
+                handle.rectTransform.Fill(3, 0, 3, 0);
+                var bar = track.gameObject.AddComponent<Scrollbar>();
+                bar.handleRect = handle.rectTransform;
+                bar.targetGraphic = handle;
+                bar.direction = Scrollbar.Direction.BottomToTop;
+                scroll.verticalScrollbar = bar;
+                scroll.verticalNormalizedPosition = skirmishBalancingScroll;
+                scroll.onValueChanged.AddListener(position => skirmishBalancingScroll = position.y);
             }
+            else skirmishBalancingScroll = 1;
+            Label(content, "PRODUCTION BALANCE", 24, productionHeading, 1020, 22, OzUi.Ink);
+            BuildProductionBalance(content, productionHeading + 34, rules, editable, save);
+        }
+
+        void BuildSkirmishIndividualBalancing(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
+        {
+            Label(panel, "INDIVIDUAL ADJUSTMENTS", 24, 8, 1020, 22, OzUi.Ink);
             var roster = SkirmishRoster(localSkirmish.Bots).OrderBy(member => member.Seat).ToArray();
             if (!roster.Any(member => member.Seat == roomSelectedSeat)) roomSelectedSeat = localSkirmish.HostPosition;
             int seat = roomSelectedSeat;
             DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Label, member.Level.HasValue)).ToArray(),
-                rules, seat, selected => { roomSelectedSeat = selected; roomArmyTotal = false; dirty = true; }, 127);
+                rules, seat, selected => { roomSelectedSeat = selected; roomArmyTotal = false; dirty = true; }, 42);
 
             var speed = Hud.Img(panel, "Construction time", OzUi.GM950).rectTransform;
-            speed.TL(24, 232, 1044, 136);
+            speed.TL(24, 148, 1044, 136);
             Label(speed, "CONSTRUCTION TIME", 16, 16, 500, 20, OzUi.Amber);
             DrawConstructionTimeSlider(speed, 17, 48, 1000, 925, rules.BuildPercent[seat], editable,
                 duration => { rules.BuildPercent[seat] = duration; save(rules); });
-            Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 383, 800, 18, OzUi.Amber);
-            BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 412, 1040, editable, rules.UseHeavy1996);
-            Button(panel, roomArmyTotal ? "HIDE STARTING ARMY" : "VIEW STARTING ARMY", 30, 530, 450, () => { roomArmyTotal = !roomArmyTotal; dirty = true; });
-            Button(panel, "RESET PLAYER", 495, 530, 315, () =>
-            { Array.Clear(rules.Extras, seat * 4, 4); rules.BuildPercent[seat] = 100; save(rules); }, enabled: editable);
+            Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 298, 800, 18, OzUi.Amber);
+            BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 327, 1040, editable, rules.UseHeavy1996);
+            Button(panel, roomArmyTotal ? "HIDE STARTING ARMY" : "VIEW STARTING ARMY", 30, 445, 450, () => { roomArmyTotal = !roomArmyTotal; dirty = true; });
+            Button(panel, "RESET PLAYER", 495, 445, 315, () =>
+            {
+                rules.ClearPlayerSettings(seat);
+                save(rules);
+            }, enabled: editable);
             if (roomArmyTotal)
             {
                 var totals = rules.StartingUnits(seat).GroupBy(unit => unit).Select(group => group.Count() + " × " + group.Key.Replace('_', ' '));
-                Label(panel, "Map army + " + (totals.Any() ? string.Join(", ", totals) : "no additions"), 30, 590, 1000, 18, OzUi.Ink);
+                Label(panel, "Map army + " + (totals.Any() ? string.Join(", ", totals) : "no additions"), 30, 501, 1000, 18, OzUi.Ink);
+            }
+            Label(panel, "AI HELP FOR IDLE UNITS", 30, 540, 460, 16, OzUi.Amber);
+            Label(panel, "AI HELP AFTER LOSING A FACTORY", 30, 583, 460, 16, OzUi.Amber);
+            string[] captureLabels = { "OFF", "REPLACE WEAK BUILD", "CANCEL PRODUCTION" };
+            for (int i = 0; i < captureLabels.Length; i++)
+            {
+                int choice = i, idle = i * 15;
+                Button(panel, idle == 0 ? "OFF" : $"AFTER {idle} s", 490 + i * 192, 530, 184,
+                    () => { rules.AiIdleSeconds[seat] = idle; save(rules); },
+                    rules.AiIdleSeconds[seat] == idle, editable, height: 34, showSelection: true);
+                Button(panel, captureLabels[i], 490 + i * 192, 573, 184,
+                    () => { rules.AiFactoryCapture[seat] = choice; save(rules); },
+                    rules.AiFactoryCapture[seat] == choice, editable, height: 34, showSelection: true);
             }
         }
 
@@ -656,8 +709,9 @@ namespace OpenZ.Multiplayer
                 Button(panel, "OFF", 851, 303, 97, () => { rules.AllForOne = false; save(rules); }, !rules.AllForOne, editable, showSelection: true);
                 Button(panel, "ON", 959, 303, 97, () => { rules.AllForOne = true; save(rules); }, rules.AllForOne, editable, showSelection: true);
             }
-            BuildPlayerBalancingSwitch(panel, 30, rules.FreeForAll ? 303 : 392, 851, rules.PlayerBalancingEnabled, editable,
-                enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
+            if (page != Page.Skirmish)
+                BuildMapBalancingSwitch(panel, 30, rules.FreeForAll ? 303 : 392, 851, rules.PlayerBalancingEnabled, editable,
+                    enabled => { rules.PlayerBalancingEnabled = enabled; save(rules); });
         }
 
         void SelectRoomModeration(string id) { roomModeration = id; roomModerationNote = ""; dirty = true; }
@@ -732,6 +786,11 @@ namespace OpenZ.Multiplayer
             var panel = Panel("ALLOWED UNITS", 220, 155, 1480, 790);
             FitUnitDialog(shade.rectTransform, panel, 1480, 790);
             Button(panel, "CLOSE", 1260, 12, 190, () => { PauseHostSetup(); roomCustomUnits = false; dirty = true; });
+            BuildRoomUnitRoster(panel, rules, save, editable);
+        }
+
+        void BuildRoomUnitRoster(RectTransform panel, SkirmishRules rules, Action<SkirmishRules> save, bool editable)
+        {
             var roster = new DuelRules();
             roster.SetUnitPreset(rules.CustomRoster ? DuelUnitPreset.Custom : rules.ClassicUnits ? DuelUnitPreset.Z1996 : DuelUnitPreset.OpenZ);
             roster.SwapPresetMissileLauncher = rules.SwapPresetMissileLauncher;
@@ -978,43 +1037,22 @@ namespace OpenZ.Multiplayer
         }
 
         void BuildRoomOpeningOrders(Transform panel, float x, float y, float width, SkirmishRules rules, bool editable,
-            Action<SkirmishRules> save, bool localDebug = false)
+            Action<SkirmishRules> save)
         {
             var opening = Hud.Img(panel, "Opening orders", OzUi.GM950).rectTransform;
-            opening.TL(x, y, width, localDebug ? 139 : 173);
+            opening.TL(x, y, width, 173);
             bool narrow = width < 300;
             Label(opening, "OPENING ORDERS", 16, 16, width - 115, narrow ? 15 : 20, OzUi.Amber);
             Label(opening, narrow ? "Queue orders before play." : "Queue orders before units start moving.", 16, 58, width - 32, 17, OzUi.Muted);
-            LobbySlider(opening, "Opening orders seconds", 16, localDebug ? 77 : 97, width - 32, 0, DuelRules.MaxPlanningSeconds,
+            LobbySlider(opening, "Opening orders seconds", 16, 97, width - 32, 0, DuelRules.MaxPlanningSeconds,
                 rules.PlanningSeconds, "Off · 0 s", "20 s", value => value + " s", width - 104, editable,
                 value => { rules.PlanningSeconds = value; save(rules); });
-            if (!localDebug) return;
-
-            var debug = Hud.Img(panel, "Debug Mode at Match Start", OzUi.GM950).rectTransform;
-            debug.TL(x, y + 145, width, 80);
-            bool autoDebug = OzBattleOptions.AutoDebug;
-            bool debugReplay = OzBattleOptions.DebugReplayRecording;
-            Label(debug, "AUTO DEBUG", 12, 8, 111, 15, OzUi.Amber);
-            Label(debug, "DEBUG REPLAY", 133, 8, 111, 15, OzUi.Amber);
-            Button(debug, "YES", 12, 33, 48, () => SetDebug(true, true), autoDebug, height: 32, showSelection: true);
-            Button(debug, "NO", 66, 33, 48, () => SetDebug(true, false), !autoDebug, height: 32, showSelection: true);
-            Button(debug, "ON", 133, 33, 48, () => SetDebug(false, true), debugReplay, height: 32, showSelection: true);
-            Button(debug, "OFF", 187, 33, 48, () => SetDebug(false, false), !debugReplay, height: 32, showSelection: true);
-
-            void SetDebug(bool automatic, bool enabled)
-            {
-                if (automatic) OzBattleOptions.AutoDebug = enabled;
-                else OzBattleOptions.DebugReplayRecording = enabled;
-                dirty = true;
-            }
         }
 
         Texture2D RoomTacticalPreview(string id)
         {
-            var preview = Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + id);
-            if (preview) return preview;
-            if (!roomGeneratedPreview) roomGeneratedPreview = OzLevelInfo.Load(id).Mini;
-            return roomGeneratedPreview;
+            if (!roomGeneratedPreview) roomGeneratedPreview = OzLevelInfo.Load(id,target:1440).Mini;
+            return roomGeneratedPreview ? roomGeneratedPreview : Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + id);
         }
 
         void DrawRoomMap(RectTransform panel, Texture2D preview, int x, int y, int width, int height, int[] closedSkirmishSeats = null)
@@ -1362,7 +1400,7 @@ namespace OpenZ.Multiplayer
         void BuildDuelPlayerBalancing(DuelRules rules, bool editable)
         {
             var player = Panel(OzBattleOptions.PlayerBalancingLabel, 80, 250, 1740, rules.PlayerBalancingEnabled && rules.SupportsPlayerBalancing ? 245 : 170);
-            BuildPlayerBalancingSwitch(player, 24, 64, 1503, rules.PlayerBalancingEnabled, editable,
+            BuildMapBalancingSwitch(player, 24, 64, 1503, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
             if (!rules.PlayerBalancingEnabled) return;
             if (!rules.SupportsPlayerBalancing)
@@ -1406,7 +1444,7 @@ namespace OpenZ.Multiplayer
             BuildHowitzerUnprecision(units, 24, 352, 24, rules.HowitzerUnprecision, editable,
                 value => { rules.HowitzerUnprecision = value; EditLobbyRules(rules); });
             if (R.IsHost) Button(units, "SWAP RED / BLUE", 24, 442, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null, 40);
-            BuildPlayerBalancingSwitch(units, 24, 495, 450, rules.PlayerBalancingEnabled, editable,
+            BuildMapBalancingSwitch(units, 24, 495, 450, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
 
             var battle = Panel("BATTLE RULES", 778, 250, 1042, 544);
@@ -1437,8 +1475,9 @@ namespace OpenZ.Multiplayer
             profileChoices?.SetAsLastSibling();
         }
 
-        void BuildPlayerBalancingSwitch(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
-            => BuildBattleSwitch(panel, OzBattleOptions.PlayerBalancingLabel, OzBattleOptions.PlayerBalancingHelp,
+        void BuildMapBalancingSwitch(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save,
+            string help = OzBattleOptions.MapBalancingHelp)
+            => BuildBattleSwitch(panel, OzBattleOptions.MapBalancingLabel, help,
                 x, y, switchX, enabled, editable, value => { if (value != enabled) save(value); });
 
         void BuildMoveSpeed1996(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
@@ -1620,10 +1659,12 @@ namespace OpenZ.Multiplayer
         }
         void OnDestroy()
         {
+            StopTcpScan();
             CloseAnalysis();
             Replay.DebugReportDelivery.SetMenuAvailable(false);
             RestorePvPViewport();
             ReleasePortfolioViews();
+            foreach (var card in skirmishCards.Values) if (card) Destroy(card);
             foreach (var minimap in skirmishGeneratedMinimaps.Values)
                 if (minimap) Destroy(minimap);
             if (roomGeneratedPreview) Destroy(roomGeneratedPreview);
@@ -1638,13 +1679,28 @@ namespace OpenZ.Multiplayer
             lobbyChatScroll = content.parent.GetComponent<ScrollRect>();
             lobbyChatLog = Hud.Node("Chat history", content).gameObject.AddComponent<Text>();
             lobbyChatLog.rectTransform.Fill(10, 4, 10, 4);
-            lobbyChatLog.font = HudFonts.Body; lobbyChatLog.fontSize = 17;
+            lobbyChatLog.font = HudFonts.Body; ConfigureChatLog(lobbyChatLog, 13);
             lobbyChatLog.color = OzUi.Ink; lobbyChatLog.supportRichText = false; lobbyChatLog.raycastTarget = false;
             lobbyChatLog.verticalOverflow = VerticalWrapMode.Overflow;
             RefreshChatHistory();
             chatField = Input(panel, "", 24, 151 - offset, 1535, chat, value => chat = value, 240);
             chatField.onSubmit.AddListener(_ => SendChat());
             Button(panel, "SEND", 1574, 151 - offset, 142, SendChat);
+        }
+
+        // Double the glyph resolution while preserving the original padding on resize.
+        static void ConfigureChatLog(Text log, int size)
+        {
+            var rect = log.rectTransform;
+            var min = rect.offsetMin;
+            var max = rect.offsetMax;
+            rect.pivot = Vector2.up;
+            rect.anchorMin = Vector2.down;
+            rect.anchorMax = new Vector2(2, 1);
+            rect.offsetMin = new Vector2(min.x, 2 * min.y - max.y);
+            rect.offsetMax = new Vector2(2 * max.x - min.x, max.y);
+            rect.localScale = new Vector3(.5f, .5f, 1);
+            log.fontSize = size * 2;
         }
 
         internal void RefreshChatHistory()
@@ -1660,7 +1716,7 @@ namespace OpenZ.Multiplayer
                 .Where(line => onlineShowSettings || !line.StartsWith(DuelRuntime.RoomSettingsChatPrefix, StringComparison.Ordinal))
                 .Select(line => line.StartsWith(DuelRuntime.RoomSettingsChatPrefix, StringComparison.Ordinal)
                     ? "<color=#aab9a3>◆ " + line.Substring(DuelRuntime.RoomSettingsChatPrefix.Length) + "</color>" : line) : R.Chat);
-            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Math.Max(viewport, lobbyChatLog.preferredHeight + 8));
+            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Math.Max(viewport, lobbyChatLog.preferredHeight * .5f + 8));
             lobbyChatScroll.verticalNormalizedPosition = follow ? 0 : position;
         }
 
@@ -1674,8 +1730,8 @@ namespace OpenZ.Multiplayer
             var dimensions = lobbyChatLog.rectTransform.rect.size;
             var generator = new TextGenerator();
             var settings = lobbyChatLog.GetGenerationSettings(dimensions);
-            float before = index == 0 ? 0 : generator.GetPreferredHeight(string.Join("\n", history.Take(index)), settings) / lobbyChatLog.pixelsPerUnit;
-            float end = generator.GetPreferredHeight(string.Join("\n", history.Take(index + 1)), settings) / lobbyChatLog.pixelsPerUnit;
+            float before = index == 0 ? 0 : generator.GetPreferredHeight(string.Join("\n", history.Take(index)), settings) * .5f / lobbyChatLog.pixelsPerUnit;
+            float end = generator.GetPreferredHeight(string.Join("\n", history.Take(index + 1)), settings) * .5f / lobbyChatLog.pixelsPerUnit;
             float offset = lobbyChatScroll.content.anchoredPosition.y;
             if (end + 4 <= offset || before + 4 >= offset + lobbyChatScroll.viewport.rect.height) return false;
             string[] separator = { " | " };
@@ -1736,6 +1792,23 @@ namespace OpenZ.Multiplayer
             b.Bg.raycastTarget = true;
             var ui = b.Rt.gameObject.AddComponent<Button>(); ui.targetGraphic = b.Bg; ui.interactable = enabled;
             ui.onClick.AddListener(() => { try { action(); } catch (Exception error) { Debug.LogException(error); R.ReportError(error.Message); } });
+            if (page == Page.ReplayLibrary)
+                AnalysisHint(b.Rt,text switch
+                {
+                    "" => analysisTab ? "Open this match in tactical analysis." : "Select this replay to play, rename or export it.",
+                    "CANCEL" when !analysisTab => "Close the dialog without saving.",
+                    _ => AnalysisHelp(text)
+                });
+            else if (page == Page.ReplayViewer && parent != replayPanel)
+                AnalysisHint(b.Rt,text switch
+                {
+                    "CANCEL" => "Close the dialog without saving.",
+                    "DELETE" => "Delete this bookmark or comment.",
+                    "EDIT" or "CLOSE" or "SAVE" or "FILTER TEAMS" or "HIDE COMMENTS" or "SHOW COMMENTS" or
+                    "PAUSE AT NOTES ON" or "PAUSE AT NOTES OFF" => AnalysisHelp(text),
+                    _ => replayDialog == ReplayDialog.Notes ? "Jump to this note and pause playback." :
+                        "Show or hide this team in the charts."
+                });
             return b.Rt;
         }
         static void FitButtonLabel(OzText label)

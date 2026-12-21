@@ -64,7 +64,8 @@ namespace OpenZ.Replay
 
     internal static class ReplayCompaction
     {
-        const int TargetChunkBytes = 1024 * 1024;
+        // Bound synchronous decoding on seeks while sharing more history across frames.
+        const int TargetChunkBytes = 2 * 1024 * 1024;
         const int MaxChunkBytes = ReplayArchive.MaxPayload + 1024 * 1024;
         const int MaxChunkPacked = MaxChunkBytes + 64 * 1024;
         const int MaxChunkFrames = 4096;

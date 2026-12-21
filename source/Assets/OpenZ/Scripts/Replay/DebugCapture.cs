@@ -115,11 +115,33 @@ namespace OpenZ.Replay
     }
 
     [Serializable]
+    internal sealed class ProductionSnapshot
+    {
+        [Serializable] internal struct Item
+        {
+            public int id;
+            public string type;
+            public double finish;
+        }
+        public long tick;
+        public Item[] items;
+    }
+
+    [Serializable]
+    internal sealed class AnalysisStatus
+    {
+        public long tick;
+        public int[] scores, obstacles;
+    }
+
+    [Serializable]
     internal sealed class DebugFrame
     {
         public long tick;
         public double gameTime;
         public DebugUnit[] objects;
+        [NonSerialized] internal AnalysisStatus status;
+        [NonSerialized] internal ProductionSnapshot.Item[] production;
         public int[] territoryOwners;
         public AiDecisionGroup[] aiGroups;
     }
@@ -159,6 +181,9 @@ namespace OpenZ.Replay
     {
         public DebugScreenshot[] screenshots;
         public string recordingId;
+        public bool hasAnalysisResult, finished;
+        public double durationSeconds;
+        public int winner;
         public string playerId;
         public int schema = 4, seat, droppedEntries;
         public string id, utc, match, version, build, commit, builtUtc, buildGuid, map, mapHash, seed, mode, role, description;
@@ -273,6 +298,7 @@ namespace OpenZ.Replay
         DebugBrotli.Encoder encoder;
         Task tail = Task.CompletedTask;
         AiDecisionGroup[] previousGroups;
+        ProductionSnapshot.Item[] previousProduction;
         internal readonly DebugReport Metadata;
         internal int EntryCount { get; private set; }
 
@@ -408,6 +434,14 @@ namespace OpenZ.Replay
                 foreach (var frame in batch)
                 {
                     timeline.Append(frame);
+                    // Independent blocks leave the v3 timeline readable by older players.
+                    if (frame.status != null)
+                        Text(output, 11, JsonUtility.ToJson(frame.status));
+                    if (frame.production != null && frame.production != previousProduction)
+                    {
+                        Text(output, 10, JsonUtility.ToJson(new ProductionSnapshot { tick = frame.tick, items = frame.production }));
+                        previousProduction = frame.production;
+                    }
                     if (!SameGroups(frame.aiGroups, previousGroups))
                         (groups ??= new()).Add(new GroupFrame { tick = frame.tick, groups = frame.aiGroups });
                     previousGroups = frame.aiGroups;
@@ -461,7 +495,8 @@ namespace OpenZ.Replay
         readonly Dictionary<int, DebugUnit> reordered = new();
         readonly ZGame game;
         readonly ZWorld world;
-        ReplayPoseSampler dashcam;
+        readonly ReplayPoseSampler dashcam;
+        internal bool RecordingRewind => dashcam != null;
         readonly Queue<ReplayPoseFrame> visualFrames = new();
         readonly Queue<ReplayShot> visualShots = new();
         int[] territoryOwners = Array.Empty<int>();
@@ -475,30 +510,18 @@ namespace OpenZ.Replay
             this.game = game;
             world = game.World;
             firstTick = world.TickIndex;
-            SetReplayRecording(capturePoses && OzBattleOptions.DebugReplayRecording);
+            // Rewind is configured in the main menu and remains fixed for the match.
+            if (capturePoses)
+            {
+                dashcam = new ReplayPoseSampler(ReplayPresentation.DashcamFps, compactRig: true);
+                ReplayPresentation.Attach(game);
+            }
             eventCursor = world.Events.Count;
             world.DebugTick += AtTick;
             world.DebugDecision += Decision;
             world.DebugAiOrder += AcceptedAiOrder;
             Application.logMessageReceived += SystemMessage;
             Sample(true);
-        }
-
-        internal bool SetReplayRecording(bool enabled)
-        {
-            if ((dashcam != null) == enabled) return false;
-            if (enabled)
-            {
-                dashcam = new ReplayPoseSampler(ReplayPresentation.DashcamFps, compactRig: true);
-                ReplayPresentation.Attach(game);
-            }
-            else
-            {
-                dashcam = null;
-                visualFrames.Clear(); visualFrames.TrimExcess();
-                visualShots.Clear(); visualShots.TrimExcess();
-            }
-            return true;
         }
 
         internal bool HasModernAi => world.Bots.Any(bot => ZAiDifficulty.IsModern(bot.Difficulty));
@@ -578,10 +601,45 @@ namespace OpenZ.Replay
         readonly Dictionary<int, DebugUnit> remoteUnits = new Dictionary<int, DebugUnit>();
         long remoteTick = -1;
 
+        readonly ZWorld.ForceStats[] analysisForces = new ZWorld.ForceStats[8];
+        readonly int[] scores = new int[9];
+        int analysisSeats;
+        bool recordedObstacles;
+        AnalysisStatus SampleStatus(long tick)
+        {
+            if (recording == null) return null;
+            bool changed = !recordedObstacles;
+            // Never expose hidden forces in a client recording.
+            if (!world.DuelIsReplica)
+            {
+                if (analysisSeats == 0)
+                    analysisSeats = world.Map.skirmish ? Math.Clamp(OzAiMapCatalog.FindSkirmishMap(game.level)?.Starts ?? 3,2,8) : 2;
+                int seats = analysisSeats;
+                world.ReadForceStats(analysisForces,seats,true,true);
+                for (int i = 0; i < seats; i++)
+                {
+                    int score = (int)Math.Round(analysisForces[i].Status);
+                    changed |= scores[i+1] != score;
+                    scores[i+1] = score;
+                }
+            }
+            if (!changed) return null;
+            var sample = new AnalysisStatus { tick = tick, scores = world.DuelIsReplica ? null : (int[])scores.Clone() };
+            if (!recordedObstacles)
+                sample.obstacles = world.Objects.Where(o => o.Type == ZWorld.DetailPropType && o.BlockTiles?.Length > 0)
+                    .Select(o => o.Id).ToArray();
+            recordedObstacles = true;
+            return sample;
+        }
+
+        readonly List<ProductionSnapshot.Item> sampledProduction = new();
+        ProductionSnapshot.Item[] lastProduction = Array.Empty<ProductionSnapshot.Item>();
+
         void Sample(bool force)
         {
             long tick = world.TickIndex;
             if (tick < lastTick || !force && tick - lastTick < SampleTicks) return;
+            sampledProduction.Clear();
             var units = new DebugUnit[world.Objects.Count];
             int count = 0;
             bool indexed = false;
@@ -608,12 +666,18 @@ namespace OpenZ.Replay
                     unit.IsUnit && aiIntents.Count > 0 ? ActiveAiIntent(unit) : null);
                 if (!world.DuelIsReplica && unit.BehaviorDodging)
                     Decision(unit, "Dodging", unit.DebugDodgeMotion());
+                if (unit.IsProducer && !unit.Destroyed && unit.Building && unit.CurUnit != null &&
+                    (!world.DuelIsReplica || unit.Owner == game.player))
+                    sampledProduction.Add(new ProductionSnapshot.Item { id = unit.Id, type = unit.CurUnit, finish = unit.BFinal });
                 units[count++] = record;
             }
             if (units.Length != count) Array.Resize(ref units, count);
             previousObjects = units;
+            if (lastProduction.Length != sampledProduction.Count ||
+                !sampledProduction.SequenceEqual(lastProduction))
+                lastProduction = sampledProduction.ToArray();
             var frame = new DebugFrame {
-                tick = tick, gameTime = world.Time, objects = units,
+                tick = tick, gameTime = world.Time, objects = units, production = lastProduction, status = SampleStatus(tick),
                 territoryOwners = CaptureTerritoryOwners(),
                 aiGroups = world.DuelIsReplica ? null : world.CaptureAiDecisionGroups()
             };
@@ -733,6 +797,10 @@ namespace OpenZ.Replay
             Events();
             if (world.TickIndex > lastTick) Sample(true);
             Dispose();
+            recording.Metadata.hasAnalysisResult = true;
+            recording.Metadata.durationSeconds = world.Time;
+            recording.Metadata.finished = world.GameOver;
+            recording.Metadata.winner = (int)world.Winner;
             return recording.Save(directory, lastTick);
         }
 

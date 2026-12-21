@@ -64,6 +64,21 @@ namespace OpenZ.Multiplayer
             ? CustomClassicMissileLauncher && Allows(DuelUnitRoster.MissileLauncher)
             : ClassicUnits ^ SwapPresetMissileLauncher;
 
+        internal void ClearPlayerSettings(int seat)
+        {
+            BuildPercent[seat] = 100;
+            AiIdleSeconds[seat] = AiFactoryCapture[seat] = 0;
+            Array.Clear(Extras, seat * 4, 4);
+        }
+
+        internal void CopyPlayerSettings(SkirmishRules previous, int from, int to)
+        {
+            BuildPercent[to] = previous.BuildPercent[from];
+            AiIdleSeconds[to] = previous.AiIdleSeconds[from];
+            AiFactoryCapture[to] = previous.AiFactoryCapture[from];
+            Array.Copy(previous.Extras, from * 4, Extras, to * 4, 4);
+        }
+
         internal SkirmishRules Copy()
         {
             var copy = (SkirmishRules)MemberwiseClone();
@@ -330,19 +345,14 @@ namespace OpenZ.Multiplayer
                 bots[bot.Position] = new RoomBot(bot.Position, bot.Position, bot.Difficulty, bot.Name);
 
             foreach (var member in oldMembers.Where(member => member.Seat.Position >= 0))
-            {
-                int position = member.Seat.Position;
-                rules.BuildPercent[position] = 100;
-                rules.AiIdleSeconds[position] = rules.AiFactoryCapture[position] = 0;
-                Array.Clear(rules.Extras, position * 4, 4);
-            }
-            foreach (var member in oldMembers.Where(member => active.Contains(member.Id) && member.Seat.Position >= 0))
+                rules.ClearPlayerSettings(member.Seat.Position);
+            for (int seat = capacity; seat < rules.BuildPercent.Length; seat++)
+                rules.ClearPlayerSettings(seat);
+            foreach (var member in oldMembers.Where(member => active.Contains(member.Id)))
             {
                 int from = member.Seat.Position, to = members[member.Id].Seat.Position;
-                rules.BuildPercent[to] = oldRules.BuildPercent[from];
-                rules.AiIdleSeconds[to] = oldRules.AiIdleSeconds[from];
-                rules.AiFactoryCapture[to] = oldRules.AiFactoryCapture[from];
-                Array.Copy(oldRules.Extras, from * 4, rules.Extras, to * 4, 4);
+                if (from < 0) rules.ClearPlayerSettings(to);
+                else rules.CopyPlayerSettings(oldRules, from, to);
             }
             NormalizeTeamMode();
             InvalidateReady();
@@ -403,30 +413,45 @@ namespace OpenZ.Multiplayer
             }
         }
 
+        // Votes carry a map ID only. Keep six active slots across eight-start maps.
+        internal static int MapChangeCapacity(int starts, int currentCapacity) =>
+            starts == 8 && currentCapacity == 6 ? 6 : starts;
+
         public void SelectMap(string sender, string map)
         {
             RequireHostSetup(sender);
             if (map == Map) return;
             Starts = MapStarts(map);
-            Capacity = Starts;
+            Capacity = MapChangeCapacity(Starts, Capacity);
             Map = map;
             rules.VehicleTech = rules.RobotTech = 0;
             foreach (int position in bots.Keys.Where(position => position >= Starts).ToArray()) bots.Remove(position);
             closed.RemoveWhere(position => position >= Starts);
-            foreach (var member in members.Values.Where(member => member.Seat.Position >= Starts).ToArray())
+            var displaced = members.Values.Where(member => member.Seat.Role == MatchSeatRole.Human &&
+                (member.Seat.Position >= Starts || member.Seat.Position < 0))
+                .OrderBy(member => member.Seat.Position < 0).ToArray();
+            foreach (var member in displaced)
+            {
                 members[member.Id] = new RoomMember(member.Id, member.Name, new MatchSeatAssignment(MatchSeatRole.Human, -1), -1);
-            foreach (var member in members.Values.Where(member => member.Seat.Role == MatchSeatRole.Human && member.Seat.Position < 0).ToArray())
                 for (int position = 0; position < Starts; position++)
                 {
                     if (members.Values.Any(other => other.Seat.Position == position)) continue;
                     if (closed.Contains(position)) continue;
                     bots.Remove(position);
+                    if (member.Seat.Position >= 0) rules.CopyPlayerSettings(rules, member.Seat.Position, position);
+                    else rules.ClearPlayerSettings(position);
                     members[member.Id] = new RoomMember(member.Id, member.Name, new MatchSeatAssignment(MatchSeatRole.Human, position), position);
                     break;
                 }
+            }
+            for (int seat = Starts; seat < rules.BuildPercent.Length; seat++)
+                rules.ClearPlayerSettings(seat);
             NormalizeTeamMode();
             InvalidateReady();
         }
+
+        internal static int SwappedSeat(int seat, int first, int second) =>
+            seat == first ? second : seat == second ? first : seat;
 
         public void SwapStartingSides(string sender) => RemapStartingSides(sender,
             position => position >= 0 && (position ^ 1) < Starts ? position ^ 1 : position);
@@ -436,7 +461,7 @@ namespace OpenZ.Multiplayer
             RequireHostSetup(sender);
             if (source == destination || source < 0 || destination < 0 || source >= Starts || destination >= Starts ||
                 closed.Contains(source) || closed.Contains(destination)) return;
-            RemapStartingSides(sender, position => position == source ? destination : position == destination ? source : position);
+            RemapStartingSides(sender, position => SwappedSeat(position, source, destination));
         }
 
         void RemapStartingSides(string sender, Func<int, int> Swap)
@@ -532,7 +557,8 @@ namespace OpenZ.Multiplayer
         public void ConfigureWorld(ZWorld world, int seed, bool endWhenHumansEliminated = false) =>
             ConfigureWorld(world, seed, null, endWhenHumansEliminated);
 
-        internal void ConfigureWorld(ZWorld world, int seed, string[] portfolioStartingVehicles, bool endWhenHumansEliminated = false)
+        internal void ConfigureWorld(ZWorld world, int seed, string[] portfolioStartingVehicles,
+            bool endWhenHumansEliminated = false, bool preservePortfolioFortTurrets = false)
         {
             if (!MatchLoaded || world == null || OzAiMapCatalog.FindSkirmishMap(Map)?.File != world.Map.file)
                 throw new InvalidOperationException("The loaded battlefield must match the launched room.");
@@ -546,7 +572,7 @@ namespace OpenZ.Multiplayer
             world.ConfigureSkirmishBots(Bots.Select(bot => ((Team)(bot.Position + 1), bot.Difficulty)), seed);
             world.SetSkirmishAlliances(alliances);
             world.ConfigureSkirmishRules(compatibleRules ?? rules, ClosedPositions, officialMap: OzAiMapCatalog.FindOfficialMap(Map) != null,
-                portfolioStartingVehicles: portfolioStartingVehicles);
+                portfolioStartingVehicles: portfolioStartingVehicles, preservePortfolioFortTurrets: preservePortfolioFortTurrets);
             if (endWhenHumansEliminated)
                 world.SetMultiplayerHumanSeats(members.Values.Where(member => member.Seat.MayUsePlayerCommands)
                     .Select(member => (Team)(member.Seat.Position + 1)));

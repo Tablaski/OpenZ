@@ -447,7 +447,8 @@ namespace OpenZ
             }
             ref var g = ref ghosts[ghostNext]; ghostNext = (ghostNext + 1) % ghosts.Length;
             if (!g.mesh) { g.mesh = new Mesh { name = "EvilZod afterimage", hideFlags = HideFlags.DontSave }; g.mesh.MarkDynamic(); }
-            skin.BakeMesh(g.mesh, true);
+            // The trail matrix only applies translation and rotation. Keep the rig scale in the vertices.
+            skin.BakeMesh(g.mesh, false);
             g.at = Matrix4x4.TRS(skin.transform.position + off, skin.transform.rotation, Vector3.one);
             var move = Matrix4x4.Translate(off);
             if (gunT) g.gunAt = move * gunT.localToWorldMatrix;

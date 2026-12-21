@@ -56,6 +56,14 @@ namespace OpenZ
         public ZWorld W => game ? game.World : null;
         public Team Player => game ? game.player : Team.Red;
         internal RectTransform GhostScorePanel => top;
+        internal RectTransform ReplayUnitPanel => unitPanel;
+        internal RectTransform ReplayFactories => factoryPanel;
+        internal void ShowReplayFactories(bool open)
+        {
+            if (!IsReplayViewer || factoryListOpen == open) return;
+            factoryListOpen = open;
+            nextFactory = 0;
+        }
         internal bool GhostFactoryListOpen => factoryListOpen;
         internal bool IsReplayViewer => game && game.Replay;
         internal bool IsGhostViewer => input && input.IsSpectator;
@@ -235,6 +243,7 @@ namespace OpenZ
             Minimap.Build(this);            // bottom-right; its width places the unit panel
             BuildUnitPanel();
             BuildBottomBar();
+            if (IsReplayViewer) cmdBar.gameObject.SetActive(false);
             BuildForkHud();
             BuildRepairKey();                                                                          // 1.2 item 10: the wrench key over the bar's R key (OpenZHud.RepairKey.cs)
             BuildFactoryList();
@@ -301,7 +310,12 @@ namespace OpenZ
                 if (OzBindings.Pressed(OzAction.HideHud)) SetVisible(!hudVisible);
                 RefreshTopBar();
                 RefreshUnitPanel();
-                RefreshBottomBar();
+                PointerOverUi = IsOverUi(Pointer);
+                // Replays skip normal button dispatch but still expose the score explanation.
+                HotButton = Mouse.current != null && hudVisible && statusHelp != null && statusHelp.Alive &&
+                    Contains(statusHelp.Rt, Pointer) ? statusHelp : null;
+                RefreshTooltip();
+                cmdBar.gameObject.SetActiveFast(false);
                 RefreshFactoryList();
                 RefreshStoredCannons();
                 return;
@@ -309,7 +323,6 @@ namespace OpenZ
             if (OpenZ.Multiplayer.DuelRuntime.CapturesInput) return;
             if (!Canvas || W == null) return;
             RefreshReplayRecordButton();
-            RefreshDebugButton();
             if (OpenZ.Replay.DebugSession.ControlsInput(game) ||
                 OpenZ.Multiplayer.DuelRuntime.Active && OpenZ.Multiplayer.DuelRuntime.I.DebugPaused) return;
             var m = Mouse.current; var kb = Keyboard.current;
@@ -1583,7 +1596,7 @@ namespace OpenZ
             commandButtons = Hud.Node("CommandButtons", cmdBar);
             PlaceCommandButtons();
             BuildReplayRecordButton();
-            BuildDebugButton();
+            InitializeDebugSession();
         }
 
         Dictionary<int, List<ZObject>> Groups => Bridge?.Groups ?? localGroups;
@@ -1711,7 +1724,7 @@ namespace OpenZ
 
         void RefreshFactoryList()
         {
-            bool want = (IsGhostViewer ? GhostView?.FactoryList == true : factoryListOpen) && hudVisible && !exited;
+            bool want = (IsGhostViewer && !IsReplayViewer ? GhostView?.FactoryList == true : factoryListOpen) && hudVisible && !exited;
             if (want && !factoryShown) { factoryOpenAt = OzMotion.Now; OzSfx.Ui("ui_panel_open", 0.7f); }
             else if (!want && factoryShown && !factoryListOpen && hudVisible) OzSfx.Ui("ui_panel_close", 0.7f);   // audio_v2: the list closes with a cue
             factoryShown = want;
@@ -2181,6 +2194,7 @@ namespace OpenZ
                 if (key.Length > 0) tipKey = Hud.Keycap(tipPanel, "Key", key, w - OzLayout.TipPadX + 4, OzLayout.TipPadY - 1);
                 tipBody.rectTransform.sizeDelta = new Vector2(w - 2 * OzLayout.TipPadX, 200);
                 float bodyH = string.IsNullOrEmpty(body) ? 0 : tipBody.preferredHeight + 6;
+                if (bodyH > 200) tipBody.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, bodyH);
                 tipPanel.sizeDelta = new Vector2(w, 2 * OzLayout.TipPadY + 14 + bodyH);
             }
             var size = tipPanel.sizeDelta; var cs = CanvasSize;

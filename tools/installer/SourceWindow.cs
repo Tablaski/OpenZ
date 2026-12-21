@@ -240,7 +240,7 @@ namespace OpenZVK.Update
             SwitchMode.Enabled=!Busy;
             resume.Visible=HasSource;resume.Enabled=!Busy;
             openLog.Enabled=File.Exists(SourceManager.BuildLog(workspace.Text));
-            Back.Visible=Busy||Page>0||ReturnToInstaller!=null;Back.Enabled=Busy?!building:Page>0||ReturnToInstaller!=null;Back.Text=Busy?"Cancel":Page==0&&ReturnToInstaller!=null?"Install & update":"Back";
+            Back.Visible=Busy||Page>0||ReturnToInstaller!=null;Back.Enabled=Busy?!building:Page>0||ReturnToInstaller!=null;Back.Text=Busy?"Cancel":Page==0&&ReturnToInstaller!=null?"Install update":"Back";
             bool editorReady=unity!=null&&File.Exists(unity.Text);
             Next.Text=Busy?actionLabel:Page==0?(HasSource?"Update & build":"Get this version"):Page==1?(ResourcesReady()?"Continue to Unity":"Prepare resources"):editorReady?"Build game":"Waiting for Unity";
             Next.Enabled=!Busy&&!loading&&(Page!=0||revision!=null&&!String.IsNullOrWhiteSpace(revision.Text))&&(Page!=2||editorReady);

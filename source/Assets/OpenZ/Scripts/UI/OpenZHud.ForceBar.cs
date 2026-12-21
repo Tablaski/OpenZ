@@ -12,7 +12,7 @@ namespace OpenZ
         OzText matchPing, matchSync, matchRelay;
         RectTransform powerRow, powerRedShare, powerBlueShare;
         OzText powerRedText, powerBlueText;
-        HudButton forceRedHot, forceBlueHot;
+        HudButton forceRedHot, forceBlueHot, statusHelp;
         double forceRedBoost, forceBlueBoost;
         bool forceValueMode;
         float forceShare = .5f;
@@ -22,8 +22,12 @@ namespace OpenZ
         readonly Image[,] skirmishSignals = new Image[8, 3];
         bool skirmishNetwork;
         readonly RectTransform[] skirmishSegments = new RectTransform[8];
-        readonly double[] skirmishShares = new double[8], skirmishScores = new double[8];
-        RectTransform skirmishUnitRow, skirmishPowerRow, skirmishRail;
+        readonly ZWorld.ForceStats[] forceStats = new ZWorld.ForceStats[8];
+        readonly double[] skirmishShares = new double[8];
+        readonly OzText[] statusScores = new OzText[8];
+        RectTransform skirmishUnitRow, skirmishPowerRow, skirmishStatusRow, skirmishRail;
+        RectTransform statusRow, statusRedShare, statusBlueShare;
+        OzText statusRedText, statusBlueText;
         OzText skirmishClock, skirmishStatus, skirmishTitle;
 
         void BuildSkirmishTopBar()
@@ -38,6 +42,9 @@ namespace OpenZ
             skirmishPowerRow = Hud.Node("AttackingPower", top); skirmishPowerRow.TL(0, 83, 930, 20);
             Hud.Label(skirmishUnitRow, "Metric", "UNITS", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
             Hud.Label(skirmishPowerRow, "Metric", "ATTACKING POWER", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
+            skirmishStatusRow = Hud.Node("MilitaryStatus", top);
+            statusHelp = Hotspot(skirmishStatusRow, "StatusHelp", new OzRect(0, 0, 930, 20), OzForceBarOption.StatusTooltip);
+            Hud.Label(skirmishStatusRow, "Metric", "MILITARY STATUS", 14, OzUi.Ink).At(16, 10, OzH.L, true, 166);
             skirmishRail = Hud.Node("BalanceRail", top); skirmishRail.TL(194, 109, 720, 4);
             Hud.Img(skirmishRail, "Track", OzUi.GM950).rectTransform.Fill();
             skirmishSeatCount = OzAiMapCatalog.FindSkirmishMap(game.level)?.Starts ?? 3;
@@ -65,6 +72,7 @@ namespace OpenZ
                 }
                 skirmishUnits[i] = Hud.Label(skirmishUnitRow, "Count", "", 18, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
                 skirmishPower[i] = Hud.Label(skirmishPowerRow, "Score", "", skirmishSeatCount > 4 ? 14 : 18, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
+                statusScores[i] = Hud.Label(skirmishStatusRow, "Status", "", 16, OzUi.Ink).At(x, 10, OzH.C, true, column - 3);
                 skirmishSegments[i] = Hud.Img(skirmishRail, "Share", OzUi.Mark(team)).rectTransform;
             }
         }
@@ -74,15 +82,19 @@ namespace OpenZ
             float now = OzMotion.Now;
             if (now < nextTop) return;
             nextTop = now + .1f;
-            var mode = IsReplayViewer ? OzForceBarOption.Mode.Both : OzForceBarOption.ForMatch(Multiplayer.DuelRuntime.Active);
-            bool showUnits = mode != OzForceBarOption.Mode.AttackingPower;
-            bool showPower = mode != OzForceBarOption.Mode.Units;
-            bool both = showUnits && showPower;
-            top.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, both ? 122 : 98);
+            var mode = IsReplayViewer ? OzForceBarOption.Mode.All : OzForceBarOption.ForMatch(Multiplayer.DuelRuntime.Active);
+            bool showUnits = OzForceBarOption.ShowsUnits(mode);
+            bool showPower = OzForceBarOption.ShowsPower(mode);
+            bool showStatus = OzForceBarOption.ShowsStatus(mode);
+            W.ReadForceStats(forceStats, skirmishSeatCount, showPower, showStatus);
             skirmishUnitRow.gameObject.SetActiveFast(showUnits);
             skirmishPowerRow.gameObject.SetActiveFast(showPower);
-            skirmishPowerRow.TL(0, both ? 83 : 59, 930, 20);
-            skirmishRail.TL(194, both ? 109 : 85, 720, 4);
+            skirmishStatusRow.gameObject.SetActiveFast(showStatus);
+            int y = showUnits ? 83 : 59;
+            if (showPower) { skirmishPowerRow.TL(0, y, 930, 20); y += 24; }
+            if (showStatus) { skirmishStatusRow.TL(0, y, 930, 20); y += 24; }
+            top.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, y + 15);
+            skirmishRail.TL(194, y + 2, 720, 4);
             skirmishClock.Set(UnitInfo.Clock(W.Time));
             skirmishTitle.Set(W.SkirmishHasTeams ? "ARMY BALANCE · TEAMS" : "ARMY BALANCE · FREE-FOR-ALL");
             skirmishStatus.Set(W.SkirmishEliminated(Player) ? "OBSERVING" : "");
@@ -90,26 +102,29 @@ namespace OpenZ
             for (int i = 0; i < skirmishSeatCount; i++)
             {
                 var team = (Team)(i + 1);
-                bool eliminated = W.SkirmishEliminated(team);
+                bool eliminated = forceStats[i].Out;
                 string botMark = skirmishNetwork && Multiplayer.DuelRuntime.I?.RoomBotAt(i) == true ? "AI " : "";
                 if (skirmishNetwork && skirmishSeatCount > 4)
                     skirmishSeats[i].Set($"{botMark}{i + 1}{(eliminated ? " OUT" : "")}");
                 else
                     skirmishSeats[i].Set($"{botMark}{i + 1} · {TeamColors.Name(team)}{(eliminated ? " · OUT" : team == Player ? " · YOU" : "")}");
                 if (skirmishNetwork) RefreshSkirmishPing(i);
-                int units = eliminated ? 0 : W.UnitCount(team);
-                skirmishUnits[i].Set(units.ToString());
-                skirmishScores[i] = showPower && !eliminated ? W.MilitaryValue(team) : 0;
-                total += skirmishShares[i] = showPower ? skirmishScores[i] : units;
+                int units = showUnits && !eliminated ? W.UnitCount(team) : 0;
+                if (showUnits) skirmishUnits[i].Set(units.ToString());
+                if (showStatus) statusScores[i].Set(eliminated ? "—" : $"{forceStats[i].Status:0.0}%");
+                double score = forceStats[i].Power;
+                if (showPower)
+                {
+                    double opponent = 0;
+                    for (int j = 0; j < skirmishSeatCount; j++)
+                        if (j != i) opponent = Math.Max(opponent, forceStats[j].Power);
+                    skirmishPower[i].Set(eliminated ? "—" : $"{Math.Round(score):0}  {ForcePercent(ZForceComparison.RelativePercent(score, opponent))}");
+                }
+                total += skirmishShares[i] = showStatus ? forceStats[i].Status : showPower ? score : units;
             }
             float x = 0;
             for (int i = 0; i < skirmishSeatCount; i++)
             {
-                double score = skirmishScores[i];
-                double opponent = 0;
-                for (int j = 0; j < skirmishSeatCount; j++)
-                    if (j != i) opponent = Math.Max(opponent, skirmishScores[j]);
-                skirmishPower[i].Set(W.SkirmishEliminated((Team)(i + 1)) ? "—" : $"{Math.Round(score):0}  {ForcePercent(ZForceComparison.RelativePercent(score, opponent))}");
                 float width = total > 0 ? (float)(720 * skirmishShares[i] / total) : 0;
                 skirmishSegments[i].TL(x, 0, width, 4);
                 x += width;
@@ -150,23 +165,26 @@ namespace OpenZ
             forceRedBonus = Hud.Label(top, "RedFortBonus", "", 9, OzUi.Ink).At(187, 47, OzH.C, true, 216);
             forceBlueBonus = Hud.Label(top, "BlueFortBonus", "", 9, OzUi.Ink).At(593, 47, OzH.C, true, 216);
             forceRedBonus.rectTransform.gameObject.SetActive(false); forceBlueBonus.rectTransform.gameObject.SetActive(false);
-            BuildAttackingPowerRow();
+            BuildMetricRow("AttackingPowerRow", "ATTACKING POWER", out powerRow, out powerRedText, out powerBlueText, out powerRedShare, out powerBlueShare);
+            BuildMetricRow("MilitaryStatusRow", "MILITARY STATUS", out statusRow, out statusRedText, out statusBlueText, out statusRedShare, out statusBlueShare);
+            statusHelp = Hotspot(statusRow, "StatusHelp", new OzRect(0, 0, 520, 32), OzForceBarOption.StatusTooltip);
             if (Multiplayer.DuelRuntime.Active) BuildMatchNetworkReadout();
         }
 
-        void BuildAttackingPowerRow()
+        void BuildMetricRow(string name, string label, out RectTransform row, out OzText red, out OzText blue,
+            out RectTransform redShare, out RectTransform blueShare)
         {
-            powerRow = Hud.Node("AttackingPowerRow", top);
-            powerRow.TL(130, 90, 520, 32);
-            Hud.Plate(powerRow, "sm", shadow: false);
-            AddBlocker(powerRow);
-            powerRedText = Hud.Label(powerRow, "RedPower", "", 16, OzUi.TeamText(Team.Red)).At(14, 11, OzH.L, true, 148);
-            powerBlueText = Hud.Label(powerRow, "BluePower", "", 16, OzUi.TeamText(Team.Blue)).At(506, 11, OzH.R, true, 148);
-            Hud.Label(powerRow, "Metric", "ATTACKING POWER", 13, OzUi.Amber).At(260, 11, OzH.C, true, 176);
-            var rail = Hud.Node("PowerShare", powerRow); rail.TL(14, 23, 492, 4);
-            powerRedShare = Hud.Img(rail, "RedShare", OzUi.TeamPaint(Team.Red)).rectTransform;
-            powerBlueShare = Hud.Img(rail, "BlueShare", OzUi.TeamPaint(Team.Blue)).rectTransform;
-            powerRow.gameObject.SetActive(false);
+            row = Hud.Node(name, top);
+            row.TL(130, 90, 520, 32);
+            Hud.Plate(row, "sm", shadow: false);
+            AddBlocker(row);
+            red = Hud.Label(row, "RedPower", "", 16, OzUi.TeamText(Team.Red)).At(14, 11, OzH.L, true, 148);
+            blue = Hud.Label(row, "BluePower", "", 16, OzUi.TeamText(Team.Blue)).At(506, 11, OzH.R, true, 148);
+            Hud.Label(row, "Metric", label, 13, OzUi.Amber).At(260, 11, OzH.C, true, 176);
+            var rail = Hud.Node("PowerShare", row); rail.TL(14, 23, 492, 4);
+            redShare = Hud.Img(rail, "RedShare", OzUi.TeamPaint(Team.Red)).rectTransform;
+            blueShare = Hud.Img(rail, "BlueShare", OzUi.TeamPaint(Team.Blue)).rectTransform;
+            row.gameObject.SetActive(false);
         }
 
         void BuildMatchNetworkReadout()
@@ -189,31 +207,45 @@ namespace OpenZ
                 SetFortProductionBoost(Team.Red, W.DuelFortLoserReduction(Team.Red));
                 SetFortProductionBoost(Team.Blue, W.DuelFortLoserReduction(Team.Blue));
             }
-            var mode = IsReplayViewer ? OzForceBarOption.Mode.Both : OzForceBarOption.ForMatch(W.HasDuelRules);
-            bool valueMode = mode == OzForceBarOption.Mode.AttackingPower;
+            var mode = IsReplayViewer ? OzForceBarOption.Mode.All : OzForceBarOption.ForMatch(W.HasDuelRules);
+            bool valueMode = !OzForceBarOption.ShowsUnits(mode);
+            bool showPower = OzForceBarOption.ShowsPower(mode);
+            bool showStatus = OzForceBarOption.ShowsStatus(mode);
+            bool statusOnly = mode == OzForceBarOption.Mode.MilitaryStatus;
             if (forceValueMode != valueMode)
             {
                 forceValueMode = valueMode; shownRed = shownBlue = int.MinValue;
                 lastRedW = lastBlueW = -1;
             }
-            bool both = mode == OzForceBarOption.Mode.Both;
-            double redPower = 0, bluePower = 0;
+            bool powerBelow = showPower && !valueMode;
+            W.ReadForceStats(forceStats, 2, showPower, showStatus);
+            double redPower = statusOnly ? forceStats[0].Status : forceStats[0].Power;
+            double bluePower = statusOnly ? forceStats[1].Status : forceStats[1].Power;
             string delta = "", otherDelta = "";
-            if (valueMode || both)
+            if (showPower)
             {
-                redPower = W.MilitaryValue(Team.Red);
-                bluePower = W.MilitaryValue(Team.Blue);
                 delta = ForcePercent(ZForceComparison.RelativePercent(redPower, bluePower));
                 otherDelta = ForcePercent(ZForceComparison.RelativePercent(bluePower, redPower));
             }
-            powerRow.gameObject.SetActiveFast(both);
-            if (both)
+            else if (statusOnly) delta = otherDelta = "% STATUS";
+            powerRow.gameObject.SetActiveFast(powerBelow);
+            if (powerBelow)
             {
                 powerRedText.Set($"{Math.Round(redPower):0}  {delta}");
                 powerBlueText.Set($"{otherDelta}  {Math.Round(bluePower):0}");
                 float share = 492f * (float)ZForceComparison.Share(redPower, bluePower);
                 powerRedShare.TL(0, 0, share, 4);
                 powerBlueShare.TL(share, 0, 492 - share, 4);
+            }
+            statusRow.gameObject.SetActiveFast(showStatus && !statusOnly);
+            if (showStatus && !statusOnly)
+            {
+                statusRow.TL(130, powerBelow ? 126 : 90, 520, 32);
+                statusRedText.Set($"{forceStats[0].Status:0.0}%");
+                statusBlueText.Set($"{forceStats[1].Status:0.0}%");
+                float share = 492f * (float)ZForceComparison.Share(forceStats[0].Status, forceStats[1].Status);
+                statusRedShare.TL(0, 0, share, 4);
+                statusBlueShare.TL(share, 0, 492 - share, 4);
             }
             double forceRed = valueMode ? redPower : redUnits;
             double forceBlue = valueMode ? bluePower : blueUnits;
@@ -228,8 +260,10 @@ namespace OpenZ
             redOf.rectTransform.sizeDelta = new Vector2(120, redOf.rectTransform.sizeDelta.y);
             // Keep the right edge fixed when widening this right-aligned label.
             blueOf.At(OzLayout.TopCountRX, OzLayout.TopOf70Y, OzH.R, false, 120);
-            string description = valueMode || both ? "Attacking power: normal construction time of offensive mobile units. Robot squads count once; cranes, unarmed units, cannons and buildings do not count." : "Units on the field; robots count individually. At 70 the factories pause.";
-            string reference = valueMode || both ? "The attacking-power gap is relative to the smaller army." : "The cursor marks each side's share of the total unit count.";
+            string description = showStatus ? OzForceBarOption.StatusTip : showPower
+                ? "Attacking power counts offensive mobile units by normal build time, once per squad."
+                : "The cursor shows each side's share of field units.";
+            string reference = showPower ? "The Power gap is relative to the smaller army." : "Robots count individually toward the 70-unit production limit.";
             forceRedHot.Tooltip = TeamColors.Name(Team.Red) + " FORCE|" + description + "\n" + reference + "\nUnits: " + redUnits + "/70." + BoostTip(forceRedBoost) + "|";
             forceBlueHot.Tooltip = TeamColors.Name(Team.Blue) + " FORCE|" + description + "\n" + reference + "\nUnits: " + blueUnits + "/70." + BoostTip(forceBlueBoost) + "|";
         }

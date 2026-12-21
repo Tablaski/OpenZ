@@ -148,7 +148,15 @@ namespace OpenZ
             bQuit = Big("QUIT TO MAIN MENU", HudButtonStyle.Danger, () => OzConfirm.Ask("QUIT TO THE MAIN MENU?", "THIS MATCH ENDS HERE AND ITS PROGRESS IS LOST.", () => { OzSfx.Ui("ui_back"); OzScenes.MainMenu(); }, id => OzSfx.Ui(id), canvas.sortingOrder + 10));
             if (OpenZ.Multiplayer.DuelRuntime.Active)
             {
-                bQuit.OnClick = c => OzConfirm.Ask(onlineSkirmish ? "LEAVE THE MATCH?" : "LEAVE THE DUEL?", "YOU WILL DISCONNECT FROM THE OTHER PLAYER.", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.LeaveMatch(), id => OzSfx.Ui(id), canvas.sortingOrder + 10);
+                bQuit.OnClick = c =>
+                {
+                    var runtime = Multiplayer.DuelRuntime.I;
+                    string message = runtime.IsHost ? "YOU ARE THE HOST. LEAVING ENDS THE MATCH FOR EVERYONE." :
+                        !onlineSkirmish || runtime.JoinedRoom?.Humans.Length == 2 ?
+                            "YOU WILL DISCONNECT FROM THE OTHER PLAYER." : "YOU WILL DISCONNECT FROM THE MATCH.";
+                    OzConfirm.Ask(onlineSkirmish ? "LEAVE THE MATCH?" : "LEAVE THE DUEL?", message,
+                        () => runtime.Menus.LeaveMatch(), id => OzSfx.Ui(id), canvas.sortingOrder + 10);
+                };
             }
             // system browser (OzFeedback, Application.OpenURL); the game stays paused, nothing else changes. The HUD plays ui_click.
             bReport = HudButton.Make(pausePanel, "BtnReportBug", "REPORT A BUG  ↗", new Vector2(OzLayout.PauseBtnW, 36f), HudButtonKind.Small, 11, 0.16f);
@@ -255,7 +263,6 @@ namespace OpenZ
                 AddToggle(p, toggles.Count, OzTacticalPause.Label, () => OzTacticalPause.On, v => OzTacticalPause.On = v);
             AddToggle(p, toggles.Count, OzForceBarOption.Label, null, null, true);
             { var fb = toggles[toggles.Count - 1]; fb.value.At(w - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, w - 130); fb.row.OnClick = c => { OzForceBarOption.StepMatch(OpenZ.Multiplayer.DuelRuntime.Active, 1); OzSfx.Ui("ui_tab_switch"); }; fb.row.OnRightClick = c => OzForceBarOption.StepMatch(OpenZ.Multiplayer.DuelRuntime.Active, -1); }
-            AddToggle(p, toggles.Count, OzBattleOptions.DamageLabel, () => OzBattleOptions.SoloDamage, v => OzBattleOptions.SoloDamage = v);
             AddToggle(p, toggles.Count, OzHudLayout.Label, null, null, true);                               // ARRANGE INTERFACE: this menu closes, then the panels can be dragged (OpenZHud.Arrange.cs)
             { var ar = toggles[toggles.Count - 1]; ar.row.Tooltip = OzHudLayout.Tip; ar.row.OnClick = c => { Close(); hud.RequestArrange(); }; ar.row.OnRightClick = null; }
             AddToggle(p, toggles.Count, OzSettings.FullLabel, () => OzSettings.Fullscreen, v => OzSettings.Fullscreen = v);   // FULLSCREEN, directly over RESOLUTION as in the main menu (oz_fullscreen, saved and applied at once)
@@ -424,7 +431,13 @@ namespace OpenZ
                     rowH = Mathf.Min(rowH, step - 4f);
                 }
                 if (rows.Count > RoomyRows) { step = OzLayout.OptToggleStep * (RoomyRows - 1) / (rows.Count - 1); rowH = Mathf.Min(rowH, step - 4f); }   // v1.3: more rows than fit the 600 panel: the tab keeps a 9-row tab's height
-                for (int k = 0; k < rows.Count; k++) rows[k].row.Rt.Place(new OzRect(x, top + step * k, w, rowH));
+                float extraHeight = 0f;
+                for (int k = 0; k < rows.Count; k++)
+                {
+                    float height = OzSettingTips.RowHeight(rows[k].label, rowH);
+                    rows[k].row.Rt.Place(new OzRect(x, top + step * k + extraHeight, w, height));
+                    extraHeight += height - rowH;
+                }
             }
             ShowOptTab(Mathf.Clamp(optTab, 0, n - 1));
         }
@@ -495,7 +508,7 @@ namespace OpenZ
             }
             HudButton Tab(string label, float x, bool build)
             {
-                var rect = new OzRect(x, 32, 110, 24);
+                var rect = new OzRect(x, 13, 110, 32);
                 var tab = HudButton.Make(p, label, label, rect.Size, HudButtonKind.Small, 11, .02f);
                 tab.Rt.Place(rect);
                 tab.Priority = 100;
@@ -503,8 +516,8 @@ namespace OpenZ
                 OzForkOptions.Highlight(tab, build ? OzBuildKeys.Label : label);
                 return tab;
             }
-            openZTab = Tab("OpenZ", OzLayout.OptX, false);
-            buildTab = Tab("Build keys", OzLayout.OptX + 118, true);
+            openZTab = Tab("OpenZ", OzLayout.PauseW - OzLayout.OptX - 228, false);
+            buildTab = Tab("Build keys", OzLayout.PauseW - OzLayout.OptX - 110, true);
             ShowTab(false);
         }
 

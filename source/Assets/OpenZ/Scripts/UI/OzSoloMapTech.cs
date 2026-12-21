@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using OpenZ.Multiplayer;
+using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -11,7 +12,7 @@ namespace OpenZ
 {
     public sealed class OzSoloMapTech : MonoBehaviour
     {
-        public const string Label = "FACTORY TECH";
+        public const string Label = "TECH LEVEL";
         internal const string Preference = "oz_solo_map_tech_v1";
         static readonly string[] Levels = { "—", "I", "II", "III", "IV", "V", "VI" };
         static OzSoloMapTech instance;
@@ -97,12 +98,12 @@ namespace OpenZ
             AddButton(panel, "CLOSE", 714, 15, 155, Close);
             Hud.Label(panel, "Original", "ORIGINAL", 16, OzUi.Muted).At(352, 89);
             Hud.Label(panel, "Map setting", "MAP SETTING", 16, OzUi.Muted).At(574, 89);
-            AddRow("VEHICLE FACTORIES", 120, mapTech.Vehicles, selection.Vehicle, value => selection.Vehicle = value);
-            AddRow("ROBOT FACTORIES", 180, mapTech.Robots, selection.Robot, value => selection.Robot = value);
+            AddRow("VEHICLE FACTORIES", "vehicle_factory", 120, mapTech.Vehicles, selection.Vehicle, value => selection.Vehicle = value);
+            AddRow("ROBOT FACTORIES", "robot_factory", 180, mapTech.Robots, selection.Robot, value => selection.Robot = value);
             int fort = selection.Vehicle == 0 ? mapTech.Fort : selection.Vehicle;
             Hud.Label(panel, "Fort", "FORT TECH", 18, OzUi.Ink).At(30, 252);
-            Hud.Label(panel, "Original fort", Levels[mapTech.Fort], 20, OzUi.Muted).At(365, 252);
-            Hud.Label(panel, "Active fort", Levels[fort], 20, OzUi.Ink).At(614, 252);
+            Level("Original fort", "fort_front", mapTech.Fort, 378, 243, OzUi.Muted);
+            Level("Active fort", "fort_front", fort, 632, 243, OzUi.Ink);
             AddButton(panel, selection.Native ? "DIFFICULTY TECH BONUS · OFF" : "DIFFICULTY TECH BONUS · ON",
                 30, 307, 410, () => { selection.Native = !selection.Native; Save(); });
             Hud.Label(panel, "Bonus on help", "With the bonus ON, your factories and fort gain 5 levels on Easy or 2 on Medium.", 17, OzUi.Muted).At(30, 360);
@@ -111,12 +112,44 @@ namespace OpenZ
             { selection.Vehicle = selection.Robot = 0; Save(); });
             Hud.Label(panel, "Restore help", "Restores this map's original factory and fort levels and keeps your bonus setting.", 17, OzUi.Muted).At(30, 467);
 
-            void AddRow(string name, int y, int original, int setting, Action<int> change)
+            void Level(string name, string producer, int level, int x, int y, Color color)
+            {
+                Hud.Label(panel, name, Levels[level], 20, color).At(x, y + 21, OzH.C, true, 80);
+                if (level == 0) return;
+
+                var hit = Hud.Img(panel, name + " hover", Color.clear);
+                hit.rectTransform.TL(x - 40, y, 80, 43);
+                hit.raycastTarget = true;
+                var events = hit.gameObject.AddComponent<EventTrigger>();
+                var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+                RectTransform tip = null;
+                enter.callback.AddListener(_ =>
+                {
+                    if (!tip)
+                    {
+                        tip = Hud.Node(name + " production", panel);
+                        tip.TL(0, 508, 900, 164);
+                        var back = Hud.Img(tip, "Background", OzUi.GM950);
+                        back.rectTransform.Fill();
+                        back.raycastTarget = false;
+                        Hud.Label(tip, "Level", name.ToUpperInvariant() + " · " + Levels[level], 18, OzUi.Amber).At(22, 14);
+                        var units = ZBuildLists.For(producer, level - 1).Select(unit => UnitInfo.Name(unit));
+                        Hud.Label(tip, "Base production", string.Join(", ", units), 17, OzUi.Ink).Body(22, 49, 856);
+                    }
+                    tip.gameObject.SetActive(true);
+                });
+                exit.callback.AddListener(_ => { if (tip) tip.gameObject.SetActive(false); });
+                events.triggers.Add(enter);
+                events.triggers.Add(exit);
+            }
+
+            void AddRow(string name, string producer, int y, int original, int setting, Action<int> change)
             {
                 int active = setting == 0 ? original : setting;
                 Hud.Label(panel, name, name, 18, OzUi.Ink).At(30, y + 9);
-                Hud.Label(panel, "Original " + name, Levels[original], 20, OzUi.Muted).At(365, y + 9);
-                Hud.Label(panel, "Active " + name, Levels[active], 20, OzForkOptions.Accent).At(614, y + 9);
+                Level("Original " + name, producer, original, 378, y, OzUi.Muted);
+                Level("Active " + name, producer, active, 632, y, OzForkOptions.Accent);
                 AddButton(panel, "−", 540, y, 46, () => Set(active - 1), active > 1);
                 AddButton(panel, "+", 678, y, 46, () => Set(active + 1), active > 0 && active < 6);
                 void Set(int value) { change(value == original ? 0 : value); Save(); }

@@ -65,7 +65,7 @@ namespace OpenZ
             return panel;
         }
 
-        enum GamingTab { Combat, Radar, MatchStart, Debug }
+        enum GamingTab { Combat, Profiles, Radar, MatchStart }
 
         GamingTab tab;
         RectTransform panel, content;
@@ -86,20 +86,21 @@ namespace OpenZ
             }
             content = Hud.Node("Gaming options", panel);
             content.Fill();
-            bool combat = tab == GamingTab.Combat;
-            panel.TL(410, combat ? 170 : 218, 1100, combat ? 713 : 611);
+            int closeY = tab == GamingTab.Combat ? 654 : 542;
+            int height = closeY + 69;
+            panel.TL(410, (1080 - height) / 2, 1100, height);
             Tab(GamingTab.Combat, "COMBAT");
+            Tab(GamingTab.Profiles, "PROFILES");
             Tab(GamingTab.Radar, "RADAR");
             Tab(GamingTab.MatchStart, "MATCH START");
-            Tab(GamingTab.Debug, "GAME ANALYSIS");
-            MakeButton(content, "CLOSE", "CLOSE", 28, combat ? 644 : 542, 1044, 46, Dismiss);
+            MakeButton(content, "CLOSE", "CLOSE", 28, closeY, 1044, 46, Dismiss);
 
             switch (tab)
             {
                 case GamingTab.Combat: BuildCombat(); break;
+                case GamingTab.Profiles: BuildProfiles(); break;
                 case GamingTab.Radar: BuildRadar(); break;
                 case GamingTab.MatchStart: BuildMatchStart(); break;
-                case GamingTab.Debug: BuildDebug(); break;
             }
 
             void Tab(GamingTab value, string label)
@@ -110,11 +111,49 @@ namespace OpenZ
                     tab = value;
                     choosingCustom = false;
                     BuildGamingTab();
-                }, selected: tab == value);
+                }, selected: tab == value, fontSize: 17);
             }
         }
 
+        int RuleRow(int index, string name, string label, string help)
+        {
+            int y = 175 + index * 120;
+            if (index > 0) Divider(y - 14);
+            Hud.Label(content, name, label, 18, OzForkOptions.Accent, style: OzStyle.Plain)
+                .At(28, y + 20, OzH.L, true, 630);
+            Hud.Label(content, name + " help", help, 17, OzUi.Ink).Body(28, y + 48, 1044);
+            return y;
+        }
+
         void BuildCombat()
+        {
+            int y = RuleRow(0, "1996 move setting", OzBattleOptions.MoveSpeed1996Label, OzBattleOptions.MoveSpeed1996Help);
+            Toggle("1996 move", "OFF", "ON", y, !OzBattleOptions.MoveSpeed1996, off => OzBattleOptions.MoveSpeed1996 = !off);
+
+            y = RuleRow(1, "Fort defense setting", DuelRules.FortDefenseLabel, OzBattleOptions.FortDefenseHelp);
+            Toggle("Fort defense", DuelRules.FortDefenseName(false), DuelRules.FortDefenseName(true),
+                y, !OzBattleOptions.SoloOpenZFortDefense, classic => OzBattleOptions.SoloOpenZFortDefense = !classic);
+
+            y = RuleRow(2, "Fort turret replacement setting", OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp);
+            Toggle("Fort turret replacement", "OFF", "ON", y, !OzBattleOptions.SoloReplaceFortTurrets,
+                off => OzBattleOptions.SoloReplaceFortTurrets = !off);
+
+            y = RuleRow(3, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, OzBattleOptions.HowitzerUnprecisionHelp);
+            var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
+            for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
+            {
+                var value = OzBattleOptions.HowitzerLevels[i];
+                MakeButton(content, "Howitzer unprecision " + value, DuelRules.HowitzerSpreadName(value).ToUpperInvariant(),
+                    686 + 98 * i, y, 92, 40, () =>
+                    {
+                        OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey, value);
+                        PlayerPrefs.Save();
+                        BuildGamingTab();
+                    }, selected: value == spread, fontSize: 16);
+            }
+        }
+
+        void BuildProfiles()
         {
             const int width = 297, helpX = 355;
             string tanks = OzBehaviorLibrary.SelectedId(ZBehaviorFamily.Tanks);
@@ -136,41 +175,10 @@ namespace OpenZ
                 Hud.Label(content, "Legacy selection", "Your earlier combat settings remain active.", 15, OzUi.Muted)
                     .At(helpX, 350, OzH.L, false, 717);
 
-            Divider(378);
-            SettingLabel("1996 move setting", OzBattleOptions.MoveSpeed1996Label, 403);
-            Toggle("1996 move", "OFF", "ON", 403, !OzBattleOptions.MoveSpeed1996, off => OzBattleOptions.MoveSpeed1996 = !off);
-            Hud.Label(content, "1996 move help", OzBattleOptions.MoveSpeed1996Help, 17, OzUi.Ink).Body(533, 404, 539);
-
-            SettingLabel("Fort defense setting", DuelRules.FortDefenseLabel, 472);
-            Toggle("Fort defense", DuelRules.FortDefenseName(false), DuelRules.FortDefenseName(true),
-                472, !OzBattleOptions.SoloOpenZFortDefense, classic => OzBattleOptions.SoloOpenZFortDefense = !classic);
-            Hud.Label(content, "Fort defense help", OzBattleOptions.FortDefenseHelp, 17, OzUi.Ink).Body(533, 473, 539);
-
-            SettingLabel("Fort turret replacement setting", OzBattleOptions.ReplaceFortTurretsLabel, 526);
-            Toggle("Fort turret replacement", "OFF", "ON", 526, !OzBattleOptions.SoloReplaceFortTurrets,
-                off => OzBattleOptions.SoloReplaceFortTurrets = !off);
-            Hud.Label(content, "Fort turret replacement help", OzBattleOptions.ReplaceFortTurretsHelp, 17, OzUi.Ink).Body(533, 527, 539);
-
-            SettingLabel("Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, 582);
-            var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
-            for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
-            {
-                var value = OzBattleOptions.HowitzerLevels[i];
-                MakeButton(content, "Howitzer unprecision " + value, DuelRules.HowitzerSpreadName(value).ToUpperInvariant(),
-                    347 + 98 * i, 582, 92, 40, () =>
-                    {
-                        OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey, value);
-                        PlayerPrefs.Save();
-                        BuildGamingTab();
-                    }, selected: value == spread, fontSize: 16);
-            }
-            Hud.Label(content, "Howitzer unprecision help", OzBattleOptions.HowitzerUnprecisionHelp, 17, OzUi.Ink)
-                .Body(753, 583, 319);
-
             if (choosingCustom && customs.Count > 0)
             {
                 var viewport = Hud.Node("Saved combat profiles", content);
-                viewport.TL(28, 357, width + 8, Mathf.Min(181, customs.Count * 52 + 8));
+                viewport.TL(28, 357, width + 8, Mathf.Min(165, customs.Count * 52 + 8));
                 viewport.gameObject.AddComponent<RectMask2D>();
                 viewport.gameObject.AddComponent<Image>().color = OzUi.GM950;
                 var rows = Hud.Node("Profiles", viewport);
@@ -237,26 +245,11 @@ namespace OpenZ
                 value => value == 0 ? "OFF" : value + " s", 625, true, value => OzBattleOptions.SoloOpeningOrders = value);
 
             Divider(369);
-            SettingLabel("Player balancing setting", OzBattleOptions.PlayerBalancingLabel, 396);
-            Toggle("Player balancing", "ON", "OFF", 396, OzBattleOptions.SoloPlayerBalancing,
+            SettingLabel("Map balancing setting", OzBattleOptions.MapBalancingLabel, 396);
+            Toggle("Map balancing", "ON", "OFF", 396, OzBattleOptions.SoloPlayerBalancing,
                 enabled => OzBattleOptions.SoloPlayerBalancing = enabled);
-            Hud.Label(content, "Player balancing help",
+            Hud.Label(content, "Map balancing help",
                 "Balance access to neutral equipment and limit larger AI 2026 armies while keeping their guns. Default ON for AI 2026, OFF for AI 1996.", 17, OzUi.Ink).Body(533, 398, 539);
-        }
-
-        void BuildDebug()
-        {
-            bool debug = OzBattleOptions.AutoDebug, analysis = OzBattleOptions.RecordAnalysis;
-            SettingLabel("Debug", "DEBUG AT MATCH START", 178);
-            Toggle("Debug", "ON", "OFF", 178, debug, value => OzBattleOptions.AutoDebug = value);
-            Hud.Label(content, "Report help", "Arm Debug when the match starts. While armed, double-tap Tab to open a bug report. Choose a category, describe the issue and submit.", 17, OzUi.Ink).Body(533, 176, 539);
-            SettingLabel("Analysis", OzBattleOptions.AnalysisLabel, 258);
-            Toggle("Analysis", "ON", "OFF", 258, analysis, value => OzBattleOptions.RecordAnalysis = value);
-            Hud.Label(content, "Analysis help", "Save the full match for review under Replay Games > Analysis, including matches where you never file a bug report.", 17, OzUi.Ink).Body(533, 256, 539);
-            Hud.Label(content, "Sharing", OzBattleOptions.SharingHelp(debug, analysis), 20, OzUi.Amber).Body(28, 431, 1020);
-            SettingLabel("Debug replay recording", OzBattleOptions.DebugReplayLabel, 338);
-            Toggle("Debug replay", "ON", "OFF", 338, OzBattleOptions.DebugReplayRecording, value => OzBattleOptions.DebugReplayRecording = value);
-            Hud.Label(content, "Debug replay recording help", OzBattleOptions.DebugReplayHelp, 17, OzUi.Ink).Body(533, 340, 539);
         }
 
         void SettingLabel(string name, string label, int y) =>
@@ -272,8 +265,9 @@ namespace OpenZ
 
         void Toggle(string name, string left, string right, int y, bool leftSelected, Action<bool> save)
         {
-            MakeButton(content, name + " " + left, left, 355, y, 76, 40, () => Change(true), selected: leftSelected);
-            MakeButton(content, name + " " + right, right, 441, y, 76, 40, () => Change(false), selected: !leftSelected);
+            int x = tab == GamingTab.MatchStart ? 355 : 910;
+            MakeButton(content, name + " " + left, left, x, y, 76, 40, () => Change(true), selected: leftSelected);
+            MakeButton(content, name + " " + right, right, x + 86, y, 76, 40, () => Change(false), selected: !leftSelected);
 
             void Change(bool selectLeft)
             {

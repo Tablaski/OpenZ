@@ -37,7 +37,7 @@ $duelLogs = Join-Path $duelRoot '.local/build-tools'
 New-Item -ItemType Directory -Path $duelLogs -Force | Out-Null
 $duelLogName = if ($OutputDirectory) { 'Unity-build-' + [IO.Path]::GetFileName([IO.Path]::GetFullPath($OutputDirectory)) + '.log' } else { 'Unity-build.log' }
 $duelLog = Join-Path $duelLogs $duelLogName
-$duelArguments = @('-batchmode', '-nographics', '-noaudio', '-quit', '-projectPath', ('"' + $duelProject + '"'),
+$duelArguments = @('-batchmode', '-force-d3d11', '-noaudio', '-quit', '-projectPath', ('"' + $duelProject + '"'),
     '-executeMethod', 'OpenZ.Multiplayer.Editor.DuelBuild.Windows', '-logFile', ('"' + $duelLog + '"'))
 if ($DevPreview) { $duelArguments += '-oz-dev-preview' }
 if ($NetworkChecks) { $duelArguments += '-oz-network-checks' }

@@ -295,7 +295,11 @@ namespace OpenZ.Sim
                 bool territoryApproach = HasHomeTerritoryOrder(enemy, target);
                 bool committed = entering || territoryApproach || target == home || target != null && fortCover.Contains(target);
                 if (!committed && ZAiGeometry.DistanceSquared(enemy, gateX, gateY) > 560L * 560) continue;
-                bool canEnter = enemy.CanMove && !enemy.IsMinion && home.CanEnterFort(enemy.Owner);
+                // A follower can finish its inherited entry while the leader stops to fight.
+                // Count only confirmed entry orders for followers, never nearby movement.
+                bool canEnter = enemy.CanMove && home.CanEnterFort(enemy.Owner) &&
+                    (!enemy.IsMinion || entering && (sight.HasLimitedInformation ||
+                     enemy.PathMode == WpMode.EnterFort && enemy.Waypoints[0].refId == home.Id));
                 if (canEnter)
                     ReviewGateApproach(enemy, enemy.U, enemy.CenterX, enemy.CenterY, 0, enemy.Health,
                         committed, gateX, gateY);

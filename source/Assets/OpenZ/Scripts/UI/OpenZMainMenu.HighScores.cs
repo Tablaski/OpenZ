@@ -246,8 +246,8 @@ namespace OpenZ
         {
             if (hsBlocks == null) return;
             hsShownVersion = OzHighScores.Version;
-            var d = hsModern ? OpenZDifficulty.Choice : HsTabs[hsTab];
             var ai = hsModern ? ZAiDifficulty.Modern[hsTab] : ZBotDifficulty.Normal;
+            var d = hsModern ? OpenZDifficulty.SoloDifficulty(OpenZDifficulty.Choice, ai) : HsTabs[hsTab];
             string diff = OzHighScores.DifficultyLabel(d, ai);
             hsTabNote.Set(hsModern ? "2026 AI / " + OpenZDifficulty.Label(d) + " CAMPAIGN RULES"
                 : "THE " + OzHighScores.TableSize + " BEST VICTORIES OF EACH LEVEL");

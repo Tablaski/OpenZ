@@ -109,6 +109,33 @@ namespace OpenZ.Sim
             return damage;
         }
 
+        // A cloned pickup can leave a follower standing on the crate. Only the
+        // leader can collect it. A short MOVE restores formation and keeps the
+        // pickup queued even when automatic walk-over collection is disabled.
+        void RecoverStalledPickups()
+        {
+            foreach (var unit in units)
+            {
+                if (unit.PathMode != WpMode.PickupGrenades || !CanPlanUnit(unit) ||
+                    unit.Minions.Count == 0 || unit.AttackObject != null || unit.PathPending ||
+                    !unit.CanPickupGrenades() || !unit.PS.tracked.Equals(unit.Waypoints[0]) ||
+                    world.Time - unit.PS.lastProgress < 2 * ZPathing.StuckWindow ||
+                    world.Get(unit.Waypoints[0].refId) is not { Type: "grenades", Grenades: > 0 } pickup ||
+                    ZAiGeometry.Distance(unit, pickup) > ZFormation.RowBack + pickup.WidthPix / 2 ||
+                    pickup.UnderCursor(unit.CenterX, unit.CenterY) || !observedCrates.Contains(pickup) ||
+                    GrenadeRunThreat(unit, pickup) != null || CrateUnderAttack(pickup)) continue;
+
+                foreach (var member in unit.Minions)
+                {
+                    if (!Alive(member) || member.Leader != unit || member.Waypoints.Count != 0 ||
+                        !pickup.UnderCursor(member.CenterX, member.CenterY)) continue;
+                    orders.SendDetour(unit, ZWaypoint.Move(pickup.CenterX, pickup.CenterY), true,
+                        "Regroup for a stalled grenade pickup");
+                    break;
+                }
+            }
+        }
+
         void ReviewGrenadeCrates()
         {
             if (EmergencyAtHome || enemies.Count == 0 || observedCrates.Count == 0)

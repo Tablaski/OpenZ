@@ -485,7 +485,8 @@ namespace OpenZ
             if (ghosts == null) ghosts = new Ghost[GhostCount];
             ref var g = ref ghosts[ghostNext]; ghostNext = (ghostNext + 1) % ghosts.Length;
             if (!g.mesh) { g.mesh = new Mesh { name = "EvilZod ghost" }; g.mesh.MarkDynamic(); }
-            skin.BakeMesh(g.mesh, true);
+            // The ghost matrix has unit scale, so bake the pose at its drawn size.
+            skin.BakeMesh(g.mesh, false);
             g.at = Matrix4x4.TRS(skin.transform.position, skin.transform.rotation, Vector3.one);
             if (gunT) g.gunAt = gunT.localToWorldMatrix;
             if (slideT) g.slideAt = slideT.localToWorldMatrix;

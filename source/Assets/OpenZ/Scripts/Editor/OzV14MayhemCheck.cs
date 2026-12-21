@@ -180,7 +180,13 @@ namespace OpenZ.EditorTools
                     }
             Row("C3a", same && sameBox, $"MAYHEM = HARD for the rules: Rules {OpenZDifficulty.Label(OpenZDifficulty.Rules(X))}, the CPU {OpenZDifficulty.Bot(OpenZDifficulty.Rules(X))}, tech bonus {OpenZDifficulty.TechBonus(X)}, head start as HARD, the SHUTTLE box (Offered, Rule, L17Start; 4 levels x box x 'Zod exact') as HARD{(sameBox ? "" : ": DIFFERENT" + shuttle)}");
             string zc = Code(zg);
-            bool start = zc.Contains("mayhem = blueBot != redBot && (gameDifficulty == GameDifficulty.Mayhem || (PlayerPrefs.HasKey(OpenZDifficulty.Key) && OpenZDifficulty.MayhemChosen)); if (gameDifficulty == GameDifficulty.Mayhem) { gameDifficulty = GameDifficulty.Hard;");
+            bool start = zc.Contains("mayhem = blueBot != redBot && campaignChoice == GameDifficulty.Mayhem;")
+                && zc.Contains("gameDifficulty = OpenZDifficulty.Rules(campaignChoice);");
+            var modernProfiles = new[] { ZBotDifficulty.Noob, ZBotDifficulty.Alright, ZBotDifficulty.Skilled, ZBotDifficulty.Zod };
+            Row("C3solo", OpenZDifficulty.SoloDifficulty(X, ZBotDifficulty.Normal) == X &&
+                modernProfiles.All(ai => OpenZDifficulty.SoloDifficulty(X, ai) == H &&
+                    new[] { E, M, H }.All(level => OpenZDifficulty.SoloDifficulty(level, ai) == level)),
+                "AI 2026 keeps campaign rules without inheriting AI 1996 MAYHEM. Switching back restores MAYHEM.");
             bool dv73 = zc.Contains("gameDifficulty == GameDifficulty.Hard && !(blueBot && redBot);");
             bool noMayhemRule = !zc.Replace("GameDifficulty.Mayhem ? GameDifficulty.Mayhem", "").Contains("== GameDifficulty.Mayhem &&");
             Row("C3b", start && dv73 && noMayhemRule, $"ZGame at the level start: MAYHEM read (only a human against the CPU, blueBot != redBot as the fog's WhyOff: never in a computer-only match or the Unit editor) and gameDifficulty kept Hard (an inspector Mayhem mapped to Hard) {start}; DV73's line reads gameDifficulty == Hard {dv73}; no rule of ZGame asks for Mayhem {noMayhemRule}");

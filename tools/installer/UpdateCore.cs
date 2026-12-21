@@ -57,6 +57,21 @@ namespace OpenZVK.Update
         public const string ManifestName = "OpenZ-VK-update.json";
         public const string InstalledName = ".openz-vk-install.json";
         const string ArchiveInstalledName = ".openz-vk-archive-install.json";
+        internal static string[] FindManagedInstallations(IEnumerable<string> candidates)
+        {
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string candidate in candidates)
+            {
+                try
+                {
+                    if (String.IsNullOrWhiteSpace(candidate)) continue;
+                    string path = Path.GetFullPath(candidate).TrimEnd(Path.DirectorySeparatorChar);
+                    if (ReadInstalled(path) != null && File.Exists(Path.Combine(path, "openz-vk.exe"))) found.Add(path);
+                }
+                catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { } catch (NotSupportedException) { }
+            }
+            return found.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
         internal static Manifest ReadInstalled(string folder)
         {
             string path = SafePath(folder, InstalledName);
@@ -206,9 +221,22 @@ namespace OpenZVK.Update
                 }
             }
         }
+        public async Task<List<Release>> PublicReleases(CancellationToken cancellation)
+        {
+            var all = new List<Release>();
+            for (int page = 1; ; page++)
+            {
+                var releases = await Api<List<Release>>("releases?per_page=100&page=" + page, cancellation).ConfigureAwait(false);
+                all.AddRange(releases.Where(r => !r.draft));
+                if (releases.Count < 100) return all;
+            }
+        }
         public async Task<List<Release>> Releases(string channel, CancellationToken cancellation)
         {
-            var all = Format.Json().Deserialize<List<Release>>(await Text("https://api.github.com/repos/" + Format.Repository + "/releases?per_page=100", 8 * 1024 * 1024, cancellation).ConfigureAwait(false));
+            return GameReleases(await PublicReleases(cancellation).ConfigureAwait(false), channel);
+        }
+        public static List<Release> GameReleases(List<Release> all, string channel)
+        {
             return all.Where(r => !r.draft && r.prerelease == (channel == "dev") &&
                 ((r.assets != null && r.assets.Any(a => a.name == Format.ManifestName)) || r.WindowsArchives().Length > 0)).ToList();
         }

@@ -20,7 +20,7 @@ namespace OpenZ.Replay
         readonly List<ZEvent> pendingEvents = new List<ZEvent>();
         readonly List<ReplayPoseFrame> pendingPoses = new();
         readonly List<ReplayShot> pendingShots = new();
-        readonly ReplayPoseSampler sampler = new ReplayPoseSampler(ReplayPresentation.RecordingFps);
+        ReplayPoseSampler sampler;
         readonly (string Json, long Tick)[] remoteViews = new (string, long)[8];
         ZGame game;
         ZWorld world;
@@ -82,7 +82,7 @@ namespace OpenZ.Replay
             if (!Recording(game) || active.world != game.World) return;
             if (active.sampler.Sample(game, active.TimelineTick, false) is ReplayPoseFrame pose)
             {
-                if (active.pendingPoses.Count == 30)
+                if (active.pendingPoses.Count >= active.sampler.FramesPerSecond)
                 {
                     active.pendingPoses.Clear();
                     active.pendingShots.Clear();
@@ -116,9 +116,11 @@ namespace OpenZ.Replay
             if (custom != null) mapHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(custom.RecordingFingerprintInput()))).Replace("-", "");
             var mapName = custom?.title ?? OzAiMapGallery.Definition(game.level)?.Name ?? game.level;
             var mode = world.Map.skirmish ? ReplayMode.Skirmish : DuelRuntime.Active ? ReplayMode.Multiplayer : ReplayMode.Solo;
+            // A resumed REC segment shares its archive's original target rate.
+            sampler = new ReplayPoseSampler(OzBattleOptions.ReplayFps);
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
                 DuelReplica.ReplaySchema(game.level), OzForkVersion.Number, mode, (byte)game.player,
-                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense);
+                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense, (byte)sampler.FramesPerSecond);
             notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"),
                 Details = new ReplayDetails { session = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null } };
             writer = new ReplayWriter(notes.Path, header, compact: true, brotliDirectory: BrotliDirectory);

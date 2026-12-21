@@ -127,7 +127,7 @@ namespace OpenZ
         public static OzControlsTable BuildFull(RectTransform p, Action<RectTransform, Action, Action<bool>> addHot, Action<string> sfx)
         {
             var t = new OzControlsTable(true, sfx);
-            Hud.Label(p, "Title", "CONTROLS", 20, OzUi.Ink, 0.16f).At(Pad, HeadY);
+            Hud.Label(p, "Title", "CONTROLS", 20, OzUi.Ink, 0.16f).At(Pad, HeadY, OzH.L, false, 152);
             Hud.Label(p, "Sub", "ZOD KEY MAP + OPENZ CAMERA · CLICK A KEY TO CHANGE IT · SAVED AT ONCE", 10, OzUi.Muted, 0.2f, OzStyle.Plain).At(FullW - Pad, HeadY + 6, OzH.R, false, 640);
             var rule = Hud.Img(p, "HeadRule", OzUi.A(OzUi.Khaki, 0.18f)); rule.rectTransform.TL(Pad, 64, FullW - 2 * Pad, 1);
             float colW = (FullW - 2 * Pad - ColGap) * 0.5f;
@@ -145,8 +145,8 @@ namespace OpenZ
         public static OzControlsTable BuildCompact(RectTransform p, float w, float h, string foot = CompactFoot)
         {
             var t = new OzControlsTable(false, null);
-            Hud.Label(p, "Title", "CONTROLS", 16, OzUi.Ink, 0.16f).At(OzLayout.OptX, 15);
-            Hud.Label(p, "Sub", "ZOD KEY MAP + OPENZ CAMERA", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(w - OzLayout.OptX, 18, OzH.R, false, 240);
+            Hud.Label(p, "Title", "CONTROLS", 16, OzUi.Ink, 0.16f).At(OzLayout.OptX, 12, OzH.L, false, 176);
+            Hud.Label(p, "Sub", "ZOD KEY MAP + OPENZ CAMERA", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OzLayout.OptX, 36, OzH.L, false, 176);
             var rows = Compact();
             float step = Mathf.Min(CRowStep, (h - 38f - CRowsY) / Mathf.Max(1, rows.Length));
             for (int i = 0; i < rows.Length; i++)
@@ -330,9 +330,13 @@ namespace OpenZ
                 if (OzBindings.Set(a, got, out _))
                     Say($"SAVED · {def.label.ToUpperInvariant()} = {key}", OzUi.Go, 3f);
             }
-            if (openZ.Length > 0 || build.Length > 0)
-                OzConfirm.Ask("ASSIGN THIS KEY?", $"{key} is assigned to {string.Join(", ", openZ.Concat(build))}.\n" +
-                    (build.Length > 0 ? "Build keys take priority only in an open factory menu." : "Both shortcuts will keep this key."),
+            string conflict = openZ.Length > 0 || build.Length > 0
+                ? $"{key} is assigned to {string.Join(", ", openZ.Concat(build))}.\n" +
+                    (build.Length > 0 ? "Build keys take priority only in an open factory menu." : "Both shortcuts will keep this key.")
+                : "";
+            if (got == Key.Tab) conflict = OzForkOptions.DebugTabWarning + (conflict.Length > 0 ? "\n" + conflict : "");
+            if (conflict.Length > 0)
+                OzConfirm.Ask("ASSIGN THIS KEY?", conflict,
                     Save, sfx, onNo: () => Say("CANCELLED · NOTHING CHANGED", OzUi.Muted, 2f));
             else { Save(); sfx?.Invoke("ui_confirm"); }
         }

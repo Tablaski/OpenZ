@@ -37,7 +37,7 @@ namespace OpenZ.Replay
         internal bool InGap { get; private set; }
         internal bool ShowComments { get; set; } = true;
         internal bool PauseAtComments { get; set; }
-        internal static readonly float[] Speeds = { .25f, .5f, .75f, 1f, 1.5f, 2f, 3f, 4f };
+        internal static readonly float[] Speeds = { -2f, -1f, -.5f, -.25f, .25f, .5f, .75f, 1f, 1.5f, 2f, 3f, 4f, 6f, 8f };
         internal static string RateLabel(float speed) =>
             speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x";
 
@@ -97,7 +97,7 @@ namespace OpenZ.Replay
         {
             pending = entry;
             OzPortfolioKit.Pending = map;
-            try { SceneManager.LoadScene(scene); }
+            try { if (SceneManager.LoadSceneAsync(scene) == null) throw new InvalidOperationException("Cannot load replay map."); }
             catch { pending = null; OzPortfolioKit.Pending = null; throw; }
         }
 
@@ -140,7 +140,8 @@ namespace OpenZ.Replay
         internal void TogglePlay()
         {
             if (Timeline == null || Status?.StartsWith("Playback failed:", StringComparison.Ordinal) == true) return;
-            if (!Playing && Tick >= Timeline.LastTick) Seek(Timeline.FirstTick);
+            if (!Playing && Speed > 0 && Tick >= Timeline.LastTick) Seek(Timeline.FirstTick);
+            if (!Playing && Speed < 0 && position <= Timeline.FirstTick) Seek(Timeline.LastTick);
             if (Playing) Pause();
             else { Playing = true; SelectedNote = null; }
         }
@@ -156,6 +157,22 @@ namespace OpenZ.Replay
         {
             if (Timeline == null || !Playing) return;
             double targetTick = Math.Min(Timeline.LastTick, position + Math.Min(seconds, .12f) * Speed / ZConst.TICK);
+            if (Speed < 0)
+            {
+                targetTick = Math.Max(Timeline.FirstTick,targetTick);
+                if (!Timeline.Archive.Locate((long)targetTick,out _,out _))
+                {
+                    int next = Timeline.NextSegment((long)targetTick);
+                    targetTick = next < 0 ? Timeline.LastTick : next == 0 ? Timeline.FirstTick :
+                        Timeline.Archive.Blocks[Timeline.Segments[next-1].Last].Tick;
+                }
+                var previous = PauseAtComments && ShowComments ? Entry.Details.notes.Where(note => note.comment &&
+                    note.tick < position && note.tick >= targetTick && Timeline.Archive.Locate(note.tick,out _,out _))
+                    .OrderByDescending(note => note.tick).FirstOrDefault() : null;
+                Move(previous == null ? targetTick : previous.tick,false);
+                if (previous != null || position <= Timeline.FirstTick) Pause();
+                return;
+            }
             if (Timeline.Archive.Locate(Tick, out _, out int oldFrame))
             {
                 int next = oldFrame + 1;
@@ -225,6 +242,13 @@ namespace OpenZ.Replay
             {
                 if (seek || current < 0 || target < current)
                 {
+                    if (!seek && target < current)
+                    {
+                        ResetTransientViews();
+                        recordedShots.Clear();
+                        poseBefore = poseAfter = null;
+                        visualBlock = -1;
+                    }
                     Apply(checkpoint, target, false);
                     SyncViews(true);
                     if (currentPresentation != null) RestoreShots(target);
@@ -375,8 +399,10 @@ namespace OpenZ.Replay
             {
                 var frame = Timeline.Read(i);
                 DuelReplica.ApplyDelta(game.World, frame.Delta);
-                var batch = i == to ? ReplayPresentationBatch.Read(frame.Presentation) : null;
-                if (sound && i != to) recordedShots.AddRange(ReplayPresentationBatch.ReadShots(frame.Presentation));
+                // PresentPoses already decoded the adjacent block for interpolation.
+                var cached = visualBlock >= 0 && i == visualBlock + 1 ? nextPresentation : null;
+                var batch = i == to ? cached ?? ReplayPresentationBatch.Read(frame.Presentation) : null;
+                if (sound && i != to) recordedShots.AddRange(cached?.Shots ?? ReplayPresentationBatch.ReadShots(frame.Presentation));
                 if (sound && batch != null) recordedShots.AddRange(batch.Shots);
                 if (i == to)
                 {

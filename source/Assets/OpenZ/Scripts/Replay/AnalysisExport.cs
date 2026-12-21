@@ -111,7 +111,7 @@ function draw(i){
  if(i<pos){pos=-1;units.clear();zones=[]}
  while(pos<i){const a=f[++pos];a[2].forEach(id=>units.delete(id));a[3].forEach(u=>units.set(u[0],u));if(a[4])zones=a[4]}
  g.drawImage(bg,0,0);(m.zones||[]).forEach((z,k)=>{if(zones[k]){g.strokeStyle=colors[zones[k]];g.strokeRect(z.x*5,z.y*5,z.w*5,z.h*5)}});
- units.forEach(u=>{if(u[8])return;let r=u[7]?3:5;g.fillStyle=colors[u[3]]||'#ccc';let xx=u[1]*5/16,yy=u[2]*5/16;g.fillRect(xx-r,yy-r,2*r,2*r);g.strokeStyle='#111';g.strokeRect(xx-r,yy-r,2*r,2*r)});
+ units.forEach(u=>{if(u[8]||u[4]==='detail_prop')return;let r=u[7]?3:5;g.fillStyle=colors[u[3]]||'#ccc';let xx=u[1]*5/16,yy=u[2]*5/16;g.fillRect(xx-r,yy-r,2*r,2*r);g.strokeStyle='#111';g.strokeRect(xx-r,yy-r,2*r,2*r)});
  $('bar').value=i;$('clock').textContent=time(f[i][1])+' / '+time(end);
  let note=d.comments.filter(a=>a.seconds<=f[i][1]&&f[i][1]-a.seconds<10).pop();$('note').textContent=note&&$('filter').value==='AI comments'?note.text:'';
 }
@@ -130,6 +130,9 @@ let anchor;c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);anchor=[e.client
 $('wide').onclick=()=>{$('wide').textContent=document.body.classList.toggle('wide')?'Show log':'Map only'};
 if(d.comments.length)$('filter').value='AI comments';draw(0);log();
 </script></html>";
+
+        internal static string ZipPrompt(string id) =>
+            TaskText(id) + "\nRead guide.txt, default-settings.txt and rules.json. Use example.json for the exact response format. Use decode.py on timeline.json for full frame queries. Each event is [seconds, description, object ID]. Verify early, middle and late observations. Supply commentary.json as a downloadable file and discuss the result in chat.";
 
         internal static string TaskText(string id) =>
             "Review the complete OpenZ-VK match for the player. Follow the game guide. Identify yourself truthfully. " +
@@ -228,7 +231,7 @@ if(d.comments.length)$('filter').value='AI comments';draw(0);log();
                             using var writer = new StreamWriter(zip.CreateEntry(name).Open());
                             writer.Write(content);
                         }
-                        Add("START.txt", TaskText(data.Info.id) + "\nRead guide.txt, default-settings.txt and rules.json. Use example.json for the exact response format. Use decode.py on timeline.json for full frame queries. Each event is [seconds, description, object ID]. Verify early, middle and late observations. Supply commentary.json as a downloadable file and discuss the result in chat.");
+                        Add("START.txt", ZipPrompt(data.Info.id));
                         Add("guide.txt", Guide);
                         Add("example.json", JsonUtility.ToJson(new AnalysisNotes {
                             schema = 1, replayId = data.Info.id, provider = "Provider name", model = "Model name",

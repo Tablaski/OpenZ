@@ -69,7 +69,7 @@ namespace OpenZ.Experimental
             bool useV4 = render && (legacyV7 || bakeWithPaletteV3 && map.aiMap) && (generatedMap || OzAiTerrainV4.Active(map.planet));
             IsPaletteV4 = useV4;
             IsPaletteV5 = useV4 && (RuntimeGrid != null || OzAiTerrainV5.Active);
-            IsPaletteV7 = IsPaletteV5 && !generatedMap && OzAiTerrainV5.ForV7(map.planet);
+            IsPaletteV7 = IsPaletteV5 && OzAiTerrainV5.ForV7(map.planet);
             bool biomeV7 = IsPaletteV7 && map.planet != "jungle";
             bool arcticV5 = IsPaletteV5 && map.planet == "arctic";
             var arcticKit = arcticV5 && !generatedMap ? OzArcticV6.For(map) : null;

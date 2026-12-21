@@ -21,6 +21,7 @@ namespace OpenZ
         float scrollPosition=1;
         readonly Dictionary<string,Texture> previews=new Dictionary<string,Texture>();
         readonly List<Texture> generatedPreviews=new List<Texture>();
+        readonly LinkedList<string> largePreviews = new();
         RectTransform root;
         const float ViewportHeight = 570;
         const float RowHeight = 244;
@@ -149,7 +150,7 @@ namespace OpenZ
                     flybyBackdrop.enabled = false;
                 }
                 InlineTitle(panel,"Selected map title",entry?.Title ?? chosen.Id+" · "+chosen.Name,1180,292,550,42,25);
-                var mini=Hud.Node("Selected minimap",panel).gameObject.AddComponent<RawImage>(); mini.texture=Preview(selected); mini.raycastTarget=false;
+                var mini=Hud.Node("Selected minimap",panel).gameObject.AddComponent<RawImage>(); mini.texture=Preview(selected,true); mini.raycastTarget=false;
                 float ratio = mini.texture ? (float)mini.texture.width / mini.texture.height : 1;
                 float w = Mathf.Min(540, 287 * ratio), h = w / ratio;
                 mini.rectTransform.TL(1180 + (540 - w) / 2, 344 + (287 - h) / 2, w, h);
@@ -190,12 +191,26 @@ namespace OpenZ
             var label=Hud.Label(row,"Title",text,fontSize,OzUi.Ink);label.FillParent(OzH.L,0,0,0,0);
             if(label.graphic is TMPro.TMP_Text fitted){fitted.enableAutoSizing=true;fitted.fontSizeMin=fontSize-2;fitted.fontSizeMax=fontSize;fitted.overflowMode=TMPro.TextOverflowModes.Ellipsis;fitted.enableWordWrapping=false;}
         }
-        Texture Preview(string id)
+        Texture Preview(string id,bool large = false)
         {
-            if(previews.TryGetValue(id,out var cached)) return cached;
-            var texture=Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/"+id);
-            if(!texture) { texture=OzLevelInfo.Load(id).Mini; if(texture) generatedPreviews.Add(texture); }
-            previews[id]=texture; return texture;
+            // Small cards are 250 logical pixels across. Keep their 2x previews separate from the selected map.
+            string key = large ? "large:"+id : id;
+            if (large)
+            {
+                largePreviews.Remove(key);
+                largePreviews.AddLast(key);
+                if (largePreviews.Count > 4)
+                {
+                    if (previews.Remove(largePreviews.First.Value,out var old) && old && generatedPreviews.Remove(old))
+                        Destroy(old);
+                    largePreviews.RemoveFirst();
+                }
+            }
+            if(previews.TryGetValue(key,out var cached)) return cached;
+            var texture=OzLevelInfo.Load(id,target:large ? 1440 : 540).Mini;
+            if(texture) generatedPreviews.Add(texture);
+            else texture=Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/"+id);
+            previews[key]=texture; return texture;
         }
         static void Label(Transform parent,string text,float x,float y,float width,float size,Color color) => Hud.Label(parent,text,text,size,color).At(x,y,OzH.L,false,width);
         static RectTransform Button(Transform parent,string text,float x,float y,float width,Action action,bool selected=false,bool enabled=true,float height=46)

@@ -51,6 +51,17 @@ namespace OpenZ.Multiplayer
             catch (Exception ex) when (ReplayLibrary.IsFileError(ex)) { replayStatus = ex.Message; }
         }
 
+        bool openingReplay;
+
+        void BuildReplayLoading()
+        {
+            var background = Hud.Img(overlayRoot,"Loading replay",new Color32(18,28,37,255));
+            background.rectTransform.Fill();
+            background.raycastTarget = true;
+            Hud.Label(background.transform,"Progress",openingReplay ? "Loading replay..." :
+                overviewWork != null ? "Building 3D map..." : "Reading recording...",26,OzUi.Amber).FillParent(OzH.C,0,0,0,0);
+        }
+
         void BuildReplayLibrary()
         {
             Button(root, "MAIN MENU", 1610, 37, 238, () => { replayStatus = ""; CloseOverlay(); });
@@ -144,7 +155,7 @@ namespace OpenZ.Multiplayer
             Button(library, "PLAY REPLAY", 32, 727, 245, () =>
             {
                 ReplayPlayback.Open(selected, resolved.Scene, resolved.Map);
-                page = Page.Entry; dirty = true;
+                openingReplay = true; dirty = true;
             }, primary: true, enabled: available && resolved.Error == null);
             Button(library, "RENAME", 290, 727, 175, () => OpenReplayDialog(ReplayDialog.Rename, selected.Title), enabled: available);
             Button(library, "IMPORT FILES", 478, 727, 175, PickReplayToImport, enabled: replayImport == null);
@@ -174,13 +185,11 @@ namespace OpenZ.Multiplayer
 
         Texture ResolveReplayMinimap(string id)
         {
-            if (OzPortfolioLibrary.Find(id) != null) return PortfolioPreview(id);
+            if (OzPortfolioLibrary.Find(id) is OzPortfolioMap saved) return PortfolioCandidateImage(saved);
             if (OzAiMapGallery.Definition(id) == null) return null;
-            var texture = Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + id);
-            if (texture) return texture;
-            if (!replayMinimaps.TryGetValue(id, out texture))
-                replayMinimaps[id] = texture = OzLevelInfo.Load(id).Mini;
-            return texture;
+            if (!replayMinimaps.TryGetValue(id, out var texture))
+                replayMinimaps[id] = texture = OzLevelInfo.Load(id,target:540).Mini;
+            return texture ? texture : Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + id);
         }
 
         readonly System.Collections.Generic.Dictionary<string, Texture2D> replayMinimaps =
@@ -188,6 +197,7 @@ namespace OpenZ.Multiplayer
 
         internal void ReplayFailed(string error)
         {
+            openingReplay = false;
             replayStatus = "Playback failed: " + error;
             StartCoroutine(ReturnToReplayLibrary());
         }
@@ -234,9 +244,16 @@ namespace OpenZ.Multiplayer
             bool path = replayDialog is ReplayDialog.Import or ReplayDialog.Export;
             bool annotation = replayDialog is ReplayDialog.Comment or ReplayDialog.Bookmark;
             string title = replayDialog.ToString().ToUpperInvariant();
+            if (annotation)
+            {
+                BuildNoteEditor(title, () => { replayDialog = ReplayDialog.None; dirty = true; });
+                return;
+            }
             var dialog = Panel(title, 410, page == Page.ReplayViewer ? 242 : 349, 1100, 255);
-            Input(dialog, path ? "FILE PATH" : annotation ? "AT " + ReplayPlayback.Clock(replayNoteTick) : "REPLAY NAME",
-                30, 96, 1040, replayText, value => replayText = value, path ? 1000 : annotation ? 400 : 80);
+            var field = Input(dialog, path ? "FILE PATH" : "REPLAY NAME",
+                30, 96, 1040, replayText, value => replayText = value, path ? 1000 : 80);
+            AnalysisHint(field.transform,path ? "Enter the full file path." : annotation ?
+                "Enter the text to save at this playback position." : "Enter a title for the replay library.");
             Button(dialog, "CANCEL", 650, 182, 191, () => { replayDialog = ReplayDialog.None; dirty = true; });
             Button(dialog, path ? title : "SAVE", 850, 182, 220, SaveReplayDialog, true);
         }
@@ -296,7 +313,8 @@ namespace OpenZ.Multiplayer
 
         void SaveReplayDialog()
         {
-            string value = replayText.Trim().Trim('"');
+            string value = replayText.Trim();
+            if (replayDialog is ReplayDialog.Import or ReplayDialog.Export) value = value.Trim('"');
             if (value.Length == 0) return;
             try
             {
@@ -361,25 +379,39 @@ namespace OpenZ.Multiplayer
         void BuildLiveReplayNotes()
         {
             if (!liveReplayGame) return;
-            var panel = Panel("RECORDING NOTES", 455, 315, 1010, 318);
+            if (replayDialog != ReplayDialog.None)
+            {
+                BuildNoteEditor("RECORDING NOTES", CloseLiveReplayNotes);
+                return;
+            }
+            var panel = Panel("RECORDING NOTES", 455, 390, 1010, 300);
             Label(panel, "Match time " + ReplayPlayback.Clock(replayNoteTick), 25, 61, 930, 17, OzUi.Muted);
-            if (replayDialog == ReplayDialog.None)
-            {
-                Button(panel, "ADD BOOKMARK", 25, 112, 288, () => OpenReplayDialog(ReplayDialog.Bookmark));
-                Button(panel, "ADD COMMENT", 331, 112, 288, () => OpenReplayDialog(ReplayDialog.Comment));
-            }
-            else
-            {
-                Input(panel, replayDialog == ReplayDialog.Comment ? "COMMENT" : "BOOKMARK NAME", 25, 125, 958,
-                    replayText, value => replayText = value, 400);
-                Button(panel, "SAVE", 740, 221, 243, SaveReplayDialog, true);
-            }
-            Label(panel, replayStatus, 25, 180, 680, 17, OzUi.Amber);
+            Button(panel, "ADD BOOKMARK", 25, 112, 288, () => OpenReplayDialog(ReplayDialog.Bookmark));
+            Button(panel, "ADD COMMENT", 331, 112, 288, () => OpenReplayDialog(ReplayDialog.Comment));
             Button(panel, "CANCEL", 25, 221, 239, CloseLiveReplayNotes);
+        }
+
+        void BuildNoteEditor(string title, Action cancel)
+        {
+            var panel = Panel(title, 280, 200, 1360, 640);
+            string kind = replayDialog == ReplayDialog.Comment ? "COMMENT" : "BOOKMARK";
+            var field = Input(panel, kind + " AT " + ReplayPlayback.Clock(replayNoteTick), 32, 118, 1296,
+                "", value => replayText = value, 400, height: 372, fontSize: 26, padding: 18);
+            field.lineType = InputField.LineType.MultiLineNewline;
+            field.textComponent.alignment = TextAnchor.UpperLeft;
+            field.textComponent.horizontalOverflow = HorizontalWrapMode.Wrap;
+            field.textComponent.rectTransform.Fill(18, 14, 18, 14);
+            field.SetTextWithoutNotify(replayText);
+            field.ActivateInputField();
+            Label(panel, "Enter starts a new line. Up to 400 characters.", 32, 508, 1296, 18, OzUi.Muted);
+            ClipReplayText(Label(panel, replayStatus, 290, 565, 780, 17, OzUi.Amber));
+            Button(panel, "CANCEL", 32, 552, 230, cancel);
+            Button(panel, "SAVE", 1098, 552, 230, SaveReplayDialog, true);
         }
 
         void TickReplayPage()
         {
+            if (openingReplay) return;
             if (analysisTab && page == Page.ReplayLibrary)
             {
                 TickAnalysis();
@@ -426,6 +458,8 @@ namespace OpenZ.Multiplayer
     {
         internal Action<bool> Changed;
         internal Action<Vector2> Moved;
+        internal bool ClearOnDisable;
+        void OnDisable() { if (ClearOnDisable) Changed?.Invoke(false); }
         public void OnPointerEnter(PointerEventData pointer) { Changed?.Invoke(true); Moved?.Invoke(pointer.position); }
         public void OnPointerExit(PointerEventData _) => Changed?.Invoke(false);
         public void OnPointerMove(PointerEventData pointer) => Moved?.Invoke(pointer.position);

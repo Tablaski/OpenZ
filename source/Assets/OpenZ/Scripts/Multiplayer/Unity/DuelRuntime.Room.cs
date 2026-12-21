@@ -169,11 +169,14 @@ namespace OpenZ.Multiplayer
             if (present) Menus.ShowMultiplayerInputError("The room service could not confirm the removal. Check the player list before trying again.");
         }
 
-        internal void SwapRoomForts(int source, int destination)
+        internal bool SwapRoomForts(int source, int destination)
         {
-            if (room == null || room.Launched || RoomHostReady) return;
+            if (room == null || room.Launched || RoomHostReady) return false;
+            int revision = room.Revision;
             room.SwapForts(RoomHostId, source, destination);
+            if (room.Revision == revision) return false;
             PublishRoom();
+            return true;
         }
 
         void CreateSkirmishRoom(string name)
@@ -727,8 +730,8 @@ namespace OpenZ.Multiplayer
 
         static string FormatRoomChat(RoomChat chat)
         {
-            string line = (chat.Name + " : " + chat.Text).Replace("<", "‹").Replace(">", "›");
-            return chat.ToAll ? "<color=#70D8FF>TO ALL : " + line + "</color>" : line;
+            string line = ChatStamp() + (chat.Name + " : " + chat.Text).Replace("<", "‹").Replace(">", "›");
+            return chat.ToAll ? line + " [ALL]" : line;
         }
 
         void NotifyRoomChat(RoomChat chat)

@@ -691,7 +691,7 @@ namespace OpenZ
                 if (slip != null && VehicleSlip.Enabled) speedMs = slip.AlongSpeed; else                    // vehicles_nb_v1 NB21: wheels / tracks roll with the drawn motion
                 if (hullSteer != null && hullSteer.Reversing) speedMs = -speedMs;                         // motion_v1: backing up: wheels / tracks roll back
                 var feel = motion ? motion.Step(speedMs, yawRate, dt) : Quaternion.identity;
-                feel *= CripplingVisual(moving, p, dt);
+                feel *= CripplingVisual(moving);
                 if (motion) p.y += motion.Bounce * speed01;
                 if (moving && FxManager.I && !DustTrails.Active && !Obj.IsShuttle && (dustT -= dt) <= 0)   // tracks package: DustTrails owns surface-aware dust
                 {

@@ -362,7 +362,6 @@ namespace OpenZ
             AddCycle(p, toggles.Count, NightShadows.Label, () => NightShadows.Name, NightShadows.Step);
             AddCycle(p, toggles.Count, OzForceBarOption.Label, () => OzForceBarOption.Name, OzForceBarOption.Step);
             toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OptW - 2 * OzLayout.OptX - 130);
-            AddToggle(p, toggles.Count, OzBattleOptions.DamageLabel, () => OzBattleOptions.SoloDamage, value => OzBattleOptions.SoloDamage = value);
             AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);
             int labelHotIndex = hots.Count;
             graphicsQuality = new OzGraphicsQualityButtons(p, OptW - 2 * OzLayout.OptX, (button, preset) =>
@@ -836,7 +835,7 @@ namespace OpenZ
             }
             if (aiCampaign)
             {
-                c.aiOverview = Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + levels[i].Id) ?? infos[i].Mini;
+                c.aiOverview = infos[i].Mini ?? Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + levels[i].Id);
                 OzAiMapBadge.Stamp(c.rt, w);
             }
             // meta bar
@@ -1398,7 +1397,8 @@ namespace OpenZ
             PlayerPrefs.SetInt(OpenZDifficulty.Key, (int)OpenZDifficulty.Level);                              // menu_exe_v1: ZGame reads the key only when it exists (MEDIUM is a default now)
             OzPlayBlue.Arm(d.Id, pbByPlayer);                                                                 // 1.2 item 11: the PLAY AS BLUE box decides the side of this level (before the loading screen's words); only the player's own DEPLOY arms it
             OzLevelStats.Arm(d.Id, pbByPlayer);                                                               // 1.2 item 60: UNIT STATS CUSTOM plays this level with the Unit editor's Custom stats (the text kept as it is now); only the player's own DEPLOY arms it (View/OzLevelStats.cs)
-            Debug.Log($"[OpenZ Menu] DEPLOY {d.Id} ({d.Scene}): difficulty {OpenZDifficulty.Label(OpenZDifficulty.Choice)}, head start {(OpenZDifficulty.HeadStartFor(OpenZDifficulty.Choice) ? "ON (+" + OpenZDifficulty.HeadStartCount(d.Id) + " vehicles)" : OpenZDifficulty.HeadStartToggle ? "none on MAYHEM (the saved ON kept)" : "off")}");
+            var campaignChoice = OpenZDifficulty.SoloDifficulty(OpenZDifficulty.Choice, OzAiSoloChoice.Level);
+            Debug.Log($"[OpenZ Menu] DEPLOY {d.Id} ({d.Scene}): difficulty {OpenZDifficulty.Label(campaignChoice)}, head start {(OpenZDifficulty.HeadStartFor(campaignChoice) ? "ON (+" + OpenZDifficulty.HeadStartCount(d.Id) + " vehicles)" : OpenZDifficulty.HeadStartToggle ? "none on MAYHEM (the saved ON kept)" : "off")}");
             view = View.Loading; loadLevel = focusCard; viewAt = OzMotion.Now;
             if (hotOver?.btn != null) { hotOver.btn.Hovered = false; hotOver.btn.Refresh(); }
             BuildLoading(d);

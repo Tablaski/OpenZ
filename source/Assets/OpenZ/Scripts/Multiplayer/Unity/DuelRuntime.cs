@@ -214,9 +214,16 @@ namespace OpenZ.Multiplayer
         internal string FindPlayersCompatibility() => RoomCompatibility.Family + ":2";
         bool privateHostAdmission, tcpLoopbackOnly;
 
-        public void Host(string name, int port, bool loopbackOnly = false)
+        TcpLan[] hostLans;
+        internal bool AllowsDirectTcp => hostLans != null;
+
+        public void Host(string name, int port, bool loopbackOnly = false) =>
+            HostTcpGame(name, port, null, loopbackOnly);
+
+        internal void HostTcpGame(string name, int port, TcpLan[] lans, bool loopbackOnly = false)
         {
             Close(); IsHost = true; TcpPort = port; localName = name; tcpLoopbackOnly = loopbackOnly;
+            hostLans = lans;
             try
             {
                 if (port < (loopbackOnly ? 0 : 1) || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
@@ -229,13 +236,16 @@ namespace OpenZ.Multiplayer
 
         void StartTcpHost()
         {
-            secret = DuelTcpPeer.NewInvitationSecret();
+            secret = AllowsDirectTcp ? TcpLan.OpenAccess : DuelTcpPeer.NewInvitationSecret();
             cancellation = new CancellationTokenSource();
-            var match = SkirmishOnline.HostTcp(TcpPort, secret, RoomCompatibility.Family, localName, cancellation.Token, tcpLoopbackOnly);
+            var match = SkirmishOnline.HostTcp(TcpPort, secret, RoomCompatibility.Family, localName, cancellation.Token, tcpLoopbackOnly, hostLans);
             peer = match;
             TcpPort = match.ListeningTcpPort;
             Status = "Waiting for players…";
         }
+        internal void JoinDirect(string name, string server, int port) =>
+            Join(name, "openz://join?address=" + Uri.EscapeDataString(server) + "&port=" + port + "&invite=" + TcpLan.OpenAccess);
+
         public void Join(string name, string invitation)
         {
             Close(); IsHost = false; localName = name; cancellation = new CancellationTokenSource();
@@ -388,7 +398,7 @@ namespace OpenZ.Multiplayer
             message = new string((message ?? "").Where(c => !char.IsControl(c)).Take(240).ToArray()).Trim();
             if (message.Length == 0 || !Connected) return;
             if (SkirmishRoom) { SendRoomChat(message); return; }
-            AddChat(localName + " : " + message); peer.Send(new DuelPacket(DuelMessage.Chat, Encoding.UTF8.GetBytes(message)));
+            AddChat(ChatStamp() + localName + " : " + message); peer.Send(new DuelPacket(DuelMessage.Chat, Encoding.UTF8.GetBytes(message)));
         }
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -422,7 +432,7 @@ namespace OpenZ.Multiplayer
             if (!Menus.MergeVisibleSettings(Chat, message))
             {
                 Chat.Add(message);
-                if (Chat.Count > 30) Chat.RemoveAt(0);
+                if (Chat.Count > 100) Chat.RemoveAt(0);
             }
             Menus.RefreshChatHistory();
         }
@@ -610,7 +620,7 @@ namespace OpenZ.Multiplayer
                     if (packet.Payload.Length > 1024) throw new InvalidDataException("Chat too large.");
                     string message = Encoding.UTF8.GetString(packet.Payload);
                     if (message.Length > 240 || message.Any(char.IsControl)) throw new InvalidDataException("Invalid chat.");
-                    string receivedChat = (SkirmishRoom ? peer.RemoteName : IsHost ? View.GuestName : View.HostName) + " : " + message;
+                    string receivedChat = ChatStamp() + (SkirmishRoom ? peer.RemoteName : IsHost ? View.GuestName : View.HostName) + " : " + message;
                     AddChat(receivedChat); Menus.NotifyChat(receivedChat.Replace("<", "‹").Replace(">", "›")); break;
                 case DuelMessage.Lobby:
                     if (IsHost) throw new InvalidDataException("Guest cannot publish a lobby.");

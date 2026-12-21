@@ -33,11 +33,11 @@ namespace OpenZ
             }
         }
 
-        internal void Refresh(bool modern)
+        internal void Refresh(bool modern, bool mixed = false)
         {
-            Classic.color = modern ? OzUi.GM950 : OzUi.Amber;
+            Classic.color = modern || mixed ? OzUi.GM950 : OzUi.Amber;
             Modern.color = modern ? modernAccent : (Color)OzUi.GM950;
-            classicText.color = modern ? OzUi.Muted : OzUi.GM950;
+            classicText.color = modern || mixed ? OzUi.Muted : OzUi.GM950;
             modernText.color = modern ? OzUi.GM950 : OzUi.Muted;
         }
     }

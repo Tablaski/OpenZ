@@ -154,8 +154,17 @@ namespace OpenZ
             }
             gameSpeed = StartSpeed(gameSpeed, demo, PlayerPrefs.GetFloat("oz_demo_speed", 1f));
             Debug.Log($"[OpenZ] time base: gameSpeed {gameSpeed} timeScale {Time.timeScale} tick {ZConst.TICK} s, bots red {redBot} blue {blueBot}, demo {demo}");
-            if (PlayerPrefs.HasKey(OpenZDifficulty.Key)) { gameDifficulty = OpenZDifficulty.Level; difficulty = OpenZDifficulty.Bot(gameDifficulty); }   // menu choice (0 = Hard, 1 = Easy, 2 = Medium)
-            mayhem = blueBot != redBot && (gameDifficulty == GameDifficulty.Mayhem || (PlayerPrefs.HasKey(OpenZDifficulty.Key) && OpenZDifficulty.MayhemChosen)); if (gameDifficulty == GameDifficulty.Mayhem) { gameDifficulty = GameDifficulty.Hard; difficulty = OpenZDifficulty.Bot(gameDifficulty); }   // 1.4 MAYHEM: HARD for every rule and the computer, the fog of war on (View/OzFogOfWar.cs WhyOff); only a human against the CPU (the fog's own test, WhyOff): a computer-only match or a scene with no CPU (the Unit editor) is never MAYHEM
+            bool soloCampaign = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
+                (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level));
+            SoloAi2026 = soloCampaign ? OzAiSoloChoice.Level : ZBotDifficulty.Normal;
+            bool savedDifficulty = PlayerPrefs.HasKey(OpenZDifficulty.Key);
+            var campaignChoice = OpenZDifficulty.SoloDifficulty(savedDifficulty ? OpenZDifficulty.Choice : gameDifficulty, SoloAi2026);
+            mayhem = blueBot != redBot && campaignChoice == GameDifficulty.Mayhem;
+            if (savedDifficulty || gameDifficulty == GameDifficulty.Mayhem)
+            {
+                gameDifficulty = OpenZDifficulty.Rules(campaignChoice);
+                difficulty = OpenZDifficulty.Bot(gameDifficulty);
+            }
             // OpenZ deviation DC2: drivers get sniped in real fights; 'Zod exact' mode (PlayerPrefs oz_zod_exact = 1) turns it off
             ZWorld.SnipeDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
             ZWorld.FortGunDeviation = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0 && PlayerPrefs.GetInt("oz_fortgun_sim", 1) == 1;   // DV7 fort gun
@@ -326,8 +335,7 @@ namespace OpenZ
             bool authoritativeAi = !OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost;
             World.UseAi2026InitialRush = authoritativeAi && OzBattleOptions.AiInitialRush;
             World.UseAi2026MissionContinuity = authoritativeAi && OzBattleOptions.AiMissionContinuity;
-            if (!skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot && !OzUeHooks.Active &&
-                (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
+            if (soloCampaign)
             {
                 World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
                 World.ApplyFortDefense(OzBattleOptions.SoloOpenZFortDefense);
@@ -335,7 +343,6 @@ namespace OpenZ
                 World.ReplaceFortTurrets = OzBattleOptions.SoloReplaceFortTurrets;
                 SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
                 soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
-                SoloAi2026 = OzAiSoloChoice.Level;
                 World.ModernBotFog = IsMayhem;
                 World.CampaignFogTeam = IsMayhem ? player : Team.Neutral;
                 World.ModernBotLineOfSight = OzFogOfWar.LosOn;
@@ -377,7 +384,8 @@ namespace OpenZ
             BindViews();
             if (localSkirmish != null)
             {
-                localSkirmish.ConfigureWorld(World, seed, portfolio?.startingVehicleSlots);
+                localSkirmish.ConfigureWorld(World, seed, portfolio?.startingVehicleSlots,
+                    preservePortfolioFortTurrets: portfolio?.fortTurretSlots?.Length == 8);
                 DuelBindStartingViews();
                 if (player != Team.Red)
                 {
@@ -440,7 +448,7 @@ namespace OpenZ
             }
             World.EvilLastDefenseTeam = World.EvilFortDefenseEnabled && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
             Debug.Log($"[OpenZ] EvilZod (DV165): retry after a defeat {(ezRetry ? "yes" : "no")}, blue's last defense {(World.EvilLastDefenseTeam == Team.Blue ? "watched from 10:00" : "off")}");
-            SoloPlayerBalancingApplied = (skirmish ? PlayerPrefs.GetInt(OzBattleOptions.SkirmishPlayerBalancingKey, 1) != 0 :
+            SoloPlayerBalancingApplied = (skirmish ? OzBattleOptions.SkirmishPlayerBalancing :
                 OzBattleOptions.SoloPlayerBalancing) &&
                 !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
                 (skirmish || skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level));
@@ -699,7 +707,7 @@ namespace OpenZ
                 StartSkirmishPlanning(SoloOpeningOrdersSeconds);
                 OpenZ.Multiplayer.DuelRuntime.I?.Menus.Refresh();
             }
-            if (SkirmishPlanningSeconds > 0 && SoloOpeningOrdersSeconds > 0) PauseSkirmishPlanning(paused);
+            if (SkirmishPlanningSeconds > 0 && !OpenZ.Multiplayer.DuelRuntime.Active) PauseSkirmishPlanning(paused);
             if (SkirmishPlanningSeconds > 0 && SkirmishPlanningLeft <= 0)
             {
                 SkirmishPlanningSeconds = 0;

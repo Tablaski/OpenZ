@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.IO.Compression;
 using OpenZ.Sim;
 using UnityEngine;
 using static OpenZ.Sim.OzPortfolioGenerator;
@@ -23,8 +25,10 @@ namespace OpenZ.Multiplayer
         PortfolioGuide portfolioGuide;
         PortfolioReferenceMode portfolioReferenceMode, portfolioAppliedReferenceMode;
         bool portfolioReferenceGallery, portfolioReferenceSaved;
-        string portfolioGuideImageKey;
-        Texture2D portfolioGuideImage;
+        readonly Dictionary<string, (ZMapData Grid, Texture2D Image)> portfolioExamples = new();
+        TextAsset portfolioExampleData;
+        int portfolioExampleIndex;
+        ZMapData portfolioReferenceMap;
         PortfolioReference portfolioReference, portfolioAppliedReference, portfolioDrawReference;
         OzAiMap[] portfolioReferenceCatalog;
         Texture2D portfolioReferencePreview;
@@ -52,6 +56,11 @@ namespace OpenZ.Multiplayer
 
         void BuildPortfolioSetup()
         {
+            if (portfolioExpandedExample != null)
+            {
+                BuildPortfolioMaximizedMinimap(null);
+                return;
+            }
             var panel = PortfolioPanel("Map Setup", 60, 185, 1800, 805);
             Label(panel, "2 players", 1615, 17, 143, 20, OzUi.Muted);
             int y = 63;
@@ -59,7 +68,7 @@ namespace OpenZ.Multiplayer
 
             void Row(PortfolioGuide topic, string title, string[] values, int active, Action<int> save, int segmentsPerRow = 0)
             {
-                Label(panel, title, 26, y + 9, 258, 21, OzUi.Ink);
+                Label(panel, title, 26, y + 10, 258, 18, OzUi.Ink);
                 int columns = segmentsPerRow == 0 ? values.Length : segmentsPerRow;
                 int rows = (values.Length + columns - 1) / columns;
                 ReelLine(panel, title + " divider", 26, y + rows * 44 - 1, 1170, 1, PortfolioBorder);
@@ -71,6 +80,7 @@ namespace OpenZ.Multiplayer
                     PortfolioButton(panel, values[i], 296 + i % columns * (width + gap), y + i / columns * 44, width, () =>
                     {
                         portfolioGuide = topic;
+                        portfolioExampleIndex = 0;
                         portfolioStatus = "";
                         save(option);
                     }, height: 39, selectedChoice: active == i);
@@ -125,6 +135,7 @@ namespace OpenZ.Multiplayer
                 }, height: 50, selectedChoice: portfolioMoreOptions);
             PortfolioButton(panel, "Full Random", 282, 733, 190, () =>
             {
+                portfolioExampleIndex = 0;
                 portfolioSettings = new DrawOptions();
                 portfolioReferenceMode = PortfolioReferenceMode.None;
                 portfolioReference = null;
@@ -183,15 +194,23 @@ namespace OpenZ.Multiplayer
                     "Low, Medium and High scale rock cover to dry land. Look for grenades on the approach and a faster route through the rocks."),
                 PortfolioGuide.Reference => ("Reference Map", (int)portfolioReferenceMode,
                     "A reference guides road patterns, waterways, rock density and fort spacing. Explicit setup choices take priority."),
-                _ => ("Planet", settings.Planet + 1,
-                    "The biome shapes terrain and crossings. Look for lava on Volcanic maps, ice on Arctic maps, and canals on City maps.")
+                _ => settings.Planet switch
+                {
+                    0 => ("Desert", 1, "Open sand leaves room to flank. Trace the roads around rock walls and look for dry approaches to the flags."),
+                    1 => ("Volcanic", 2, "Lava blocks movement. Follow the solid ground between lava flows and check where bridges open a shorter route."),
+                    2 => ("Arctic", 3, "Large lakes split the map. Look for pale ice along the shore and compare the routes around each bank."),
+                    3 => ("Jungle", 4, "Marshes and winding channels break up the terrain. Look for narrow strips of dry ground between crossings."),
+                    4 => ("City", 5, "Roads connect city blocks. Follow the canals to find bridges and check which junctions give access to both banks."),
+                    _ => ("Any planet", 0, "The generator chooses a compatible planet from Desert, Volcanic, Arctic, Jungle and City. Click the example to inspect it.")
+                }
             };
-            Label(guide, title, 18, 15, 486, 25, OzUi.Ink);
-            Hud.Label(guide, "What this setting does", help, 19, OzUi.Ink2).Body(18, 49, 486);
+            Label(guide, title, 18, 15, 486, 22, OzUi.Ink);
+            Hud.Label(guide, "What this setting does", help, 17, OzUi.Ink2).Body(18, 45, 486);
             PortfolioMat(guide, "Example frame", 16, 129, 490, 414);
             if (topic == PortfolioGuide.Reference && portfolioReferenceMode == PortfolioReferenceMode.Selected && portfolioReference != null)
             {
-                DrawPortfolioImage(guide, PortfolioReferenceImage(portfolioReference), 24, 137, 474, 398);
+                var image = PortfolioReferenceImage(portfolioReference);
+                if (image) DrawSetupExample(guide, image, portfolioReferenceMap);
                 Label(guide, portfolioReference.Name + " / " + portfolioReference.Source, 18, 554, 486, 18, OzUi.Ink);
             }
             else
@@ -209,15 +228,24 @@ namespace OpenZ.Multiplayer
                         key += "-" + Planets[settings.Planet];
                     }
                 }
-                if (portfolioGuideImageKey != key)
+                string[] variants = key switch
                 {
-                    portfolioGuideImageKey = key;
-                    portfolioGuideImage = Resources.Load<Texture2D>(PortfolioExamplePath + key);
+                    "Planet-0" or "Reference-1" => new[] { "Planet-1", "Planet-2", "Planet-3", "Planet-4", "Planet-5" },
+                    "Specialty-0" => new[] { "Specialty-2", "Specialty-3", "Specialty-4", "Specialty-5" },
+                    _ => null
+                };
+                if (variants != null) key = variants[portfolioExampleIndex % variants.Length];
+                if (key == "Reference-0") key = "Size-2";
+                var example = PortfolioExample(key);
+                if (example.Grid != null)
+                {
+                    DrawSetupExample(guide, example.Image, example.Grid);
+                    string world = char.ToUpperInvariant(example.Grid.planet[0]) + example.Grid.planet.Substring(1);
+                    Label(guide, world + " / Click to enlarge", 18, 554, 305, 16, OzUi.Ink2);
+                    if (variants != null)
+                        PortfolioButton(guide, "Next example", 331, 548, 172, () => portfolioExampleIndex++, height: 34);
                 }
-                if (portfolioGuideImage)
-                    DrawPortfolioImage(guide, portfolioGuideImage, 24, 137, 474, 398);
-                else
-                    Label(guide, "Example unavailable", 34, 312, 454, 19, OzUi.Muted);
+                else Label(guide, "Example unavailable", 34, 312, 454, 19, OzUi.Muted);
             }
             var markers = topic switch
             {
@@ -233,14 +261,90 @@ namespace OpenZ.Multiplayer
                 },
                 _ => new[] { (OzPortfolioMinimap.Marker.Fort, "Fort"), (OzPortfolioMinimap.Marker.Flag, "Flag") }
             };
+            var tip = PortfolioLegendTip(guide, 14, 543, 494);
             for (int i = 0; i < markers.Length; i++)
             {
                 var (marker, label) = markers[i];
                 if (!portfolioLegendIcons.TryGetValue(marker, out var icon))
                     portfolioLegendIcons[marker] = icon = OzPortfolioMinimap.Legend(marker);
-                DrawPortfolioImage(guide, icon, 18 + i * 242, 590, 30, 30);
-                Label(guide, label, 58 + i * 242, 596, 196, 16, OzUi.Muted);
+                var item = Hud.Img(guide, label, Color.clear);
+                item.raycastTarget = true;
+                var area = item.rectTransform.TL(18 + i * 242, 587, 230, 36);
+                DrawPortfolioImage(area, icon, 0, 3, 30, 30);
+                Label(area, label, 40, 9, 186, 16, OzUi.Ink2);
+                AddLobbyTip(area, tip.Caption, PortfolioMarkerHelp(marker), tip.Popup);
             }
+        }
+
+        static (OzText Caption, GameObject Popup) PortfolioLegendTip(Transform parent, int x, int y, int width)
+        {
+            var popup = PortfolioMat(parent, "Symbol meaning", x, y, width, 40);
+            var label = Hud.Label(popup.transform, "Meaning", "", 17, OzUi.Ink,0,OzStyle.Plain).At(10, 20, OzH.L, true, width - 20);
+            SharpenReplayLabel(label);
+            label.graphic.raycastTarget = false;
+            popup.gameObject.SetActive(false);
+            return (label, popup.gameObject);
+        }
+
+        static string PortfolioMarkerHelp(OzPortfolioMinimap.Marker marker) => marker switch
+        {
+            OzPortfolioMinimap.Marker.Fort => "A team starts here and must defend its fort.",
+            OzPortfolioMinimap.Marker.Flag => "Capture this flag to control its territory.",
+            OzPortfolioMinimap.Marker.Factory => "Produces robots or vehicles.",
+            OzPortfolioMinimap.Marker.Radar => "Radar station.",
+            OzPortfolioMinimap.Marker.Repair => "Repairs damaged vehicles.",
+            OzPortfolioMinimap.Marker.Vehicle => "A vehicle. Neutral ones need a driver.",
+            OzPortfolioMinimap.Marker.Cannon => "A stationary gun.",
+            OzPortfolioMinimap.Marker.Squad => "A group of robots.",
+            OzPortfolioMinimap.Marker.Grenades => "A crate of grenades or rockets.",
+            OzPortfolioMinimap.Marker.Bridge => "A gap means the bridge needs repairs.",
+            _ => "Rocks block movement until destroyed."
+        };
+
+        void DrawSetupExample(Transform parent, Texture2D image, ZMapData grid)
+        {
+            var texture = PortfolioHD(grid, grid);
+            if (!grid.aiMap || portfolioHDFailed.Contains(grid)) texture = image;
+            if (!texture)
+            {
+                Label(parent, "Preparing 3D terrain...", 24, 320, 474, 20, OzUi.Amber);
+                return;
+            }
+            var display = DrawPortfolioImage(parent, texture, 24, 137, 474, 398);
+            AttachPortfolioProbe(display, grid);
+            var enlarge = display.gameObject.AddComponent<UnityEngine.UI.Button>();
+            enlarge.transition = UnityEngine.UI.Selectable.Transition.None;
+            enlarge.onClick.AddListener(() =>
+            {
+                portfolioExpandedExample = grid;
+                SetPortfolioMinimapMaximized(true);
+            });
+        }
+
+        (ZMapData Grid, Texture2D Image) PortfolioExample(string key)
+        {
+            if (portfolioExamples.TryGetValue(key, out var cached)) return cached;
+            if (!portfolioExampleData) portfolioExampleData = Resources.Load<TextAsset>(PortfolioExamplePath + "GuideGrids");
+            if (!portfolioExampleData) return default;
+            using var stream = new MemoryStream(portfolioExampleData.bytes);
+            using var reader = new BinaryReader(stream);
+            while (stream.Position < stream.Length)
+            {
+                string name = reader.ReadString();
+                int length = reader.ReadInt32();
+                if (name != key) { stream.Position += length; continue; }
+                using var gzip = new GZipStream(stream, CompressionMode.Decompress);
+                using var json = new StreamReader(gzip);
+                var grid = JsonUtility.FromJson<ZMapData>(json.ReadToEnd());
+                if (portfolioExamples.Count >= 4)
+                {
+                    var oldest = portfolioExamples.First();
+                    Destroy(oldest.Value.Image);
+                    portfolioExamples.Remove(oldest.Key);
+                }
+                return portfolioExamples[key] = (grid, OzPortfolioMinimap.Build(grid, 1024));
+            }
+            return default;
         }
 
         static string PortfolioSpecialtyHelp(Specialty feature) => feature switch
@@ -306,7 +410,8 @@ namespace OpenZ.Multiplayer
             if (portfolioReferencePreview) Destroy(portfolioReferencePreview);
             portfolioReferenceProfile = profile;
             portfolioReferencePreviewId = reference.Id;
-            return portfolioReferencePreview = OzPortfolioMinimap.Build(grid, 512);
+            portfolioReferenceMap = grid;
+            return portfolioReferencePreview = OzPortfolioMinimap.Build(grid, 1024);
         }
 
         bool TryResolvePortfolioReference(string seed, DrawOptions options, PortfolioReferenceMode mode,

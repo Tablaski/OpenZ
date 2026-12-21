@@ -12,7 +12,7 @@ namespace OpenZ.Sim
         bool IsEnemyDedicatedOpeningFlag(ZObject target) => InitialRush && target.Type == "flag" && !world.AreAllied(team, target.Owner) &&
             rushTerritories.TryGetValue(target.Id, out var territory) && territory == RushTerritory.Hostile;
 
-        const double RushContestWindow = 20;
+        internal const double RushContestWindow = 20;
         enum RushTerritory { Dedicated, Disputed, Hostile }
         readonly Dictionary<int, RushTerritory> rushTerritories = new();
         readonly Dictionary<int, double> rushDeadlines = new();

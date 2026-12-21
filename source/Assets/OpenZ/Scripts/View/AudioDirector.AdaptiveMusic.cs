@@ -26,7 +26,9 @@ namespace OpenZ
 
         void AdaptiveMusicTick(float dt)
         {
-            var world = game != null ? game.World : null;
+            var world = game != null && !OzUnitEditor.Active ? game.World : null;
+            // The playground scene can be active before the editor component is ready.
+            if (world != null && !ReferenceEquals(world, adaptiveWorld) && NoMatchHere) world = null;
             if (!ReferenceEquals(world, adaptiveWorld))
             {
                 StopAdaptiveMusic();

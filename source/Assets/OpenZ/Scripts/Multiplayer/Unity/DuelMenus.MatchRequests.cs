@@ -148,7 +148,9 @@ namespace OpenZ.Multiplayer
             choosingRequestMap = true;
             onlineProposedMap = requestDraftMap;
             onlineOfficial = requestDraftMap == null ? !R.SkirmishRoom : OzAiMapCatalog.Find(requestDraftMap) == null;
-            onlineMapSize = R.SkirmishRoom ? OzAiMapCatalog.FindSkirmishMap(requestDraftMap ?? R.Game.level)?.Starts ?? 3 : 2;
+            onlineMapSize = R.SkirmishRoom ? MultiplayerRoom.MapChangeCapacity(
+                OzAiMapCatalog.FindSkirmishMap(requestDraftMap ?? R.Game.level)?.Starts ?? 3,
+                R.HostedRoom?.Capacity ?? R.JoinedRoom?.Capacity ?? 0) : 2;
             onlineMapSearch = onlineWorld = "";
             onlineMapPage = 0;
             dirty = true;

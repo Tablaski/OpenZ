@@ -53,22 +53,34 @@ namespace OpenZ
 
         public string[] Chips(OzLevelDef d) => !Ok ? d.FallbackChips : new[] { $"{Zones} ZONES", $"{Flags} FLAGS", $"{Forts} FORTS", $"{Width}×{Height} TILES" };
 
-        public static OzLevelInfo Load(string level, bool fixedTeamColors = false)
+        public static OzLevelInfo Load(string level, bool fixedTeamColors = false, int target = 1080)
         {
             var info = new OzLevelInfo();
             try
             {
+                if (Experimental.OzPortfolioKit.LoadCatalogMap(level,info,target)) return info;
                 var st = Resources.Load<TextAsset>("OpenZ/default_settings");
                 var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
                 var portfolio = OzPortfolioLibrary.Find(level);
                 if (st == null || map == null && portfolio == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
-                var w = ZWorld.Create(st.text, portfolio == null ? map.text : JsonUtility.ToJson(portfolio.grid), 1);
+                var grid = portfolio == null ? ZMapData.FromJson(map.text) : portfolio.MatchGrid();
+                info.Mini = Experimental.OzPortfolioKit.CachedImage(grid,target <= 640 ? ".small.jpg" : ".jpg");
+                if (info.Mini)
+                {
+                    info.Width = grid.width;
+                    info.Height = grid.height;
+                    info.Zones = grid.zones?.Count ?? 0;
+                    info.Flags = grid.objects.FindAll(o => o.kind == "map_item:flag").Count;
+                    info.Forts = grid.objects.FindAll(o => o.kind is "building:fort_front" or "building:fort_back").Count;
+                    return info;
+                }
+                var w = ZWorld.Create(st.text, portfolio == null ? map.text : JsonUtility.ToJson(grid), 1);
                 info.Width = w.Map.width; info.Height = w.Map.height;
                 info.Zones = w.Zones.Count; info.Flags = w.Flags.Count;
                 int forts = 0;
                 foreach (var o in w.Objects) if (o.Kind == ZKind.Building && (o.Type == "fort_front" || o.Type == "fort_back")) forts++;
                 info.Forts = forts;
-                info.Mini = Bake(w, level, includeUnits: portfolio != null, fixedTeamColors: fixedTeamColors);
+                info.Mini = Bake(w, level, includeUnits: portfolio != null || w.Map.aiMap, fixedTeamColors: fixedTeamColors, target: target);
             }
             catch (Exception e) { Debug.LogWarning($"[OpenZ Menu] {level}: could not read the map ({e.Message}), card uses its fallback facts"); info.Zones = -1; }
             return info;
@@ -78,10 +90,12 @@ namespace OpenZ
         static Color32 Mix(Color32 a, Color c, float t) => new Color32((byte)Mathf.Lerp(a.r, c.r * 255f, t), (byte)Mathf.Lerp(a.g, c.g * 255f, t), (byte)Mathf.Lerp(a.b, c.b * 255f, t), 255);
         static float Hash(int x, int y) { unchecked { int h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 1023) / 1023f; } }
 
-        /// <summary>Same palette and zone tint as the in-game minimap (OpenZMinimap.Palette / RebuildZones), 3 texels per tile.</summary>
-        public static Texture2D Bake(ZWorld W, string level, bool includeUnits = false, bool fixedTeamColors = false)
+        /// <summary>Same palette and zone tint as the in-game minimap (OpenZMinimap.Palette / RebuildZones), Render at the requested preview resolution, with integral tile boundaries.</summary>
+        public static Texture2D Bake(ZWorld W, string level, bool includeUnits = false, bool fixedTeamColors = false, int target = 1440)
         {
-            const int k = 3; const float zoneTint = 0.3f;
+            int k = Mathf.Max(2,Mathf.CeilToInt((float)target / Mathf.Max(W.Map.width,W.Map.height)));
+            int edge = Mathf.Max(1,k/5), flagRadius = Mathf.Max(2,k*2/3), unitRadius = Mathf.Max(1,k/3);
+            const float zoneTint = 0.3f;
             Color Mark(Team team) => fixedTeamColors ? OzUi.OriginalMark(team) : OzUi.Mark(team);
             Color Paint(Team team) => fixedTeamColors ? TeamColors.OriginalPaint(team) : TeamColors.Of(team);
             int mw = W.Map.width, mh = W.Map.height, tw = mw * k, th = mh * k;
@@ -124,20 +138,22 @@ namespace OpenZ
                     bool eN = solid && !Solid(tx, ty - 1), eS = solid && !Solid(tx, ty + 1), eW = solid && !Solid(tx - 1, ty), eE = solid && !Solid(tx + 1, ty);
                     int z = zoneOf[ty * mw + tx]; var owner = z >= 0 ? W.Zones[z].Owner : Team.Neutral;
                     bool zN = ZoneAt(tx, ty - 1) != z, zS = ZoneAt(tx, ty + 1) != z, zW = ZoneAt(tx - 1, ty) != z, zE = ZoneAt(tx + 1, ty) != z;
+                    Color32 Shade(Color32 baseColor, bool rim, bool border)
+                    {
+                        var q = Mul(baseColor,rim ? n*.62f : n);
+                        if (owner == Team.Neutral) return q;
+                        return border ? Mix(q,Mark(owner),.85f) : Mix(q,Paint(owner),zoneTint);
+                    }
+                    Color32 fill = Shade(c,false,false);
+                    Color32 stripe = Shade(cliffDark,false,false);
                     for (int sy = 0; sy < k; sy++)
                         for (int sx = 0; sx < k; sx++)
                         {
-                            Color32 q = c;
-                            if (solid && !lava && !city && (ty * k + sy) % 3 == 0) q = cliffDark;
-                            if (city && (sx == 0 || sy == 0) && cls == ZClass.Ground) q = Mul(q, 0.9f);
-                            float f = n;
-                            if ((eN && sy == 0) || (eS && sy == k - 1) || (eW && sx == 0) || (eE && sx == k - 1)) f *= 0.62f;
-                            q = Mul(q, f);
-                            if (owner != Team.Neutral)
-                            {
-                                bool border = (zN && sy == 0) || (zS && sy == k - 1) || (zW && sx == 0) || (zE && sx == k - 1);
-                                q = border ? Mix(q, Mark(owner), 0.85f) : Mix(q, Paint(owner), zoneTint);
-                            }
+                            bool dark = solid && !lava && !city && sy < k/3;
+                            bool rim = eN && sy < edge || eS && sy >= k-edge || eW && sx < edge || eE && sx >= k-edge;
+                            bool border = zN && sy < edge || zS && sy >= k-edge || zW && sx < edge || zE && sx >= k-edge;
+                            var q = rim || border ? Shade(dark ? cliffDark : c,rim,border) : dark ? stripe : fill;
+                            if (city && (sx < edge || sy < edge) && cls == ZClass.Ground) q = Mul(q,.9f);
                             px[Idx(tx * k + sx, ty * k + sy)] = q;
                         }
                 }
@@ -154,9 +170,9 @@ namespace OpenZ
             {
                 int cx = (f.LocX + 8) * k / 16, cy = (f.LocY + 8) * k / 16;
                 Color32 fc = f.Owner == Team.Neutral ? (Color32)OzUi.Ink : (Color32)Mark(f.Owner);
-                for (int y = cy - 2; y <= cy + 2; y++)
-                    for (int x = cx - 2; x <= cx + 2; x++)
-                        if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = Mathf.Abs(x - cx) == 2 || Mathf.Abs(y - cy) == 2 ? new Color32(11, 13, 12, 255) : fc;
+                for (int y = cy - flagRadius; y <= cy + flagRadius; y++)
+                    for (int x = cx - flagRadius; x <= cx + flagRadius; x++)
+                        if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = Mathf.Max(Mathf.Abs(x-cx),Mathf.Abs(y-cy)) > flagRadius-edge ? new Color32(11, 13, 12, 255) : fc;
             }
             if (includeUnits)
                 foreach (var o in W.Objects)
@@ -164,12 +180,12 @@ namespace OpenZ
                     if (!o.IsUnit || o.Destroyed) continue;
                     int cx = o.CenterX * k / 16, cy = o.CenterY * k / 16;
                     Color32 mark = o.Owner == Team.Neutral ? (Color32)OzUi.NeutralText : (Color32)Mark(o.Owner);
-                    for (int y = cy - 1; y <= cy + 1; y++)
-                        for (int x = cx - 1; x <= cx + 1; x++)
+                    for (int y = cy - unitRadius; y <= cy + unitRadius; y++)
+                        for (int x = cx - unitRadius; x <= cx + unitRadius; x++)
                             if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = mark;
                 }
             var tex = new Texture2D(tw, th, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, name = "OpenZ_MenuMini_" + level };
-            tex.SetPixels32(px); tex.Apply(true, false);
+            tex.SetPixels32(px); tex.Apply(true, true);
             return tex;
         }
     }

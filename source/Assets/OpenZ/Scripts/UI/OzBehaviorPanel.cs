@@ -222,9 +222,12 @@ namespace OpenZ
             foreach (var d in definitions)
             {
                 if (page != 0 && (d.Group != pages[page] || page != 5 && !Primary(d.Key) && !advanced[page])) continue;
-                if (d.Key == ZBehaviorKey.GreenSmoke || d.Key == ZBehaviorKey.YellowSmoke || d.Key == ZBehaviorKey.RedSmoke) continue;
-                if (page == 5 && d.Key >= ZBehaviorKey.GreenShake && d.Key <= ZBehaviorKey.RedOilLife &&
-                    ((int)d.Key - (int)ZBehaviorKey.GreenShake) / 6 != healthBand) continue;
+                if (d.Key >= ZBehaviorKey.GreenShake && d.Key <= ZBehaviorKey.RedOilLife)
+                {
+                    // Preserve the serialized six-field bands, hiding retired smoke and oil controls.
+                    int offset = (int)d.Key - (int)ZBehaviorKey.GreenShake;
+                    if (offset % 6 >= 3 || page == 5 && offset / 6 != healthBand) continue;
+                }
                 var def = d; var row = Row(d.Key.ToString(), y, 100); float rw = layout.w - 40; string tip = Explain(d.Key);
                 var label = Text(row, d.Label, 9, 15, rw - 110, 12); Tip(label.rectTransform, tip);
                 if (OzForkOptions.IsFork(d.Label)) label.color = OzForkOptions.Accent;

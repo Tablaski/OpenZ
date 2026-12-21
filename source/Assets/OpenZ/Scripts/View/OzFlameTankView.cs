@@ -181,7 +181,7 @@ namespace OpenZ
             if (temperature != displayedHeat)
             {
                 displayedHeat = temperature;
-                float glow = Mathf.Pow(temperature, 2.2f);
+                float glow = Mathf.Pow(temperature, 1.4f);
                 float whiteHeat = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.67f,.96f,temperature));
                 var tint = new Vector4(glow,glow*Mathf.Lerp(.48f,1f,whiteHeat),
                     glow*Mathf.Lerp(.08f,1f,whiteHeat),1);
@@ -353,11 +353,12 @@ namespace OpenZ
             for (int i = 0; i < samples; i++)
             {
                 float along = (float)i/(samples-1);
-                // Reserve the neutral HDR peak for the last part of the muzzle rim.
-                float rim = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.956f,1f,along));
+                // Carry the transition across the muzzle band so it survives a distant camera.
+                // The rear collar stays steel and only the lip reaches neutral white.
+                float rim = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.89f,1f,along));
                 float white = rim*rim;
-                pixels[i] = new Color(1.9f*Mathf.Pow(along,4f)+4.5f*white,
-                    .27f*Mathf.Pow(along,7f)+5.9f*white,.013f*Mathf.Pow(along,10f)+5.7f*white);
+                pixels[i] = new Color(1.9f*Mathf.Pow(along,3f)+4.5f*white,
+                    .27f*Mathf.Pow(along,5f)+5.9f*white,.013f*Mathf.Pow(along,10f)+5.7f*white);
             }
             map.SetPixels(pixels);
             map.Apply(false,true);

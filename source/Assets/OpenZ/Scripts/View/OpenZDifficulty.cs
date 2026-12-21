@@ -66,8 +66,11 @@ namespace OpenZ
         public static bool HeadStartToggle { get => PlayerPrefs.GetInt(HeadStartPref, 0) == 1; set { PlayerPrefs.SetInt(HeadStartPref, value ? 1 : 0); PlayerPrefs.Save(); } }
         public static bool HeadStart(GameDifficulty d, bool toggle) => toggle;
         // The classic difficulty stays saved while the player uses a 2026 profile.
+        public static GameDifficulty SoloDifficulty(GameDifficulty choice, ZBotDifficulty ai) =>
+            ZAiDifficulty.IsModern(ai) ? Rules(choice) : choice;
+
         internal static bool HeadStartLocked(GameDifficulty choice, ZBotDifficulty ai) =>
-            choice == GameDifficulty.Mayhem && !ZAiDifficulty.IsModern(ai);
+            SoloDifficulty(choice, ai) == GameDifficulty.Mayhem;
         public static bool HeadStartFor(GameDifficulty choice) => !HeadStartLocked(choice, OzAiSoloChoice.Level) && HeadStartToggle;
         internal static string[] HeadStartDefaults(string level) => level == "L02" ? ZGame.HeadStartTypes :
             level == "L17" ? ZGame.EasyL17Types : level == "L16" ? ZGame.HeadStartL16Types :

@@ -4,28 +4,47 @@ namespace OpenZ
 {
     public static class OzForceBarOption
     {
-        internal enum Mode { Units, AttackingPower, Both }
+        // The first three values are existing saved preferences.
+        internal enum Mode { Units, AttackingPower, Both, MilitaryStatus, UnitsStatus, PowerStatus, All }
+        internal static bool ShowsUnits(Mode mode) => mode == Mode.Units || mode == Mode.Both || mode == Mode.UnitsStatus || mode == Mode.All;
+        internal static bool ShowsPower(Mode mode) => mode == Mode.AttackingPower || mode == Mode.Both || mode == Mode.PowerStatus || mode == Mode.All;
+        internal static bool ShowsStatus(Mode mode) => mode >= Mode.MilitaryStatus;
 
         public const string Label = "FORCE BAR", Pref = "oz_force_bar";
-        public const string Tip = "FORCE BAR|UNITS: unit counts and the unit limit. ATTACKING POWER: cumulative normal production time of offensive mobile units. Robot squads count once. The percentage compares attacking power using the smaller army as the reference. BOTH shows the two measures together.|";
+        internal const string StatusTip =
+            "Military Status estimates who leads now. In a duel, 50% is even. It does not predict victory.\n" +
+            "Active players share 100 points in proportion to their holdings, even in team games.\n" +
+            "50 - Attacking Power: normal build time of surviving offensive mobile units. Each squad counts once. Cannons and cranes are excluded.\n" +
+            "25 - Factories and forts still standing, one each.\n" +
+            "15 - Flags held.\n" +
+            "10 - Fort health. A half-health fort counts as 0.5.\n" +
+            "If nobody has a category, its points split equally.";
+        internal const string StatusTooltip = "MILITARY STATUS|" + StatusTip + "|";
+        public const string Tip = "FORCE BAR|" + StatusTip +
+            "\nUnits shows counts and limits. The Power gap compares armies relative to the smaller one. Select Power + Status for both or All Three to include units.|";
         internal const string DuelPref = "oz_duel_force_bar";
         static Mode? soloMode, duelMode;
 
         internal static Mode ForMatch(bool duel) => duel
-            ? (duelMode ??= ReadMode(DuelPref, Mode.AttackingPower))
-            : (soloMode ??= ReadMode(Pref, Mode.Units));
+            ? (duelMode ??= ReadMode(DuelPref))
+            : (soloMode ??= ReadMode(Pref));
 
-        static Mode ReadMode(string key, Mode fallback)
+        static Mode ReadMode(string key)
         {
+            const Mode fallback = Mode.MilitaryStatus;
             int value = PlayerPrefs.GetInt(key, (int)fallback);
-            return value >= (int)Mode.Units && value <= (int)Mode.Both ? (Mode)value : fallback;
+            return value >= (int)Mode.Units && value <= (int)Mode.All ? (Mode)value : fallback;
         }
 
         public static string Name => MatchName(false);
         public static string MatchName(bool duel) => ForMatch(duel) switch
         {
             Mode.AttackingPower => "ATTACKING POWER",
-            Mode.Both => "BOTH",
+            Mode.Both => "UNITS + POWER",
+            Mode.MilitaryStatus => "MILITARY STATUS",
+            Mode.UnitsStatus => "UNITS + STATUS",
+            Mode.PowerStatus => "POWER + STATUS",
+            Mode.All => "ALL THREE",
             _ => "UNITS"
         };
 
@@ -33,8 +52,8 @@ namespace OpenZ
 
         public static void StepMatch(bool duel, int direction)
         {
-            int step = direction < 0 ? 2 : 1;
-            var next = (Mode)(((int)ForMatch(duel) + step) % 3);
+            const int count = (int)Mode.All + 1;
+            var next = (Mode)(((int)ForMatch(duel) + (direction < 0 ? count - 1 : 1)) % count);
             if (duel) duelMode = next;
             else soloMode = next;
             PlayerPrefs.SetInt(duel ? DuelPref : Pref, (int)next);

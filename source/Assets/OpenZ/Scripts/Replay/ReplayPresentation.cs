@@ -11,7 +11,7 @@ namespace OpenZ.Replay
     [DefaultExecutionOrder(11000)]
     internal sealed class ReplayPresentation : MonoBehaviour
     {
-        internal const int RecordingFps = 30, DashcamFps = 1;
+        internal const int DashcamFps = 1;
         ZGame game;
 
         internal static void Attach(ZGame game)
@@ -34,32 +34,43 @@ namespace OpenZ.Replay
 
     internal sealed class ReplayPoseSampler
     {
-        readonly int framesPerSecond;
+        internal readonly int FramesPerSecond;
+        readonly List<ReplayUnitPose> units = new();
         readonly Dictionary<int, ReplayRig> rigs = new();
-        double next = double.NegativeInfinity;
-        long last = -1;
+        long firstTick = -1, lastSlot = -1;
 
         readonly bool compactRig;
         internal ReplayPoseSampler(int framesPerSecond, bool compactRig = false)
         {
-            this.framesPerSecond = framesPerSecond;
+            FramesPerSecond = framesPerSecond;
             this.compactRig = compactRig;
         }
 
         internal void Reset()
         {
-            next = double.NegativeInfinity;
-            last = -1;
+            firstTick = lastSlot = -1;
+            units.Clear();
             rigs.Clear();
+        }
+
+        internal bool Due(long tick)
+        {
+            // Anchor each slot to the segment start. A slow render frame skips missed
+            // slots without duplicating poses or shifting the next sampling deadline.
+            if (firstTick < 0) firstTick = tick;
+            // Each tick represents [tick, tick + 1). At 60 Hz the second pose
+            // falls inside tick 1, so waiting until tick 2 would miss it at 60 FPS.
+            long slot = (long)Math.Ceiling((tick - firstTick + 1) * FramesPerSecond * ZConst.TICK) - 1;
+            if (slot <= lastSlot) return false;
+            lastSlot = slot;
+            return true;
         }
 
         internal ReplayPoseFrame Sample(ZGame game, long tick, bool visibleOnly)
         {
-            if (tick <= last || tick < next) return null;
-            double interval = 1d / (framesPerSecond * ZConst.TICK);
-            next = double.IsNegativeInfinity(next) ? tick + interval : next + (Math.Floor((tick - next) / interval) + 1) * interval;
-            last = tick;
-            var units = new List<ReplayUnitPose>(game.Views.Count);
+            if (!Due(tick)) return null;
+            units.Clear();
+            if (units.Capacity == 0) units.Capacity = game.Views.Count;
             foreach (var pair in game.Views)
             {
                 var view = pair.Value;
@@ -126,12 +137,17 @@ namespace OpenZ.Replay
 
         internal ReplayUnitPose Capture(int id)
         {
-            var nodes = new ReplayNodePose[tracked.Length];
+            var nodes = tracked.Length == 0 ? Array.Empty<ReplayNodePose>() : new ReplayNodePose[tracked.Length];
             int count = 0;
             foreach (var (key, node) in tracked)
-                if (node) nodes[count++] = new ReplayNodePose(key, node.localPosition, node.localRotation, node.localScale, node.gameObject.activeSelf);
+            {
+                if (!node) continue;
+                node.GetLocalPositionAndRotation(out var position, out var rotation);
+                nodes[count++] = new ReplayNodePose(key, position, rotation, node.localScale, node.gameObject.activeSelf);
+            }
             if (count != nodes.Length) Array.Resize(ref nodes, count);
-            return new ReplayUnitPose(id, Root.position, Root.rotation, Root.lossyScale, nodes);
+            Root.GetPositionAndRotation(out var rootPosition, out var rootRotation);
+            return new ReplayUnitPose(id, rootPosition, rootRotation, Root.lossyScale, nodes);
         }
 
         internal static int Key(Transform root, Transform node)

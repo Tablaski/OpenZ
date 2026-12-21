@@ -11,7 +11,7 @@ namespace OpenZ.Replay
     internal sealed class AnalysisRecording
     {
         internal string Rules;
-        internal const string Instructions = @"Decompress using Python brotli.decompress. Binary little endian. Expect ASCII OZDM then byte 1. Read blocks: u8 kind, i32 byte length, exactly that many bytes. 4 map JSON, 5 rules, 6 dynamics, 7 metadata, 3 tactical groups. 8 final i32 frame count. Concatenate all type 1 payloads in order. Type 9 is an event block.
+        internal const string Instructions = @"Decompress using Python brotli.decompress. Binary little endian. Expect ASCII OZDM then byte 1. Read blocks: u8 kind, i32 byte length, exactly that many bytes. 4 map JSON, 5 rules, 6 dynamics, 7 metadata, 3 tactical groups. 8 final i32 frame count. Concatenate all type 1 payloads in order. Type 9 is an event block. Optional type 10 JSON replaces production at tick with items (building id, unit type, finish in game seconds). Optional type 11 JSON stores military scores by team at tick and the IDs of blocking detail props in the first sample.
 
 U = unsigned base-128 varint, low groups first, continuation bit 7. S = (U >> 1) XOR -(U & 1) using one U. Boolean is a byte. String is U length in bytes then UTF-8. Persistent tables texts=[None] and routes=[None,[]]. Text reference: U index, if equal to table size read and append one string. Route reference likewise, new route = U count then S coordinates, each added to the coordinate two places earlier (initial zero).
 
@@ -25,12 +25,33 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
         readonly List<int[]> routes = new() { null, Array.Empty<int>() };
         [Serializable] sealed class GroupBatch { public GroupSnapshot[] frames; }
         [Serializable] sealed class GroupSnapshot { public long tick; public AiDecisionGroup[] groups; }
+        readonly List<ProductionSnapshot> productionChanges = new();
         readonly List<GroupSnapshot> groupChanges = new();
         internal readonly List<(long tick, int source, int x, int y, bool impact)> Shots = new();
         internal DebugFrame[] Frames;
         internal ZMapData Map;
         internal DebugReport Info;
         internal readonly List<(long tick, string text, int unit)> Events = new();
+        internal readonly List<(long tick, string text, int unit)> Highlights = new();
+        internal readonly HashSet<int> Obstacles = new();
+        internal ZSettings Settings;
+        internal int Winner = -1;
+        internal readonly HashSet<int> Participants = new();
+        internal int[] Opening;
+
+        internal static string Side(int owner) => owner is >= 1 and <= 8 ? ((Team)owner).ToString() : "Neutral";
+
+        internal int ZoneAt(int x, int y)
+        {
+            if (Map.zones == null) return -1;
+            for (int i = 0; i < Map.zones.Count; i++)
+            {
+                var z = Map.zones[i];
+                if (z != null && x >= z.x * 16L && y >= z.y * 16L &&
+                    x <= (z.x + (long)z.w) * 16 && y <= (z.y + (long)z.h) * 16) return i;
+            }
+            return -1;
+        }
 
         internal static void SaveLabel(string path, string map, string mode, string utc)
         {
@@ -45,6 +66,32 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
             }
         }
 
+        internal static (DebugReport info,double duration,int winner) LibrarySummary(string path,string directory)
+        {
+            // Read the final metadata directly. Older files need their timeline and game-over event.
+            if (new FileInfo(path).Length > 64 << 20) throw new InvalidDataException("Recording exceeds 64 MiB.");
+            using (var stream = DebugBrotli.OpenAnalysis(directory,File.ReadAllBytes(path)))
+            using (var input = new BinaryReader(stream))
+            {
+                if (input.ReadUInt32() != 0x4D445A4F || input.ReadByte() != 1) throw new InvalidDataException();
+                while (stream.CanSeek && stream.Position < stream.Length)
+                {
+                    int type = input.ReadByte(), length = input.ReadInt32();
+                    if (length < 0 || length > stream.Length-stream.Position) throw new InvalidDataException();
+                    if (type == 7)
+                    {
+                        var info = JsonUtility.FromJson<DebugReport>(Encoding.UTF8.GetString(input.ReadBytes(length)));
+                        if (info?.hasAnalysisResult == true)
+                            return (info,info.durationSeconds,info.finished ? info.winner : -1);
+                        break;
+                    }
+                    stream.Position += length;
+                }
+            }
+            var old = Load(path,directory);
+            return (old.Info,old.Frames.Last().gameTime,old.Winner);
+        }
+
         internal static AnalysisRecording Load(string path, string directory)
         {
             if (new FileInfo(path).Length > 64 << 20) throw new InvalidDataException("Recording exceeds 64 MiB.");
@@ -54,6 +101,7 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                 throw new InvalidDataException("Expected an OpenZ match recording.");
             using var body = new MemoryStream();
             var result = new AnalysisRecording();
+            var statuses = new List<AnalysisStatus>();
             long bytes = 5;
             while (true)
             {
@@ -81,6 +129,16 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                     case 4: result.Map = JsonUtility.FromJson<ZMapData>(Encoding.UTF8.GetString(block)); break;
                     case 5: result.Rules = Encoding.UTF8.GetString(block); break;
                     case 7: result.Info = JsonUtility.FromJson<DebugReport>(Encoding.UTF8.GetString(block)); break;
+                    case 11:
+                        var status = JsonUtility.FromJson<AnalysisStatus>(Encoding.UTF8.GetString(block));
+                        if (status?.obstacles != null) result.Obstacles.UnionWith(status.obstacles);
+                        if (status?.scores?.Length == 9 && status.scores.All(s => s >= 0 && s <= 100))
+                            statuses.Add(status);
+                        break;
+                    case 10:
+                        var production = JsonUtility.FromJson<ProductionSnapshot>(Encoding.UTF8.GetString(block));
+                        if (production?.items != null) result.productionChanges.Add(production);
+                        break;
                     case 9: result.ReadEvents(block); break;
                     case 8:
                         var map = result.Map;
@@ -92,14 +150,20 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                             result.Frames = result.ReadFrames(BitConverter.ToInt32(block, 0));
                         result.reader = null;
                         result.Shots.Sort((a, b) => a.tick.CompareTo(b.tick));
-                        int change = 0;
+                        int change = 0, build = 0, score = 0;
                         foreach (var frame in result.Frames)
                         {
+                            while (score < statuses.Count && statuses[score].tick <= frame.tick) score++;
+                            if (score > 0) frame.status = statuses[score-1];
+                            while (build < result.productionChanges.Count && result.productionChanges[build].tick <= frame.tick) build++;
+                            if (build > 0) frame.production = result.productionChanges[build - 1].items;
                             while (change < result.groupChanges.Count && result.groupChanges[change].tick <= frame.tick) change++;
                             if (change > 0) frame.aiGroups = result.groupChanges[change - 1].groups;
                         }
+                        result.productionChanges.Clear();
                         result.groupChanges.Clear();
                         result.Events.Sort((a, b) => a.tick.CompareTo(b.tick));
+                        result.Highlights.Sort((a, b) => a.tick.CompareTo(b.tick));
                         return result;
                 }
             }
@@ -133,13 +197,27 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
                     var kind = (ZEventType)Integer();
                     int id = Integer(), other = Integer();
                     int x = Integer(), y = Integer();
-                    Integer();
+                    int radius = Integer();
                     if (kind is ZEventType.Hitscan or ZEventType.MissileFired or ZEventType.MissileExploded or
                         ZEventType.ElectroBolt or ZEventType.DriverShot or ZEventType.MechHandGun)
                         Shots.Add((tick, id, x, y, kind == ZEventType.MissileExploded));
                     float value = input.ReadSingle();
                     input.ReadDouble();
                     input.ReadByte();
+                    // Keep the full diagnostic stream for export. The player jumps between match milestones.
+                    switch (kind)
+                    {
+                        case ZEventType.FlagCaptured:
+                            string team = Side((int)value);
+                            int zone = Map == null ? -1 : ZoneAt(x,y);
+                            string flag = zone < 0 ? "a flag" : $"flag {zone+1}";
+                            Highlights.Add((tick, radius > 0 ? $"{team} took {flag} from {Side(radius)}" :
+                                $"{team} claimed {flag}", id));
+                            break;
+                        case ZEventType.FortEntered: Highlights.Add((tick, "Fort breached", other)); break;
+                        case ZEventType.TeamEliminated: Highlights.Add((tick, Side((int)value) + " eliminated", -1)); break;
+                        case ZEventType.GameOver: Winner = value is >= 1 and <= 8 ? (int)value : 0; Highlights.Add((tick, value > 0 ? Side((int)value) + " won" : "Match ended", -1)); break;
+                    }
                     if (kind is ZEventType.FlagCaptured or ZEventType.GameOver or ZEventType.TeamEliminated or
                         ZEventType.Entered or ZEventType.UnitBuilt or ZEventType.Death or ZEventType.FortEntered or ZEventType.CannonPlaced)
                     {

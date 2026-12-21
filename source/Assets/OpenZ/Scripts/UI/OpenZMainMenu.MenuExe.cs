@@ -95,8 +95,8 @@ namespace OpenZ
                 SetSelected(openZTab, !build);
                 SetSelected(buildTab, build);
             }
-            openZTab = SmallButton(p, "OpenZTab", "OpenZ", new OzRect(32, 36, 140, 26), View.Main, Side.Controls, () => ShowTab(false));
-            buildTab = SmallButton(p, "BuildKeyTab", "Build keys", new OzRect(180, 36, 140, 26), View.Main, Side.Controls, () => ShowTab(true));
+            openZTab = SmallButton(p, "OpenZTab", "OpenZ", new OzRect(196, 14, 110, 32), View.Main, Side.Controls, () => ShowTab(false));
+            buildTab = SmallButton(p, "BuildKeyTab", "Build keys", new OzRect(314, 14, 120, 32), View.Main, Side.Controls, () => ShowTab(true));
             OzForkOptions.Highlight(buildTab, OzBuildKeys.Label);
             ShowTab(false);
         }

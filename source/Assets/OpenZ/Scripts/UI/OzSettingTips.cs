@@ -55,7 +55,7 @@ namespace OpenZ
             ["HIT FLASH ON DAMAGED UNITS"] = "HIT FLASH|Units flash briefly when they take a hit.|",
             ["MOTION BLUR · FAST DEBRIS AND SHELLS"] = "MOTION BLUR|On (default): fast flying debris, blown-off turrets and wreck parts blur, shells, rockets and tracers leave a soft tail, sparks streak, and the smoke and fire of blasts are a little softer. The ground, buildings and standing units stay sharp, also while the camera moves or shakes.|",
             [PathV3Label] = "SMOOTHER PATHING|On (default): less back-and-forth in open ground, groups settle when close enough, units stuck over 5 s may step over wreck debris; bridges and bottlenecks keep the classic planner. Off = the classic pathing (rollback). Applies from the next match.|",
-            [OzLoadingMusic.Label] = "LOADING MUSIC|Play Surge while a level or the Unit Editor is loading.|",
+            [OzLoadingMusic.Label] = "LOADING MUSIC|Play Surge while a level is loading.|",
             [OzMusicMode.Label] = OzMusicMode.Tip,
             ["MUSIC · SOUNDTRACK"] = "MUSIC|Switches the soundtrack on or off, in the menu and in battle.|",
             [OzSettings.FullLabel] = "FULLSCREEN|On: the game fills the screen, at the size the RESOLUTION row sets. Off: a window.|",
@@ -78,7 +78,6 @@ namespace OpenZ
             [OzGroupedRangeOption.Label] = OzGroupedRangeOption.Tip,
             [OzForkOptions.ChatLabel] = "CHAT SHORTCUT|Click and press the key that opens duel chat. ESC cancels. Chat is also available beside the command bar.|",
             [OzForceBarOption.Label] = OzForceBarOption.Tip,
-            [OzBattleOptions.DamageLabel] = OzBattleOptions.DamageLabel + "|" + OzBattleOptions.DamageTip + "|",
             [OzTouch.Label] = OzTouch.Tip,                                                  // touch and gamepad (OzTouch.cs)
             [OzTrackpadScroll.Label] = OzTrackpadScroll.Tip,                                // TRACKPAD SCROLL: ZOOM / MOVE MAP (OzTrackpadScroll.cs)
             [MinimalLabel] = "MINIMAL UI|Hide the permanent HUD panels; keep the menu button and the minimap. In a match the MINIMAL UI key (U, see CONTROLS) switches it.|",
@@ -120,7 +119,7 @@ namespace OpenZ
             (OzTacticalPause.Label, TabGame),                                                // 1.5 TACTICAL PAUSE: the GAME tab's last row
             (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzMapReadabilityOptions.FlagLabel, TabGame), (OzTerritoryBorders.Label, TabGame), (OzMapReadabilityOptions.TeamRingsLabel, TabGame),
             (OzMapReadabilityOptions.RoutePreviewLabel, TabGame), (OzMapReadabilityOptions.GroupRouteLabel, TabGame),
-            (OzBehaviorLibrary.TanksLabel, TabGame), (OzBehaviorLibrary.RobotsLabel, TabGame), (OzBattleOptions.DamageLabel, TabGame),
+            (OzBehaviorLibrary.TanksLabel, TabGame), (OzBehaviorLibrary.RobotsLabel, TabGame),
 
             (OzMapReadabilityOptions.RadarSweepLabel, TabGame),
             (OzQuality.Label, TabGraphics), (OzFpsCap.Label, TabGraphics), (NightShadows.Label, TabGraphics), (OzNightRain.Label, TabGraphics),
@@ -150,6 +149,9 @@ namespace OpenZ
         /// <summary>The tooltip for an option row label (null when it has none).</summary>
         public static string For(string label) => label != null && Tips.TryGetValue(label, out var t) ? t : null;
 
+        internal static float RowHeight(string label, float compactHeight) =>
+            label == OzTerritoryBorders.Label ? UnityEngine.Mathf.Max(compactHeight, 26f) : compactHeight;
+
         /// <summary>1.3 item 40 (review): a tab packed tighter than its rows were laid out for (GRAPHICS with 17 rows: plates 24 tall, 28 apart)
         /// gets each row's contents (label, value, switch) moved up to the plate's middle. They are laid out for an OzLayout.OptToggleH (44)
         /// row (the label's middle 22 from the top, the 18-unit switch 13-31), so on a 24-unit plate they sat on its lower edge and the switch
@@ -160,6 +162,7 @@ namespace OpenZ
             float h = row.Rt.sizeDelta.y;                                                                    // the plate's height (OzRect Place sets it)
             if (h >= OzLayout.OptToggleH - 13f) return;                                                      // the switch still fits: nothing moves
             var lab = row.Content.Find("Label") as UnityEngine.RectTransform; if (!lab) return;
+            if (lab.anchorMin.y != 1f || lab.anchorMax.y != 1f) return;
             float mid = -lab.anchoredPosition.y + lab.sizeDelta.y * 0.5f;                                    // OzText.At (mid): the label's middle from the plate's top
             float d = h * 0.5f - mid; if (UnityEngine.Mathf.Abs(d) < 0.01f) return;                          // already in the middle
             foreach (UnityEngine.Transform c in row.Content) if (c is UnityEngine.RectTransform r) r.anchoredPosition += new UnityEngine.Vector2(0f, -d);

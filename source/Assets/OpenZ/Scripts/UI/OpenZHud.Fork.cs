@@ -8,7 +8,7 @@ namespace OpenZ
     public partial class OpenZHud
     {
         const float CommandButtonGap = 4f, CommandButtonTextSize = 10f;
-        const float RecordButtonWidth = 26f, DebugButtonWidth = 88f, ChatButtonWidth = 34f;
+        const float RecordButtonWidth = 26f, ChatButtonWidth = 34f;
         RectTransform forkWordmark, commandButtons;
         internal RectTransform PvPAnchor => hudVisible && Canvas && Canvas.isActiveAndEnabled &&
             (!Modal || EndScreen && EndScreen.PvPReady) && !IsGhostViewer ? forkWordmark : null;
@@ -69,7 +69,7 @@ namespace OpenZ
             var bar = OzHudLayout.BoxNow(OzPanel.Command);
             var unit = OzHudLayout.BoxNow(OzPanel.Unit);
             var minimap = OzHudLayout.BoxNow(OzPanel.Minimap);
-            float rowWidth = RecordButtonWidth + CommandButtonGap + (DuelRuntime.Active ? ChatButtonWidth : DebugButtonWidth);
+            float rowWidth = RecordButtonWidth + (DuelRuntime.Active ? CommandButtonGap + ChatButtonWidth : 0f);
 
             var row = new Rect(bar.xMax + CommandButtonGap, bar.y + OzLayout.KeyY, rowWidth, OzLayout.KeyH);
             if (row.xMax > width || row.Overlaps(unit) || row.Overlaps(minimap))

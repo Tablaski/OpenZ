@@ -18,7 +18,7 @@ namespace OpenZ.Sim
         internal int LargeMatchReviewStride { get; set; } = 1;
 
         internal void ConfigureSkirmishRules(SkirmishRules rules, int[] closed, bool replica = false, bool officialMap = false,
-            string[] portfolioStartingVehicles = null)
+            string[] portfolioStartingVehicles = null, bool preservePortfolioFortTurrets = false)
         {
             rules = rules.Copy();
             skirmishRules = rules;
@@ -71,8 +71,6 @@ namespace OpenZ.Sim
                     else SetOwnerZod(unit, Team.Neutral, false);
                 }
             }
-            var mapVehicles = portfolioStartingVehicles?.Length == 4 ? portfolioStartingVehicles
-                .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)).ToArray() : Array.Empty<string>();
             for (int seat = 0; seat < skirmishAlliances.Length; seat++)
             {
                 if (closed.Contains(seat)) continue;
@@ -80,12 +78,15 @@ namespace OpenZ.Sim
                 var fort = Objects.FirstOrDefault(unit => unit.IsFort && unit.Owner == team);
                 if (rules.OverrideFortTurrets && fort != null)
                     PlaceFortTurrets(fort, rules.FortTurrets, MAX_UNITS_PER_TEAM - Objects.Count(unit => unit.IsUnit && unit.Owner == team && !unit.Destroyed));
-                if (mapVehicles.Length != 0 && fort != null) PlaceSkirmishStartingUnits(team, mapVehicles);
+                if (fort != null && OzPortfolioMap.HasArmySlots(portfolioStartingVehicles) &&
+                    (seat < 2 || portfolioStartingVehicles.Length == 4))
+                    PlaceSkirmishStartingUnits(team, OzPortfolioMap.TeamSlots(portfolioStartingVehicles, team == Team.Blue)
+                        .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)));
                 PlaceSkirmishStartingUnits(team, rules.Common);
             }
             if (rules.PlayerBalancingEnabled)
             {
-                if (!rules.OverrideFortTurrets) CompleteOpeningTurrets();
+                if (!rules.OverrideFortTurrets && !preservePortfolioFortTurrets) CompleteOpeningTurrets();
                 CompleteOpeningMobiles();
             }
             if (applyPerPlayer)
@@ -99,7 +100,7 @@ namespace OpenZ.Sim
             UpdateSkirmishProduction(true);
         }
 
-        void PlaceSkirmishStartingUnits(Team team, System.Collections.Generic.IEnumerable<string> types)
+        internal void PlaceSkirmishStartingUnits(Team team, System.Collections.Generic.IEnumerable<string> types)
         {
             foreach (string type in types.Where(type => !string.IsNullOrEmpty(type)))
             {

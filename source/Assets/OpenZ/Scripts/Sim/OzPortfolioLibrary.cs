@@ -14,6 +14,7 @@ namespace OpenZ.Sim
         const int MaximumEntriesPerPackage = 20;
         const int PackageSchemaWithSeparateDefaults = 2;
         const int PackageSchemaWithArmySlots = 3;
+        const int PackageSchemaWithTeamArmies = 4;
         static Dictionary<string, OzPortfolioMap> entries;
         static string Folder => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
         static string MapPath(string id) => Path.Combine(Folder, id + ".json");
@@ -96,7 +97,7 @@ namespace OpenZ.Sim
                 throw new InvalidDataException("The selected map package has an invalid size.");
             var package = JsonUtility.FromJson<Package>(File.ReadAllText(file.FullName));
             if (package == null || (package.schema != OzPortfolioMap.CurrentSchema && package.schema != PackageSchemaWithSeparateDefaults &&
-                package.schema != PackageSchemaWithArmySlots) ||
+                package.schema != PackageSchemaWithArmySlots && package.schema != PackageSchemaWithTeamArmies) ||
                 package.maps == null ||
                 package.maps.Length == 0 || package.maps.Length > MaximumEntriesPerPackage ||
                 package.maps.Any(map => !ValidEntry(map)) ||
@@ -134,7 +135,8 @@ namespace OpenZ.Sim
             if (!Path.GetExtension(path).Equals(".ozmap", StringComparison.OrdinalIgnoreCase)) path += ".ozmap";
             if (File.Exists(path)) throw new IOException("A map package already exists at that location.");
             var package = new Package { maps = maps };
-            if (maps.Any(map => map.HasFortTurretSlots || map.HasStartingVehicleSlots)) package.schema = PackageSchemaWithArmySlots;
+            if (maps.Any(map => map.fortTurretSlots?.Length == 8 || map.startingVehicleSlots?.Length == 8)) package.schema = PackageSchemaWithTeamArmies;
+            else if (maps.Any(map => map.HasFortTurretSlots || map.HasStartingVehicleSlots)) package.schema = PackageSchemaWithArmySlots;
             else if (maps.Any(map => map.HasSeparateDefaults)) package.schema = PackageSchemaWithSeparateDefaults;
             var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(package));
             if (bytes.LongLength > MaximumPackageBytes) throw new InvalidDataException("The selected maps exceed the package limit.");
@@ -174,7 +176,7 @@ namespace OpenZ.Sim
             entry.vehicleChoice >= 0 && entry.vehicleChoice <= 4 && entry.fortTurrets?.Length == 4 &&
             entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
             ValidSlots(entry.fortTurretSlots, OzPortfolioMap.CannonTypes) &&
-            ValidSlots(entry.startingVehicleSlots, OzPortfolioMap.StartingVehicleTypes) &&
+            ValidSlots(entry.startingVehicleSlots, OzPortfolioMap.StartingArmyTypes) &&
             entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid) &&
             entry.ValidCannonGuards() &&
             (entry.startingVehicles == null || entry.startingVehicles.Length == 0 ||
@@ -184,7 +186,7 @@ namespace OpenZ.Sim
         static bool ValidTech(int level) => level >= 0 && level <= 6;
 
         static bool ValidSlots(string[] slots, string[] allowed) => slots == null || slots.Length == 0 ||
-            slots.Length == 4 && slots.All(type => string.IsNullOrEmpty(type) || allowed.Contains(type));
+            OzPortfolioMap.HasArmySlots(slots) && slots.All(type => string.IsNullOrEmpty(type) || allowed.Contains(type));
 
         static void AtomicWrite(string path, byte[] bytes, bool replace = true)
         {

@@ -103,7 +103,8 @@ namespace OpenZ
 
         int Cut(SkinnedMeshRenderer skin, Vector3 centre)
         {
-            var baked = new Mesh { name = "EvilZod baked" }; skin.BakeMesh(baked, true);
+            // Bone matching, fragment radii and ground contacts all use world distances.
+            var baked = new Mesh { name = "EvilZod baked" }; skin.BakeMesh(baked, false);
             if (baked.vertexCount == 0) { EmptyBakes++; Debug.LogWarning("[OpenZ EvilZod] burst: the bake of " + skin.sharedMesh.name + " gave no points (readable " + skin.sharedMesh.isReadable + "; a built player needs Read/Write on Hero_EvilZod.fbx): no pieces"); Destroy(baked); return 0; }
             Vector3[] vs = baked.vertices, ns = baked.normals; Vector2[] uv = baked.uv; Vector4[] ts = baked.tangents;
             var bones = skin.bones; int nv = vs.Length;

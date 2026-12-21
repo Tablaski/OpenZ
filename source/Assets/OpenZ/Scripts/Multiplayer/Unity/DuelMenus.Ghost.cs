@@ -146,10 +146,10 @@ namespace OpenZ.Multiplayer
             float room = scoreTop.x - ghostLayer.rect.xMin - gap - left;
             float y = ghostLayer.rect.yMax - scoreTop.y;
             float scoreHeight = scoreTop.y - scoreBottom.y;
-            const float minWidth = 224;
+            float minWidth = replayPvPAnchor ? 332 : 224;
             bool besideScore = room >= minWidth;
             float width = besideScore ? Mathf.Min(room, maxWidth) : Mathf.Min(maxWidth, ghostLayer.rect.width - left * 2);
-            float height = replayPvPAnchor ? ghostSeatButtons.Count > 4 ? 132 : 119 : Mathf.Clamp(scoreHeight, 92, 122);
+            float height = replayPvPAnchor ? 82 : Mathf.Clamp(scoreHeight, 92, 122);
             var pos = new Vector2(left, y + (besideScore ? 0 : scoreHeight + 8));
             if (ghostBand.anchoredPosition != new Vector2(pos.x, -pos.y) || ghostBandWidth != width || ghostBandHeight != height)
                 ghostBand.TL(pos.x, pos.y, width, height);
@@ -159,12 +159,12 @@ namespace OpenZ.Multiplayer
 
             if (replayPvPAnchor)
             {
-                ghostFreeButton.TL(width - 91, 37, 77, 29);
-                ghostStatus.rectTransform.TL(106, 73, width - 120, 16);
-                const int columns = 4;
-                float replaySeatWidth = Mathf.Min(39, (width - 120) / columns);
+                ghostFreeButton.TL(width - 100, 38, 88, 32);
+                ghostStatus.rectTransform.TL(158, 8, width - 168, 24);
+                FitButtonLabel(ghostStatus);
+                float replaySeatWidth = Mathf.Min(52, (width - 201) / Mathf.Max(1,ghostSeatButtons.Count));
                 for (int i = 0; i < ghostSeatButtons.Count; i++)
-                    ghostSeatButtons[i].TL(106 + i % columns * replaySeatWidth, 92 + i / columns * 19, replaySeatWidth - 4, 17);
+                    ghostSeatButtons[i].TL(96 + i * replaySeatWidth, 38, replaySeatWidth - 3, 32);
                 return;
             }
 

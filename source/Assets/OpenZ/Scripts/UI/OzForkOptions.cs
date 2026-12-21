@@ -20,6 +20,7 @@ namespace OpenZ
         public const string DuelInterpolationDelayLabel = "Interpolation delay";
         public const string DuelBinaryEventsLabel = "Binary events";
         public const string DuelCompressionLabel = "State compression";
+        internal const string DebugTabWarning = "Double-tapping Tab opens a bug report when Debug is active.";
         public static bool BindingChat { get; private set; }
         static int bindingFrame = -1, closedFrame = -1;
         public static Key ChatKey => (Key)PlayerPrefs.GetInt("oz_duel_chat_key", (int)Key.Enter);
@@ -33,8 +34,11 @@ namespace OpenZ
             foreach (var key in Keyboard.current.allKeys)
                 if (key.wasPressedThisFrame)
                 {
-                    if (key.keyCode != Key.Escape)
-                    { PlayerPrefs.SetInt("oz_duel_chat_key", (int)key.keyCode); PlayerPrefs.Save(); }
+                    var selected = key.keyCode;
+                    void Save() { PlayerPrefs.SetInt("oz_duel_chat_key", (int)selected); PlayerPrefs.Save(); }
+                    if (selected == Key.Tab && selected != ChatKey)
+                        OzConfirm.Ask("ASSIGN TAB TO CHAT?", DebugTabWarning, Save, id => OzSfx.Ui(id));
+                    else if (selected != Key.Escape) Save();
                     BindingChat = false; closedFrame = Time.frameCount; break;
                 }
             return true;
@@ -51,12 +55,13 @@ namespace OpenZ
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
             label == OzLoadingMusic.Label || label == OzMusicMode.Label || label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
-            label == OzBattleOptions.DamageLabel || label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
+            label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
             label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AiInitialRushLabel ||
             label == OzBattleOptions.AiMissionContinuityLabel ||
+            label == OzBattleOptions.AnalysisTab || label == OzBattleOptions.ReplayFpsLabel ||
             label == OzBattleOptions.AutoDebugLabel || label == OzBattleOptions.AnalysisLabel ||
-            label == OzBattleOptions.DebugReplayLabel || label == OzBattleOptions.PlayerBalancingLabel ||
+            label == OzBattleOptions.MapBalancingLabel ||
             label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
             label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
             label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||

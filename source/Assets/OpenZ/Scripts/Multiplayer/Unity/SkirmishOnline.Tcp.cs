@@ -18,6 +18,9 @@ namespace OpenZ.Multiplayer
         readonly HashSet<IPAddress> tcpBans;
         readonly string tcpAddress, tcpToken;
         bool tcpLocked;
+        readonly TcpLan[] tcpLans;
+        readonly UdpClient[] announcers;
+        double nextAnnouncement;
         int nextTcpId = 2;
 
         internal bool IsTcp => tcpGate != null;
@@ -25,7 +28,7 @@ namespace OpenZ.Multiplayer
         internal bool TcpRemovedByHost => IsTcp && !IsHost && Remotes[0].Tcp.RemovedByHost;
 
         SkirmishOnline(int id, string secret, string fingerprint, string name, int port,
-            CancellationToken cancel, string address = null, string token = null, bool loopbackOnly = false)
+            CancellationToken cancel, string address = null, string token = null, bool loopbackOnly = false, TcpLan[] lans = null)
         {
             Id = id;
             epoch = 1;
@@ -38,6 +41,11 @@ namespace OpenZ.Multiplayer
             if (IsHost)
             {
                 tcpBans = new HashSet<IPAddress>();
+                if (!loopbackOnly && lans != null && lans.Length > 0)
+                {
+                    tcpLans = lans;
+                    announcers = new UdpClient[lans.Length];
+                }
                 tcpListener = new TcpListener(loopbackOnly ? IPAddress.Loopback : IPAddress.Any, port);
                 tcpListener.Start(MaxTcpGuests);
             }
@@ -45,9 +53,9 @@ namespace OpenZ.Multiplayer
         }
 
         internal static SkirmishOnline HostTcp(int port, string secret, string fingerprint, string name, CancellationToken cancel,
-            bool loopbackOnly = false)
+            bool loopbackOnly = false, TcpLan[] lans = null)
         {
-            var room = new SkirmishOnline(1, secret, fingerprint, name, port, cancel, loopbackOnly: loopbackOnly);
+            var room = new SkirmishOnline(1, secret, fingerprint, name, port, cancel, loopbackOnly: loopbackOnly, lans: lans);
             _ = room.ListenTcp();
             return room;
         }
@@ -134,6 +142,16 @@ namespace OpenZ.Multiplayer
         {
             lock (tcpGate)
             {
+                if (tcpLans != null && !closed && !tcpLocked && links.Count < MaxTcpGuests && now >= nextAnnouncement)
+                {
+                    nextAnnouncement = now + 1;
+                    int port = ListeningTcpPort;
+                    for (int i = 0; i < tcpLans.Length; i++)
+                    {
+                        try { announcers[i] = tcpLans[i].Announce(port, announcers[i]); }
+                        catch (SocketException) { announcers[i] = null; }
+                    }
+                }
                 bool changed = false, resync = false;
                 foreach (var link in Remotes)
                 {
@@ -175,9 +193,11 @@ namespace OpenZ.Multiplayer
 
         void DisposeTcp()
         {
-            tcpListener?.Stop();
             lock (tcpGate)
             {
+                if (announcers != null)
+                    foreach (var sender in announcers) sender?.Dispose();
+                tcpListener?.Stop();
                 foreach (var link in Remotes) link.Dispose();
                 links.Clear();
                 if (IsHost) PublishTcpLinks();

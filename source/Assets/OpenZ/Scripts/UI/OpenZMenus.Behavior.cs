@@ -56,15 +56,15 @@ namespace OpenZ
     {
         static readonly (int mode, float width)[] Choices =
         {
-            (OzTerritoryBorders.None, 34f),
-            (OzTerritoryBorders.Dotted, 86f),
-            (OzTerritoryBorders.VkDots, 60f),
-            (OzTerritoryBorders.Stroke, 56f),
+            (OzTerritoryBorders.None, 36f),
+            (OzTerritoryBorders.Dotted, 83f),
+            (OzTerritoryBorders.VkDots, 66f),
+            (OzTerritoryBorders.Stroke, 60f),
         };
 
         internal static HudButton Build(RectTransform panel, float width, Action<HudButton, Action> bind)
         {
-            const float gap = 4f, rightPadding = 12f;
+            const float gap = 5f, rightPadding = 12f, verticalInset = 2f;
             float start = width - rightPadding + gap;
             foreach (var choice in Choices) start -= choice.width + gap;
 
@@ -72,7 +72,7 @@ namespace OpenZ
             row.Tooltip = OzTerritoryBorders.Tip;
             row.Priority = 100;
             Hud.Label(row.Content, "Label", OzTerritoryBorders.Label, OzLayout.OptRowText, OzUi.Ink, 0.03f, OzStyle.Plain)
-                .At(16, OzLayout.OptToggleH * 0.5f, OzH.L, true, start - 24f);
+                .FillParent(OzH.L, 16f, 0f, width - start + 8f, 0f, width);
             OzForkOptions.Highlight(row, OzTerritoryBorders.Label);
 
             var buttons = new HudButton[Choices.Length];
@@ -81,13 +81,14 @@ namespace OpenZ
             {
                 var (mode, buttonWidth) = Choices[i];
                 string label = OzTerritoryBorders.NameOf(mode);
-                var button = HudButton.Make(row.Rt, "TerritoryBorder" + mode, label, new Vector2(buttonWidth, OzLayout.OptToggleH - 10f),
+                var button = HudButton.Make(row.Rt, "TerritoryBorder" + mode, label,
+                    new Vector2(buttonWidth, OzLayout.OptToggleH - 2f * verticalInset),
                     HudButtonKind.Small, 11f, 0.04f, flat: true);
-                button.Label.FillParent(OzH.C, 4f, 2f, 4f, 2f, buttonWidth);
+                button.Label.FillParent(OzH.C, 5f, 0f, 5f, 0f, buttonWidth);
                 button.Rt.anchorMin = Vector2.zero;
                 button.Rt.anchorMax = Vector2.up;
-                button.Rt.offsetMin = new Vector2(x, 5f);
-                button.Rt.offsetMax = new Vector2(x + buttonWidth, -5f);
+                button.Rt.offsetMin = new Vector2(x, verticalInset);
+                button.Rt.offsetMax = new Vector2(x + buttonWidth, -verticalInset);
                 button.Priority = 101;
                 button.SelectedColor = OzForkOptions.Accent;
                 button.SelectedLabelColor = OzForkOptions.Accent;

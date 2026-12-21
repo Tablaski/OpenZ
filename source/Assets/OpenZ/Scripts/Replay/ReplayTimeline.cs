@@ -42,8 +42,12 @@ namespace OpenZ.Replay
                 ReplayArchive.MaxPayload / (2 * sizeof(int)));
             var block = Archive.Blocks[index];
             if (delta.Full != (block.Kind != ReplayBlockKind.Delta) || delta.Sequence != index + 1L ||
-                delta.Baseline != index || !delta.Changed.TryGetValue(0, out var clock) || clock.Length < 25)
+                delta.Baseline != index)
                 throw new InvalidDataException("Invalid replay state sequence.");
+            // A menu pause can advance presentation time without changing the simulation clock.
+            if ((delta.Changed.TryGetValue(0, out var clock) ? clock.Length < 25 : delta.Full) ||
+                delta.Removed.Contains(0))
+                throw new InvalidDataException("Invalid replay clock record.");
             stream.Position += length;
             int eventStart = (int)stream.Position;
             int eventLength = sizeof(ushort) + reader.ReadUInt16() * DuelEventCodec.RecordBytes;

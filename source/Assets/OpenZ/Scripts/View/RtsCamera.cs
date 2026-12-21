@@ -170,7 +170,17 @@ namespace OpenZ
             bool debugCamera = OpenZ.Replay.DebugSession.ControlsInput(ZGame.I);
             if (replay)
             {
-                if (replay.Perspective != null || OpenZ.Multiplayer.DuelRuntime.I?.Menus.ReplayAllowsCameraInput != true) return;
+                var menus = OpenZ.Multiplayer.DuelRuntime.I?.Menus;
+                if (menus?.ReplayAllowsCameraInput != true) return;
+                if (replay.Following)
+                {
+                    var pointer = Mouse.current;
+                    if (pointer == null || !Application.isFocused ||
+                        UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() == true) return;
+                    if (!pointer.middleButton.isPressed && !OzRightDrag.Scrolling(pointer) &&
+                        pointer.scroll.ReadValue().sqrMagnitude < .0001f) return;
+                    menus.TakeReplayCamera();
+                }
             }
             else
             {
@@ -229,7 +239,7 @@ namespace OpenZ
                 bool rightScroll = OzRightDrag.Scrolling(mouse);                                                 // 1.4 RIGHT-DRAG SCROLL: a right press dragged past a few pixels moves the map as the middle drag does (View/OzRightDrag.cs); off (default): never
                 if (rightScroll && !mouse.middleButton.isPressed) MiddleDrag(mouse.delta.ReadValue());
                 if (startMouse.x < 0) startMouse = p; else if (!mouseMoved && (p - startMouse).sqrMagnitude > 16f) mouseMoved = true;
-                if ((replay || mouseMoved) && !flying && !OpenZHud.ArrangingNow && !mouse.middleButton.isPressed && !rightScroll && p.x >= 0 && p.y >= 0 && p.x <= Screen.width && p.y <= Screen.height)
+                if (mouseMoved && !flying && !OpenZHud.ArrangingNow && !mouse.middleButton.isPressed && !rightScroll && p.x >= 0 && p.y >= 0 && p.x <= Screen.width && p.y <= Screen.height)
                 {
                     if (p.x < edgePx) dir.x -= 1; else if (p.x > Screen.width - edgePx) dir.x += 1;
                     if (p.y < edgePx) dir.y -= 1; else if (p.y > Screen.height - edgePx) dir.y += 1;

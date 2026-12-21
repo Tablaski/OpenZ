@@ -27,10 +27,11 @@ namespace OpenZ.Replay
         public bool DisableFortMegaMortar { get; }
         public bool ReplaceFortTurrets { get; }
         public bool? OpenZFortDefense { get; }
+        public byte RecordingFps { get; }
 
         public ReplayHeader(Guid matchId, DateTime createdUtc, string mapId, string mapName, string mapHash,
             string stateSchema, string build, ReplayMode mode, byte seat, bool disableFortMegaMortar = false, bool replaceFortTurrets = false,
-            bool? openZFortDefense = null)
+            bool? openZFortDefense = null, byte recordingFps = 30)
         {
             MatchId = matchId;
             CreatedUtc = createdUtc;
@@ -44,6 +45,9 @@ namespace OpenZ.Replay
             DisableFortMegaMortar = disableFortMegaMortar;
             ReplaceFortTurrets = replaceFortTurrets;
             OpenZFortDefense = openZFortDefense;
+            if (recordingFps != 24 && recordingFps != 30 && recordingFps != 60)
+                throw new InvalidDataException("Invalid replay recording rate.");
+            RecordingFps = recordingFps;
         }
     }
 
@@ -243,6 +247,12 @@ namespace OpenZ.Replay
                     fields.Write(header.DisableFortMegaMortar);
                 if (header.ReplaceFortTurrets || header.OpenZFortDefense.HasValue) fields.Write(header.ReplaceFortTurrets);
                 if (header.OpenZFortDefense.HasValue) fields.Write(header.OpenZFortDefense.Value);
+                // Keep the original header byte-for-byte at the historical 30 FPS rate.
+                if (header.RecordingFps != 30)
+                {
+                    if (!header.OpenZFortDefense.HasValue) throw new InvalidDataException("Incomplete replay settings.");
+                    fields.Write(header.RecordingFps);
+                }
             }
             if (bytes.Length > MaxHeader) throw new InvalidDataException("Replay metadata is too large.");
             writer.Write(Magic);
@@ -268,7 +278,8 @@ namespace OpenZ.Replay
                 fields.ReadString(), fields.ReadString(), fields.ReadString(), (ReplayMode)fields.ReadByte(), fields.ReadByte(),
                 fields.BaseStream.Position < size && fields.ReadBoolean(),
                 fields.BaseStream.Position < size && fields.ReadBoolean(),
-                fields.BaseStream.Position < size ? fields.ReadBoolean() : (bool?)null);
+                fields.BaseStream.Position < size ? fields.ReadBoolean() : (bool?)null,
+                fields.BaseStream.Position < size ? fields.ReadByte() : (byte)30);
             if (id == Guid.Empty || header.MapId.Length == 0 || header.Mode > ReplayMode.Skirmish ||
                 header.Seat > 8 || fields.BaseStream.Position != size)
                 throw new InvalidDataException("Invalid replay metadata.");
@@ -332,6 +343,7 @@ namespace OpenZ.Replay
             using (var sha = SHA256.Create())
             {
                 ReplayArchive.WriteHeader(writer, header);
+                using var compressed = new MemoryStream();
                 foreach (var frame in pending.GetConsumingEnumerable())
                 {
                     if (frame.tick < 0 || frame.tick < last || frame.kind < ReplayBlockKind.Start ||
@@ -340,18 +352,18 @@ namespace OpenZ.Replay
                     byte[] raw = frame.encode();
                     if (raw.Length == 0 || raw.Length > ReplayArchive.MaxPayload)
                         throw new InvalidDataException("Replay frame is too large.");
-                    using var compressed = new MemoryStream();
+                    compressed.SetLength(0);
                     using (var codec = new DeflateStream(compressed, compression, true))
                         codec.Write(raw, 0, raw.Length);
                     if (compressed.Length > ReplayArchive.MaxPayload || count == ReplayArchive.MaxBlocks ||
                         writer.BaseStream.Position + compressed.Length + 128 > ReplayArchive.MaxArchiveSize)
                         throw new InvalidDataException("Replay storage limit reached.");
-                    WriteBlock(writer, sha, frame.kind, frame.tick, raw.Length, compressed.ToArray());
+                    WriteBlock(writer, sha, frame.kind, frame.tick, raw.Length, compressed.GetBuffer(), (int)compressed.Length);
                     count++;
                     last = frame.tick;
                 }
                 if (count != 0)
-                    WriteBlock(writer, sha, ReplayBlockKind.End, Math.Max(last, resultTick), 1, new[] { (byte)result });
+                    WriteBlock(writer, sha, ReplayBlockKind.End, Math.Max(last, resultTick), 1, new[] { (byte)result }, 1);
             }
             if (count == 0) File.Delete(partial);
             else
@@ -361,14 +373,14 @@ namespace OpenZ.Replay
             }
         }
 
-        static void WriteBlock(BinaryWriter writer, SHA256 sha, ReplayBlockKind kind, long tick, int rawLength, byte[] packed)
+        static void WriteBlock(BinaryWriter writer, SHA256 sha, ReplayBlockKind kind, long tick, int rawLength, byte[] packed, int length)
         {
             writer.Write((byte)kind);
             writer.Write(tick);
-            writer.Write(packed.Length);
+            writer.Write(length);
             writer.Write(rawLength);
-            writer.Write(sha.ComputeHash(packed));
-            writer.Write(packed);
+            writer.Write(sha.ComputeHash(packed, 0, length));
+            writer.Write(packed, 0, length);
         }
     }
 }

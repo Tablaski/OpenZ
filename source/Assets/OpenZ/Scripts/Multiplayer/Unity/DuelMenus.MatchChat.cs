@@ -81,7 +81,7 @@ namespace OpenZ.Multiplayer
             matchChatLog = Hud.Node("Chat history", content).gameObject.AddComponent<Text>();
             matchChatLog.rectTransform.Fill(4, 2, 4, 2);
             matchChatLog.font = HudFonts.Body;
-            matchChatLog.fontSize = ChatFontSize;
+            ConfigureChatLog(matchChatLog, 12);
             matchChatLog.color = OzUi.Ink;
             matchChatLog.supportRichText = false;
             matchChatLog.raycastTarget = false;
@@ -172,7 +172,7 @@ namespace OpenZ.Multiplayer
             matchChatPanel.sizeDelta = size;
             if (messageHistory != null) matchChatLog.text = messageHistory;
             viewport = matchChatScroll.viewport.rect.height;
-            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(viewport, matchChatLog.preferredHeight + 4));
+            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(viewport, matchChatLog.preferredHeight * .5f + 4));
             matchChatScroll.verticalNormalizedPosition = follow ? 0f : position;
         }
 

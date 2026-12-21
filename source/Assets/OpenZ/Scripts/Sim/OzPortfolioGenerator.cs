@@ -72,7 +72,7 @@ namespace OpenZ.Sim
 
         static OzPortfolioMap Generate(string seed, Settings settings, CancellationToken stop, bool fullyRandom,
             bool allowFlankOnly, DrawOptions draw, int preferredPlanet = -1, Front preferredFront = Front.Classic,
-            bool keepSearching = false)
+            bool keepSearching = false, Action<OzPortfolioMap> keepAlternative = null)
         {
             var draws = new RandomSeed(seed);
             var rejections = new Dictionary<string, int>();
@@ -81,6 +81,7 @@ namespace OpenZ.Sim
             // Keep their explicit settings and search more candidate foundations.
             int attemptLimit = draw != null ? draw.RequiresIslands || draw.Sectors == 2 ? 4608 : 3072 : fullyRandom ? 384 :
                 settings.size >= 2 && settings.sectors == 2 ? 1200 : settings.planet == 2 ? 576 : 256;
+            int bestPenalty = keepAlternative == null ? 1 : int.MaxValue;
             for (int attempt = 0; keepSearching || attempt < attemptLimit; attempt++)
             {
                 stop.ThrowIfCancellationRequested();
@@ -89,6 +90,14 @@ namespace OpenZ.Sim
                     // Give the scheduled biome time to satisfy the independent
                     // marsh, road and breach tests before trying a different one.
                     settings = DrawSettings(draws, draw, attempt < 1280 || draw.RequiresIslands ? preferredPlanet : -1);
+                    // Mixed crossings need two pairs of bridge mouths. Alternate roomy
+                    // banks with the normal draw when the player left dimensions open.
+                    if (keepAlternative != null && settings.bridges == 3 && attempt >= 64 && attempt % 8 == 0)
+                    {
+                        if (draw.Size < 0) settings.size = 2 + draws.Next(2);
+                        if (draw.Shape == 0) settings.shape = 1 + draws.Next(2);
+                        if (draw.Sectors < 0) settings.sectors = draws.Next(2);
+                    }
                     ConfigureFront(settings, draw, attempt < 224 ? preferredFront : (Front)draws.Next(5), draws);
                 }
                 else if (fullyRandom && attempt > 0 && attempt % 8 == 0)
@@ -96,7 +105,7 @@ namespace OpenZ.Sim
                         widerSearch: attempt >= 192);
                 var layout = new Layout(settings, new RandomSeed(seed + "/foundation/" + attempt / 8),
                     new RandomSeed(seed + "/layout/" + attempt), stop);
-                var grid = layout.Build(allowFlankOnly);
+                var grid = layout.Build(allowFlankOnly, bestPenalty);
                 if (grid == null)
                 {
                     if (keepSearching) continue;
@@ -105,13 +114,16 @@ namespace OpenZ.Sim
                     continue;
                 }
                 // A revised search can find a different layout for a previously saved seed.
-                string hash = Digest(draw == null ? seed : seed + "/landforms-v4");
+                // A deadline can pick a different attempt for the same batch. Give it its own library ID.
+                string identity = draw == null ? seed : seed + "/landforms-v5";
+                if (layout.Penalty > 0) identity += "/alternative/" + attempt;
+                string hash = Digest(identity);
                 string id = "PM" + hash.Substring(0, 20);
                 var words = MapNames[grid.planet];
                 int first = Convert.ToInt32(hash.Substring(20, 4), 16) % words.First.Length;
                 int second = Convert.ToInt32(hash.Substring(24, 4), 16) % words.Second.Length;
                 grid.file = id;
-                return new OzPortfolioMap
+                var candidate = new OzPortfolioMap
                 {
                     grid = grid, id = id, seed = seed, authoredPickups = true, generationStyle = layout.Style,
                     generationPlan = layout.Plan, generationFeature = layout.Feature,
@@ -121,6 +133,9 @@ namespace OpenZ.Sim
                     startingVehicleSlots = DuelMissionDefaults.OutsideUnits(),
                     title = words.First[first] + " " + words.Second[second]
                 };
+                if (layout.Penalty == 0) return candidate;
+                bestPenalty = layout.Penalty;
+                keepAlternative(candidate);
             }
             string mostCommon = rejections.OrderByDescending(entry => entry.Value).First().Key;
             throw new InvalidOperationException("No fair layout matched these settings. Most candidates failed " + mostCommon + ".");
@@ -257,8 +272,19 @@ namespace OpenZ.Sim
                 new ZMapData.Obj { kind = Categories[kind] + ":" + Types[kind][type], ot = kind, oid = type, x = x, y = y,
                     owner = owner, blevel = tech - 1, health_percent = 100 };
 
-            internal ZMapData Build(bool allowFlankOnly = false)
+            internal int Penalty { get; private set; }
+            int penaltyLimit;
+            // Only style preferences may be traded off. Never bypass topology, object,
+            // access, balance, rock or explicit setup checks to fill a reel.
+            bool Prefer(bool satisfied, int cost)
             {
+                if (!satisfied) Penalty += cost;
+                return Penalty < penaltyLimit;
+            }
+
+            internal ZMapData Build(bool allowFlankOnly = false, int bestPenalty = 1)
+            {
+                penaltyLimit = bestPenalty;
                 int spacing = settings.forts == 0 ? 1 + foundation.Next(4) : settings.forts;
                 SelectPlan();
                 PaintRim();
@@ -273,12 +299,12 @@ namespace OpenZ.Sim
                 if (!KeepConnectedTerrain()) return Reject("connected biome terrain");
                 if (!HasCityCanalOutlets()) return Reject("contained canal outlets");
                 if (volcanic) AddLavaCrust();
-                if (!HasBiomeCoverage()) return Reject("biome terrain coverage");
+                if (!HasBiomeCoverage() && bestPenalty == 1) return Reject("biome terrain coverage");
                 if (!HasClearFortExits()) return Reject("fort exit clearance");
                 if (!HasStandardRoadWidth()) return Reject("overlapping road lanes");
                 if (!CreateZones()) return Reject("territory or parallel-road clearance");
                 if (!AddStartingRadar()) return Reject("the starting radar and its frontage");
-                if (!CompleteRoads()) return Reject("road coverage");
+                if (!CompleteRoads() && bestPenalty == 1) return Reject("road coverage");
                 if (!HasStandardRoadWidth()) return Reject("overlapping road lanes");
                 if (!PopulateTerritories()) return Reject(populationFailure ?? "objective placement");
                 if (!TrimUnservedRoadEnds()) return Reject("roads serving a destination");
@@ -286,11 +312,11 @@ namespace OpenZ.Sim
                 if (!HasStraightRoads()) return Reject("short road offsets or incomplete lanes");
                 if (settings.portfolioDraw && settings.mainRoutes == MainRoutes.Crossroads && !HasRoadJunction())
                     return Reject("a usable junction on the selected routes");
-                if (!HasBiomeCoverage() || !HasIslandObjectives()) return Reject("playable island objectives");
+                if (!Prefer(HasBiomeCoverage(), 2) || !HasIslandObjectives()) return Reject("playable island objectives");
                 if (!CanReachObjectives()) return Reject("objective access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
                 if (!HasSafeFortArtillery()) return Reject("fort artillery setbacks");
-                if (!allowFlankOnly && !HasActiveCenter()) return Reject("an active centre");
+                if (!allowFlankOnly && (bestPenalty == 1 || centralFlag != null) && !HasActiveCenter()) return Reject("an active centre");
                 if (!PlaceTacticalRocks()) return Reject("rock density or breach routes");
                 if (settings.portfolioDraw) SupplyOpenFlanks();
                 if (!HasUsefulGuardGuns()) return Reject("clear access and fire lanes for neutral cannons");
@@ -299,14 +325,15 @@ namespace OpenZ.Sim
                 if (!HasBalancedDeployment()) return Reject("rotated footprints or object clearance");
                 if (!HasWorkingBridges()) return Reject("final crossing access");
                 if (!HasTerritoryValue()) return Reject(territoryFailure);
-                if (!HasServedFlanks()) return Reject("useful roads or objectives in peripheral ground");
-                if (!HasMeaningfulWetTerrain()) return Reject("a gameplay role for each water or lava region");
+                if (!Prefer(HasServedFlanks(), 3)) return Reject("useful roads or objectives in peripheral ground");
+                if (!Prefer(HasMeaningfulWetTerrain(), 1)) return Reject("a gameplay role for each water or lava region");
                 if (jungleCliffArt.Count != 0 && !TerrainChangesApproach(jungleCliffArt.Keys.ToHashSet()))
                     return Reject("an elevated route with a consequential flank detour");
-                if (!allowFlankOnly && !HasActiveCenter()) return Reject("an active centre");
+                if (!allowFlankOnly && !Prefer(HasActiveCenter(), 4)) return Reject("an active centre");
                 if (settings.portfolioDraw && !ValidateSpecialty()) return Reject("the selected map specialty");
                 AddSideRidges(allowFlankOnly);
-                if (settings.automaticRocks && breaches.Count + shoulders.Count < 2)
+                // One intact, tested barrier per side is preferable to a failed spin.
+                if (settings.automaticRocks && !Prefer(breaches.Count + shoulders.Count >= 2, 5))
                     return Reject("only one rock formation per camp");
                 return map;
             }

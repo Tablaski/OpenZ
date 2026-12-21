@@ -17,6 +17,7 @@ namespace OpenZ.Multiplayer.Editor
             if (File.Exists(Path.Combine(Application.dataPath, "StreamingAssets", "OpenZFindPlayers.json")))
                 throw new InvalidOperationException("Keep the Find Players client profile outside StreamingAssets so Unity does not package it.");
             ValidateScriptBindings();
+            OpenZ.Experimental.OzPortfolioKit.BakeCatalog();
             ValidateWire();
             var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
             var requiredScenes = new[] { "MainMenu", OzCity.BridgeGameScene, OzUnitEditor.SceneName }
@@ -73,6 +74,8 @@ namespace OpenZ.Multiplayer.Editor
             }
             finally { PlayerSettings.bundleVersion = previousVersion; }
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Duel player build failed: " + report.summary.result);
+            OpenZ.Experimental.OzPortfolioKit.CopyCatalog(Path.Combine(outputFolder,
+                Path.GetFileNameWithoutExtension(output)+"_Data","StreamingAssets"));
             string notices = Path.Combine(Application.dataPath, "../Packages/org.openz.datachannel/Third Party Notices.txt");
             File.Copy(notices, Path.Combine(Path.GetDirectoryName(output), "WebRTC Third Party Notices.txt"), true);
             string editorFolder = Path.Combine(outputFolder, "Unit Editor");

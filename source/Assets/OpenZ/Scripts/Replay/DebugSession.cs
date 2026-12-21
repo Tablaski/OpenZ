@@ -95,11 +95,6 @@ namespace OpenZ.Replay
                 DuelRuntime.I?.DebugArmChanged();
                 ClearModels();
             }
-            if (clip == null && capture != null)
-            {
-                bool recordReplay = armed && OzBattleOptions.DebugReplayRecording;
-                if (capture.SetReplayRecording(recordReplay) && !recordReplay) ClearModels();
-            }
             if (!cameraView)
             {
                 cameraView = FindFirstObjectByType<RtsCamera>();
@@ -175,25 +170,6 @@ namespace OpenZ.Replay
         internal void ObserveShot(ReplayShot shot)
         {
             if (clip == null) capture?.ObserveShot(shot);
-        }
-
-        internal void ToggleArmed()
-        {
-            if (!game || world == null || clip != null || pending || world.GameOver) return;
-            SetArmed(!armed);
-        }
-
-        void SetArmed(bool value)
-        {
-            armed = value;
-            pressedAt = double.NegativeInfinity;
-            if (armed) capture ??= BeginCapture(game);
-            else
-            {
-                if (!analysis) FinishRecording();
-                ClearModels();
-            }
-            DuelRuntime.I?.DebugArmChanged();
         }
 
         void PauseSolo()
@@ -563,7 +539,7 @@ namespace OpenZ.Replay
                 retryEvilZod = solo && world.EvilRetryId >= 0,
                 classicMissileLauncher = world.ClassicMissileLauncher, heavy1996 = world.UseHeavy1996,
                 nerfedHowitzers = world.DuelNerfedHowitzers, friendlyFire = world.SkirmishFriendlyFire,
-                allForOne = world.SkirmishAllForOne, tankDamageEffects = OzBattleOptions.Damage(world), disableFortMegaMortar = world.DisableFortMegaMortar,
+                allForOne = world.SkirmishAllForOne, tankDamageEffects = false, disableFortMegaMortar = world.DisableFortMegaMortar,
                 howitzerUnprecision = world.HowitzerUnprecision is HowitzerSpread spread ? DuelRules.HowitzerSpreadName(spread) : null,
                 fortDefense = world.OpenZFortDefense is bool openZ ? DuelRules.FortDefenseName(openZ) : null,
                 replaceFortTurrets = world.ReplaceFortTurrets,

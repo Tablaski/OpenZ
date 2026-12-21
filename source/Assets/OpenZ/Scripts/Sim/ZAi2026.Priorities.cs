@@ -22,6 +22,8 @@ namespace OpenZ.Sim
             ReviewCommittedFormationAttacks();
             PlanStrategicBridgeCut();
             if (standingFortReserve) OrderFortReserve();
+            if (world.UseAi2026GrenadeTactics && !EmergencyAtHome && observedCrates.Count > 0)
+                RecoverStalledPickups();
             ReviewInterceptableObjectiveRoutes();
             if (GradedContinuity) ReviewTimeCriticalCaptures();
 

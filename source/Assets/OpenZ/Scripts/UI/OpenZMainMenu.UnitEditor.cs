@@ -41,7 +41,6 @@ namespace OpenZ
             view = View.Loading; viewAt = OzMotion.Now; ueLoading = true;
             if (hotOver?.btn != null) { hotOver.btn.Hovered = false; hotOver.btn.Refresh(); }
             BuildUnitEditorLoading();
-            OzLoadingMusic.PlayOn(loadingRoot.gameObject, throughFirstSceneFrame: true);
             if (previews != null) foreach (var p in previews) p?.Pause();
             loadStartAt = OzMotion.Now; loadShown = 0f; BeginLoadBar("UE");                                // 1.5 loading_bar_real_r8
             loadOp = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);

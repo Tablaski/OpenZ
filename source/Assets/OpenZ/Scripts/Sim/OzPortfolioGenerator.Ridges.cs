@@ -23,17 +23,14 @@ namespace OpenZ.Sim
                 {
                     int saved = map.objects.Count;
                     var reservation = (bool[])reserved.Clone();
-                    var profile = rockProfile;
                     int length = attempt == 0 ? 110 + random.Next(75) : 74 + random.Next(40);
                     if (TryPlaceWall(breaches, 36, length) && !ValidRidgeLayout(allowFlankOnly))
                     {
                         breaches.RemoveAt(1);
                         map.objects.RemoveRange(saved, map.objects.Count - saved);
                         reservation.CopyTo(reserved, 0);
-                        rockProfile = profile;
                     }
                 }
-                DivideRidges(allowFlankOnly);
                 int target = 3 + random.Next(4);
                 int budget = 36;
                 for (int k = 0; k < breaches.Count && budget > 0; k++)
@@ -89,95 +86,6 @@ namespace OpenZ.Sim
                             map.objects.RemoveRange(saved, map.objects.Count - saved);
                         }
                         if (!added) break;
-                    }
-                }
-            }
-
-            // Cut dry, stepped channels into a broad formation. The remaining
-            // core must still pass the original single-breach test on its own.
-            // Detached shoulders must define a reachable two-wide lane.
-            void DivideRidges(bool allowFlankOnly)
-            {
-                int dry = map.classes.Count(c => c <= (int)ZClass.Road);
-                int floor = rockCount switch
-                {
-                    2 => RockDensityFloor,
-                    3 => RockDensityTarget,
-                    _ => RockDensityTarget * 6 / 5
-                };
-                int spare = breaches.Sum(p => p.Cells.Count) - (dry * floor + 19999) / 20000;
-                var blocked = OpeningObstacles();
-                for (int k = 0; k < breaches.Count && spare >= 12; k++)
-                {
-                    var (wall, prize) = breaches[k];
-                    if (wall.Count < 85) continue;
-                    var options = new List<(HashSet<int> Main, List<HashSet<int>> Wings, HashSet<int> Cut, int Score)>();
-                    int minX = wall.Min(i => i % w), maxX = wall.Max(i => i % w);
-                    int minY = wall.Min(i => i / w), maxY = wall.Max(i => i / w);
-                    for (int j = 0; j < 56; j++)
-                    {
-                        bool horizontal = (maxX - minX > maxY - minY) != (j % 4 == 0);
-                        int left = horizontal ? minX : minY, right = horizontal ? maxX : maxY;
-                        int centre = horizontal ? (minY + maxY) / 2 : (minX + maxX) / 2;
-                        int phase = random.Next(8), slope = random.Next(5) - 2;
-                        int a = left + 3 + random.Next(Math.Max(1, (right - left) / 3));
-                        int b = right - 4 - random.Next(Math.Max(1, (right - left) / 3));
-                        var remaining = new HashSet<int>();
-                        foreach (int i in wall)
-                        {
-                            int along = horizontal ? i % w : i / w;
-                            int depth = (horizontal ? i / w : i % w) - centre;
-                            int step = (int)Math.Round(Math.Sin((depth + phase) * .32)) + depth * slope / 6;
-                            int x = along - step;
-                            if ((j % 5 != 0 && x >= a && x <= a + 1) ||
-                                (j % 5 != 1 && x >= b && x <= b + 1)) continue;
-                            remaining.Add(i);
-                        }
-                        var body = SupportedBody(remaining, w);
-                        var main = LargestConnectedPocket(body);
-                        if (main.Count < 44 || main.Count * 5 < wall.Count) continue;
-                        body.ExceptWith(main);
-                        var wings = new List<HashSet<int>>();
-                        var cut = new HashSet<int>(wall);
-                        cut.ExceptWith(main);
-                        while (body.Count >= 12)
-                        {
-                            var wing = LargestConnectedPocket(body);
-                            if (wing.Count < 12) break;
-                            wings.Add(wing);
-                            cut.ExceptWith(wing);
-                            body.ExceptWith(wing);
-                        }
-                        if (wings.Count == 0 || cut.Count > spare || cut.Count * 3 > wall.Count) continue;
-                        int score = wings.Count * 180 + Math.Min(120, wings.Sum(t => t.Count)) - cut.Count;
-                        options.Add((main, wings, cut, score));
-                    }
-                    foreach (var (main, wings, cut, _) in options.OrderByDescending(c => c.Score).Take(12))
-                    {
-                        var closed = (bool[])blocked.Clone();
-                        foreach (int i in cut) closed[i] = closed[Mirror(i)] = false;
-                        var drive = RushField(closed, false);
-                        if (wings.Any(wing => !HasRockPass(wing, main, drive) || !DelaysFlank(wing, closed, drive)) ||
-                            shoulders.Any(p => !HasRockPass(p.Wing, p.Main, drive) || !DelaysFlank(p.Wing, closed, drive))) continue;
-                        var walk = RushField(closed, true);
-                        if (!OpensShortcut(main, prize, closed, drive, walk) ||
-                            !TryBreachSupply(main, closed, prize, allowPlacement: false)) continue;
-                        if (breaches.Where((_, j) => j != k).Any(p =>
-                            !OpensShortcut(p.Cells, p.Prize, closed, drive, walk) ||
-                            !TryBreachSupply(p.Cells, closed, p.Prize, allowPlacement: false))) continue;
-                        var original = map.objects;
-                        map.objects = original.Where(o => o.kind != "map_item:rock" ||
-                            !cut.Contains(Index(o.x, o.y + 2)) && !cut.Contains(Mirror(Index(o.x, o.y + 2)))).ToList();
-                        if (!ValidRidgeLayout(allowFlankOnly))
-                        {
-                            map.objects = original;
-                            continue;
-                        }
-                        blocked = closed;
-                        spare -= cut.Count;
-                        breaches[k] = (main, prize);
-                        foreach (var wing in wings) shoulders.Add((wing, main));
-                        break;
                     }
                 }
             }

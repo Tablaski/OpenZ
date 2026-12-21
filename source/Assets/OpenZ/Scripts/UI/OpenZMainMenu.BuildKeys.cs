@@ -70,6 +70,13 @@ namespace OpenZ
         {
             page = Hud.Node("Build Keys", panel);
             page.Fill();
+            bool compact = panelWidth < OzControlsTable.FullW;
+            Hud.Label(page,"Title","CONTROLS",compact ? 16 : 20,OzUi.Ink,.16f)
+                .At(compact ? OzLayout.OptX : 32,compact ? 12 : 22,OzH.L,false,152);
+            Hud.Label(page,"Instructions","Click a command, then press a key. Backspace clears it. Esc cancels. Changes are saved immediately.",
+                compact ? 12 : 15,OzUi.Ink,0,OzStyle.Plain).Body(compact ? OzLayout.OptX : 32,compact ? 51 : 55,
+                    panelWidth - 2*(compact ? OzLayout.OptX : 32));
+            Hud.Img(page,"Header rule",OzUi.A(OzUi.Khaki,.18f)).rectTransform.TL(OzLayout.OptX,85,panelWidth-2*OzLayout.OptX,1);
             float width = (panelWidth - 3 * OzLayout.OptX) / 2;
             var entries = OzBuildKeys.Units.Concat(OzBuildKeys.Actions).ToArray();
             for (int i = 0; i < entries.Length; i++)
@@ -90,7 +97,7 @@ namespace OpenZ
             });
             gesture.Label.Set("Toggle hold left click to restart");
             OzForkOptions.Highlight(gesture, OzBuildKeys.Label);
-            help = Hud.Label(page, "Help", "", 12, OzUi.Muted, .02f).Body(OzLayout.OptX, 488, panelWidth - 2 * OzLayout.OptX);
+            help = Hud.Label(page, "Help", "", compact ? 13 : 16, OzUi.Ink, .02f).Body(OzLayout.OptX, 488, panelWidth - 2 * OzLayout.OptX);
             Refresh();
         }
 
@@ -126,6 +133,7 @@ namespace OpenZ
             var openZ = OzBindings.Defs.Where(def => def.action != OzAction.RestartProduction &&
                 !def.ctrl && OzBindings.KeyOf(def.action) == key).Select(def => def.label).ToList();
             if (key == OzForkOptions.ChatKey) openZ.Add("Multiplayer chat");
+            if (key == Key.Tab) openZ.Add("Debug (double Tab)");
             void Save() { OzBuildKeys.Set(action, key); Refresh(); }
             if (key != Key.None && (build.Length > 0 || openZ.Count > 0))
                 OzConfirm.Ask("ASSIGN THIS KEY?",

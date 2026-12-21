@@ -20,9 +20,7 @@ namespace OpenZ.Multiplayer
         Texture2D findDisk, findRing;
         const float PvPButtonWidth = 66, PvPButtonHeight = 30, PvPEdge = 16;
         RectTransform findPvPAnchor, findPvPButton, replayPvPAnchor, findPvPToast, findPvPHelp;
-        RectTransform findPanelLayer, findPanel, findPanelRail, findUpperBar, findLowerBar, findViewportHud, findViewportResults;
-        Camera findViewportCamera;
-        Rect findPriorCameraRect;
+        RectTransform findPanelLayer, findPanel, findPanelRail, findViewportResults;
         OpenZHud findPvPBlockerOwner;
         readonly List<RectTransform> findPvPObstacles = new List<RectTransform>(24);
         Vector2 findPvPPosition = new Vector2(17, 14);
@@ -207,11 +205,12 @@ namespace OpenZ.Multiplayer
                 var sent = ticks > 0 && ticks <= System.DateTime.MaxValue.Ticks
                     ? new System.DateTime(ticks, System.DateTimeKind.Utc).ToLocalTime() : System.DateTime.Now;
                 string line = DuelRuntime.ChatStamp(sent) + (sender + " : " + message.text).Replace('<', '‹').Replace('>', '›');
-                var entry = Hud.Label(log, "Message", line, 17, OzUi.Ink).Body(12, messageTop, 555);
+                var entry = Hud.Label(log, "Message", line, 26, OzUi.Ink).Body(12, messageTop, 1110);
+                entry.rectTransform.localScale = new Vector3(.5f, .5f, 1);
                 float messageHeight = Mathf.Ceil(entry.preferredHeight);
                 entry.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, messageHeight);
                 if (all) MakeChatLink(entry, message.Peer(findId), hint);
-                messageTop += messageHeight + 8;
+                messageTop += messageHeight * .5f + 4;
             }
             log.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(logHeight, messageTop));
             log.anchoredPosition = new Vector2(0, Mathf.Max(0, messageTop - logHeight));
@@ -459,21 +458,12 @@ namespace OpenZ.Multiplayer
         void BuildPvPStatus()
         {
             bool local = findPausedGame, replay = FindReplayStatus;
-            bool rail = local || replay;
             findPanelLayer = Hud.Node("PvP status panel", canvas.transform);
             findPanelLayer.Fill();
             var backdrop = Hud.Img(findPanelLayer, "PvP input blocker", Color.clear);
             backdrop.rectTransform.Fill(); backdrop.raycastTarget = !replay;
-            findPanelRail = findUpperBar = findLowerBar = null;
-            if (rail || FindResults)
-            {
-                findPanelRail = Hud.Img(findPanelLayer, "PvP side column", OzUi.GM950).rectTransform;
-            }
-            if (rail)
-            {
-                findUpperBar = Hud.Img(findPanelLayer, "Viewport upper margin", OzUi.GM950).rectTransform;
-                findLowerBar = Hud.Img(findPanelLayer, "Viewport lower margin", OzUi.GM950).rectTransform;
-            }
+            findPanelRail = FindResults && !local && !replay
+                ? Hud.Img(findPanelLayer, "PvP side column", OzUi.GM950).rectTransform : null;
             float height = FindTracksAlerts ? 447 : 316;
             var panel = findPanel = Panel("PvP", 0, 0, 340, height);
             panel.SetParent(findPanelLayer, false);
@@ -530,51 +520,28 @@ namespace OpenZ.Multiplayer
             var size = findPanelLayer.rect.size;
             if (size.x <= 0 || size.y <= 0) return;
 
-            bool results = findPanelRail && !findUpperBar;
+            bool results = findPanelRail;
             float panelWidth = findPanel.rect.width, panelHeight = findPanel.rect.height;
             float maxWidth = Mathf.Min(panelWidth, size.x * (results ? .16f : .27f));
             float panelScale = Mathf.Min(maxWidth / panelWidth, (size.y - 2 * PvPEdge) / panelHeight);
             findPanel.localScale = Vector3.one * panelScale;
-            findPanel.anchoredPosition = new Vector2(results ? PvPEdge : size.x - PvPEdge - panelWidth * panelScale,
-                -(results ? findPvPPosition.y + PvPButtonHeight + 8 : PvPEdge + 36));
+            bool left = results || findPvPPosition.x + PvPButtonWidth * .5f < size.x * .5f;
+            float top = findPvPPosition.y + PvPButtonHeight + 8;
+            float height = panelHeight * panelScale;
+            if (top + height > size.y - PvPEdge)
+                top = Mathf.Max(PvPEdge, findPvPPosition.y - 8 - height);
+            findPanel.anchoredPosition = new Vector2(left ? PvPEdge : size.x - PvPEdge - panelWidth * panelScale,
+                -top);
             if (!findPanelRail) return;
 
             float rail = maxWidth + 2 * PvPEdge;
             float fit = Mathf.Clamp01((size.x - rail) / size.x);
-            if (results)
+            findPanelRail.TL(0, 0, rail, size.y);
+            if (FindResults)
             {
-                findPanelRail.TL(0, 0, rail, size.y);
-                if (FindResults)
-                {
-                    findViewportResults = OpenZHud.I.EndScreen.PvPContent;
-                    FitPvPViewport(findViewportResults, fit, rail);
-                }
-                return;
+                findViewportResults = OpenZHud.I.EndScreen.PvPContent;
+                FitPvPViewport(findViewportResults, fit, rail);
             }
-            float margin = size.y * (1 - fit) * .5f;
-            findPanelRail.TL(size.x - rail, 0, rail, size.y);
-            findUpperBar.TL(0, 0, size.x - rail, margin);
-            findLowerBar.TL(0, size.y - margin, size.x - rail, margin);
-            var camera = Camera.main;
-            if (camera != findViewportCamera)
-            {
-                if (findViewportCamera) findViewportCamera.rect = findPriorCameraRect;
-                findViewportCamera = camera;
-                if (camera) findPriorCameraRect = camera.rect;
-            }
-            if (camera)
-            {
-                var previous = findPriorCameraRect;
-                var target = new Rect(previous.x, previous.y + previous.height * (1 - fit) * .5f,
-                    previous.width * fit, previous.height * fit);
-                if (camera.rect != target) camera.rect = target;
-            }
-            if (OpenZHud.I && OpenZHud.I.Root)
-            {
-                findViewportHud = OpenZHud.I.Root;
-                FitPvPViewport(findViewportHud, fit);
-            }
-            if (FindReplayStatus) FitPvPViewport(overlayRoot, fit);
         }
 
         static void FitPvPViewport(RectTransform target, float scale, float left = 0)
@@ -589,19 +556,12 @@ namespace OpenZ.Multiplayer
 
         void RestorePvPViewport()
         {
-            if (findViewportCamera) findViewportCamera.rect = findPriorCameraRect;
-            findViewportCamera = null;
             if (findViewportResults)
             {
                 findViewportResults.Fill();
                 findViewportResults.localScale = Vector3.one;
             }
             findViewportResults = null;
-            if (!findViewportHud) return;
-            findViewportHud.Fill();
-            findViewportHud.pivot = Vector2.zero;
-            findViewportHud.localScale = Vector3.one;
-            findViewportHud = null;
         }
 
         void FindStatusChoice(Transform parent, string title, float x, float y, float width, bool available)

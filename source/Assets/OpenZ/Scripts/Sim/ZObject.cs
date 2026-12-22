@@ -905,7 +905,6 @@ namespace OpenZ.Sim
             if (AttackObject != t)
             {
                 AttackObject = t;
-                World.AdaptiveMusic.Acquire(this, t);
                 if (t.CanSnipe) SignalLidShouldOpen();
             }
         }
@@ -1200,9 +1199,11 @@ namespace OpenZ.Sim
             bool was = Destroyed;
             int previous = Health;
             Health = Math.Max(0, Math.Min(MaxHealth, h));
-            if (Health < previous && (World.MoveSpeed1996 || UnderFireUnit || IsUnit))
+            if (Health < previous && (World.MoveSpeed1996 || UnderFireUnit || IsUnit || IsFort))
             {
-                var attacker = attackerTeam ?? World.GetAny(attackerId)?.Owner ?? Team.Neutral;
+                var source = World.GetAny(attackerId);
+                var attacker = attackerTeam ?? source?.Owner ?? Team.Neutral;
+                if (IsUnit || IsFort) World.AdaptiveMusic.Contact(World, source, attackerId, attacker, this, damage: true);
                 if (IsUnit && attacker != Team.Neutral && !World.AreAllied(Owner, attacker))
                 {
                     LastEnemyDamageSource = attackerId;
@@ -1222,7 +1223,6 @@ namespace OpenZ.Sim
         {
             if (Health <= 0) return Health;
             int before = Health;
-            if (amount > 0) World.AdaptiveMusic.Damage(this);
             SetHealth(Health - amount, attackerId, attackerTeam);
             CripplingHit(before - Health, attackerId);
             if (Kind == ZKind.Building) RecalcBuildTime();                                                 // every hit (:361-381)
@@ -1232,7 +1232,11 @@ namespace OpenZ.Sim
         {
             if (World.UnitTesting != null && World.UnitTesting.DriverDamage(this, amount, attackerId)) return 1;
             if (Drivers.Count == 0 || Drivers[0] <= 0) return 0;
-            if (amount > 0) World.AdaptiveMusic.Damage(this);
+            if (amount > 0)
+            {
+                var source = World.GetAny(attackerId);
+                if (source != null) World.AdaptiveMusic.Contact(World, source, attackerId, source.Owner, this, damage: true);
+            }
             Drivers[0] -= amount;
             if (Drivers[0] <= 0) { SnipedFrom = Owner; Drivers.Clear(); ResetDamageInfo(); Owner = Team.Neutral; UnmannedStop(false, true); }   // DV79 unmanned stop: it stops in this very step; its target stays for this tick's server pass, which books what it hit itself and then drops it (ZObject.Unmanned.cs; Zod: at the server level, zobject.cpp:354-355)
             return 1;

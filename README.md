@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.6.49** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.6, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.6.50** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.6, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 
@@ -17,7 +17,7 @@ OpenZ-VK is a place to play with friends, explore optional rules and work with t
 - **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. AI 2026 offers four difficulties. Play The Wall in the campaign or local Skirmish and adapt to icy terrain and cold water.
 - **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and production rules. Map Balancing defaults to off in local Skirmish and Solo with AI 1996, and on in Multiplayer and Solo with AI 2026. It adjusts starting forces and neutral equipment independently of Player Balancing. Saved choices take priority. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
 - **AI Maps:** explore converted battlefields across five planets, including low-cost AI reproductions of original Z, expansion and multiplayer maps. Campaign map selection gives priority to the rebalanced AI Map where available. Browse minimaps and 3D previews before starting a match.
-- **Battle music:** the adaptive soundtrack changes with the intensity of the match and fort combat. Choose OpenZ music in the audio settings to use the original soundtrack.
+- **Battle music:** each planet has a 30-second opening and eight tracks. The music builds as fighting spreads, responds to fort attacks and eases back when the fighting stops. Choose OpenZ music in the audio settings to use the original soundtrack.
 - **Replay Games:** record Solo and local Skirmish or record as the multiplayer host. Review unit movement, poses and combat on the timeline and follow human viewpoints shared by guests who enable REC. Open **Analysis** to follow units in 3D, check production timers and idle units, review AI notes and share `.br` recordings that other players can open in the game.
 - **Main menu → Options → Replays** shows which matches are saved locally and which go to ValKognito. Choose no recording, private analysis, sharing only reported matches, or sharing every match. With Debug on, double-tap Tab to report an issue. New installations enable Debug and share every match by default. Local analysis history keeps the latest 100 automatic recordings and protects pending uploads. Saved choices take priority.
 - **AI commentary:** open **AI analysis** in a replay. For a web chat, export the ZIP, attach it and paste the copied prompt. Import the returned JSON there or use **Import AI JSON** in the library to find the replay automatically. For an automated review, configure **API Settings** and choose **Generate Comments** to send rules, events and periodic snapshots to the selected provider. Provider charges may apply. Enter the key last because changing the address clears it. Localhost servers can run without a key. Both methods save the review locally and reload it with the replay.
@@ -30,7 +30,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.6.49** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.6.49-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.6.50** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.6.50-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** are ready to play. For manual installation, extract all Windows ZIP parts from the same release into one folder and run **openz-vk.exe**.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

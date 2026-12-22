@@ -676,6 +676,7 @@ namespace OpenZ
 
         internal int SoloOpeningOrdersSeconds { get; private set; }
         bool soloOpeningOrdersPending;
+        internal bool SoloOpeningOrdersPending => soloOpeningOrdersPending;
         internal int SkirmishPlanningSeconds { get; private set; }
         double skirmishPlanningUntil, skirmishPlanningPausedAt = -1;
         internal double SkirmishPlanningLeft => System.Math.Max(0, skirmishPlanningUntil -

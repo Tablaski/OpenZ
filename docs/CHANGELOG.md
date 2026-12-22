@@ -4,7 +4,14 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
-AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Adaptive music follows match intensity and fort combat across the five planets. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.50 (22 Dec 2026)
+
+- Solo + Multiplayer — Each planet now opens with a 30-second introduction. It leads into Mobilization or gives way to combat music if fighting starts early.
+- Solo + Multiplayer — The revised soundtrack covers all five planets and all eight intensity levels. Desert moves directly into and out of its fort themes.
+- Solo + Multiplayer — The score builds in steps as enemies approach, shots land and fighting spreads. Larger battles hold their theme for a full phrase. Brief lulls ease the music down gradually so it changes less abruptly during a fight.
+- Solo + Multiplayer — Choose OpenZ music in the audio settings to keep the original soundtrack.
 
 ## OpenZ-VK 1.6.49 (21 Dec 2026)
 

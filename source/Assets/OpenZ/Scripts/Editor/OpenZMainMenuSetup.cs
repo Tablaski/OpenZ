@@ -89,13 +89,14 @@ namespace OpenZ.EditorTools
         }
 
         /// <summary>Copies the repository's CREDITS.md into Resources/OpenZ/Menu/credits.txt (a TextAsset the menu shows).
-        /// Looks next to the Unity project and up to three folders above it (repo layouts differ).</summary>
+        /// Prefer the version shipped with the fork over stale local Unity project copies.</summary>
         [MenuItem("OpenZ/Menu/Refresh Credits Text", false, 3)]
         public static bool RefreshCredits()
         {
             string dir = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            string src = null;
-            for (int i = 0; i < 4 && dir != null; i++, dir = Path.GetDirectoryName(dir))
+            string tracked = Path.GetFullPath(Path.Combine(dir, "..", "docs", "CREDITS.md"));
+            string src = File.Exists(tracked) ? tracked : null;
+            for (int i = 0; src == null && i < 4 && dir != null; i++, dir = Path.GetDirectoryName(dir))
             {
                 var c = Path.Combine(dir, "CREDITS.md");
                 if (File.Exists(c)) { src = c; break; }

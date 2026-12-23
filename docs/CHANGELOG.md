@@ -4,7 +4,15 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
-AI 2026 coordinates attacks, scouts routes to flags and weighs when to defend a fort or withdraw. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.6.51 (23 Dec 2026)
+
+- Multiplayer — Find Players keeps direct messages available across game versions. Match compatibility and lobby access are checked separately when you join. Update together to play with the revised match rules.
+- Solo + Multiplayer — AI 2026 better coordinates fort assaults, covers allies in danger and weighs enemy arrival times when assigning units to contested flags and equipment.
+- Solo + Multiplayer — When the corresponding AI production rules are enabled, the AI can replace or cancel a factory build before an imminent enemy capture.
+- Solo + Multiplayer — Match setup and diagnostics distinguish map-wide starting balance from adjustments for individual players.
+- Map Generator — Map draws have a fallback layout when the generator cannot complete a slot.
 
 ## OpenZ-VK 1.6.50 (22 Dec 2026)
 

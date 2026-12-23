@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-
     /// <summary>
     /// Circles on the pixel grid: robot radius 6 px (Tough 7), vehicle and cannon 16 px, so robots keep 12 px (1.5 m),
     /// robot-vehicle 22 px, vehicles 32 px (their 2x2 box) and squad members 14 px between centres.
@@ -112,23 +111,12 @@ namespace OpenZ.Sim
                 // (a leader's own minions behind it never block it: the same-direction rule below lets it walk on)
                 if (W.Time < b.PS.ghostUntil && !Static(b)) continue;
                 if (b.Leader == a && b.InFormation) continue;                                 // DV24: the leader walks on, its minions in the V make room
-                if (MatesPass(a, b) && (MateStepOk(a, b, ncx, ncy) || MateWaitsFor(a, b, ncx, ncy))) continue;
+                if (MatesPass(a, b) && (MateStepOk(a, b, ncx, ncy) || MateWaitsFor(a, b, ncx, ncy))) continue;   // DV44: the squad's follow keeps its members apart (ZCommit.Follow.cs); A/B fix 8: not a mate that waits for it (ZPathV3.Owner.cs)
                 if (b.Leader == a && a.HumanDirectOrder) continue;                            // DV16: a squad on a direct order: the leader never queues behind its own minion
                 double min = ParkedVehicleSpacing(a, b, GateSpacing(a, b)) * CloseShare(a, b),
                     bx = CX(b), by = CY(b);     // b49: two units of one team on an order, in a tight place or after pressing each other: closer (ZCalm.cs)
                 double dnx = ncx - bx, dny = ncy - by, dn2 = dnx * dnx + dny * dny;
                 if (dn2 >= min * min) continue;
-                // The selected tile can hug a stationary friendly chassis. Drop
-                // the one-pixel steering buffer, never the physical separation.
-                if (CanSkirtHull(a, b))
-                {
-                    int radius = MinSpacing(a, b);
-                    // Only use this tangent on a pass, never while driving straight
-                    // at the hull (including a crew boarding after the search).
-                    double vx = a.PathTargetX - ocx, vy = a.PathTargetY - ocy;
-                    double leg = vx * vx + vy * vy, cross = vx * dny - vy * dnx;
-                    if (dn2 >= radius * radius && leg > 0 && cross * cross >= leg * (radius - 1) * (radius - 1)) continue;
-                }
                 double dox = ocx - bx, doy = ocy - by, do2 = dox * dox + doy * doy;
                 if (dn2 >= do2 - 1e-9) continue;                                          // not getting closer: allowed
                 if (sl > 1e-9 && Moving(b))
@@ -165,7 +153,6 @@ namespace OpenZ.Sim
             }
             if (a.PathMode != WpMode.Move) return false;
             var aw = a.Waypoints[0];
-            if (W.NeedsFlagContact(a, aw)) return false;
             if (aw.refId == RefStepAside || aw.refId == RefBackOff || aw.refId == RefBay) return false;   // making way / to a bay: must really get there
             if (b.PS.wait == ZPathWait.Lane || b.PS.wait == ZPathWait.Bridge) return false;
             bool standing = !Moving(b) || b.PathHeld;
@@ -174,8 +161,6 @@ namespace OpenZ.Sim
             var (gx, gy) = a.PathFinalPoint;
             double da = a.PathRemaining();                                                 // along the path: no arriving through a wall
             double db = Math.Sqrt((CX(b) - gx) * (CX(b) - gx) + (CY(b) - gy) * (CY(b) - gy));
-            // A parked Jeep partway along a short order is not a teammate at its goal.
-            if (aw.playerGiven && CanSkirtHull(a, b) && db > GateSpacing(a, b)) return false;
             double radius = aw.refId == RefRegroup ? 32 : ArriveRadius;                     // a minion rejoining its leader gets close
             return da <= radius && db <= da + 2 && !ParkingInLane(a, gx, gy, da);         // never park on a bridge / in a gap short of the goal
         }
@@ -548,7 +533,6 @@ namespace OpenZ.Sim
                 double l = Math.Sqrt(px * px + py * py);
                 if (l < 1e-6) continue;
                 if (l > cap) { px *= cap / l; py *= cap / l; }
-                // axis-only or turned lateral push has a forward part, which would move the unit faster than its Zod speed)
                 // axis-only or turned lateral push has a forward part, which would move the unit faster than its Zod speed)
                 if (TryNudgeFwd(o, px, py, fhx, fhy) || TryNudgeFwd(o, px, 0, fhx, fhy) || TryNudgeFwd(o, 0, py, fhx, fhy) || TryNudgeTurned(o, px, py, fhx, fhy)) { s.lastPushed = W.Time; if (o.IsMoving) s.reaim = true; }
                 else

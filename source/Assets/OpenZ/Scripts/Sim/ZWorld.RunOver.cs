@@ -62,7 +62,8 @@ namespace OpenZ.Sim
             trample=new List<ZObject>[trampleStride*((Map.height+7)>>3)];
             foreach(var p in Objects)
             {
-                if(p.Destroyed||p.Kind!=ZKind.MapItem || !(p.Type=="hut" || IsTreeTile(p) ||
+                // Solid props must be cleared by the pathing attack order before entering the tile.
+                if(p.Destroyed||p.IsDestroyableImpass||p.Kind!=ZKind.MapItem || !(p.Type=="hut" || IsTreeTile(p) ||
                    (Map.planet=="jungle" && (p.Type=="map_object19"||p.Type=="map_object20"||p.Type=="map_object18"))))continue;
                 int x=p.CenterX>>7,y=p.CenterY>>7;
                 if(x<0||y<0||x>=trampleStride||y*trampleStride>=trample.Length)continue;

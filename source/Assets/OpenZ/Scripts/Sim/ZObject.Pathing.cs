@@ -16,9 +16,6 @@ namespace OpenZ.Sim
         public int heldTicks; public double heldSince;
         // deferred actions (run by ZPathing.PreProcess, before the waypoint switch, where Zod itself starts a waypoint)
         internal bool giveUp, arrive, reissue, reaim, hasRetarget, hasBackOff;
-
-
-        internal List<(int id, int x, int y)> throughHulls;
         /// <summary>A new order: drop every action queued for the previous one.</summary>
         internal void ClearPending() { giveUp = arrive = reissue = reaim = hasRetarget = hasBackOff = false; level = carryLevel = 0; blockRepaths = 0; }
         internal int retargetX, retargetY, backOffX, backOffY;

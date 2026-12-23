@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-
     /// <summary>
     /// switch on ZWorld (ZGame sets them at every start from PlayerPrefs; all off in 'Zod exact' oz_zod_exact = 1 and in the parity
     /// report's Zod rows). Pure sim: integer / double maths on the pixel grid, sim time, fixed object order; none of them draws from
@@ -106,49 +105,6 @@ namespace OpenZ.Sim
             return Math.Min(spacing, Math.Max(footprint, spacing - 2));
         }
 
-        static bool EmptyHull(ZObject b) => ZWorld.ParkedPathDeviation && b.Owner == Team.Neutral &&
-            b.Kind == ZKind.Vehicle && b.KillAt < 0 && !b.Stunned && b.Drivers.Count == 0 && b.CanBeEntered();
-
-        static bool PassingHull(ZObject a, ZObject b)
-        {
-            var allowed = a.PS.throughHulls;
-            if (allowed == null || allowed.Count == 0 || !EmptyHull(b) ||
-                !Moving(a) || a.PathPending || a.Stunned || a.Owner == Team.Neutral) return false;
-            foreach (var hull in allowed)
-                if (b.Id == hull.id && b.CenterX == hull.x && b.CenterY == hull.y) return true;
-            return false;
-        }
-
-        // Register just the hulls the winning route needs to pass. Never relax the
-        // terrain, the bridge gate, another unit or a vehicle that has been boarded.
-        void NotePasses(ZObject o, List<(int x, int y)> pts)
-        {
-            o.PS.throughHulls?.Clear();
-            if (pts == null || pts.Count == 0) return;
-            var (gx, gy) = pts[pts.Count - 1];
-            foreach (var b in parked)
-            {
-                if (!EmptyHull(b)) continue;
-                double clearance = GateSpacing(o, b), bx = CX(b), by = CY(b);
-                if ((gx - bx) * (gx - bx) + (gy - by) * (gy - by) < clearance * clearance) continue;
-                double px = CX(o), py = CY(o);
-                foreach (var point in pts)
-                {
-                    double dx = point.x - px, dy = point.y - py;
-                    double f = Math.Max(0, Math.Min(1, ((bx - px) * dx + (by - py) * dy) /
-                        Math.Max(1e-8, dx * dx + dy * dy)));
-                    double rx = px + f * dx - bx, ry = py + f * dy - by;
-                    if (rx * rx + ry * ry < (clearance + 2) * (clearance + 2))
-                    {
-                        o.PS.throughHulls ??= new List<(int, int, int)>();
-                        o.PS.throughHulls.Add((b.Id, b.CenterX, b.CenterY));
-                        break;
-                    }
-                    px = point.x; py = point.y;
-                }
-            }
-        }
-
         /// <summary>Units that never move out of the way (cannons, empty vehicles, units without speed), plus with standingToo the
         /// units standing without an order (the stuck guard's own "standing" set), minus the order's own target.</summary>
         void CollectParked(ZObject o, int skipId, bool standingToo)
@@ -165,13 +121,12 @@ namespace OpenZ.Sim
 
         /// <summary>The line (x0, y0) -> (x1, y1) brings unit o within the spacing of a collected parked unit (4 px steps; a unit it
         /// already stands too close to only counts when the line gets closer to it).</summary>
-        bool LineNearParked(ZObject o, double x0, double y0, double x1, double y1, bool emptyOnly = false)
+        bool LineNearParked(ZObject o, double x0, double y0, double x1, double y1)
         {
             double dx = x1 - x0, dy = y1 - y0, len = Math.Sqrt(dx * dx + dy * dy);
             int steps = (int)(len / 4) + 1;
             foreach (var u in parked)
             {
-                if (emptyOnly && !EmptyHull(u)) continue;
             double min = ParkedVehicleSpacing(o, u, MinSpacing(o, u) + 1) +
                 (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: a robot path keeps the gate's spacing + clearance
                 double d0 = (x0 - ux) * (x0 - ux) + (y0 - uy) * (y0 - uy);
@@ -188,60 +143,14 @@ namespace OpenZ.Sim
         }
 
         /// <summary>The unit's path (from where it stands) runs within the spacing of a parked unit.</summary>
-        bool PathNearParked(ZObject o, List<(int x, int y)> pts, bool emptyOnly = false)
+        bool PathNearParked(ZObject o, List<(int x, int y)> pts)
         {
             double px = CX(o), py = CY(o);
-            foreach (var p in pts) { if (LineNearParked(o, px, py, p.x, p.y, emptyOnly)) return true; px = p.x; py = p.y; }
+            foreach (var p in pts) { if (LineNearParked(o, px, py, p.x, p.y)) return true; px = p.x; py = p.y; }
             return false;
         }
 
-        // Ground movement directly onto a parked hull ends beside it. Dedicated
-        // boarding, attacks, flags and waypoints keep their own contact rules.
-        void StandBesideHull(ZObject o)
-        {
-            int x = o.PathTargetX, y = o.PathTargetY;
-            bool Inside(int px, int py)
-            {
-                foreach (var b in parked)
-                {
-                    if (!EmptyHull(b)) continue;
-                    int dx = px - b.CenterX, dy = py - b.CenterY, r = GateSpacing(o, b);
-                    if (dx * dx + dy * dy < r * r) return true;
-                }
-                return false;
-            }
-            if (!Inside(x, y)) return;
-            bool robot = o.IsRobot, nr = NoRocks(o);
-            int c = Reach.UnitComp(o, nr);
-            if (c < 0) return;
-            var (tx, ty) = ZReach.FootTileAt(x, y, robot);
-            double best = double.MaxValue;
-            int gx = x, gy = y;
-            for (int j = ty - 4; j <= ty + 4; j++)
-                for (int i = tx - 4; i <= tx + 4; i++)
-                {
-                    var (px, py) = ZReach.FootCentre(i, j, robot);
-                    int dx = px - x, dy = py - y, ax = px - o.CenterX, ay = py - o.CenterY;
-                    double d = Math.Sqrt(dx * dx + dy * dy) + .55 * Math.Sqrt(ax * ax + ay * ay);
-                    if (d >= best || !Reach.PointOk(px, py, robot, nr, c) ||
-                        KeepClearAt(px, py) != null || Inside(px, py)) continue;
-                    gx = px; gy = py; best = d;
-                }
-            if (best == double.MaxValue) return;
-            o.PathSetCurTarget(gx, gy);
-            o.PS.goalX = gx; o.PS.goalY = gy; o.PS.Resolves++;
-            W.Path.ForceSearch = true;
-        }
-
-        // A robot can trade the extra planning margin for a shorter path beside a
-        // friendly manned vehicle. Only OverlapPair permits walking through it.
-        static bool CanSkirtHull(ZObject o, ZObject u) =>
-            o.IsRobot && IdleHull(u) && OwnHull(u, o) && !u.IsShuttle && u.Drivers.Count > 0 &&
-            ZWorld.ParkedPathDeviation && ZWorld.ExitLanesDeviation && (ZWorld.FriendsOverlap || !o.IsEvilZod);
-
-        // A visible island pole is not necessarily a target for an idle Jeep. Use
-        // the vehicle's own connected terrain, including hover routes and live bridges.
-        // This is a gate on automatic claims only. Player orders still use their target.
+        // Reject automatic claims across a gap on this vehicle's own movement grid.
         internal bool CanAutoFlag(ZObject o, ZObject flag)
         {
             if (o.Kind != ZKind.Vehicle || !ZWorld.GrabCertainDeviation || !Enabled || Reach == null) return true;
@@ -279,12 +188,8 @@ namespace OpenZ.Sim
         /// A* instead, so CheckPath sees the path.</summary>
         void ParkedForceSearch(ZObject o)
         {
-            o.PS.throughHulls?.Clear();
             if (!ParkedOrder(o)) return;
             CollectParked(o, o.Waypoints[0].refId, false);
-            if (parked.Count != 0 && o.PathMode == WpMode.Move && o.Waypoints.Count == 1 &&
-                o.Waypoints[0].refId == -1 && o.Waypoints[0].playerGiven && W.IsHumanTeam(o.Owner))
-                StandBesideHull(o);
             if (parked.Count > 0 && LineNearParked(o, CX(o), CY(o), o.PathTargetX, o.PathTargetY)) W.Path.ForceSearch = true;
         }
 
@@ -298,24 +203,20 @@ namespace OpenZ.Sim
             var (gx, gy) = pts[pts.Count - 1];
             var alt = ParkedSearch(o, gx, gy, out bool found);
             if (alt == null || !found || BridgeRejectsPath(o, alt)) return pts;
-            NotePasses(o, alt);
             ParkedPlans++;
-            Log(o, $"DV36: path near parked units: checked clearance, {alt.Count} points");
+            Log(o, $"DV36: path through a parked unit: planned round it, {alt.Count} points");
             return alt;
         }
 
-        /// <summary>DV36, Detour: retry a local route that failed or crossed an empty vehicle using the full cost map.</summary>
+        /// <summary>DV36, Detour: the local search found no way (or only a partial one): the whole map, parked and standing units closed.</summary>
         List<(int x, int y)> ParkedDetour(ZObject o, int gx, int gy, List<(int x, int y)> pts, ref bool found)
         {
-            if (!ZWorld.ParkedPathDeviation || o.Waypoints.Count == 0) return pts;
-            // Check the route only against empty hulls. Other standing
-            // units have already been accounted for by the local search.
+            if (!ZWorld.ParkedPathDeviation || (pts != null && found) || o.Waypoints.Count == 0) return pts;
             CollectParked(o, o.Waypoints[0].refId, true);
-            if (pts != null && found && !PathNearParked(o, pts, true)) return pts;
             var alt = ParkedSearch(o, gx, gy, out bool f2);
             if (alt == null || !f2 || BridgeRejectsPath(o, alt)) return pts;
             found = true; ParkedDetours++;
-            Log(o, $"DV36: local detour checked against parked units, {alt.Count} points");
+            Log(o, $"DV36: no local detour: the way round the parked units over the map, {alt.Count} points");
             return alt;
         }
 
@@ -362,12 +263,12 @@ namespace OpenZ.Sim
             return false;
         }
 
-        // time-weighted A* with penalties for empty vehicles and exclusions for other obstacles (arrays of its own: never clobbers SearchW / Search)
-        int[] pg, pCame, pHeapNode, pHeapKey; bool[] pDone; int[] pPenalty; int pHeapN; readonly List<int> pTouched = new List<int>(), pPenaltyList = new List<int>();
+        // time-weighted A* with the collected parked units closed (arrays of its own: never clobbers SearchW / Search)
+        int[] pg, pCame, pHeapNode, pHeapKey; bool[] pDone, pClosed; int pHeapN; readonly List<int> pTouched = new List<int>(), pClosedList = new List<int>();
 
         /// <summary>DV36: A* over the unit's own graph (footprint tiles, ZPathFinder.StepOk: Zod's move and corner rules, the unit's
         /// grid with / without destroyable rocks) weighted by travel time (100 per ground tile, road / 1.689, water / 0.7, like
-        /// SearchW), with a cost to cross an empty hull and hard exclusion around other parked units (the start
+        /// SearchW), with every footprint closed whose centre lies within the spacing (+1 px) of a collected parked unit (the start
         /// and the goal tile stay open), never onto a deck of a crossing this order avoids. Deterministic (heap with node tie-break).
         /// Returns Zod-style points (footprint centres, straight runs merged, the exact goal last) or null.</summary>
         List<(int x, int y)> ParkedSearch(ZObject o, int gxp, int gyp, out bool found)
@@ -377,7 +278,7 @@ namespace OpenZ.Sim
             bool robot = o.IsRobot, nr = NoRocks(o);
             if (pg == null || pg.Length != n)
             {
-                pg = new int[n]; pCame = new int[n]; pDone = new bool[n]; pPenalty = new int[n];
+                pg = new int[n]; pCame = new int[n]; pDone = new bool[n]; pClosed = new bool[n];
                 pHeapNode = new int[n * 8 + 16]; pHeapKey = new int[pHeapNode.Length];
                 for (int i = 0; i < n; i++) pg[i] = int.MaxValue;
             }
@@ -386,16 +287,12 @@ namespace OpenZ.Sim
             var (gx, gy) = ZReach.FootTileAt(gxp, gyp, robot);
             if (gx < 0 || gy < 0 || gx >= w || gy >= h) return null;
             int start = sy * w + sx, goal = gy * w + gx;
-            pPenaltyList.Clear();
+            pClosedList.Clear();
             double ocx = CX(o), ocy = CY(o);
             foreach (var u in parked)
             {                                                                                     // footprints whose centre comes too close to u
                 double min = ParkedVehicleSpacing(o, u, MinSpacing(o, u) + 1) +
                     (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: robots keep a clearance
-                bool soft = EmptyHull(u);
-                bool skirt = robot && CanSkirtHull(o, u);
-                bool share = skirt && ZWorld.FriendsOverlap;
-                int body = skirt ? MinSpacing(o, u) : 0;
                 double lim2 = Math.Min(min * min, (ocx - ux) * (ocx - ux) + (ocy - uy) * (ocy - uy));   // already that close: only closer is closed (the gate's rule)
                 int r = (int)Math.Ceiling(min / 16.0) + 1;
                 var (utx, uty) = ZReach.FootTileAt((int)ux, (int)uy, robot);
@@ -404,24 +301,10 @@ namespace OpenZ.Sim
                     {
                         if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
                         var (cx, cy) = ZReach.FootCentre(tx, ty, robot);
-                        double d2 = (cx - ux) * (cx - ux) + (cy - uy) * (cy - uy);
-                        if (d2 >= lim2) continue;
+                        if ((cx - ux) * (cx - ux) + (cy - uy) * (cy - uy) >= lim2) continue;
                         int i = ty * w + tx;
-                        if (i == start || i == goal || pPenalty[i] < 0) continue;
-                        if (pPenalty[i] == 0) pPenaltyList.Add(i);
-                        // Ground costs 100 per tile. Avoid a hull on an open road, graze
-                        // the edge if necessary, never buy a long trip to a second road.
-                        // A hard blocker wins every tie. Overlapping margins do not add.
-                        if (skirt && (share || d2 >= body * body))
-                        {
-                            // Even when passing is enabled, prefer an open lane if it costs
-                            // only a few steps. Never issue an empty-hull exemption for crew.
-                            double miss = min - Math.Sqrt(d2);
-                            int cost = share ? 45 + (int)(365 * miss / min) : 100 + (int)(250 * miss / (min - body));
-                            pPenalty[i] = Math.Max(pPenalty[i], cost);
-                            continue;
-                        }
-                        pPenalty[i] = soft ? Math.Max(pPenalty[i], 102 + (int)(434 * (1 - Math.Sqrt(d2) / min))) : -1;
+                        if (i == start || i == goal || pClosed[i]) continue;
+                        pClosed[i] = true; pClosedList.Add(i);
                     }
             }
             pHeapN = 0; pTouched.Clear();
@@ -441,8 +324,8 @@ namespace OpenZ.Sim
                         int nx = cx + dx, ny = cy + dy;
                         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                         int ni = ny * w + nx;
-                        if (pPenalty[ni] < 0 || !pf.StepOk(cx, cy, nx, ny, robot, nr) || BridgeAvoidsTile(o, nx, ny)) continue;
-                        int ng = cg + StepCost(nx, ny, robot, dx != 0 && dy != 0) + Math.Max(0, pPenalty[ni] - pPenalty[cur]);
+                        if (pClosed[ni] || !pf.StepOk(cx, cy, nx, ny, robot, nr) || BridgeAvoidsTile(o, nx, ny)) continue;
+                        int ng = cg + StepCost(nx, ny, robot, dx != 0 && dy != 0);
                         if (ng >= pg[ni]) continue;
                         if (pg[ni] == int.MaxValue) pTouched.Add(ni);
                         pg[ni] = ng; pCame[ni] = cur;
@@ -470,7 +353,7 @@ namespace OpenZ.Sim
                 pts.Add((gxp, gyp));
             }
             foreach (var i in pTouched) { pg[i] = int.MaxValue; pDone[i] = false; }
-            foreach (var i in pPenaltyList) pPenalty[i] = 0;
+            foreach (var i in pClosedList) pClosed[i] = false;
             return pts;
         }
 

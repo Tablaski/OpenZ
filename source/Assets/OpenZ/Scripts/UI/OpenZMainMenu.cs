@@ -144,8 +144,12 @@ namespace OpenZ
                       + $"{MapsLog()}, audio {(DirectorLive ? "AudioDirector" : "fallback clips")}");
         }
 
+        OzOptionSearch optionSearch;
+        void OnDisable() => optionSearch?.Detach();
+
         void OnDestroy()
         {
+            optionSearch?.Detach();
             ReleaseCampaignPreviews();
             PlayerPrefs.Save();
         }
@@ -374,7 +378,9 @@ namespace OpenZ
             optionsRt = SidePanel("Options", "Panels/options_panel", out optionsCg);
             var p = optionsRt; float x = OzLayout.OptX, w = OptW - 2 * OzLayout.OptX;
             Hud.Label(p, "Title", "OPTIONS", 16, OzUi.Ink, 0.16f).At(x, 15);
-            Hud.Label(p, "Saved", "SAVED FOR EVERY MATCH", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OptW - x, 18, OzH.R, false, 240);
+            optionSearch?.Detach();
+            optionSearch = new OzOptionSearch(p, OptW - x, ShowOptTab,
+                (button, click) => AddHot(button.Rt, View.Main, click, null, button, "ui_click", Side.Options));
             var mp = OptMainPage(p);                                                                         // options tabs: MAIN's fixed controls sit on their own page under the tab strip
             AddSlider(mp, 0, 0, "MUSIC", "oz_vol_music", "Music");
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX");
@@ -1071,6 +1077,7 @@ namespace OpenZ
         void CloseSide()
         {
             if (side == Side.None) return;
+            optionSearch?.Tick(false);
             buildKeyOptions?.Cancel();
             sideClosing = side; side = Side.None; sideAt = OzMotion.Now; dragging = null;
             Sfx("ui_panel_close");
@@ -1247,7 +1254,10 @@ namespace OpenZ
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if ((Screen.width != builtW || Screen.height != builtH) && view != View.Loading) Build();
             if (view == View.Loading) { TickLoading(dt); TickBackground(dt); return; }
-            if (!OzConfirm.Blocks && !OzBehaviorOptions.CapturesInput && !OzSoloAllowedUnits.CapturesInput && !OzSoloMapTech.CapturesInput) { Poll(); Keys(); DragSliders(); }
+            bool canInput = !OzConfirm.Blocks && !OzBehaviorOptions.CapturesInput &&
+                !OzSoloAllowedUnits.CapturesInput && !OzSoloMapTech.CapturesInput;
+            bool searching = optionSearch?.Tick(canInput && view == View.Main && side == Side.Options) == true;
+            if (canInput) { Poll(); if (!searching) Keys(); DragSliders(); }
             TickBackground(dt);
             TickIntro();
             TickViews(dt);

@@ -33,7 +33,7 @@ namespace OpenZ
         public static readonly float[] Speeds = { 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 4f };   // rising; also the steps of the + and - keys (OzSpeedKeys)
         static readonly float[] Scales = OzText.ScalePresets;
 
-        sealed class Slider { public RectTransform track; public Image fill, thumb; public OzText value; public string key, bus; public float v, w; public Action<float> apply; }
+        sealed class Slider { public RectTransform track; public Image fill, thumb; public OzText value; public string title, key, bus; public float v, w; public Action<float> apply; }
         readonly List<Slider> sliders = new List<Slider>(); Slider dragging;
         OzGraphicsQualityButtons graphicsQuality;
         OzHoverSounds hoverSounds;
@@ -180,10 +180,16 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ options (guide 9.12)
+        OzOptionSearch optionSearch;
+        void OnDisable() => optionSearch?.Detach();
+
         void BuildOptions()
         {
             var p = optionsRoot; float x = OzLayout.OptX, w = OzLayout.PauseW - 2 * OzLayout.OptX;
             Hud.Label(p, "Title", "OPTIONS", 16, OzUi.Ink, 0.16f).At(x, 15);
+            optionSearch?.Detach();
+            optionSearch = new OzOptionSearch(p, OzLayout.PauseW - x, ShowOptTab,
+                (button, click) => button.OnClick = _ => click());
             var mp = optMainPage = Hud.Node("TabMain", p); mp.Fill(0f, -OzLayout.OptTabShift, 0f, OzLayout.OptTabShift);   // options tabs: MAIN's fixed controls sit on their own page under the tab strip
             Hud.Label(mp, "SpeedLabel", "GAME SPEED", 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, OzLayout.OptSpeedLabelY);
             float sw = w / Speeds.Length;
@@ -306,6 +312,11 @@ namespace OpenZ
             AddToggle(p, toggles.Count, HeatGuardRuntime.LimitLabel, () => HeatGuardRuntime.LimitEnabled, v => HeatGuardRuntime.LimitEnabled = v);
             AddBehaviorOptions(p);
             foreach (var t in toggles) if (string.IsNullOrEmpty(t.row.Tooltip)) t.row.Tooltip = OzSettingTips.For(t.label);
+            foreach (var t in toggles)
+                optionSearch.Add(t.tab, t.row.Rt, t.label, OzSettingTips.For(t.label));
+            foreach (var slider in sliders)
+                optionSearch.Add(OzSettingTips.TabMain, slider.track, slider.title, "Volume " + slider.bus);
+            if (speedBtns.Count > 0) optionSearch.Add(OzSettingTips.TabMain, speedBtns[0].Rt, "Game speed");
             BuildOptTabs(p);                                                                                 // options tabs: the strip, every tab's rows from the top (no row squeezing any more)
             foreach (var t in toggles) OzSettingTips.CentreRow(t.row);                                       // 1.3 item 40 (review): a tab packed below its rows' own layout (GRAPHICS, 17 rows) shows each row's contents in the plate's middle
             foreach (var b in speedBtns) b.Tooltip = OzSettingTips.Speed;
@@ -329,7 +340,7 @@ namespace OpenZ
             float full = OzLayout.PauseW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
             float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);
             int j = row * 2 + col;
-            var s = new Slider { key = key, bus = bus, apply = apply, v = PlayerPrefs.GetFloat(key, 1f), w = w };      // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
+            var s = new Slider { title = label, key = key, bus = bus, apply = apply, v = PlayerPrefs.GetFloat(key, 1f), w = w };      // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
             s.value = Hud.Label(p, "Value" + j, "", 11, OzUi.Ink, 0f, OzStyle.Plain).At(x + w, y, OzH.R, false, 60);
             s.track = Hud.Node("Track" + j, p).Place(new OzRect(x, y + 20, w, 8));
@@ -448,6 +459,7 @@ namespace OpenZ
         /// <summary>Open one tab: its rows and (MAIN) the speed + volume page on, the rest off; the tab's button lights.</summary>
         void ShowOptTab(int tab)
         {
+            optionSearch?.Reset();
             optTab = tab; dragging = null;
             foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
             if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
@@ -562,6 +574,7 @@ namespace OpenZ
         public void Close()
         {
             if (!IsOpen) return;
+            optionSearch?.Tick(false);
             IsOpen = false; closing = true; closeAt = OzMotion.Now;
             buildKeyOptions?.Cancel();
             PlayerPrefs.Save();                                                                              // menu_exe_v1: sliders / speed saved when the menu closes
@@ -643,7 +656,12 @@ namespace OpenZ
                 duelEscapeStarted = -1;
                 return;
             }
-            if (Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.Playing) esc = DuelEscape(kb, esc);
+            if (optionSearch?.Tick(IsOpen && !showControls && !OzConfirm.Blocks) == true)
+            {
+                duelEscapeStarted = -1;
+                esc = false;
+            }
+            else if (Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.Playing) esc = DuelEscape(kb, esc);
             else
             {
                 duelEscapeStarted = -1;

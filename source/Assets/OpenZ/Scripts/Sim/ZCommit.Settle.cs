@@ -3,8 +3,6 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-
-
     /// <summary>
     ///  - Group spots (ZSlots) are spaced by each unit's real size: a vehicle's chassis radius (DV6 ChassisRadii, 16-22 px) + 2, a lone
     ///    robot 8, a squad its whole V (the last row's offset + a robot) - Zod's 17 px for every vehicle put a heavy tank's spot
@@ -213,54 +211,7 @@ namespace OpenZ.Sim
         {
             if (SettleFor(o) && o.Waypoints.Count > 1 && o.Waypoints[0].mode == WpMode.Move && o.Waypoints[1].mode == WpMode.Move)
                 return Reach.Nearest(x, y, robot, nr, c, out rx, out ry);
-            if (!NearestReachable(x, y, robot, nr, c, out rx, out ry)) return false;
-            if (!robot && o.Kind == ZKind.Vehicle && !o.IsHovercraft && !o.BizonHoldsCourse &&
-                o.PathMode == WpMode.Move && o.Waypoints.Count == 1 && W.IsHumanTeam(o.Owner))
-            {
-                var wp = o.Waypoints[0];
-                if (wp.playerGiven && wp.mode == WpMode.Move && wp.x == x && wp.y == y)
-                    PreferNearBank(o, x, y, nr, c, ref rx, ref ry);
-            }
-            return true;
-        }
-
-        // A click on an inaccessible island can have two almost equally close
-        // landing points. Do not send a Jeep to the opposite shore for a tiny
-        // improvement. Reachable clicks and intentional routes are untouched.
-        void PreferNearBank(ZObject o, int x, int y, bool nr, int c, ref int rx, ref int ry)
-        {
-            static double Gap(int ax, int ay, int bx, int by) =>
-                Math.Sqrt((double)(ax - bx) * (ax - bx) + (double)(ay - by) * (ay - by));
-
-            double miss = Gap(x, y, rx, ry);
-            if (miss < 48 || miss > 448) return;
-            int samples = (int)Math.Ceiling(miss / 8);
-            bool water = false;
-            for (int i = 0; i < samples; i++)
-            {
-                int px = x + (rx - x) * i / samples, py = y + (ry - y) * i / samples;
-                ZClass tile = W.Map.ClassAt(px >> 4, py >> 4);
-                if (tile == ZClass.Water || tile == ZClass.DeepWater) { water = true; break; }
-            }
-            if (!water) return;
-            int ox = o.CenterX, oy = o.CenterY;
-            double far = Gap(ox, oy, rx, ry);
-            if (far < 96) return;
-            double best = miss + .48 * far;
-            var (cx, cy) = ZReach.FootTileAt(x, y, false);
-            int radius = (int)Math.Ceiling((miss + 48) / 16) + 1;
-            for (int j = cy - radius; j <= cy + radius; j++)
-                for (int i = cx - radius; i <= cx + radius; i++)
-                {
-                    var (px, py) = ZReach.FootCentre(i, j, false);
-                    double gap = Gap(x, y, px, py);
-                    if (gap > miss + 48) continue;
-                    double travel = Gap(ox, oy, px, py);
-                    double cost = gap + .48 * travel;
-                    if (travel + 64 > far || cost >= best || !Reach.PointOk(px, py, false, nr, c) ||
-                        KeepClearAt(px, py) != null) continue;
-                    best = cost; rx = px; ry = py;
-                }
+            return NearestReachable(x, y, robot, nr, c, out rx, out ry);
         }
 
         /// <summary>Detour hysteresis and budget (round its own group that already stands there): a way round those units longer than
@@ -367,7 +318,7 @@ namespace OpenZ.Sim
                 if (!cands.TryGetValue((robot, nr, comp), out var list))
                 {
                     cands[(robot, nr, comp)] = list = Candidates(px, py, robot, nr, comp);
-                    GroupWalkPenalty(list, px, py, robot, nr, comp);
+                    GroupWalkPenalty(list, px, py, robot, nr, comp);                              // A/B fix 1: spots far by foot last (ZPathV3.Owner.cs)
                     DoorWays();                                                                   // (once for the whole list, not once per spot)
                     var dl = new bool[list.Count]; for (int i = 0; i < list.Count; i++) dl[i] = InDoorWay(list[i].x, list[i].y);
                     doors[(robot, nr, comp)] = dl;

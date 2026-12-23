@@ -215,7 +215,7 @@ namespace OpenZ.Sim
             if (s.laneWaitSince >= 0 && now - s.laneWaitSince < LaneWaitMax && !helper) return;   // lane turn still coming
             if (wp.mode == WpMode.Move && !helper && ArrivedByStall(o))
             { s.arrive = true; Log(o, "no progress next to its team at the goal: arrived"); return; }
-            if (helper && ReplanHelper(o, wp)) return;
+            if (helper && ReplanHelper(o, wp)) return;                                      // A/B round 2 fix 32 (v3 only): re-planned once first (ZPathV3.Owner.cs)
             if (helper) { s.level = 3; s.giveUp = true; s.nextShove = now + 3; Log(o, "helper move stuck: dropped"); return; }   // step-aside / back-off: never escalate; no new request for 3 s
             s.level++;
             s.lastReason = $"stuck: wait {s.wait}, held by {(s.heldBy != null ? s.heldBy.Type + "#" + s.heldBy.Id + " " + s.heldBy.PathWait + (s.heldBy.Waypoints.Count == 0 ? " idle" : "") : "-")}, level {s.level}";
@@ -249,7 +249,6 @@ namespace OpenZ.Sim
         /// space around the goal is taken). Never inside a lane zone (bridge deck, gap) unless the goal lies in that zone.</summary>
         bool ArrivedByStall(ZObject o)
         {
-            if (o.Waypoints.Count > 0 && W.NeedsFlagContact(o, o.Waypoints[0])) return false;
             var (gx, gy) = o.PathFinalPoint;
             double da = o.PathRemaining();                                                    // along the path: no arriving through a wall
             if (GroupArrival(o)) return true;
@@ -298,7 +297,6 @@ namespace OpenZ.Sim
 
         /// <summary>A unit waiting for its lane turn whose lane blocker is itself held by it (the unit coming out of the lane
         /// behind such a pair for 27 s, all counted as orderly).</summary>
-
         static bool LaneLocked(ZObject o)
         {
             var b = o.PS.heldBy;
@@ -335,7 +333,6 @@ namespace OpenZ.Sim
                 ZObject lowest = loop[0];
                 foreach (var u in loop) if (Beats(lowest, u)) lowest = u;
                 if (now < lowest.PS.yieldUntil) continue;
-
                 // the lowest-priority unit yields; when it has no room to step aside or back up, the next one up tries, and so on
                 // member, walled in, was ever asked)
                 var order = new List<ZObject>(loop);

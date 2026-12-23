@@ -171,6 +171,20 @@ namespace OpenZ.Sim
             return map;
         }
 
+        // Match a recording from before the player edited their defaults.
+        // Never mutate the library entry or use a different underlying grid.
+        internal OzPortfolioMap OriginalRecordingLayout()
+        {
+            var copy = (OzPortfolioMap)MemberwiseClone();
+            copy.factoryLevel = copy.vehicleFactoryLevel = copy.robotFactoryLevel = copy.fortLevel = 0;
+            copy.vehicleChoice = 0;
+            copy.startingVehicles = Array.Empty<int>();
+            copy.startingVehicleSlots = copy.fortTurretSlots = null;
+            copy.fortTurrets = new int[4];
+            copy.authoredPickups = true;
+            return copy;
+        }
+
         internal string RecordingFingerprintInput()
         {
             string json = UnityEngine.JsonUtility.ToJson(RecordingGrid());

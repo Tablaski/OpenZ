@@ -148,7 +148,7 @@ namespace OpenZ.Sim
             return dx * dx + dy * dy;
         }
 
-        /// <summary>Every 0.2 s: the first eligible robot or vehicle whose box touches a flag takes its zone.</summary>
+        /// <summary>Aim an explicit capture order at the pole, even when the raised banner was clicked.</summary>
         public static void AimFlagMove(ZObject unit, ZObject flag, ref ZWaypoint wp)
         {
             if (!GrabCertainDeviation || flag == null || flag.Type != "flag" || !unit.CanMove || unit.IsShuttle ||
@@ -202,21 +202,49 @@ namespace OpenZ.Sim
         double finishedAt;
         public double MatchTime => GameOver ? finishedAt : Time;
         public bool FactoryOrdersClosed => GameOver;
+
+        static bool CanTakeFlag(ZObject o) =>
+            o.Owner != Team.Neutral && o.IsMobile && !o.IsFortDefender && !o.EvilGuarding && !o.IsShuttle &&
+            !o.Destroyed && o.KillAt < 0 && (o.IsRobot || o.Drivers.Count > 0);
+
+        bool ArrivedAtFlag(ZObject o, ZObject f)
+        {
+            if (o.PathInBuildingStage || !FlagInRange(o, f, o.CenterX, o.CenterY)) return false;
+            if (o.IsMoving && !o.PathHeld &&
+                (o.Waypoints.Count == 0 || o.PathMode != WpMode.Move || o.Waypoints[0].refId != f.Id)) return false;
+            return OpenToFlag(o, f, o.CenterX, o.CenterY);
+        }
+
+        // Physical occupants retain priority. A nearby team can only
+        // capture unopposed. Never launch a new order or clear a queue.
         void CheckFlagCaptures()
         {
             if (Time <= nextFlagCheck) return;
             nextFlagCheck = Time + 0.2;
+            if (GrabCertainDeviation && GameOver) return;
             foreach (var f in Flags)
+            {
+                ZObject contact = null, arrival = null;
+                bool defended = false, contested = false;
                 foreach (var o in UnitObjects)
                 {
-                    if (o.Owner == Team.Neutral || f.Owner == o.Owner) continue;
-                    if (o.IsShuttle) continue;                                                                 // DV118: the shuttle never takes a flag (Sim/ZWorld.Shuttle.cs)
-                    if (!(o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) || o.IsFortDefender) continue;   // fort_defender_v1 DV41
-                    if (!f.IntersectsObject(o) || !FlagCaptureAllowed(f) || !CanCaptureFlag(o.Owner, f)) continue;                     // 1.2 item 6: the playground's 1 s hold after a change (Sim/ZWorld.Playground.cs; 0 = the game's rule)
-                    AwardZone(f, o.Owner, o);
-                    FlagStepOffNote(f, o);                                                     // 1.5 DV184 (kit vehicle_off_flag): a vehicle that took it may roll a short way off it later (Sim/ZObject.FlagStepOff.cs); off = Zod
-                    break;
+                    if (GrabCertainDeviation ? !CanTakeFlag(o) :
+                        o.Owner == Team.Neutral || !o.IsMobile || o.IsFortDefender || o.EvilGuarding || o.IsShuttle) continue;
+                    if (f.IntersectsObject(o))
+                    {
+                        if (o.Owner == f.Owner || !CanCaptureFlag(o.Owner, f)) { defended = true; continue; }
+                        contact = o;
+                        break;
+                    }
+                    if (!GrabCertainDeviation || defended || contested || !ArrivedAtFlag(o, f)) continue;
+                    if (arrival != null && arrival.Owner != o.Owner && !AreAllied(arrival.Owner, o.Owner)) contested = true;
+                    else if (arrival == null || arrival.Owner == f.Owner) arrival = o;
                 }
+                var winner = contact ?? (defended || contested ? null : arrival);
+                if (winner == null || !CanCaptureFlag(winner.Owner, f) || !FlagCaptureAllowed(f)) continue;
+                AwardZone(f, winner.Owner, winner);
+                FlagStepOffNote(f, winner);
+            }
         }
 
         /// <summary>zserver.cpp:2009-2063: flag, linked buildings (default production if idle) and zone switch team;

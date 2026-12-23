@@ -1292,8 +1292,8 @@ namespace OpenZ.Sim
                 }
             }
             var post = ZWaypoint.Move(bestX, bestY);
-            // Only interrupt a commitment for a checked exit from a losing engagement.
-            bool escapeConfirmed = !reloadManeuver && checkEscape && (bestCanEscape ||
+            // A retry of a stalled withdrawal is not a new emergency. Recheck formation commitments.
+            bool escapeConfirmed = !replaceStalled && !reloadManeuver && checkEscape && (bestCanEscape ||
                 clearFlag && leastExposure == 0 && Math.Sqrt(ZAiGeometry.DistanceSquared(threat, bestX, bestY)) >
                     ZAiGeometry.Distance(threat, unit) + 64) &&
                 threat.CanAttackObject(unit) && !unit.WithinAttackRadius(threat) &&

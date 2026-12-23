@@ -192,7 +192,7 @@ namespace OpenZVK.Update
                     if (source) { int slash = path.IndexOf('/'); if (slash < 0) throw new InvalidDataException("Missing snapshot root."); path = path.Substring(slash + 1); }
                     Format.SafePath(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory), "source-check"), path);
                     if (path.Split('/').Any(s => s == ".git" || s == ".local") || path == "FORK_SOURCE.json") throw new InvalidDataException("Unexpected source metadata in archive.");
-                    if (!source && !path.StartsWith("source/Assets/", StringComparison.Ordinal) && !path.StartsWith("source/Packages/org.openz.datachannel/", StringComparison.Ordinal)) throw new InvalidDataException("Unexpected resource archive entry.");
+                    if (!source && !MediaPath(path) && !path.StartsWith("source/Assets/", StringComparison.Ordinal) && !path.StartsWith("source/Packages/org.openz.datachannel/", StringComparison.Ordinal)) throw new InvalidDataException("Unexpected resource archive entry.");
                     total += entry.Length;
                     if (entry.Length > 4L * 1024 * 1024 * 1024 || total > (source ? 2L : 16L) * 1024 * 1024 * 1024 || result.Count > 100000 || result.ContainsKey(path)) throw new InvalidDataException("Invalid archive size or duplicate path.");
                     result.Add(path, entry.FullName);
@@ -211,7 +211,7 @@ namespace OpenZVK.Update
             if (File.Exists(statePath))
             {
                 var state = Format.Json().Deserialize<ResourceState>(File.ReadAllText(statePath));
-                if ((wantedVersion==null||state.version == wantedVersion) && state.files.Count > 0 && state.files.All(f => Matches(workspace,f)))
+                if ((wantedVersion==null||state.version == wantedVersion) && state.files.Count > 0 && HasMedia(wantedVersion, state.files) && state.files.All(f => Matches(workspace,f)))
                 {
                     if (!File.Exists(marker)) File.WriteAllText(marker, "Resources retained across source revisions.");
                     log("The required Unity resource package is already installed. No download needed.");
@@ -226,10 +226,14 @@ namespace OpenZVK.Update
                 string package = Path.Combine(project, "Assets/OpenZ/Resources/OpenZ/resource_package.json");
                 if (wantedVersion != null && (!File.Exists(package) || (string)Format.Json().Deserialize<Dictionary<string,object>>(File.ReadAllText(package))["version"] != wantedVersion))
                     throw new IOException("This local Unity project has a different resource package. Choose the package required by the selected source version: " + wantedVersion);
-                foreach (string file in Directory.GetFiles(Path.Combine(project, "Assets"), "*", SearchOption.AllDirectories))
+                var media = MediaPaths.Select(p => Path.Combine(project, p)).Where(File.Exists).ToArray();
+                if (wantedVersion == "openz-1.7-vk-1" && media.Length != MediaPaths.Length)
+                    throw new IOException("The selected 1.7 project is missing startup movies or recording tools. Use the published bundle.");
+                foreach (string file in Directory.GetFiles(Path.Combine(project, "Assets"), "*", SearchOption.AllDirectories).Concat(media))
                 {
                     cancellation.ThrowIfCancellationRequested(); string relative = "source/" + file.Substring(project.Length + 1).Replace('\\', '/');
                     if (relative.StartsWith("source/Assets/OpenZ/Scripts/", StringComparison.Ordinal) || relative.StartsWith("source/Assets/OpenZ/Shaders/", StringComparison.Ordinal)) continue;
+                    if (Regex.IsMatch(relative, @"^source/Assets/OpenZ/(PrivateOnline|VKPrivateBench)(/|\.meta$)|/DuelOnline\.json(\.meta)?$", RegexOptions.IgnoreCase)) continue;
                     if (relative.Contains("/fork_build_resources.json") || relative.Contains("/Menu/build_info.json")) continue;
                     reused.files.Add(new ResourceFile{path=relative,length=new FileInfo(file).Length,sha256=Format.FileHash(file)});
                     string output = Format.SafePath(workspace, relative); if (File.Exists(output) && Format.FileHash(output) == Format.FileHash(file)) continue;
@@ -292,6 +296,24 @@ namespace OpenZVK.Update
             Directory.CreateDirectory(Path.GetDirectoryName(marker)); File.WriteAllText(marker, "Resources retained across source revisions.");
             log("Game resources are ready. Next: set up Unity and build.");
         }
+        // These files live beside Assets in the upstream 1.7 Unity project.
+        static readonly string[] MediaPaths = {
+            "StartupMovies/Chase_1080.mp4", "StartupMovies/Chase_vp8.webm",
+            "StartupMovies/GoodHoliday_1080.mp4", "StartupMovies/GoodHoliday_4k.mp4", "StartupMovies/GoodHoliday_vp8.webm",
+            "RecorderKit/COPYING.txt", "RecorderKit/IMAGEIO.txt", "RecorderKit/NOTICE.txt", "RecorderKit/SHA256.json",
+            "RecorderKit/linux-x64/ffmpeg", "RecorderKit/mac-arm64/ffmpeg", "RecorderKit/mac-universal/ffmpeg",
+            "RecorderKit/mac-x64/ffmpeg", "RecorderKit/windows-x64/ffmpeg.exe"
+        };
+        static bool MediaPath(string path)
+        {
+            return path.StartsWith("source/", StringComparison.Ordinal) && MediaPaths.Contains(path.Substring(7), StringComparer.Ordinal);
+        }
+        static bool HasMedia(string version, IEnumerable<ResourceFile> files)
+        {
+            if (version != "openz-1.7-vk-1") return true;
+            var paths = new HashSet<string>(files.Where(f => f.length > 0).Select(f => f.path), StringComparer.Ordinal);
+            return MediaPaths.All(m => paths.Contains("source/" + m));
+        }
         static bool Matches(string workspace, ResourceFile file)
         {
             string path=Format.SafePath(workspace,file.path);
@@ -300,12 +322,13 @@ namespace OpenZVK.Update
         static void ValidateResources(string workspace,ResourceIndex index)
         {
             if(!Regex.IsMatch(index.version??"","^[a-zA-Z0-9._-]{1,80}$"))throw new InvalidDataException("Invalid resource package ID.");
+            if(!HasMedia(index.version,index.files))throw new InvalidDataException("Incomplete 1.7 media package.");
             var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var file in index.files)
             {
                 Format.SafePath(workspace,file.path);
                 if(!seen.Add(file.path)||!Format.IsHash(file.sha256)||file.length<0||!index.archives.Any(a=>a.name==file.archive)||
-                    !(file.path.StartsWith("source/Assets/",StringComparison.Ordinal)||file.path=="source/Packages/org.openz.datachannel/Plugins/x86_64/datachannel.dll")||
+                    !(MediaPath(file.path)||file.path.StartsWith("source/Assets/",StringComparison.Ordinal)||file.path=="source/Packages/org.openz.datachannel/Plugins/x86_64/datachannel.dll")||
                     file.path.StartsWith("source/Assets/OpenZ/Scripts/",StringComparison.Ordinal)||file.path.StartsWith("source/Assets/OpenZ/Shaders/",StringComparison.Ordinal))
                     throw new InvalidDataException("Invalid managed resource path.");
             }

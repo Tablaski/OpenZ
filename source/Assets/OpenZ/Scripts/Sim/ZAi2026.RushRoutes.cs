@@ -124,7 +124,7 @@ namespace OpenZ.Sim
                     if (Finish(route, out _) > before)
                         route.Stops.Reverse();
                 }
-                // A mobile first pickup can start fighting while the remaining crew walks to the gun.
+                // Prefer the vehicle only when boarding it first will not delay the rest of the route.
                 if (route.Stops.Count > 1 && route.Stops[0].Kind == ZKind.Cannon &&
                     route.Stops[1].Kind == ZKind.Vehicle)
                 {
@@ -134,7 +134,7 @@ namespace OpenZ.Sim
                     route.Stops[0] = vehicle;
                     route.Stops[1] = first;
                     double swapped = Finish(route, out _);
-                    if (!double.IsFinite(swapped) || swapped > prior + Leg(route.Unit, null, first))
+                    if (!double.IsFinite(swapped) || swapped > prior)
                     {
                         route.Stops[0] = first;
                         route.Stops[1] = vehicle;

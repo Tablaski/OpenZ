@@ -53,6 +53,10 @@ namespace OpenZ
                 optTabBtns.Add(b);
             }
             Hud.Img(p, "TabRule", OzUi.A(OzUi.Amber, 0.35f)).rectTransform.Place(new OzRect(x, OzLayout.OptTabY + OzLayout.OptTabH + 3f, w, 1f));
+            foreach (var t in toggles)
+                optionSearch.Add(t.tab, t.row.Rt, t.label, OzSettingTips.For(t.label));
+            foreach (var slider in sliders)
+                optionSearch.Add(OzSettingTips.TabMain, slider.track, slider.title, "Volume " + slider.bus);
             BuildAnalysisOptions(p);
             for (int tab = 0; tab < n - 1; tab++)
             {
@@ -137,6 +141,8 @@ namespace OpenZ
             Text(analysisPage, "24 saves space. 30 balances size and motion. 60 is smoother with larger files.", x, 394, width, 13, OzUi.Ink);
             Text(analysisPage, "Only new REC replays change. Debug keeps up to 30 seconds for review.", x, 416, width, 13, OzUi.Ink2);
 
+            optionSearch.Add(OzSettingTips.TabNames.Length, rows[0].Rt, "Debug analysis bug reports save matches");
+            optionSearch.Add(OzSettingTips.TabNames.Length, caption.rectTransform, "Replay recording FPS frame rate");
             refreshAnalysis = () =>
             {
                 int mode = OzBattleOptions.AnalysisMode, rate = OzBattleOptions.ReplayFps;
@@ -152,6 +158,7 @@ namespace OpenZ
         /// <summary>Show the selected tab's rows and the volume sliders on MAIN.</summary>
         void ShowOptTab(int tab)
         {
+            optionSearch?.Reset();
             optTab = tab; dragging = null;
             bool analysis = tab == OzSettingTips.TabNames.Length;
             if (analysisPage) analysisPage.gameObject.SetActiveFast(analysis);

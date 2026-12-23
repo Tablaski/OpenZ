@@ -17,12 +17,14 @@ namespace OpenZ.Sim
         internal static int MapStateVersion(string map) => map == "L10" ? WinterStateVersion :
             map == "SMP08M01" ? RockStateVersion : 0;
 
-        internal static string ReplaySchema(string map)
+        internal static string ReplaySchema(string map) => ReplaySchema(map, SchemaHash);
+
+        static string ReplaySchema(string map, string schema)
         {
             int version = MapStateVersion(map);
-            if (version == 0) return SchemaHash;
+            if (version == 0) return schema;
             using var hash = SHA256.Create();
-            return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(SchemaHash + "\n" + map + ":" + version))).Replace("-", "");
+            return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(schema + "\n" + map + ":" + version))).Replace("-", "");
         }
 
         internal static Dictionary<int, byte[][]> MapRockBaseline(ZWorld world)

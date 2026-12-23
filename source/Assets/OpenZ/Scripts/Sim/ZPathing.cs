@@ -118,7 +118,6 @@ namespace OpenZ.Sim
             ZWorld.RunOverPair(a, b) || ZWorld.RunOverPair(b, a) ||                                  // DV65: a moving enemy vehicle drives into the robot (ZWorld.RunOver.cs)
             ZWorld.RamPair(a, b) || ZWorld.RamPair(b, a) ||                                          // 1.5 DV182: a ramming Mammoth and its target touch (Sim/ZObject.MammothRam.cs)
             YieldPair(a, b) || YieldPair(b, a) ||                                                    // vehicles first: a robot stepping aside for a moving vehicle of its team (ZYield.cs)
-            PassingHull(a, b) || PassingHull(b, a) ||
             Squeeze(a, b) || Squeeze(b, a) ||                                                        // DV66: a robot stepping out of a wedge past a parked hull (ZStuckGuard)
             OverlapPair(a, b) ||                                                                     // the option FRIENDLY UNITS OVERLAP: moving units of one team pass through each other (ZPathing.Overlap.cs)
             FortRunPair(a, b);                                                                       // DV102: in the wide ring of the enemy fort its own team passes through (ZObject.FortRun.cs)

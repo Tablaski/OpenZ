@@ -6,15 +6,15 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.6.51** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.6, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.7.1** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 
 ## Play your way
 
-- **Online multiplayer:** choose **Multiplayer → Online Games** to invite a group to a private lobby or host a game with a shareable invitation link. TCP/IP also supports direct play for up to eight players. Set up teams or free-for-all matches, add bots, assign starting forts and chat. Players can follow the host's setup, propose rules and return to the lobby together after the match.
+- **Online multiplayer:** choose **Multiplayer → Online Games** to invite a group to a private lobby or host a game with a shareable invitation link. TCP/IP also supports direct play for up to eight players. Update together to play on the 1.7 series. Set up teams or free-for-all matches, add bots, assign starting forts and chat. Players can follow the host's setup, propose rules and return to the lobby together after the match.
 - **Teams and spectators:** allies share vision and radar information. Choose the All for One defeat rule for team matches. Eliminated players can watch as ghosts using a free camera or follow a human player.
-- **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. AI 2026 offers four difficulties. Play The Wall in the campaign or local Skirmish and adapt to icy terrain and cold water.
+- **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. AI 2026 offers four difficulties. Play the full OpenZ 1.7 campaign, cross water with Hovercraft and encounter the General Bike. Skirmish and multiplayer retain the balanced versions of the final three missions.
 - **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and production rules. Map Balancing defaults to off in local Skirmish and Solo with AI 1996, and on in Multiplayer and Solo with AI 2026. It adjusts starting forces and neutral equipment independently of Player Balancing. Saved choices take priority. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
 - **AI Maps:** explore converted battlefields across five planets, including low-cost AI reproductions of original Z, expansion and multiplayer maps. Campaign map selection gives priority to the rebalanced AI Map where available. Browse minimaps and 3D previews before starting a match.
 - **Battle music:** each planet has a 30-second opening and eight tracks. The music builds as fighting spreads, responds to fort attacks and eases back when the fighting stops. Choose OpenZ music in the audio settings to use the original soundtrack.
@@ -30,7 +30,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.6.51** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.6.51-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.7.1** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.1-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** are ready to play. For manual installation, extract all Windows ZIP parts from the same release into one folder and run **openz-vk.exe**.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

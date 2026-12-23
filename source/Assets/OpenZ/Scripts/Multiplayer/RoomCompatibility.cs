@@ -113,7 +113,7 @@ namespace OpenZ.Multiplayer
         internal const string UpdateNotice = "This lobby requires a compatible build. Download the latest OpenZ-VK release on GitHub, then rejoin.";
         internal const int ManifestLimit = 96 * 1024, GridLimit = 512 * 1024;
         // Change the rules revision when shared behavior changes without a verified common representation.
-        const int RulesRevision = 18;
+        const int RulesRevision = 19;
         const string ManifestFile = "MULTIPLAYER_COMPATIBILITY.json";
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         // Admission checks shared simulation rules only. Maps and unit differences are negotiated separately.

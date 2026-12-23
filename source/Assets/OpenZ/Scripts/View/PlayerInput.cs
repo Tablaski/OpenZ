@@ -998,6 +998,7 @@ namespace OpenZ
             bool notOurs = !W.AreAllied(BothSides ? u.Owner : game.player, h.Owner);
             if (h.Type == "flag")
             {
+                ZWorld.AimFlagMove(u, h, ref wp);
                 if (!notOurs && h.Owner != u.Owner)
                 {
                     if (u.IsShuttle || !u.CanMove || !W.CanCaptureFlag(u.Owner, h)) return new ZWaypoint { mode = WpMode.None };

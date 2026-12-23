@@ -13,7 +13,10 @@ namespace OpenZ.Sim
         bool CanSwitchFromCombatToCapture(ZObject unit, ZObject flag)
         {
             if (!AfterOpening || world.AreAllied(team, flag.Owner)) return true;
-            if (world.UseAi2026TacticalGroups && DecisiveDuelRole(unit)) return false;
+            // Once the target is gone, an incidental threat must not pin a free
+            // squad to a finished duel. Keep explicit fire and formation commitments.
+            if (world.UseAi2026TacticalGroups && (CommittedDuelRole(unit) ||
+                unit.AttackObject != null && Alive(unit.AttackObject) && DecisiveDuelRole(unit))) return false;
             var target = unit.AttackObject;
             if ((target == null || target.Owner == Team.Neutral) &&
                 unit.Waypoints.Count != 0 && unit.Waypoints[0].mode is WpMode.Attack or WpMode.Agro)
@@ -344,14 +347,17 @@ namespace OpenZ.Sim
                 speed >= Math.Min(NaturalRushSpeed(anchor), NaturalRushSpeed(shooter));
         }
 
+        bool CommittedDuelRole(ZObject unit) =>
+            unit == armorSupport.Anchor || unit == armorSupport.Shooter ||
+                coordinatedFire.ContainsKey(unit) || groupMembers.Contains(unit.Id) ||
+                synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit && !l.Released));
+
         bool DecisiveDuelRole(ZObject unit) => DecisiveDuelRole(unit, out _);
 
         bool DecisiveDuelRole(ZObject unit, out bool coveredShot)
         {
             coveredShot = false;
-            if (unit == armorSupport.Anchor || unit == armorSupport.Shooter ||
-                coordinatedFire.ContainsKey(unit) || groupMembers.Contains(unit.Id) ||
-                synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit && !l.Released))) return true;
+            if (CommittedDuelRole(unit)) return true;
             foreach (var enemy in enemies)
             {
                 if (enemy.AttackObject is not ZObject victim || victim.Owner != team ||

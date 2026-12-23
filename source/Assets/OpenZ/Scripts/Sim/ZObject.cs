@@ -240,7 +240,6 @@ namespace OpenZ.Sim
                 bool isNew;
                 if (!wp.Equals(lastWp))
                 {
-                    PS.throughHulls?.Clear();
                     isNew = true; lastWp = wp; if (!IsGeneralBike && !IsHovercraft && (World.Pathing == null || !World.Pathing.KeepSubPixelFor(this))) XOver = YOver = 0;   // DV44: no snap of the sub-pixel carry (ZCommit.Settle.cs)
                     cur = default;                         // clear_and_kill
                     SetTarget(CenterX, CenterY);           // initial "stop"

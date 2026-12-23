@@ -76,7 +76,12 @@ namespace OpenZ.Sim
                 why = "a computer team's vehicle";
                 return false;
             }
-            if (Type == "crane" && CraneInRuin()) { why = ZWorld.DriverWhyFactory; return false; }
+            if (Type == "crane" && (CraneInRuin() ||
+                Waypoints.Count > 0 && Waypoints[0].mode == WpMode.CraneRepair && !CanOverwriteWP()))
+            {
+                why = "the crane is at work";
+                return false;
+            }
             if (!CanOverwriteWP() || PathInBuildingStage) { why = ZWorld.DriverWhyFactory; return false; }
             if (World.DriverStillClimbing(this)) { why = ZWorld.DriverWhyClimbing; return false; }               // fix round 4: the last driver let out of it is still held on its hull
             return World.DriverExitSpot(this, out sx, out sy, out why);
@@ -334,7 +339,7 @@ namespace OpenZ.Sim
 
             v.DriverOutLockUntilTick = TickIndex + ZObject.DriverOutLockTicks;      // nobody climbs in by himself for 30 s
             DriverOutCrewsWalk(v);                                                  // fix round 5: an L17 start crew already on its way to v walks to the spot next to it instead (DV59's walk)
-            if (ExitWalkHoldOn && (v.IsHatchVehicle || v.IsHovercraft || v.Type == "jeep"))
+            if (ExitWalkHoldOn && v.SupportsDriverExit)
             {   // fix round 2, DV132's hold: his figure is still on the hull or in the air (no step, no shot; fix round 4: a target all the same, DriverOutTarget) until it lands (vehicle_exit_jump)
                 double outAt = Time + ZObject.DriverOutHoldTicks(v.Type) * ZConst.TICK;
                 foreach (var m in squad) { m.ExitOutAt = outAt; m.DriverOutFromId = v.Id; m.DriverOutAt = outAt; ExitWalksSet++; }

@@ -1220,6 +1220,7 @@ namespace OpenZ.Sim
                 var w = w0;
                 w.playerGiven = true;
                 w.aiPlanned = aiPlanned;
+                if (!aiPlanned && w.refId >= 0 && IsHumanTeam(team)) AimFlagMove(o, Get(w.refId), ref w);
                 if (IceLive) w.humanOrder = IceObeyMark(team, w);
                 if (!CheckWaypoint(o, ref w)) continue;
                 w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder &&

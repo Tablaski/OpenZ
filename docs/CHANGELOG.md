@@ -2,9 +2,20 @@
 
 OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring back the combat feel and advanced tactics of the original 1996 Z with help from experienced players.
 
-Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Try The Wall in the campaign or local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
+Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play the full 1.7 campaign, set up a local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Search settings in either options menu. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
 AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.7.1 (23 Dec 2026)
+
+- Solo — Play the full OpenZ 1.7 campaign with its story scenes and music. The final three campaign missions use their original story layouts. Balanced versions remain available in local Skirmish and multiplayer.
+- Solo + Multiplayer — Use Hovercraft to cross water. The General Bike appears on maps that provide it. Check the allowed units before starting a match. The 1996 preset excludes both vehicles.
+- Solo + Multiplayer — A squad or vehicle ordered to a flag can capture it from up to one tile away when the approach is clear and uncontested. Passing units still need to touch the flag. A crane driver must finish repairs before leaving and needs one second to reach the ground.
+- Solo + Multiplayer — Units route around parked vehicles. AI squads can leave abandoned fights, resume stalled retreats and collect equipment on the way to their objective. Vehicles no longer crush solid obstacles meant to block them.
+- Options — Search settings in the main menu or during a pause. Press Ctrl+F, enter a word and use the arrows to move between matches. Use one flag size setting across the game.
+- Replay Games — Watch compatible earlier recordings, including matches on retired maps. Custom maps can use their original layout when saved starting choices have changed and the recorded map still matches.
+- Multiplayer — Update together before joining a match. The new rules require compatible 1.7 clients. Direct messages remain available across versions.
+- Installer — The development installer can prepare the new campaign movies and recording tools when you set up the Unity project.
 
 ## OpenZ-VK 1.6.51 (23 Dec 2026)
 

@@ -55,7 +55,8 @@ namespace OpenZ.Replay
         internal static (string Scene, OzPortfolioMap Map, string Error) Resolve(ReplayHeader header)
         {
             if (!string.Equals(header.StateSchema, DuelReplica.SchemaHash, StringComparison.Ordinal) &&
-                !string.Equals(header.StateSchema, DuelReplica.ReplaySchema(header.MapId), StringComparison.Ordinal))
+                !string.Equals(header.StateSchema, DuelReplica.ReplaySchema(header.MapId), StringComparison.Ordinal) &&
+                !DuelReplica.LegacyReplay.Matches(header.StateSchema, header.MapId))
                 return (null, null, "This recording uses an incompatible game state format.");
             string id = header.MapId;
             if (id.Length > 80 || id.Any(ch => !char.IsLetterOrDigit(ch) && ch != '_' && ch != '-'))
@@ -67,12 +68,20 @@ namespace OpenZ.Replay
                 string path = biome == null ? null : OzPortfolioKit.ScenePath(biome.template);
                 if (path == null || !Application.CanStreamedLevelBeLoaded(path))
                     return (null, null, "The map template is unavailable.");
-                if (header.MapHash.Length == 0 || !MatchesMap(header.MapHash, Encoding.UTF8.GetBytes(portfolio.RecordingFingerprintInput())))
-                    return (null, null, "The installed custom map cannot be verified against this recording.");
+                if (!MatchesMap(header.MapHash, Encoding.UTF8.GetBytes(portfolio.RecordingFingerprintInput())))
+                {
+                    portfolio = portfolio.OriginalRecordingLayout();
+                    if (!MatchesMap(header.MapHash, Encoding.UTF8.GetBytes(portfolio.RecordingFingerprintInput())))
+                        return (null, null, "The installed custom map cannot be verified against this recording.");
+                }
                 return (path, portfolio, null);
             }
 
             string scene = OzAiMapGallery.Definition(id)?.Scene;
+            // Retired conversions have no lobby entry but keep their scene and grid.
+            if (scene == null && id.Length == 4 && id.StartsWith("SM", StringComparison.Ordinal) &&
+                char.IsDigit(id[2]) && char.IsDigit(id[3]))
+                scene = id + "_Converted";
             if (scene == null || !Application.CanStreamedLevelBeLoaded(scene))
                 return (null, null, "The recorded map is unavailable.");
             var grid = Resources.Load<TextAsset>($"OpenZ/Maps/{id}_grid");

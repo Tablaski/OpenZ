@@ -33,7 +33,7 @@ namespace OpenZ
         sealed class Route
         {
             public ZWaypoint order;
-            public int legX, legY, endX, endY, hull = -1;
+            public int legX, legY, endX, endY;
             public bool ready, replaced;
         }
 
@@ -69,8 +69,6 @@ namespace OpenZ
                 !o.IsMoving) return;
             r.legX = o.PathTargetX; r.legY = o.PathTargetY;
             (r.endX, r.endY) = o.PathFinalPoint;
-            var hulls = o.PS.throughHulls;
-            if (hulls != null && hulls.Count != 0) r.hull = hulls[0].id;
             r.ready = true;
         }
         static void ReportRoutes(Order ord)
@@ -86,7 +84,6 @@ namespace OpenZ
                     .Append(" goal=").Append(r.order.x).Append(',').Append(r.order.y).Append('/').Append(r.order.refId);
                 if (r.ready) sb.Append(" leg=").Append(r.legX).Append(',').Append(r.legY)
                     .Append(" end=").Append(r.endX).Append(',').Append(r.endY);
-                if (r.hull >= 0) sb.Append(" squeeze=#").Append(r.hull);
                 if (r.replaced) sb.Append(" superseded");
                 else if (o.Destroyed) sb.Append(" destroyed");
                 else

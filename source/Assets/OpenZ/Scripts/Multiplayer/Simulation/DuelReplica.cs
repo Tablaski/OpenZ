@@ -259,6 +259,76 @@ namespace OpenZ.Sim
         static readonly int OwnerSlot = Array.FindIndex(Slots, slot => slot.Name == "F:Owner") + 1;
         static readonly int DefenderSlot = Array.FindIndex(Slots, slot => slot.Name == "P:DefenderFortId") + 1;
 
+        // VK 1.5 and 1.6 use the same ordinal table. In 1.7 the new vehicle
+        // properties sort into the middle of that table. Only translate files,
+        // never live network packets or the contents of the replay archive.
+        internal static class LegacyReplay
+        {
+            const string UnitySchema = "A4F7989FE75331B422506C46C9F0E07E4FE81DD53B31E56E467CF49775893D9E";
+            static readonly int[] Fields;
+            static readonly Dictionary<int, byte[]> Defaults = new Dictionary<int, byte[]>();
+            static readonly string LocalSchema;
+
+            static LegacyReplay()
+            {
+                var old = new List<int> { 0 };
+                var names = new List<string>();
+                for (int i = 0; i < Slots.Length; ++i)
+                {
+                    var slot = Slots[i];
+                    switch (slot.Name)
+                    {
+                        case "P:BikeDrive": case "P:BikeStepX": case "P:BikeStepY":
+                        case "P:BikeYaw": case "P:HoverAcceleration": case "P:HoverDrive":
+                        case "P:HoverYaw": case "P:HoverYawStep": case "P:IsGeneralBike": case "P:IsHovercraft":
+                            Defaults.Add(i + 1, new byte[slot.Type == typeof(bool) ? 1 :
+                                slot.Type == typeof(float) ? 4 : 8]);
+                            break;
+                        default:
+                            old.Add(i + 1);
+                            names.Add(slot.Name + ":" + slot.Type.FullName);
+                            break;
+                    }
+                }
+                Fields = old.ToArray();
+                using var sha = SHA256.Create();
+                LocalSchema = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(
+                    string.Join("\n", names) + "\nworld-v2-auxiliary-motion"))).Replace("-", "");
+            }
+
+            internal static bool Matches(string schema, string map) =>
+                Fields.Length == 366 && Defaults.Count == 10 &&
+                (schema == UnitySchema || schema == LocalSchema ||
+                 schema == ReplaySchema(map, UnitySchema) || schema == ReplaySchema(map, LocalSchema));
+
+            static int TranslateKey(int key)
+            {
+                if (key < Stride) return key;
+                int field = key % Stride;
+                if (field == 0 || field >= RockRemovedField) return key;
+                if (field >= Fields.Length) throw new InvalidDataException("Unknown legacy replay field.");
+                return checked(key - field + Fields[field]);
+            }
+
+            internal static DuelDelta Translate(DuelDelta source)
+            {
+                var translated = new DuelDelta { Sequence = source.Sequence, Baseline = source.Baseline, Full = source.Full };
+                foreach (var record in source.Changed)
+                {
+                    int key = TranslateKey(record.Key);
+                    translated.Changed.Add(key, record.Value);
+                    if (key < Stride || key % Stride != 0) continue;
+                    using var descriptor = Reader(record.Value);
+                    descriptor.ReadString();
+                    if ((ZKind)descriptor.ReadInt32() == ZKind.MapItem) continue;
+                    foreach (var field in Defaults)
+                        translated.Changed.Add(checked(key + field.Key), field.Value);
+                }
+                foreach (int key in source.Removed) translated.Removed.Add(TranslateKey(key));
+                return translated;
+            }
+        }
+
         internal static void CountReplayForces(Dictionary<int, byte[]> records, int[] counts)
         {
             foreach (var record in records)

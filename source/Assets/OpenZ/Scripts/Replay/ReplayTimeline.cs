@@ -9,6 +9,7 @@ namespace OpenZ.Replay
     internal sealed class ReplayTimeline : IDisposable
     {
         internal readonly ReplayArchive Archive;
+        readonly bool legacy;
         internal readonly List<(int First, int Last)> Segments = new List<(int, int)>();
         internal long FirstTick => Archive.Blocks[0].Tick;
         internal long LastTick => Archive.Blocks[Archive.Blocks.Count - 1].Tick;
@@ -20,6 +21,7 @@ namespace OpenZ.Replay
         internal ReplayTimeline(string path, bool partial, string brotliDirectory)
         {
             Archive = new ReplayArchive(path, partial, brotliDirectory);
+            legacy = DuelReplica.LegacyReplay.Matches(Archive.Header.StateSchema, Archive.Header.MapId);
             int start = 0;
             for (int i = 1; i < Archive.Blocks.Count; i++)
             {
@@ -56,7 +58,7 @@ namespace OpenZ.Replay
             var events = DuelEventCodec.Read(eventReader);
             stream.Position = eventStart + eventLength;
             var (ghost, presentation, seats) = ReadTail(reader, data);
-            return (delta, events, ghost, presentation, seats);
+            return (legacy ? DuelReplica.LegacyReplay.Translate(delta) : delta, events, ghost, presentation, seats);
         }
 
         internal ArraySegment<byte> ReadPresentation(int index)

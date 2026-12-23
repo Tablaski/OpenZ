@@ -315,6 +315,11 @@ half4 OzL10IceMask(float2 xz, float4 convertedRect)
     if (!converted) OzL10SlabMask(xz, m);
     return m;
 }
+// Campaign materials use L10 world coordinates and the breaking-slab mask.
+half4 OzL10IceMask(float2 xz)
+{
+    return OzL10IceMask(xz, float4(0, 0, 0, 0));
+}
 // the mask edge is angular (0.05 m softening in the picture): ice where R > 0.15
 half OzL10IceCover(half4 m) { return (half)smoothstep(0.12, 0.17, m.r); }
 // 1.6 kit l10_u2 round 4 (critic round 3: dark tile-stepped patches on the ice at the crossings): where the map ground mesh has holes the

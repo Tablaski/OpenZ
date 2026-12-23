@@ -323,6 +323,8 @@ namespace OpenZ
         {
             foreach (string name in OzSoftCursor.Names)
             {
+                // Both hardware and software paths draw this cross at the requested size.
+                if (name == OpenZCursors.BlockedOrderCursor) continue;
                 yield return name;
                 string blue = OzKit.CursorArt(name, true);
                 if (name != blue) yield return blue;

@@ -73,7 +73,9 @@ namespace OpenZ.Multiplayer.Editor
                 });
             }
             finally { PlayerSettings.bundleVersion = previousVersion; }
-            if (report.summary.result != BuildResult.Succeeded) throw new Exception("Duel player build failed: " + report.summary.result);
+            // Some graphics and preprocessing errors still allow Unity to write a player.
+            if (report.summary.result != BuildResult.Succeeded || report.summary.totalErrors != 0)
+                throw new Exception($"Duel player build {report.summary.result} with {report.summary.totalErrors} errors. Check the Unity log.");
             OpenZ.Experimental.OzPortfolioKit.CopyCatalog(Path.Combine(outputFolder,
                 Path.GetFileNameWithoutExtension(output)+"_Data","StreamingAssets"));
             string notices = Path.Combine(Application.dataPath, "../Packages/org.openz.datachannel/Third Party Notices.txt");

@@ -360,6 +360,7 @@ Shader "OpenZ/Sand"
                 // Industrial ground shares the desert shader with all four
                 // sand controls off. Skip the unused blurred sample, hue
                 // classification and four wind-noise fields in that case.
+                float2 w = i.positionWS.xz;
                 half3 albedo = tex.rgb * _BaseColor.rgb;
                 UNITY_BRANCH if (any(float4(_Blur, _Grade, _RippleLarge, _RippleSmall) != 0.0))
                 {
@@ -374,7 +375,6 @@ Shader "OpenZ/Sand"
 
                     // wind ripples: domain-warped bands, light crests + soft troughs (Tanks! / low-poly desert look)
                     float a = radians(_WindAngle); float2 dir = float2(cos(a), sin(a)), dir2 = float2(cos(a + 0.35), sin(a + 0.35));
-                    float2 w = i.positionWS.xz;
                     float warp = vnoise(w / (_SwirlScale * 2.2)) * 7.0 + vnoise(w / (_SwirlScale * 0.8)) * 2.0;
                     float big = sin(dot(w, dir) * 6.2832 / _SwirlScale + warp);
                     float crest = smoothstep(0.35, 0.95, big) - 0.7 * smoothstep(0.2, 0.9, -big) * smoothstep(0.1, 0.6, vnoise(w / 9.0));

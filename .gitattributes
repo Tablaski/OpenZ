@@ -4,5 +4,6 @@ aimaps/ReplayOnly/**/*.meta whitespace=-blank-at-eol
 aimaps/ReplayOnly/Scenes/*.unity whitespace=-blank-at-eol
 
 # Unity rewrites these settings with LF on Windows during a build.
+source/ProjectSettings/EditorBuildSettings.asset text eol=lf
 source/ProjectSettings/GraphicsSettings.asset text eol=lf
 source/ProjectSettings/ProjectSettings.asset text eol=lf

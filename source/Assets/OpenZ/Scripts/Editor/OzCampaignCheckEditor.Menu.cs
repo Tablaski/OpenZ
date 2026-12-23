@@ -14,7 +14,12 @@ namespace OpenZ
     public sealed class OzGeneralFilmCheck : IPreprocessBuildWithReport
     {
         public int callbackOrder => -182;
-        public void OnPreprocessBuild(BuildReport report) { Verify(); }
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            // Batch mode can quit before the delayed restoration from the previous build.
+            EditorTools.OzMenuVideoBuildFilter.RestoreAll("before menu verification");
+            Verify();
+        }
         [MenuItem("OpenZ/Campaign/Verify main menu films")]
         public static void Check() { Debug.Log(Verify()); }
         static readonly string[] inventory = {

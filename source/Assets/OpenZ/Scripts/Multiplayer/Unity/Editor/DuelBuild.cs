@@ -72,7 +72,11 @@ namespace OpenZ.Multiplayer.Editor
                     extraScriptingDefines = defines
                 });
             }
-            finally { PlayerSettings.bundleVersion = previousVersion; }
+            finally
+            {
+                PlayerSettings.bundleVersion = previousVersion;
+                OpenZ.EditorTools.OzMenuVideoBuildFilter.RestoreAll("after the Windows player build");
+            }
             // Some graphics and preprocessing errors still allow Unity to write a player.
             if (report.summary.result != BuildResult.Succeeded || report.summary.totalErrors != 0)
                 throw new Exception($"Duel player build {report.summary.result} with {report.summary.totalErrors} errors. Check the Unity log.");

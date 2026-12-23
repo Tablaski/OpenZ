@@ -12,10 +12,40 @@ namespace OpenZ.Multiplayer
             player.Host ? RoomCompatibilityIssue.None :
             view.Players?.FirstOrDefault(entry => entry.Id == R.RoomPresenceId(player.Id))?.Issue ?? RoomCompatibilityIssue.Checking;
 
+        void DrawAdmissionReview(RoomAdmissionReview request)
+        {
+            var panel = OnlineDialog("APPROVE MATCH CHANGES?", 390, 195, 1140, 690, close: null);
+            ClipReplayText(Label(panel, request.Name + "  /  " + request.Build + " wants to join", 32, 75, 1076, 25, OzUi.Ink));
+            Label(panel, "Oldest build including this player  /  " + request.Oldest, 32, 117, 1076, 20, OzUi.Muted);
+            Label(panel, "Accepting limits the available units for everyone and resets Ready.", 32, 174, 1076, 22, OzUi.Amber);
+            var rules = R.HostedRoom.Rules;
+            var list = Scroll(panel, 32, 223, 1076, 272, false, Math.Max(272, 24 + request.Restrictions.Length * 39));
+            int y = 12;
+            foreach (string unit in request.Restrictions)
+            {
+                string effect = unit == DuelUnitRoster.Heavy1996 && rules.UseHeavy1996 ? "Heavy Tank replaces HEAVY 1996" :
+                    unit == DuelUnitRoster.MissileLauncher1996 && rules.ClassicMissileLauncher ? "Standard missile launcher replaces MSLR 1996" :
+                    UnitName(unit) + " unavailable";
+                if (rules.Common.Contains(unit) || rules.Extras.Contains(unit) || rules.FortTurrets.Contains(unit))
+                    effect += "  /  Removed from starting slots";
+                ClipReplayText(Label(list, effect, 16, y, 1030, 20, OzUi.Ink));
+                y += 39;
+            }
+            Label(panel, "Decline to keep the current setup and refuse entry.", 32, 529, 1076, 20, OzUi.Muted);
+            Button(panel, "DECLINE", 32, 596, 228, () => R.DecideAdmission(request, false), height: 56);
+            Button(panel, "ACCEPT CHANGES & ADMIT", 706, 596, 402, () => R.DecideAdmission(request, true), true, height: 56);
+        }
+
         bool DrawRoomCompatibilityStatus(OnlinePerson[] people)
         {
             var view = R.LobbyCompatibility;
-            if (view == null || R.EndLobbyOpen || people.Length < 2) return false;
+            if (view == null || R.EndLobbyOpen) return false;
+            if (view.AdmissionPending)
+            {
+                Label(root, "Ready locked · checking a joining player", 291, 998, 625, 18, OzUi.Amber);
+                return true;
+            }
+            if (people.Length < 2) return false;
             var blocked = people.Where(person => PlayerCompatibility(view, person) == RoomCompatibilityIssue.Update).ToArray();
             bool missingMap = view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Map);
             bool downloading = view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Downloading);
@@ -54,6 +84,7 @@ namespace OpenZ.Multiplayer
             var panel = OnlineDialog("GAME VERSIONS & MATCH COMPATIBILITY",230,214,1460,652);
             var changes = view == null ? Array.Empty<string>() : CompatibilityChanges(view);
             bool blocked = view != null && view.Players.Any(player => player.Issue == RoomCompatibilityIssue.Update || player.Issue == RoomCompatibilityIssue.Map);
+            if (view != null) Label(panel, "Oldest build  /  " + view.OldestBuild, 955, 62, 475, 20, OzUi.Amber);
             Label(panel,"PLAYER",28,194,365,16,OzUi.Muted);
             Label(panel,"VERSION",418,194,158,16,OzUi.Muted);
             Label(panel,"VS YOUR GAME",592,194,170,16,OzUi.Muted);

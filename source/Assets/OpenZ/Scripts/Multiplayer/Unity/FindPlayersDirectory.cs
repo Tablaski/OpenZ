@@ -9,10 +9,12 @@ namespace OpenZ.Multiplayer
 {
     [Serializable] internal sealed class FindPlayer
     {
-        public string id, name, build, compatibility, activity;
-        public bool available;
+        public string id, name, build, compatibility, activity, core;
+        public bool available, crossVersionDm;
         internal const string MultiplayerMatch = "Playing Multiplayer";
         internal bool InMatch => activity == MultiplayerMatch;
+        internal bool MatchesGame(string protocol, string rules) =>
+            compatibility == protocol && !string.IsNullOrEmpty(core) && core == rules;
         internal bool CanInvite => available && !InMatch && activity != "In Multiplayer";
         public long seen;
     }
@@ -154,8 +156,12 @@ namespace OpenZ.Multiplayer
         public List<FindInvitation> invitations = new List<FindInvitation>();
         public List<FindMessage> messages = new List<FindMessage>();
 
-        internal bool Compatible(string id, string compatibility) =>
-            players.Exists(player => player.id == id && player.compatibility == compatibility);
+        internal bool CanMessage(string id, string compatibility) =>
+            players.Exists(player => player.id == id && player.available && !player.InMatch &&
+                (player.compatibility == compatibility || player.crossVersionDm));
+
+        internal bool Compatible(string id, string compatibility, string core) =>
+            players.Exists(player => player.id == id && player.MatchesGame(compatibility, core));
 
         internal IEnumerable<FindGame> VisibleGames(string id, string compatibility) =>
             games.Where(game => game.host != id && game.compatibility == compatibility &&

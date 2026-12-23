@@ -65,7 +65,7 @@ namespace OpenZ.Multiplayer
         const string FindWaitingForAdmission = "Waiting for private lobby approval...";
         (string host, string room, string id, string proof, double expires) findAdmission;
         double findNextOnlineTick, findNextSearch, findProbeFastUntil, findNextIncomingProbeBurst;
-        double findNextPresenceRequest;
+        double findNextPresenceRequest, findNextPeerCheck;
         string publishedLobby;
         string findPublished, findPresenceRequestSignature, findPrivatePublished;
         bool findOnlineRefreshing, findOnlineDirty, findSearchPending;
@@ -77,6 +77,13 @@ namespace OpenZ.Multiplayer
             findNextOnlineTick = now + (findAvailable && now < findProbeFastUntil ? .01 : .1);
             findOnline.Tick();
             findOnlineMessages?.Receive();
+            // The sender may have published just after our last directory search.
+            if (findAvailable && !findSearchPending && findOnlineMessages?.HasPendingPeers == true && now >= findNextPeerCheck)
+            {
+                findNextPeerCheck = now + 5;
+                findNextSearch = 0;
+                findOnlineDirty = true;
+            }
             if (findOnlineDirty || findOnline.UserId != null && findNextPresenceRequest > 0 && now >= findNextPresenceRequest)
                 RefreshFindOnline();
             if (findAdmission.id != null && Time.realtimeSinceStartupAsDouble >= findAdmission.expires)
@@ -219,7 +226,7 @@ namespace OpenZ.Multiplayer
         }
 
         bool FindMayReceive(string sender) => sender != findId &&
-            (findAvailable && findState.Compatible(sender, findCompatibility) ||
+            (findAvailable && (findState.Compatible(sender, findCompatibility, RoomCompatibility.Local.Core) || findState.CanMessage(sender, findCompatibility)) ||
                 findState.invitations.Any(invitation => invitation.until >= FindPlayersDirectory.Now && invitation.response >= 0 &&
                     (invitation.from == findId && invitation.to == sender || invitation.to == findId && invitation.from == sender)));
 
@@ -273,7 +280,14 @@ namespace OpenZ.Multiplayer
 
         void ReceiveFindOnline(string sender, FindPlayersPacket packet)
         {
-            if (packet.compatibility != findCompatibility || R.InMatch && (packet.type is "invite" or "message")) return;
+            if (R.InMatch && (packet.type is "invite" or "message")) return;
+            if (packet.type == "message")
+            {
+                if (!findAvailable || !findState.CanMessage(sender, findCompatibility) ||
+                    !findState.players.Any(p => p.id == sender && p.compatibility == packet.compatibility)) return;
+            }
+            else if (packet.compatibility != findCompatibility ||
+                findState.players.Any(p => p.id == sender && p.compatibility != findCompatibility)) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (!findPacketLimits.TryGetValue(sender, out var rate) || now - rate.start >= 5) rate = (now, 0);
             if (rate.count >= 12) return;
@@ -292,9 +306,10 @@ namespace OpenZ.Multiplayer
                             (findChatTarget == null || findChatTarget == sender),
                         until = FindPlayersDirectory.Expires(30) });
                     if (findState.messages.Count > 250) findState.messages.RemoveAt(0);
+                    RefreshOpenDirectLog(sender);
                     break;
                 case "invite":
-                    if (!findAvailable || invitation != null || !Guid.TryParseExact(packet.id, "N", out _) ||
+                    if (!findState.Compatible(sender, findCompatibility, RoomCompatibility.Local.Core) || !findAvailable || invitation != null || !Guid.TryParseExact(packet.id, "N", out _) ||
                         !Guid.TryParseExact(packet.batch, "N", out _)) return;
                     if (findState.invitations.Count >= 100) return;
                     // A fresh invitation from the same host also recovers a missed withdrawal.
@@ -309,6 +324,7 @@ namespace OpenZ.Multiplayer
                     if (invitation == null || invitation.response < 0 || invitation.until < FindPlayersDirectory.Now) return;
                     bool fromGuest = invitation.from == findId && invitation.to == sender;
                     bool fromHost = invitation.to == findId && invitation.from == sender;
+                    if (packet.response == 1 && !findState.Compatible(sender, findCompatibility, RoomCompatibility.Local.Core)) return;
                     if (packet.response == 1 ? !fromGuest || invitation.response != 0 :
                         packet.response != -1 || !fromGuest && !fromHost) return;
                     invitation.response = packet.response;

@@ -14,6 +14,8 @@ namespace OpenZ.Multiplayer
         const string Bucket = "openz-vk-find-players-v1";
         const string Compatibility = "oz_compatibility", Name = "oz_name", Build = "oz_build", Activity = "oz_activity";
         const string Available = "oz_available", Game = "oz_game", Directory = "oz_directory";
+        const string GameCore = "oz_game_core";
+        const string DirectMessages = "oz_dm_v1";
         const string Lease = "oz_lease_until";
         const long LeaseSeconds = 150;
         readonly FindPlayersEosConnection connection;
@@ -80,6 +82,8 @@ namespace OpenZ.Multiplayer
                 {
                     new AttributeData { Key = Directory, Value = Bucket },
                     new AttributeData { Key = Compatibility, Value = player.compatibility },
+                    new AttributeData { Key = GameCore, Value = player.core ?? "-" },
+                    new AttributeData { Key = DirectMessages, Value = "1" },
                     new AttributeData { Key = Name, Value = player.name },
                     new AttributeData { Key = Build, Value = player.build },
                     new AttributeData { Key = Activity, Value = player.activity },
@@ -153,7 +157,6 @@ namespace OpenZ.Multiplayer
             }
 
             result = SetFilter(search, Directory, Bucket);
-            if (result == Result.Success) result = SetFilter(search, Compatibility, compatibility);
             if (result != Result.Success)
             {
                 search.Release();
@@ -205,16 +208,21 @@ namespace OpenZ.Multiplayer
                     var infoOptions = new LobbyDetailsCopyInfoOptions();
                     if (details.CopyInfo(ref infoOptions, out var info) != Result.Success || !info.HasValue ||
                         (string)info.Value.BucketId != Bucket || info.Value.LobbyOwnerUserId == null ||
-                        Equals(info.Value.LobbyOwnerUserId, connection.UserId) || Read(details, Compatibility) != compatibility ||
+                        Equals(info.Value.LobbyOwnerUserId, connection.UserId) ||
                         !IsFresh(Read(details, Lease), now))
                         continue;
 
+                    string peerCompatibility = Read(details, Compatibility);
+                    if (string.IsNullOrWhiteSpace(peerCompatibility)) continue;
                     string id = info.Value.LobbyOwnerUserId.ToString();
                     string name = FindPlayersText.Clean(Read(details, Name), 32);
                     if (name.Length == 0 || !seen.Add(id)) continue;
-                    state.players.Add(new FindPlayer { id = id, name = name, compatibility = compatibility,
+                    var peer = new FindPlayer { id = id, name = name, compatibility = peerCompatibility, core = Read(details, GameCore),
+                        crossVersionDm = Read(details, DirectMessages) == "1",
                         build = FindPlayersText.Clean(Read(details, Build), 24), activity = FindPlayersText.Activity(Read(details, Activity)),
-                        available = Read(details, Available) == "1" });
+                        available = Read(details, Available) == "1" };
+                    state.players.Add(peer);
+                    if (peerCompatibility != compatibility) continue;
                     var game = FindPlayersText.ReadGame(Read(details, Game), id, name, compatibility);
                     if (game?.isPublic == true) state.games.Add(game);
                 }

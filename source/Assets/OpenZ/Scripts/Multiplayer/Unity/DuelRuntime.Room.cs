@@ -295,7 +295,7 @@ namespace OpenZ.Multiplayer
                 case DuelMessage.RoomCommand:
                 case DuelMessage.RoomOrder:
                     if (packet.Kind == DuelMessage.RoomOrder && MatchPlayPaused) return true;
-                    if (sender != null && roomLinks.TryGetValue(sender.Id, out var link) && link.Receive(packet, false) && packet.Kind == DuelMessage.RoomCommand)
+                    if (sender != null && roomLinks.TryGetValue(sender.Id, out var link) && link.Receive(packet, false, allowReady: CanReadyCompatible) && packet.Kind == DuelMessage.RoomCommand)
                     {
                         PublishRoom();
                         if (room.MatchLoaded && !Playing) StartRoomPlay();
@@ -511,6 +511,19 @@ namespace OpenZ.Multiplayer
         void UpdateRoomParticipants(SkirmishOnline.Link[] remotes)
         {
             bool changed = false;
+            if (!room.Launched)
+            {
+                RoomTransport.Admitted ??= roomLinks.ContainsKey;
+                if (PendingReview != null && !remotes.Any(link => link.Id == PendingReview.Id && link.Ready))
+                {
+                    PendingReview = null;
+                    Menus.Refresh();
+                }
+                if (roomCapabilities.Count > roomLinks.Count)
+                    foreach (int pending in roomCapabilities.Keys.Where(key => !remotes.Any(link => link.Id == key) &&
+                        !room.Members.Any(member => member.Id == RoomGuest(key))).ToArray())
+                        roomCapabilities.Remove(pending);
+            }
             List<SkirmishOnline.Link> newLinks = null;
             foreach (var link in remotes.Where(link => link.Ready))
             {
@@ -528,7 +541,11 @@ namespace OpenZ.Multiplayer
                             continue;
                         }
                     }
-                    else room.Join(id, link.RemoteName, replaceBot: true);
+                    else
+                    {
+                        if (!CanAdmitToLobby(link)) continue;
+                        room.Join(id, link.RemoteName, replaceBot: true);
+                    }
                 }
                 var hostLink = new MultiplayerRoomHostLink(room, link, id, roomEpoch * 1000000);
                 if (Playing) hostLink.AttachBattlefield(Game.World);
@@ -557,6 +574,13 @@ namespace OpenZ.Multiplayer
                     roomCapabilities.Remove(id);
                     changed = true;
                 }
+            }
+            bool pendingAdmission = !room.Launched && remotes.Any(link => !link.Ready || !roomLinks.ContainsKey(link.Id));
+            if (roomAdmissionPending != pendingAdmission)
+            {
+                roomAdmissionPending = pendingAdmission;
+                compatibilityRevision = -1;
+                changed = true;
             }
             if (changed)
             {
@@ -590,7 +614,7 @@ namespace OpenZ.Multiplayer
         void ReadOnlineRoom(SkirmishOnline.Link sender, DuelPacket packet)
         {
             if (HandleRoomCompatibility(sender, packet)) return;
-            if (IsHost && !roomLinks.ContainsKey(sender.Id)) return;
+            if (IsHost && !roomLinks.ContainsKey(sender.Id) && packet.Kind != DuelMessage.Ping && packet.Kind != DuelMessage.Pong) return;
             switch (packet.Kind)
             {
                 case DuelMessage.Ping:

@@ -392,11 +392,14 @@ namespace OpenZ.Multiplayer
             return sent;
         }
 
+        // A transport connection can be waiting for host approval. Never broadcast lobby data to it.
+        internal Func<int, bool> Admitted;
         public bool Send(DuelPacket packet)
         {
-            var ready = Remotes.Where(link => link.Ready).ToArray();
+            var remotes = Remotes;
+            var ready = remotes.Where(link => link.Ready && (Admitted == null || Admitted(link.Id))).ToArray();
             if (ready.Length == 0) return false;
-            if (Volatile.Read(ref useSfu)) return relay?.Send(0, packet) == true;
+            if (Volatile.Read(ref useSfu) && (Admitted == null || ready.Length == remotes.Length)) return relay?.Send(0, packet) == true;
             bool sent = true;
             foreach (var link in ready) sent &= link.Send(packet);
             return sent;

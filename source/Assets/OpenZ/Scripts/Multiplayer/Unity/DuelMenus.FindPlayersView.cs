@@ -107,20 +107,22 @@ namespace OpenZ.Multiplayer
         void BuildFindPeople(float top, float height, OzText hint)
         {
             var left = Panel("Available players", 60, top, 1150, height);
-            Label(left, "Compatible with your build", 873, 20, 251, 17, OzUi.Muted);
+            Label(left, "DM ONLY = no game invites", 873, 20, 251, 17, OzUi.Muted);
             Label(left, "PLAYER", 30, 70, 258, 16, OzUi.Muted);
             Label(left, "ACTIVITY", 325, 70, 235, 16, OzUi.Muted);
             Label(left, "BUILD", 549, 70, 109, 16, OzUi.Muted);
             if (FindOnlineConfigured) Label(left, "CONNECTION", 655, 70, 180, 16, OzUi.Muted);
-            var people = FindVisiblePlayers.OrderBy(player => player.activity == "Idle" ? 0 : 1)
+            var people = FindDirectoryPlayers.OrderBy(player => player.activity == "Idle" ? 0 : 1)
                 .ThenBy(player => player.name, StringComparer.OrdinalIgnoreCase).ToArray();
+            findSelected.IntersectWith(FindVisiblePlayers.Where(p => p.CanInvite).Select(p => p.id));
             var reserved = FindReservedGuests(findState);
             int inviteSlots = Math.Max(0, FindInvitationLimit - reserved.Count);
             var visible = Scroll(left, 24, 104, 1102, height - 205, false, Math.Max(height - 205, people.Length * 67));
-            if (people.Length == 0) Label(visible, "No compatible players are available right now.", 18, 19, 1000, 22, OzUi.Muted);
+            if (people.Length == 0) Label(visible, "No players are available right now.", 18, 19, 1000, 22, OzUi.Muted);
             for (int i = 0; i < people.Length; i++)
             {
                 var player = people[i];
+                bool compatible = player.MatchesGame(findCompatibility, RoomCompatibility.Local.Core);
                 bool selected = findSelected.Contains(player.id);
                 bool invited = reserved.Contains(player.id);
                 var row = FindRow(visible, i, 1102, 67, selected);
@@ -129,7 +131,7 @@ namespace OpenZ.Multiplayer
                 MakeChatLink(playerName, player.id, hint);
                 Label(row, FindPlayerActivity(player), 301, 22, 221, 19, OzUi.Ink);
                 Label(row, player.build, 528, 22, 108, 19, OzUi.Ink);
-                if (FindOnlineConfigured)
+                if (FindOnlineConfigured && compatible)
                 {
                     var ping = Button(row, FindConnectionLabel(player.id), 625, 12, 167,
                         () => CheckFindConnection(player.id), enabled: findAvailable && !player.InMatch, height: 43);
@@ -137,9 +139,10 @@ namespace OpenZ.Multiplayer
                         ? "Measure latency to this player over Epic Online Services. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
-                var selection = Button(row, selected ? "REMOVE" : invited ? "CANCEL" : "INVITE", 801, 12, 122,
+                var selection = Button(row, !compatible && !invited ? (player.crossVersionDm || player.compatibility == findCompatibility ? "DM ONLY" : "UPDATE") : selected ? "REMOVE" : invited ? "CANCEL" : "INVITE", 801, 12, 122,
                     () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, inviteSlots); },
-                    enabled: selected || invited || player.CanInvite && findSelected.Count < inviteSlots, height: 43);
+                    enabled: selected || invited || compatible && player.CanInvite && findSelected.Count < inviteSlots, height: 43);
+                if (!compatible && !invited) AddLobbyTip(selection, hint, "Invitations require matching game rules. Older builds cannot confirm their rules.");
                 if (invited) AddLobbyTip(selection, hint, "Cancel the invitation and release its reservation.");
                 var messageButton = Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
                     primary: findChatTarget == player.id, height: 43);
@@ -182,11 +185,10 @@ namespace OpenZ.Multiplayer
             float dmTop = lobbyHeight + 14;
             float dmHeight = height - dmTop;
             bool all = findChatTarget == null;
-            string PeerName(string id, string fallback) => findState.players.FirstOrDefault(p => p.id == id)?.name ?? fallback ?? "Player";
             var conversation = findState.messages.Where(m => m.Visible(findId, findChatTarget)).ToArray();
             var last = conversation.LastOrDefault();
             string title = all ? "ALL DIRECT MESSAGES" :
-                "DM / " + PeerName(findChatTarget, last?.from == findId ? last?.recipientName : last?.senderName);
+                "DM / " + FindPeerName(findChatTarget, last?.from == findId ? last?.recipientName : last?.senderName);
             var dm = Panel("", 1228, top + dmTop, 633, dmHeight);
             var header = Hud.Label(dm, "Chat context", title, 20, OzUi.Amber).At(24, 30, OzH.L, true, 316);
             ClipReplayText(header);
@@ -197,14 +199,70 @@ namespace OpenZ.Multiplayer
             MarkFindChatRead();
             float logHeight = dmHeight - (all ? 84 : 136);
             var log = Scroll(dm, 24, 63, 585, logHeight, false, logHeight);
+            DrawFindLog(log, logHeight, conversation, hint, all);
+            findDirectLog = all ? null : log;
+            findDirectLogHeight = logHeight;
+            if (all) return;
+            if (FindOnlineConfigured && !findAvailable)
+            {
+                Label(dm, "You are hidden. Go available to chat.", 24, dmHeight - 49, 390, 18, OzUi.Muted);
+                Button(dm, "GO AVAILABLE", 424, dmHeight - 58, 185, () =>
+                {
+                    SetFindAvailable(true);
+                    focusFindChat = true;
+                }, true);
+                return;
+            }
+            string blocked =
+                FindChatTargetBusy(findState) ? "This player is in a multiplayer match." :
+                !findState.players.Any(p => p.id == findChatTarget && p.available) ? "This player is offline." :
+                !findState.CanMessage(findChatTarget, findCompatibility) ? "This player needs an update for cross-version DMs." : null;
+            if (blocked != null)
+            {
+                Label(dm, blocked, 24, dmHeight - 51, 585, 18, OzUi.Muted);
+                return;
+            }
+            var input = Input(dm, "", 24, dmHeight - 58, 445, findChatDraft, value => findChatDraft = value, 160);
+            if (focusFindChat)
+            {
+                focusFindChat = false;
+                input.Select();
+                input.ActivateInputField();
+            }
+            input.onEndEdit.AddListener(_ => { if (Keyboard.current?.enterKey.wasPressedThisFrame == true) SendFindMessage(); });
+            Button(dm, "SEND", 481, dmHeight - 58, 128, SendFindMessage);
+        }
+
+        RectTransform findDirectLog;
+        float findDirectLogHeight;
+
+        void RefreshOpenDirectLog(string sender)
+        {
+            if (!findDirectLog || page != Page.FindPlayers || findDialog != FindDialog.None ||
+                findChatTarget != sender || !IsTyping) return;
+            // Keep the focused composer and its caret intact while new messages arrive.
+            foreach (Transform child in findDirectLog)
+            {
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
+            DrawFindLog(findDirectLog, findDirectLogHeight,
+                findState.messages.Where(m => m.Visible(findId, sender)).ToArray(), null, false);
+        }
+
+        string FindPeerName(string id, string fallback) =>
+            findState.players.FirstOrDefault(p => p.id == id)?.name ?? fallback ?? "Player";
+
+        void DrawFindLog(RectTransform log, float logHeight, FindMessage[] conversation, OzText hint, bool all)
+        {
             if (conversation.Length == 0)
                 Label(log, all ? "Select player(s) to filter the chat on this/these player(s)." : "No messages yet.", 12, 18, 555, 17, OzUi.Muted);
             float messageTop = 7;
             foreach (var message in conversation)
             {
                 bool mine = message.from == findId;
-                string sender = mine ? (all ? "You to " + PeerName(message.to, message.recipientName) : "You") :
-                    PeerName(message.from, message.senderName);
+                string sender = mine ? (all ? "You to " + FindPeerName(message.to, message.recipientName) : "You") :
+                    FindPeerName(message.from, message.senderName);
                 // Directory messages expire 30 minutes after local creation or receipt.
                 long ticks = message.until - System.TimeSpan.TicksPerMinute * 30;
                 var sent = ticks > 0 && ticks <= System.DateTime.MaxValue.Ticks
@@ -219,18 +277,6 @@ namespace OpenZ.Multiplayer
             }
             log.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(logHeight, messageTop));
             log.anchoredPosition = new Vector2(0, Mathf.Max(0, messageTop - logHeight));
-            if (all) return;
-            string blocked = FindOnlineConfigured && !findAvailable ? "Set yourself available to send messages." :
-                FindChatTargetBusy(findState) ? "This player is in a multiplayer match." :
-                !findState.Compatible(findChatTarget, findCompatibility) ? "This player is offline." : null;
-            if (blocked != null)
-            {
-                Label(dm, blocked, 24, dmHeight - 51, 585, 18, OzUi.Muted);
-                return;
-            }
-            var input = Input(dm, "", 24, dmHeight - 58, 445, findChatDraft, value => findChatDraft = value, 160);
-            input.onEndEdit.AddListener(_ => { if (Keyboard.current?.enterKey.wasPressedThisFrame == true) SendFindMessage(); });
-            Button(dm, "SEND", 481, dmHeight - 58, 128, SendFindMessage);
         }
 
         void MakeChatLink(OzText label, string player, OzText hint)
@@ -444,7 +490,7 @@ namespace OpenZ.Multiplayer
         void BuildFindAvailabilityDialog()
         {
             var panel = Panel("MULTIPLAYER AVAILABILITY", 443, 241, 1034, 568);
-            Label(panel, "Let compatible players find you while you play Solo or Skirmish. You can change this anytime in Find Players.",
+            Label(panel, "Let other players find you while you play Solo or Skirmish. You can change this anytime in Find Players.",
                 30, 79, 974, 23, OzUi.Ink).Body(30, 79, 974);
             string[] labels = { "I'M ALWAYS AVAILABLE TO PLAY MULTIPLAYER", "I'LL SET MY AVAILABILITY MYSELF", "Disabled" };
             string[] explanations = { "While the game is open, other players can see your name and activity. You receive alerts for players, seats, messages and invitations.",
@@ -648,14 +694,14 @@ namespace OpenZ.Multiplayer
         {
             if (category == 3 && findCounts[3] > 0)
             {
-                var invitation = findState.invitations.FirstOrDefault(i => i.to == findId && i.response == 0 && findState.Compatible(i.from, findCompatibility));
+                var invitation = findState.invitations.FirstOrDefault(i => i.to == findId && i.response == 0 && findState.Compatible(i.from, findCompatibility, RoomCompatibility.Local.Core));
                 if (invitation != null) return FindName(invitation.from) + " invited you to play.";
             }
             int count = findCounts[category];
             if (category == 2 && count == 1)
             {
                 var unread = findState.messages.FirstOrDefault(message => message.to == findId && !message.read &&
-                    findState.Compatible(message.from, findCompatibility));
+                    findState.CanMessage(message.from, findCompatibility));
                 if (unread != null) return "1 unread from " + FindName(unread.from);
             }
             return category switch

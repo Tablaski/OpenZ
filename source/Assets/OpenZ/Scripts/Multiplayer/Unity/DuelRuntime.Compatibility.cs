@@ -15,6 +15,7 @@ namespace OpenZ.Multiplayer
             internal string SentGrid, VerifiedGrid, RejectedGrid;
             internal int GridEpoch = -1;
             internal bool RemovalRequested;
+            internal double ManifestDeadline;
         }
 
         readonly Dictionary<int, RoomCompatibilityPeer> roomCapabilities = new Dictionary<int, RoomCompatibilityPeer>();
@@ -25,9 +26,72 @@ namespace OpenZ.Multiplayer
 
         internal RoomCompatibilityView LobbyCompatibility => IsHost ? hostedCompatibility : JoinedRoom?.Compatibility;
 
-        internal bool CanReadyCompatible => LobbyCompatibility?.LocalIssue == RoomCompatibilityIssue.None;
-        bool CompatibilityAllowsLaunch => hostedCompatibility?.LocalIssue == RoomCompatibilityIssue.None &&
-            hostedCompatibility.Players.All(player => player.Issue == RoomCompatibilityIssue.None);
+        internal bool CanReadyCompatible => LobbyCompatibility?.CanReady == true &&
+            (!IsHost || room != null && compatibilityRevision == room.Revision && !roomAdmissionPending);
+        bool CompatibilityAllowsLaunch => CanReadyCompatible;
+
+        internal RoomAdmissionReview PendingReview { get; private set; }
+        bool roomAdmissionPending;
+
+        internal void DecideAdmission(RoomAdmissionReview review, bool accept)
+        {
+            if (!IsHost || review == null || review != PendingReview || room == null || room.Launched) return;
+            if (accept && review.Revision == room.Revision) review.Approved = true;
+            else
+            {
+                if (!accept) RejectAdmission(review.Id, "The host declined the required match changes.");
+                PendingReview = null;
+            }
+            Menus.Refresh();
+        }
+
+        void RejectAdmission(int id, string reason)
+        {
+            var state = CompatibilityPeer(id);
+            if (state.RemovalRequested) return;
+            state.RemovalRequested = true;
+            RoomTransport.RemoveParticipant(id, false, reason);
+        }
+
+        bool CanAdmitToLobby(SkirmishOnline.Link link)
+        {
+            var state = CompatibilityPeer(link.Id);
+            if (state.RemovalRequested) return false;
+            if (state.Capabilities == null)
+            {
+                if (state.ManifestDeadline == 0) state.ManifestDeadline = Now + 30;
+                if (Now >= state.ManifestDeadline) RejectAdmission(link.Id, "Compatibility check timed out.");
+                return false;
+            }
+            if (PendingReview != null && PendingReview.Id != link.Id) return false;
+            if (PendingReview != null && PendingReview.Revision == room.Revision && !PendingReview.Approved) return false;
+            var host = RoomCompatibility.Local;
+            var issue = CompatibilityFor(state, host.GetMap(room.Map));
+            if (issue == RoomCompatibilityIssue.Update || issue == RoomCompatibilityIssue.Map)
+            {
+                PendingReview = null;
+                RejectAdmission(link.Id, issue == RoomCompatibilityIssue.Map
+                    ? "This build cannot load the selected map." : RoomCompatibility.UpdateNotice);
+                return false;
+            }
+            RefreshRoomCompatibility();
+            var guest = state.Capabilities;
+            var extra = RoomCompatibility.NewRestrictions(host, guest, hostedCompatibility.RemovedUnits);
+            if (extra.Length == 0 || PendingReview?.Covers(room.Revision, extra) == true)
+            {
+                PendingReview = null;
+                return true;
+            }
+            PendingReview = new RoomAdmissionReview
+            {
+                Id = link.Id, Revision = room.Revision, Name = DuelLobby.NormalizeName(link.RemoteName),
+                Build = guest.Build, Restrictions = extra,
+                Oldest = RoomCompatibility.OldestBuild(host, roomCapabilities.Where(pair => roomLinks.ContainsKey(pair.Key))
+                    .Select(pair => pair.Value.Capabilities).Where(c => c != null).Append(guest))
+            };
+            Menus.Refresh();
+            return false;
+        }
 
         RoomCompatibilityPeer CompatibilityPeer(int id)
         {
@@ -39,6 +103,8 @@ namespace OpenZ.Multiplayer
         void ClearRoomCompatibility()
         {
             roomCapabilities.Clear();
+            PendingReview = null;
+            roomAdmissionPending = false;
             hostedCompatibility = null;
             roomGridPacket = null;
             compatibilityRevision = sentCapabilitiesEpoch = gridReceiptEpoch = -1;
@@ -47,12 +113,10 @@ namespace OpenZ.Multiplayer
 
         RoomCompatibilityIssue CompatibilityFor(RoomCompatibilityPeer peerState, RoomCapabilities.Map map)
         {
-            var guest = peerState.Capabilities;
-            if (guest == null) return RoomCompatibilityIssue.Checking;
-            if (guest.Core != RoomCompatibility.Local.Core) return RoomCompatibilityIssue.Update;
-            if (map == null || !guest.CanReceiveMap(map) || peerState.RejectedGrid == map.Grid) return RoomCompatibilityIssue.Map;
-            return guest.GetMap(map.Id).Grid == map.Grid || peerState.VerifiedGrid == map.Grid
-                ? RoomCompatibilityIssue.None : RoomCompatibilityIssue.Downloading;
+            var issue = RoomCompatibility.CheckGuest(RoomCompatibility.Local, peerState.Capabilities, map);
+            if (issue != RoomCompatibilityIssue.Downloading) return issue;
+            if (peerState.RejectedGrid == map.Grid) return RoomCompatibilityIssue.Map;
+            return peerState.VerifiedGrid == map.Grid ? RoomCompatibilityIssue.None : issue;
         }
 
         void RefreshRoomCompatibility()
@@ -73,7 +137,7 @@ namespace OpenZ.Multiplayer
                 if (!int.TryParse(member.Id, out int id) || roomDeparted.Contains(id)) continue;
                 var participant = CompatibilityPeer(id);
                 var issue = CompatibilityFor(participant, selected);
-                if (issue == RoomCompatibilityIssue.None || issue == RoomCompatibilityIssue.Downloading)
+                if (participant.Capabilities?.Core == host.Core)
                     active.Add(participant.Capabilities);
                 players.Add(new RoomCompatibilityView.Player
                 {
@@ -93,6 +157,7 @@ namespace OpenZ.Multiplayer
             }
             hostedCompatibility = new RoomCompatibilityView
             {
+                AdmissionPending = roomAdmissionPending, OldestBuild = RoomCompatibility.OldestBuild(host, active),
                 MapHash = selected?.Grid, RemovedUnits = missing, Players = players.ToArray(),
                 DifferentBuilds = players.Any(player => player.Build != null && player.Build != host.Build),
                 HeavyReplaced = heavy, LauncherReplaced = launcher,
@@ -107,6 +172,7 @@ namespace OpenZ.Multiplayer
             var member = view.Players.FirstOrDefault(player => player.Id == room.RosterId(RoomGuest(id)));
             return new RoomCompatibilityView
             {
+                AdmissionPending = view.AdmissionPending, OldestBuild = view.OldestBuild,
                 MapHash = view.MapHash, RemovedUnits = view.RemovedUnits, Players = view.Players,
                 DifferentBuilds = view.DifferentBuilds, HeavyReplaced = view.HeavyReplaced, LauncherReplaced = view.LauncherReplaced,
                 LocalIssue = member?.Issue ?? RoomCompatibilityIssue.Checking
@@ -171,10 +237,9 @@ namespace OpenZ.Multiplayer
                         var participant = CompatibilityPeer(sender.Id);
                         if (participant.Capabilities != null) return true;
                         var advert = MultiplayerRoomPackets.Decode<RoomCapabilities>(packet, packet.Kind, RoomCompatibility.ManifestLimit);
-                        if (!advert.Valid) return true;
+                        if (!advert.Valid) { RejectAdmission(sender.Id, RoomCompatibility.UpdateNotice); return true; }
                         participant.Capabilities = advert;
-                        compatibilityRevision = -1;
-                        PublishRoom();
+                        // UpdateRoomParticipants admits the peer before publishing any lobby state.
                         return true;
                     case DuelMessage.RoomMapGrid:
                         var view = JoinedRoom;

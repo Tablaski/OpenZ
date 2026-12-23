@@ -91,12 +91,15 @@ namespace OpenZ.Multiplayer
         string FindHeldMode => findPausedGame && findPausedGame.World.Map.skirmish ? "Skirmish" : "Solo";
         int FindOpenSeats(FindGame game) => game.playing ? 0 : Math.Max(0, game.seats - game.players);
         static bool CanWatchFindGame(FindGame game) => game.playing && game.allowGhosts && game.connected < 8;
-        IEnumerable<FindPlayer> FindVisiblePlayers => findState.players.Where(player => player.id != findId &&
-            (player.available || player.InMatch) && player.compatibility == findCompatibility);
-        IEnumerable<FindGame> FindVisibleGames => findState.VisibleGames(findId, findCompatibility);
+        bool focusFindChat;
+        IEnumerable<FindPlayer> FindDirectoryPlayers => findState.players.Where(player => player.id != findId &&
+            (player.available || player.InMatch));
+        IEnumerable<FindPlayer> FindVisiblePlayers => FindDirectoryPlayers.Where(player => player.MatchesGame(findCompatibility, RoomCompatibility.Local.Core));
+        IEnumerable<FindGame> FindVisibleGames => findState.VisibleGames(findId, findCompatibility)
+            .Where(game => !game.isPublic || findState.Compatible(game.host, findCompatibility, RoomCompatibility.Local.Core));
         FindInvitation PendingInvitation => findState.invitations.FirstOrDefault(i =>
             i.to == findId && i.response == 0 && i.until >= FindPlayersDirectory.Now &&
-            findState.Compatible(i.from,findCompatibility));
+            findState.Compatible(i.from, findCompatibility, RoomCompatibility.Local.Core));
 
         string FindPlayerActivity(FindPlayer player)
         {
@@ -362,7 +365,7 @@ namespace OpenZ.Multiplayer
         FindPlayer CurrentFindPlayer() => new()
         {
             id = findId, name = name, build = OzForkVersion.Number, available = findAvailable && !R.InMatch,
-            compatibility = findCompatibility, activity = FindActivity, seen = FindPlayersDirectory.Now
+            compatibility = findCompatibility, core = RoomCompatibility.Local.Core, crossVersionDm = true, activity = FindActivity, seen = FindPlayersDirectory.Now
         };
 
         FindGame CurrentFindGame()
@@ -383,8 +386,8 @@ namespace OpenZ.Multiplayer
         void ApplyFindDirectory(FindPlayersState state, bool notify, FindPlayersState previous)
         {
             findState = state;
-            var pending = state.invitations.Where(i => i.to == findId && i.response == 0 && state.Compatible(i.from, findCompatibility)).ToArray();
-            int messages = state.messages.Count(message => message.to == findId && !message.read && state.Compatible(message.from, findCompatibility));
+            var pending = state.invitations.Where(i => i.to == findId && i.response == 0 && state.Compatible(i.from, findCompatibility, RoomCompatibility.Local.Core)).ToArray();
+            int messages = state.messages.Count(message => message.to == findId && !message.read && state.CanMessage(message.from, findCompatibility));
             int[] counts = { FindVisibleGames.Sum(FindOpenSeats), FindVisiblePlayers.Count(player => player.CanInvite), messages, pending.Length };
             bool waitingOpened = findWaiting != null && FindVisibleGames.Any(game => game.host == findWaiting && FindOpenSeats(game) > 0) &&
                 previous.games.All(game => game.host != findWaiting || FindOpenSeats(game) == 0);
@@ -591,7 +594,7 @@ namespace OpenZ.Multiplayer
                 var reserved = FindReservedGuests(state);
                 int room = FindInvitationLimit - reserved.Count;
                 foreach (string target in selected.Where(target => target != findId && state.players.Exists(player => player.id == target && player.CanInvite &&
-                    player.compatibility == findCompatibility) &&
+                    player.MatchesGame(findCompatibility, RoomCompatibility.Local.Core)) &&
                     !reserved.Contains(target)).Take(Math.Max(0, room)))
                     state.invitations.Add(new FindInvitation { id = Guid.NewGuid().ToString("N"), from = findId, to = target, batch = batch, lobby = lobby, until = FindPlayersDirectory.Expires(10) });
             });
@@ -617,7 +620,7 @@ namespace OpenZ.Multiplayer
             {
                 var invitation = state.invitations.FirstOrDefault(i => i.id == findIncoming && i.to == findId &&
                     i.response == 0 && i.until >= FindPlayersDirectory.Now);
-                if (invitation == null || !state.Compatible(invitation.from, findCompatibility)) return;
+                if (invitation == null || !state.Compatible(invitation.from, findCompatibility, RoomCompatibility.Local.Core)) return;
                 invitation.response = accept ? 1 : -1;
             });
             findDialog = FindDialog.None;
@@ -639,7 +642,8 @@ namespace OpenZ.Multiplayer
 
         void OpenFindChat(string target)
         {
-            if (findChatTarget == target) return;
+            focusFindChat = target != null;
+            if (findChatTarget == target) { dirty = true; return; }
             findChatTarget = target;
             findChatDraft = "";
             dirty = true;
@@ -666,13 +670,13 @@ namespace OpenZ.Multiplayer
             {
                 var message = new FindMessage { id = id, from = findId, senderName = name, text = text,
                     until = FindPlayersDirectory.Expires(30) };
-                if (!state.Compatible(findChatTarget, findCompatibility) || FindChatTargetBusy(state)) return;
+                if (!state.CanMessage(findChatTarget, findCompatibility)) return;
                 message.to = findChatTarget;
                 message.recipientName = FindName(findChatTarget);
                 state.messages.Add(message);
                 if (state.messages.Count > 250) state.messages.RemoveAt(0);
             });
-            if (findState.messages.Any(m => m.id == id)) findChatDraft = "";
+            if (findState.messages.Any(m => m.id == id)) { findChatDraft = ""; focusFindChat = true; }
             dirty = true;
         }
 

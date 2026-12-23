@@ -199,6 +199,7 @@ namespace OpenZ.Multiplayer
             DrawAutomaticUpdatePrompt();
             DrawSetupMarker();
             TickOnlinePings();
+            if (R.IsHost && R.PendingReview != null) DrawAdmissionReview(R.PendingReview);
         }
 
         string VersionStatus(string id)

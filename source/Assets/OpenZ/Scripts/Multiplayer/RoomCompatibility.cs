@@ -12,6 +12,16 @@ namespace OpenZ.Multiplayer
 {
     internal enum RoomCompatibilityIssue { None, Checking, Update, Map, Downloading }
 
+    internal sealed class RoomAdmissionReview
+    {
+        internal int Id, Revision;
+        internal string Name, Build, Oldest;
+        internal string[] Restrictions;
+        internal bool Approved;
+        internal bool Covers(int revision, string[] changes) =>
+            Approved && Revision == revision && Restrictions.SequenceEqual(changes);
+    }
+
     [Serializable] internal sealed class RoomCompatibilityView
     {
         [Serializable] internal sealed class Player
@@ -24,9 +34,14 @@ namespace OpenZ.Multiplayer
         public string[] RemovedUnits;
         public Player[] Players;
         public RoomCompatibilityIssue LocalIssue;
-        public bool HeavyReplaced, LauncherReplaced, DifferentBuilds;
+        public bool HeavyReplaced, LauncherReplaced, DifferentBuilds, AdmissionPending;
+        public string OldestBuild;
 
-        internal bool Valid => Enum.IsDefined(typeof(RoomCompatibilityIssue), LocalIssue) &&
+        internal bool CanReady => !AdmissionPending && LocalIssue == RoomCompatibilityIssue.None &&
+            Players != null && Players.All(player => player.Issue == RoomCompatibilityIssue.None);
+
+        internal bool Valid => (OldestBuild == null || OldestBuild.Length <= 32 && Version.TryParse(OldestBuild, out _)) &&
+            Enum.IsDefined(typeof(RoomCompatibilityIssue), LocalIssue) &&
             (RoomCompatibility.IsHash(MapHash) || LocalIssue == RoomCompatibilityIssue.Map || LocalIssue == RoomCompatibilityIssue.Update) &&
             RemovedUnits != null && RemovedUnits.Length <= 256 && RemovedUnits.All(RoomCompatibility.IsId) &&
             Players != null && Players.Length <= 8 && Players.All(player => player != null && RoomCompatibility.IsId(player.Id) &&
@@ -80,7 +95,9 @@ namespace OpenZ.Multiplayer
         const int RulesRevision = 16;
         const string ManifestFile = "MULTIPLAYER_COMPATIBILITY.json";
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        // Admission checks shared simulation rules only. Maps and unit differences are negotiated separately.
         internal static readonly string FamilyFingerprint = Hash(Family);
+        internal static string LobbyFingerprint => Hash(FamilyFingerprint + "\n" + Local.Core);
         static RoomCapabilities local;
 
         internal static RoomCapabilities Local => local ??= ReadLocal();
@@ -215,6 +232,22 @@ namespace OpenZ.Multiplayer
             }
             catch (ArgumentException) { return null; }
         }
+
+        // Version order is informational. Even two builds with the same number can offer different units.
+        internal static string OldestBuild(RoomCapabilities host, IEnumerable<RoomCapabilities> guests) =>
+            guests.Select(guest => guest.Build).Append(host.Build).OrderBy(build => Version.Parse(build)).First();
+
+        internal static RoomCompatibilityIssue CheckGuest(RoomCapabilities host, RoomCapabilities guest, RoomCapabilities.Map map)
+        {
+            if (guest == null) return RoomCompatibilityIssue.Checking;
+            if (guest.Core != host.Core) return RoomCompatibilityIssue.Update;
+            if (map == null || !guest.CanReceiveMap(map)) return RoomCompatibilityIssue.Map;
+            return guest.GetMap(map.Id).Grid == map.Grid ? RoomCompatibilityIssue.None : RoomCompatibilityIssue.Downloading;
+        }
+
+        // Only ask about new restrictions. Removing a peer restores the original requested options.
+        internal static string[] NewRestrictions(RoomCapabilities host, RoomCapabilities guest, string[] existing) =>
+            MissingUnits(host, new[] { guest }).Except(existing).Where(id => host.Units.Any(unit => unit.Id == id)).ToArray();
 
         internal static string[] MissingUnits(RoomCapabilities host, IEnumerable<RoomCapabilities> guests)
         {

@@ -69,6 +69,8 @@ namespace OpenZ.Multiplayer
             p2p.AcceptConnection(ref options);
         }
 
+        internal bool HasPendingPeers => pendingPeers.Count != 0;
+
         internal void RecheckPeerRequests() => RetryPendingPeers(Time.realtimeSinceStartupAsDouble, true);
 
         void RetryPendingPeers(double now, bool directoryRefreshed)

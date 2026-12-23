@@ -239,7 +239,7 @@ namespace OpenZ.Multiplayer
         {
             secret = AllowsDirectTcp ? TcpLan.OpenAccess : DuelTcpPeer.NewInvitationSecret();
             cancellation = new CancellationTokenSource();
-            var match = SkirmishOnline.HostTcp(TcpPort, secret, RoomCompatibility.Family, localName, cancellation.Token, tcpLoopbackOnly, hostLans);
+            var match = SkirmishOnline.HostTcp(TcpPort, secret, RoomCompatibility.LobbyFingerprint, localName, cancellation.Token, tcpLoopbackOnly, hostLans);
             peer = match;
             TcpPort = match.ListeningTcpPort;
             Status = "Waiting for players…";
@@ -258,7 +258,7 @@ namespace OpenZ.Multiplayer
                 secret = args["invite"]; int port = int.Parse(args["port"]);
                 if (port < 1 || port > IPEndPoint.MaxPort) throw new ArgumentOutOfRangeException(nameof(port));
                 TcpPort = port;
-                connectTask = SkirmishOnline.JoinTcp(args["address"], port, secret, RoomCompatibility.Family, name, cancellation.Token);
+                connectTask = SkirmishOnline.JoinTcp(args["address"], port, secret, RoomCompatibility.LobbyFingerprint, name, cancellation.Token);
                 Status = "Connecting…"; Menus.ShowLobby();
             }
             catch (Exception error) { Fail(error.Message); }

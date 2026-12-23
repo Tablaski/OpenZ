@@ -161,7 +161,7 @@ namespace OpenZ.Multiplayer
             return peer.Send(MultiplayerRoomPackets.Snapshot(view));
         }
 
-        public bool Receive(DuelPacket packet, bool publish = true)
+        public bool Receive(DuelPacket packet, bool publish = true, bool allowReady = true)
         {
             try
             {
@@ -175,7 +175,10 @@ namespace OpenZ.Multiplayer
                 var command = MultiplayerRoomPackets.ReadCommand(packet);
                 switch (command.Kind)
                 {
-                    case RoomCommandKind.Ready: room.SetReady(guest, command.Revision, command.Ready); break;
+                    case RoomCommandKind.Ready:
+                        if (command.Ready && !allowReady) return false;
+                        room.SetReady(guest, command.Revision, command.Ready);
+                        break;
                     case RoomCommandKind.Loaded: room.MarkLoaded(guest, command.Revision); break;
                     case RoomCommandKind.Rename: room.Rename(guest, command.Name); break;
                     default: return false;

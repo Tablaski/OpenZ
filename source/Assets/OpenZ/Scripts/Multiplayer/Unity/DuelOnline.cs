@@ -154,15 +154,16 @@ namespace OpenZ.Multiplayer
             bool needsPrivate = privateAdmission || admissionProof != null;
             string roomPath = host ? (needsPrivate ? "/rooms/private" : "/rooms") :
                 "/rooms/" + ReadCode(invitation) + (needsPrivate ? "/join-private" : "/join");
+            string lobbyFingerprint = RoomCompatibility.LobbyFingerprint;
             var room = await Post<DuelRoomResponse>(serviceUrl + roomPath,
-                new DuelOnlineRequest { name = name, fingerprint = RoomCompatibility.FamilyFingerprint, skirmish = skirmish, skirmishProtocol = 2,
+                new DuelOnlineRequest { name = name, fingerprint = lobbyFingerprint, skirmish = skirmish, skirmishProtocol = 2,
                     privateAdmission = needsPrivate, admissionProof = admissionProof }, creatingPrivate: host && needsPrivate).ConfigureAwait(false);
             if (needsPrivate && !room.privateAdmission)
                 throw new IOException("The invitation service needs the latest private lobby update.");
             RoomCode = room.room; Secret = room.secret; seatToken = room.seat;
             PrivateAdmission = room.privateAdmission;
             if ((skirmish || room.skirmish) && room.skirmishProtocol != 2) throw new IOException("The invitation service needs the latest Skirmish update.");
-            versionFingerprint = room.skirmish ? RoomCompatibility.FamilyFingerprint : fingerprint;
+            versionFingerprint = room.skirmish ? lobbyFingerprint : fingerprint;
             if (room.skirmish)
             {
                 var address = new Uri(serviceUrl.Replace("https://", "wss://").Replace("http://", "ws://") + "/rooms/" + RoomCode + "/socket");

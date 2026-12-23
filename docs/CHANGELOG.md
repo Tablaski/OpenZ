@@ -9,6 +9,7 @@ AI 2026 coordinates fort assaults, supports allies under pressure and weighs the
 ## OpenZ-VK 1.6.51 (23 Dec 2026)
 
 - Multiplayer — Find Players keeps direct messages available across game versions. Match compatibility and lobby access are checked separately when you join. Update together to play with the revised match rules.
+- Multiplayer — Matches require the same release series and compatible rules, units and maps. For example, 1.6.x and 1.7.x cannot join each other's games.
 - Solo + Multiplayer — AI 2026 better coordinates fort assaults, covers allies in danger and weighs enemy arrival times when assigning units to contested flags and equipment.
 - Solo + Multiplayer — When the corresponding AI production rules are enabled, the AI can replace or cancel a factory build before an imminent enemy capture.
 - Solo + Multiplayer — Match setup and diagnostics distinguish map-wide starting balance from adjustments for individual players.

@@ -103,7 +103,12 @@ applies in full from the first deficit.
 Escape contains Restart level followed by Surrender, with no chat entry. Restart
 asks the opponent and reloads the same map/rules after consent, using the normal
 two-player loading barrier. Decline/expiry leaves the game running and notifies
-both peers. Both peers must run compatible builds.
+both peers.
+
+For multiplayer, use OpenZ-VK builds from the same release series. The first
+two version numbers must match. Two 1.6.x builds can play together if their
+rules, units and map are compatible. A 1.6.x build cannot join a 1.7.x
+match. Use the same build if the lobby reports a version mismatch.
 
 Text chat sits to the right of the RVBG/1–0 command bar. Set its shortcut in Options > Game.
 

@@ -137,7 +137,7 @@ namespace OpenZ.Multiplayer
                 if (!int.TryParse(member.Id, out int id) || roomDeparted.Contains(id)) continue;
                 var participant = CompatibilityPeer(id);
                 var issue = CompatibilityFor(participant, selected);
-                if (participant.Capabilities?.Core == host.Core)
+                if (issue != RoomCompatibilityIssue.Checking && issue != RoomCompatibilityIssue.Update)
                     active.Add(participant.Capabilities);
                 players.Add(new RoomCompatibilityView.Player
                 {

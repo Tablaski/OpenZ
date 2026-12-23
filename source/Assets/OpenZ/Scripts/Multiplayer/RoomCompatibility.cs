@@ -64,6 +64,20 @@ namespace OpenZ.Multiplayer
 
         public int Schema;
         public string Build, Core;
+        string parsedBuild;
+        Version parsedVersion;
+        internal Version BuildVersion
+        {
+            get
+            {
+                if (parsedBuild != Build)
+                {
+                    parsedBuild = Build;
+                    Version.TryParse(Build, out parsedVersion);
+                }
+                return parsedVersion;
+            }
+        }
         public Unit[] Units;
         public Map[] Maps;
 
@@ -88,7 +102,14 @@ namespace OpenZ.Multiplayer
 
     public static class RoomCompatibility
     {
-        internal const string Family = "OpenZ-VK-room-1";
+        internal static readonly string Family = FamilyFor(Version.Parse(OzForkVersion.Number));
+
+        // Keep the published 1.6 handshake intact. Later series have distinct discovery and transport IDs.
+        internal static string FamilyFor(Version version) =>
+            version.Major == 1 && version.Minor == 6 ? "OpenZ-VK-room-1" : "OpenZ-VK-room-1-" + version.ToString(2);
+
+        internal static bool SameSeries(Version a, Version b) =>
+            a != null && b != null && a.Major == b.Major && a.Minor == b.Minor;
         internal const string UpdateNotice = "This lobby requires a compatible build. Download the latest OpenZ-VK release on GitHub, then rejoin.";
         internal const int ManifestLimit = 96 * 1024, GridLimit = 512 * 1024;
         // Change the rules revision when shared behavior changes without a verified common representation.
@@ -240,7 +261,8 @@ namespace OpenZ.Multiplayer
         internal static RoomCompatibilityIssue CheckGuest(RoomCapabilities host, RoomCapabilities guest, RoomCapabilities.Map map)
         {
             if (guest == null) return RoomCompatibilityIssue.Checking;
-            if (guest.Core != host.Core) return RoomCompatibilityIssue.Update;
+            if (guest.Core != host.Core || !SameSeries(host.BuildVersion, guest.BuildVersion))
+                return RoomCompatibilityIssue.Update;
             if (map == null || !guest.CanReceiveMap(map)) return RoomCompatibilityIssue.Map;
             return guest.GetMap(map.Id).Grid == map.Grid ? RoomCompatibilityIssue.None : RoomCompatibilityIssue.Downloading;
         }

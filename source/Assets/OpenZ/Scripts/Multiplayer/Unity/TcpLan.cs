@@ -12,7 +12,7 @@ namespace OpenZ.Multiplayer
         // Public handshake value for explicitly open rooms. Private rooms keep random invitation keys.
         internal const string OpenAccess = "OpenZ-Direct-Join-00000000000000";
         const int DiscoveryPort = 27889;
-        const string Prefix = RoomCompatibility.Family + "/lan1/";
+        static readonly string Prefix = RoomCompatibility.Family + "/lan1/";
         internal readonly string Name;
         internal readonly IPAddress Address;
         readonly uint mask, network;

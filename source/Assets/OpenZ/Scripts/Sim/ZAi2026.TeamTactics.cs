@@ -595,6 +595,13 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
+        internal bool UsesMissionGrenadeStops(Team owner)
+        {
+            foreach (var bot in Bots)
+                if (bot.Team == owner && !bot.Ignored && bot.Difficulty == ZBotDifficulty.Zod) return true;
+            return false;
+        }
+
         internal bool HasModernBot(Team owner)
         {
             foreach (var bot in Bots)

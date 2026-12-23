@@ -201,14 +201,165 @@ namespace OpenZ.Sim
 
         readonly List<(ZObject Unit, double Arrival)> fortEntrants = new();
 
+        ZObject SingleGateGuard(ZObject fort, int x, int y)
+        {
+            ZObject guard = null;
+            foreach (var enemy in enemies)
+            {
+                if (!world.AreAllied(enemy.Owner, fort.Owner) || !GuardsGate(enemy, fort, x, y)) continue;
+                if (guard != null || enemy.DamageRadius > 0) return null;
+                guard = enemy;
+            }
+            return guard;
+        }
+
+        // Split a close, unarmed gate when a single visible guard can be tied down.
+        bool TryCoveredGate(ZObject fort, int x, int y)
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !world.UseAi2026TacticalGroups ||
+                !sight.CanSee(x, y, mobile: true) || !fort.CanEnterFort(team)) return false;
+            var guard = SingleGateGuard(fort, x, y);
+            if (guard == null || guard.Type is not ("jeep" or "gatling" or "grunt")) return false;
+
+            ZObject entrant = null, escort = null;
+            double best = 0;
+            foreach (var runner in units)
+            {
+                if (!(Available(runner) || SalvageOrder(runner, fort, WpMode.EnterFort)) || !runner.IsRobot || runner.Minions.Count == 0 ||
+                    runner.Destroyed || ZAiGeometry.DistanceSquared(runner, x, y) > 240 * 240) continue;
+                double arrival = SalvageTravel(runner, x, y, before: ZAiOrders.AssaultHorizonSeconds);
+                if (!double.IsFinite(arrival)) continue;
+                foreach (var ally in units)
+                {
+                    if (ally == runner || !Available(ally) || !ally.CanAttackObject(guard) || !SafeShot(ally, guard) ||
+                        orders.FlagClaim(ally) is { } claim && ZAiGeometry.Distance(ally, claim) < 96 ||
+                        ZAiGeometry.Distance(ally, guard) > ally.RangeTo(guard) + 224) continue;
+                    double score = (guard.AttackObject == ally || guard.AttackObject?.Leader == ally ? 2 : 1) *
+                        ExpectedCombatFirepower(ally, guard) / (1 + ZAiGeometry.Distance(runner, fort));
+                    if (score <= best) continue;
+                    best = score;
+                    entrant = runner;
+                    escort = ally;
+                }
+            }
+            if (entrant == null) return false;
+            var attack = new ZWaypoint { mode = WpMode.Attack, refId = guard.Id, x = guard.CenterX, y = guard.CenterY };
+            var order = new ZWaypoint { mode = WpMode.EnterFort, refId = fort.Id, x = x, y = y };
+            bool entering = SalvageOrder(entrant, fort, WpMode.EnterFort);
+            bool covering = SalvageOrder(escort, guard, WpMode.Attack);
+            const string cover = "Cover the group entering the fort";
+            const string enter = "Enter while the escort engages the gate guard";
+            if (!entering && !orders.SendFormationOrder(entrant, order, enter, validateOnly: true) ||
+                !covering && !orders.SendFormationOrder(escort, attack, cover, validateOnly: true)) return false;
+            if (!covering && !orders.SendFormationOrder(escort, attack, cover)) return false;
+            // Commit a second available tank before exposing infantry to a fixed gun.
+            if (guard.Kind == ZKind.Cannon && world.DefeatingFortEndsMatch(team, fort.Owner))
+            {
+                foreach (var ally in units)
+                {
+                    if (ally == escort || !IsTankThreat(ally) || !Available(ally) || !ally.CanAttackObject(guard) ||
+                        !SafeShot(ally, guard) || ZAiGeometry.Distance(ally, guard) > ally.RangeTo(guard) + 224 ||
+                        UnderActiveFire(ally) || HasCommittedFormation(ally)) continue;
+                    if (!SalvageOrder(ally, guard, WpMode.Attack) &&
+                        !orders.SendFormationOrder(ally, attack, cover)) continue;
+                    orders.Reserve(ally.Id);
+                    break;
+                }
+            }
+            // Let the escort close first when a wounded squad would be the first target.
+            if (!entering && entrant.Health < entrant.MaxHealth && guard.Kind == ZKind.Cannon &&
+                !guard.WithinAttackRadius(entrant) && ZAiGeometry.Distance(escort, guard) > escort.RangeTo(guard) +
+                Math.Max(0, ZAiGeometry.Distance(entrant, guard) - guard.RangeTo(entrant)) + escort.WidthPix)
+            {
+                orders.Reserve(entrant.Id);
+                orders.Reserve(escort.Id);
+                return true;
+            }
+            if (!entering && !orders.SendFormationOrder(entrant, order, enter)) return false;
+
+            orders.Reserve(escort.Id);
+            orders.Reserve(entrant.Id);
+            orders.ProtectEntry(entrant.Id);
+            return true;
+
+            bool Available(ZObject u) => CanPlanUnit(u) && !IsFortGuard(u) && !WithdrawalInProgress(u) &&
+                !HasMissionOtherThanCombat(u) && !ClosingOnProductionFlag(u) && !HoldingSalvageOrder(u);
+        }
+
+        // Two fast vehicles can exploit an exposed, decisive gate while nearby
+        // armor keeps a hostile tank occupied. Abort if the gate becomes guarded.
+        ZObject raidFort, raidLeft, raidRight;
+        double raidUntil;
+        bool TryScreenedVehicleEntry(ZObject fort, int x, int y)
+        {
+            if (level != ZBotDifficulty.Zod || !AfterOpening || EmergencyAtHome ||
+                !world.UseAi2026TacticalGroups || sight.HasLimitedInformation ||
+                !world.DefeatingFortEndsMatch(team, fort.Owner) || !fort.CanEnterFort(team)) return false;
+            if (fort == raidFort && world.Time < raidUntil)
+            {
+                bool active = false;
+                foreach (var jeep in units)
+                    if ((jeep == raidLeft || jeep == raidRight) && SalvageOrder(jeep, fort, WpMode.EnterFort))
+                    {
+                        orders.ProtectEntry(jeep.Id);
+                        active = true;
+                    }
+                if (active) return true;
+            }
+            if (HasFortEntrant(fort) || units.Count < 3) return false;
+            ZObject a = null, b = null;
+            foreach (var u in units)
+            {
+                if (u.Type != "jeep" || u.Health < u.MaxHealth * .8 || !Available(u) ||
+                    ZAiGeometry.DistanceSquared(u, x, y) > 900L * 900) continue;
+                if (a == null) a = u;
+                else { b = u; break; }
+            }
+            if (b == null) return false;
+            foreach (var tank in units)
+            {
+                if (!IsTankThreat(tank) || !Available(tank) || ZAiGeometry.Distance(tank, a) > 160 ||
+                    ZAiGeometry.Distance(tank, b) > 160) continue;
+                foreach (var threat in enemies)
+                {
+                    if (!IsTankThreat(threat) || !tank.CanAttackObject(threat) || !SafeShot(tank, threat) ||
+                        ZAiGeometry.Distance(tank, threat) > tank.RangeTo(threat) + 64) continue;
+                    double eta = Math.Max(SalvageTravel(a, x, y, boarding: true, before: 75), SalvageTravel(b, x, y, boarding: true, before: 75));
+                    if (!double.IsFinite(eta) || eta >= fortResponseDeadline) continue;
+                    var enter = new ZWaypoint { mode = WpMode.EnterFort, refId = fort.Id, x = x, y = y };
+                    var cover = new ZWaypoint { mode = WpMode.Attack, refId = threat.Id, x = threat.CenterX, y = threat.CenterY };
+                    const string rush = "Rush the exposed gate under armored cover";
+                    const string screen = "Engage the intercepting tank for the gate runners";
+                    if (!orders.SendFormationOrder(a, enter, rush, validateOnly: true) ||
+                        !orders.SendFormationOrder(b, enter, rush, validateOnly: true) ||
+                        !orders.SendFormationOrder(tank, cover, screen)) continue;
+                    orders.Reserve(tank.Id);
+                    raidFort = fort; raidLeft = a; raidRight = b;
+                    raidUntil = world.Time + eta + 10;
+                    foreach (var jeep in new[] { a, b })
+                        if (orders.SendFormationOrder(jeep, enter, rush)) orders.ProtectEntry(jeep.Id);
+                    return true;
+                }
+            }
+            return false;
+
+            bool Available(ZObject u) => CanPlanUnit(u) && !IsFortGuard(u) && !WithdrawalInProgress(u) &&
+                !HasMissionOtherThanCombat(u) && !ClosingOnProductionFlag(u) && !HoldingSalvageOrder(u);
+        }
+
         void TakeImmediateFortOpening()
         {
             if (!AfterOpening && level != ZBotDifficulty.Zod) return;
             foreach (var fort in enemies)
             {
                 if (!fort.IsFort || !fort.GetCreationMovePoint(out int x, out int y) ||
-                    HasOperationalFortGun(fort) || HasMountedFortTurret(fort) || GateIsDefended(fort, x, y) ||
-                    HasFortEntrant(fort)) continue;
+                    HasOperationalFortGun(fort) || HasMountedFortTurret(fort)) continue;
+                if (GateIsDefended(fort, x, y))
+                {
+                    TryCoveredGate(fort, x, y);
+                    continue;
+                }
+                if (TryScreenedVehicleEntry(fort, x, y) || HasFortEntrant(fort)) continue;
                 CollectEntrants(fort, x, y, fortResponseDeadline, defended: false);
                 foreach (var (entrant, _) in fortEntrants)
                     if (SendEntrant(entrant, fort, "Enter the uncovered fort immediately")) break;
@@ -224,6 +375,7 @@ namespace OpenZ.Sim
                 if (!CanPlanUnit(unit) || !unit.CanMove || !winning && (unit == sortieCrew || IsFortGuard(unit)) ||
                     defended && (WithdrawalInProgress(unit) || HoldingSalvageOrder(unit) ||
                     ClosingOnProductionFlag(unit) || HasMissionOtherThanCombat(unit))) continue;
+                if (defended && orders.FlagClaim(unit) != null && PreferSafeClaimToSoloRush(unit, fort, x, y)) continue;
                 if (!defended && !ReviewApproach(unit, fort, x, y)) continue;
                 double cutoff = winning ? EntryDeadline(unit, fort, deadline) : deadline;
                 double cap = unit.AiFormationSpeedLimit;
@@ -236,6 +388,11 @@ namespace OpenZ.Sim
                     var path = new List<(int X, int Y, double Time)>(route);
                     AppendFortInterior(unit, path, insideX, insideY);
                     double eta = path[^1].Time;
+                    if (winning && GradedContinuity && level == ZBotDifficulty.Zod &&
+                        orders.FlagClaim(unit) is { } flag && flag.LinkedObjects.Exists(site =>
+                            site.Type == "vehicle_factory" && site.Owner == flag.Owner && HostileSite(site) &&
+                            sight.CanSee(site.CenterX, site.CenterY, false) && site.Building && site.ProductionTimeLeft < eta &&
+                            ProductionClaimTime(unit, flag, site.ProductionTimeLeft) < site.ProductionTimeLeft)) continue;
                     if (eta >= cutoff || !double.IsFinite(eta) ||
                         (defended ? !ForecastFortRush(unit, fort, path) :
                         !CanOrderFortEntry(unit, fort, winning ? cutoff : null))) continue;
@@ -568,6 +725,26 @@ namespace OpenZ.Sim
             return true;
         }
 
+        bool PreferSafeClaimToSoloRush(ZObject unit, ZObject fort, int x, int y)
+        {
+            if (level != ZBotDifficulty.Zod || !IsTankThreat(unit) || !HasOperationalFortGun(fort) ||
+                EmergencyAtHome || ZAiGeometry.DistanceSquared(unit, x, y) <= 160 * 160 ||
+                !enemies.Exists(e => e.Kind == ZKind.Cannon && GuardsGate(e, fort, x, y) && e.CanAttackObject(unit)) ||
+                units.Exists(ally => ally != unit && ally.CanAttack() && ZAiGeometry.Distance(ally, unit) < 240)) return false;
+            foreach (var flag in world.Flags)
+            {
+                if (world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) ||
+                    ZAiGeometry.DistanceSquared(flag, x, y) <= ZAiGeometry.DistanceSquared(unit, x, y) ||
+                    ZAiGeometry.Distance(unit, flag) > 400) continue;
+                double travel = RushClaimTime(unit, flag, 30);
+                if (!double.IsFinite(travel) || !CanCompleteFlagRun(unit, flag, travel)) continue;
+                if (GoingToFlag(unit, flag)) return true;
+                if (SalvageOrder(unit, fort, WpMode.EnterFort) && orders.CancelFortEntry(unit, fort))
+                    return Issue(unit, flag, WpMode.Move, urgent: true, reason: "Take territory outside overlapping fort fire");
+            }
+            return false;
+        }
+
         void ReviewCommittedAssaults()
         {
             foreach (var unit in units)
@@ -577,8 +754,24 @@ namespace OpenZ.Sim
                 if (order.mode != WpMode.EnterFort) continue;
                 var fort = world.Get(order.refId);
                 if (fort == null || !sight.CanSee(fort.CenterX, fort.CenterY, false)) continue;
+                if (fort.GetCreationMovePoint(out int gx, out int gy) && PreferSafeClaimToSoloRush(unit, fort, gx, gy))
+                {
+                    orders.Reserve(unit.Id);
+                    continue;
+                }
                 if (!CanOrderFortEntry(unit, fort))
                 {
+                    if (level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups && unit.IsRobot &&
+                        !HasOperationalFortGun(fort) && !HasMountedFortTurret(fort) &&
+                        fort.GetCreationMovePoint(out int gateX, out int gateY) &&
+                        ZAiGeometry.DistanceSquared(unit, gateX, gateY) <= 240 * 240 &&
+                        !EmergencyAtHome && SingleGateGuard(fort, gateX, gateY) is { Type: "gatling" } guard &&
+                        units.Exists(ally => IsTankThreat(ally) && SalvageOrder(ally, guard, WpMode.Attack) &&
+                            ZAiGeometry.Distance(ally, guard) < ally.RangeTo(guard) + 224))
+                    {
+                        orders.ProtectEntry(unit.Id);
+                        continue;
+                    }
                     if (orders.CancelFortEntry(unit, fort) && !AfterOpening) orders.Reserve(unit.Id);
                     continue;
                 }

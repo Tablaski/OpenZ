@@ -49,7 +49,8 @@ namespace OpenZ.Sim
         readonly Dictionary<ZObject, (string Reason, ZObject Objective, double Until)> routeHolds = new();
         double nextAvailabilityReview = AvailabilityInterval;
 
-        bool DetachedFromFormation(ZObject unit) => formationInterceptors.ContainsKey(unit) ||
+        bool DetachedFromFormation(ZObject unit) => unit == armorSupport.Shooter ||
+            unit == armorSupport.Anchor || formationInterceptors.ContainsKey(unit) ||
             formationDetachedOrders.TryGetValue(unit, out var independentOrder) && unit.Waypoints.Count != 0 && MaintainsDefense(unit, independentOrder) ||
             IsFortGuard(unit) || unit == sortieCrew ||
             HasMissionOtherThanCombat(unit) && (!world.UseAi2026FormationCommitment || !unit.BehaviorDodging) ||
@@ -639,7 +640,7 @@ namespace OpenZ.Sim
             foreach (var member in formationActors)
             {
                 double cap = member.AiFormationSpeedLimit, natural = member.UncoordinatedAiTravelSpeed;
-                if (natural <= cap * 1.20 || member.AttackObject != null) continue;
+                if (natural <= cap * 1.20 || member.AttackObject != null || DecisiveDuelRole(member)) continue;
                 foreach (var flag in world.Flags)
                 {
                     if (flag == formation.Objective || world.AreAllied(team, flag.Owner) || assigned.ContainsKey(flag.Id) || !world.CanCaptureFlag(team, flag) ||

@@ -505,6 +505,7 @@ namespace OpenZ.Replay
             var skirmish = world.DebugSkirmishRules;
             bool solo = duel == null && !world.Map.skirmish;
             bool balancingAvailable = duel != null || skirmish != null || solo;
+            bool mapBalance = duel?.PlayerBalancingEnabled ?? skirmish?.PlayerBalancingEnabled ?? game.SoloPlayerBalancingApplied;
             var tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks);
             var robots = world.BehaviorProfile(ZBehaviorFamily.Robots);
             var customStats = world.CustomStatsInUse;
@@ -544,7 +545,11 @@ namespace OpenZ.Replay
                 fortDefense = world.OpenZFortDefense is bool openZ ? DuelRules.FortDefenseName(openZ) : null,
                 replaceFortTurrets = world.ReplaceFortTurrets,
                 playerBalancingAvailable = balancingAvailable,
-                playerBalancingEnabled = duel?.PlayerBalancingEnabled ?? skirmish?.PlayerBalancingEnabled ?? game.SoloPlayerBalancingApplied,
+                playerBalancingEnabled = mapBalance,
+                balancingRecorded = balancingAvailable,
+                mapBalancingEnabled = mapBalance,
+                individualPlayerBalancingEnabled = duel?.AppliesPlayerBalancing ??
+                    (skirmish != null && teams.Any(team => skirmish.HasPlayerAdjustments((int)team - 1))),
                 smootherPathing = ZWorld.PathV3Deviation, friendlyUnitsOverlap = ZWorld.FriendsOverlap,
                 fastUnitsOvertake = ZWorld.OvertakeDeviation, enemyStrikeGroups = ZWorld.StrikeGroupDeviation,
                 highGroundRange = ZWorld.HighGroundDeviation, lavaBurnsRobots = ZWorld.LavaDeviation,

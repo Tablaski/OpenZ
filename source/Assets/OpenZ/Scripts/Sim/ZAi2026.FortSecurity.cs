@@ -145,6 +145,14 @@ namespace OpenZ.Sim
 
         void OrderFortReserve()
         {
+            if (fortReserve != null && standingFortReserve && fortApproaches.Count == 0 &&
+                fortReserve.Waypoints.Count > 1 && fortReserve.PathMode == WpMode.PickupGrenades &&
+                fortReserve.Waypoints[1].mode == WpMode.Move && fortReserve.Waypoints[1].x == fortReserveOrder.x &&
+                fortReserve.Waypoints[1].y == fortReserveOrder.y)
+            {
+                orders.Reserve(fortReserve.Id);
+                return;
+            }
             if (fortReserve != null && CanPlanUnit(fortReserve) && (MaintainsDefense(fortReserve, fortReserveOrder) ||
                 orders.Send(fortReserve, fortReserveOrder, urgent: fortApproach.Committed,
                     reason: standingFortReserve ? "Guard the vulnerable fort entrance" : "Intercept a fort approach",

@@ -100,7 +100,9 @@ namespace OpenZ.Sim
                 double opportunity = (attackers + 15) / (defenders + 15);
                 double needed = desperate ? .75 : restrictedOpening ? 2 : 1.45;
                 if (level == ZBotDifficulty.Alright && !desperate) needed += .15;
-                if (opportunity < needed || opportunity <= best) continue;
+                if (opportunity < needed) continue;
+                opportunity *= AllianceTargetWeight(fort);
+                if (opportunity <= best) continue;
                 if (restrictedOpening && !desperate &&
                     Occasion(fort.Id, (int)(world.Time / 30), 8) >= tuning.EarlyAssaultChance)
                 {

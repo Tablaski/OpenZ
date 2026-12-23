@@ -223,10 +223,10 @@ namespace OpenZ.Multiplayer
             Label(panel, "Warns 5 s before giving an order. Pauses after the order for 10 s or 20 s, respectively.", 30, 170, 1380, 18, OzUi.Muted);
             Check("Manage constructions to avoid building grunts, jeeps or gatlings", rules.AiManageProduction, 30, 213, 1400,
                 () => rules.AiManageProduction = !rules.AiManageProduction);
-            Label(panel, "On enemy capture, replaces a weak build with the AI's preferred unit. Clears the queue.", 30, 271, 1380, 18, OzUi.Muted);
-            Check("Cancel constructions when factories are lost", rules.AiCancelProduction, 30, 314, 1400,
+            Label(panel, "Before enemy capture, replaces a weak build with the AI's preferred unit. Clears the queue.", 30, 271, 1380, 18, OzUi.Muted);
+            Check("Cancel production before losing a factory", rules.AiCancelProduction, 30, 314, 1400,
                 () => rules.AiCancelProduction = !rules.AiCancelProduction);
-            Label(panel, "Stops production and clears the queue on enemy capture. Takes priority over replacement.", 30, 372, 1380, 18, OzUi.Muted);
+            Label(panel, "Stops production and clears the queue before enemy capture. Takes priority over replacement.", 30, 372, 1380, 18, OzUi.Muted);
 
             void Check(string name, bool selected, int x, int y, int width, Action toggle)
             {

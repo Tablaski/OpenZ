@@ -160,6 +160,7 @@ namespace OpenZ.Sim
             PlanUnitOrders();
             ResolveRedundantFlagRuns();
             AssignAvailableUnits(reviewAvailable);
+            if (level == ZBotDifficulty.Zod) PlanGrenadeStops();
             ReviewProduction();
         }
 
@@ -169,7 +170,7 @@ namespace OpenZ.Sim
             if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) PrepareForHostileApproaches();
             if (world.UseAi2026GrenadeTactics) ReviewGrenadeCrates();
             if (!InitialRush && world.UseAi2026TacticalGroups) PlanNearbyFormations();
-            ReviewSynchronizedAttacks();
+            if (!prioritizeArmor) ReviewSynchronizedAttacks();
             ReviewLocalCounterattacks();
             if (world.UseAi2026TacticalGroups)
             {
@@ -286,7 +287,13 @@ namespace OpenZ.Sim
                     continue;
                 }
                 if (!sight.CanSee(o.CenterX, o.CenterY, o.IsMobile)) continue;
-                if (world.UseAi2026GrenadeTactics && o.Type == "grenades" && o.Grenades > 0) observedCrates.Add(o);
+                if (o.Type == "grenades")
+                {
+                    if (o.Grenades > 0 && (world.UseAi2026GrenadeTactics || level == ZBotDifficulty.Zod))
+                        observedCrates.Add(o);
+                    // Zod can stage supplies on a route, never select a crate as its objective.
+                    if (level == ZBotDifficulty.Zod) continue;
+                }
                 if (o.Type == "flag" || o.Type == "grenades" || o.IsBridge || o.CanBeEntered() || o.IsFort ||
                     o.IsProducer || o.Type == "repair" || AfterOpening && IsTerritorialBuilding(o) &&
                     (o.Type != "radar" || world.EffectiveRadarLoss != OpenZ.Multiplayer.RadarLossRule.Off))

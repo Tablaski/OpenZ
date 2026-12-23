@@ -67,7 +67,8 @@ namespace OpenZ.Sim
             }
             var order = unit.Waypoints[0];
             if (unit.Waypoints.Count > 1 && detours.TryGetValue(unit.Id, out var detour) &&
-                order.mode == WpMode.Move && order.refId < 0 && order.x == detour.x && order.y == detour.y)
+                ((order.mode == WpMode.Move && order.refId < 0 && order.x == detour.x && order.y == detour.y) ||
+                 (order.mode == WpMode.PickupGrenades && Equivalent(order, detour))))
                 order = unit.Waypoints[1];
             else detours.Remove(unit.Id);
             return order.mode switch
@@ -247,7 +248,8 @@ namespace OpenZ.Sim
 
         internal bool SendDetour(ZObject unit, ZWaypoint post, bool resume, string reason)
         {
-            if (!CanReplaceWaypoint(unit) || !world.ValidateAiWaypoint(unit, ref post) ||
+            bool staging = resume && post.mode == WpMode.PickupGrenades && unit.Waypoints.Count > 0;
+            if (!CanReplaceWaypoint(unit, replaceReservation: staging) || !world.ValidateAiWaypoint(unit, ref post) ||
                 !(resume && unit.Waypoints.Count != 0) && !CanChangeMission(unit, post)) return false;
             bool continuing = resume && unit.Waypoints.Count != 0;
             var replaced = continuing ? null : ActiveGoal(unit);
@@ -329,7 +331,8 @@ namespace OpenZ.Sim
                 ProtectOpeningEquipment?.Invoke(unit) == true)
                 return TraceOrder(unit, wp, reason, "Keep the reachable high-value opening equipment claim");
             bool fortInterception = urgent && guard && objective is { IsFort: true } && objective.Owner == team;
-            if (!formationOrder && !combatMove && AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
+            if (!formationOrder && !combatMove && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
+                AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
                 return TraceOrder(unit, wp, reason, "Keep the formation together under nearby threat");
             bool replaceRoutineBoarding = priorityCapture && wp.mode == WpMode.Move &&
                 unit.Waypoints.Count == 1 && unit.Waypoints[0].mode == WpMode.Enter;

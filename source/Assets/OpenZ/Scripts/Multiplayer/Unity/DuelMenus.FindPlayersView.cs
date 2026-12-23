@@ -394,7 +394,7 @@ namespace OpenZ.Multiplayer
             bool standard = true;
             for (int seat=0;seat<8;seat++)
             {
-                if (!individual || !HasPlayerBalancing(r,seat)) continue;
+                if (!individual || !r.HasPlayerAdjustments(seat)) continue;
                 standard = false;
                 string capture = new[]{"Off","Replace weak build","Cancel production"}[r.AiFactoryCapture[seat]];
                 Line($"Fort {seat+1}     /     Build time  {r.BuildPercent[seat]:0.#}%     /     Idle AI  {r.AiIdleSeconds[seat]} s     /     Capture  {capture}");

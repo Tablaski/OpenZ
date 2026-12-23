@@ -81,19 +81,192 @@ namespace OpenZ.Sim
 
         bool CanJoinSynchronizedAttack(ZObject unit, ZObject target)
         {
-            if (synchronizedAttacks.Exists(attack => attack.Lanes.Exists(lane => lane.Unit == unit))) return false;
+            if (unit == armorSupport.Anchor || synchronizedAttacks.Exists(attack => attack.Lanes.Exists(lane => lane.Unit == unit))) return false;
             if (hitAndRunAssignments.ContainsKey(unit.Id)) return IndependentGroupFire(unit, target);
             var engaged = unit.PathMode is WpMode.Attack or WpMode.Agro
                 ? world.Get(unit.Waypoints[0].refId) : unit.AttackObject;
             bool retarget = engaged != null && engaged != target && enemies.Contains(engaged) &&
                 PreferCoArrivingTarget(unit, target, engaged);
-            return (unit.PathMode == WpMode.None || EngagingGroupTarget(unit, target) || retarget) &&
+            return (unit.PathMode == WpMode.None || EngagingGroupTarget(unit, target) || retarget ||
+                unit.PathMode == WpMode.Move && prioritizeArmor && IsTankThreat(target) && IsTankThreat(unit) &&
+                !HasCommittedFormation(unit) && (unit.Waypoints[0].refId < 0 ||
+                    world.Get(unit.Waypoints[0].refId) is { Type: "flag" } flag &&
+                    ZAiGeometry.Distance(unit, flag) > 64 && ZAiGeometry.Distance(target, flag) <= target.AttackRadius)) &&
                 AvailableGroupShooter(unit, target, retarget);
         }
 
         static bool EngagingGroupTarget(ZObject unit, ZObject target) =>
             unit.AttackObject == target || unit.Waypoints.Count != 0 &&
             unit.PathMode is WpMode.Attack or WpMode.Agro && unit.Waypoints[0].refId == target.Id;
+
+        bool prioritizeArmor;
+
+        (ZObject Shooter, ZObject Anchor, ZObject Target, ZWaypoint Post, double Until) armorSupport;
+
+        double SupportHorizon => level switch
+        {
+            ZBotDifficulty.Noob => 2,
+            ZBotDifficulty.Alright => 4,
+            _ => GroupAttackHorizon
+        };
+
+        // A short radial distance can hide a long approach around a building.
+        static bool ReserveClosing(ZObject helper, ZObject target, ZWaypoint post) =>
+            ZAiGeometry.Distance(helper, target) <= helper.RangeTo(target) + 60 &&
+            ZAiGeometry.DistanceSquared(helper, post.x, post.y) <= 100 * 100;
+
+        void StageArmorSupport()
+        {
+            var (helper, lead, threat, post, _) = armorSupport;
+            if (!CanPlanUnit(lead) || IsFortGuard(lead) || HasMissionOtherThanCombat(lead) ||
+                lead.WithinAttackRadius(threat) || threat.WithinAttackRadius(lead) ||
+                hitAndRunAssignments.ContainsKey(lead.Id) || ReserveClosing(helper, threat, post)) return;
+
+            if (level >= ZBotDifficulty.Skilled && lead.PathMode is WpMode.None or WpMode.Agro &&
+                ZAiGeometry.Distance(lead, threat) < threat.RangeTo(lead) + 48)
+            {
+                double bearing = Math.Atan2(lead.CenterY - threat.CenterY, lead.CenterX - threat.CenterX);
+                int x = threat.CenterX + (int)(Math.Cos(bearing) * (threat.RangeTo(lead) + 80));
+                int y = threat.CenterY + (int)(Math.Sin(bearing) * (threat.RangeTo(lead) + 80));
+                if (FlankLegIsClear(lead, lead.CenterX, lead.CenterY, x, y, threat))
+                    orders.Send(lead, ZWaypoint.Move(x, y), urgent: true,
+                        reason: "Draw the pursuer toward supporting fire", objective: threat);
+            }
+            orders.Reserve(lead.Id);
+        }
+
+        void ReviewArmorSupport()
+        {
+            var (shooter, anchor, target, post, until) = armorSupport;
+            if (shooter != null)
+            {
+                if (world.Time < until && Alive(shooter) && Alive(anchor) && !IsFortGuard(anchor) &&
+                    shooter.Owner == team && anchor.Owner == team &&
+                    enemies.Contains(target) && Alive(target) && !IsFortGuard(shooter) &&
+                    !WithdrawalInProgress(shooter) && !HasMissionOtherThanCombat(shooter))
+                {
+                    if (shooter.BehaviorDodging || orders.IsReserved(shooter.Id)) return;
+                    if (enemies.Exists(other => other != target && CanInterveneInDuel(other, shooter, post.x, post.y, 3, 0)))
+                    {
+                        if (MaintainsDefense(shooter, post)) orders.StopForFormation(shooter, target);
+                        armorSupport = default;
+                        return;
+                    }
+                    if (AvailableSupportTank(anchor) && !target.WithinAttackRadius(anchor) &&
+                        !EngagingGroupTarget(anchor, target) && ReserveClosing(shooter, target, post) &&
+                        !anchor.WithinAttackRadius(target) && !hitAndRunAssignments.ContainsKey(anchor.Id))
+                        ApplyGroupAttack(anchor, target);
+
+                    if (shooter.WithinAttackRadius(target) && SafeShot(shooter, target))
+                    {
+                        if (!TryHitAndRunFromGroupLane(shooter, target)) ApplyGroupAttack(shooter, target);
+                        armorSupport = default;
+                        return;
+                    }
+                    // Recalculate sooner if the enemy has walked out of reach of the planned lane.
+                    int tolerance = ZAiGeometry.Distance(shooter, target) > shooter.RangeTo(target) + 24 ? 12 : 3;
+                    if (MaintainsDefense(shooter, post) &&
+                        ZAiGeometry.DistanceSquared(shooter, post.x, post.y) > tolerance * tolerance)
+                    {
+                        shooter.AiFormationSpeedLimit = double.PositiveInfinity;
+                        orders.Reserve(shooter.Id);
+                        return;
+                    }
+                }
+                armorSupport = default;
+            }
+
+            foreach (var enemy in enemies)
+            {
+                if (!IsTankThreat(enemy) || !enemy.CanAttack() ||
+                    synchronizedAttacks.Exists(attack => attack.Target == enemy)) continue;
+                foreach (var lead in units)
+                {
+                    if (!IsTankThreat(lead) || IsFortGuard(lead) || HasCommittedFormation(lead) ||
+                        !EngagingGroupTarget(lead, enemy) && (sight.HasLimitedInformation || level < ZBotDifficulty.Skilled ||
+                            !EngagingGroupTarget(enemy, lead) && !SalvageOrder(enemy, lead, WpMode.Attack)) ||
+                        !lead.CanAttackObject(enemy) || HasMissionOtherThanCombat(lead) || ClosingOnProductionFlag(lead) ||
+                        ZAiGeometry.Distance(lead, enemy) > enemy.RangeTo(lead) * 2) continue;
+                    double best = SupportHorizon;
+                    ZObject helper = null;
+                    double bearing = Math.Atan2(lead.CenterY - enemy.CenterY, lead.CenterX - enemy.CenterX);
+                    foreach (var ally in units)
+                    {
+                        if (ally == lead || !AvailableSupportTank(ally) || !CanJoinSynchronizedAttack(ally, enemy) ||
+                            ally.WithinAttackRadius(enemy) || GroupApproachEstimate(ally, enemy, best) >= best) continue;
+                        // A mobile lead can vacate its approach while an aligned reserve moves up.
+                        double approach = Math.Atan2(ally.CenterY - enemy.CenterY, ally.CenterX - enemy.CenterX);
+                        bool aligned = level == ZBotDifficulty.Zod && Math.Cos(bearing - approach) > Math.Cos(Math.PI / 6) &&
+                            lead.CanMove && !lead.Stunned && !lead.WithinAttackRadius(enemy) && !enemy.WithinAttackRadius(lead);
+                        int radius = ally.RangeTo(enemy) - (aligned ? FormationScreenPostTolerance : 8);
+                        int spread = level == ZBotDifficulty.Zod ? 5 : 2;
+                        for (int j = -spread; j <= spread; j++)
+                        {
+                            double angle = bearing + j * Math.PI / 12;
+                            int x = enemy.CenterX + (int)(Math.Cos(angle) * radius);
+                            int y = enemy.CenterY + (int)(Math.Sin(angle) * radius);
+                            if (world.EngageBarrierBetween(x, y, enemy.CenterX, enemy.CenterY) ||
+                                !aligned && ZAiGeometry.DistanceSquared(lead, x, y) < 48 * 48) continue;
+                            double cap = ally.AiFormationSpeedLimit;
+                            ally.AiFormationSpeedLimit = double.PositiveInfinity;
+                            double travel;
+                            try
+                            {
+                                var route = MeasureObjectiveRoute(ally, x, y, false);
+                                if (route == null) continue;
+                                travel = route[^1].Time;
+                                if (travel >= best || ExposedCrateOnLeg(ally, x, y, travel + tuning.Tactics) != null ||
+                                    !FlankLegIsClear(ally, ally.CenterX, ally.CenterY, x, y, enemy) ||
+                                    enemies.Exists(other => other != enemy && CanInterveneInDuel(other, ally, x, y, 3, 0))) continue;
+                            }
+                            finally { ally.AiFormationSpeedLimit = cap; }
+                            double score = travel + Math.Abs(j) * .35;
+                            if (score >= best) continue;
+                            best = score;
+                            helper = ally;
+                            post = ZWaypoint.Move(x, y);
+                        }
+                    }
+                    if (helper == null || !orders.Send(helper, post, urgent: true,
+                        reason: "Cover an engaged tank from a separate lane", objective: enemy)) continue;
+                    armorSupport = (helper, lead, enemy, post, world.Time + SupportHorizon);
+                    helper.AiFormationSpeedLimit = double.PositiveInfinity;
+                    orders.Reserve(helper.Id);
+                    if (level == ZBotDifficulty.Zod) PlanScoutCapture(armorSupport.Target, armorSupport.Anchor, armorSupport.Shooter);
+                    return;
+                }
+            }
+        }
+
+        bool CanReplaceArmor(string type)
+        {
+            foreach (var factory in producers)
+                if (!factory.Destroyed)
+                    foreach (var available in world.ProductionUnits(factory))
+                        if (available == type) return true;
+            return false;
+        }
+
+        bool CanTradeForArmor(ZObject target, ZObject loss, double priorLoss = 0) =>
+            level == ZBotDifficulty.Zod && !EmergencyAtHome && IsTankThreat(target) &&
+            !sight.HasLimitedInformation && (WinningEndgame || prioritizeArmor &&
+                friendlyFieldPower > hostileFieldPower * 1.5 &&
+                loss != null && CanReplaceArmor(loss.Type) && friendlyFieldPower - priorLoss - ZAiCombat.Power(loss) > hostileFieldPower &&
+                !objectives.Exists(site => site.IsProducer && site.Owner == target.Owner && !site.Destroyed &&
+                    site.Building && site.ProductionTimeLeft < GroupAttackHorizon)) &&
+            !objectives.Exists(site => site.Type == "repair" && site.CanRepairUnit(target.Owner));
+
+        double GroupApproachEstimate(ZObject unit, ZObject target, double limit, bool alternate = true)
+        {
+            var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
+            double travel = SalvageTravel(unit, x, y, before: limit);
+            if (!alternate || travel < limit || !prioritizeArmor || !IsTankThreat(target) ||
+                unit.Kind != ZKind.Vehicle) return travel;
+            // A building may block only the radial post. FindAttackLane checks alternate posts and actual travel.
+            double lowerBound = Math.Max(0, ZAiGeometry.Distance(unit, target) - unit.RangeTo(target)) /
+                Math.Max(1, unit.UncoordinatedAiTravelSpeed * ZConst.ROAD_SPEED);
+            return lowerBound < limit ? lowerBound : double.PositiveInfinity;
+        }
 
         void ReviewSynchronizedAttacks()
         {
@@ -113,14 +286,13 @@ namespace OpenZ.Sim
             attackTargets.Clear();
             foreach (var target in enemies)
             {
-                if (!target.IsUnit || target.IsMinion || !target.CanAttack() ||
+                if (target == armorSupport.Target || !target.IsUnit || target.IsMinion || !target.CanAttack() ||
                     synchronizedAttacks.Exists(attack => attack.Target == target)) continue;
                 int nearby = 0;
                 foreach (var unit in units)
                 {
                     if (!CanJoinSynchronizedAttack(unit, target)) continue;
-                    var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
-                    if (SalvageTravel(unit, x, y, before: GroupAttackHorizon) >= GroupAttackHorizon) continue;
+                    if (GroupApproachEstimate(unit, target, GroupAttackHorizon) >= GroupAttackHorizon) continue;
                     if (++nearby == 2) break;
                 }
                 if (nearby == 2) attackTargets.Add((target, EnemyCombatValue(target)));
@@ -148,8 +320,8 @@ namespace OpenZ.Sim
                     openingInterception ? CanJoinOpeningFight(unit, true) && AvailableGroupShooter(unit, target) :
                     CanJoinSynchronizedAttack(unit, target))) continue;
                 bool committed = EngagingGroupTarget(unit, target) || IndependentGroupFire(unit, target);
-                var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
-                double travel = SalvageTravel(unit, x, y, before: Math.Min(GroupAttackHorizon, deadline - world.Time));
+                double travel = GroupApproachEstimate(unit, target, Math.Min(GroupAttackHorizon, deadline - world.Time),
+                    alternate: formation == null && !interception);
                 if (!double.IsFinite(travel)) continue;
                 engaged |= committed;
                 double score = unit == requiredShooter ? double.PositiveInfinity :
@@ -158,7 +330,12 @@ namespace OpenZ.Sim
             }
             if (attackCandidates.Count < (fort == null ? 2 : 1) ||
                 fort == null && level == ZBotDifficulty.Noob && !engaged) return false;
-            attackCandidates.Sort((a, b) => b.Score != a.Score ? b.Score.CompareTo(a.Score) : a.Unit.Id.CompareTo(b.Unit.Id));
+            bool armor = prioritizeArmor && !interception && formation == null && IsTankThreat(target);
+            attackCandidates.Sort((a, b) =>
+            {
+                if (armor && IsTankThreat(a.Unit) != IsTankThreat(b.Unit)) return IsTankThreat(a.Unit) ? -1 : 1;
+                return b.Score != a.Score ? b.Score.CompareTo(a.Score) : a.Unit.Id.CompareTo(b.Unit.Id);
+            });
             int tx = target.CenterX, ty = target.CenterY;
             double targetArrival = 0;
             if (interception && target.IsMoving)
@@ -369,6 +546,9 @@ namespace OpenZ.Sim
                 if (attack.MobileScreen && attack.Lanes.Count > 0 &&
                     lane.Ready + Math.Max(0, attack.Lanes[0].Entry + 2 * tuning.Tactics - lane.Entry) > GroupAttackHorizon) continue;
                 double score = lane.Ready;
+                if (!attack.Interception && prioritizeArmor && IsTankThreat(target) &&
+                    IsTankThreat(unit) && double.IsFinite(lane.Entry))
+                    score += 2 * Math.Max(0, lane.Ready - lane.Entry);
                 if (attack.MobileScreen && !flank)
                 {
                     foreach (var guard in enemies)
@@ -382,7 +562,8 @@ namespace OpenZ.Sim
                     int clearance = GroupBlastClearance(target, unit, other.Unit);
                     var end = other.Post;
                     double separation = Math.Sqrt(SquaredDistance(x, y, end.x, end.y));
-                    bool blast = target.Kind == ZKind.Cannon && target.DamageRadius > 0 && attack.Fort == null;
+                    bool blast = target.DamageRadius > 0 && attack.Fort == null &&
+                        (target.Kind == ZKind.Cannon || !attack.Interception && prioritizeArmor && IsTankThreat(target));
                     if ((attack.FormationOpportunity || blast) && separation < clearance) { score = double.PositiveInfinity; break; }
                     if (blast && !independent && !other.Independent)
                     {
@@ -611,12 +792,14 @@ namespace OpenZ.Sim
                 for (int i = 0; i < count; i++) health[i] -= impacts[step * stride + i];
                 if (targetHealth <= 0)
                 {
-                    double lost = 0;
+                    double lost = 0, lostPower = 0;
                     for (int i = 0; i < count; i++)
                     {
                         if (health[i] > 0) continue;
-                        if (!attack.Lanes[i].Screen || attack.MobileScreen) return false;
+                        if ((!attack.Lanes[i].Screen || attack.MobileScreen) &&
+                            (attack.Interception || !CanTradeForArmor(target, attack.Lanes[i].Unit, lostPower))) return false;
                         lost += GroupScreenCost(attack.Lanes[i].Unit);
+                        lostPower += ZAiCombat.Power(attack.Lanes[i].Unit);
                     }
                     return lost == 0 || lost < GroupScreenCost(target);
                 }

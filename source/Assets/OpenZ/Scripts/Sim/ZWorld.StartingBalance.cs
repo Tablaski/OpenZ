@@ -209,6 +209,7 @@ namespace OpenZ.Sim
                 .Select(g => g.FirstOrDefault(o => o.Type == "fort_front") ?? g.First()).ToArray();
             if (forts.Length < 2) return;
             openingSurveyed = true;
+            if (forts.Length == 2 && !AreAllied(forts[0].Owner, forts[1].Owner) && TryBalanceSm08Opening()) return;
             var pickups = Objects.Where(o => !o.IsTowerGun && o.CanBeEntered()).OrderBy(o => o.Id).ToArray();
             if (pickups.Length == 0) return;
             var terrain = new NeutralStartTerrain(this);
@@ -411,6 +412,46 @@ namespace OpenZ.Sim
                     }
                 }
             }
+        }
+
+        // The lava channels on SM08 make geometric mirrors poor matches. Pair the home
+        // equipment and put the contested objectives at comparable robot travel costs.
+        // Require the original layout and validate every destination before moving anything.
+        internal static readonly (string type, int fromX, int fromY, int x, int y)[] Sm08Opening =
+        {
+            ("gun", 784, 496, 544, 1264),
+            ("gun", 512, 784, 592, 1040),
+            ("gun", 912, 752, 816, 992),
+            ("light", 1040, 1280, 656, 1312),
+            ("light", 1104, 832, 1104, 896),
+            ("flag", 792, 792, 632, 1064)
+        };
+
+        internal bool IsSm08Layout => Map.file == "p02_bb_orig08.map" && Map.width == 86 && Map.height == 110;
+
+        bool TryBalanceSm08Opening()
+        {
+            if (!IsSm08Layout) return false;
+            var occupied = Objects.Where(o => !o.Destroyed).ToList();
+            var moves = new List<(ZObject item, int x, int y)>();
+            foreach (var site in Sm08Opening)
+            {
+                if (site.type != "flag" && !occupied.Any(o => o.Type == site.type && o.Owner == Team.Neutral)) continue;
+                var item = occupied.FirstOrDefault(o => o.Type == site.type && o.Owner == Team.Neutral &&
+                    o.CenterX == site.fromX && o.CenterY == site.fromY);
+                if (item == null || item.IsTowerGun || !NeutralStartGround(site.x, site.y) ||
+                    !NeutralStartClear(site.type, site.x, site.y, occupied)) return false;
+                int x = site.x - item.WidthPix / 2, y = site.y - item.HeightPix / 2;
+                if (item.Type == "flag" && GetZoneIndex(x, y) != item.ZoneIndex) return false;
+                moves.Add((item, x, y));
+            }
+            foreach (var (item, x, y) in moves)
+            {
+                item.SetCords(x, y);
+                item.ZoneIndex = GetZoneIndex(x, y);
+                item.InitRealMoveSpeed(Map);
+            }
+            return true;
         }
 
         static int ProfileGap(int[] a, int[] b)

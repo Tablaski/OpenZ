@@ -13,6 +13,7 @@ namespace OpenZ.Sim
         bool CanSwitchFromCombatToCapture(ZObject unit, ZObject flag)
         {
             if (!AfterOpening || world.AreAllied(team, flag.Owner)) return true;
+            if (world.UseAi2026TacticalGroups && DecisiveDuelRole(unit)) return false;
             var target = unit.AttackObject;
             if ((target == null || target.Owner == Team.Neutral) &&
                 unit.Waypoints.Count != 0 && unit.Waypoints[0].mode is WpMode.Attack or WpMode.Agro)
@@ -297,7 +298,121 @@ namespace OpenZ.Sim
 
         // Re-evaluate the next leg from the actual capture point. Never queue a blind
         // crossing after a change of ownership, a new enemy contact or a bridge loss.
-        void PlanFreeCaptures()
+        void RouteScoutAroundDuel(ZObject unit, ZObject flag, ZObject enemy)
+        {
+            using var grid = world.Path.Kind(world.GridKindOf(unit));
+            using var rocks = world.Path.UseKnownRocks(world.FogRockTiles(team));
+            int margin = enemy.RangeTo(unit) + (int)Math.Min(80, enemy.MoveSpeed * 6);
+            bool Exposed(int x, int y) => ZAiGeometry.DistanceSquared(enemy, x, y) <= margin * margin;
+            var path = world.Pathing?.PreviewAiRouteAvoidingFire(unit, flag.CenterX, flag.CenterY, Exposed);
+            if (path == null || path.Count == 0) return;
+            int x = unit.CenterX, y = unit.CenterY;
+            foreach (var point in path)
+            {
+                if (!FlankSegmentIsClear(unit, x, y, point.x, point.y, duelTarget: enemy)) return;
+                (x, y) = point;
+            }
+            world.Pathing.SaveAiSafeRoute(unit, path);
+            duelScout = (unit, flag, world.Time + GroupAttackHorizon);
+        }
+
+        (ZObject Unit, ZObject Flag, double Until) duelScout;
+
+        void KeepScoutBypass()
+        {
+            var (unit, flag, until) = duelScout;
+            if (unit == null) return;
+            if (!EmergencyAtHome && world.Time < until && Alive(unit) && unit.Owner == team &&
+                GoingToFlag(unit, flag) && world.CanCaptureFlag(team, flag) && unit.IsMoving &&
+                !UnderActiveFire(unit) && !WithdrawalInProgress(unit) &&
+                !enemies.Exists(enemy => enemy.CanAttackObject(unit) && enemy.WithinAttackRadius(unit)))
+            {
+                orders.Reserve(unit.Id);
+                return;
+            }
+            duelScout = default;
+        }
+
+        // Compare independent mobility with the duel and the current marching pace.
+        bool FastCaptureCandidate(ZObject unit, ZObject target, ZObject anchor, ZObject shooter)
+        {
+            if (!unit.CanMove || unit.IsMinion || !CanPlanUnit(unit) || HasCommittedFormation(unit) ||
+                unit == armorSupport.Anchor || unit == armorSupport.Shooter) return false;
+            double speed = NaturalRushSpeed(unit);
+            return speed > unit.AiFormationSpeedLimit * 1.20 ||
+                speed > NaturalRushSpeed(target) ||
+                speed >= Math.Min(NaturalRushSpeed(anchor), NaturalRushSpeed(shooter));
+        }
+
+        bool DecisiveDuelRole(ZObject unit) => DecisiveDuelRole(unit, out _);
+
+        bool DecisiveDuelRole(ZObject unit, out bool coveredShot)
+        {
+            coveredShot = false;
+            if (unit == armorSupport.Anchor || unit == armorSupport.Shooter ||
+                coordinatedFire.ContainsKey(unit) || groupMembers.Contains(unit.Id) ||
+                synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit && !l.Released))) return true;
+            foreach (var enemy in enemies)
+            {
+                if (enemy.AttackObject is not ZObject victim || victim.Owner != team ||
+                    !enemy.WithinAttackRadius(victim) || !enemy.CanAttackObject(victim)) continue;
+                if ((victim.Leader ?? victim) == unit) return true;
+                if (!unit.CanAttackObject(enemy)) continue;
+
+                // Only count fire that can land before the exposed ally is lost.
+                double deadline = TimeBeforeNeutralized(victim, enemy);
+                double needed = enemy.Health * SupportDamageMargin;
+                double contribution = DamageBeforeLoss(unit);
+                foreach (var member in unit.Minions) contribution += DamageBeforeLoss(member);
+                if (contribution <= 0) continue;
+                foreach (var ally in allies)
+                {
+                    if (ally == unit || ally.Leader == unit) continue;
+                    needed -= DamageBeforeLoss(ally);
+                    if (needed <= 0) break;
+                }
+                if (needed > 0 && contribution >= needed) return true;
+                if (needed <= 0 && unit.AttackObject == enemy) coveredShot = true;
+
+                double DamageBeforeLoss(ZObject shooter)
+                {
+                    if (!Alive(shooter) || shooter.Stunned || !shooter.CanAttackObject(enemy) ||
+                        !shooter.WithinAttackRadius(enemy) || !SafeShot(shooter, enemy) ||
+                        shooter.AttackObject != null && shooter.AttackObject != enemy) return 0;
+                    double shot = shooter.AiWeaponWait + (shooter.DamageIsMissile ?
+                        ZAiGeometry.Distance(shooter, enemy) / Math.Max(1, shooter.MissileSpeed) : 0);
+                    if (shot >= deadline) return 0;
+                    double cycle = Math.Max(.2, shooter.AttackSpeed);
+                    return Math.Ceiling((deadline - shot) / cycle) * cycle * ExpectedCombatFirepower(shooter, enemy);
+                }
+            }
+            return false;
+        }
+
+        readonly HashSet<ZObject> fastCaptureCandidates = new();
+
+        void PlanScoutCapture(ZObject target, ZObject anchor, ZObject shooter)
+        {
+            var paced = new List<(ZObject Unit, double Speed)>();
+            fastCaptureCandidates.Clear();
+            foreach (var unit in units)
+                if (unit != anchor && unit != shooter && FastCaptureCandidate(unit, target, anchor, shooter) && !DecisiveDuelRole(unit, out bool coveredShot) &&
+                    (unit.AttackObject == null || !unit.WithinAttackRadius(unit.AttackObject) || coveredShot))
+                {
+                    fastCaptureCandidates.Add(unit);
+                    if (!double.IsFinite(unit.AiFormationSpeedLimit)) continue;
+                    paced.Add((unit, unit.AiFormationSpeedLimit));
+                    unit.AiFormationSpeedLimit = double.PositiveInfinity;
+                }
+            try { PlanFreeCaptures(scoutsOnly: true); }
+            finally
+            {
+                foreach (var (unit, speed) in paced)
+                    if (!captureCircuit.ContainsKey(unit)) unit.AiFormationSpeedLimit = speed;
+            }
+        }
+
+        void PlanFreeCaptures(bool scoutsOnly = false)
         {
             using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiTerritory);
             captureOptions.Clear();
@@ -310,10 +425,11 @@ namespace OpenZ.Sim
 
             foreach (var unit in units)
             {
+                if (scoutsOnly && !fastCaptureCandidates.Contains(unit) || unit == armorSupport.Anchor) continue;
                 if (!CanPlanUnit(unit) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
                     IsFortGuard(unit) || InEngagedFormation(unit) || unit == sortieCrew ||
                     WithdrawalInProgress(unit) && !coveredRegroups.ContainsKey(unit) || unit == bridgeCutUnit || approvedFortRush.Contains(unit.Id) ||
-                    unit.AttackObject != null && unit.WithinAttackRadius(unit.AttackObject)) continue;
+                    !scoutsOnly && unit.AttackObject != null && unit.WithinAttackRadius(unit.AttackObject)) continue;
                 captureCircuit.TryGetValue(unit, out var previous);
                 bool continuing = previous != null && previous.Owner == team;
                 if (continuing) captureCircuit.Remove(unit);
@@ -366,6 +482,8 @@ namespace OpenZ.Sim
                 else if (!Issue(unit, flag, WpMode.Move, urgent: true,
                     reason: lostTerritory.ContainsKey(flag) ? "Recover an exposed territory" : "Take an unopposed flag")) continue;
                 captureCircuit[unit] = flag;
+                if (scoutsOnly && armorSupport.Target is { PathMode: WpMode.Move } enemy)
+                    RouteScoutAroundDuel(unit, flag, enemy);
                 if (exit.mode == WpMode.Move) flagCaptureExits[unit] = (flag, exit);
             }
         }
@@ -395,6 +513,7 @@ namespace OpenZ.Sim
             }
             foreach (var unit in units)
             {
+                if (unit == armorSupport.Anchor) continue;
                 if (!CanPlanUnit(unit) || HasMissionOtherThanCombat(unit) || HoldingSalvageOrder(unit) ||
                     unit == fortReserve && gateReservePriority) continue;
 
@@ -642,6 +761,7 @@ namespace OpenZ.Sim
             }
             return damage < unit.Health;
         }
+
 
         void ProtectTimelyFlagRuns()
         {

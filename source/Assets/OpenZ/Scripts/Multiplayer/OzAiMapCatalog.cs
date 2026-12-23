@@ -102,7 +102,7 @@ namespace OpenZ
                     portfolioTemplate: OzPortfolioKit.Instance.For(map.grid.planet).template) : null;
         public static bool IsDuelMap(string id) => Find(id)?.Duel == true;
         internal static bool SupportsLobbySize(OzAiMap map, int players) =>
-            map.Starts == players || (players == 6 && map.Starts == 8);
+            map.Starts == players;
         public static OzAiMap[] SelectMultiplayer(int starts, string group, string world, int sort) => starts == 2
             ? Select(false, group, world, sort)
             : Sort(MultiplayerMaps.Where(m => m.Starts == starts && (world == "all" || m.World == world)), sort);

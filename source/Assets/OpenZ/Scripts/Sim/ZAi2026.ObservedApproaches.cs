@@ -443,7 +443,10 @@ namespace OpenZ.Sim
             world.DebugDecision?.Invoke(unit, "AI 2026", $"Observed approach window: contact {arrival:F1}s, safe movement {timeToSafety:F1}s, margin {margin:F1}s; rejected {blocked}/{late}/{exposed}/{tooClose}");
             if (!double.IsFinite(best) || arrival > timeToSafety + margin ||
                 !orders.SendWithdrawal(unit, fallback, urgent: false, reason: "Withdraw before the observed approach closes the safe route",
-                    escapeConfirmed: arrival <= timeToSafety + tuning.Tactics && !HasImmediateFinishingShot(unit, threat))) return false;
+                    escapeConfirmed: (arrival <= timeToSafety + tuning.Tactics ||
+                        unit.IsRobot && IsTankThreat(threat) && HasCommittedFormation(unit) && !InEngagedFormation(unit) &&
+                        unit.Waypoints.Count > 0 && ZAiGeometry.DistanceSquared(threat, unit.Waypoints[0].x, unit.Waypoints[0].y) <
+                            ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY)) && !HasImmediateFinishingShot(unit, threat))) return false;
             activeWithdrawalMoves[unit] = (threat, fallback);
             approachRepositions[unit] = new ApproachReposition
             {

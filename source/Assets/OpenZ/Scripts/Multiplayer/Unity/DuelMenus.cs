@@ -525,7 +525,6 @@ namespace OpenZ.Multiplayer
         }
 
         int roomTab, roomSelectedSeat;
-        bool roomArmyTotal;
         enum CommonSection { Radar, UnitBehavior, FortDefense }
         CommonSection commonSection;
         const int AllowedUnitsTab = 5;
@@ -574,7 +573,7 @@ namespace OpenZ.Multiplayer
             if (!roster.Any(member => member.Seat == roomSelectedSeat)) roomSelectedSeat = localSkirmish.HostPosition;
             int seat = roomSelectedSeat;
             DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Label, member.Level.HasValue)).ToArray(),
-                rules, seat, selected => { roomSelectedSeat = selected; roomArmyTotal = false; dirty = true; }, 42);
+                rules, seat, selected => { roomSelectedSeat = selected; dirty = true; }, 42);
 
             var speed = Hud.Img(panel, "Construction time", OzUi.GM950).rectTransform;
             speed.TL(24, 148, 1044, 136);
@@ -583,19 +582,11 @@ namespace OpenZ.Multiplayer
                 duration => { rules.BuildPercent[seat] = duration; save(rules); });
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 298, 800, 18, OzUi.Amber);
             BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 327, 1040, editable, rules.UseHeavy1996);
-            Button(panel, roomArmyTotal ? "HIDE STARTING ARMY" : "VIEW STARTING ARMY", 30, 445, 450, () => { roomArmyTotal = !roomArmyTotal; dirty = true; });
-            Button(panel, "RESET PLAYER", 495, 445, 315, () =>
-            {
-                rules.ClearPlayerSettings(seat);
-                save(rules);
-            }, enabled: editable);
-            if (roomArmyTotal)
-            {
-                var totals = rules.StartingUnits(seat).GroupBy(unit => unit).Select(group => group.Count() + " × " + group.Key.Replace('_', ' '));
-                Label(panel, "Map army + " + (totals.Any() ? string.Join(", ", totals) : "no additions"), 30, 501, 1000, 18, OzUi.Ink);
-            }
+            Label(panel, "MAP ARMY · SQUADS AND VEHICLES BEFORE BALANCING AND EXTRAS", 30, 444, 1030, 16, OzUi.Amber);
+            Hud.Label(panel, "Map army", MapArmySummary(seat, rules), 17, OzUi.Ink).Body(30, 470, 1030);
+            if (roster.Any(member => member.Seat == seat && member.Level.HasValue)) return;
             Label(panel, "AI HELP FOR IDLE UNITS", 30, 540, 460, 16, OzUi.Amber);
-            Label(panel, "AI HELP AFTER LOSING A FACTORY", 30, 583, 460, 16, OzUi.Amber);
+            Label(panel, "AI HELP BEFORE LOSING A FACTORY", 30, 583, 460, 16, OzUi.Amber);
             string[] captureLabels = { "OFF", "REPLACE WEAK BUILD", "CANCEL PRODUCTION" };
             for (int i = 0; i < captureLabels.Length; i++)
             {
@@ -607,6 +598,20 @@ namespace OpenZ.Multiplayer
                     () => { rules.AiFactoryCapture[seat] = choice; save(rules); },
                     rules.AiFactoryCapture[seat] == choice, editable, height: 34, showSelection: true);
             }
+        }
+
+        string MapArmySummary(int seat, SkirmishRules rules)
+        {
+            if (roomGrid?.objects == null) return "Map units unavailable";
+            var team = (Team)(seat + 1);
+            var units = roomGrid.objects.Where(obj => ZMapData.ParseOwner(obj.owner) == team &&
+                (obj.Category == "robot" || obj.Category == "vehicle")).Select(obj => obj.Type);
+            var slots = OzPortfolioLibrary.Find(roomTechMap)?.startingVehicleSlots;
+            if (OzPortfolioMap.HasArmySlots(slots) && (seat < 2 || slots.Length == 4))
+                units = units.Concat(OzPortfolioMap.TeamSlots(slots, team == Team.Blue)
+                    .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)));
+            return string.Join(", ", units.GroupBy(type => HeavyDisplay(type, rules.UseHeavy1996))
+                .Select(group => group.Count() + " × " + UnitName(group.Key)).DefaultIfEmpty("None"));
         }
 
         void BuildCommonRules(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
@@ -724,18 +729,16 @@ namespace OpenZ.Multiplayer
         void BuildSharedRoomArmy(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
         {
             var turrets = Hud.Img(panel, "Fort turrets", OzUi.GM950).rectTransform;
-            bool selectFort = ShowMapFortSelection(rules);
             turrets.TL(24, 80, 1044, 288);
             Label(turrets, "FORT TURRETS", 18, 17, 580, 20, OzUi.Amber);
-            Label(turrets, rules.OverrideFortTurrets ? "Each occupied fort receives the same turrets." : "Using the map's original fort turrets.", 18, 50, 650, 17, OzUi.Muted);
+            Label(turrets, FortTurretSummary(rules), 18, 50, 650, 17, OzUi.Muted);
             Button(turrets, "USE MAP TURRETS", 744, 12, 281, () =>
             {
                 rules.OverrideFortTurrets = false;
                 Array.Clear(rules.FortTurrets, 0, rules.FortTurrets.Length);
                 save(rules);
             }, enabled: editable && rules.OverrideFortTurrets, height: 40);
-            if (selectFort) BuildMapFortSelection(turrets, 18, 96, 1008);
-            BuildRoomArmyCards(turrets, DisplayedFortTurrets(rules), 0, 0, 18, selectFort ? 145 : 119, 1008, editable);
+            BuildRoomArmyCards(turrets, DisplayedFortTurrets(rules), 0, 0, 18, 119, 1008, editable);
 
             var units = Hud.Img(panel, "Additional units", OzUi.GM950).rectTransform;
             units.TL(24, 400, 1044, 332);
@@ -946,14 +949,12 @@ namespace OpenZ.Multiplayer
         ZMapData roomGrid;
         static readonly (int X, int Y)[] MapFortTurretOffsets = { (1, 0), (7, 0), (1, 3), (7, 3) };
         (Team Team, string[] Slots)[] mapFortTurrets = Array.Empty<(Team, string[])>();
-        int selectedMapFort;
         Texture2D roomGeneratedPreview, roomBorders;
         bool roomFullMap;
 
         void UpdateRoomMapData(string mapId)
         {
             roomGrid = ReadRoomGrid(mapId);
-            selectedMapFort = 0;
             mapFortTurrets = ReadMapFortTurrets(roomGrid);
             roomMapTech = roomGrid?.FactoryTech() ?? default;
             roomTechMap = mapId;
@@ -971,27 +972,23 @@ namespace OpenZ.Multiplayer
                 .Select(fort => (Fort: fort, Team: ZMapData.ParseOwner(fort.owner)))
                 .Where(entry => entry.Team != Team.Neutral)
                 .OrderBy(entry => entry.Team)
-                .Select(entry => (entry.Team, Slots: MapFortTurretOffsets.Select(offset =>
-                    cannons[(entry.Fort.x + offset.X, entry.Fort.y + offset.Y)].FirstOrDefault()?.Type ?? "").ToArray()))
+                .Select(entry => (entry.Team, Slots: ZWorld.OrderedFortTurrets(MapFortTurretOffsets.Select(offset =>
+                    cannons[(entry.Fort.x + offset.X, entry.Fort.y + offset.Y)].FirstOrDefault()?.Type ?? "").ToArray())
+                    .Concat(Enumerable.Repeat("", 4)).Take(4).ToArray()))
                 .ToArray();
         }
 
-        bool ShowMapFortSelection(SkirmishRules rules) => !rules.OverrideFortTurrets &&
-            mapFortTurrets.Length > 1 && mapFortTurrets.Any(fort => !fort.Slots.SequenceEqual(mapFortTurrets[0].Slots));
+        bool DifferentMapTurrets => mapFortTurrets.Length > 1 &&
+            mapFortTurrets.Any(fort => !fort.Slots.SequenceEqual(mapFortTurrets[0].Slots));
 
-        string[] DisplayedFortTurrets(SkirmishRules rules) => rules.OverrideFortTurrets || mapFortTurrets.Length == 0
-            ? rules.FortTurrets : mapFortTurrets[selectedMapFort].Slots;
+        string FortTurretSummary(SkirmishRules rules) => rules.OverrideFortTurrets
+            ? "All players receive the same turrets."
+            : DifferentMapTurrets ? "Map defaults vary. Editing sets a new loadout for all players."
+            : "Map defaults. Changes apply to all players.";
 
-        void BuildMapFortSelection(Transform panel, float x, float y, float width)
-        {
-            float step = width / mapFortTurrets.Length;
-            for (int i = 0; i < mapFortTurrets.Length; i++)
-            {
-                int index = i;
-                Button(panel, TeamColors.OriginalName(mapFortTurrets[i].Team), x + i * step, y, step - 6,
-                    () => { selectedMapFort = index; dirty = true; }, selectedMapFort == i, height: 32);
-            }
-        }
+        string[] DisplayedFortTurrets(SkirmishRules rules) =>
+            rules.OverrideFortTurrets || mapFortTurrets.Length == 0 ? rules.FortTurrets :
+            DifferentMapTurrets ? new string[4] : mapFortTurrets[0].Slots;
 
         static bool SetRoomFortTurret(SkirmishRules rules, string[] displayed, int slot, string type)
         {
@@ -1602,7 +1599,7 @@ namespace OpenZ.Multiplayer
             backing.transform.SetAsFirstSibling();
             backing.raycastTarget = true;
             Button(panel, "CLOSE", 1030, 14, 180, close);
-            Label(panel, fort ? "Fort mounts accept cannons only." : vehiclesOnly ? "Choose one vehicle or leave the slot empty." :
+            Label(panel, fort ? "Strongest turrets go at the gate first. Each row fills from the side nearest a road or bridge." : vehiclesOnly ? "Choose one vehicle or leave the slot empty." :
                 "One squad, vehicle or cannon per slot.", 24, 72, 1150, 18, OzUi.Muted);
             float categoryY = 112;
             if (fort) Category("TURRETS", DuelRules.AllowedFortTurrets.Where(allows).ToArray());

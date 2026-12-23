@@ -177,6 +177,7 @@ namespace OpenZ.Sim
             foreach (var b in flag.LinkedObjects)
             {
                 var previousOwner = b.Owner;
+                bool assisted = ApplyDuelAiBeforeCapture(b, team);
                 SetOwnerZod(b, team);
                 if (previousOwner != team && b.RepairingUnit && b.CanRepairUnit(team))
                 {
@@ -188,7 +189,7 @@ namespace OpenZ.Sim
                         ResetObjectTeam(vehicle, team);
                     }
                 }
-                if (!ApplyDuelAiOnCapture(b, previousOwner, team) && b.SetBuildingDefaultProduction())
+                if (!assisted && b.SetBuildingDefaultProduction())
                     Emit(ZEventType.ProductionChanged, b);
                 if (b.Type == "radar") radar = true;
             }

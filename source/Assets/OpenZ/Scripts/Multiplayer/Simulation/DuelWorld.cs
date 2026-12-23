@@ -369,22 +369,20 @@ namespace OpenZ.Sim
 
         static bool WeakProduction(string type) => type == "grunt" || type == "jeep" || type == "gatling";
 
-        internal bool ApplyDuelAiOnCapture(ZObject building, Team previousOwner, Team capturingTeam)
+        internal bool ApplyDuelAiBeforeCapture(ZObject building, Team capturingTeam)
         {
+            var previousOwner = building.Owner;
             if (previousOwner == capturingTeam) return false;
             building.AiHelpFactoryFor = Team.Neutral;
             if (capturingTeam == Team.Neutral || building.Destroyed || !building.IsProducer || building.IsFort) return false;
             int mode = FactoryCaptureMode(previousOwner);
             if (mode == 2)
-            {
-                StopBuilding(capturingTeam, building);
-                return true;
-            }
+                return StopBuilding(previousOwner, building);
             if (mode != 1 || !WeakProduction(building.CurUnit)) return false;
             string pick = AiHelper(previousOwner).PickProduction(building);
             if (pick == null || WeakProduction(pick))
                 pick = ProductionUnits(building).FirstOrDefault(type => !WeakProduction(type));
-            if (pick == null || !RestartBuilding(capturingTeam, building, pick)) return false;
+            if (pick == null || !RestartBuilding(previousOwner, building, pick)) return false;
             building.AiHelpFactoryFor = previousOwner;
             return true;
         }

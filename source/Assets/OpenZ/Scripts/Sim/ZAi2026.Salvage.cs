@@ -210,6 +210,45 @@ namespace OpenZ.Sim
                 unit.Waypoints[0].mode == WpMode.Agro ||
                 unit.Waypoints[0].mode == WpMode.Attack && !HoldingSalvageOrder(unit));
 
+        void ReviewJeepUpgrades()
+        {
+            if (!ZWorld.VehicleExitDeviation) return;
+            foreach (var jeep in units)
+            {
+                if (jeep.Type != "jeep" || !InMicroFocus(jeep) || !CanPlanUnit(jeep) || jeep.AttackObject != null ||
+                    HasCommittedFormation(jeep) || IsFortGuard(jeep) || WithdrawalInProgress(jeep) ||
+                    ClosingOnProductionFlag(jeep) || jeep.Waypoints.Count > 0 && jeep.Waypoints[0].refId >= 0) continue;
+                foreach (var tank in objectives)
+                {
+                    if (!IsTankThreat(tank) || !tank.CanBeEntered() || assigned.ContainsKey(tank.Id) ||
+                        tank.Health <= jeep.Health || ZAiGeometry.DistanceSquared(jeep, tank.CenterX, tank.CenterY) > 112 * 112 ||
+                        !jeep.CanExitDriver(out _, out int x, out int y) || !SafeDriverTransfer(jeep, tank, x, y)) continue;
+                    var driver = orders.Eject(jeep);
+                    if (driver == null) break;
+                    orders.Reserve(jeep.Id);
+                    Issue(driver, tank, WpMode.Enter, urgent: true, reason: "Transfer the Jeep crew to an unclaimed tank");
+                    break;
+                }
+            }
+        }
+
+        bool SafeDriverTransfer(ZObject jeep, ZObject tank, int x, int y)
+        {
+            // Check the short walk from the actual exit and leave room for the exposed jump.
+            int dx = tank.CenterX - x, dy = tank.CenterY - y;
+            double seconds = ZObject.DriverOutHoldTicks(jeep.Type) * ZConst.TICK +
+                Math.Sqrt(dx * dx + dy * dy) / Math.Max(1, world.S.Unit(jeep.DriverType)?.move_speed ?? 1) + tuning.Tactics;
+            for (int step = 0; step < 16; step++)
+                if (!world.Path.TilePassable((x + dx * step / 16) >> 4, (y + dy * step / 16) >> 4, true)) return false;
+            foreach (var enemy in enemies)
+            {
+                double reach = Math.Max(0, enemy.AiTravelSpeed) * seconds + enemy.RangeTo(jeep) + 32;
+                if (ZAiGeometry.DistanceSquared(enemy, x, y) <= reach * reach ||
+                    ZAiGeometry.DistanceSquared(enemy, tank.CenterX, tank.CenterY) <= reach * reach) return false;
+            }
+            return true;
+        }
+
         static bool CanBoard(ZObject unit, ZObject target) =>
             unit.IsRobot && !unit.Stunned && Commandable(unit) && unit.EvilMayEnter(target);
 

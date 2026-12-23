@@ -26,7 +26,7 @@ namespace OpenZ.Sim
         double nextRushInterception;
 
         static bool RushObjective(ZObject target) => Alive(target) && target.Owner == Team.Neutral &&
-            (target.Type == "flag" || target.Type == "grenades" && target.Grenades > 0 ||
+            (target.Type == "flag" ||
                 target.CanBeEntered() && !target.IsTowerGun && target.Type != "crane");
 
         static bool CanRushClaim(ZObject unit, ZObject target) => target.Type == "flag" ||
@@ -438,7 +438,6 @@ namespace OpenZ.Sim
 
         double RushEquipmentValue(ZObject target) =>
             (target.Type == "missile_launcher" ? 12 : target.Type == "gatling" ? .35 :
-                target.Type == "grenades" ? Math.Clamp(target.Grenades / 8d, .25, 2) :
                 Math.Clamp(target.U == null ? 1 : Value(target.U) / 1500, .35, 5)) *
             Math.Sqrt((double)target.Health / Math.Max(1, target.MaxHealth));
 
@@ -465,7 +464,7 @@ namespace OpenZ.Sim
                 return world.CanCaptureFlag(team, target) && !InWithdrawalArea(unit, target.CenterX, target.CenterY) &&
                     CanCompleteFlagRun(unit, target, eta, routeChecked: true);
             }
-            return (target.Type == "grenades" || !target.AutoEnterLocked) &&
+            return !target.AutoEnterLocked &&
                 SalvageSurvives(unit, target.CenterX, target.CenterY, eta, 0);
         }
 

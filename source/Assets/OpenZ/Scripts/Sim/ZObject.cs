@@ -993,7 +993,7 @@ namespace OpenZ.Sim
                 if (CanMove && !startHold) foreach (var f in World.Flags)
                         if (!World.AreAllied(Owner, f.Owner) && (!grabHold || CloseGrabFlag(f)) && Within(CenterX, CenterY, f.CenterX, f.CenterY, World.S.auto_grab_flag_distance) && !(grabOne && GrabClaimed(f)) && !CrocSwampWay(f) && !PathUnreachable(f) && CanSee(f)
                             && !(grabOne && CloserGrabber(f, false))) (flags ??= new List<ZObject>()).Add(f);   // DV55: player-ordered units take a flag within ZWorld.CloseGrabFlagPx; the closest unit goes
-                if (!grabHold && !startHold && CanPickupGrenades()) foreach (var g in World.GrenadeCratesOr(World.Objects))
+                if (!grabHold && !startHold && CanPickupGrenades() && !World.UsesMissionGrenadeStops(Owner)) foreach (var g in World.GrenadeCratesOr(World.Objects))
                         if (g.Type == "grenades" && !g.Destroyed && g.KillAt < 0 && Within(CenterX, CenterY, g.CenterX, g.CenterY, World.S.auto_grab_vehicle_distance) && !(grabOne && GrabClaimed(g)) && !CrocSwampWay(g) && !PathUnreachable(g) && !TeammateEntering(g) && CanSee(g)) (crates ??= new List<ZObject>()).Add(g);
             }
             if (agro != null)

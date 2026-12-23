@@ -335,8 +335,6 @@ namespace OpenZ.Sim
             return pressure > support * 1.5;
         }
 
-        double nextGrenadeClaim;
-
         ZObject GrenadeRunThreat(ZObject unit, ZObject box)
         {
             if (ZAiGeometry.Distance(unit, box) <= unit.WidthPix) return null;
@@ -358,52 +356,98 @@ namespace OpenZ.Sim
                 unit.Health * .9 ? threat : null;
         }
 
-        void PlanGrenadeClaims()
+        // Consider supplies only after the actual objective has been assigned. A failed
+        // stop must not turn into a search for another crate on the same mission leg.
+        readonly HashSet<(int Unit, int Goal)> attemptedGrenadeStops = new();
+        readonly HashSet<int> claimedGrenades = new();
+        double nextGrenadeReview;
+
+        void PlanGrenadeStops()
         {
-            if (world.Time < nextGrenadeClaim || EmergencyAtHome) return;
-            nextGrenadeClaim = world.Time + .65;
-            ZObject runner = null, prize = null;
-            double best = 0;
-            foreach (var box in objectives)
+            if (world.Time < nextGrenadeReview) return;
+            nextGrenadeReview = world.Time + .65;
+            if (attemptedGrenadeStops.Count > 0) attemptedGrenadeStops.RemoveWhere(EndedGrenadeLeg);
+            if (observedCrates.Count == 0 || EmergencyAtHome) return;
+            claimedGrenades.Clear();
+            foreach (var unit in units)
+                foreach (var wp in unit.Waypoints)
+                    if (wp.mode == WpMode.PickupGrenades) claimedGrenades.Add(wp.refId);
+
+            foreach (var unit in units)
             {
-                if (box.Type != "grenades" || box.Grenades <= 0 || assigned.ContainsKey(box.Id)) continue;
-                double opposition = double.PositiveInfinity;
-                bool checkedRace = false;
-                foreach (var unit in units)
+                bool guard = unit == fortReserve && standingFortReserve && fortApproaches.Count == 0;
+                if (!unit.CanPickupGrenades() || unit.IsMinion || unit.Waypoints.Count == 0 ||
+                    unit.Stunned || unit.BehaviorDodging || unit.AttackObject != null ||
+                    IsFortGuard(unit) && !guard || unit == sortieCrew || IsFrontCover(unit) || HasCommittedFormation(unit) ||
+                    WithdrawalInProgress(unit) || !unit.CanOverwriteWP()) continue;
+                var leg = unit.Waypoints[0];
+                if (guard && (leg.mode != WpMode.Move || leg.x != fortReserveOrder.x || leg.y != fortReserveOrder.y)) continue;
+                if (leg.refId < 0 && !guard || !leg.playerGiven || leg.mode is not (WpMode.Move or WpMode.Enter or WpMode.Attack) ||
+                    !world.ValidateAiWaypoint(unit, ref leg) ||
+                    (guard ? home : world.Get(leg.refId)) is not ZObject goal || !Alive(goal) ||
+                    !guard && leg.mode == WpMode.Move && (goal.Type != "flag" || world.AreAllied(team, goal.Owner)) ||
+                    leg.mode == WpMode.Attack && unit.WithinAttackRadius(goal) ||
+                    attemptedGrenadeStops.Contains((unit.Id, goal.Id))) continue;
+
+                ZObject best = null;
+                double bestDelay = guard && !sight.HasLimitedInformation ? 10 : 2, direct = -1;
+                foreach (var box in observedCrates)
                 {
-                    if (!unit.CanPickupGrenades() || unit.PathUnreachable(box) || orders.IsReserved(unit.Id) || IsFrontCover(unit) ||
-                        unit == fortReserve || unit == sortieCrew || unit.Stunned || unit.BehaviorDodging ||
-                        unit.AttackObject != null || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit)) continue;
-                    if (unit.Waypoints.Count != 0 && unit.Waypoints[0].refId >= 0 &&
-                        world.Get(unit.Waypoints[0].refId) is ZObject flag && flag.Type == "flag" &&
-                        ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 68L * 68) continue;
-                    double eta = SalvageTravel(unit, box.CenterX, box.CenterY, boarding: true,
-                        before: Math.Min(15, opposition + .25));
-                    if (!double.IsFinite(eta)) continue;
-                    // The claim already has a 15 s deadline. A slower rival cannot change it.
-                    if (!checkedRace)
-                    {
-                        checkedRace = true;
-                        foreach (var contender in enemies)
-                            if (contender.CanPickupGrenades() && !contender.IsMinion)
-                                opposition = Math.Min(opposition, BoardEta(contender, box, hostile: true,
-                                    before: Math.Min(15, opposition)));
-                        if (eta >= opposition + .25) continue;
-                    }
-                    bool exposed = ExposedCrateOnLeg(unit, box.CenterX, box.CenterY, eta + 3) != null;
-                    bool rush = exposed && ValuableGrenadeRush(unit, box);
-                    if (exposed && !rush ||
-                        RouteDamage(unit, box.CenterX, box.CenterY, eta + .5) >= unit.Health * (rush ? .45 : .3))
-                        continue;
-                    double score = (unit.Type == "grunt" ? 1.25 : 1) *
-                        Math.Min(20, box.Grenades) / (1 + eta * .22);
-                    if (score <= best) continue;
-                    best = score;
-                    runner = unit;
-                    prize = box;
+                    if (claimedGrenades.Contains(box.Id) ||
+                        guard && ZAiGeometry.DistanceSquared(box, leg.x, leg.y) > 96L * 96 ||
+                        ZAiGeometry.DistanceSquared(unit, box.CenterX, box.CenterY) > 160L * 160 ||
+                        unit.PathUnreachable(box)) continue;
+                    if (direct < 0) direct = SalvageTravel(unit, leg.x, leg.y, boarding: true);
+                    if (!double.IsFinite(direct)) break;
+                    double pickup = SalvageTravel(unit, box.CenterX, box.CenterY, boarding: true, before: direct + bestDelay);
+                    if (!double.IsFinite(pickup)) continue;
+                    double arrival = pickup + RouteTimeFrom(unit, box.CenterX, box.CenterY, leg.x, leg.y, boarding: true);
+                    double delay = arrival - direct;
+                    if (!double.IsFinite(arrival) || delay > bestDelay ||
+                        guard && ContactBeforeGuardReturns(arrival) ||
+                        InitialRush && !KeepsRushDeadlines(unit, goal, arrival) ||
+                        ExposedCrateOnLeg(unit, box.CenterX, box.CenterY, pickup + 3) != null ||
+                        RouteDamage(unit, box.CenterX, box.CenterY, pickup + .5) >= unit.Health * .3) continue;
+                    bestDelay = delay;
+                    best = box;
                 }
+                if (best == null) continue;
+                var stop = new ZWaypoint { mode = WpMode.PickupGrenades, refId = best.Id, x = best.CenterX, y = best.CenterY };
+                if (!orders.SendDetour(unit, stop, true, "Collect grenades en route to the mission")) continue;
+                attemptedGrenadeStops.Add((unit.Id, goal.Id));
+                claimedGrenades.Add(best.Id);
             }
-            if (runner != null) Issue(runner, prize, WpMode.PickupGrenades, reason: "Secure grenades for the first fights");
+        }
+
+        bool ContactBeforeGuardReturns(double arrival)
+        {
+            foreach (var enemy in enemies)
+                if (enemy.IsMobile && EarliestClaim(enemy, home, NaturalRushSpeed(enemy)) <= arrival + 2) return true;
+            return false;
+        }
+
+        bool EndedGrenadeLeg((int Unit, int Goal) leg)
+        {
+            var unit = world.Get(leg.Unit);
+            if (!Alive(unit) || unit.Owner != team) return true;
+            foreach (var waypoint in unit.Waypoints)
+                if (waypoint.refId == leg.Goal || leg.Goal == home?.Id && unit == fortReserve) return false;
+            return true;
+        }
+
+        bool KeepsRushDeadlines(ZObject unit, ZObject goal, double arrival)
+        {
+            if (arrival + RushMargin >= RushDeadline(goal)) return false;
+            if (rushDeadlines.Count == 0) return true;
+            for (int i = 1; i < unit.Waypoints.Count; i++)
+            {
+                var next = world.Get(unit.Waypoints[i].refId);
+                if (next == null || !RushObjective(next)) break;
+                arrival += OpeningRushLeg(unit, goal, next);
+                if (arrival + RushMargin >= RushDeadline(next)) return false;
+                goal = next;
+            }
+            return true;
         }
 
         void PlanOpeningClaims()

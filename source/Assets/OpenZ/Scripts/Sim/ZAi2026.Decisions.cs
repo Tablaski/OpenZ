@@ -1001,6 +1001,35 @@ namespace OpenZ.Sim
             return ready;
         }
 
+        // CaptureRun starts on a new flag order. Account for guaranteed stamina only.
+        double ProductionClaimTime(ZObject unit, ZObject flag, double deadline)
+        {
+            double contact = RushClaimTime(unit, flag, deadline * Math.Max(1, world.S.run_unit_speed));
+            if (!double.IsFinite(contact) || unit.ShowDamaged || unit.Behavior != null ||
+                world.S.run_unit_speed <= 1 || double.IsFinite(unit.AiFormationSpeedLimit)) return contact;
+            double multiplier = world.S.run_unit_speed;
+            if (unit.IsRunning && unit.IsMoving)
+                return contact + Math.Max(0, contact - unit.Stamina) * (multiplier - 1);
+            if (!ZWorld.CaptureRunDeviation || unit.Stamina < .3 || GoingToFlag(unit, flag) && unit.IsMoving)
+                return contact;
+            double boosted = Math.Min(contact / multiplier, unit.Stamina);
+            return contact - boosted * (multiplier - 1);
+        }
+
+        bool SafeProductionContact(ZObject unit, ZObject flag, double travel)
+        {
+            if (CanCompleteFlagRun(unit, flag, travel)) return true;
+            if (!CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, travel) ||
+                RouteDamage(unit, flag.CenterX, flag.CenterY, travel) > 0) return false;
+            double contact = Math.Max(travel, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time) + tuning.Tactics;
+            if (ObservedRouteInterception(unit, flag.CenterX, flag.CenterY, true, contact, out _, out _, out _) != null)
+                return false;
+            foreach (var enemy in enemies)
+                if (enemy.IsUnit && enemy.CanAttackObject(unit) &&
+                    TimeToThreatenPosition(enemy, unit, flag.CenterX, flag.CenterY, contact) <= contact) return false;
+            return true;
+        }
+
         void ReviewTimeCriticalCaptures()
         {
             if (!world.UseAi2026MissionContinuity || level != ZBotDifficulty.Zod || EmergencyAtHome) return;
@@ -1016,6 +1045,13 @@ namespace OpenZ.Sim
                         ("light" or "medium" or "heavy" or "missile_launcher" or ZMTank.Type)) continue;
                     double left = f.ProductionTimeLeft;
                     if (left > 0 && left <= 10) deadline = Math.Min(deadline, left);
+                    else if (left > 10 && world.CanInheritProduction(f, team))
+                    {
+                        foreach (var runner in units)
+                            if (GoingToFlag(runner, flag) && !runner.Stunned && !runner.BehaviorDodging &&
+                                ZAiGeometry.Distance(runner, flag) < 96 &&
+                                CanReachProductionBeforeLoss(runner, flag, f, out _)) orders.Reserve(runner.Id);
+                    }
                 }
                 if (!double.IsFinite(deadline)) continue;
                 double hold = world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time;
@@ -1025,10 +1061,11 @@ namespace OpenZ.Sim
                 foreach (var u in units)
                 {
                     if (!GoingToFlag(u, flag) || u.Stunned || u.BehaviorDodging) continue;
-                    double travel = SalvageTravel(u, flag.CenterX, flag.CenterY, boarding: true, before: deadline);
-                    if (travel < deadline && CanCompleteFlagRun(u, flag, travel))
+                    double travel = ProductionClaimTime(u, flag, deadline);
+                    if (travel < deadline && SafeProductionContact(u, flag, travel))
                     {
                         covered = true;
+                        orders.Reserve(u.Id);
                         break;
                     }
                 }
@@ -1043,8 +1080,8 @@ namespace OpenZ.Sim
                         ProtectOpeningEquipment(unit) || unit == sortieCrew || unit == bridgeCutUnit) continue;
                     var prior = orders.FlagClaim(unit);
                     if (prior != null && ZAiGeometry.DistanceSquared(unit, prior.CenterX, prior.CenterY) < 48 * 48) continue;
-                    double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: bestTime);
-                    if (travel >= bestTime || !CanCompleteFlagRun(unit, flag, travel)) continue;
+                    double travel = ProductionClaimTime(unit, flag, bestTime);
+                    if (travel >= bestTime || !SafeProductionContact(unit, flag, travel)) continue;
                     bestTime = travel;
                     best = unit;
                 }

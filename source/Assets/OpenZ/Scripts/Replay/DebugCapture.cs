@@ -232,6 +232,8 @@ namespace OpenZ.Replay
         public string fortDefense, howitzerUnprecision;
         public bool replaceFortTurrets;
         public bool playerBalancingAvailable, playerBalancingEnabled;
+        // The legacy pair above describes automatic map balancing.
+        public bool balancingRecorded, mapBalancingEnabled, individualPlayerBalancingEnabled;
         public bool smootherPathing, friendlyUnitsOverlap, fastUnitsOvertake, enemyStrikeGroups, highGroundRange;
         public bool ai2026TacticalGroups, ai2026GrenadeTactics, ai2026ObservedApproaches;
         public bool ai2026InitialRush;

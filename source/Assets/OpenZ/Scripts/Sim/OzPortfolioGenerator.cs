@@ -198,8 +198,73 @@ namespace OpenZ.Sim
             }
         }
 
+        // A bounded construction independent of the search and its rejection rules.
+        internal static OzPortfolioMap ReserveDraw(string seed, int slot, DrawOptions options)
+        {
+            int planet = options.Planet >= 0 ? options.Planet : (new RandomSeed(seed + "/reserve-world").Next(Planets.Length) + slot) % Planets.Length;
+            string recipe = FormattableString.Invariant($"{seed}/reserve-v1/{slot}/{planet}");
+            string hash = Digest(recipe);
+            var grid = Layout.ReserveGrid(Planets[planet], slot, new RandomSeed(recipe));
+            grid.file = "PM" + hash.Substring(0, 20);
+            var words = MapNames[grid.planet];
+            return new OzPortfolioMap
+            {
+                grid = grid, id = grid.file, seed = recipe, generationBatchSeed = seed, authoredPickups = true,
+                title = words.First[Convert.ToInt32(hash.Substring(20, 4), 16) % words.First.Length] + " " +
+                    words.Second[Convert.ToInt32(hash.Substring(24, 4), 16) % words.Second.Length],
+                fortTurretSlots = DuelMissionDefaults.FortTurrets(),
+                startingVehicleSlots = DuelMissionDefaults.OutsideUnits()
+            };
+        }
+
         sealed partial class Layout
         {
+            internal static ZMapData ReserveGrid(string planet, int slot, RandomSeed random)
+            {
+                // Three lanes and seven neutral objectives. Keep the fort exits and all
+                // approaches open, with opposing units and factories rotated 180 degrees.
+                int side = 32 + 2 * slot, size = 3 * side, mid = size / 2;
+                var grid = new ZMapData
+                {
+                    planet = planet, width = size, height = size, aiMap = true, skirmish = true,
+                    classes = new int[size * size], lava = new int[size * size],
+                    zones = new List<ZMapData.Zone>(), objects = new List<ZMapData.Obj>()
+                };
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    if (Lane(x) || Lane(y) || (x == mid - 1 || x == mid) && y >= 21 && y < size - 21)
+                        grid.classes[y * size + x] = (int)ZClass.Road;
+
+                for (int row = 0; row < 3; row++)
+                for (int col = 0; col < 3; col++)
+                    grid.zones.Add(new ZMapData.Zone { x = col * side, y = row * side, w = side, h = side });
+
+                int fort = mid - FortWidth / 2;
+                grid.objects.Add(Item(2, 0, fort, 6, "blue", DefaultProductionTech));
+                grid.objects.Add(Item(2, 1, fort, size - 18, "red", DefaultProductionTech));
+                MirrorPair(5, 0, fort - 2, 19, 1, 1, true);
+                MirrorPair(5, 1, fort + 10, 19, 1, 1, true);
+                MirrorPair(4, 0, fort + 11, 19, 2, 2, true);
+                MirrorPair(2, 2, fort - 9, 8, 4, 3, true);
+                int factory = 4 + random.Next(2);
+                MirrorPair(2, factory, 7, 8, 4, 5);
+                MirrorPair(2, 9 - factory, size - 11, 8, 4, 5);
+                MirrorPair(2, 3, 7, mid - 2, 5, 4);
+                MirrorPair(7, 0, 17 + random.Next(5), 18, 1, 1);
+                MirrorPair(7, 0, size - 20, 21 + random.Next(4), 1, 1);
+                MirrorPair(7, 0, 20 + random.Next(5), mid - 4, 1, 1);
+                grid.objects.Add(Item(7, 0, mid, mid));
+                return grid;
+
+                bool Lane(int v) => v == side - 1 || v == side || v == 2 * side - 1 || v == 2 * side;
+                void MirrorPair(int kind, int type, int x, int y, int width, int height, bool owned = false)
+                {
+                    int tech = kind == 2 ? DefaultProductionTech : 1;
+                    grid.objects.Add(Item(kind, type, x, y, owned ? "blue" : "neutral", tech));
+                    grid.objects.Add(Item(kind, type, size - x - width, size - y - height, owned ? "red" : "neutral", tech));
+                }
+            }
+
             const int FortWidth = 10, ExitDepth = 6, BridgeSetback = 4, RoadGateX = 10;
             readonly Settings settings;
             readonly RandomSeed random;

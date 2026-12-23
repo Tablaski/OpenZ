@@ -27,6 +27,10 @@ namespace OpenZ.Multiplayer
         public string[] Extras = new string[32];
         public int[] AiIdleSeconds = new int[8], AiFactoryCapture = new int[8];
 
+        internal bool HasPlayerAdjustments(int seat) =>
+            BuildPercent[seat] != 100 || AiIdleSeconds[seat] != 0 || AiFactoryCapture[seat] != 0 ||
+            Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit));
+
         internal bool Valid => TerritoryCap >= 10 && TerritoryCap <= 50 && FortSpeedup >= 0 && FortSpeedup <= 500 &&
             VehicleTech >= 0 && VehicleTech <= 6 && RobotTech >= 0 && RobotTech <= 6 &&
             PlanningSeconds >= 0 && PlanningSeconds <= DuelRules.MaxPlanningSeconds &&

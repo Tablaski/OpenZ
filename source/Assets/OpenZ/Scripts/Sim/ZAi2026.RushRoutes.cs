@@ -9,13 +9,57 @@ namespace OpenZ.Sim
         {
             internal readonly ZObject Unit;
             internal readonly List<ZObject> Stops = new();
-            internal double Finish;
+            internal double Finish, ClaimTime;
 
             internal OpeningRoute(ZObject unit) => Unit = unit;
         }
 
         bool openingRoutesPlanned;
+        readonly HashSet<int> openingFlagRoutes = new();
         readonly HashSet<int> openingRouteStops = new(), pendingRouteStops = new();
+
+        bool AvailableForOpeningRoute(ZObject unit)
+        {
+            if (!RushActor(unit) || unit.AttackObject != null) return false;
+            if (unit.Waypoints.Count == 0) return true;
+            // A short automatic separation step must not cost a squad its only opening assignment.
+            return observedCrates.Count != 0 && unit.IsRobot && unit.Waypoints.Count == 1 &&
+                unit.Waypoints[0] is { mode: WpMode.Move, refId: -1, playerGiven: false, attackTo: false } step &&
+                Math.Abs(step.x - unit.CenterX) <= unit.WidthPix && Math.Abs(step.y - unit.CenterY) <= unit.HeightPix;
+        }
+
+        // A slow opening still needs crews for uncontested equipment. Leave at
+        // least one independent unit for territory and keep later salvage graded.
+        void AssignOpeningCrews()
+        {
+            if (openingRoutesPlanned || EmergencyAtHome || !world.UseAi2026InitialRush) return;
+            openingRoutesPlanned = true;
+
+            int spare = units.Count - 1;
+            foreach (var kind in new[] { ZKind.Vehicle, ZKind.Cannon })
+            {
+                foreach (var target in objectives)
+                {
+
+                    if (spare <= 0) return;
+                    if (target.Kind != kind || !RushObjective(target) || assigned.ContainsKey(target.Id) ||
+                        target.Kind == ZKind.Cannon && target.Type == "gatling") continue;
+                    ZObject crew = null;
+                    double best = InitialRushEnd;
+                    foreach (var u in units)
+                    {
+                        if (!u.IsRobot || !CanPlanUnit(u) || u.Waypoints.Count != 0 || u.AttackObject != null ||
+                            u == sortieCrew || IsFortGuard(u) || kind == ZKind.Cannon && u.Type == "grunt") continue;
+                        double eta = BoardEta(u, target, hostile: false, before: best);
+                        if (eta >= best || RouteDamage(u, target.CenterX, target.CenterY, eta) >= u.Health) continue;
+                        crew = u;
+                        best = eta;
+                    }
+                    if (crew != null && !HostileCanBoardBy(target, best + SalvageMargin) &&
+                        Issue(crew, target, WpMode.Enter, reason: "Crew available opening equipment")) spare--;
+                }
+            }
+        }
 
         void PlanOpeningRushRoutes()
         {
@@ -23,7 +67,7 @@ namespace OpenZ.Sim
             openingRoutesPlanned = true;
             var routes = new List<OpeningRoute>();
             foreach (var unit in units)
-                if (RushAvailable(unit) && unit.Waypoints.Count == 0)
+                if (AvailableForOpeningRoute(unit))
                     routes.Add(new OpeningRoute(unit));
             if (routes.Count == 0) return;
 
@@ -52,6 +96,11 @@ namespace OpenZ.Sim
             foreach (var (target, _, _, _) in targets)
                 Assign(target, requireEndpoint: false);
 
+            // A second crew can finish on the equipment when a parallel route already takes the flag.
+            openingFlagRoutes.Clear();
+            foreach (var route in routes)
+                foreach (var stop in route.Stops)
+                    if (stop.Type == "flag") openingFlagRoutes.Add(stop.Id);
             var retained = new HashSet<int>();
             foreach (var route in routes)
             {
@@ -64,6 +113,33 @@ namespace OpenZ.Sim
             foreach (var route in routes)
             {
                 if (route.Stops.Count == 0) continue;
+                // Prefer a mobile crew before the zone flag and its gun when all
+                // three remain reachable without delaying the end of the route.
+                if (route.Stops.Count == 3 && route.Stops[0].Type == "flag" &&
+                    route.Stops[1].Kind == ZKind.Cannon && route.Stops[2].Kind == ZKind.Vehicle &&
+                    world.ZoneOf(route.Stops[2])?.Flag == route.Stops[0])
+                {
+                    double before = Finish(route, out _);
+                    route.Stops.Reverse();
+                    if (Finish(route, out _) > before)
+                        route.Stops.Reverse();
+                }
+                // A mobile first pickup can start fighting while the remaining crew walks to the gun.
+                if (route.Stops.Count > 1 && route.Stops[0].Kind == ZKind.Cannon &&
+                    route.Stops[1].Kind == ZKind.Vehicle)
+                {
+                    var first = route.Stops[0];
+                    var vehicle = route.Stops[1];
+                    double prior = Finish(route, out _);
+                    route.Stops[0] = vehicle;
+                    route.Stops[1] = first;
+                    double swapped = Finish(route, out _);
+                    if (!double.IsFinite(swapped) || swapped > prior + Leg(route.Unit, null, first))
+                    {
+                        route.Stops[0] = first;
+                        route.Stops[1] = vehicle;
+                    }
+                }
                 var waypoints = new List<ZWaypoint>(route.Stops.Count);
                 foreach (var target in route.Stops)
                     waypoints.Add(new ZWaypoint
@@ -83,50 +159,62 @@ namespace OpenZ.Sim
                 OpeningRoute best = null;
                 int index = 0;
                 int bestTerritory = int.MaxValue;
-                double bestCost = double.PositiveInfinity, bestFinish = double.PositiveInfinity;
+                double bestCost = double.PositiveInfinity, bestFinish = double.PositiveInfinity, bestClaimTime = 0;
                 foreach (var route in routes)
                 {
                     if (!CanRushClaim(route.Unit, target)) continue;
                     for (int position = 0; position <= route.Stops.Count; position++)
                     {
-                        if (requireEndpoint && position == route.Stops.Count && !IsOpeningEndpoint(target)) continue;
+                        if (requireEndpoint && position == route.Stops.Count && !IsOpeningEndpoint(target, route.Stops.Count == 0)) continue;
                         var from = position == 0 ? route.Unit : route.Stops[position - 1];
                         int territory = TerritorySteps(from, target);
+                        // Give both orders the same locality credit when boarding in the flag zone.
+                        if (territory > 0 && observedCrates.Count != 0 && target.Type == "flag" &&
+                            position < route.Stops.Count && route.Stops[position].CanBeEntered() &&
+                            TerritorySteps(route.Stops[position], target) == 0) territory = 0;
                         if (territory > bestTerritory) continue;
                         route.Stops.Insert(position, target);
-                        double finish = Finish(route);
+                        double finish = Finish(route, out double claimTime);
                         route.Stops.RemoveAt(position);
                         if (!double.IsFinite(finish)) continue;
-                        double cost = finish - route.Finish;
+                        // On supply routes charge the delay to every claim, including the first flag.
+                        double cost = observedCrates.Count == 0 ? finish - route.Finish : claimTime - route.ClaimTime;
                         if (territory == bestTerritory && (cost > bestCost || cost == bestCost && finish >= bestFinish)) continue;
                         best = route;
                         index = position;
                         bestCost = cost;
                         bestFinish = finish;
+                        bestClaimTime = claimTime;
                         bestTerritory = territory;
                     }
                 }
                 if (best == null) return;
                 best.Stops.Insert(index, target);
                 best.Finish = bestFinish;
+                best.ClaimTime = bestClaimTime;
             }
 
             void RepairEndpoint(OpeningRoute route)
             {
-                if (route.Stops.Count == 0 || IsOpeningEndpoint(route.Stops[^1])) return;
-                int endpoint = route.Stops.FindLastIndex(IsOpeningEndpoint);
+                if (route.Stops.Count == 0 || IsOpeningEndpoint(route.Stops[^1], route.Stops.Count == 1)) return;
+                int endpoint = route.Stops.FindLastIndex(stop => IsOpeningEndpoint(stop, false));
                 if (endpoint >= 0)
                 {
                     var target = route.Stops[endpoint];
                     route.Stops.RemoveAt(endpoint);
                     route.Stops.Add(target);
-                    double finish = Finish(route);
-                    if (double.IsFinite(finish)) { route.Finish = finish; return; }
+                    double finish = Finish(route, out double claimTime);
+                    if (double.IsFinite(finish))
+                    {
+                        route.Finish = finish;
+                        route.ClaimTime = claimTime;
+                        return;
+                    }
                     route.Stops.RemoveAt(route.Stops.Count - 1);
                     route.Stops.Insert(endpoint, target);
                 }
                 route.Stops.RemoveRange(endpoint + 1, route.Stops.Count - endpoint - 1);
-                route.Finish = Finish(route);
+                route.Finish = Finish(route, out route.ClaimTime);
             }
 
             double Leg(ZObject unit, ZObject from, ZObject to)
@@ -141,8 +229,9 @@ namespace OpenZ.Sim
                 return eta;
             }
 
-            double Finish(OpeningRoute route)
+            double Finish(OpeningRoute route, out double claimTime)
             {
+                claimTime = 0;
                 int crew = route.Unit.IsRobot ? 1 + route.Unit.Minions.Count : 0;
                 ZObject previous = null;
                 double elapsed = 0;
@@ -150,6 +239,7 @@ namespace OpenZ.Sim
                 {
                     var target = route.Stops[i];
                     elapsed += Leg(route.Unit, previous, target);
+                    claimTime += elapsed;
                     if (!double.IsFinite(elapsed) || elapsed >= InitialRushEnd - world.Time ||
                         elapsed + RushMargin >= RushDeadline(target)) return double.PositiveInfinity;
                     if (i == 0)
@@ -174,9 +264,12 @@ namespace OpenZ.Sim
             }
         }
 
-        bool IsOpeningEndpoint(ZObject target) => target.Type == "flag" ||
+        // A crew change on a longer route must preserve the follow-up territory claim.
+        bool IsOpeningEndpoint(ZObject target, bool singleStop) => target.Type == "flag" ||
             world.ZoneOf(target)?.Flag is ZObject flag &&
-            rushTerritories.TryGetValue(flag.Id, out var territory) && territory == RushTerritory.Disputed;
+            rushTerritories.TryGetValue(flag.Id, out var territory) &&
+            (territory == RushTerritory.Disputed || territory == RushTerritory.Dedicated &&
+                singleStop && target.Kind == ZKind.Cannon && target.CanBeEntered() && openingFlagRoutes.Contains(flag.Id));
 
         double OpeningRushLeg(ZObject unit, ZObject from, ZObject target) =>
             PlanningLeg(unit, from.CenterX, from.CenterY, target.CenterX, target.CenterY);

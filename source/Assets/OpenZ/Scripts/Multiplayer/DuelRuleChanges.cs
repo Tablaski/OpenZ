@@ -40,7 +40,7 @@ namespace OpenZ.Multiplayer
             add("Player balancing build duration", current.Handicap.BuildDuration, next.Handicap.BuildDuration);
             add("AI Help idle delay (seconds, 0 = off)", current.AiIdleSeconds, next.AiIdleSeconds);
             add("AI Help replace weak production", current.AiManageProduction, next.AiManageProduction);
-            add("AI Help cancel captured production", current.AiCancelProduction, next.AiCancelProduction);
+            add("AI Help cancel production before capture", current.AiCancelProduction, next.AiCancelProduction);
             add("Unit preset", current.UnitPreset, next.UnitPreset);
             foreach (string type in DuelUnitRoster.Tiles) add("Allow " + type, current.AllowsTile(type), next.AllowsTile(type));
             if (current.TankDynamics != next.TankDynamics) changes.Add("Tank dynamics: profile changed");

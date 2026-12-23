@@ -99,6 +99,126 @@ namespace OpenZ.Sim
             return true;
         }
 
+        // Leave an already secured flag before a closing tank can pin the Jeep.
+        // A faster scout can reach a guarded front before its slower partner.
+        // Fall back to the partner's secured flag while it crosses the gap.
+        bool RegroupAtSecuredFlag(ZObject runner)
+        {
+            if (!runner.CanMove || runner.IsMinion || !CanPlanUnit(runner) || IsFortGuard(runner) ||
+                HasCommittedFormation(runner) || ClosingOnProductionFlag(runner) ||
+                runner.PathMode == WpMode.EnterFort || DecisiveDuelRole(runner) ||
+                !enemies.Exists(gun => gun.Kind == ZKind.Cannon && gun.CanAttackObject(runner) &&
+                    ZAiGeometry.Distance(gun, runner) < gun.RangeTo(runner) + 200) ||
+                units.Exists(u => u != runner && IsTankThreat(u) && ZAiGeometry.Distance(u, runner) < 360))
+                return false;
+            foreach (var partner in units)
+            {
+                if (!partner.IsRobot || partner.Waypoints.Count == 0 ||
+                    NaturalRushSpeed(partner) >= NaturalRushSpeed(runner) ||
+                    world.Get(partner.Waypoints[0].refId) is not { Type: "flag" } next ||
+                    world.AreAllied(team, next.Owner) || !GoingToFlag(partner, next) ||
+                    ZAiGeometry.Distance(partner, next) <= ZAiGeometry.Distance(runner, next)) continue;
+                foreach (var flag in world.Flags)
+                {
+                    if (flag.Owner != team || ZAiGeometry.Distance(partner, flag) > 160 ||
+                        ZAiGeometry.Distance(runner, flag) is < 160 or > 360 ||
+                        ZAiGeometry.Distance(flag, next) <= ZAiGeometry.Distance(runner, next)) continue;
+                    int x = flag.CenterX, y = flag.CenterY;
+                    double eta = SalvageTravel(runner, x, y);
+                    if (double.IsFinite(eta) && RouteDamage(runner, x, y, eta) <= 0 &&
+                        orders.SendWithdrawal(runner, ZWaypoint.Move(x, y), true, "Regroup before advancing on a guarded flag"))
+                    {
+                        // Do not leave the slower partner advancing alone into the same defense.
+                        double partnerEta = SalvageTravel(partner, x, y);
+                        if (CanPlanUnit(partner) && !IsFortGuard(partner) && !HasCommittedFormation(partner) &&
+                            !ClosingOnProductionFlag(partner) && !DecisiveDuelRole(partner) &&
+                            ZAiGeometry.Distance(partner, flag) < ZAiGeometry.Distance(partner, runner) &&
+                            double.IsFinite(partnerEta) && RouteDamage(partner, x, y, partnerEta) <= 0 &&
+                            orders.SendDetour(partner, ZWaypoint.Move(x, y), true, "Wait for support at the secured flag"))
+                            orders.Reserve(partner.Id);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        void ReviewFlagExits()
+        {
+            if (level != ZBotDifficulty.Zod || !AfterOpening || EmergencyAtHome ||
+                !world.UseAi2026MissionContinuity) return;
+            foreach (var jeep in units)
+            {
+                if (world.Events.Exists(e => e.type == ZEventType.FlagCaptured && e.otherId == jeep.Id) &&
+                    RegroupAtSecuredFlag(jeep))
+                {
+                    orders.Reserve(jeep.Id);
+                    continue;
+                }
+                if (jeep.Type != "jeep" || !CanPlanUnit(jeep) || IsFortGuard(jeep) ||
+                    ClosingOnProductionFlag(jeep) ||
+                    jeep.PathMode == WpMode.EnterFort) continue;
+                if (world.Flags.Exists(flag => flag.Owner == team &&
+                    ZAiGeometry.DistanceSquared(jeep, flag.CenterX, flag.CenterY) < 96 * 96) &&
+                    TryGetActiveWithdrawal(jeep, out var pursuer) && IsTankThreat(pursuer) &&
+                    !HasFireSupport(jeep, pursuer) && !HasImmediateFinishingShot(jeep, pursuer) &&
+                    ZAiGeometry.Distance(jeep, pursuer) < pursuer.RangeTo(jeep) + 96)
+                {
+                    orders.Reserve(jeep.Id);
+                    continue;
+                }
+                if (jeep.Waypoints.Count > 0 && world.Get(jeep.Waypoints[0].refId) is { Type: "flag" } front &&
+                    GoingToFlag(jeep, front) && !world.AreAllied(team, front.Owner) && enemies.Exists(t => IsTankThreat(t) && t.CanAttackObject(jeep) &&
+                        ZAiGeometry.Distance(t, front) < t.RangeTo(jeep) + 120))
+                {
+                    // Preserve armor already moving to the same contested objective.
+                    foreach (var ally in units)
+                        if (IsTankThreat(ally) && CanPlanUnit(ally) && !IsFortGuard(ally) &&
+                            GoingToFlag(ally, front) && !UnderActiveFire(ally) && !HasCommittedFormation(ally) &&
+                            ZAiGeometry.Distance(ally, jeep) < 280)
+                            orders.Reserve(ally.Id);
+                }
+                if (!world.Flags.Exists(flag => flag.Owner == team &&
+                    ZAiGeometry.DistanceSquared(jeep, flag.CenterX, flag.CenterY) < 48 * 48)) continue;
+                if (WithdrawalInProgress(jeep)) continue;
+                // Regroup on the slower squad's approach immediately on capture.
+                // A later heading change can strand the Jeep in the next tank's range.
+                if (world.Events.Exists(e => e.type == ZEventType.FlagCaptured && e.otherId == jeep.Id) &&
+                    !units.Exists(u => IsTankThreat(u) && ZAiGeometry.Distance(u, jeep) < 360))
+                {
+                    bool regrouped = false;
+                    foreach (var squad in units)
+                    {
+                        if (!squad.IsRobot || squad.Waypoints.Count == 0 ||
+                            world.Get(squad.Waypoints[0].refId) is not { Type: "flag" } flag ||
+                            world.AreAllied(team, flag.Owner) || !GoingToFlag(squad, flag) ||
+                            ZAiGeometry.Distance(squad, flag) >= ZAiGeometry.Distance(squad, jeep) ||
+                            ZAiGeometry.Distance(jeep, flag) > 360 || ZAiGeometry.Distance(jeep, flag) < 160) continue;
+                        int x = flag.CenterX, y = flag.CenterY;
+                        double eta = SalvageTravel(jeep, x, y);
+                        if (!double.IsFinite(eta) || RouteDamage(jeep, x, y, eta) > 0) continue;
+                        if (!orders.SendWithdrawal(jeep, ZWaypoint.Move(x, y), true, "Regroup behind the captured flag")) continue;
+                        orders.Reserve(jeep.Id);
+                        regrouped = true;
+                        break;
+                    }
+                    if (regrouped) continue;
+                }
+                foreach (var tank in enemies)
+                {
+                    if (!IsTankThreat(tank) || !tank.CanAttackObject(jeep) ||
+                        !IsClosingOn(jeep, tank) && ZAiGeometry.Distance(jeep, tank) > tank.RangeTo(jeep) + 64 ||
+                        ZAiGeometry.Distance(jeep, tank) > tank.RangeTo(jeep) + 180 ||
+                        HasFireSupport(jeep, tank) || DecisiveDuelRole(jeep)) continue;
+                    if (TryRetreat(jeep, tank, true, anticipate: true, reduceExposure: true, urgentExit: true))
+                    {
+                        orders.Reserve(jeep.Id);
+                        break;
+                    }
+                }
+            }
+        }
+
         void ReviewSupportedWithdrawals()
         {
             if (EmergencyAtHome || level < ZBotDifficulty.Skilled || activeWithdrawalMoves.Count == 0) return;
@@ -1072,6 +1192,11 @@ namespace OpenZ.Sim
             bool reloadManeuver = false, bool urgentExit = false)
         {
             if (!reloadManeuver && (UnderActiveFire(unit, threat) || HasImmediateFinishingShot(unit, threat))) return false;
+            bool clearFlag = level == ZBotDifficulty.Zod && world.UseAi2026MissionContinuity && !reloadManeuver &&
+                IsTankThreat(threat) && !threat.WithinAttackRadius(unit) && IsClosingOn(unit, threat) &&
+                unit.MoveSpeed > threat.MoveSpeed && !DecisiveDuelRole(unit) &&
+                world.Flags.Exists(f => ZAiGeometry.DistanceSquared(unit, f.CenterX, f.CenterY) < 96 * 96 &&
+                    (GoingToFlag(unit, f) || f.Owner == team));
             bool lastResort = !reloadManeuver && LastResortWithdrawal(unit, threat);
             if (allowCover && !reloadManeuver && !replaceStalled)
             {
@@ -1145,23 +1270,38 @@ namespace OpenZ.Sim
                     int reference = EscapeReference(unit, threat);
                     if (reference != ZAi2026CombatTables.Missing) value += reference >= CombatReferenceBand ? 8 : -8;
                 }
-                double exposure = checkSafety || reduceExposure ? RetreatExposure(unit, threat, x, y) : 0;
+                double exposure = checkSafety || reduceExposure || clearFlag ? RetreatExposure(unit, threat, x, y) : 0;
                 if (canEscape == bestCanEscape && (exposure > leastExposure ||
                     exposure == leastExposure && value <= best)) continue;
                 bestCanEscape = canEscape;
                 leastExposure = exposure;
                 best = value; bestX = x; bestY = y;
             }
+
             if (best == double.NegativeInfinity) return false;
+            // A short step can end inside the pursuer's range by the time it reaches the flag.
+            if (clearFlag && leastExposure == 0)
+            {
+                int fartherX = 2 * bestX - unit.CenterX, fartherY = 2 * bestY - unit.CenterY;
+                if (Reachable(unit, fartherX, fartherY) && RetreatExposure(unit, threat, fartherX, fartherY) == 0 &&
+                    HasRetreatExit(unit, threat, fartherX, fartherY) &&
+                    double.IsFinite(SalvageTravel(unit, fartherX, fartherY, before: 14)))
+                {
+                    bestX = fartherX;
+                    bestY = fartherY;
+                }
+            }
             var post = ZWaypoint.Move(bestX, bestY);
             // Only interrupt a commitment for a checked exit from a losing engagement.
-            bool escapeConfirmed = !reloadManeuver && checkEscape && bestCanEscape &&
+            bool escapeConfirmed = !reloadManeuver && checkEscape && (bestCanEscape ||
+                clearFlag && leastExposure == 0 && Math.Sqrt(ZAiGeometry.DistanceSquared(threat, bestX, bestY)) >
+                    ZAiGeometry.Distance(threat, unit) + 64) &&
                 threat.CanAttackObject(unit) && !unit.WithinAttackRadius(threat) &&
-                (unit.Health <= threat.Damage || TimeBeforeNeutralized(unit, threat) <
+                (clearFlag || unit.Health <= threat.Damage || TimeBeforeNeutralized(unit, threat) <
                     TimeToFire(unit, threat, tuning.FightHorizon)) &&
                 ZAiGeometry.DistanceSquared(threat, bestX, bestY) >
                     ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY);
-            bool urgent = replaceStalled || reduceExposure || urgentExit || escapeConfirmed;
+            bool urgent = clearFlag || replaceStalled || reduceExposure || urgentExit || escapeConfirmed;
             string reason = reduceExposure ? "Move out of approaching fire" : nameof(TryRetreat);
             if (!(reloadManeuver ? SendHitAndRunMove(unit, threat, post, "Withdraw while reloading for hit and run") :
                 orders.SendWithdrawal(unit, post, urgent, reason, escapeConfirmed)))

@@ -79,7 +79,10 @@ namespace OpenZ.Sim
                                 throw new InvalidOperationException("Lost or changed object on " + map.name);
                             int dx = p.o.LocX - p.x, dy = p.o.LocY - p.y;
                             if (dx == 0 && dy == 0) continue;
-                            if (p.team != Team.Neutral || dx * dx + dy * dy > 64 * 64)
+                            bool planned = w.IsSm08Layout && enabled == 1 && ZWorld.Sm08Opening.Any(site =>
+                                site.type == p.o.Type && site.x == p.o.CenterX && site.y == p.o.CenterY &&
+                                site.fromX == p.o.CenterX - dx && site.fromY == p.o.CenterY - dy);
+                            if (p.team != Team.Neutral || (!planned && dx * dx + dy * dy > 64 * 64))
                                 throw new InvalidOperationException("Illegal move on " + map.name);
                             moved++;
                         }

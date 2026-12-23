@@ -37,7 +37,6 @@ namespace OpenZ.Multiplayer
         readonly OzPortfolioMap[] portfolioDraw = new OzPortfolioMap[5];
         readonly float[] portfolioLandedAt = new float[5];
         Texture2D[] portfolioReelFrames;
-        static readonly string ReelTimeout = $"No playable map found in {OzPortfolioGenerator.ReelSeconds} seconds. Hold your favorites and spin again.";
         readonly string[] portfolioErrors = new string[5];
         PortfolioPage portfolioPage, portfolioObserveBack;
         OzPortfolioKit.Preview portfolioObserver, portfolioBuildingView;
@@ -462,7 +461,7 @@ namespace OpenZ.Multiplayer
                 catch (Exception error) { return (Map: (OzPortfolioMap)null, Error: error.Message); }
             })).ToArray();
             float nextTick = portfolioRollStart + .12f;
-            int alternativesUsed = 0;
+            int alternativesUsed = 0, reservesUsed = 0;
             int remaining = rolling.Count;
             while (remaining > 0)
             {
@@ -477,21 +476,21 @@ namespace OpenZ.Multiplayer
                     if (task == null) continue;
                     if (!timedOut && !cancellation.IsCancellationRequested && !task.IsCompleted) continue;
                     int slot = rolling[i];
-                    if (task.IsCompleted && task.Result.Error != "Draw cancelled.")
+                    var map = task.IsCompleted ? task.Result.Map : null;
+                    if (map == null && !cancellation.IsCancellationRequested)
                     {
-                        var result = task.Result;
-                        portfolioDraw[slot] = result.Map;
-                        portfolioErrors[slot] = result.Error;
-                        if (result.Map != null) portfolioLandedAt[slot] = now;
+                        if (task.IsCompleted && task.Result.Error != "Draw cancelled.")
+                            UnityEngine.Debug.LogWarning("Portfolio draw failed: " + task.Result.Error);
+                        map = Volatile.Read(ref alternatives[slot]);
+                        if (map != null) alternativesUsed++;
+                        else
+                        {
+                            map = OzPortfolioGenerator.ReserveDraw(seed, slot, settings);
+                            reservesUsed++;
+                        }
                     }
-                    else if (timedOut)
-                    {
-                        var alternative = Volatile.Read(ref alternatives[slot]);
-                        portfolioDraw[slot] = alternative;
-                        if (alternative != null) alternativesUsed++;
-                        else portfolioErrors[slot] = ReelTimeout;
-                        portfolioLandedAt[slot] = now;
-                    }
+                    portfolioDraw[slot] = map;
+                    if (map != null) portfolioLandedAt[slot] = now;
                     else portfolioErrors[slot] = "Draw cancelled.";
                     portfolioDraw[slot]?.ApplyDeploymentTech();
                     tasks[i] = null;
@@ -513,7 +512,9 @@ namespace OpenZ.Multiplayer
                 }
                 if (remaining > 0) yield return null;
             }
-            if (alternativesUsed > 0)
+            if (reservesUsed > 0)
+                portfolioStatus = $"{reservesUsed} reserve layout(s) used. Some setup preferences could not be met.";
+            else if (alternativesUsed > 0)
                 portfolioStatus = alternativesUsed == 1 ? "One map uses the best playable layout found before timeout." :
                     $"{alternativesUsed} maps use the best playable layouts found before timeout.";
             cancellation.Dispose();
@@ -578,25 +579,7 @@ namespace OpenZ.Multiplayer
                     }
                     Label(card, "DRAWING", 19, captionY, 286, 17, OzUi.Muted);
                 }
-                else if (portfolioErrors[i] == ReelTimeout)
-                {
-                    var symbol = Hud.Node("Respin symbol", reel).TL(0, 0, reelWidth, reelHeight);
-                    var portrait = OzZodLoadingArt.Load(true);
-                    if (portrait) OzZodLoadingArt.AddFitted(Hud.Node("Portrait area", symbol).TL(8, 6, 278, 216), portrait);
-                    var band = Hud.Node("Respin band", symbol).TL(24, 228, 246, 89);
-                    ReelLine(band, "Gold rim", 0, 0, 246, 89, OzUi.Amber);
-                    ReelLine(band, "Red enamel", 4, 4, 238, 81, new Color(.55f, .09f, .08f));
-                    for (int bulb = 0; bulb < 10; bulb++)
-                    {
-                        ReelLine(band, "Upper light", 12 + bulb * 24, 11, 6, 6, OzUi.Amber);
-                        ReelLine(band, "Lower light", 12 + bulb * 24, 72, 6, 6, OzUi.Amber);
-                    }
-                    Hud.Label(band, "Respin", "RE-SPIN", 34, Color.white).FillParent(OzH.C);
-                    if (Time.unscaledTime - portfolioLandedAt[i] < .24f)
-                        symbol.gameObject.AddComponent<PortfolioReelLanding>().Launch(symbol, portfolioLandedAt[i]);
-                    Label(card, "TIME OUT", 19, captionY, 286, 18, OzUi.Amber);
-                }
-                else Label(card, portfolioErrors[i] == "Draw cancelled." ? "CANCELLED" : "DRAW ERROR", 19, captionY, 286, 18, OzUi.Muted);
+                else Label(card, "CANCELLED", 19, captionY, 286, 18, OzUi.Muted);
                 const int holdWidth = 122;
                 PortfolioButton(panel, held ? "HELD" : "HOLD", x, cardY + cardHeight + 10, holdWidth, () =>
                 {

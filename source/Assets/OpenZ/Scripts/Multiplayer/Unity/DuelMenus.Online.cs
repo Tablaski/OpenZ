@@ -250,7 +250,7 @@ namespace OpenZ.Multiplayer
                 Button(panel, "SELECT MAP", 817, 16, 250, () =>
                 {
                     onlineMapPage = 0;
-                    onlineMapSize = capacity;
+                    onlineMapSize = map.Starts;
                     onlineOfficial = map.IsOfficial;
                     onlineWorld = "";
                     onlineProposedMap = map.Id;
@@ -517,7 +517,7 @@ namespace OpenZ.Multiplayer
                     if (!R.EndLobbyOpen && seat < (R.HostedRoom?.Capacity ?? R.JoinedRoom.Capacity))
                         AddPlayerMenu(row.transform, 2, "seat:" + seat, width: width);
                 }
-                if (!officialMap && occupied.Contains(seat) && HasPlayerBalancing(playerRules, seat)) DrawBalancingIndicator(row.transform, seat);
+                if (!officialMap && occupied.Contains(seat) && playerRules.HasPlayerAdjustments(seat)) DrawBalancingIndicator(row.transform, seat);
                 y += rowHeight;
             }
 
@@ -541,9 +541,6 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        static bool HasPlayerBalancing(SkirmishRules rules, int seat) =>
-            (rules.BuildPercent[seat] != 100 || rules.AiIdleSeconds[seat] != 0 || rules.AiFactoryCapture[seat] != 0 ||
-                rules.Extras.Skip(seat * 4).Take(4).Any(unit => !string.IsNullOrEmpty(unit)));
 
         static readonly ZBotDifficulty[] LobbyBotDifficulties = { ZBotDifficulty.Easy, ZBotDifficulty.Normal, ZBotDifficulty.Hard };
 
@@ -927,10 +924,8 @@ namespace OpenZ.Multiplayer
                                 true, false, false, false, portfolioTemplate: "")).ToArray();
                     return PortfolioReferenceCatalog.Where(map => map.IsOfficial == official).ToArray();
                 }
-                if (!inMatch) return OnlineGalleryMaps(size, official);
-                int capacity = R.HostedRoom?.Capacity ?? R.JoinedRoom?.Capacity ?? 0;
-                var catalog = DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official &&
-                    MultiplayerRoom.MapChangeCapacity(map.Starts, capacity) == size);
+                var catalog = OnlineGalleryMaps(size, official);
+                if (!inMatch) return catalog;
                 if (!R.SkirmishRoom) return catalog.Where(map => DuelRules.IsMapAllowed(map.Id)).ToArray();
                 int humans = R.IsHost
                     ? R.HostedRoom.Members.Count(member => member.Seat.MayUsePlayerCommands)
@@ -1178,14 +1173,17 @@ namespace OpenZ.Multiplayer
                 rules, selected, seat => { onlinePlayerSeat = seat; dirty = true; }, 127);
             var chosen = roster.Single(member => member.Seat == selected);
             ClipReplayText(Label(panel, $"{chosen.Name} · Fort {selected + 1} · Team {chosen.Team + 1}", 24, 226, 556, 20, OzUi.Ink));
-            bool hasHelp = rules.AiIdleSeconds[selected] > 0 || rules.AiFactoryCapture[selected] > 0;
-            Button(panel, hasHelp ? "AI HELP · ON" : "AI HELP · OFF", 600, 218, 224, () =>
+            if (!chosen.Bot)
             {
-                onlineAiIdle = rules.AiIdleSeconds[selected];
-                onlineAiCapture = rules.AiFactoryCapture[selected];
-                onlineRoleRevision = R.HostedRoom?.Revision ?? 0;
-                OpenOnlinePopup(OnlinePopup.AiHelp);
-            }, primary: hasHelp, height: 37);
+                bool hasHelp = rules.AiIdleSeconds[selected] > 0 || rules.AiFactoryCapture[selected] > 0;
+                Button(panel, hasHelp ? "AI HELP · ON" : "AI HELP · OFF", 600, 218, 224, () =>
+                {
+                    onlineAiIdle = rules.AiIdleSeconds[selected];
+                    onlineAiCapture = rules.AiFactoryCapture[selected];
+                    onlineRoleRevision = R.HostedRoom?.Revision ?? 0;
+                    OpenOnlinePopup(OnlinePopup.AiHelp);
+                }, primary: hasHelp, height: 37);
+            }
             Button(panel, "RESET TO STANDARD", 834, 218, 232, () =>
             { rules.BuildPercent[selected] = 100; rules.AiIdleSeconds[selected] = rules.AiFactoryCapture[selected] = 0;
                 Array.Clear(rules.Extras, selected * 4, 4); R.SetRoomRules(rules); }, enabled: editable, height: 37);
@@ -1206,7 +1204,7 @@ namespace OpenZ.Multiplayer
             for (int i = 0; i < roster.Length; i++)
             {
                 var member = roster[i];
-                bool modified = HasPlayerBalancing(rules, member.Seat);
+                bool modified = rules.HasPlayerAdjustments(member.Seat);
                 bool activeCard = selected == member.Seat;
                 var card = Button(panel, "", 24 + i % 4 * 263, y + i / 4 * 48, 251,
                     () => select(member.Seat), activeCard, height: 42);
@@ -1287,6 +1285,7 @@ namespace OpenZ.Multiplayer
         {
             if (editable && R.HostedRoom.Revision != onlineRoleRevision) { onlinePopup = OnlinePopup.None; return; }
             int seat = onlinePlayerSeat;
+            if (!people.Any(person => person.Seat == seat)) { onlinePopup = OnlinePopup.None; return; }
             bool showDraft = editable || FollowingHost && displayedSetup?.Panel == SetupPanel.AiHelp;
             int idleValue = showDraft ? onlineAiIdle : rules.AiIdleSeconds[seat];
             int captureValue = showDraft ? onlineAiCapture : rules.AiFactoryCapture[seat];
@@ -1294,7 +1293,7 @@ namespace OpenZ.Multiplayer
             var panel = OnlineDialog("AI HELP · " + name, 440, 239, 1040, 604, setup: true);
             Label(panel, "IDLE UNITS", 24, 81, 980, 20, OzUi.Amber);
             Label(panel, "The AI can order idle units. A warning appears five seconds before it acts.", 24, 116, 980, 18, OzUi.Ink);
-            Label(panel, "AFTER AN ENEMY CAPTURES A FACTORY", 24, 235, 980, 20, OzUi.Amber);
+            Label(panel, "BEFORE AN ENEMY CAPTURES A FACTORY", 24, 235, 980, 20, OzUi.Amber);
             Label(panel, "Replace restarts a weak build and clears the queue. Cancel stops all production at that factory.", 24, 271, 980, 18, OzUi.Ink);
             for (int i = 0; i < 3; i++)
             {
@@ -1319,7 +1318,7 @@ namespace OpenZ.Multiplayer
         {
             var panel = Panel("STARTING UNITS", 60, 185, 1092, 568);
             Label(panel, "FORT TURRETS", 25, 76, 650, 20, OzUi.Amber);
-            Label(panel, rules.OverrideFortTurrets ? "Custom turrets replace the map defaults." : "Using the map's fort turrets.", 25, 111, 650, 17, OzUi.Ink);
+            Label(panel, FortTurretSummary(rules), 25, 111, 650, 17, OzUi.Ink);
             Button(panel, "USE MAP TURRETS", 758, 79, 307, () =>
             {
                 rules.OverrideFortTurrets = false;
@@ -1327,7 +1326,6 @@ namespace OpenZ.Multiplayer
                 R.SetRoomRules(rules);
             }, enabled: editable && rules.OverrideFortTurrets);
             DrawOnlineUnitSlots(panel, DisplayedFortTurrets(rules), 0, rules, editable, 151, R.SetRoomRules, fort: true);
-            if (ShowMapFortSelection(rules)) BuildMapFortSelection(panel, 24, 268, 1039);
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 25, 338, 650, 20, OzUi.Amber);
             Label(panel, "Each participant receives these units. A robot slot adds one squad.", 25, 374, 700, 17, OzUi.Ink);
             Button(panel, editable ? "LOAD / SAVE UNIT PRESET" : "VIEW UNIT PRESETS", 758, 341, 307, () =>
